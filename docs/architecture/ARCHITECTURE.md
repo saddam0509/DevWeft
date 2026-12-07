@@ -1,6 +1,6 @@
 # Proposed architecture
 
-Status: conceptual, not implementation-selected. No candidate has been approved for embedding.
+Status: conceptual, not implementation-selected. [Option C — modular component reuse](../decisions/ADR-013-MODULAR-REUSE.md) is approved; no particular candidate has been approved for embedding.
 
 ```mermaid
 flowchart TD
@@ -35,7 +35,7 @@ flowchart TD
 
 ## Selection principles
 
-Evaluate Claw Orchestrator, Gas Town, Ordewell, Agent Orchestrator, OpenWorker, Omnigent, Paperclip and Agetor before choosing one execution foundation. Evaluate Magpie, OmniRoute and Free Claude Code as gateway candidates. Do not combine multiple competing schedulers. Prefer thin adapters over forks unless documented gaps require changes. SQLite, Go/Rust/TypeScript, React, ACP and MCP are candidates, not approved stack.
+The approved approach is modular source/component reuse, with Ordewell as first application-module candidate, Claw Orchestrator as native execution candidate, and Gas Town/Agetor as scheduler and recovery references. Compare remaining candidates only when evidence warrants it. See [selected source review](../research/FOUNDATION-EVALUATION.md). DevWeft must retain one authoritative control plane. Evaluate Magpie, OmniRoute and Free Claude Code as gateway candidates. Do not combine multiple competing schedulers. Prefer thin adapters over forks unless documented gaps require changes. SQLite, Go/Rust/TypeScript, React, ACP and MCP are candidates, not approved stack.
 
 ## Continuity and failure
 

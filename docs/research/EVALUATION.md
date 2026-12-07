@@ -25,3 +25,7 @@ Execution: Claw Orchestrator, Gas Town, Ordewell, OpenWorker, Omnigent, Agent Or
 ## Known failure pattern motivating design
 
 A routing group with primary and backup both exhausted returned quota errors; multiple nominal subagents used the same lead route. Session recovery attempts repeatedly failed. This illustrates that model fallback alone does not distribute work or ensure persistent development. The exact share of usage by each worker and cause of every failed resume were not established. Use independent task dispatch, durable checkpoints and explicit model identity. No private operational data included.
+
+## Current research checkpoint
+
+[Selected foundation source evaluation](FOUNDATION-EVALUATION.md) records the inspected files and gaps. The owner approved [Option C](../decisions/ADR-013-MODULAR-REUSE.md). Resume from the unresolved integration boundary and gateway decisions in [PROJECT-STATUS.md](../../PROJECT-STATUS.md); do not restart broad technology discovery.

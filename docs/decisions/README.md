@@ -14,5 +14,6 @@
 | DW-ADR-010 | Open | Gateway design, provider catalogue maintenance, exact model eligibility, account policies and authentication |
 | DW-ADR-011 | Open | Skill scanner integration, knowledge backend, sandbox, browser manager, OS support matrix and remote networking |
 | DW-ADR-012 | Open | Release milestones, exact validation gates and branch protection policy |
+| DW-ADR-013 | Confirmed | [Option C: modular open-source component reuse, not a wholesale fork or complete rewrite](ADR-013-MODULAR-REUSE.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

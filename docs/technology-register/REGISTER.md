@@ -113,3 +113,7 @@ Hosted free/paid: Google Gemini API, OpenRouter, Cloudflare Workers AI, DSH comm
 ## Adoption rule
 
 Use one execution foundation and one controller. Prefer minimal defaults, optional adapters and on-demand skills; do not install competing gateways, indexes or workflows indiscriminately. AGPL components require copyleft review; Task Master Commons Clause, Dyad FSL portions, ODS Portal and GSAP custom terms require separate analysis. See [evaluation methodology](../research/EVALUATION.md).
+
+## Evaluation checkpoint (2026-12-07)
+
+[Foundation source evaluation](../research/FOUNDATION-EVALUATION.md) adds selected implementation evidence for execution candidates. [ADR-013](../decisions/ADR-013-MODULAR-REUSE.md) approves modular component reuse, not any dependency. Individual source selection, licences, pinning and integration remain pending.

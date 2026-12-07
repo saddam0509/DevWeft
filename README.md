@@ -22,6 +22,11 @@ A local-first, terminal-first software development operating system for students
 
 ## Documentation
 
+- [Current project status and next decision](PROJECT-STATUS.md)
+- [Session handover for new chats and agents](SESSION-HANDOVER.md)
+- [Selected foundation source evaluation](docs/research/FOUNDATION-EVALUATION.md)
+- [Approved modular reuse strategy (ADR-013)](docs/decisions/ADR-013-MODULAR-REUSE.md)
+
 - [Product vision and principles](docs/product/VISION.md)
 - [Product requirements](docs/requirements/PRD.md)
 - [Proposed architecture](docs/architecture/ARCHITECTURE.md)

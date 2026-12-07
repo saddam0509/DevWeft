@@ -1,0 +1,18 @@
+# Decisions
+
+| ID | Status | Decision |
+|---|---|---|
+| DW-ADR-001 | Confirmed | Product name DevWeft; public repository; Apache License 2.0 |
+| DW-ADR-002 | Confirmed | Terminal-first, local web interface, Linux/Ubuntu, Windows and macOS where possible |
+| DW-ADR-003 | Confirmed | Multi-project, multi-provider, multiple authorised accounts, dynamic architect roles |
+| DW-ADR-004 | Confirmed | Independent development while architects unavailable; OpenCode/gateway as primary and fallback when eligible |
+| DW-ADR-005 | Confirmed | Review skills before registration; safe additions under policy, flag uncertain ones |
+| DW-ADR-006 | Confirmed | Optional onboarding, GitHub approval, hardware-aware infrastructure approval, low-cost optional remote access |
+| DW-ADR-007 | Confirmed | Replace fragmented management experience with one open-source application |
+| DW-ADR-008 | Proposed | Independent controller, one scheduler and durable state, Git worktree isolation and explicit approval gates |
+| DW-ADR-009 | Open | Core language, runtime foundation, database, frontend, IPC and adapter protocol |
+| DW-ADR-010 | Open | Gateway design, provider catalogue maintenance, exact model eligibility, account policies and authentication |
+| DW-ADR-011 | Open | Skill scanner integration, knowledge backend, sandbox, browser manager, OS support matrix and remote networking |
+| DW-ADR-012 | Open | Release milestones, exact validation gates and branch protection policy |
+
+New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

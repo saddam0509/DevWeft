@@ -1,0 +1,115 @@
+# Master technology register
+
+Initial baseline: 2026-12-07. All entries are candidates or references, not approved dependencies. Priority means research relevance. Licence labels are preliminary except where actual licence files were inspected (Free Claude Code and Task Master); confirm pinned release and component-level terms before adoption. No upstream source copied. Canonical URLs marked for verification must be resolved before evaluation.
+
+## Latest owner-supplied resources (30/30)
+
+| Resource | Category | Priority | Licence indicator | Proposed evaluation/use |
+|---|---|---|---|---|
+| [agy-fast](https://github.com/INK-Q/agy-fast) | Agent extension | High | MIT | Antigravity batched tools and context optimisation; claimed savings unverified |
+| [TurboVec](https://github.com/ryancodrai/turbovec) | Knowledge index | High | MIT | Compressed vector index; compare with XERJ, not a full RAG engine |
+| [LLMRun](https://llmrun.dev/) | Model discovery | Medium | Verify | Hardware/model fit UI reference |
+| [OpenWorker](https://github.com/andrewyng/openworker) | Agent runtime | Critical | MIT | Durable harness SDK; API evolving; distinguish desktop and SDK |
+| [Claude Code Mods (hamzafer)](https://github.com/hamzafer/claude-code-mods) | Agent extension | High | MIT per README | Hooks, context bar, mission control, Markdown previews |
+| [Claude Code Mods (leonidb)](https://github.com/leonidb/claude-code-mods) | Agent extension | Medium | Verify | Evidence cards; checked, inferred, not checked |
+| [WeKnora](https://github.com/tencent/weknora) | Knowledge service | High | MIT per README | Optional advanced document retrieval/RAG |
+| [Agent OS](https://github.com/buildermethods/agent-os) | Standards workflow | Critical | MIT | Discover and inject relevant repository conventions |
+| [ODS](https://github.com/Osmantic/ODS) | Local AI deployment | High | Apache-2.0 core; Portal separate | Hardware detection, local models and services; Windows via WSL2 |
+| [SkillSpector](https://github.com/NVIDIA/SkillSpector) | Skill security | Critical | Apache-2.0 per README | Skill scanner; safety not guaranteed |
+| [Unslop](https://github.com/heydamir/unslop) | UI skill | High | Verify | Task-scoped UI design review/refinement |
+| [100x Engineer Skill](https://github.com/DeadInternetStudios/100x-engineer-skill) | Verification workflow | High | MIT | Risk-based invariants and evidence; not blanket formal proof |
+| [Benji Taylor skills](https://github.com/benjitaylor/skills) | Design skills | Medium | Per skill | Stageshow, React-based design/motion; asset rights |
+| [BLA](https://github.com/qybaihe/bla) | Specialist security | Optional | MIT per README | Software protection; specialised, authorised only |
+| [XERJ](https://github.com/xerj-org/xerj) | Knowledge search | Critical | Apache-2.0 | Single-binary hybrid search, MCP and memory |
+| [Cybersecurity Skills](https://github.com/mukul975/anthropic-cybersecurity-skills) | Security skills | High | Apache-2.0 per README | Community not official Anthropic; per-skill risk gates |
+| [Crawl4AI](https://github.com/unclecode/crawl4AI) | Research tool | High | Apache-2.0 crawler | Self-hosted extraction; separate cloud service |
+| [GSAP](https://github.com/greensock/gsap) | Animation | Optional | Custom no-charge licence | Restrictions; prefer permissive alternatives for core |
+| [HyperFrames](https://github.com/heygen-com/hyperframes) | Media tool | Optional | Apache-2.0 per README | HTML/video creation; tutorials and demonstrations |
+| [SkillsClaude](https://skillsclaude.org/) | Discovery | High | Verify | Skill catalogue; external trust not sufficient |
+| [Task Master](https://github.com/eyaltoledano/claude-task-master) | Task planning | High | MIT + Commons Clause | Source-available restrictions; reference, not core dependency without resolution |
+| [Free Claude Code](https://github.com/alishahryar1/free-claude-code) | Gateway | Critical | AGPL-3.0-only | Multi-harness provider routing; terms/free limits and copyleft review |
+| [AI Parabellum](https://aiparabellum.com/) | Discovery | Medium | Verify | AI tool and provider discovery |
+| [AI Templates](https://www.aitmpl.com/) | Discovery | High | Verify individual assets | Skills, agents, hooks, MCP and templates |
+| [MetaGPT](https://github.com/foundationagents/metagpt) | Multi-agent workflow | High | MIT per README | Software-company role/SOP reference; avoid excess model turns |
+| [AppFlowy](https://github.com/appflowy-io/appflowy) | Visual workspace | Medium | AGPL per README | Docs, databases, Kanban; reference or optional adapter |
+| [Breakscale](https://github.com/workersio/breakscale) | Simulation | High | MIT per README | System architecture simulation and education; not real load tests |
+| [BitDecoding](https://github.com/OpenBitSys/BitDecoding) | Local inference | Optional | MIT per README | GPU KV cache compression; not hosted-token savings |
+| [Anime.js](https://github.com/juliangarnier/anime) | Animation | Medium | MIT | Permissive web animation candidate |
+| [Dyad](https://github.com/dyad-sh/dyad) | App builder | High | Apache-2.0 core; FSL src/pro | Student workflow reference; mixed licence |
+
+## Earlier candidates and supporting infrastructure
+
+Licence, security, API/OS compatibility and exact versions pending for all entries in this section. Some are commercial external services or standards, not open-source dependencies. Evaluate only where relevant.
+
+| Resource | Category | Proposed use |
+|---|---|---|
+| [Claw Orchestrator](https://github.com/Enderfga/claw-orchestrator) | Execution foundation | Native-engine delegation, recovery and isolation |
+| [Gas Town](https://github.com/gastownhall/gastown) | Execution foundation | Persistent coordination and worker supervision |
+| [Ordewell](https://github.com/ordewell/ordewell) | Planning / execution | Task merit and dependency scheduling |
+| [Omnigent](https://github.com/omnigent-ai/omnigent) | Runtime | Portable agent definitions, policies, cross-harness delegation |
+| [Agent Orchestrator](https://github.com/OrchestratorInc/agent-orchestrator) | Execution | Lifecycle, worktrees and PRs |
+| [Paperclip](https://github.com/paperclipai/paperclip) | Execution | Persistent organisations, heartbeat and scheduling |
+| [Agetor](https://github.com/alamops/agetor) | UI / execution | Local agent board |
+| [Beads](https://github.com/gastownhall/beads) | Task state | Durable dependencies and memory; verify canonical repository |
+| [Magpie](https://github.com/yetone/magpie) | Gateway | Provider quota and routing; not independent task controller |
+| OmniRoute (Canonical repository to confirm) | Gateway | OpenAI-compatible routing and free/local alternatives |
+| Unsnooze (Canonical repository to confirm) | Recovery | Session resume; secondary rather than task authority |
+| [Poracode](https://github.com/Porabuild/Poracode) | UI / execution | Unified terminal workspace; verify exact project |
+| Agent Manager (Exact repository to confirm) | Execution | Lifecycle management reference |
+| Agent Board (Exact repository to confirm) | UI | Board and session visualisation reference |
+| [OpenCode](https://opencode.ai/) | Harness | First-class worker and gateway-compatible fallback |
+| [Cline](https://github.com/cline/cline) | Harness | CLI/SDK integration candidate |
+| [Claude Code](https://code.claude.com/) | Harness | Native adapter; supported auth only |
+| [Codex](https://github.com/openai/codex) | Harness | Native adapter |
+| [Cursor](https://cursor.com/) | Harness | Native CLI/provider adapter where supported |
+| [Antigravity](https://antigravity.google/) | Harness | Native CLI/provider adapter where supported |
+| [DSH Our Free Model](https://github.com/Ebony-Vinyl/dsh-our-free-model) | Provider integration | Free model service; validate upstream terms |
+| OpenDesign (Canonical repository to confirm) | Design | Optional specialist design workflow |
+| [Aider](https://aider.chat/) | Harness | Extensible agent adapter candidate |
+| [Kilo Code](https://kilocode.ai/) | Harness | Extensible agent adapter candidate |
+| [OpenRouter](https://openrouter.ai/) | Provider / gateway | Free and paid discovery with current limits |
+| [LiteLLM](https://github.com/BerriAI/litellm) | Gateway | API adapter candidate; verify component terms |
+| [Ollama](https://ollama.com/) | Local runtime | Hardware-aware model execution |
+| [LM Studio](https://lmstudio.ai/) | Local runtime | External runtime integration; verify licence |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Local runtime | Local inference |
+| [LLMFit](https://github.com/AlexsJones/llmfit) | Hardware recommendation | Model fit and programmatic CLI/TUI |
+| [CanIRunLLM](https://canirunllm.dev/) | Model discovery | Alternative UI reference |
+| [LocalModel.run](https://github.com/ansumanshah/localmodel.run) | Model discovery | Alternative candidate |
+| [Ponytail](https://github.com/dietrichgebert/ponytail) | Global policy | Avoid overengineering |
+| [Caveman](https://github.com/juliusbrussee/caveman) | Global policy | Concise communication; exceptions |
+| [Graphify](https://github.com/Graphify-Labs/graphify) | Knowledge | Repository graph and selective context |
+| [RTK](https://github.com/rtk-ai/rtk) | Efficiency | Command output compression; retain raw logs |
+| [Headroom](https://github.com/headroomlabs-ai/headroom) | Efficiency | Context compression candidate |
+| [GSD Core](https://github.com/open-gsd/gsd-core) | Workflow | Structured development, selective activation |
+| [Superpowers](https://github.com/obra/superpowers) | Workflow | Engineering methodology, task-specific |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Workflow | Specification-driven development and existing project import |
+| [Agent Skills](https://agentskills.io/specification) | Standard | Portable skill format |
+| [Vercel Skills](https://github.com/vercel-labs/skills) | Skill manager | Discovery, install/sync after security review |
+| [Lightpanda](https://github.com/lightpanda-io/browser) | Browser | Lightweight DOM automation; AGPL and capability review |
+| [Chromium](https://www.chromium.org/) | Browser | Full engine for rendering and E2E |
+| [Firefox](https://www.mozilla.org/firefox/) | Browser | Optional cross-browser verification |
+| [Playwright](https://github.com/microsoft/playwright) | Testing | Full browser testing |
+| [Playwright CLI](https://github.com/microsoft/playwright-cli) | Browser | Token-efficient agent interface |
+| [Agent Browser](https://github.com/vercel-labs/agent-browser) | Browser | Alternative concise automation |
+| [Appium](https://github.com/appium/appium) | Testing | Optional mobile automation |
+| [tmux](https://github.com/tmux/tmux) | Process | Terminal persistence; not durable task state |
+| [systemd](https://systemd.io/) | Process | Linux supervision; OS-specific alternatives needed |
+| [SQLite](https://www.sqlite.org/) | State | Candidate local database |
+| [Git worktrees](https://git-scm.com/docs/git-worktree) | Isolation | Independent changes and branches |
+| [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) | Remote | Optional private networking; terms and cost review |
+| [Headscale](https://github.com/juanfont/headscale) | Remote | Self-hosted coordination |
+| [WireGuard](https://www.wireguard.com/) | Remote | Private networking |
+| [FRP](https://github.com/fatedier/frp) | Remote | Reverse proxy; authentication required |
+| [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) | Remote | Optional hosted service, authentication/cost review |
+| [ACP](https://agentclientprotocol.com/) | Protocol | Agent interoperability candidate |
+| [MCP](https://modelcontextprotocol.io/) | Protocol | Tool adapters and capabilities |
+| [React](https://react.dev/) | UI | Candidate frontend, not chosen |
+| [Go / Rust / TypeScript](https://go.dev/) | Core language candidates | Compare after source review; not chosen |
+
+## Provider catalogue seed categories
+
+Hosted free/paid: Google Gemini API, OpenRouter, Cloudflare Workers AI, DSH community integration and other eligible providers; subscriptions/API: OpenAI, Anthropic, Cursor, Google, xAI, DeepSeek, Mistral and others. Local: Ollama, LM Studio, llama.cpp and compatible engines. Distinguish model, provider, gateway, harness, account and shared quota group. This is not a current free-tier guarantee; discover current official terms, pricing, regional availability, student programmes and supported authentication.
+
+## Adoption rule
+
+Use one execution foundation and one controller. Prefer minimal defaults, optional adapters and on-demand skills; do not install competing gateways, indexes or workflows indiscriminately. AGPL components require copyleft review; Task Master Commons Clause, Dyad FSL portions, ODS Portal and GSAP custom terms require separate analysis. See [evaluation methodology](../research/EVALUATION.md).

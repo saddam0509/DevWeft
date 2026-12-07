@@ -1,0 +1,42 @@
+# Proposed architecture
+
+Status: conceptual, not implementation-selected. No candidate has been approved for embedding.
+
+```mermaid
+flowchart TD
+  U[Human owner] --> UI[CLI / TUI / Local web]
+  UI --> C[Independent controller]
+  C <--> A[Lead / deputy / specialist architects]
+  C <--> Q[(Durable task and event store)]
+  C <--> P[Provider and model registry / quotas]
+  C <--> K[Skills and knowledge registry]
+  C --> W[Independent worker adapters]
+  W --> N[Native coding CLIs / compatible API harnesses]
+  W --> G[Isolated worktrees and checkpoints]
+  W --> T[Testing / browser / tool adapters]
+  G --> R[Review queue]
+  T --> R
+  R --> A
+  A --> I[AI integration branch]
+  I --> H[Human review and approved merge]
+```
+
+## Subsystems
+
+- **Control plane:** durable local task/event store, dependency graph, leases and heartbeats, deterministic scheduling, multi-project resource limits, cancellation, review queue, leadership handover. The service does not depend on an active model session.
+- **Architecture plane:** configurable architect roles (single, deputy, specialist, free-only). Prepare enough independent tasks ahead; select suitable models and exact skill versions; resolve design questions, review evidence; hand over written decisions at safe points.
+- **Execution plane:** native CLI/SDK adapters for Claude Code, Codex, Cursor, Antigravity, OpenCode, Cline and future harnesses; distinguish harness, underlying model, provider, gateway and account. Capture actual execution identity where observable. OpenCode plus compatible free/paid/local model gateway is a first-class worker and eligible fallback.
+- **Provider plane:** adapter catalogue, authorised authentication methods, availability, quota group mapping, routing, limits, cost policy and model capabilities. Separate model-request fallback from task-level recovery. No routing loops, no provider impersonation or unsupported subscription usage.
+- **Knowledge plane:** project-scoped standards, specs, task history, code graph and selective retrieval; avoid duplicating indexes. No cross-project leakage.
+- **Capability plane:** policies, portable skills, agent-specific extensions, workflows, knowledge services, executable tools, infrastructure adapters, discovery sources. Versioned capabilities and task selection; security gating.
+- **Environment plane:** OS adapters, hardware sensing, safe per-task worktrees, sandbox and permission scopes, bounded processes, test services and browser sessions. Prefer OS-native integration; use WSL2 when appropriate and disclosed.
+- **Presentation plane:** CLI/TUI, local web UI with Markdown/diagram/diff rendering, task board, agent logs, provider and skill management, test evidence; optional private remote access. Bind to loopback by default.
+- **Integration plane:** Git commits, branch isolation, optional GitHub approved mutations, optional OpenSpec and existing project workflows. Human retains merge authority for protected targets.
+
+## Selection principles
+
+Evaluate Claw Orchestrator, Gas Town, Ordewell, Agent Orchestrator, OpenWorker, Omnigent, Paperclip and Agetor before choosing one execution foundation. Evaluate Magpie, OmniRoute and Free Claude Code as gateway candidates. Do not combine multiple competing schedulers. Prefer thin adapters over forks unless documented gaps require changes. SQLite, Go/Rust/TypeScript, React, ACP and MCP are candidates, not approved stack.
+
+## Continuity and failure
+
+Architect unavailable: dispatch already approved unblocked tasks, enqueue reviews, do not invent new architectural decisions. Both unavailable: continue through eligible workers; wait only for genuine dependencies or unavailable capabilities. Worker unavailable: checkpoint, release lease safely, reassign eligible remainder. All providers unavailable: preserve and wait for legitimate availability. Quota recovery is not a promise of instant or seamless resumption; use explicit reset signals and bounded retries.

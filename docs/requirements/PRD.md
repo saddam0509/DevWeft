@@ -17,7 +17,7 @@ Version 0.1 | 2026-12-07 | Confirmed requirements below reflect owner decisions;
 | DW-011 | OpenCode and gateway fallback | Eligible as primary worker and backup across roles; no claims of guaranteed fallback when all resources unavailable |
 | DW-012 | Central evolving capabilities library | Discover, quarantine, scan, licence-review, pin and register safe skills; flag uncertainty for humans; sync agent-specific paths |
 | DW-013 | Context and token efficiency | Task-specific context, shared indexes, output compression with raw evidence, no duplicate tasks or routine model calls |
-| DW-014 | Git and GitHub optional | User approves connection and mutation scopes; worktrees, task branches, commits and pushes; human-approved target merges |
+| DW-014 | Git and GitHub optional | User approves connection and mutation scopes; isolated task checkouts, task branches, commits and pushes; human-approved target merges |
 | DW-015 | Optional repository onboarding | User can skip analysis and backlog generation, import existing specs/issues or manually define work |
 | DW-016 | Device-aware infrastructure | Detect CPU, RAM, GPU/VRAM, disk and tools; recommend environment and concurrency; ask before installing databases/containers/emulators/models |
 | DW-017 | Browser and test evidence | Lightweight browser for supported DOM tasks; full Chromium/Playwright for visual and E2E checks; fallback and reproducible artefacts |

@@ -16,7 +16,7 @@ Select by capability and merit, eligibility, actual availability and quotas, dep
 
 ## Git and review
 
-One task worktree/branch as appropriate, derived from approved base. Commit changes incrementally; push to dedicated branches only when authorised. Keep unreviewed work separate. Architect may integrate reviewed work into an approved AI integration branch. Human-controlled target branch merges require explicit human approval. No force push, destructive reset, production deployments or scope expansion by default. GitHub issue and PR actions require user-approved scope.
+One isolated task checkout and branch per task, derived from approved base: a `git clone --shared` with the main object store read-only, inside the worker sandbox ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)). Commit changes incrementally; push to dedicated branches only when authorised. Keep unreviewed work separate. Architect may integrate reviewed work into an approved AI integration branch. Human-controlled target branch merges require explicit human approval. No force push, destructive reset, production deployments or scope expansion by default. GitHub issue and PR actions require user-approved scope.
 
 ## Evidence and efficiency
 

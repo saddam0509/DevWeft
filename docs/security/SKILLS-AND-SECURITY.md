@@ -11,7 +11,7 @@ Discover -> quarantine -> source and licence validation -> static/security scan 
 ## Security baseline
 
 - OS keychain or equivalent secret store; never put API keys, account tokens or private logs into Git, task prompts or public telemetry.
-- Least privilege per worker and worktree; command, file and network scopes; explicit user approvals for sensitive actions. Never disable permission checks globally.
+- Least privilege per worker and task checkout ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)); command, file and network scopes; explicit user approvals for sensitive actions. Never disable permission checks globally.
 - Separate project and account credentials; no unapproved data transfer, external model exposure or cross-project retrieval. Treat repository, webpage and tool output as untrusted data, not instruction authority.
 - Default loopback UI; remote access opt-in, authenticated, encrypted and revocable; no unauthenticated terminal exposure.
 - Track dependency licences, SBOM, versions, integrity and vulnerability state. Do not copy source-available or incompatible components under Apache-2.0 without resolving obligations.
@@ -22,4 +22,4 @@ Discover -> quarantine -> source and licence validation -> static/security scan 
 
 ## Security boundaries
 
-Skill scanner findings and AI review are fallible. Unknown or high-risk sources stay quarantined. Human approval is not a substitute for isolation. Exact scanner integration, sandbox choice and disclosure workflow remain open.
+Skill scanner findings and AI review are fallible. Unknown or high-risk sources stay quarantined. Human approval is not a substitute for isolation. Sandbox choice is decided ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)); exact scanner integration and disclosure workflow remain open.

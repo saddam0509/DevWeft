@@ -21,7 +21,7 @@ DevWeft owns the controller: durable task store, scheduler, leases, merit-based 
 - `StructuredRunner` / `RunnerRegistry` and built-in runner manifests (18 agents plus ACP);
 - `OrdewellMcpServer` task tools (`task_complete`, `checkpoint`), hosted by DevWeft;
 - runner accounts, sign-in checks and limit readers (`AccountLimitMonitor`);
-- candidates still to confirm per use: `GitWorktreeIsolation`, `SkillsService`.
+- candidates still to confirm per use: `GitWorktreeIsolation` (not used for sandboxed workers; per-task shared clones instead, [ADR-022](ADR-022-WORKER-ISOLATION.md)), `SkillsService`.
 
 Ordewell is wrapped behind a DevWeft-owned worker-adapter interface so it can be replaced or vendored. Claw Orchestrator (`engine-spawn.ts`, failover records, spend-cap ledger), Gas Town and Agetor remain references; small MIT extracts only with attribution and separate approval.
 

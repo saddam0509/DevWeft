@@ -16,7 +16,7 @@ A local-first, terminal-first software development operating system for students
 - Persistent multi-project scheduling, quota-aware failover and task recovery.
 - Free and paid provider discovery, hardware-aware local model recommendations.
 - Shared, security-reviewed skill library and project knowledge.
-- Isolated Git worktrees, targeted tests, browser verification and human-controlled integration.
+- Isolated per-task Git checkouts in an OS sandbox, targeted tests, browser verification and human-controlled integration.
 - Terminal UI and local web workspace for Markdown, progress, evidence and agent management.
 - Optional educational guidance, remote management and development environment provisioning.
 

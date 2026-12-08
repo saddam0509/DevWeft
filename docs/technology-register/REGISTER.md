@@ -96,7 +96,8 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [tmux](https://github.com/tmux/tmux) | Process | Terminal persistence; not durable task state |
 | [systemd](https://systemd.io/) | Process | Linux supervision; OS-specific alternatives needed |
 | [SQLite](https://www.sqlite.org/) via [`node:sqlite`](https://nodejs.org/api/sqlite.html) | State | Chosen ([ADR-017](../decisions/ADR-017-DURABLE-STORE.md)); `better-sqlite3` documented fallback |
-| [Git worktrees](https://git-scm.com/docs/git-worktree) | Isolation | Independent changes and branches |
+| [Git shared clones](https://git-scm.com/docs/git-clone#Documentation/git-clone.txt---shared) | Isolation | Chosen per-task checkout ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)); worktrees rejected for sandboxed workers |
+| [bubblewrap](https://github.com/containers/bubblewrap) / macOS Seatbelt | Sandbox | Chosen L1/L2 backends via Ordewell `SandboxBackend` ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)); LGPL-2.0+ tool invoked as a process |
 | [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) | Remote | Optional private networking; terms and cost review |
 | [Headscale](https://github.com/juanfont/headscale) | Remote | Self-hosted coordination |
 | [WireGuard](https://www.wireguard.com/) | Remote | Private networking |

@@ -9,10 +9,10 @@
 | DW-ADR-005 | Confirmed | Review skills before registration; safe additions under policy, flag uncertain ones |
 | DW-ADR-006 | Confirmed | Optional onboarding, GitHub approval, hardware-aware infrastructure approval, low-cost optional remote access |
 | DW-ADR-007 | Confirmed | Replace fragmented management experience with one open-source application |
-| DW-ADR-008 | Proposed | Independent controller, one scheduler and durable state, Git worktree isolation and explicit approval gates |
+| DW-ADR-008 | Proposed | Independent controller, one scheduler and durable state, per-task checkout isolation (shared clones, [ADR-022](ADR-022-WORKER-ISOLATION.md)) and explicit approval gates |
 | DW-ADR-009 | Confirmed (language/runtime ADR-016, database ADR-017, IPC/adapter ADR-018, web UI ADR-019, TUI/CLI ADR-020) | Core stack resolved |
 | DW-ADR-010 | Confirmed (gateway ADR-015; catalogue, eligibility and accounts ADR-021) | Keychain access method open |
-| DW-ADR-011 | Open | Skill scanner integration, knowledge backend, sandbox, browser manager, OS support matrix and remote networking |
+| DW-ADR-011 | Open (sandbox/isolation resolved by ADR-022) | Skill scanner integration, knowledge backend, browser manager, OS support matrix and remote networking |
 | DW-ADR-012 | Open | Release milestones, exact validation gates and branch protection policy |
 | DW-ADR-013 | Confirmed | [Option C: modular open-source component reuse, not a wholesale fork or complete rewrite](ADR-013-MODULAR-REUSE.md) |
 | DW-ADR-014 | Confirmed | [Execution boundary: DevWeft-owned controller; Ordewell runner layer reused as pinned library behind a DevWeft worker interface](ADR-014-EXECUTION-BOUNDARY.md) |
@@ -23,5 +23,6 @@
 | DW-ADR-019 | Confirmed | [Local web UI: React 19 + Vite + strict TypeScript SPA embedded in the SEA, strict CSP; selected Ordewell components copied and adapted; Preact fallback](ADR-019-WEB-UI-FRAMEWORK.md) |
 | DW-ADR-020 | Confirmed | [Terminal interface: Ink 8 TUI with bounded live views; plain CLI commands and `logs -f`; SEA embeds Node 26 LTS with an ES module entry (amends ADR-016)](ADR-020-TUI-AND-CLI.md) |
 | DW-ADR-021 | Confirmed | [Provider catalogue (models.dev snapshot + live listing + reviewed overlay), deterministic eligibility (unknown price = paid, per-project training consent), native-sign-in accounts without same-provider failover, keychain secrets](ADR-021-PROVIDER-CATALOGUE-ELIGIBILITY-ACCOUNTS.md) |
+| DW-ADR-022 | Confirmed | [Worker isolation: per-task `git clone --shared` with read-only main object store; whole worker process in bubblewrap/Seatbelt (L1), sealed runs (L2), opt-in containers (L3); Windows labelled reduced isolation](ADR-022-WORKER-ISOLATION.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

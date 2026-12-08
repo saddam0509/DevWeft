@@ -12,7 +12,7 @@ flowchart TD
   C <--> K[Skills and knowledge registry]
   C --> W[Independent worker adapters]
   W --> N[Native coding CLIs / compatible API harnesses]
-  W --> G[Isolated worktrees and checkpoints]
+  W --> G[Isolated task checkouts and checkpoints]
   W --> T[Testing / browser / tool adapters]
   G --> R[Review queue]
   T --> R
@@ -29,7 +29,7 @@ flowchart TD
 - **Provider plane:** adapter catalogue, authorised authentication methods, availability, quota group mapping, routing, limits, cost policy and model capabilities. Separate model-request fallback from task-level recovery. No routing loops, no provider impersonation or unsupported subscription usage.
 - **Knowledge plane:** project-scoped standards, specs, task history, code graph and selective retrieval; avoid duplicating indexes. No cross-project leakage.
 - **Capability plane:** policies, portable skills, agent-specific extensions, workflows, knowledge services, executable tools, infrastructure adapters, discovery sources. Versioned capabilities and task selection; security gating.
-- **Environment plane:** OS adapters, hardware sensing, safe per-task worktrees, sandbox and permission scopes, bounded processes, test services and browser sessions. Prefer OS-native integration; use WSL2 when appropriate and disclosed.
+- **Environment plane:** OS adapters, hardware sensing, safe per-task checkouts (shared clones), whole-process sandbox and permission scopes ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)), bounded processes, test services and browser sessions. Prefer OS-native integration; use WSL2 when appropriate and disclosed.
 - **Presentation plane:** CLI/TUI, local web UI with Markdown/diagram/diff rendering, task board, agent logs, provider and skill management, test evidence; optional private remote access. Bind to loopback by default.
 - **Integration plane:** Git commits, branch isolation, optional GitHub approved mutations, optional OpenSpec and existing project workflows. Human retains merge authority for protected targets.
 

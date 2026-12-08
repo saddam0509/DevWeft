@@ -4,10 +4,10 @@
 import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir, networkInterfaces } from 'node:os';
-import { join } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -19,12 +19,22 @@ async function serve(dbPath, port, token, oneTime) {
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(dbPath);
   // AUTOINCREMENT: event ids are never reused, so a client's Last-Event-ID stays meaningful.
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL) STRICT;');
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS ui_sessions(id_hash TEXT PRIMARY KEY) STRICT;');
   const insert = db.prepare('INSERT INTO events(data) VALUES (?) RETURNING id');
   const since = db.prepare('SELECT id, data FROM events WHERE id > ? ORDER BY id');
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const own = new Set([...hosts].map((h) => `http://${h}`));
-  const sessions = new Set(); // shortcut: Set lookup is not constant-time; fine for 256-bit ids, revisit for remote access
+  // UI sessions persist (hashed) so a controller restart does not strand an open browser tab; a hash lookup leaks nothing about the secret.
+  const hash = (v) => createHash('sha256').update(v).digest('hex');
+  const memory = new Set();
+  const addSession = db.prepare('INSERT INTO ui_sessions(id_hash) VALUES (?)');
+  const findSession = db.prepare('SELECT 1 FROM ui_sessions WHERE id_hash = ?');
+  const sessions = MUT === 'session'
+    ? { add: (v) => memory.add(v), has: (v) => memory.has(v) }
+    : { add: (v) => addSession.run(hash(v)), has: (v) => !!findSession.get(hash(v)) };
+  const STATIC = process.env.STATIC_DIR ? resolve(process.env.STATIC_DIR) : null;
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+  const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
   const streams = new Set();
   let unused = oneTime;
   const eq = (a, b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -77,6 +87,14 @@ async function serve(dbPath, port, token, oneTime) {
       streams.add(res);
       req.on('close', () => streams.delete(res));
       return;
+    }
+    if (STATIC && req.method === 'GET' && !url.pathname.startsWith('/api/')) {
+      const file = resolve(STATIC, url.pathname === '/' ? 'index.html' : '.' + decodeURIComponent(url.pathname));
+      if (!file.startsWith(STATIC + sep)) return void res.writeHead(404).end();
+      try {
+        const body = readFileSync(file);
+        return void res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }).end(body);
+      } catch { return void res.writeHead(404).end(); }
     }
     res.writeHead(404).end();
   });
@@ -173,6 +191,7 @@ async function run(mut = '') {
     srv.kill('SIGKILL');
     await new Promise((r) => srv.once('exit', r));
     srv = await start(db, port, token, oneTime, mut);
+    check('cookie-survives-controller-restart', (await get(cookie)) === 200);
     const id5 = await post(5);
     check('resume-after-controller-kill', id5 > id4 && same((await readEvents(port, { ...auth, 'last-event-id': String(id4) })).ids, [id5]));
 
@@ -196,7 +215,7 @@ if (process.argv[2] === 'serve') {
   const passed = base.filter(([, ok]) => ok).length;
   console.log(`baseline ${passed}/${base.length} on Node ${process.version}`);
   // Each mutant disables one defence; the named check must then fail.
-  const mutants = { host: 'rebound-host-refused', origin: 'foreign-origin-refused', onetime: 'one-time-token-not-reusable', csrf: 'cookie-post-without-origin-refused', resume: 'sse-replays-only-after-last-event-id', flush: 'cli-stream-receives-live-event', bind: 'not-reachable-on-lan-address' };
+  const mutants = { host: 'rebound-host-refused', origin: 'foreign-origin-refused', onetime: 'one-time-token-not-reusable', csrf: 'cookie-post-without-origin-refused', resume: 'sse-replays-only-after-last-event-id', flush: 'cli-stream-receives-live-event', session: 'cookie-survives-controller-restart', bind: 'not-reachable-on-lan-address' };
   let killed = 0;
   for (const [mut, target] of Object.entries(mutants)) {
     const r = await run(mut);

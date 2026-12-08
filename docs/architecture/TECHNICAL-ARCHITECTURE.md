@@ -1,6 +1,6 @@
 # Technical architecture (Point 2 draft)
 
-Status: **draft, 2026-12-08** — consolidates approved ADR-013 to ADR-029; final once the §7 open questions are answered. New choices made here are marked **(open)** and listed at the end. Conceptual planes: [ARCHITECTURE.md](ARCHITECTURE.md). Task rules: [EXECUTION.md](EXECUTION.md).
+Status: **draft, 2026-12-08** — consolidates approved ADR-013 to ADR-030; final once the §7 open questions are answered. New choices made here are marked **(open)** and listed at the end. Conceptual planes: [ARCHITECTURE.md](ARCHITECTURE.md). Task rules: [EXECUTION.md](EXECUTION.md).
 
 ## 1. Runtime topology
 
@@ -152,7 +152,7 @@ sequenceDiagram
 ## 7. Open architecture questions (parked for the owner or later specs)
 
 1. ~~Source layout~~ — **decided** ([ADR-029](../decisions/ADR-029-SOURCE-LAYOUT.md)): npm workspace with `packages/devweft` (core, CLI, TUI; modules as folders with a lint import rule) and private `packages/web`; `plugin-api` added at M7.
-2. How Ordewell is consumed: pinned npm dependency vs vendored copy (ADR-014 allows either).
+2. ~~How Ordewell is consumed~~ — **decided** ([ADR-030](../decisions/ADR-030-ORDEWELL-CONSUMPTION.md)): exact-pinned `@ordewell/core` npm dependency, imported only by the worker adapter and MCP host; bundle checks; vendoring only on listed triggers.
 3. Configuration format and location (TOML vs JSON; per-project file in the repository vs store only).
 4. Per-OS data roots (section 3).
 5. Logging: structured JSON lines with redaction, retention period.

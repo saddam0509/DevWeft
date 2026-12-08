@@ -30,5 +30,6 @@
 | DW-ADR-026 | Confirmed | [Browser manager: capability-routed engines (Lightpanda for DOM, Playwright Chromium for visual/E2E), per-task contexts, route-level origin allowlist, hashed evidence](ADR-026-BROWSER-MANAGER.md) |
 | DW-ADR-027 | Confirmed | [Remote access: loopback listener behind SSH same-port forward or a private VPN with HTTPS proxy; opt-in remote mode with host allowlist, local pairing codes, `__Host-` cookies, read+approve scopes, revocation and 12 h expiry](ADR-027-REMOTE-ACCESS.md) |
 | DW-ADR-028 | Confirmed | [Releases 0.1–1.0 mapped to milestones and EXECUTION scenarios; per-PR and release gates; `main` ruleset with no agent bypass; branch naming](ADR-028-RELEASES-GATES-BRANCH-POLICY.md) |
+| DW-ADR-029 | Confirmed | [Source layout: two-package npm workspace (`packages/devweft` for core, CLI and TUI; private `packages/web`); module boundaries by lint rule; `plugin-api` at M7](ADR-029-SOURCE-LAYOUT.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

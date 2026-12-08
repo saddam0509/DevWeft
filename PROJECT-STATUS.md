@@ -12,7 +12,7 @@ Updated: 2026-12-08 | Stage: M0, product foundation and technology selection
 | Technology discovery | Initial baseline complete | [Register](docs/technology-register/REGISTER.md): 30 latest owner-supplied resources and 62 earlier candidates/references |
 | Foundation reuse strategy | Approved | [ADR-013](docs/decisions/ADR-013-MODULAR-REUSE.md) |
 | 1. Master technology evaluation | Complete | Execution boundary ([ADR-014](docs/decisions/ADR-014-EXECUTION-BOUNDARY.md)) and provider gateway ([ADR-015](docs/decisions/ADR-015-PROVIDER-GATEWAY.md)) approved with gate tests; core language/runtime ([ADR-016](docs/decisions/ADR-016-CORE-LANGUAGE-RUNTIME.md)) and durable store ([ADR-017](docs/decisions/ADR-017-DURABLE-STORE.md)) and IPC/adapter protocol ([ADR-018](docs/decisions/ADR-018-IPC-ADAPTER-PROTOCOL.md)) web UI ([ADR-019](docs/decisions/ADR-019-WEB-UI-FRAMEWORK.md)) and terminal interface ([ADR-020](docs/decisions/ADR-020-TUI-AND-CLI.md)) and provider catalogue/eligibility/accounts ([ADR-021](docs/decisions/ADR-021-PROVIDER-CATALOGUE-ELIGIBILITY-ACCOUNTS.md)) and worker isolation ([ADR-022](docs/decisions/ADR-022-WORKER-ISOLATION.md)) approved; ADR-023–028 (OS matrix, skill intake, knowledge, browser, remote access, releases/gates/branch policy) ratified 2026-12-08 |
-| 2. Final technical architecture | Draft | [TECHNICAL-ARCHITECTURE.md](docs/architecture/TECHNICAL-ARCHITECTURE.md): topology, modules and ports, data, flows, trust zones, packaging; 7 open questions listed; final once §7 questions are answered |
+| 2. Final technical architecture | Draft | [TECHNICAL-ARCHITECTURE.md](docs/architecture/TECHNICAL-ARCHITECTURE.md): topology, modules and ports, data, flows, trust zones, packaging; source layout decided ([ADR-029](docs/decisions/ADR-029-SOURCE-LAYOUT.md)); 6 open questions left; final once §7 questions are answered |
 | 3. Detailed functional specifications | Pending | Modules, journeys, data, APIs, permissions, failure states, acceptance criteria |
 | 4. OpenSpec | Pending | Initialise DevWeft's own specification workflow after approval |
 | 5. Development planning | Pending | Milestones, epics, task dependencies, GitHub issues and approved branch strategy |
@@ -20,7 +20,7 @@ Updated: 2026-12-08 | Stage: M0, product foundation and technology selection
 
 ## Next decision — Point 2 open questions
 
-**Next:** answer the seven open questions in [TECHNICAL-ARCHITECTURE.md §7](docs/architecture/TECHNICAL-ARCHITECTURE.md), one at a time, to finalise Point 2. Do not repeat execution-boundary, gateway, language, store, IPC, web UI, TUI, provider-eligibility, isolation, OS, skill, knowledge, browser, remote or release research.
+**Next:** answer the remaining six open questions (question 1 decided: [ADR-029](docs/decisions/ADR-029-SOURCE-LAYOUT.md); next is question 2, Ordewell pin vs vendor) in [TECHNICAL-ARCHITECTURE.md §7](docs/architecture/TECHNICAL-ARCHITECTURE.md), one at a time, to finalise Point 2. Do not repeat execution-boundary, gateway, language, store, IPC, web UI, TUI, provider-eligibility, isolation, OS, skill, knowledge, browser, remote or release research.
 
 ### Parked for the owner (needs a decision, download, account or settings change)
 
@@ -31,7 +31,7 @@ Updated: 2026-12-08 | Stage: M0, product foundation and technology selection
 5. Apply the GitHub ruleset on `main` and set up an agent GitHub App or fine-grained token (ADR-028).
 6. Code signing for Windows and macOS (paid accounts) (ADR-023, ADR-028).
 7. Keychain access method; Linux needs `libsecret-tools` (ADR-021).
-8. Point 2 open questions: source layout, Ordewell pin vs vendor, config format, data roots, logging, plugin interface, telemetry ([TECHNICAL-ARCHITECTURE.md §7](docs/architecture/TECHNICAL-ARCHITECTURE.md)).
+8. Point 2 open questions: Ordewell pin vs vendor, config format, data roots, logging, plugin interface, telemetry ([TECHNICAL-ARCHITECTURE.md §7](docs/architecture/TECHNICAL-ARCHITECTURE.md)).
 
 Open items to test before release: ADR-015 Magpie conditions; ADR-018 Windows token-file ACL, stream buffering by proxies/antivirus, session expiry/revocation; ADR-019 Firefox/Safari, SEA asset embedding, keyboard/screen-reader use, long-log performance; ADR-020 Windows/macOS terminals and SEA builds, keyboard/paste, web UI assets in the SEA, GPG verification of Node downloads; ADR-021 first verified overlay entries, live listings and limit readers against real accounts; ADR-022 real agent task inside L1, macOS Seatbelt with whole agents, Windows/WSL2, other distributions' user-namespace policies, egress allowlist, shared-clone cleanup and `gc` safety; ADR-024 SARIF mapping, licence detection, per-agent skill paths; ADR-025 `.gitignore` handling, very large repositories, ranking quality; ADR-026 real-world sites on Lightpanda, browsers inside L1; ADR-027 real transports and mobile browsers.
 

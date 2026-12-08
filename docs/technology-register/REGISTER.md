@@ -104,7 +104,7 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [ACP](https://agentclientprotocol.com/) | Protocol | Agent interoperability candidate |
 | [MCP](https://modelcontextprotocol.io/) | Protocol | Tool adapters and capabilities |
 | [React](https://react.dev/) | UI | Candidate frontend, not chosen |
-| [Go / Rust / TypeScript](https://go.dev/) | Core language candidates | Compare after source review; not chosen |
+| [TypeScript](https://www.typescriptlang.org/) on [Node.js](https://nodejs.org/) 24 LTS+ | Core language/runtime | Chosen ([ADR-016](../decisions/ADR-016-CORE-LANGUAGE-RUNTIME.md)); Go only for the optional Magpie gateway process; Rust not used |
 
 ## Provider catalogue seed categories
 

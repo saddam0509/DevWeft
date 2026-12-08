@@ -22,4 +22,4 @@ Discover -> quarantine -> source and licence validation -> static/security scan 
 
 ## Security boundaries
 
-Skill scanner findings and AI review are fallible. Unknown or high-risk sources stay quarantined. Human approval is not a substitute for isolation. Sandbox choice is decided ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)); exact scanner integration and disclosure workflow remain open.
+Skill scanner findings and AI review are fallible. Unknown or high-risk sources stay quarantined. Human approval is not a substitute for isolation. Sandbox choice is decided ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)); skill intake and scanner integration are proposed in [ADR-024](../decisions/ADR-024-SKILL-INTAKE-AND-SCANNING.md); the disclosure workflow remains open.

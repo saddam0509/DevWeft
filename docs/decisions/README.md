@@ -12,7 +12,7 @@
 | DW-ADR-008 | Proposed | Independent controller, one scheduler and durable state, per-task checkout isolation (shared clones, [ADR-022](ADR-022-WORKER-ISOLATION.md)) and explicit approval gates |
 | DW-ADR-009 | Confirmed (language/runtime ADR-016, database ADR-017, IPC/adapter ADR-018, web UI ADR-019, TUI/CLI ADR-020) | Core stack resolved |
 | DW-ADR-010 | Confirmed (gateway ADR-015; catalogue, eligibility and accounts ADR-021) | Keychain access method open |
-| DW-ADR-011 | Open (sandbox/isolation resolved by ADR-022; OS matrix ADR-023, skill intake ADR-024, knowledge backend ADR-025 and browser manager ADR-026 proposed) | Remote networking |
+| DW-ADR-011 | Proposed (sandbox/isolation confirmed in ADR-022; OS matrix ADR-023, skill intake ADR-024, knowledge backend ADR-025, browser manager ADR-026 and remote access ADR-027 awaiting owner ratification) | All sub-decisions recorded |
 | DW-ADR-012 | Open | Release milestones, exact validation gates and branch protection policy |
 | DW-ADR-013 | Confirmed | [Option C: modular open-source component reuse, not a wholesale fork or complete rewrite](ADR-013-MODULAR-REUSE.md) |
 | DW-ADR-014 | Confirmed | [Execution boundary: DevWeft-owned controller; Ordewell runner layer reused as pinned library behind a DevWeft worker interface](ADR-014-EXECUTION-BOUNDARY.md) |
@@ -28,5 +28,6 @@
 | DW-ADR-024 | Proposed — awaiting owner ratification | [Skill intake: DevWeft-owned quarantine, Agent Skills validation, inventory and tree-digest pinning; optional scanners (SkillSpector first, static, sealed) behind a port; never labelled safe](ADR-024-SKILL-INTAKE-AND-SCANNING.md) |
 | DW-ADR-025 | Proposed — awaiting owner ratification | [Knowledge backend: per-project SQLite FTS5 index (BM25; trigram opt-in) via an MCP search tool; XERJ and Graphify optional adapters; no embeddings by default](ADR-025-KNOWLEDGE-BACKEND.md) |
 | DW-ADR-026 | Proposed — awaiting owner ratification | [Browser manager: capability-routed engines (Lightpanda for DOM, Playwright Chromium for visual/E2E), per-task contexts, route-level origin allowlist, hashed evidence](ADR-026-BROWSER-MANAGER.md) |
+| DW-ADR-027 | Proposed — awaiting owner ratification | [Remote access: loopback listener behind SSH same-port forward or a private VPN with HTTPS proxy; opt-in remote mode with host allowlist, local pairing codes, `__Host-` cookies, read+approve scopes, revocation and 12 h expiry](ADR-027-REMOTE-ACCESS.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

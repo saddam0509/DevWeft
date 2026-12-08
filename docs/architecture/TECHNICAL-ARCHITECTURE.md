@@ -1,6 +1,6 @@
-# Technical architecture (Point 2 draft)
+# Technical architecture (Point 2)
 
-Status: **draft, 2026-12-08** — consolidates approved ADR-013 to ADR-032; final once the §7 open questions are answered. New choices made here are marked **(open)** and listed at the end. Conceptual planes: [ARCHITECTURE.md](ARCHITECTURE.md). Task rules: [EXECUTION.md](EXECUTION.md).
+Status: **final, 2026-12-08** — consolidates accepted ADR-013 to ADR-035; the §7 questions are closed by ADR-029 to ADR-035. Changes from here need a new or amended ADR. Conceptual planes: [ARCHITECTURE.md](ARCHITECTURE.md). Task rules: [EXECUTION.md](EXECUTION.md).
 
 ## 1. Runtime topology
 
@@ -61,7 +61,10 @@ Each external dependency sits behind a DevWeft-owned port, so it can be replaced
 | Knowledge | `KnowledgeIndex` | per-project SQLite FTS5 | ADR-025 |
 | Browser | `BrowserEngine`, `BrowserManager` | Lightpanda (DOM), Playwright Chromium (visual) | ADR-026 |
 | Evidence | `EvidenceStore` | content-addressed files + store rows | ADR-026, EXECUTION |
-| Platform | `Platform` | per-OS paths, process control, `doctor` | ADR-023 |
+| Platform | `Platform` | per-OS paths, process control, `doctor` | ADR-023, ADR-032 |
+| Configuration | `Config` | JSON files + schema, tighten-only project file | ADR-031 |
+| Logging | `Log`, redactor | JSON lines, rotation, local only | ADR-033 |
+| Plugins (M7) | plugin manifest, stdio JSON-RPC | none built in; process plugins sandboxed | ADR-034 |
 | Presentation | — | CLI (plain), TUI (Ink 8), web (React 19 + Vite) | ADR-019, ADR-020 |
 
 ## 3. Data
@@ -151,12 +154,12 @@ sequenceDiagram
 - Bundled data: models.dev snapshot, overlay. Not bundled: agents, browsers, Lightpanda, scanners, gateways (installed only with user consent).
 - Releases 0.1 to 1.0 and gates: ADR-028.
 
-## 7. Open architecture questions (parked for the owner or later specs)
+## 7. Architecture questions closed for Point 2
 
 1. ~~Source layout~~ — **decided** ([ADR-029](../decisions/ADR-029-SOURCE-LAYOUT.md)): npm workspace with `packages/devweft` (core, CLI, TUI; modules as folders with a lint import rule) and private `packages/web`; `plugin-api` added at M7.
 2. ~~How Ordewell is consumed~~ — **decided** ([ADR-030](../decisions/ADR-030-ORDEWELL-CONSUMPTION.md)): exact-pinned `@ordewell/core` npm dependency, imported only by the worker adapter and MCP host; bundle checks; vendoring only on listed triggers.
 3. ~~Configuration format and location~~ — **decided** ([ADR-031](../decisions/ADR-031-CONFIGURATION.md)): JSON with a published schema; user `<config>/config.json` plus optional repo `.devweft/config.json` that may only tighten trust settings without local approval; no secrets in files.
 4. ~~Per-OS data roots~~ — **decided** ([ADR-032](../decisions/ADR-032-DATA-ROOTS.md)): native per-OS locations split into config, data, logs and cache; `DEVWEFT_HOME` override; `doctor` prints paths and warns on WSL2 `/mnt` and network filesystems.
-5. Logging: structured JSON lines with redaction, retention period.
-6. Plugin interface for community adapters (M7).
-7. Telemetry: proposed none by default.
+5. ~~Logging~~ — **decided** ([ADR-033](../decisions/ADR-033-LOGGING.md)): own JSON-lines writer; one redactor for logs, evidence and UI streams; size rotation; 14/30-day retention; local only.
+6. ~~Plugin interface~~ — **decided** ([ADR-034](../decisions/ADR-034-PLUGIN-INTERFACE.md)): declarative manifests, or out-of-process stdio JSON-RPC plugins in the L1 sandbox with declared capabilities and ADR-024 intake; no third-party code in the controller; built at M7.
+7. ~~Telemetry~~ — **decided** ([ADR-035](../decisions/ADR-035-TELEMETRY.md)): none; no automatic network calls the user did not configure; manual update checks.

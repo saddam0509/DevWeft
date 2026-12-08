@@ -34,5 +34,8 @@
 | DW-ADR-030 | Confirmed | [Ordewell consumed as an exact-pinned `@ordewell/core` npm dependency behind `WorkerAdapter`; gated upgrades; bundle checks; vendoring triggers](ADR-030-ORDEWELL-CONSUMPTION.md) |
 | DW-ADR-031 | Confirmed | [Configuration: JSON files with a published schema; user file plus optional repository file that may only tighten trust settings without local approval; no secrets in files](ADR-031-CONFIGURATION.md) |
 | DW-ADR-032 | Confirmed | [Data roots: native per-OS locations split into config, data, logs and cache; `DEVWEFT_HOME` single-folder override](ADR-032-DATA-ROOTS.md) |
+| DW-ADR-033 | Confirmed | [Logging: own JSON-lines writer, one redactor for logs, evidence and UI streams, size rotation, local-only retention](ADR-033-LOGGING.md) |
+| DW-ADR-034 | Confirmed (delegated) | [Plugin interface: declarative manifests or sandboxed out-of-process stdio JSON-RPC plugins with declared capabilities; no third-party code in the controller; M7](ADR-034-PLUGIN-INTERFACE.md) |
+| DW-ADR-035 | Confirmed (delegated) | [No telemetry; no automatic network calls the user did not configure; manual update checks](ADR-035-TELEMETRY.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

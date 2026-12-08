@@ -1,6 +1,6 @@
 # Proposed architecture
 
-Status: conceptual, not implementation-selected. [Option C — modular component reuse](../decisions/ADR-013-MODULAR-REUSE.md) is approved; no particular candidate has been approved for embedding. Concrete modules, ports, data and flows: [TECHNICAL-ARCHITECTURE.md](TECHNICAL-ARCHITECTURE.md) (Point 2 draft).
+Status: conceptual, not implementation-selected. [Option C — modular component reuse](../decisions/ADR-013-MODULAR-REUSE.md) is approved; no particular candidate has been approved for embedding. Concrete modules, ports, data and flows: [TECHNICAL-ARCHITECTURE.md](TECHNICAL-ARCHITECTURE.md) (Point 2, final).
 
 ```mermaid
 flowchart TD

@@ -94,7 +94,7 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [Appium](https://github.com/appium/appium) | Testing | Optional mobile automation |
 | [tmux](https://github.com/tmux/tmux) | Process | Terminal persistence; not durable task state |
 | [systemd](https://systemd.io/) | Process | Linux supervision; OS-specific alternatives needed |
-| [SQLite](https://www.sqlite.org/) | State | Candidate local database |
+| [SQLite](https://www.sqlite.org/) via [`node:sqlite`](https://nodejs.org/api/sqlite.html) | State | Chosen ([ADR-017](../decisions/ADR-017-DURABLE-STORE.md)); `better-sqlite3` documented fallback |
 | [Git worktrees](https://git-scm.com/docs/git-worktree) | Isolation | Independent changes and branches |
 | [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) | Remote | Optional private networking; terms and cost review |
 | [Headscale](https://github.com/juanfont/headscale) | Remote | Self-hosted coordination |

@@ -10,7 +10,7 @@
 | DW-ADR-006 | Confirmed | Optional onboarding, GitHub approval, hardware-aware infrastructure approval, low-cost optional remote access |
 | DW-ADR-007 | Confirmed | Replace fragmented management experience with one open-source application |
 | DW-ADR-008 | Proposed | Independent controller, one scheduler and durable state, Git worktree isolation and explicit approval gates |
-| DW-ADR-009 | Open (language/runtime resolved by ADR-016) | Database, frontend, IPC and adapter protocol |
+| DW-ADR-009 | Open (language/runtime ADR-016, database ADR-017) | Frontend, IPC and adapter protocol |
 | DW-ADR-010 | Open (gateway part resolved by ADR-015) | Gateway design, provider catalogue maintenance, exact model eligibility, account policies and authentication |
 | DW-ADR-011 | Open | Skill scanner integration, knowledge backend, sandbox, browser manager, OS support matrix and remote networking |
 | DW-ADR-012 | Open | Release milestones, exact validation gates and branch protection policy |
@@ -18,5 +18,6 @@
 | DW-ADR-014 | Confirmed | [Execution boundary: DevWeft-owned controller; Ordewell runner layer reused as pinned library behind a DevWeft worker interface](ADR-014-EXECUTION-BOUNDARY.md) |
 | DW-ADR-015 | Confirmed | [Provider gateway optional and replaceable; default none (OpenCode native providers); Magpie first adapter, API-key/local only; Free Claude Code optional; OmniRoute catalogue reference only](ADR-015-PROVIDER-GATEWAY.md) |
 | DW-ADR-016 | Confirmed | [Core language/runtime: strict TypeScript on Node.js 24 LTS+, controller and Ordewell runner layer in one supervised process; SEA distribution with npm fallback](ADR-016-CORE-LANGUAGE-RUNTIME.md) |
+| DW-ADR-017 | Confirmed | [Durable store: `node:sqlite` behind a DevWeft Store port; WAL, single writer, fencing-token leases, event table; `better-sqlite3` fallback](ADR-017-DURABLE-STORE.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

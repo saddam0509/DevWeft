@@ -1,0 +1,57 @@
+# ADR-028 — Release milestones, validation gates and branch policy
+
+Date: 2026-12-08 | Status: **Proposed — awaiting owner ratification** (recorded under the owner's instruction to keep developing while away; resolves DW-ADR-012; applying the GitHub ruleset is parked for the owner) | Decision owner: DevWeft product owner.
+
+## Context
+
+ROADMAP.md lists M0–M7 without release cuts; EXECUTION.md lists ten end-to-end acceptance scenarios and leaves thresholds open. Rules already agreed: main untouched without owner approval, no autonomous merge into human-controlled branches, targeted deterministic tests with risk-based integration gates, no paid model calls without approval, no secrets in Git. ADR-023 fixes the CI OS matrix.
+
+## Evidence
+
+- Repository (GitHub API, 2026-12-08): public, default branch `main`, **no branch protection** (`404 Branch not protected`).
+- GitHub docs (read 2026-12-08): rulesets are available for public repositories on GitHub Free; bypass permissions are granted per ruleset.
+- GitHub does not let a pull request's author approve it, so a required-approval rule blocks a sole maintainer.
+- Existing gate scripts in `docs/research/evidence/` are deterministic and need no network, secrets or model calls (store, IPC, eligibility, sandbox, skill intake, knowledge, browser, remote): suitable as CI checks once ported into the codebase.
+
+## Alternatives
+
+A. **Pre-1.0 milestone releases with fixed scenario gates; per-change CI checks; GitHub ruleset on `main` with no agent bypass. Chosen.**
+B. Continuous releases from `main`. Rejected: no stable point for students; acceptance scenarios need bounded manual runs.
+C. Required human approvals on `main` now. Rejected while there is one maintainer (self-approval impossible); enable when a second maintainer joins.
+
+## Decision
+
+### Releases (semantic versions, pre-1.0: each minor = one milestone)
+
+| Release | Milestone | Must demonstrate (EXECUTION scenarios) |
+|---|---|---|
+| 0.1 | M1 walking skeleton: CLI, controller, store, one runner, shared-clone checkout, L1 sandbox on Linux | 8, 9, 10 (one real task committed on a task branch; main untouched; restart reconciles) |
+| 0.2 | M2 multi-provider dispatch, catalogue and eligibility, no-spend mode, recovery | 1, 2, 3, 4 |
+| 0.3 | M3–M4 skill intake, knowledge index, browser manager, approval workflow | 6, 7 |
+| 0.4 | M5 web UI and TUI | UI over 1–10 |
+| 0.5 | M6 SEA packaging on Tier 1–2, OS matrix CI, student free-only path | 4 and 5 on every Tier 1–2 OS |
+| 1.0 | M7 remote access, plugin interfaces, security policy, release integrity | all ten; no open high-severity findings |
+
+- Before 1.0 there is no API compatibility promise, but store migrations are forward-only and tested on upgrade.
+
+### Validation gates
+
+- **Every pull request (CI):** strict typecheck, lint, unit tests of changed modules, the evidence gates of touched subsystems with their mutants killed, secret scan, licence check of new dependencies (MIT, Apache-2.0, BSD, ISC, MPL-2.0 pass; anything else needs owner review), no network to third-party services, no model calls, no secrets in CI.
+- **Release:** full gate suite on the ADR-023 matrix; the milestone's scenarios run by the owner with a bounded budget (free or owner-approved models only); SBOM and SHA-256 checksums published; release notes list every unverified item.
+- **Real-agent tests** never run in CI; they run locally and are triggered by the owner.
+
+### Branch policy
+
+- **`main`:** GitHub ruleset — changes only by pull request; required status checks; no force push; no deletion; linear history. Required approvals: 0 while there is one maintainer, 1 (CODEOWNERS = owner) once a second maintainer exists. Bypass: owner only; never an agent identity.
+- **Branch names:** `task/<id>-<slug>` (one per task, ADR-022), `ai/integration` (architect merges reviewed task work, EXECUTION.md), `docs/*` (planning), `release/<x.y>` when needed.
+- **Agent credentials:** a GitHub App or fine-grained token limited to pushing `task/*` and `ai/*`; cannot change settings or merge to `main`.
+
+## Consequences
+
+- The first release proves a real outcome early (0.1), matching the roadmap rule against infrastructure detours.
+- With 0 required approvals, `main` protection relies on PR + checks + no agent bypass until a second maintainer joins.
+- Parked for the owner: applying the ruleset (repository settings change), the GitHub App/token setup, commit signing, release signing (ADR-023).
+
+## Reversal
+
+Milestone contents and thresholds can be re-cut per release; the ruleset can be edited without code changes.

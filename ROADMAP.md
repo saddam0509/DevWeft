@@ -1,6 +1,6 @@
 # Roadmap
 
-Proposed sequence, not committed dates or approved implementation scope.
+Proposed sequence, not committed dates or approved implementation scope. Release cuts (0.1–1.0) and gates are proposed in [ADR-028](docs/decisions/ADR-028-RELEASES-GATES-BRANCH-POLICY.md).
 
 | Phase | Deliverable | Exit criteria |
 |---|---|---|

@@ -35,4 +35,4 @@ Targeted tests on changed behaviour; full regression at meaningful integration m
 9. Restart the controller and reconcile leases, checkpoints and pending work.
 10. A real development task, not just synthetic connectivity, demonstrates useful output. Use bounded validation; do not deliberately exhaust subscriptions.
 
-Actual acceptance thresholds, supported OS/provider matrix and test environments remain to be agreed.
+Scenario-to-release mapping and gates are proposed in [ADR-028](../decisions/ADR-028-RELEASES-GATES-BRANCH-POLICY.md); the OS matrix in [ADR-023](../decisions/ADR-023-OS-SUPPORT-MATRIX.md). Provider matrix and test environments remain to be agreed.

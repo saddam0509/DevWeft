@@ -1,6 +1,6 @@
 # DevWeft — session handover
 
-Updated: 2026-12-07. This is the continuity document for a new ChatGPT conversation or a future coding agent. Read it together with PROJECT-STATUS.md and the linked canonical documents. It supersedes any stale chat recollection about current project state.
+Updated: 2026-12-08. This is the continuity document for a new ChatGPT conversation or a future coding agent. Read it together with PROJECT-STATUS.md and the linked canonical documents. It supersedes any stale chat recollection about current project state.
 
 ## 1. Project identity and authority
 
@@ -62,6 +62,8 @@ Optional design and education: OpenDesign, Unslop, Benji Taylor skills, Anime.js
 
 Option C: maximum practical source/component reuse with a DevWeft-owned modular architecture; no wholesale application fork and no rewrite everything. One authoritative controller and scheduler, not several competing state machines. Ordewell is the first candidate for substantial application/task/UI reuse; Claw Orchestrator for native engine execution; Gas Town for capacity scheduling/recovery patterns; Agetor for quota, discovery and recovery patterns. These are **candidates**, not approved dependencies. Agent Orchestrator, OpenWorker, Omnigent, Paperclip are alternative/reference candidates. See [FOUNDATION-EVALUATION.md](docs/research/FOUNDATION-EVALUATION.md) for exact selected source links, observed strengths and gaps. No applications executed or complete source audits performed. The register contains 92 rows (30 owner-supplied + 62 earlier); all remain candidates. Do not repeat completed discovery.
 
+**Execution boundary approved 2026-12-08 ([ADR-014](docs/decisions/ADR-014-EXECUTION-BOUNDARY.md), option B).** DevWeft owns the controller. Ordewell's runner layer is reused as a pinned library behind a DevWeft worker interface; import-graph analysis showed `StructuredRunner`, `OrdewellMcpServer`, runner accounts and limit readers do not load Ordewell's orchestrator/planner/supervisor. Gate test passed locally (547/547 upstream runner contract tests plus a DevWeft standalone `task_complete` test, [evidence](docs/research/evidence/ordewell-standalone.test.ts)). Rejected: extending Ordewell's orchestrator (planner-centric, de facto fork), driving its daemon (two schedulers), Claw `SessionManager` (loads its own orchestrator/swarm), combining both. Claw, Gas Town, Agetor remain references. Risks: Ordewell single maintainer and daily releases (pin, wrap), Node.js worker runtime constrains DW-ADR-009, real binaries/macOS/Windows not yet run.
+
 Gateway comparison still open: Magpie, OmniRoute and Free Claude Code. Free Claude Code licence AGPL-3.0-only; Task Master MIT + Commons Clause; GSAP custom; Dyad mixed Apache/FSL; ODS Portal separate; AppFlowy and Lightpanda AGPL. Check exact pinned sources, component boundaries and terms. No restricted upstream code copied. Core language, DB, UI framework, plugin/IPC protocol, sandbox, OS matrix, gateway, knowledge backend, browser and remote networking all pending final approval.
 
 ## 7. Read these documents in order
@@ -70,7 +72,7 @@ Gateway comparison still open: Magpie, OmniRoute and Free Claude Code. Free Clau
 2. [AGENTS.md](AGENTS.md) — agent work rules.
 3. [README.md](README.md) and [Vision](docs/product/VISION.md) — product identity.
 4. [PRD](docs/requirements/PRD.md) — DW-001 through DW-025.
-5. [Decision register](docs/decisions/README.md) and [approved ADR-013](docs/decisions/ADR-013-MODULAR-REUSE.md).
+5. [Decision register](docs/decisions/README.md), [approved ADR-013](docs/decisions/ADR-013-MODULAR-REUSE.md) and [approved ADR-014](docs/decisions/ADR-014-EXECUTION-BOUNDARY.md).
 6. [Architecture](docs/architecture/ARCHITECTURE.md) and [Execution](docs/architecture/EXECUTION.md).
 7. [Technology register](docs/technology-register/REGISTER.md) — full resources and URLs, including all 30 latest entries.
 8. [Evaluation methodology](docs/research/EVALUATION.md) and [Foundation source evaluation](docs/research/FOUNDATION-EVALUATION.md).
@@ -78,7 +80,7 @@ Gateway comparison still open: Magpie, OmniRoute and Free Claude Code. Free Clau
 
 ## 8. Exact next conversation task
 
-Resume **Point 1: Master Technology Evaluation**, after approval of Option C. First resolve the execution/component boundaries: assess whether Ordewell's task and application modules and Claw Orchestrator's execution interfaces can be extracted/reused cleanly, compare using one with extensions vs combining selective parts, and use Gas Town/Agetor as references for missing reliability. Next evaluate provider gateways and then the remaining core capability groups. Prioritise real fit, licence compatibility, cross-platform support, low hardware and token burden, native subscription/authorised account support, privacy and durable autonomous work. Present evidence and recommendation, distinguish findings from inference, identify exact remaining unknowns, discuss one decision at a time. Commit agreed decisions and update status/handover. Do not select technology merely because listed or implement before approval.
+Resume **Point 1: Master Technology Evaluation**. Option C (ADR-013) and the execution boundary (ADR-014) are approved; do not repeat that research. Next: the provider gateway decision (Magpie, OmniRoute, Free Claude Code; check Ordewell's existing provider routing first), then core language/runtime given the Node worker layer, durable store, UI, and the remaining core capability groups. Prioritise real fit, licence compatibility, cross-platform support, low hardware and token burden, native subscription/authorised account support, privacy and durable autonomous work. Present evidence and recommendation, distinguish findings from inference, identify exact remaining unknowns, discuss one decision at a time. Commit agreed decisions and update status/handover. Do not select technology merely because listed or implement before approval.
 
 After Point 1 is agreed: Point 2 final technical architecture; Point 3 detailed functional specs (modules, workflows, rules, data, API, permissions, UI/UX, acceptance); Point 4 OpenSpec; Point 5 milestones, epics, GitHub issues, dependencies, implementation order; Point 6 actual development strategy and execution, with DevWeft self-hosting its development when the core works. No application code has been written. Do not start by asking the owner to repeat the twelve answered questions or by performing unnecessary provider probes.
 

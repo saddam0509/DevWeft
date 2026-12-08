@@ -10,10 +10,11 @@
 | DW-ADR-006 | Confirmed | Optional onboarding, GitHub approval, hardware-aware infrastructure approval, low-cost optional remote access |
 | DW-ADR-007 | Confirmed | Replace fragmented management experience with one open-source application |
 | DW-ADR-008 | Proposed | Independent controller, one scheduler and durable state, Git worktree isolation and explicit approval gates |
-| DW-ADR-009 | Open | Core language, runtime foundation, database, frontend, IPC and adapter protocol |
+| DW-ADR-009 | Open (narrowed by ADR-014) | Core language, database, frontend, IPC and adapter protocol; worker layer runs on Node.js (in-process or sidecar) |
 | DW-ADR-010 | Open | Gateway design, provider catalogue maintenance, exact model eligibility, account policies and authentication |
 | DW-ADR-011 | Open | Skill scanner integration, knowledge backend, sandbox, browser manager, OS support matrix and remote networking |
 | DW-ADR-012 | Open | Release milestones, exact validation gates and branch protection policy |
 | DW-ADR-013 | Confirmed | [Option C: modular open-source component reuse, not a wholesale fork or complete rewrite](ADR-013-MODULAR-REUSE.md) |
+| DW-ADR-014 | Confirmed | [Execution boundary: DevWeft-owned controller; Ordewell runner layer reused as pinned library behind a DevWeft worker interface](ADR-014-EXECUTION-BOUNDARY.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

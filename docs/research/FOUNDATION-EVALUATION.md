@@ -85,3 +85,32 @@ See [full technology register](../technology-register/REGISTER.md) for all 92 ro
 ## Remaining evidence before foundation selection
 
 Inspect only the missing boundaries: Ordewell's public/core task and runner contracts, persistence, scheduler ownership and UI packaging; Claw Orchestrator exported API for one task and engine capabilities, failover limits, account identity and state; determine whether adapter integration or a single extended component is simpler than extraction. Then compare gateways for legal authentication, official provider coverage, free tiers, quotas, no-spend, streaming/tool support, OS, dependency/licence boundaries. No need to rerun prior broad README or repository tree discovery. Use local/mock tests only when needed after design; one bounded real task after implementation, no deliberate quota exhaustion.
+
+*The execution-boundary items above were resolved on 2026-12-08 (next section). Gateway comparison remains open.*
+
+## Execution boundary evaluation (2026-12-08)
+
+Sources: Ordewell `71e8bf062a3bf8332bc09d2af9acf4b9ae28f03b` (core v0.16.0, Apache-2.0); Claw Orchestrator `b8ffbb4f0dd5f48656932c807d276b96bb6cd429` (v8.6.0, MIT). Method: transitive runtime-import analysis of TypeScript sources (type-only imports excluded), targeted file/ADR reading, and one local test run. Outcome: [ADR-014](../decisions/ADR-014-EXECUTION-BOUNDARY.md), option B.
+
+| Module | Runtime import closure | Loads orchestrator / planner / plan store / supervisor / createSession? |
+|---|---|---|
+| Ordewell `StructuredRunner` (all agents) | 257/556 files, ~57k lines | No |
+| Ordewell Claude Code / OpenCode adapters | ~110 files, ~30k lines | No |
+| Ordewell `OrdewellMcpServer` (task tools) | 58 files | No |
+| Ordewell `GitWorktreeIsolation` / `SkillsService` / `AccountLimitMonitor` | 41 / 34 / 1 files | No |
+| Ordewell `createSession` (full application) | 481 files | Yes |
+| Claw `SessionManager` | 181/197 files, ~93k lines | Yes: own orchestrator, autoloop, swarm, council |
+| Claw base session classes | ~81 files | Yes: `types.ts` imports the swarm engine at runtime |
+| Claw `engine-spawn.ts` | 23 files | No |
+
+Verified findings:
+- Ordewell ships 18 runner manifests (Claude Code, Codex, Cursor agent, Antigravity CLI, OpenCode, Cline, Gemini, Goose, Copilot, Qwen, Kimi, Pi, DeepSeek, Grok and others) plus a generic ACP connector; accounts are separate sign-in folders run as runners of their own (Ordewell ADR-0082).
+- Durable state: per-root append-only event log behind an `EventStore` port (SQLite noted as future), session leases, multi-workspace daemon, shared `SlotPool`.
+- Usage limits: tasks pause until reset; moving work to another runner (`carryOver`) exists but is triggered by the user, planner or AI supervisor. The supervisor is the planner conversation (levels Off/Watch/Act); Ordewell ADR-0029 states the run never depends on it. Deterministic, architect-independent reassignment is a DevWeft responsibility.
+- OS: Ordewell has a Windows support ADR and CI on Windows and Linux images; Claw CI is Ubuntu-only and its sessions persist to one JSON file under `~/.openclaw`.
+- Maintenance: Ordewell created 2026-07-31, ~98% of commits by one maintainer, several releases per day. Claw created 2026-01-30, three regular contributors, daily releases.
+- Ordewell's name and logos are trademarked (NOTICE); UI packages depend on `@ordewell/core` and its daemon contract, so UI reuse is not assumed.
+
+Gate test (local, `npm ci --ignore-scripts` of `packages/core` only, no paid resources): Ordewell runner contract suites `StructuredRunner`, `StructuredSession.contract`, `runnerConnectors.contract`, `runnerProcess.contract`, `runnerCommandLine.contract` passed 547/547 (four of these five load no orchestrator/planner). [DevWeft standalone test](evidence/ordewell-standalone.test.ts) passed: a host-owned `OrdewellMcpServer` plus `StructuredRunner` with the Claude Code adapter and a scripted fake process; the agent-facing MCP config pointed to the host's loopback server, and a `task_complete` call over HTTP reached `session.onTaskComplete`. A deliberately wrong assertion failed, confirming the test is effective.
+
+Not verified: real agent binaries, macOS and Windows at runtime, hidden global state in the runner layer (e.g. `sharedMcpServer` default), dynamic imports outside the static analysis.

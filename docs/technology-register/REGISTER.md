@@ -52,6 +52,7 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [Agetor](https://github.com/alamops/agetor) | UI / execution | Local agent board |
 | [Beads](https://github.com/gastownhall/beads) | Task state | Durable dependencies and memory; verify canonical repository |
 | [Magpie](https://github.com/yetone/magpie) | Gateway | MIT, Go. First optional gateway adapter, API-key/local only ([ADR-015](../decisions/ADR-015-PROVIDER-GATEWAY.md)) |
+| [models.dev](https://models.dev/) | Model catalogue | Chosen as bundled capability/price snapshot ([ADR-021](../decisions/ADR-021-PROVIDER-CATALOGUE-ELIGIBILITY-ACCOUNTS.md)); MIT; refresh opt-in |
 | [OmniRoute](https://github.com/cheaper-inference/OmniRoute) | Gateway | MIT, Next.js. Not used at runtime; free-tier/ToS catalogue as reference data ([ADR-015](../decisions/ADR-015-PROVIDER-GATEWAY.md)) |
 | Unsnooze (Canonical repository to confirm) | Recovery | Session resume; secondary rather than task authority |
 | [Poracode](https://github.com/Porabuild/Poracode) | UI / execution | Unified terminal workspace; verify exact project |

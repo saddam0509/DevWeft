@@ -11,7 +11,7 @@
 | DW-ADR-007 | Confirmed | Replace fragmented management experience with one open-source application |
 | DW-ADR-008 | Proposed | Independent controller, one scheduler and durable state, Git worktree isolation and explicit approval gates |
 | DW-ADR-009 | Confirmed (language/runtime ADR-016, database ADR-017, IPC/adapter ADR-018, web UI ADR-019, TUI/CLI ADR-020) | Core stack resolved |
-| DW-ADR-010 | Open (gateway part resolved by ADR-015) | Gateway design, provider catalogue maintenance, exact model eligibility, account policies and authentication |
+| DW-ADR-010 | Confirmed (gateway ADR-015; catalogue, eligibility and accounts ADR-021) | Keychain access method open |
 | DW-ADR-011 | Open | Skill scanner integration, knowledge backend, sandbox, browser manager, OS support matrix and remote networking |
 | DW-ADR-012 | Open | Release milestones, exact validation gates and branch protection policy |
 | DW-ADR-013 | Confirmed | [Option C: modular open-source component reuse, not a wholesale fork or complete rewrite](ADR-013-MODULAR-REUSE.md) |
@@ -22,5 +22,6 @@
 | DW-ADR-018 | Confirmed | [IPC and adapter protocol: loopback HTTP/JSON + SSE with one admission function (token, Host, Origin, one-time UI bootstrap); MCP for agents and tools; ACP via Ordewell](ADR-018-IPC-ADAPTER-PROTOCOL.md) |
 | DW-ADR-019 | Confirmed | [Local web UI: React 19 + Vite + strict TypeScript SPA embedded in the SEA, strict CSP; selected Ordewell components copied and adapted; Preact fallback](ADR-019-WEB-UI-FRAMEWORK.md) |
 | DW-ADR-020 | Confirmed | [Terminal interface: Ink 8 TUI with bounded live views; plain CLI commands and `logs -f`; SEA embeds Node 26 LTS with an ES module entry (amends ADR-016)](ADR-020-TUI-AND-CLI.md) |
+| DW-ADR-021 | Confirmed | [Provider catalogue (models.dev snapshot + live listing + reviewed overlay), deterministic eligibility (unknown price = paid, per-project training consent), native-sign-in accounts without same-provider failover, keychain secrets](ADR-021-PROVIDER-CATALOGUE-ELIGIBILITY-ACCOUNTS.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

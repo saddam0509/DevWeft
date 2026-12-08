@@ -15,12 +15,12 @@ Initial baseline: 2026-12-07. All entries are candidates or references, not appr
 | [WeKnora](https://github.com/tencent/weknora) | Knowledge service | High | MIT per README | Optional advanced document retrieval/RAG |
 | [Agent OS](https://github.com/buildermethods/agent-os) | Standards workflow | Critical | MIT | Discover and inject relevant repository conventions |
 | [ODS](https://github.com/Osmantic/ODS) | Local AI deployment | High | Apache-2.0 core; Portal separate | Hardware detection, local models and services; Windows via WSL2 |
-| [SkillSpector](https://github.com/NVIDIA/SkillSpector) | Skill security | Critical | Apache-2.0 per README | Proposed optional scanner adapter, static and sealed ([ADR-024](../decisions/ADR-024-SKILL-INTAKE-AND-SCANNING.md)); safety not guaranteed |
+| [SkillSpector](https://github.com/NVIDIA/SkillSpector) | Skill security | Critical | Apache-2.0 per README | Chosen optional scanner adapter, static and sealed ([ADR-024](../decisions/ADR-024-SKILL-INTAKE-AND-SCANNING.md)); safety not guaranteed |
 | [Unslop](https://github.com/heydamir/unslop) | UI skill | High | Verify | Task-scoped UI design review/refinement |
 | [100x Engineer Skill](https://github.com/DeadInternetStudios/100x-engineer-skill) | Verification workflow | High | MIT | Risk-based invariants and evidence; not blanket formal proof |
 | [Benji Taylor skills](https://github.com/benjitaylor/skills) | Design skills | Medium | Per skill | Stageshow, React-based design/motion; asset rights |
 | [BLA](https://github.com/qybaihe/bla) | Specialist security | Optional | MIT per README | Software protection; specialised, authorised only |
-| [XERJ](https://github.com/xerj-org/xerj) | Knowledge search | Critical | Apache-2.0 (release binaries add proprietary model crates, off by default) | Proposed optional adapter ([ADR-025](../decisions/ADR-025-KNOWLEDGE-BACKEND.md)) |
+| [XERJ](https://github.com/xerj-org/xerj) | Knowledge search | Critical | Apache-2.0 (release binaries add proprietary model crates, off by default) | Chosen optional adapter ([ADR-025](../decisions/ADR-025-KNOWLEDGE-BACKEND.md)) |
 | [Cybersecurity Skills](https://github.com/mukul975/anthropic-cybersecurity-skills) | Security skills | High | Apache-2.0 per README | Community not official Anthropic; per-skill risk gates |
 | [Crawl4AI](https://github.com/unclecode/crawl4AI) | Research tool | High | Apache-2.0 crawler | Self-hosted extraction; separate cloud service |
 | [GSAP](https://github.com/greensock/gsap) | Animation | Optional | Custom no-charge licence | Restrictions; prefer permissive alternatives for core |
@@ -86,10 +86,10 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Workflow | Specification-driven development and existing project import |
 | [Agent Skills](https://agentskills.io/specification) | Standard | Portable skill format |
 | [Vercel Skills](https://github.com/vercel-labs/skills) | Skill manager | Discovery, install/sync after security review |
-| [Lightpanda](https://github.com/lightpanda-io/browser) | Browser | Proposed light DOM engine, separate process, not bundled (AGPL-3.0); screenshots ignore CSS ([ADR-026](../decisions/ADR-026-BROWSER-MANAGER.md)) |
+| [Lightpanda](https://github.com/lightpanda-io/browser) | Browser | Chosen light DOM engine, separate process, not bundled (AGPL-3.0); screenshots ignore CSS ([ADR-026](../decisions/ADR-026-BROWSER-MANAGER.md)) |
 | [Chromium](https://www.chromium.org/) | Browser | Full engine for rendering and E2E |
 | [Firefox](https://www.mozilla.org/firefox/) | Browser | Optional cross-browser verification |
-| [Playwright](https://github.com/microsoft/playwright) | Testing | Proposed full engine manager for Chromium visual/E2E ([ADR-026](../decisions/ADR-026-BROWSER-MANAGER.md)) |
+| [Playwright](https://github.com/microsoft/playwright) | Testing | Chosen full engine manager for Chromium visual/E2E ([ADR-026](../decisions/ADR-026-BROWSER-MANAGER.md)) |
 | [Playwright CLI](https://github.com/microsoft/playwright-cli) | Browser | Token-efficient agent interface |
 | [Agent Browser](https://github.com/vercel-labs/agent-browser) | Browser | Alternative concise automation |
 | [Appium](https://github.com/appium/appium) | Testing | Optional mobile automation |

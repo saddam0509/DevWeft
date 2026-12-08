@@ -1,6 +1,6 @@
 # ADR-028 — Release milestones, validation gates and branch policy
 
-Date: 2026-12-08 | Status: **Proposed — awaiting owner ratification** (recorded under the owner's instruction to keep developing while away; resolves DW-ADR-012; applying the GitHub ruleset is parked for the owner) | Decision owner: DevWeft product owner.
+Date: 2026-12-08 | Status: **Accepted** (recorded as proposed while the owner was away; owner ratified 2026-12-08: "Ratify all"; resolves DW-ADR-012; applying the GitHub ruleset is parked for the owner) | Decision owner: DevWeft product owner.
 
 ## Context
 

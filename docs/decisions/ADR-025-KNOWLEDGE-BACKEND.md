@@ -1,6 +1,6 @@
 # ADR-025 — Knowledge backend: built-in SQLite FTS5 project index, optional graph/vector adapters
 
-Date: 2026-12-08 | Status: **Proposed — awaiting owner ratification** (recorded under the owner's instruction to keep developing while away; resolves the knowledge-backend part of DW-ADR-011) | Decision owner: DevWeft product owner.
+Date: 2026-12-08 | Status: **Accepted** (recorded as proposed while the owner was away; owner ratified 2026-12-08: "Ratify all"; resolves the knowledge-backend part of DW-ADR-011) | Decision owner: DevWeft product owner.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # Technical architecture (Point 2 draft)
 
-Status: **provisional draft, 2026-12-08** — consolidates approved ADR-013 to ADR-022 and proposed ADR-023 to ADR-028; changes when the owner ratifies or amends them. New choices made here are marked **(open)** and listed at the end. Conceptual planes: [ARCHITECTURE.md](ARCHITECTURE.md). Task rules: [EXECUTION.md](EXECUTION.md).
+Status: **draft, 2026-12-08** — consolidates approved ADR-013 to ADR-028; final once the §7 open questions are answered. New choices made here are marked **(open)** and listed at the end. Conceptual planes: [ARCHITECTURE.md](ARCHITECTURE.md). Task rules: [EXECUTION.md](EXECUTION.md).
 
 ## 1. Runtime topology
 

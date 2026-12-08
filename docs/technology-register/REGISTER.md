@@ -103,8 +103,9 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) | Remote | Optional hosted service, authentication/cost review |
 | [ACP](https://agentclientprotocol.com/) | Protocol | Used via Ordewell's ACP connector ([ADR-018](../decisions/ADR-018-IPC-ADAPTER-PROTOCOL.md)); DevWeft as ACP agent deferred |
 | [MCP](https://modelcontextprotocol.io/) | Protocol | Chosen for agent task tools and tool/browser/knowledge adapters ([ADR-018](../decisions/ADR-018-IPC-ADAPTER-PROTOCOL.md)) |
+| [Ink](https://github.com/vadimdemedes/ink) | TUI | Chosen for the full-screen TUI with bounded views ([ADR-020](../decisions/ADR-020-TUI-AND-CLI.md)); MIT |
 | [React](https://react.dev/) + [Vite](https://vite.dev/) | UI | Chosen for the local web UI ([ADR-019](../decisions/ADR-019-WEB-UI-FRAMEWORK.md)); Preact documented fallback |
-| [TypeScript](https://www.typescriptlang.org/) on [Node.js](https://nodejs.org/) 24 LTS+ | Core language/runtime | Chosen ([ADR-016](../decisions/ADR-016-CORE-LANGUAGE-RUNTIME.md)); Go only for the optional Magpie gateway process; Rust not used |
+| [TypeScript](https://www.typescriptlang.org/) on [Node.js](https://nodejs.org/) 24 LTS+ | Core language/runtime | Chosen ([ADR-016](../decisions/ADR-016-CORE-LANGUAGE-RUNTIME.md)); SEA embeds Node 26 LTS ([ADR-020](../decisions/ADR-020-TUI-AND-CLI.md)); Go only for the optional Magpie gateway process; Rust not used |
 
 ## Provider catalogue seed categories
 

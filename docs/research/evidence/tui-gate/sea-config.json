@@ -1,0 +1,1 @@
+{ "main": "dist-es/tui-bounded.mjs", "mainFormat": "module", "output": "dw-tui", "disableExperimentalSEAWarning": true }

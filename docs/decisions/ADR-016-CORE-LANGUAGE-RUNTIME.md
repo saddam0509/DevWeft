@@ -24,14 +24,14 @@ D. TypeScript on Bun or Deno. Rejected for now: Ordewell targets Node and uses `
 
 - Controller, CLI/TUI and worker integration are written in **strict TypeScript** and run on **Node.js 24 LTS or newer**; CI tests 24 and 26. Node 22 is excluded (EOL 2027-04-30).
 - Controller, Ordewell runner layer and task-tool MCP server run in **one supervised process**; crash recovery relies on the durable store and lease reconciliation already required (EXECUTION.md scenario 9).
-- Distribution: Node SEA single executable where supported; npm package as the fallback (and the only path for macOS x64 until SEA supports it).
+- Distribution: Node SEA single executable where supported; npm package as the fallback (and the only path for macOS x64 until SEA supports it). **Amended 2026-12-08 by [ADR-020](ADR-020-TUI-AND-CLI.md):** the SEA embeds Node 26 LTS, built with `node --build-sea` and an ES module entry (`"mainFormat": "module"`), because Node 24 SEA accepts only a CommonJS main script and Ink 8 needs top-level `await`; Node 24 LTS stays the minimum for the npm package.
 - Go is used only for the optional Magpie gateway process (ADR-015). Gas Town (Go) stays a design reference; its patterns are reimplemented, not linked.
 
 ## Consequences
 
 - Long-running JavaScript process: needs supervision, memory monitoring and restart reconciliation.
 - SEA is not yet stable; keep npm working and revisit when SEA reaches stability 2.
-- Open, next decisions: durable store (`node:sqlite` release candidate vs `better-sqlite3` vs other), IPC/adapter protocol for external tools, and UI framework.
+- Follow-up decisions: durable store (ADR-017), IPC/adapter protocol (ADR-018), web UI (ADR-019), TUI and SEA runtime (ADR-020).
 - Not verified: SEA build containing the Ordewell runner layer; Windows/macOS runtime; controller memory/CPU footprint on low-end student hardware.
 
 ## Reversal

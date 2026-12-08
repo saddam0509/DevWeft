@@ -1,6 +1,6 @@
 # Technical architecture (Point 2 draft)
 
-Status: **draft, 2026-12-08** — consolidates approved ADR-013 to ADR-031; final once the §7 open questions are answered. New choices made here are marked **(open)** and listed at the end. Conceptual planes: [ARCHITECTURE.md](ARCHITECTURE.md). Task rules: [EXECUTION.md](EXECUTION.md).
+Status: **draft, 2026-12-08** — consolidates approved ADR-013 to ADR-032; final once the §7 open questions are answered. New choices made here are marked **(open)** and listed at the end. Conceptual planes: [ARCHITECTURE.md](ARCHITECTURE.md). Task rules: [EXECUTION.md](EXECUTION.md).
 
 ## 1. Runtime topology
 
@@ -87,7 +87,7 @@ Each external dependency sits behind a DevWeft-owned port, so it can be replaced
 - Knowledge index: one FTS5 file per project, rebuildable (ADR-025).
 - Bearer token file: owner-only permissions (ADR-018).
 
-### Data folder layout (open: exact per-OS roots)
+### Data folder layout (roots: [ADR-032](../decisions/ADR-032-DATA-ROOTS.md))
 
 ```text
 <data>/store.db                      main store
@@ -101,7 +101,7 @@ Each external dependency sits behind a DevWeft-owned port, so it can be replaced
 <repo>/.devweft/config.json          optional project settings; may only tighten (ADR-031)
 ```
 
-Proposed roots **(open)**: XDG data/config folders on Linux, `~/Library/Application Support/DevWeft` on macOS, `%LOCALAPPDATA%\DevWeft` on Windows.
+Roots ([ADR-032](../decisions/ADR-032-DATA-ROOTS.md)): XDG config/data/state/cache folders on Linux; `~/Library/Application Support/DevWeft/{Config,Data}`, `~/Library/Logs/DevWeft`, `~/Library/Caches/DevWeft` on macOS; `%LOCALAPPDATA%\DevWeft\{Config,Data,Logs,Cache}` on Windows; `DEVWEFT_HOME` puts all four under one folder. `<cache>` holds only rebuildable files (catalogue snapshot, browser binaries).
 
 ## 4. Main flows
 
@@ -156,7 +156,7 @@ sequenceDiagram
 1. ~~Source layout~~ — **decided** ([ADR-029](../decisions/ADR-029-SOURCE-LAYOUT.md)): npm workspace with `packages/devweft` (core, CLI, TUI; modules as folders with a lint import rule) and private `packages/web`; `plugin-api` added at M7.
 2. ~~How Ordewell is consumed~~ — **decided** ([ADR-030](../decisions/ADR-030-ORDEWELL-CONSUMPTION.md)): exact-pinned `@ordewell/core` npm dependency, imported only by the worker adapter and MCP host; bundle checks; vendoring only on listed triggers.
 3. ~~Configuration format and location~~ — **decided** ([ADR-031](../decisions/ADR-031-CONFIGURATION.md)): JSON with a published schema; user `<config>/config.json` plus optional repo `.devweft/config.json` that may only tighten trust settings without local approval; no secrets in files.
-4. Per-OS data roots (section 3).
+4. ~~Per-OS data roots~~ — **decided** ([ADR-032](../decisions/ADR-032-DATA-ROOTS.md)): native per-OS locations split into config, data, logs and cache; `DEVWEFT_HOME` override; `doctor` prints paths and warns on WSL2 `/mnt` and network filesystems.
 5. Logging: structured JSON lines with redaction, retention period.
 6. Plugin interface for community adapters (M7).
 7. Telemetry: proposed none by default.

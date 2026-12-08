@@ -101,8 +101,8 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [WireGuard](https://www.wireguard.com/) | Remote | Private networking |
 | [FRP](https://github.com/fatedier/frp) | Remote | Reverse proxy; authentication required |
 | [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) | Remote | Optional hosted service, authentication/cost review |
-| [ACP](https://agentclientprotocol.com/) | Protocol | Agent interoperability candidate |
-| [MCP](https://modelcontextprotocol.io/) | Protocol | Tool adapters and capabilities |
+| [ACP](https://agentclientprotocol.com/) | Protocol | Used via Ordewell's ACP connector ([ADR-018](../decisions/ADR-018-IPC-ADAPTER-PROTOCOL.md)); DevWeft as ACP agent deferred |
+| [MCP](https://modelcontextprotocol.io/) | Protocol | Chosen for agent task tools and tool/browser/knowledge adapters ([ADR-018](../decisions/ADR-018-IPC-ADAPTER-PROTOCOL.md)) |
 | [React](https://react.dev/) | UI | Candidate frontend, not chosen |
 | [TypeScript](https://www.typescriptlang.org/) on [Node.js](https://nodejs.org/) 24 LTS+ | Core language/runtime | Chosen ([ADR-016](../decisions/ADR-016-CORE-LANGUAGE-RUNTIME.md)); Go only for the optional Magpie gateway process; Rust not used |
 

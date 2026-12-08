@@ -2,7 +2,7 @@
 
 Updated: 2026-12-08 | Stage: M0, product foundation and technology selection
 
-**Current decisions:** Option C (modular reuse, [ADR-013](docs/decisions/ADR-013-MODULAR-REUSE.md)) and the execution boundary ([ADR-014](docs/decisions/ADR-014-EXECUTION-BOUNDARY.md)) are approved. DevWeft owns the controller; Ordewell's runner layer (`StructuredRunner`, runner manifests, task-tool MCP server, accounts, limit readers) is reused as a pinned library behind a DevWeft worker interface. Claw Orchestrator, Gas Town and Agetor are references only. Gateway, core language, database, UI and remaining subsystems are not yet approved.
+**Current decisions:** Option C (modular reuse, [ADR-013](docs/decisions/ADR-013-MODULAR-REUSE.md)) and the execution boundary ([ADR-014](docs/decisions/ADR-014-EXECUTION-BOUNDARY.md)) are approved. DevWeft owns the controller; Ordewell's runner layer (`StructuredRunner`, runner manifests, task-tool MCP server, accounts, limit readers) is reused as a pinned library behind a DevWeft worker interface. Claw Orchestrator, Gas Town and Agetor are references only. Provider gateway approved ([ADR-015](docs/decisions/ADR-015-PROVIDER-GATEWAY.md)): optional, default none (OpenCode native providers); Magpie first adapter, API-key/local only. Core language, database, UI and remaining subsystems are not yet approved.
 
 ## Planning sequence
 
@@ -11,7 +11,7 @@ Updated: 2026-12-08 | Stage: M0, product foundation and technology selection
 | Product vision and initial requirements | Documented | [Vision](docs/product/VISION.md), [PRD](docs/requirements/PRD.md); detailed module acceptance criteria still pending |
 | Technology discovery | Initial baseline complete | [Register](docs/technology-register/REGISTER.md): 30 latest owner-supplied resources and 62 earlier candidates/references |
 | Foundation reuse strategy | Approved | [ADR-013](docs/decisions/ADR-013-MODULAR-REUSE.md) |
-| 1. Master technology evaluation | In progress | Execution boundary approved ([ADR-014](docs/decisions/ADR-014-EXECUTION-BOUNDARY.md), gate test passed); next: provider gateway, then remaining core subsystems |
+| 1. Master technology evaluation | In progress | Execution boundary ([ADR-014](docs/decisions/ADR-014-EXECUTION-BOUNDARY.md)) and provider gateway ([ADR-015](docs/decisions/ADR-015-PROVIDER-GATEWAY.md)) approved with gate tests; next: core language/runtime, then remaining core subsystems |
 | 2. Final technical architecture | Pending | Decide core runtime, persistence, UI, protocols, OS and integration boundaries after evaluation |
 | 3. Detailed functional specifications | Pending | Modules, journeys, data, APIs, permissions, failure states, acceptance criteria |
 | 4. OpenSpec | Pending | Initialise DevWeft's own specification workflow after approval |
@@ -20,7 +20,7 @@ Updated: 2026-12-08 | Stage: M0, product foundation and technology selection
 
 ## Next decision — continue Point 1, not Point 2
 
-**Provider gateway (DW-ADR-010).** Compare Magpie, OmniRoute and Free Claude Code at source level, separating native CLI subscription usage (handled by Ordewell runner accounts under ADR-014) from API routing for OpenCode and other API-key harnesses. Check what Ordewell already provides (`ProviderRegistry`, `ProviderRouting`, `apiProviders`, per-runner key routes) before adding a gateway. Confirm canonical URLs, licences (Free Claude Code is AGPL-3.0-only), legal authentication, free tiers, no-spend behaviour, streaming/tool support and OS. Present alternatives and a recommendation. Then: core language/runtime given the Node worker layer (DW-ADR-009), durable store, UI, and remaining subsystems one at a time. Do not repeat the execution-boundary research.
+**Core language and runtime (DW-ADR-009).** The worker layer (ADR-014) runs on Node.js ≥20.3 and the optional gateway (ADR-015) is a separate Go process. Decide the controller language/runtime (TypeScript/Node in-process with Ordewell vs another language with a Node worker sidecar), then the durable store, IPC/adapter protocol and UI, one at a time. Do not repeat execution-boundary or gateway research. ADR-015 open conditions (Magpie spend limits, unknown prices, subscription detection, non-Linux runtime) remain to be tested before Magpie is enabled by default.
 
 ## Repository rules
 

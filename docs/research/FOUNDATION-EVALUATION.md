@@ -114,3 +114,19 @@ Verified findings:
 Gate test (local, `npm ci --ignore-scripts` of `packages/core` only, no paid resources): Ordewell runner contract suites `StructuredRunner`, `StructuredSession.contract`, `runnerConnectors.contract`, `runnerProcess.contract`, `runnerCommandLine.contract` passed 547/547 (four of these five load no orchestrator/planner). [DevWeft standalone test](evidence/ordewell-standalone.test.ts) passed: a host-owned `OrdewellMcpServer` plus `StructuredRunner` with the Claude Code adapter and a scripted fake process; the agent-facing MCP config pointed to the host's loopback server, and a `task_complete` call over HTTP reached `session.onTaskComplete`. A deliberately wrong assertion failed, confirming the test is effective.
 
 Not verified: real agent binaries, macOS and Windows at runtime, hidden global state in the runner layer (e.g. `sharedMcpServer` default), dynamic imports outside the static analysis.
+
+## Provider gateway evaluation (2026-12-08)
+
+Sources: Magpie `003ea565e1e3097cc60c3c581a3c295c1b640778`; OmniRoute `84e545b40cd684f188876840c4a3098bcb3e1b57` (canonical: `cheaper-inference/OmniRoute`); Free Claude Code `c75de5aef096828c8f7bf93b3155c9942cb279a0`; OpenCode provider and config docs. Outcome: [ADR-015](../decisions/ADR-015-PROVIDER-GATEWAY.md).
+
+| | Magpie | OmniRoute | Free Claude Code |
+|---|---|---|---|
+| Licence / stack | MIT; Go; gateway package ~185k lines coupled to ~55 internal packages (process, not library) | MIT; Next.js, 105 deps, Node 22/24 | AGPL-3.0-only (licence file; GitHub reports NOASSERTION); Python ==3.14.10; ~81k lines incl. Telegram/Discord bots |
+| Default bind | `127.0.0.1:3425` (`DefaultAddr`) | loopback components | `127.0.0.1` |
+| Spend caps | Per-key limits from persistent `usage.jsonl` (`internal/budget`) | Opt-in strict zero-cost filter | None found; README warns fallback may consume several providers |
+| ToS posture | Subscription pooling across agents, account failover, warm-up (conflict with DW-006) | 39 `*-web` executors, MITM module; `excludeTosAvoid` default true only for `avoid` on `auto` traffic; `caution` routed | Mostly official API keys; states it removes integrations no longer allowed |
+| Activity | 46.7k stars, created 2026-09 | 92.9k stars, ~12k commits by one maintainer, 1,166 open issues | 78k stars |
+
+OpenCode docs: native providers via models.dev (OpenRouter, Google, Vertex, Bedrock, xAI, openai-/anthropic-compatible), local Ollama/LM Studio/vLLM, custom `providers.<id>.settings.baseURL`, `policies` provider allow/deny; no documented provider fallback on quota errors and no spend caps.
+
+Gate test: [magpie_gate.py](evidence/magpie_gate.py), 15/15 passed (Anthropic tool-call translation both directions, non-streaming and streaming) against a local mock upstream; mutation of the mock's arguments failed 2 checks. Spend limits, unknown-price handling, subscription detection and non-Linux runtime not tested.

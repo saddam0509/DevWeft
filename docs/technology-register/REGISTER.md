@@ -51,8 +51,8 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [Paperclip](https://github.com/paperclipai/paperclip) | Execution | Persistent organisations, heartbeat and scheduling |
 | [Agetor](https://github.com/alamops/agetor) | UI / execution | Local agent board |
 | [Beads](https://github.com/gastownhall/beads) | Task state | Durable dependencies and memory; verify canonical repository |
-| [Magpie](https://github.com/yetone/magpie) | Gateway | Provider quota and routing; not independent task controller |
-| OmniRoute (Canonical repository to confirm) | Gateway | OpenAI-compatible routing and free/local alternatives |
+| [Magpie](https://github.com/yetone/magpie) | Gateway | MIT, Go. First optional gateway adapter, API-key/local only ([ADR-015](../decisions/ADR-015-PROVIDER-GATEWAY.md)) |
+| [OmniRoute](https://github.com/cheaper-inference/OmniRoute) | Gateway | MIT, Next.js. Not used at runtime; free-tier/ToS catalogue as reference data ([ADR-015](../decisions/ADR-015-PROVIDER-GATEWAY.md)) |
 | Unsnooze (Canonical repository to confirm) | Recovery | Session resume; secondary rather than task authority |
 | [Poracode](https://github.com/Porabuild/Poracode) | UI / execution | Unified terminal workspace; verify exact project |
 | Agent Manager (Exact repository to confirm) | Execution | Lifecycle management reference |

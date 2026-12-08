@@ -11,10 +11,11 @@
 | DW-ADR-007 | Confirmed | Replace fragmented management experience with one open-source application |
 | DW-ADR-008 | Proposed | Independent controller, one scheduler and durable state, Git worktree isolation and explicit approval gates |
 | DW-ADR-009 | Open (narrowed by ADR-014) | Core language, database, frontend, IPC and adapter protocol; worker layer runs on Node.js (in-process or sidecar) |
-| DW-ADR-010 | Open | Gateway design, provider catalogue maintenance, exact model eligibility, account policies and authentication |
+| DW-ADR-010 | Open (gateway part resolved by ADR-015) | Gateway design, provider catalogue maintenance, exact model eligibility, account policies and authentication |
 | DW-ADR-011 | Open | Skill scanner integration, knowledge backend, sandbox, browser manager, OS support matrix and remote networking |
 | DW-ADR-012 | Open | Release milestones, exact validation gates and branch protection policy |
 | DW-ADR-013 | Confirmed | [Option C: modular open-source component reuse, not a wholesale fork or complete rewrite](ADR-013-MODULAR-REUSE.md) |
 | DW-ADR-014 | Confirmed | [Execution boundary: DevWeft-owned controller; Ordewell runner layer reused as pinned library behind a DevWeft worker interface](ADR-014-EXECUTION-BOUNDARY.md) |
+| DW-ADR-015 | Confirmed | [Provider gateway optional and replaceable; default none (OpenCode native providers); Magpie first adapter, API-key/local only; Free Claude Code optional; OmniRoute catalogue reference only](ADR-015-PROVIDER-GATEWAY.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

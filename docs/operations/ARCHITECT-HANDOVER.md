@@ -28,12 +28,14 @@ The single durable record an incoming architect (Claude Code primary, Codex stan
 - M1-11 decision: protected-merge approval is disabled in M1 (501 `protected-approval-unavailable`).
   - No trustworthy human authentication exists, and ADR-028 keeps protected merges with the owner.
   - A later milestone needs an authentication-bound approval before re-enabling it.
-- In flight: M1-12 (#28).
-  - Worktree `../DevWeft-worktrees/m1-12-restart-reconciliation`, base 476fba4.
-  - Worker impl-m1-12-restart e3473d04, IMPL 1bbd6406, REVIEW 9ecf613c.
-  - Spec decisions: per-attempt Unix socket with a 32-byte capability; restart identity from pid, start time and boot id; the fence check moves inside the store transaction.
+- M1-12 (#28) and M1-13 (#29, code) are integrated. Baseline 7cef225: 409 tests, release check ok, 35 specs.
+  - #29 stays open, labelled awaiting-owner, until the owner runs scenarios 8, 9 and 10 (OA-11) and tags the release.
+- In flight: M1-14 (#31), a reviewed local overlay file.
+  - Without it no runner can be eligible, so `serve` cannot launch any worker.
+  - Worktree `../DevWeft-worktrees/m1-14-reviewed-overlay`, base be84b28.
+  - Worker impl-m1-14-reviewed-overlay cc27220b, IMPL b647a0d0, REVIEW ba0fd0d5.
 - Drafted, not queued: the M2 priced-candidate resolution spec, on branch `docs/spec-m2-priced-candidate-resolution` (4efcddd). It is acceptable as written and is queued with M2.
-- Next after M1-12: M1-13 (#29), the release 0.1 gate run by the owner (OA-11).
+- Next: after M1-14, the owner runs the release 0.1 scenarios. Then M2 starts, with the priced-candidate resolution draft and the agent-manager adapter (OA-3).
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
 - Next ready after review:

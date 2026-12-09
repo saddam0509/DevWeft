@@ -1,0 +1,142 @@
+# Spec Delta
+
+## Purpose
+
+Per-OS data roots resolved in one place, user-only folders, and the `doctor` diagnostics that report paths, platform warnings and configured outbound destinations.
+
+## MODIFIED Requirements
+
+### Requirement: Per-OS data roots
+The system SHALL resolve `<config>`, `<data>`, `<logs>` and `<cache>` per OS per ADR-032, and all callers SHALL use `Platform.paths()` rather than constructing paths separately. (ADR-032; PRD DW-002)
+
+#### Scenario: Linux XDG absolute values are honoured
+- **WHEN** `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` are set to absolute paths on Linux
+- **THEN** `Platform.paths()` returns `<xdg-config>/devweft`, `<xdg-data>/devweft`, `<xdg-state>/devweft/logs` and `<xdg-cache>/devweft`
+
+#### Scenario: Linux defaults apply when XDG variables are unset
+- **WHEN** no XDG variable is set on Linux
+- **THEN** the four roots are `~/.config/devweft`, `~/.local/share/devweft`, `~/.local/state/devweft/logs` and `~/.cache/devweft`
+
+#### Scenario: macOS native roots
+- **WHEN** the platform is macOS
+- **THEN** the roots are `~/Library/Application Support/DevWeft/Config`, `~/Library/Application Support/DevWeft/Data`, `~/Library/Logs/DevWeft` and `~/Library/Caches/DevWeft`
+
+#### Scenario: Windows native roots
+- **WHEN** the platform is Windows
+- **THEN** the roots are `%LOCALAPPDATA%\DevWeft\Config`, `%LOCALAPPDATA%\DevWeft\Data`, `%LOCALAPPDATA%\DevWeft\Logs` and `%LOCALAPPDATA%\DevWeft\Cache`
+
+#### Scenario: Same roots resolve on restart
+- **WHEN** the process restarts with the same environment and platform
+- **THEN** `Platform.paths()` returns the same four roots as before the restart
+
+#### Scenario: Resolution uses injected platform and environment
+- **WHEN** `Platform.paths()` is called with injected platform, env and home values
+- **THEN** it returns roots for that platform and environment without reading the host OS
+
+### Requirement: Single-folder override and absolute-only XDG
+`DEVWEFT_HOME`, or `--home <dir>` for one invocation, SHALL place all four roots under `<home>/{config,data,logs,cache}`; relative or empty XDG and `DEVWEFT_HOME` values SHALL be ignored. (ADR-032; PRD DW-002)
+
+#### Scenario: DEVWEFT_HOME places all four roots under one folder
+- **WHEN** `DEVWEFT_HOME` is set to an absolute directory
+- **THEN** all four roots are that directory's `config`, `data`, `logs` and `cache` subfolders on every OS
+
+#### Scenario: --home overrides for one invocation only
+- **WHEN** an invocation passes `--home <dir>`
+- **THEN** that invocation resolves all four roots under `<dir>`, and a later invocation without `--home` resolves the native or `DEVWEFT_HOME` roots again
+
+#### Scenario: Relative XDG values are ignored
+- **WHEN** an XDG variable holds a relative path on Linux
+- **THEN** that variable is ignored and the default under the home directory is used for that root
+
+#### Scenario: Home override ignores XDG values
+- **WHEN** `DEVWEFT_HOME` is set and XDG variables are also set
+- **THEN** all four roots come from `DEVWEFT_HOME`, not from XDG
+
+#### Scenario: Relative DEVWEFT_HOME is ignored
+- **WHEN** `DEVWEFT_HOME` holds a relative path
+- **THEN** it is ignored and the native per-OS roots are used
+
+#### Scenario: Empty override values are treated as unset
+- **WHEN** `DEVWEFT_HOME` or an XDG variable is set to an empty string
+- **THEN** it is ignored as if unset
+
+### Requirement: Folders are created user-only and cache is deletable
+The four root folders SHALL be created user-only (0700 on POSIX, owner-only ACL on Windows), and everything under `<cache>` SHALL be deletable and rebuilt on demand. (ADR-032; PRD DW-002)
+
+#### Scenario: Roots are created with user-only permissions
+- **WHEN** DevWeft first needs the four roots on Linux or macOS
+- **THEN** each root directory has mode 0700
+
+#### Scenario: Windows roots get an owner-only ACL
+- **WHEN** DevWeft first needs the four roots on Windows
+- **THEN** each root directory carries an ACL granting access to the current user only
+
+#### Scenario: Deleting cache loses no irreplaceable data
+- **WHEN** the whole `<cache>` folder is deleted while DevWeft is not running
+- **THEN** the next start recreates it empty, and config, data and logs are untouched
+
+#### Scenario: Cache content is rebuilt on demand
+- **WHEN** a cached artefact such as the catalogue snapshot is missing
+- **THEN** it is recreated on demand without user intervention
+
+#### Scenario: Creating existing roots leaves their content untouched
+- **WHEN** the four roots already exist with content and folder creation runs again
+- **THEN** the folders and their contents are unchanged
+
+### Requirement: Doctor command reports paths, warnings and checks
+`devweft doctor` SHALL print every resolved path, report registered checks with ok/warn/fail status, and warn when roots or repositories sit on WSL2 `/mnt/<drive>` mounts or network filesystems; `Platform.doctor()` SHALL return that report — paths, warnings, checks and outbound destinations — without modifying settings or files. (ADR-032; ADR-023; PRD DW-002)
+
+#### Scenario: Doctor prints the resolved paths
+- **WHEN** `devweft doctor` runs
+- **THEN** its output lists the `config`, `data`, `logs` and `cache` paths exactly as resolved by `Platform.paths()`
+
+#### Scenario: Module-registered check appears in doctor output
+- **WHEN** a module has registered a doctor check through `Platform.registerDoctorCheck`
+- **THEN** `devweft doctor` runs it and reports its id, status (`ok`, `warn` or `fail`) and detail
+
+#### Scenario: WSL2 /mnt warning
+- **WHEN** `<data>` or a repository sits under a WSL2 `/mnt/<drive>` mount
+- **THEN** `doctor` reports a warning naming the affected path
+
+#### Scenario: Network filesystem warning
+- **WHEN** `<data>` sits on a network filesystem
+- **THEN** `doctor` reports a warning that SQLite WAL is unsafe there
+
+#### Scenario: Unsupported platform is refused with a clear message
+- **WHEN** the platform is unsupported per ADR-023 (for example 32-bit or Windows below 10)
+- **THEN** `doctor` refuses with a clear unsupported-platform message rather than reporting checks as passing
+
+#### Scenario: Doctor does not modify settings
+- **WHEN** `devweft doctor` runs
+- **THEN** no config file, data root or log file content is changed by the command
+
+#### Scenario: Doctor report carries paths, warnings, checks and destinations
+- **WHEN** `doctor()` runs on a supported platform
+- **THEN** the report contains the resolved paths, any warnings, the result of every registered check and the registered outbound destinations
+
+#### Scenario: A throwing check is reported as failed
+- **WHEN** a registered doctor check throws
+- **THEN** the report marks that check `fail` with the error message as detail and still reports the other checks
+
+#### Scenario: Registering a duplicate check id is rejected
+- **WHEN** a doctor check is registered with an id that is already registered
+- **THEN** registration throws and the original check remains registered
+
+### Requirement: Doctor lists configured outbound destinations
+`devweft doctor` SHALL list every outbound destination DevWeft is configured to contact, covering only configured, user-asked or documented destinations. (ADR-035; PRD DW-023)
+
+#### Scenario: A configured provider destination is listed
+- **WHEN** an account or provider is configured with a remote endpoint
+- **THEN** `doctor` lists that endpoint as an outbound destination
+
+#### Scenario: No unconfigured destination appears
+- **WHEN** no account or provider is configured
+- **THEN** the outbound list contains no provider endpoint and no telemetry collector
+
+#### Scenario: Listed destinations match configuration exactly
+- **WHEN** the configured endpoints are known
+- **THEN** the doctor outbound list equals that set, with no additional hosts
+
+#### Scenario: A destination registered twice is listed once
+- **WHEN** the same outbound destination is registered more than once
+- **THEN** the doctor outbound list contains it exactly once

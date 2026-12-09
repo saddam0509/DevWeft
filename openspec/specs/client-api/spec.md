@@ -1,0 +1,127 @@
+# client-api Specification
+
+## Purpose
+Defines the single loopback HTTP/JSON + SSE contract every DevWeft client uses: versioning, the error envelope, SSE resumption, and the one admission function (Host, Origin, bearer token, UI session) that runs before every route.
+
+## Requirements
+
+### Requirement: Loopback-only versioned contract
+The system SHALL serve HTTP/JSON on `127.0.0.1` only under one versioned contract; commands are `POST`, reads are `GET`, and clients SHALL check the contract version on connect and refuse a major mismatch (ADR-018; DW-003).
+
+#### Scenario: Version match connects
+- **WHEN** a client connects and `GET /v1/version` returns a matching major `api` version
+- **THEN** the client proceeds using the versioned contract
+
+#### Scenario: Major mismatch refused
+- **WHEN** `GET /v1/version` returns an `api` major version the client does not support
+- **THEN** the client refuses to use the contract and makes no further calls
+
+### Requirement: Contract version endpoint
+The system SHALL expose `GET /v1/version` returning `{ api: "1.x", devweft }` so clients can detect contract and product versions before any other call (ADR-018; DW-003).
+
+#### Scenario: Version endpoint response
+- **WHEN** a client calls `GET /v1/version`
+- **THEN** it receives JSON with `api` (1.x.y form) and `devweft` fields
+
+### Requirement: Single error envelope
+Every route SHALL return errors only as `{ "error": { "code": "<kebab-case>", "message": "<redacted text>" } }` with the matching HTTP status; no route-specific error shape is permitted (ADR-018; DW-022).
+
+#### Scenario: Error uses the envelope
+- **WHEN** any route fails for any reason
+- **THEN** the response body matches the error envelope exactly and the HTTP status matches the failure kind
+
+#### Scenario: Error message is redacted
+- **WHEN** a failure message would contain a secret value or token shape
+- **THEN** the `message` field contains `[REDACTED:<kind>]` in its place and no raw secret (ADR-033; DW-022)
+
+### Requirement: Admission before every route
+The system SHALL run the single `admit()` admission function before every route handler, and SHALL refuse any route that declares no required `Scope` (ADR-018; DW-022).
+
+#### Scenario: Handler runs only after admission passes
+- **WHEN** `admit()` returns `{ ok: true, ... }` for a request
+- **THEN** the route handler runs with that principal and its scopes
+
+#### Scenario: Route without a declared scope is refused
+- **WHEN** a route declares no `Scope`
+- **THEN** the request is refused before the handler runs and no state changes
+
+### Requirement: Host must be DevWeft's loopback authority
+Admission SHALL require the `Host` header to be DevWeft's own loopback authority and SHALL refuse any other `Host` with status 421 (ADR-018; DW-022).
+
+#### Scenario: Foreign Host refused
+- **WHEN** a request arrives with a `Host` that is not DevWeft's loopback authority
+- **THEN** admission returns `{ ok: false, status: 421, code: "bad-host" }` in the error envelope and the handler does not run
+
+#### Scenario: Own loopback Host admitted
+- **WHEN** a request arrives with DevWeft's own loopback `Host`
+- **THEN** the Host check passes
+
+### Requirement: Origin must be DevWeft's own origin
+When `Origin` is present it SHALL be DevWeft's own origin, otherwise admission refuses with 403; cookie-authenticated mutations additionally require DevWeft's own `Origin` (ADR-018; DW-022).
+
+#### Scenario: Foreign Origin refused
+- **WHEN** a request carries an `Origin` that is not DevWeft's own origin
+- **THEN** admission returns `{ ok: false, status: 403, code: "bad-origin" }` and the handler does not run
+
+#### Scenario: Cookie mutation without own Origin refused
+- **WHEN** a cookie-authenticated mutation arrives with a missing or foreign `Origin`
+- **THEN** admission refuses it with 403 and no state changes
+
+### Requirement: CLI bearer token
+The CLI SHALL present a bearer token read from the owner-only token file under `<config>`, compared in constant time; a missing or wrong token refuses admission with 401 (ADR-018; DW-003, DW-022).
+
+#### Scenario: Missing bearer token refused
+- **WHEN** a CLI request arrives without a bearer token
+- **THEN** admission returns `{ ok: false, status: 401, code: "unauthenticated" }`
+
+#### Scenario: Wrong bearer token refused
+- **WHEN** a CLI request presents a bearer token that does not match the token file
+- **THEN** admission returns 401 with the error envelope and the handler does not run
+
+#### Scenario: Correct bearer token admitted as cli principal
+- **WHEN** a CLI request presents the token-file bearer token from the local host
+- **THEN** admission returns a `cli` principal with the `local` scope
+
+### Requirement: UI session bootstrap
+`devweft ui` SHALL bootstrap the web UI with a one-time URL token exchanged for an `HttpOnly; SameSite=Strict` cookie; the token is single-use and UI sessions are stored hashed so they survive controller restarts (ADR-018; DW-003).
+
+#### Scenario: One-time token exchanged for cookie
+- **WHEN** the browser presents a fresh one-time UI token from `devweft ui`
+- **THEN** it receives an `HttpOnly; SameSite=Strict` session cookie and a hashed `ui_sessions` row is stored
+
+#### Scenario: Reused one-time token refused
+- **WHEN** an already-exchanged one-time UI token is presented again
+- **THEN** admission refuses it with 401 and no session is created
+
+#### Scenario: UI session survives controller restart
+- **WHEN** the controller restarts and the browser presents its existing UI session cookie
+- **THEN** admission admits it from the hashed stored session without a new bootstrap
+
+### Requirement: Local scope is local-only
+The `local` scope SHALL cover everything, be granted only to `cli` and `ui` principals on the local host, and never be granted to a remote principal; a request lacking its route's scope is refused with 403 (ADR-018, ADR-027; DW-022).
+
+#### Scenario: Missing scope refused
+- **WHEN** an admitted principal lacks the `Scope` its route requires
+- **THEN** admission returns `{ ok: false, status: 403, code: "insufficient-scope" }` and no state changes
+
+#### Scenario: Remote principal never receives local scope
+- **WHEN** admission evaluates a remote principal for a `local`-scoped route
+- **THEN** the principal's scopes do not include `local` and the route is refused with 403
+
+### Requirement: SSE streams resume by event id
+SSE streams SHALL use the `events` table id as the event `id`, resume with `Last-Event-ID`, and flush headers on stream open (ADR-017, ADR-018; DW-024).
+
+#### Scenario: Resume replays only missing events
+- **WHEN** a client reconnects with `Last-Event-ID: <n>`
+- **THEN** it receives exactly the events with id greater than `n`, after the response headers are flushed
+
+#### Scenario: Resume after controller restart has no gap or duplicate
+- **WHEN** the controller restarts and a client reconnects with its last seen event id
+- **THEN** it receives each missing event exactly once, in id order, with no gap and no duplicate delivery
+
+### Requirement: Streams pass through the redactor
+Every SSE stream payload SHALL pass through the shared redactor before being sent; secret values and known token shapes are replaced with `[REDACTED:<kind>]` and never sent raw (ADR-033; DW-022).
+
+#### Scenario: Secret in a stream event is redacted
+- **WHEN** an event payload contains a held secret value or a known token shape
+- **THEN** the client receives the event with that text replaced by `[REDACTED:<kind>]`

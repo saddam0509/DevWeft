@@ -1,0 +1,20 @@
+// Controller port (ADR-029): the task state machine and scheduler on top of
+// the store (ADR-017) and models eligibility (ADR-021). Other modules import
+// only this file. Node built-ins only; no network calls; no processes —
+// worker spawning (M1-10), checkout (M1-09), HTTP API (M1-07), CLI (M1-11)
+// and restart reconciliation (M1-12) consume this port later.
+export { createController } from './controller.ts';
+export { StaleTokenError } from '../store/index.ts';
+export type { Store, TaskRow } from '../store/index.ts';
+export type { Candidate, SpendPolicy } from '../models/index.ts';
+export { IllegalTransitionError, ValidationError } from './types.ts';
+export type {
+  CheckpointCallInput,
+  Controller,
+  ControllerOptions,
+  ProjectSettings,
+  TaskInput,
+  TaskStatus,
+  TickResult,
+  TransitionOptions,
+} from './types.ts';

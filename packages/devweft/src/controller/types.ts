@@ -1,0 +1,142 @@
+// Controller types (ADR-014 lifecycle, ADR-017 store, ADR-021 eligibility):
+// the task contract, the declared states, and the controller port shape.
+// Other modules import only `index.ts`; this file holds the shared shapes.
+import type { StoredCheckpoint, TaskRow } from '../store/index.ts';
+import type { Candidate, SpendPolicy } from '../models/index.ts';
+
+/** Every task status in the lifecycle (living `task-lifecycle` spec). */
+export type TaskStatus =
+  | 'draft'
+  | 'ready'
+  | 'leased'
+  | 'running'
+  | 'checkpointed'
+  | 'blocked'
+  | 'retryable'
+  | 'awaiting-review'
+  | 'reviewed'
+  | 'rejected'
+  | 'integrated'
+  | 'approved-merge'
+  | 'failed';
+
+/** The task contract submitted by the architect (DW-009). */
+export interface TaskInput {
+  id: string;
+  projectId: string;
+  title?: string;
+  objective?: string;
+  sourceRequirement?: string;
+  scopeIn?: string;
+  scopeOut?: string;
+  acceptanceCriteria?: string;
+  expectedTests?: string;
+  /** Accepted for forward compatibility; the store has no evidence column yet (design D6 follow-up). */
+  evidence?: string;
+  /** Task ids this task depends on; written to `task_deps` and the task row. */
+  dependencies?: string[];
+  selectedSkills?: string[];
+  /** Explicit branch; must match `task/<id>-<slug>`. Defaults to that pattern. */
+  branch?: string;
+  baseRef?: string;
+  costCeiling?: unknown;
+  /** Leasing role for eligibility; default `worker`. Held in memory (no store column yet). */
+  role?: 'worker' | 'architect' | 'reviewer';
+  minContext?: number;
+  requireReasoning?: boolean;
+}
+
+/** Per-project settings the scheduler builds eligibility contexts from. */
+export interface ProjectSettings {
+  id: string;
+  trainingConsent: boolean;
+  allow?: string[];
+  deny?: string[];
+  minContext?: number;
+  requireReasoning?: boolean;
+}
+
+/** Options for `createController`. Every external input is injectable for tests. */
+export interface ControllerOptions {
+  /** Injectable clock returning epoch milliseconds. Default `Date.now`. */
+  now?: () => number;
+  /** Injected candidate list evaluated by `eligible()`; order is the pick order. */
+  candidates?: readonly Candidate[];
+  /** Known projects and their settings. Unlisted projects get default (no-consent) settings. */
+  projects?: readonly ProjectSettings[];
+  /** Spend policy for eligibility. Default free-only with no unknown-price approvals. */
+  policy?: SpendPolicy;
+  /** Global live-lease cap across projects. Unset means unconstrained. */
+  maxConcurrentGlobal?: number;
+  /** Per-project live-lease cap. Unset means unconstrained. */
+  maxConcurrentPerProject?: number;
+  /** Retry bound: a `retryable` task at this many leases fails. Default 3 (DW-010 bounded retries). */
+  maxAttempts?: number;
+  /** Lease TTL applied on acquire. Default 60000 ms. */
+  leaseTtlMs?: number;
+}
+
+/** Options for the transition chokepoint. */
+export interface TransitionOptions {
+  actor?: string;
+  reason?: string;
+}
+
+/** Input for a fenced `checkpoint` call. */
+export interface CheckpointCallInput {
+  state: unknown;
+  progress?: string | null;
+  evidenceRef?: string | null;
+  /** True when the worker stops after saving: `running → checkpointed`. */
+  stopWork?: boolean;
+}
+
+/** Outcome of one scheduler tick, by task id. */
+export interface TickResult {
+  promoted: string[];
+  leased: string[];
+  failed: string[];
+  noEligible: string[];
+  returnedToReady: string[];
+  retried: string[];
+  checkpointReleased: string[];
+}
+
+/** The controller port (ADR-014, ADR-017, ADR-021). Open with `createController`. */
+export interface Controller {
+  createTask(input: TaskInput): TaskRow;
+  transition(taskId: string, to: TaskStatus, opts?: TransitionOptions): TaskRow;
+  markRunning(taskId: string, owner: string, token: number): TaskRow;
+  checkpoint(
+    taskId: string,
+    owner: string,
+    token: number,
+    input: CheckpointCallInput,
+  ): StoredCheckpoint;
+  completeTask(taskId: string, owner: string, token: number): TaskRow;
+  blockTask(taskId: string, owner: string, token: number, reason: string): TaskRow;
+  limitPause(taskId: string, owner: string, token: number): TaskRow;
+  blockReady(taskId: string, reason: string): TaskRow;
+  recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string): TaskRow;
+  integrate(taskId: string, actor: string): TaskRow;
+  approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow;
+  tick(): TickResult;
+  getTask(taskId: string): TaskRow | null;
+  listTasks(projectId: string): TaskRow[];
+}
+
+/** A status change not declared by the transition requirements was refused. */
+export class IllegalTransitionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IllegalTransitionError';
+  }
+}
+
+/** A task contract or controller option failed validation. */
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ValidationError';
+  }
+}

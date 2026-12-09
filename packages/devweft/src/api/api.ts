@@ -1,0 +1,500 @@
+// Loopback HTTP/JSON + SSE server (ADR-018): `node:http` bound to 127.0.0.1
+// only, one `admit()` gate before every route, the shared error envelope,
+// `GET /v1/version`, store-backed task reads, and an SSE stream resumed by
+// `Last-Event-ID`. Write routes delegate to an injected handler; the
+// controller module is never imported here (M1-06/M1-11).
+import http from 'node:http';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { chmodSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { VERSION } from '../index.ts';
+import { createRedactor } from '../log/index.ts';
+import type { Redactor } from '../log/index.ts';
+import type { Store, StoredEvent } from '../store/index.ts';
+import { admit } from './admit.ts';
+import { requireBearerToken } from './token.ts';
+import { ApiError } from './types.ts';
+import type {
+  AdmitInput,
+  ApiServer,
+  ApiServerOptions,
+  Principal,
+  RouteDecl,
+  Scope,
+  TaskCommandRequest,
+  TaskCommandResult,
+} from './types.ts';
+
+const DEFAULT_API_VERSION = '1.0.0';
+const COOKIE_NAME = 'dw_session';
+
+interface Route {
+  method: string;
+  segments: string[]; // ':param' for path params
+  scope: Scope;
+  kind: 'version' | 'task-list' | 'task-get' | 'events' | 'command';
+}
+
+const ROUTES: readonly Route[] = [
+  { method: 'GET', segments: ['v1', 'version'], scope: 'read', kind: 'version' },
+  { method: 'GET', segments: ['v1', 'tasks'], scope: 'read', kind: 'task-list' },
+  { method: 'GET', segments: ['v1', 'tasks', ':id'], scope: 'read', kind: 'task-get' },
+  { method: 'GET', segments: ['v1', 'events'], scope: 'read', kind: 'events' },
+  { method: 'POST', segments: ['v1', 'tasks'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-merge'], scope: 'approve', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-reject'], scope: 'approve', kind: 'command' },
+];
+
+function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
+  let pathMatched = false;
+  for (const route of ROUTES) {
+    if (route.segments.length !== segments.length) continue;
+    const params: Record<string, string> = {};
+    let ok = true;
+    for (let i = 0; i < segments.length; i++) {
+      const seg = route.segments[i] as string;
+      if (seg.startsWith(':')) {
+        params[seg.slice(1)] = segments[i] as string;
+      } else if (seg !== segments[i]) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) continue;
+    if (route.method === method) return { route, params };
+    pathMatched = true;
+  }
+  return pathMatched ? { methodNotAllowed: true } : null;
+}
+
+function hashId(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function randomId(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+/** Constant-time string equality (length guard first; gate-proven shape). */
+function secretEqual(presented: string, expected: string | null): boolean {
+  if (expected === null || presented === '' || expected === '') return false;
+  const a = Buffer.from(presented);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+/**
+ * Hashed UI sessions (ADR-018). The `ui_sessions` table is created here
+ * (idempotent) rather than in a store migration: the store module is outside
+ * this task's files, and the gate proved this shape (ipc_gate.mjs:22).
+ * Only SHA-256 hashes are stored, so sessions survive controller restarts.
+ * `dbPath` is the store file when the caller passes `storePath`; otherwise
+ * a sidecar next to the token file (same config directory, 0700 parent).
+ */
+class UiSessions {
+  private readonly dbPath: string;
+  private db: DatabaseSync | null = null;
+
+  constructor(dbPath: string) {
+    this.dbPath = dbPath;
+  }
+
+  private open(): DatabaseSync {
+    if (this.db !== null) return this.db;
+    const db = new DatabaseSync(this.dbPath);
+    db.exec('CREATE TABLE IF NOT EXISTS ui_sessions(id_hash TEXT PRIMARY KEY, created_at INTEGER NOT NULL) STRICT;');
+    this.db = db;
+    if (process.platform !== 'win32') {
+      try {
+        chmodSync(this.dbPath, 0o600);
+      } catch {
+        // best effort; the parent config directory is user-only (0700)
+      }
+    }
+    return db;
+  }
+
+  add(sessionId: string, createdAt: number): void {
+    this.open().prepare('INSERT OR IGNORE INTO ui_sessions(id_hash, created_at) VALUES (?, ?)').run(hashId(sessionId), createdAt);
+  }
+
+  has(sessionId: string): boolean {
+    const row = this.open().prepare('SELECT 1 FROM ui_sessions WHERE id_hash = ?').get(hashId(sessionId));
+    return row !== undefined;
+  }
+
+  close(): void {
+    this.db?.close();
+    this.db = null;
+  }
+}
+
+interface ApiInternals {
+  store: Store;
+  token: string;
+  redactor: Redactor;
+  now: () => number;
+  apiVersion: string;
+  devweftVersion: string;
+  handlers?: ApiServerOptions['handlers'];
+  sessions: UiSessions;
+  unusedBootstrap: string | null;
+  consumedBootstrap: string | null;
+  ssePollMs: number;
+  subscribers: Set<(event: StoredEvent) => void>;
+}
+
+function errorMessageFor(code: string): string {
+  switch (code) {
+    case 'bad-host': return 'Host is not DevWeft loopback authority';
+    case 'bad-origin': return 'Origin is not DevWeft origin';
+    case 'ui-origin-required': return 'cookie-authenticated mutation requires DevWeft Origin';
+    case 'unauthenticated': return 'missing or invalid credentials';
+    case 'insufficient-scope': return 'principal lacks the required scope';
+    case 'no-scope-declared': return 'route declares no scope';
+    case 'bad-request': return 'malformed request';
+    case 'not-found': return 'not found';
+    case 'method-not-allowed': return 'method not allowed';
+    case 'not-implemented': return 'write handler not wired';
+    case 'bootstrap-token-reused': return 'bootstrap token already used';
+    case 'internal': return 'internal error';
+    default: return 'request failed';
+  }
+}
+
+function writeEnvelope(res: http.ServerResponse, status: number, code: string, rawMessage: string, redactor: Redactor): void {
+  const body = JSON.stringify({ error: { code, message: redactor.redact(rawMessage) } });
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(body);
+}
+
+function writeAdmitRefusal(res: http.ServerResponse, status: number, code: string, redactor: Redactor): void {
+  writeEnvelope(res, status, code, errorMessageFor(code), redactor);
+}
+
+function writeJson(res: http.ServerResponse, status: number, value: unknown, redactor: Redactor): void {
+  const body = JSON.stringify(value);
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(redactor.redact(body));
+}
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (c: Buffer) => {
+      data += c.toString('utf8');
+      if (data.length > 1_048_576) {
+        reject(new ApiError('request body too large', 'bad-request', 400));
+        req.destroy();
+      }
+    });
+    req.on('end', () => resolve(data));
+    req.on('error', reject);
+  });
+}
+
+function parseLastEventId(header: string | string[] | undefined): number {
+  if (header === undefined) return 0;
+  const raw = Array.isArray(header) ? header[0] : header;
+  if (raw === undefined || raw === '') return 0;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) {
+    throw new ApiError('invalid Last-Event-ID', 'bad-request', 400);
+  }
+  return n;
+}
+
+function sseFrame(event: StoredEvent, redactor: Redactor): string {
+  const data = redactor.redact(JSON.stringify(event));
+  return `id: ${event.id}\ndata: ${data}\n\n`;
+}
+
+/** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
+export function createApiServer(options: ApiServerOptions): ApiServer {
+  const now = options.now ?? Date.now;
+  const token = requireBearerToken(options.tokenFile);
+  const redactor = options.redactor ?? createRedactor();
+  redactor.registerSecret(token);
+
+  const sessions = new UiSessions(options.storePath ?? `${options.tokenFile}.sessions.db`);
+
+  const internals: ApiInternals = {
+    store: options.store,
+    token,
+    redactor,
+    now,
+    apiVersion: options.apiVersion ?? DEFAULT_API_VERSION,
+    devweftVersion: options.devweftVersion ?? VERSION,
+    handlers: options.handlers,
+    sessions,
+    unusedBootstrap: options.uiBootstrapToken ?? null,
+    consumedBootstrap: null,
+    ssePollMs: options.ssePollMs ?? 50,
+    subscribers: new Set(),
+  };
+
+  const host = options.host ?? '127.0.0.1';
+  // Loopback only (ADR-018); remote access is a separate, approved mode (ADR-027, M7).
+  if (host !== '127.0.0.1' && host !== '::1') throw new ApiError(`refusing non-loopback host ${host}`, 'non-loopback-host', 500);
+  let boundPort: number | null = null;
+
+  function authoritiesAndOrigins(): { authorities: Set<string>; origins: Set<string> } {
+    const port = boundPort ?? options.port ?? 0;
+    const authorities = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
+    const origins = new Set([...authorities].map((a) => `http://${a}`));
+    return { authorities, origins };
+  }
+
+  async function handleCommand(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    path: string,
+    principal: Principal,
+    scopes: readonly Scope[],
+  ): Promise<void> {
+    if (!internals.handlers) {
+      writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+      return;
+    }
+    const raw = await readBody(req);
+    let body: unknown = null;
+    if (raw.trim() !== '') {
+      try {
+        body = JSON.parse(raw) as unknown;
+      } catch {
+        writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+        return;
+      }
+    }
+    const command: TaskCommandRequest = { method: 'POST', path, principal, scopes, body };
+    try {
+      const result: TaskCommandResult = await internals.handlers.handleCommand(command);
+      const status = Number.isInteger(result.status) && result.status >= 100 && result.status <= 599 ? result.status : 200;
+      writeJson(res, status, result.body ?? {}, redactor);
+    } catch (err) {
+      const e = err as { status?: unknown; code?: unknown; message?: unknown };
+      const status = typeof e.status === 'number' && Number.isInteger(e.status) && e.status >= 100 && e.status <= 599 ? e.status : 500;
+      const code = typeof e.code === 'string' && e.code !== '' ? e.code : (status === 500 ? 'internal' : 'bad-request');
+      const message = typeof e.message === 'string' && e.message !== '' ? e.message : errorMessageFor(code);
+      writeEnvelope(res, status, code, message, redactor);
+    }
+  }
+
+  function handleEvents(req: http.IncomingMessage, res: http.ServerResponse): void {
+    let afterId: number;
+    try {
+      afterId = parseLastEventId(req.headers['last-event-id']);
+    } catch {
+      writeEnvelope(res, 400, 'bad-request', 'invalid Last-Event-ID', redactor);
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+    // Node buffers headers until the first write; flush so the client knows
+    // the stream is open before any event flows (gate flush mutant).
+    res.flushHeaders();
+
+    // Replay and subscribe in one synchronous step, so no event falls
+    // between them (gate pattern); the poll below also closes any gap.
+    let lastSent = afterId;
+    const replay = internals.store.listEvents({ afterId });
+    for (const event of replay) {
+      res.write(sseFrame(event, redactor));
+      lastSent = event.id;
+    }
+    const send = (event: StoredEvent): void => {
+      if (event.id > lastSent) {
+        res.write(sseFrame(event, redactor));
+        lastSent = event.id;
+      }
+    };
+    internals.subscribers.add(send);
+    const poll = setInterval(() => {
+      try {
+        for (const event of internals.store.listEvents({ afterId: lastSent })) {
+          send(event);
+        }
+      } catch {
+        // Store closed under us (shutdown): end the stream quietly.
+        clearInterval(poll);
+        res.end();
+      }
+    }, internals.ssePollMs);
+    poll.unref?.();
+    req.on('close', () => {
+      clearInterval(poll);
+      internals.subscribers.delete(send);
+    });
+  }
+
+  const server = http.createServer((req, res) => {
+    void (async () => {
+      try {
+        const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+        const method = (req.method ?? 'GET').toUpperCase();
+        const segments = url.pathname.split('/').filter((s) => s !== '');
+
+        // Bootstrap path: not a routed API route, but Host/Origin still run
+        // first (gate pattern: bootstrap checks its own one-time token).
+        if (url.pathname === '/ui' && method === 'GET') {
+          const { authorities, origins } = authoritiesAndOrigins();
+          const hostHeader = req.headers.host ?? '';
+          if (!authorities.has(hostHeader)) {
+            writeAdmitRefusal(res, 421, 'bad-host', redactor);
+            return;
+          }
+          const origin = req.headers.origin;
+          if (origin !== undefined && !origins.has(origin)) {
+            writeAdmitRefusal(res, 403, 'bad-origin', redactor);
+            return;
+          }
+          const presented = url.searchParams.get('t') ?? '';
+          if (secretEqual(presented, internals.consumedBootstrap)) {
+            writeAdmitRefusal(res, 401, 'bootstrap-token-reused', redactor);
+            return;
+          }
+          if (!secretEqual(presented, internals.unusedBootstrap)) {
+            writeAdmitRefusal(res, 401, 'unauthenticated', redactor);
+            return;
+          }
+          internals.consumedBootstrap = internals.unusedBootstrap;
+          internals.unusedBootstrap = null; // single-use
+          const sid = randomId();
+          sessions.add(sid, now());
+          res.writeHead(303, {
+            location: '/',
+            'set-cookie': `${COOKIE_NAME}=${sid}; HttpOnly; SameSite=Strict; Path=/`,
+          });
+          res.end();
+          return;
+        }
+
+        const matched = matchRoute(method, segments);
+        if (matched === null) {
+          writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+          return;
+        }
+        if ('methodNotAllowed' in matched) {
+          writeEnvelope(res, 405, 'method-not-allowed', errorMessageFor('method-not-allowed'), redactor);
+          return;
+        }
+
+        const { route, params } = matched;
+        const routeDecl: RouteDecl = { scope: route.scope };
+        const { authorities, origins } = authoritiesAndOrigins();
+        const admitInput: AdmitInput = {
+          method,
+          headers: {
+            host: req.headers.host,
+            origin: req.headers.origin,
+            authorization: req.headers.authorization,
+            cookie: req.headers.cookie,
+          },
+          authorities,
+          origins,
+          bearerToken: token,
+          hasUiSession: (id) => sessions.has(id),
+        };
+        const result = admit(admitInput, routeDecl);
+        if (!result.ok) {
+          writeAdmitRefusal(res, result.status, result.code, redactor);
+          return;
+        }
+        const { principal, scopes } = result;
+
+        switch (route.kind) {
+          case 'version': {
+            writeJson(res, 200, { api: internals.apiVersion, devweft: internals.devweftVersion }, redactor);
+            return;
+          }
+          case 'task-list': {
+            const projectId = url.searchParams.get('project');
+            if (projectId === null || projectId === '') {
+              writeEnvelope(res, 400, 'bad-request', 'project query parameter is required', redactor);
+              return;
+            }
+            const tasks = internals.store.listTasks(projectId);
+            writeJson(res, 200, { tasks }, redactor);
+            return;
+          }
+          case 'task-get': {
+            const id = params.id as string;
+            const task = internals.store.getTask(id);
+            if (task === null) {
+              writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+              return;
+            }
+            const lease = internals.store.currentLease(id);
+            writeJson(res, 200, {
+              id: task.id,
+              projectId: task.projectId,
+              status: task.status,
+              leaseToken: lease?.token ?? null,
+              expiry: lease?.expiry ?? null,
+              attempt: task.attempt ?? 0,
+            }, redactor);
+            return;
+          }
+          case 'events': {
+            handleEvents(req, res);
+            return;
+          }
+          case 'command': {
+            await handleCommand(req, res, url.pathname, principal, scopes);
+            return;
+          }
+        }
+      } catch (err) {
+        if (res.headersSent) {
+          res.end();
+          return;
+        }
+        const message = err instanceof Error ? err.message : 'internal error';
+        writeEnvelope(res, 500, 'internal', message, redactor);
+      }
+    })();
+  });
+
+  function address(): { address: string; port: number } {
+    if (boundPort === null) throw new ApiError('server is not listening', 'not-listening', 500);
+    return { address: host, port: boundPort };
+  }
+
+  return {
+    listen(): Promise<{ address: string; port: number }> {
+      return new Promise((resolve, reject) => {
+        const onError = (err: Error): void => reject(err);
+        server.once('error', onError);
+        server.listen(options.port ?? 0, host, () => {
+          server.removeListener('error', onError);
+          const addr = server.address();
+          if (addr === null || typeof addr === 'string') {
+            reject(new ApiError('failed to determine bound address', 'bind-failed', 500));
+            return;
+          }
+          boundPort = addr.port;
+          resolve({ address: host, port: addr.port });
+        });
+      });
+    },
+    async close(): Promise<void> {
+      internals.subscribers.clear();
+      sessions.close();
+      await new Promise<void>((resolve, reject) => {
+        if (!server.listening) {
+          resolve();
+          return;
+        }
+        server.close((err) => (err ? reject(err) : resolve()));
+        server.closeAllConnections?.();
+      });
+    },
+    address,
+    mintUiBootstrapToken(): string {
+      const t = randomId();
+      internals.unusedBootstrap = t;
+      return t;
+    },
+  };
+}

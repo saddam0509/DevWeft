@@ -54,7 +54,7 @@ The system SHALL report catalogue missing as a distinct failure state; when `cat
 - **THEN** a bundled snapshot exists, so `catalogue_missing` occurs only for corrupt or deleted stores
 
 ### Requirement: Catalogue CLI and API are read-only and report catalogue failure states
-The system SHALL expose CLI commands `devweft provider list`, `devweft provider show` and `devweft model list`, and loopback HTTP/JSON endpoints `/api/catalogue`, `/api/overlay`, `/api/models`, reading `catalogue_snapshot` and `overlay` without mutation, and they MUST NOT expose credentials (ADR-021; DW-011). Account and eligibility CLI/API are owned by `provider-accounts` and `provider-eligibility` respectively.
+The system SHALL expose CLI commands `devweft provider list`, `devweft provider show` and `devweft model list`, and loopback HTTP/JSON endpoints `/v1/catalogue`, `/v1/overlay`, `/v1/models`, reading `catalogue_snapshot` and `overlay` without mutation, and they MUST NOT expose credentials (ADR-021; DW-011). Account and eligibility CLI/API are owned by `provider-accounts` and `provider-eligibility` respectively.
 
 #### Scenario: CLI shows catalogue providers
 - **WHEN** a user runs `devweft provider list`

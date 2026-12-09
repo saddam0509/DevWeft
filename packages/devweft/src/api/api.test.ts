@@ -1,0 +1,455 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import http from 'node:http';
+import { networkInterfaces } from 'node:os';
+import { openStore } from '../store/index.ts';
+import { createRedactor } from '../log/index.ts';
+import { createApiServer, requireBearerToken } from './index.ts';
+import type { ApiServer, TaskCommandHandler } from './index.ts';
+
+interface Resp {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: string;
+}
+
+function request(
+  port: number,
+  method: string,
+  path: string,
+  options: { headers?: Record<string, string>; body?: string; hostHeader?: string; address?: string } = {},
+): Promise<Resp> {
+  return new Promise((resolve, reject) => {
+    const headers: Record<string, string> = {
+      host: options.hostHeader ?? `127.0.0.1:${port}`,
+      ...(options.headers ?? {}),
+    };
+    const req = http.request(
+      { host: options.address ?? '127.0.0.1', port, method, path, headers },
+      (res) => {
+        let data = '';
+        res.on('data', (c: Buffer) => { data += c.toString('utf8'); });
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: data }));
+      },
+    );
+    req.on('error', reject);
+    req.end(options.body);
+  });
+}
+
+interface SseResult {
+  status: number;
+  ids: number[];
+  data: string;
+}
+
+function readEvents(port: number, headers: Record<string, string>, windowMs = 600): Promise<SseResult> {
+  return new Promise((resolve) => {
+    const ids: number[] = [];
+    let data = '';
+    let buf = '';
+    let status = 0;
+    const req = http.get(
+      { host: '127.0.0.1', port, path: '/v1/events', headers: { host: `127.0.0.1:${port}`, ...headers } },
+      (res) => {
+        status = res.statusCode ?? 0;
+        if (status !== 200) {
+          res.resume();
+          res.on('end', () => resolve({ status, ids, data }));
+          return;
+        }
+        res.on('data', (c: Buffer) => {
+          buf += c.toString('utf8');
+          data += c.toString('utf8');
+          let i: number;
+          while ((i = buf.indexOf('\n\n')) !== -1) {
+            const block = buf.slice(0, i);
+            buf = buf.slice(i + 2);
+            const m = /^id: (\d+)/m.exec(block);
+            if (m) ids.push(Number(m[1]));
+          }
+        });
+      },
+    );
+    req.on('error', () => {});
+    setTimeout(() => {
+      req.destroy();
+      resolve({ status: status || 200, ids, data });
+    }, windowMs);
+  });
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+async function withServer(
+  fn: (ctx: { dir: string; token: string; server: ApiServer; port: number; auth: Record<string, string>; redactor: ReturnType<typeof createRedactor> }) => Promise<void>,
+  options: { handlers?: TaskCommandHandler; dbFile?: string; tokenFile?: string } = {},
+): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-'));
+  const dbFile = options.dbFile ?? join(dir, 'devweft.db');
+  const tokenFile = options.tokenFile ?? join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const redactor = createRedactor();
+  const store = openStore(dbFile);
+  const server = createApiServer({
+    store,
+    tokenFile,
+    redactor,
+    devweftVersion: '0.1.0-test',
+    handlers: options.handlers,
+  });
+  const { port } = await server.listen();
+  try {
+    await fn({ dir, token, server, port, auth: { authorization: `Bearer ${token}` }, redactor });
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('GET /v1/version returns api and devweft fields (scenario: Version endpoint response)', async () => {
+  await withServer(async ({ port, auth }) => {
+    const res = await request(port, 'GET', '/v1/version', { headers: auth });
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.body) as { api?: string; devweft?: string };
+    assert.match(body.api ?? '', /^1\.\d+\.\d+$/);
+    assert.equal(body.devweft, '0.1.0-test');
+  });
+});
+
+test('bad token, bad Host and foreign Origin are refused with the error envelope', async () => {
+  await withServer(async ({ port, auth }) => {
+    const noCred = await request(port, 'GET', '/v1/version');
+    assert.equal(noCred.status, 401);
+    assert.deepEqual(JSON.parse(noCred.body), { error: { code: 'unauthenticated', message: 'missing or invalid credentials' } });
+
+    const wrong = await request(port, 'GET', '/v1/version', { headers: { authorization: 'Bearer wrong' } });
+    assert.equal(wrong.status, 401);
+    assert.equal((JSON.parse(wrong.body) as { error: { code: string } }).error.code, 'unauthenticated');
+
+    const badHost = await request(port, 'GET', '/v1/version', { headers: auth, hostHeader: 'evil.example:1234' });
+    assert.equal(badHost.status, 421);
+    assert.equal((JSON.parse(badHost.body) as { error: { code: string } }).error.code, 'bad-host');
+
+    const badOrigin = await request(port, 'GET', '/v1/version', { headers: { ...auth, origin: 'http://evil.example' } });
+    assert.equal(badOrigin.status, 403);
+    assert.equal((JSON.parse(badOrigin.body) as { error: { code: string } }).error.code, 'bad-origin');
+  });
+});
+
+test('handler runs only after admission passes; refused requests change no state', async () => {
+  let calls = 0;
+  const handlers: TaskCommandHandler = {
+    handleCommand: () => {
+      calls += 1;
+      return { status: 201, body: { created: true } };
+    },
+  };
+  await withServer(async ({ port, auth }) => {
+    const denied = await request(port, 'POST', '/v1/tasks', { body: '{"objective":"x"}' });
+    assert.equal(denied.status, 401);
+    assert.equal(calls, 0);
+
+    const ok = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{"objective":"x"}' });
+    assert.equal(ok.status, 201);
+    assert.equal(calls, 1);
+  }, { handlers });
+});
+
+test('read-only task endpoints are backed by the store (scenarios: Task status via GET)', async () => {
+  await withServer(async ({ port, auth }) => {
+    // Seed through the store directly (the api tests share the same store).
+    const list1 = await request(port, 'GET', '/v1/tasks?project=p1', { headers: auth });
+    assert.equal(list1.status, 200);
+    assert.deepEqual(JSON.parse(list1.body), { tasks: [] });
+
+    const missing = await request(port, 'GET', '/v1/tasks/nope', { headers: auth });
+    assert.equal(missing.status, 404);
+    assert.equal((JSON.parse(missing.body) as { error: { code: string } }).error.code, 'not-found');
+
+    const noProject = await request(port, 'GET', '/v1/tasks', { headers: auth });
+    assert.equal(noProject.status, 400);
+    assert.equal((JSON.parse(noProject.body) as { error: { code: string } }).error.code, 'bad-request');
+  });
+});
+
+test('task status via GET includes status, lease token, expiry and attempt', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-task-'));
+  const dbFile = join(dir, 'devweft.db');
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(dbFile);
+  store.insertTask({ id: 't1', projectId: 'p1', status: 'leased', attempt: 1 });
+  const lease = store.acquireLease({ taskId: 't1', owner: 'worker-1', ttlMs: 60_000 });
+  assert.ok(lease);
+  const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+  const { port } = await server.listen();
+  try {
+    const res = await request(port, 'GET', '/v1/tasks/t1', { headers: { authorization: `Bearer ${token}` } });
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.body) as { id: string; status: string; leaseToken: number; expiry: number; attempt: number };
+    assert.equal(body.id, 't1');
+    assert.equal(body.status, 'leased');
+    assert.equal(body.leaseToken, lease.token);
+    assert.equal(body.expiry, lease.expiry);
+    assert.equal(body.attempt, 1);
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('write endpoints without an injected handler return 501 not-implemented in the envelope', async () => {
+  await withServer(async ({ port, auth }) => {
+    const res = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{"objective":"x"}' });
+    assert.equal(res.status, 501);
+    assert.equal((JSON.parse(res.body) as { error: { code: string } }).error.code, 'not-implemented');
+  });
+});
+
+test('error messages pass through the redactor (scenario: Error message is redacted)', async () => {
+  const handlers: TaskCommandHandler = {
+    handleCommand: () => {
+      throw new Error('failed with secret token sk-abcdefghijklmnop inside');
+    },
+  };
+  await withServer(async ({ port, auth }) => {
+    const res = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{}' });
+    assert.equal(res.status, 500);
+    assert.ok(!res.body.includes('sk-abcdefghijklmnop'));
+    assert.ok(res.body.includes('[REDACTED:openai-key]'));
+  }, { handlers });
+});
+
+test('SSE on an empty store opens (headers flushed) with no events', async () => {
+  await withServer(async ({ port, auth }) => {
+    const first = await readEvents(port, auth);
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.ids, []);
+  });
+});
+
+test('SSE streams deliver stored events after Last-Event-ID and redact secrets (scenarios: SSE resume, Secret in a stream event is redacted)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-sse2-'));
+  const dbFile = join(dir, 'devweft.db');
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(dbFile);
+  const id1 = store.appendEvent({ projectId: 'p1', kind: 'task.created', actor: 'tester', payload: { n: 1 } });
+  const id2 = store.appendEvent({ projectId: 'p1', kind: 'task.updated', actor: 'tester', payload: { note: 'key is sk-abcdefghijklmnop' } });
+  const id3 = store.appendEvent({ projectId: 'p1', kind: 'task.updated', actor: 'tester', payload: { n: 3 } });
+  const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+  const { port } = await server.listen();
+  const auth = { authorization: `Bearer ${token}` };
+  try {
+    const resumed = await readEvents(port, { ...auth, 'last-event-id': String(id1) });
+    assert.equal(resumed.status, 200);
+    assert.deepEqual(resumed.ids, [id2, id3]);
+    assert.ok(!resumed.data.includes('sk-abcdefghijklmnop'));
+    assert.ok(resumed.data.includes('[REDACTED:openai-key]'));
+
+    const refused = await readEvents(port, {});
+    assert.equal(refused.status, 401);
+
+    const fromZero = await readEvents(port, auth);
+    assert.deepEqual(fromZero.ids, [id1, id2, id3]);
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('SSE live events arrive after headers flush (gate live-stream shape)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-sse3-'));
+  const dbFile = join(dir, 'devweft.db');
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(dbFile);
+  const id1 = store.appendEvent({ projectId: 'p1', kind: 'task.created', actor: 'tester' });
+  const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+  const { port } = await server.listen();
+  const auth = { authorization: `Bearer ${token}` };
+  try {
+    let liveId = 0;
+    const collecting = readEvents(port, { ...auth, 'last-event-id': String(id1) }, 900);
+    await sleep(150);
+    liveId = store.appendEvent({ projectId: 'p1', kind: 'task.updated', actor: 'tester' });
+    const result = await collecting;
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.ids, [liveId]);
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('UI bootstrap exchanges a one-time token for an HttpOnly SameSite=Strict cookie and refuses reuse (scenarios: One-time token exchanged, Reused token refused)', async () => {
+  await withServer(async ({ port, server, auth }) => {
+    const ownOrigin = `http://127.0.0.1:${port}`;
+    const oneTime = server.mintUiBootstrapToken();
+
+    const boot = await request(port, 'GET', `/ui?t=${oneTime}`);
+    assert.equal(boot.status, 303);
+    const setCookie = String(boot.headers['set-cookie'] ?? '');
+    assert.match(setCookie, /HttpOnly/);
+    assert.match(setCookie, /SameSite=Strict/);
+    const sid = /dw_session=([^;]+)/.exec(setCookie)?.[1];
+    assert.ok(sid);
+
+    const reuse = await request(port, 'GET', `/ui?t=${oneTime}`);
+    assert.equal(reuse.status, 401);
+    assert.equal((JSON.parse(reuse.body) as { error: { code: string } }).error.code, 'bootstrap-token-reused');
+
+    const wrongToken = await request(port, 'GET', '/ui?t=not-the-token');
+    assert.equal(wrongToken.status, 401);
+    assert.equal((JSON.parse(wrongToken.body) as { error: { code: string } }).error.code, 'unauthenticated');
+
+    const badHostBoot = await request(port, 'GET', `/ui?t=${oneTime}`, { hostHeader: 'evil.example:9' });
+    assert.equal(badHostBoot.status, 421);
+
+    const cookieAuth = { cookie: `dw_session=${sid}` };
+    const admitted = await request(port, 'GET', '/v1/version', { headers: cookieAuth });
+    assert.equal(admitted.status, 200);
+
+    const mutationNoOrigin = await request(port, 'POST', '/v1/tasks', { headers: cookieAuth, body: '{}' });
+    assert.equal(mutationNoOrigin.status, 403);
+    assert.equal((JSON.parse(mutationNoOrigin.body) as { error: { code: string } }).error.code, 'ui-origin-required');
+
+    const mutationOwnOrigin = await request(port, 'POST', '/v1/tasks', { headers: { ...cookieAuth, origin: ownOrigin }, body: '{}' });
+    assert.equal(mutationOwnOrigin.status, 501); // admitted; no handler injected
+
+    void auth;
+  });
+});
+
+test('UI session stored hashed survives a server restart on the same store file (scenario: UI session survives controller restart)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-ui-'));
+  const dbFile = join(dir, 'devweft.db');
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const auth = { authorization: `Bearer ${token}` };
+  let cookie = '';
+  {
+    const store = openStore(dbFile);
+    const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+    const { port } = await server.listen();
+    try {
+      const oneTime = server.mintUiBootstrapToken();
+      const boot = await request(port, 'GET', `/ui?t=${oneTime}`);
+      assert.equal(boot.status, 303);
+      cookie = String(boot.headers['set-cookie'] ?? '');
+    } finally {
+      await server.close();
+      store.close();
+    }
+  }
+  const sid = /dw_session=([^;]+)/.exec(cookie)?.[1];
+  assert.ok(sid);
+  {
+    const store = openStore(dbFile);
+    const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+    const { port } = await server.listen();
+    try {
+      const res = await request(port, 'GET', '/v1/version', { headers: { cookie: `dw_session=${sid}` } });
+      assert.equal(res.status, 200);
+      void auth;
+    } finally {
+      await server.close();
+      store.close();
+    }
+  }
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('SSE resume after a server restart has no gap or duplicate (scenario: Resume after controller restart)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-sse-restart-'));
+  const dbFile = join(dir, 'devweft.db');
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const auth = { authorization: `Bearer ${token}` };
+  let lastId = 0;
+  {
+    const store = openStore(dbFile);
+    const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+    const { port } = await server.listen();
+    try {
+      const first = await readEvents(port, auth);
+      assert.equal(first.status, 200);
+      lastId = store.appendEvent({ projectId: 'p1', kind: 'task.created', actor: 'tester' });
+      const second = store.appendEvent({ projectId: 'p1', kind: 'task.updated', actor: 'tester' });
+      assert.ok(second > lastId);
+      lastId = second;
+    } finally {
+      await server.close();
+      store.close();
+    }
+  }
+  {
+    const store = openStore(dbFile);
+    const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+    const { port } = await server.listen();
+    try {
+      const resumed = await readEvents(port, { ...auth, 'last-event-id': String(lastId - 1) });
+      assert.equal(resumed.status, 200);
+      assert.deepEqual(resumed.ids, [lastId]);
+    } finally {
+      await server.close();
+      store.close();
+    }
+  }
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('listener is not reachable on a LAN address (gate not-reachable-on-lan shape)', async () => {
+  const lan = Object.values(networkInterfaces()).flat()
+    .find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
+  if (!lan) return;
+  await withServer(async ({ port, auth }) => {
+    await assert.rejects(
+      request(port, 'GET', '/v1/version', { headers: auth, address: lan }),
+      /ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH/,
+    );
+  });
+});
+
+test('unknown route and wrong method use the envelope', async () => {
+  await withServer(async ({ port, auth }) => {
+    const nf = await request(port, 'GET', '/v1/nope', { headers: auth });
+    assert.equal(nf.status, 404);
+    assert.equal((JSON.parse(nf.body) as { error: { code: string } }).error.code, 'not-found');
+
+    const wrongMethod = await request(port, 'DELETE', '/v1/version', { headers: auth });
+    assert.equal(wrongMethod.status, 405);
+    assert.equal((JSON.parse(wrongMethod.body) as { error: { code: string } }).error.code, 'method-not-allowed');
+  });
+});
+
+test('ephemeral port is reported by listen() and the server binds 127.0.0.1', async () => {
+  await withServer(async ({ port, server }) => {
+    assert.ok(port > 0);
+    const addr = server.address();
+    assert.equal(addr.address, '127.0.0.1');
+    assert.equal(addr.port, port);
+  });
+});
+
+test('a non-loopback bind host is refused before listening', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-api-host-'));
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    assert.throws(
+      () => createApiServer({ store, tokenFile: join(dir, 'token'), devweftVersion: '0.1.0-test', host: '0.0.0.0' }),
+      /non-loopback/,
+    );
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

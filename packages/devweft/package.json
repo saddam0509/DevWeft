@@ -12,5 +12,9 @@
   },
   "bin": {
     "devweft": "./src/main.ts"
-  }
+  },
+  "files": [
+    "src",
+    "THIRD-PARTY-NOTICES.md"
+  ]
 }

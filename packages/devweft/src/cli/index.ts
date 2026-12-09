@@ -16,6 +16,7 @@ import { runServe } from './serve.ts';
 import { runDoctor } from './doctor.ts';
 import { runLogs } from './logs.ts';
 import { runConfigCommand } from './config.ts';
+import { runAbout } from './about.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
 
@@ -54,6 +55,7 @@ Commands:
   config get|set|unset|explain <key> [value] [--project] [--all]
   approve <gate-id>
   ui
+  about --licences           third-party notices (name, version, licence)
   version
   help
 
@@ -362,6 +364,17 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'approve': {
       return { code: await runApprove(io, roots, args, { json, host, port }) };
+    }
+    case 'about': {
+      // No controller connection, no admission: `about` reads only the
+      // notices file shipped with the package (DW-001). Unknown flags are
+      // usage errors; bare `about` without --licences is a usage error.
+      const unknown = args.filter((a) => a !== '--licences' && a !== '--json');
+      if (unknown.length > 0) {
+        return { code: usageError(io, `unknown option "${unknown[0]}" for about`) };
+      }
+      const code = await runAbout({ licences: args.includes('--licences'), json }, io);
+      return { code };
     }
     case 'ui': {
       const uiPath = join(roots.data, 'ui-url.txt');

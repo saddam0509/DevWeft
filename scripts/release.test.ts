@@ -1,0 +1,224 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  collect,
+  collectFromLockfile,
+  renderNotices,
+  renderSbom,
+  parseNotices,
+  parseSbom,
+  compare,
+  checksums,
+  checkRelease,
+  type Component,
+} from './release.ts';
+
+// Fixture lockfile (lockfileVersion 3 shape): three bundled components, one
+// dev-only component that must be excluded.
+const LOCK = {
+  name: 'fixture',
+  version: '1.0.0',
+  lockfileVersion: 3,
+  packages: {
+    '': { name: 'fixture', version: '1.0.0' },
+    'node_modules/alpha': { version: '1.2.3', license: 'MIT', resolved: 'https://example.test/alpha-1.2.3.tgz' },
+    'node_modules/beta': { version: '2.0.0', license: 'Apache-2.0', resolved: 'https://example.test/beta-2.0.0.tgz', dev: true },
+    'node_modules/@scope/gamma': { version: '0.1.0', license: 'ISC', resolved: 'https://example.test/gamma-0.1.0.tgz' },
+    'node_modules/delta': { version: '3.1.4', license: 'BSD-3-Clause', resolved: 'https://example.test/delta-3.1.4.tgz' },
+  },
+};
+
+const BUNDLED: Component[] = [
+  { name: '@scope/gamma', version: '0.1.0', license: 'ISC', source: 'https://example.test/gamma-0.1.0.tgz', bundled: true },
+  { name: 'alpha', version: '1.2.3', license: 'MIT', source: 'https://example.test/alpha-1.2.3.tgz', bundled: true },
+  { name: 'delta', version: '3.1.4', license: 'BSD-3-Clause', source: 'https://example.test/delta-3.1.4.tgz', bundled: true },
+];
+
+function tempRoot(): string {
+  return mkdtempSync(join(tmpdir(), 'devweft-release-'));
+}
+
+function writeManifests(root: string, rootPkg: unknown, pkgDeps?: Record<string, string>): void {
+  writeFileSync(join(root, 'package.json'), JSON.stringify(rootPkg));
+  const appDir = join(root, 'packages', 'app');
+  mkdirSync(appDir, { recursive: true });
+  const pkg: Record<string, unknown> = { name: 'app', version: '0.0.0' };
+  if (pkgDeps) pkg.dependencies = pkgDeps;
+  writeFileSync(join(appDir, 'package.json'), JSON.stringify(pkg));
+}
+
+const RELEASE_TS = join(dirname(fileURLToPath(import.meta.url)), 'release.ts');
+
+function runRelease(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolvePromise) => {
+    const child = spawn(process.execPath, [RELEASE_TS, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', (c: Buffer) => { stdout += c.toString('utf8'); });
+    child.stderr?.on('data', (c: Buffer) => { stderr += c.toString('utf8'); });
+    child.on('close', (code) => resolvePromise({ code: code ?? -1, stdout, stderr }));
+  });
+}
+
+test('collectFromLockfile lists each bundled component once, excluding dev-only entries', () => {
+  assert.deepEqual(collectFromLockfile(LOCK), BUNDLED);
+});
+
+test('renderNotices lists every bundled component once with name, version, licence, source and bundled flag', () => {
+  const text = renderNotices(BUNDLED);
+  for (const c of BUNDLED) {
+    // Scoped names contain a slash; the row is the unit of listing.
+    const rows = text.split('\n').filter((l) => l.startsWith('| ') && l.includes(c.name));
+    assert.equal(rows.length, 1, `${c.name} should appear in exactly one row`);
+    assert.ok(rows[0]!.includes(c.version), rows[0]!);
+    assert.ok(rows[0]!.includes(c.license), rows[0]!);
+    assert.ok(rows[0]!.includes(c.source), rows[0]!);
+    assert.ok(rows[0]!.includes('true'), rows[0]!);
+  }
+  assert.deepEqual(parseNotices(text), BUNDLED);
+});
+
+test('renderSbom is CycloneDX 1.6 with metadata component, one entry per bundled component, no timestamp or serial', () => {
+  const text = renderSbom(BUNDLED, { name: 'devweft', version: '0.0.0' });
+  const sbom = JSON.parse(text) as Record<string, unknown>;
+  assert.equal(sbom.bomFormat, 'CycloneDX');
+  assert.equal(sbom.specVersion, '1.6');
+  assert.equal(sbom.serialNumber, undefined);
+  const metadata = sbom.metadata as { component: { name: string; version: string } };
+  assert.equal(metadata.component.name, 'devweft');
+  assert.equal(metadata.component.version, '0.0.0');
+  const components = sbom.components as Array<{ name: string; version: string; licenses: Array<{ license: { id?: string } }>; purl: string }>;
+  assert.deepEqual(components.map((c) => `${c.name}@${c.version}`), ['@scope/gamma@0.1.0', 'alpha@1.2.3', 'delta@3.1.4']);
+  assert.equal(components[1]?.licenses[0]?.license.id, 'MIT');
+  assert.equal(components[0]?.purl, 'pkg:npm/%40scope/gamma@0.1.0');
+  assert.ok(!text.includes('timestamp'), text);
+});
+
+test('the same tree gives byte-identical notices and SBOM regardless of input order', () => {
+  const reversed = [...BUNDLED].reverse();
+  assert.equal(renderNotices(BUNDLED), renderNotices(reversed));
+  assert.equal(
+    renderSbom(BUNDLED, { name: 'devweft', version: '0.0.0' }),
+    renderSbom(reversed, { name: 'devweft', version: '0.0.0' }),
+  );
+});
+
+test('a complex licence expression is rendered as a CycloneDX expression, not a bare id', () => {
+  const sbom = JSON.parse(renderSbom(
+    [{ name: 'alpha', version: '1.0.0', license: 'MIT OR Apache-2.0', source: 'https://example.test/a.tgz', bundled: true }],
+    { name: 'devweft', version: '0.0.0' },
+  )) as { components: Array<{ licenses: Array<{ license: { id?: string; expression?: string } }> }> };
+  assert.equal(sbom.components[0]?.licenses[0]?.license.expression, 'MIT OR Apache-2.0');
+  assert.equal(sbom.components[0]?.licenses[0]?.license.id, undefined);
+});
+
+test('NOTICE text is carried verbatim where present', () => {
+  const withNotice: Component[] = [
+    { ...BUNDLED[1]!, license: 'Apache-2.0', notice: 'Alpha NOTICE text\nsecond line' },
+  ];
+  const text = renderNotices(withNotice);
+  assert.ok(text.includes('Alpha NOTICE text\nsecond line'), text);
+  assert.deepEqual(parseNotices(text).map((c) => c.name), ['alpha']);
+});
+
+test('compare passes when notices and SBOM list the same components', () => {
+  const notices = parseNotices(renderNotices(BUNDLED));
+  const sbom = parseSbom(renderSbom(BUNDLED, { name: 'devweft', version: '0.0.0' }));
+  assert.deepEqual(compare(notices, sbom), []);
+});
+
+test('compare fails naming a component missing from the notices file', () => {
+  const notices = parseNotices(renderNotices(BUNDLED)).filter((c) => c.name !== 'delta');
+  const sbom = parseSbom(renderSbom(BUNDLED, { name: 'devweft', version: '0.0.0' }));
+  const problems = compare(notices, sbom);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /delta@3\.1\.4/);
+});
+
+test('compare fails naming an SBOM component absent from the notices file', () => {
+  const notices = parseNotices(renderNotices(BUNDLED));
+  const sbom = parseSbom(renderSbom(BUNDLED, { name: 'devweft', version: '0.0.0' }));
+  sbom.push({ name: 'extra', version: '9.9.9', license: 'MIT' });
+  const problems = compare(notices, sbom);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /extra@9\.9\.9/);
+});
+
+test('checksums are sha256sum format, sorted by file name', () => {
+  const text = checksums([
+    { name: 'b.txt', content: 'BB' },
+    { name: 'a.txt', content: 'AA' },
+  ]);
+  const lines = text.trim().split('\n');
+  assert.equal(lines.length, 2);
+  for (const line of lines) assert.match(line, /^[0-9a-f]{64}  \S+$/);
+  const expectedA = createHash('sha256').update('AA').digest('hex');
+  assert.equal(lines[0], `${expectedA}  a.txt`);
+  assert.ok(text.endsWith('\n'));
+});
+
+test('no lockfile and no external dependencies gives an empty bundled list', () => {
+  const root = tempRoot();
+  try {
+    writeManifests(root, { name: 'fixture', version: '1.0.0', workspaces: ['packages/*'] });
+    assert.deepEqual(collect(root), []);
+    assert.deepEqual(collectFromLockfile({ lockfileVersion: 3, packages: { '': {}, 'node_modules/x': { version: '1.0.0', dev: true } } }), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('external dependencies without a lockfile fail the gate, naming the dependency', () => {
+  const root = tempRoot();
+  try {
+    writeManifests(root, { name: 'fixture', version: '1.0.0', workspaces: ['packages/*'] }, { 'left-pad': '^1.3.0' });
+    assert.throws(() => collect(root), /left-pad/);
+    assert.throws(() => collect(root), /lockfile/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('checkRelease passes with a fresh notices file and fails naming stale components', async () => {
+  const root = tempRoot();
+  try {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0' }));
+    writeFileSync(join(root, 'package-lock.json'), JSON.stringify(LOCK));
+    const noticesPath = join(root, 'THIRD-PARTY-NOTICES.md');
+    const fresh = renderNotices(collect(root));
+    writeFileSync(noticesPath, fresh);
+    assert.deepEqual(checkRelease(root), []);
+
+    // Drop delta's row: the gate must fail naming it.
+    writeFileSync(noticesPath, fresh.replace(/^.*delta.*$/m, ''));
+    const problems = checkRelease(root);
+    assert.ok(problems.length >= 1, 'expected problems');
+    assert.ok(problems.some((p) => p.includes('delta@3.1.4')), problems.join('\n'));
+
+    // CLI wiring: exit 1 with the component named on stderr.
+    const res = await runRelease(['check', '--root', root]);
+    assert.equal(res.code, 1, res.stdout);
+    assert.match(res.stderr, /delta@3\.1\.4/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('checkRelease reports a missing notices file', () => {
+  const root = tempRoot();
+  try {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0' }));
+    writeFileSync(join(root, 'package-lock.json'), JSON.stringify(LOCK));
+    assert.ok(!existsSync(join(root, 'THIRD-PARTY-NOTICES.md')));
+    const problems = checkRelease(root);
+    assert.ok(problems.some((p) => /THIRD-PARTY-NOTICES\.md is missing/.test(p)), problems.join('\n'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

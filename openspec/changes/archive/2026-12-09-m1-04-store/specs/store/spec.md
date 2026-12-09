@@ -1,0 +1,120 @@
+# Spec Delta
+
+## Purpose
+
+The durable store behind the DevWeft Store port (ADR-017): one `node:sqlite` WAL file, forward-only migrations, the orchestration tables, an append-only events log, fenced leases and checkpoints.
+
+## ADDED Requirements
+
+### Requirement: Open a WAL single-writer store
+The store SHALL open a database file at a caller-supplied path in WAL mode with `synchronous=FULL`, foreign keys on and a busy timeout, as the single writer, creating the file with mode 0600. (ADR-017; PRD DW-009, DW-024)
+
+#### Scenario: Open creates a WAL database with restricted permissions
+- **WHEN** the store opens a new file path
+- **THEN** `PRAGMA journal_mode` is `wal`, `synchronous` is FULL, foreign keys are on, and the database file mode is 0600 on POSIX
+
+#### Scenario: Reopening keeps committed rows
+- **WHEN** the store closes and reopens the same file
+- **THEN** previously committed rows are still present
+
+#### Scenario: Explicit transaction rollback discards writes
+- **WHEN** a `withTransaction` callback throws
+- **THEN** every write in the transaction is rolled back and the error propagates
+
+#### Scenario: Nested transaction is refused
+- **WHEN** `withTransaction` is called while a transaction is already open on the same store
+- **THEN** it throws and no write is made
+
+### Requirement: Forward-only numbered migrations
+Migrations SHALL be numbered and forward-only, recorded in a `schema_version` table and mirrored to `PRAGMA user_version`; opening a database newer than the code knows SHALL be refused. (ADR-017; PRD DW-009)
+
+#### Scenario: Fresh database migrates to the latest version
+- **WHEN** the store opens an empty file
+- **THEN** `schema_version` and `user_version` both report version 1 and all tables exist
+
+#### Scenario: Reopening an up-to-date database is a no-op
+- **WHEN** the store reopens a database already at the latest version
+- **THEN** the version is unchanged and no migration runs again
+
+#### Scenario: Newer database is refused
+- **WHEN** the store opens a database whose recorded version exceeds the latest known migration
+- **THEN** opening is refused with an error and the version is unchanged
+
+#### Scenario: A failed migration leaves the previous version
+- **WHEN** a migration throws part-way through
+- **THEN** its changes roll back and the recorded version stays at the previous number
+
+### Requirement: Append-only events with never-reused ids
+The store SHALL keep an append-only `events` table whose AUTOINCREMENT id strictly increases and is never reused, even after deletion or restart; each event carries `project_id`, optional `task_id`, `kind`, `actor`, payload and timestamp. (ADR-017; ADR-018)
+
+#### Scenario: Event ids increase monotonically
+- **WHEN** events are appended one after another
+- **THEN** each returned id is strictly greater than the previous
+
+#### Scenario: Event ids are never reused after deletion
+- **WHEN** the latest event row is deleted and a new event is appended
+- **THEN** the new id is greater than the deleted id
+
+#### Scenario: Events after a given id replay in order
+- **WHEN** events are queried with `afterId`
+- **THEN** exactly the events with id greater than `afterId` are returned, in id order
+
+### Requirement: Fenced leases and stale-writer refusal
+Lease acquisition SHALL be compare-and-set with a per-task token that strictly increases and is never reused; renewal with the current token extends expiry; any fenced write carrying a stale, released or expired token SHALL be refused, counted, and recorded as an events row. (ADR-017; ADR-018; PRD DW-010)
+
+#### Scenario: Acquire is compare-and-set
+- **WHEN** a second owner tries to acquire a task whose lease is still valid
+- **THEN** acquisition returns no lease and the current token is unchanged
+
+#### Scenario: Tokens strictly increase across leases
+- **WHEN** a task is leased, released (or expired) and leased again
+- **THEN** the new token is strictly greater than every earlier token for that task
+
+#### Scenario: Renewal extends expiry and keeps the token
+- **WHEN** the owner renews before expiry with the current token
+- **THEN** expiry moves later and the token is unchanged
+
+#### Scenario: Stale token write is refused and recorded
+- **WHEN** a checkpoint (or other fenced write) carries a token older than the task's current token
+- **THEN** the write is refused, the refusal counter increases by one, and the events log gains a stale-writer row
+
+#### Scenario: Released or expired lease cannot write
+- **WHEN** a fenced write carries a token whose lease was released or has expired
+- **THEN** the write is refused even though the token was once current
+
+#### Scenario: Foreign-key violations are refused
+- **WHEN** a row references a non-existent task
+- **THEN** the insert is refused by the foreign key
+
+### Requirement: Checkpoints save without changing status
+The store SHALL persist checkpoint rows (task, project, attempt, state, progress, evidence reference, timestamp) under the fenced guard, and saving a checkpoint SHALL NOT change the task's status. (PRD DW-010)
+
+#### Scenario: Checkpoint during work keeps the task status
+- **WHEN** a checkpoint is saved with the current token for a running task
+- **THEN** a checkpoints row exists and the task status is unchanged
+
+#### Scenario: Latest checkpoint is returned for resume
+- **WHEN** checkpoints were saved for several attempts
+- **THEN** the latest checkpoint for the task is the newest row by insertion order
+
+### Requirement: Crash safety under SIGKILL
+A writer killed by SIGKILL mid-transaction SHALL leave only whole committed transactions visible on reopen, with integrity ok. (ADR-017; PRD DW-010)
+
+#### Scenario: No partial transaction survives SIGKILL
+- **WHEN** a child process writing batches in BEGIN IMMEDIATE transactions is killed with SIGKILL and the database is reopened
+- **THEN** `PRAGMA integrity_check` is ok and every batch present is complete (no partial batch)
+
+### Requirement: Schema tables and project_id
+The store SHALL create `tasks`, `task_deps`, `checkpoints`, `reviews`, `integrations` and `events` (plus `leases` and `schema_version`) with `project_id` NOT NULL on every project-scoped row, and task rows SHALL carry the Task contract columns. (ADR-017; PRD DW-009, DW-024)
+
+#### Scenario: Every project-scoped row carries project_id
+- **WHEN** a task, lease, checkpoint, review or integration row is inserted
+- **THEN** its `project_id` is non-null and matches its task
+
+#### Scenario: Rows without project_id are refused by the schema
+- **WHEN** any project-scoped table is inserted into without `project_id`
+- **THEN** the insert fails
+
+#### Scenario: Task-scoped queries filter by project
+- **WHEN** tasks are listed for one project
+- **THEN** only rows with that `project_id` are returned

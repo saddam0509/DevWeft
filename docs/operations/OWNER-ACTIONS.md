@@ -9,8 +9,9 @@ Items only the owner can decide ([ADR-039](../decisions/ADR-039-DEVELOPMENT-OPER
 | OA-3 | Approve Agent Manager as an optional runtime integration of the product (Apache-2.0, already installed for development) | Application dependency | M2 `agent-manager` adapter | Open |
 | OA-4 | Optional `main` ruleset and a scoped agent token | Security setting | Nothing in M1 | Open |
 | OA-5 | Rewrite published history to remove a local home path from commit 4b5deb3 (fixed in 6cf04bf) | Destructive, force-push | Nothing | Open; default is leave as is |
-| OA-6 | Optional hook in Agent Manager `hooks.toml` to record session states | Global tool settings | Nothing; manual monitoring works | Open |
+| OA-6 | Optional Agent Manager lifecycle observation hook | Global tool settings. Keep the current manual checks unless the owner opts into state observation. The hook cannot transfer the architect claim. | Nothing. The lease still requires the holder's release. | Open, optional. [Verified limits](../research/evidence/agent-manager-architect-failover.md) |
 | OA-7 | `@ordewell/core` install check | Dependency | Deferred by ADR-038 | Parked |
 | OA-8 | OpenSpec 2.3.0 upgrade | Owner kept 1.16.1 | Nothing | Parked |
 | OA-9 | SkillSpector, XERJ, Lightpanda (AGPL), remote transport, code signing, keychain | Dependencies, licence, spend | M3–M7 items | Parked (PROJECT-STATUS) |
 | OA-10 | Stage transition to application development | Stage gate | — | **Granted 2026-12-09** under the integration-first strategy |
+| OA-11 | Run the owner acceptance scenarios 8, 9 and 10 for release 0.1 after implementation review | Owner-held release gate. Run the prescribed scenarios when M1-13 is ready. | M1-13 (#29) and release 0.1 acceptance | Waiting on M1 dependencies |

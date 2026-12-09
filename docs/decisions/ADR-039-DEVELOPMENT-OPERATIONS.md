@@ -46,7 +46,9 @@ Tool and model facts:
    - the RAM and CPU actually free;
    - provider rate limits observed in sessions;
    - the review backlog (no more than about three tasks awaiting review).
-   A worker that finishes claims the next ready IMPL task itself. Its prompt says so, which keeps the queue rolling while the architect's turn is over.
+   - One OpenCode session handles one IMPL task in that task's worktree. A session is bound to its directory, and widening it would need an OpenCode permission change, which is not made.
+   - The architect starts a session for each newly ready task.
+   - While the architect is away, running workers finish their tasks; the REVIEW gates hold dependent work anyway.
 5. **Architect lease, a single leader.**
    - A queue task `LEASE architect` is claimed by the active architect session. A second claim is refused and names the holder.
    - Handover means: update [ARCHITECT-HANDOVER](../operations/ARCHITECT-HANDOVER.md), then `release` the lease.
@@ -64,7 +66,7 @@ Tool and model facts:
 
 - AGENTS.md and DEVELOPMENT-PLAN.md drop the four-worker cap.
 - Workers need the Agent Manager MCP tools, which sessions it spawns already have.
-- If the architect is absent, workers keep claiming ready IMPL tasks until they reach REVIEW gates. Dependent work waits, by design.
+- If the architect is absent, running workers finish their IMPL tasks. Starting new sessions waits for an architect, and dependent work waits at the REVIEW gates by design.
 
 ## Reversal
 

@@ -38,17 +38,17 @@ Reviewed work is merged into `ai/integration`. Only the owner merges to `main`.
 | M1-02 | CI: unit tests, secret scan, licence check, `openspec validate --all --strict`; typecheck and lint once OA-1 lands | `third-party-transparency` (CI licence check only) | M1-01, OA-2 (blocked) | 2 |
 | M1-03 | Platform roots, configuration with tighten-only rule, logging and redactor, `doctor` registry | `platform`, `configuration`, `logging` | M1-01 | 2 |
 | M1-04 | Store: `node:sqlite`, WAL, single writer, forward-only migrations, `events` table, fenced leases | store (ADR-017), parts of `task-lifecycle` and `controller-recovery` | M1-03 | 3 |
-| M1-05 | Sandbox backend on Linux: L0 (environment allowlist, process-group kill, cgroup limits) and L1 (bubblewrap); levels in `doctor` | `worker-sandbox` | M1-03 | 3 |
+| M1-05 | Sandbox backend on Linux: L0 (environment allowlist, process-group kill, cgroup limits) and L1 (bubblewrap); levels in `doctor` | `worker-sandbox` M1-01 (`doctor` wiring in M1-11) | 2 |
 | M1-06 | Task state machine and scheduler, task contract, leases with fencing tokens | `task-lifecycle` | M1-04 | 4 |
 | M1-07 | Loopback API: admission (token file, Host and Origin checks), error envelope, `/v1/version`, SSE resumed by `Last-Event-ID` | `client-api` (local only) | M1-03, M1-04 | 4 |
-| M1-08 | Pure `eligible()` with one configured candidate | `provider-eligibility` (core) | M1-04 | 4 |
+| M1-08 | Pure `eligible()` with one configured candidate | `provider-eligibility` (core) M1-01 (configured candidate read in M1-11) | 2 |
 | M1-09 | Per-task checkout: `git clone --shared`, task branch, commits; main untouched | `task-lifecycle` (checkout) | M1-06 | 5 |
 | M1-10 | `ExecutionBackend` port and `process` adapter: OpenCode headless (`opencode run`) through `SandboxBackend`, MCP `task_complete` and `checkpoint`, exit mapping, CLI version check | `worker-execution` | M1-05, M1-06, M1-08, M1-09 | 6 |
 | M1-11 | CLI: `status`, `tasks`, `task plan/list/status/review/resume`, `logs -f`, `doctor`, exit codes, `--json` | `cli` | M1-07 | 5 |
 | M1-12 | Restart reconciliation of leases, checkpoints and pending work | `controller-recovery` | M1-06, M1-10 | 7 |
 | M1-13 | Release 0.1 gate: scenarios 8, 9 and 10 run by the owner; notices file; SBOM and checksums | `third-party-transparency` (notices, SBOM) | all | 8 |
 
-Waves show dependency order only. There is no fixed worker count: every task whose dependencies have passed review is ready, and workers are started dynamically (ADR-039 §4). Tasks running at the same time touch disjoint module folders.
+M1-03 runs as three queue tasks, M1-03a platform, M1-03b configuration and M1-03c logging, in disjoint module folders. Waves show dependency order only. There is no fixed worker count: every task whose dependencies have passed review is ready, and workers are started dynamically (ADR-039 §4). Tasks running at the same time touch disjoint module folders.
 
 ## Owner items
 

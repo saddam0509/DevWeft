@@ -1,7 +1,7 @@
 # repository-build Specification
 
 ## Purpose
-TBD - created by archiving change m1-01-repository-scaffold. Update Purpose after archive.
+How the repository builds, tests and enforces module boundaries: tests run on Node 24 with no installed packages, and modules import each other only through their port file. (ADR-016; ADR-029; ADR-039; PRD DW-022)
 
 ## Requirements
 

@@ -131,6 +131,26 @@ The system SHALL create one `git clone --shared` checkout per task on branch `ta
 - **WHEN** a task reaches `failed`, `rejected` or `approved-merge`
 - **THEN** the task checkout is removed and no main ref or object is modified
 
+#### Scenario: Provider returns the sandbox mount paths
+- **WHEN** the checkout provider creates a checkout for a task
+- **THEN** it returns the clone path as the only writable mount and the main object store path (`<repo>/.git/objects`, or `<repo>/objects` for a bare repo) as the only read-only mount
+
+#### Scenario: Existing task branch and checkout are reused on resume
+- **WHEN** a task is leased again after `blocked`, `retryable` or `checkpointed` and its checkout already exists
+- **THEN** the provider returns the existing clone on its task branch without re-cloning or losing committed worker work
+
+#### Scenario: A commit in the clone does not move main
+- **WHEN** a worker commits on the task branch inside the shared clone
+- **THEN** the commit exists in the clone and the main repository's `main` ref is unchanged
+
+#### Scenario: Invalid task id, project id or slug is refused before git runs
+- **WHEN** a task id, project id or slug contains a path separator, `..`, or other characters outside the slug pattern
+- **THEN** creation is refused with an error and no git command runs and no directory is created
+
+#### Scenario: Removal is idempotent and touches only the clone
+- **WHEN** a checkout is removed twice
+- **THEN** the second removal succeeds as a no-op, the clone directory is gone, and the main repository's refs and objects are unchanged, with no `git gc --prune` run on it
+
 ### Requirement: Checkpoints
 The system SHALL persist checkpoints (worker state, progress, evidence reference) on worker MCP `checkpoint` calls; a checkpoint during work saves a row and keeps status `running`; `checkpointed` means the worker stopped after saving one. A resumed worker SHALL continue from the latest checkpoint without duplicating prior writes. (EXECUTION scenario 3; PRD DW-010, DW-013)
 

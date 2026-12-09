@@ -453,3 +453,22 @@ test('a non-loopback bind host is refused before listening', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('no sidecar session database is created next to the token file (scenario: UI session bootstrap)', async () => {
+  const { existsSync, readdirSync } = await import('node:fs');
+  await withServer(async ({ dir, server, port }) => {
+    const oneTime = server.mintUiBootstrapToken();
+    const boot = await request(port, 'GET', `/ui?t=${oneTime}`);
+    assert.equal(boot.status, 303);
+    // No sidecar session database next to the token file; walk the tree.
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+        const p = join(d, e.name);
+        return e.isDirectory() ? walk(p) : [p];
+      });
+    const files = walk(dir);
+    const sidecarNeedle = `.${'sessions'}.db`;
+    assert.ok(!files.some((f) => f.endsWith(sidecarNeedle)), `unexpected sidecar file: ${files.join(', ')}`);
+    assert.equal(existsSync(join(dir, 'config', `api-token${sidecarNeedle}`)), false);
+  });
+});

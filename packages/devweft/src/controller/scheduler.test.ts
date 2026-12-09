@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeTaskInput, harness } from './harness.ts';
+import { completeTaskInput, harness, freeWorkerCandidate } from './harness.ts';
+import { openStore } from '../store/index.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createController } from './index.ts';
 
 test('eligible candidate is leased (scenario: Eligible candidate is leased)', () => {
   const h = harness();
@@ -237,4 +242,80 @@ test('candidate without tool calls is not leased to a worker task', () => {
   const payload = events[0]?.payload as { reasons?: string[] };
   assert.ok(payload.reasons?.includes('no-tool-calls'));
   h.cleanup();
+});
+
+test('attempt advances on lease acquisition and is unchanged on running (scenario: Attempt advances on lease acquisition)', () => {
+  const h = harness({ leaseTtlMs: 1000 });
+  h.controller.createTask(completeTaskInput('t1'));
+  assert.equal(h.store.getTask('t1')?.attempt, 0);
+  h.controller.tick(); // first lease
+  assert.equal(h.store.getTask('t1')?.attempt, 1);
+  const first = h.store.currentLease('t1');
+  assert.ok(first);
+  h.controller.markRunning('t1', first.owner, first.token);
+  assert.equal(h.store.getTask('t1')?.attempt, 1); // unchanged on leased→running
+  // Expire, sweep to retryable, re-lease: attempt 2.
+  h.setNow(1_700_000_000_000 + 5000);
+  h.controller.tick();
+  assert.equal(h.store.getTask('t1')?.status, 'retryable');
+  assert.equal(h.store.getTask('t1')?.attempt, 1);
+  h.controller.tick();
+  const second = h.store.currentLease('t1');
+  assert.ok(second);
+  assert.ok(second.token > first.token);
+  assert.equal(h.store.getTask('t1')?.attempt, 2);
+  h.cleanup();
+});
+
+test('restarted controller sweeps expired leases from the store (scenario: Restarted controller sweeps expired leases from the store)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-m104b-restart-'));
+  const file = join(dir, 'store.db');
+  let now = 1_700_000_000_000;
+  const clock = () => now;
+  try {
+    // First controller leases t1 (running) and t2 (leased, never started).
+    const store1 = openStore(file, { now: clock });
+    const c1 = createController(store1, {
+      now: clock,
+      candidates: [freeWorkerCandidate()],
+      projects: [{ id: 'p1', trainingConsent: true }],
+      leaseTtlMs: 1000,
+    });
+    c1.createTask(completeTaskInput('t1'));
+    c1.createTask(completeTaskInput('t2'));
+    c1.tick();
+    const l1 = store1.currentLease('t1');
+    const l2 = store1.currentLease('t2');
+    assert.ok(l1 && l2);
+    c1.markRunning('t1', l1.owner, l1.token);
+    store1.close();
+
+    // Restart: a brand-new controller (empty in-memory state) over the reopened store.
+    now = 1_700_000_000_000 + 5000; // both leases expired
+    const store2 = openStore(file, { now: clock });
+    const c2 = createController(store2, {
+      now: clock,
+      candidates: [freeWorkerCandidate()],
+      projects: [{ id: 'p1', trainingConsent: true }],
+      leaseTtlMs: 1000,
+    });
+    c2.tick();
+    // Established scheduler behaviour: a `leased` task swept to `ready` is
+    // re-leased in the same tick; a `running` task swept to `retryable` waits.
+    assert.equal(store2.getTask('t1')?.status, 'retryable'); // running expiry
+    const reLeased = store2.currentLease('t2');
+    assert.ok(reLeased && reLeased.token > l2.token);
+    // Persisted attempts survive the restart.
+    assert.equal(store2.getTask('t1')?.attempt, 1);
+    assert.equal(store2.getTask('t2')?.attempt, 2);
+    // Next tick re-leases the retryable task with a higher token and attempt+1.
+    c2.tick();
+    const n1 = store2.currentLease('t1');
+    assert.ok(n1);
+    assert.ok(n1.token > l1.token);
+    assert.equal(store2.getTask('t1')?.attempt, 2);
+    store2.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

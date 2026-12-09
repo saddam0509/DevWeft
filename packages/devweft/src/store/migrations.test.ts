@@ -24,13 +24,17 @@ test('fresh database migrates to the latest version (scenario: Fresh database mi
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all();
-      assert.deepEqual(versions.map((r) => r.version), [LATEST_SCHEMA_VERSION]);
+      // Fresh files apply the full shipped chain [1, 2] (M1-04b added version 2).
+      assert.deepEqual(
+        versions.map((r) => r.version),
+        Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1),
+      );
       assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
       const tables = raw
         .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
         .all()
         .map((r) => r.name);
-      for (const t of ['tasks', 'task_deps', 'leases', 'checkpoints', 'reviews', 'integrations', 'events', 'schema_version']) {
+      for (const t of ['tasks', 'task_deps', 'leases', 'checkpoints', 'reviews', 'integrations', 'events', 'schema_version', 'ui_sessions']) {
         assert.ok(tables.includes(t), `missing table ${t}`);
       }
     } finally {

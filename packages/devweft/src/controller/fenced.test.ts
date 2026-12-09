@@ -79,6 +79,12 @@ test('completeTask moves to awaiting-review and queues a review (scenario: task_
   assert.equal(row.status, 'awaiting-review');
   const queued = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'review-queued');
   assert.equal(queued.length, 1);
+  // Store-backed: a queued reviews row (null verdict) exists for the task.
+  const review = h.store.latestReviewForTask('t1');
+  assert.ok(review);
+  assert.equal(review.verdict, null);
+  assert.equal(review.reviewer, null);
+  assert.equal(review.projectId, 'p1');
   h.cleanup();
 });
 
@@ -89,6 +95,7 @@ test('task_complete with a stale token changes nothing (scenario: task_complete 
   assert.throws(() => h.controller.completeTask('t1', lease.owner, 999), StaleTokenError);
   assert.equal(h.store.getTask('t1')?.status, 'running');
   assert.equal(h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'review-queued').length, 0);
+  assert.equal(h.store.latestReviewForTask('t1'), null);
   h.cleanup();
 });
 

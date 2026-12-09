@@ -77,12 +77,6 @@ export interface TaskCommandHandler {
 export interface ApiServerOptions {
   /** Durable store (task reads, events, UI session hashes). */
   store: Store;
-  /**
-   * Database file holding the hashed `ui_sessions` table. Defaults to the
-   * store's own file when the caller knows it (M1-11 passes it); otherwise
-   * a sidecar `<tokenFile>.sessions.db` in the same config directory.
-   */
-  storePath?: string;
   /** Owner-only bearer-token file path (created 0600 when absent). */
   tokenFile: string;
   /** Shared redactor; defaults to a fresh one from the log port. */

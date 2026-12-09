@@ -13,6 +13,8 @@ import {
 import type {
   AcquireLeaseInput,
   AppendEventInput,
+  ExpiredLeasesFilter,
+  InsertReviewInput,
   Lease,
   ListEventsInput,
   Migration,
@@ -20,6 +22,7 @@ import type {
   SaveCheckpointInput,
   StoredCheckpoint,
   StoredEvent,
+  StoredReview,
   TaskRow,
 } from './types.ts';
 
@@ -100,8 +103,19 @@ CREATE TABLE events (
 ) STRICT;
 `;
 
+/** Schema version 2 (M1-04b): hashed UI sessions live in the durable store (ADR-018). */
+const MIGRATION_2_SQL = `
+CREATE TABLE ui_sessions (
+  id_hash TEXT PRIMARY KEY,
+  created_at INTEGER NOT NULL
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, sql: MIGRATION_1_SQL }];
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, sql: MIGRATION_1_SQL },
+  { version: 2, sql: MIGRATION_2_SQL },
+];
 
 /** The latest schema version this code knows how to open. */
 export const LATEST_SCHEMA_VERSION: number = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
@@ -159,6 +173,16 @@ interface EventDbRow {
   created_at: number;
 }
 
+interface ReviewDbRow {
+  id: number;
+  task_id: string;
+  project_id: string;
+  reviewer: string | null;
+  verdict: string | null;
+  notes: string | null;
+  created_at: number;
+}
+
 /** The durable store port (ADR-017). Open with `openStore`. */
 export interface Store {
   /** Recorded schema version (the `schema_version` table maximum). */
@@ -191,6 +215,38 @@ export interface Store {
   saveCheckpoint(input: SaveCheckpointInput): StoredCheckpoint;
   /** Newest checkpoint for the task, or `null`. */
   latestCheckpoint(taskId: string): StoredCheckpoint | null;
+  /** Insert one `reviews` row (queued when `verdict` is null); returns the stored row. */
+  insertReview(input: InsertReviewInput): StoredReview;
+  /** One review row by id, or `null`. */
+  getReview(id: number): StoredReview | null;
+  /** Newest review row for the task (insertion order), or `null`. */
+  latestReviewForTask(taskId: string): StoredReview | null;
+  /** Review rows in id order; project-filtered when `projectId` is given. */
+  listReviews(projectId?: string): StoredReview[];
+  /** Stamp reviewer/verdict/notes on a review row; `null` when the id does not exist. */
+  setReviewVerdict(id: number, verdict: string, reviewer?: string | null, notes?: string | null): StoredReview | null;
+  /**
+   * Advance the persisted `tasks.attempt` counter by one and return the new
+   * value. Called when a lease is acquired — never on `leased → running`.
+   * Throws `StoreError` when the task does not exist.
+   */
+  incrementAttempt(taskId: string): number;
+  /**
+   * Per task, its newest-token lease row when that row is expired
+   * (`expiry <= now`, store clock unless `filter.now` overrides), in
+   * `(expiry, id)` order. A superseded older-token row is history and is
+   * never returned — a live newer lease means the task is not expired.
+   * Callers key off current task status. This is the read restart
+   * reconciliation (M1-12) and the scheduler sweep build on.
+   */
+  listExpiredLeases(filter?: ExpiredLeasesFilter): Lease[];
+  /**
+   * Store one hashed UI session (SHA-256 hex of the session id, 64 chars).
+   * Idempotent (`INSERT OR IGNORE`). Only hashes are ever stored (ADR-018).
+   */
+  addUiSession(idHash: string, createdAt?: number): void;
+  /** Whether a stored hashed UI session matches `idHash`. */
+  hasUiSession(idHash: string): boolean;
   /** Append an event; returns its AUTOINCREMENT id (the future SSE id). */
   appendEvent(input: AppendEventInput): number;
   /** Events in id order, optionally project-filtered and `afterId`-resumed. */
@@ -258,6 +314,21 @@ function toEvent(row: EventDbRow): StoredEvent {
     createdAt: row.created_at,
   };
 }
+
+function toReview(row: ReviewDbRow): StoredReview {
+  return {
+    id: row.id,
+    taskId: row.task_id,
+    projectId: row.project_id,
+    reviewer: row.reviewer,
+    verdict: row.verdict,
+    notes: row.notes,
+    createdAt: row.created_at,
+  };
+}
+
+/** A stored UI-session key must be a lowercase SHA-256 hex hash (ADR-018). */
+const UI_SESSION_HASH_RE = /^[0-9a-f]{64}$/;
 
 function jsonOrNull(value: unknown): string | null {
   return value === undefined || value === null ? null : JSON.stringify(value);
@@ -570,6 +641,114 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       assertOpen();
       const row = db.prepare('SELECT * FROM checkpoints WHERE task_id = ? ORDER BY id DESC LIMIT 1').get(taskId) as CheckpointDbRow | undefined;
       return row ? toCheckpoint(row) : null;
+    },
+
+    insertReview(input: InsertReviewInput): StoredReview {
+      assertOpen();
+      if (!input.projectId) throw new StoreError('insertReview: project_id is required (NOT NULL)');
+      const insert = (): StoredReview => {
+        const info = db
+          .prepare('INSERT INTO reviews(task_id, project_id, reviewer, verdict, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(input.taskId, input.projectId, input.reviewer ?? null, input.verdict ?? null, input.notes ?? null, now());
+        const row = db.prepare('SELECT * FROM reviews WHERE id = ?').get(Number(info.lastInsertRowid)) as ReviewDbRow | undefined;
+        if (!row) throw new StoreError('insertReview: inserted row not found');
+        return toReview(row);
+      };
+      // Join a caller transaction when one is open (completeTask inserts the
+      // queued row in the same transaction as the status change).
+      if (db.isTransaction) return insert();
+      return withTransaction(insert);
+    },
+
+    getReview(id: number): StoredReview | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id) as ReviewDbRow | undefined;
+      return row ? toReview(row) : null;
+    },
+
+    latestReviewForTask(taskId: string): StoredReview | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM reviews WHERE task_id = ? ORDER BY id DESC LIMIT 1').get(taskId) as ReviewDbRow | undefined;
+      return row ? toReview(row) : null;
+    },
+
+    listReviews(projectId?: string): StoredReview[] {
+      assertOpen();
+      const rows = (
+        projectId === undefined
+          ? db.prepare('SELECT * FROM reviews ORDER BY id').all()
+          : db.prepare('SELECT * FROM reviews WHERE project_id = ? ORDER BY id').all(projectId)
+      ) as unknown as ReviewDbRow[];
+      return rows.map(toReview);
+    },
+
+    setReviewVerdict(id: number, verdict: string, reviewer?: string | null, notes?: string | null): StoredReview | null {
+      assertOpen();
+      const apply = (): StoredReview | null => {
+        const info = db.prepare('UPDATE reviews SET verdict = ?, reviewer = ?, notes = ? WHERE id = ?').run(verdict, reviewer ?? null, notes ?? null, id);
+        if (info.changes === 0) return null;
+        const row = db.prepare('SELECT * FROM reviews WHERE id = ?').get(id) as ReviewDbRow | undefined;
+        return row ? toReview(row) : null;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    incrementAttempt(taskId: string): number {
+      assertOpen();
+      const bump = (): number => {
+        const info = db.prepare('UPDATE tasks SET attempt = attempt + 1, updated_at = ? WHERE id = ?').run(now(), taskId);
+        if (info.changes === 0) throw new StoreError(`incrementAttempt: task ${taskId} not found`);
+        const row = db.prepare('SELECT attempt FROM tasks WHERE id = ?').get(taskId) as { attempt: number } | undefined;
+        if (!row) throw new StoreError(`incrementAttempt: task ${taskId} not found`);
+        return Number(row.attempt);
+      };
+      if (db.isTransaction) return bump();
+      return withTransaction(bump);
+    },
+
+    listExpiredLeases(filter: ExpiredLeasesFilter = {}): Lease[] {
+      assertOpen();
+      const at = filter.now ?? now();
+      // Per task, only its newest-token row decides expiry: a superseded
+      // older token is history even when expired (its task now holds a
+      // newer lease). Rows whose task moved on are still returned here;
+      // callers key off current task status.
+      const rows = (
+        filter.projectId === undefined
+          ? db
+              .prepare(
+                'SELECT * FROM leases WHERE expiry <= ? AND token = (SELECT MAX(token) FROM leases m WHERE m.task_id = leases.task_id) ORDER BY expiry, id',
+              )
+              .all(at)
+          : db
+              .prepare(
+                'SELECT * FROM leases WHERE project_id = ? AND expiry <= ? AND token = (SELECT MAX(token) FROM leases m WHERE m.task_id = leases.task_id) ORDER BY expiry, id',
+              )
+              .all(filter.projectId, at)
+      ) as unknown as LeaseRow[];
+      return rows.map(toLease);
+    },
+
+    addUiSession(idHash: string, createdAt?: number): void {
+      assertOpen();
+      if (!UI_SESSION_HASH_RE.test(idHash)) {
+        throw new StoreError('addUiSession: id_hash must be a 64-character lowercase hex SHA-256 hash');
+      }
+      const add = (): void => {
+        db.prepare('INSERT OR IGNORE INTO ui_sessions(id_hash, created_at) VALUES (?, ?)').run(idHash, createdAt ?? now());
+      };
+      if (db.isTransaction) {
+        add();
+        return;
+      }
+      withTransaction(add);
+    },
+
+    hasUiSession(idHash: string): boolean {
+      assertOpen();
+      const row = db.prepare('SELECT 1 FROM ui_sessions WHERE id_hash = ?').get(idHash);
+      return row !== undefined;
     },
 
     appendEvent(input: AppendEventInput): number {

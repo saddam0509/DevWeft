@@ -24,6 +24,12 @@ test('review pass sets reviewed (scenario: Review pass integrates to ai/integrat
   const payload = events[0]?.payload as { verdict?: string; reviewer?: string };
   assert.equal(payload.verdict, 'pass');
   assert.equal(payload.reviewer, 'architect-1');
+  // The queued reviews row carries the verdict.
+  const review = h.store.latestReviewForTask('t1');
+  assert.ok(review);
+  assert.equal(review.verdict, 'pass');
+  assert.equal(review.reviewer, 'architect-1');
+  assert.equal(review.notes, 'looks good');
   h.cleanup();
 });
 
@@ -47,6 +53,11 @@ test('review outcomes keep rejected work traceable (scenario: Review outcomes ke
   assert.ok(kinds.includes('review-queued'));
   assert.ok(kinds.includes('review-recorded'));
   assert.ok(kinds.includes('transition'));
+  // The reviews row records the fail verdict.
+  const review = h.store.latestReviewForTask('t1');
+  assert.equal(review?.verdict, 'fail');
+  assert.equal(review?.reviewer, 'architect-1');
+  assert.equal(review?.notes, 'missing tests');
   h.cleanup();
 });
 

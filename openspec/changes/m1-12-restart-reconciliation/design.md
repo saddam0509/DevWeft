@@ -20,3 +20,24 @@ The controller performs fencing validation and the protected mutation in the sam
 ## Verification
 
 Use deterministic fixture runners, local temporary data roots and existing Node tests. Exercise controller death, restart, repeated restart, a worker that cannot be positively identified, a resumed task using preserved checkout/checkpoint, and a stale MCP attempt following re-lease. Use the public CLI against one real local controller without contacting provider models. Verify reject paths preserve earlier review and approval semantics.
+
+## Architect decisions (lease holder, 2026-12-09)
+
+**Transport.** A Unix domain socket owned by the controller, one per attempt:
+- Path: `<runtime root>/attempts/<attempt-id>.sock`. The directory is 0700 and the socket 0600.
+- It is bind-mounted into the worker sandbox as its only controller path. This works at L0 and L1 whether worker networking is on or off, and it needs no loopback API route and no admission widening.
+- Each request carries a 32-byte random per-attempt capability. The controller generates it at launch and passes it only in the MCP child's environment. It is kept out of `opencode.json`, Git and logs, and compared with `timingSafeEqual`.
+- The controller accepts only `checkpoint` and `task_complete` on that socket, for that attempt's task, owner and lease token.
+- The socket is unlinked when the attempt ends.
+- Windows named-pipe parity is deferred to M6 with the other Windows isolation work. On Windows, M1 refuses to launch rather than fall back to the loopback API.
+
+**Restart identity.**
+- At launch, record the pid, the process start time from `/proc/<pid>/stat` field 22, and `/proc/sys/kernel/random/boot_id` in the attempt row.
+- A match requires all three to be equal. A different boot id, or a missing pid, means the process is confirmed gone.
+- If the pid is alive with a matching start time, the process is verified live. M1 policy stops the whole tree through the sandbox backend, then treats the attempt as interrupted, because its output pipe died with the old controller.
+- If identity cannot be read (macOS without procfs, or a legacy row with no identity), the attempt is ambiguous: record the event, leave the lease and checkout blocked, and expose it in `devweft status`.
+- `ps -o lstart` on macOS is a later improvement.
+
+**Store.** Fencing moves inside the write transaction (`BEGIN IMMEDIATE`, then check the lease, then write), which removes the store review note. The MCP stdio child loses its database path and only forwards over the socket.
+
+Approved for implementation, depending on REVIEW M1-11. M1-11 disables protected-merge approval in M1 (501 `protected-approval-unavailable`), and M1-12 must not re-enable it.

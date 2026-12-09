@@ -1,6 +1,6 @@
 ## Approval and coordination
 
-- [ ] The lease holder reviews the design, resolves the IPC transport and restart identity rules, records approval, and creates `task/m1-12-restart-reconciliation` from a verified baseline containing M1-11. The queue must depend on the M1-11 REVIEW task.
+- [x] The lease holder reviews the design, resolves the IPC transport and restart identity rules, records approval, and creates `task/m1-12-restart-reconciliation` from a verified baseline containing M1-11. The queue must depend on the M1-11 REVIEW task.
 - Worker model: `omniroute/coding-free-fallback` through Agent Manager. Skills: API and interface design, security and hardening, test-driven development, debugging, and OpenSpec apply. Start with Graphify queries for “controller crash restart reconciliation”, “store fenced leases and checkpoints”, “process ExecutionBackend” and “MCP task-tool single writer”. Confirm graph locations against source.
 
 ## Implementation and checks

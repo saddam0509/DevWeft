@@ -28,8 +28,12 @@ The system SHALL resolve `<config>`, `<data>`, `<logs>` and `<cache>` per OS per
 - **WHEN** the process restarts with the same environment and platform
 - **THEN** `Platform.paths()` returns the same four roots as before the restart
 
+#### Scenario: Resolution uses injected platform and environment
+- **WHEN** `Platform.paths()` is called with injected platform, env and home values
+- **THEN** it returns roots for that platform and environment without reading the host OS
+
 ### Requirement: Single-folder override and absolute-only XDG
-`DEVWEFT_HOME`, or `--home <dir>` for one invocation, SHALL place all four roots under `<home>/{config,data,logs,cache}`; relative XDG values SHALL be ignored. (ADR-032; PRD DW-002)
+`DEVWEFT_HOME`, or `--home <dir>` for one invocation, SHALL place all four roots under `<home>/{config,data,logs,cache}`; relative or empty XDG and `DEVWEFT_HOME` values SHALL be ignored. (ADR-032; PRD DW-002)
 
 #### Scenario: DEVWEFT_HOME places all four roots under one folder
 - **WHEN** `DEVWEFT_HOME` is set to an absolute directory
@@ -46,6 +50,14 @@ The system SHALL resolve `<config>`, `<data>`, `<logs>` and `<cache>` per OS per
 #### Scenario: Home override ignores XDG values
 - **WHEN** `DEVWEFT_HOME` is set and XDG variables are also set
 - **THEN** all four roots come from `DEVWEFT_HOME`, not from XDG
+
+#### Scenario: Relative DEVWEFT_HOME is ignored
+- **WHEN** `DEVWEFT_HOME` holds a relative path
+- **THEN** it is ignored and the native per-OS roots are used
+
+#### Scenario: Empty override values are treated as unset
+- **WHEN** `DEVWEFT_HOME` or an XDG variable is set to an empty string
+- **THEN** it is ignored as if unset
 
 ### Requirement: Folders are created user-only and cache is deletable
 The four root folders SHALL be created user-only (0700 on POSIX, owner-only ACL on Windows), and everything under `<cache>` SHALL be deletable and rebuilt on demand. (ADR-032; PRD DW-002)
@@ -66,8 +78,12 @@ The four root folders SHALL be created user-only (0700 on POSIX, owner-only ACL 
 - **WHEN** a cached artefact such as the catalogue snapshot is missing
 - **THEN** it is recreated on demand without user intervention
 
+#### Scenario: Creating existing roots leaves their content untouched
+- **WHEN** the four roots already exist with content and folder creation runs again
+- **THEN** the folders and their contents are unchanged
+
 ### Requirement: Doctor command reports paths, warnings and checks
-`devweft doctor` SHALL print every resolved path, report registered checks with ok/warn/fail status, and warn when roots or repositories sit on WSL2 `/mnt/<drive>` mounts or network filesystems. (ADR-032; ADR-023; PRD DW-002)
+`devweft doctor` SHALL print every resolved path, report registered checks with ok/warn/fail status, and warn when roots or repositories sit on WSL2 `/mnt/<drive>` mounts or network filesystems; `Platform.doctor()` SHALL return that report — paths, warnings, checks and outbound destinations — without modifying settings or files. (ADR-032; ADR-023; PRD DW-002)
 
 #### Scenario: Doctor prints the resolved paths
 - **WHEN** `devweft doctor` runs
@@ -93,6 +109,18 @@ The four root folders SHALL be created user-only (0700 on POSIX, owner-only ACL 
 - **WHEN** `devweft doctor` runs
 - **THEN** no config file, data root or log file content is changed by the command
 
+#### Scenario: Doctor report carries paths, warnings, checks and destinations
+- **WHEN** `doctor()` runs on a supported platform
+- **THEN** the report contains the resolved paths, any warnings, the result of every registered check and the registered outbound destinations
+
+#### Scenario: A throwing check is reported as failed
+- **WHEN** a registered doctor check throws
+- **THEN** the report marks that check `fail` with the error message as detail and still reports the other checks
+
+#### Scenario: Registering a duplicate check id is rejected
+- **WHEN** a doctor check is registered with an id that is already registered
+- **THEN** registration throws and the original check remains registered
+
 ### Requirement: Doctor lists configured outbound destinations
 `devweft doctor` SHALL list every outbound destination DevWeft is configured to contact, covering only configured, user-asked or documented destinations. (ADR-035; PRD DW-023)
 
@@ -107,6 +135,10 @@ The four root folders SHALL be created user-only (0700 on POSIX, owner-only ACL 
 #### Scenario: Listed destinations match configuration exactly
 - **WHEN** the configured endpoints are known
 - **THEN** the doctor outbound list equals that set, with no additional hosts
+
+#### Scenario: A destination registered twice is listed once
+- **WHEN** the same outbound destination is registered more than once
+- **THEN** the doctor outbound list contains it exactly once
 
 ### Requirement: No telemetry and no unconfigured network calls
 DevWeft SHALL contain no telemetry SDK and send no usage statistics, crash reports or identifiers; network traffic SHALL occur only for configured or explicitly requested destinations. (ADR-035; PRD DW-023)

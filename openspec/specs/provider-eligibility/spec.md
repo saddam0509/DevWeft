@@ -119,7 +119,7 @@ The system SHALL treat a provider as may-train when the overlay states `trainsOn
 - **THEN** training consent is asked once and stored in the project context, and later task runs do not ask again
 
 ### Requirement: Account state gates eligibility
-The system SHALL report `signed-out` when the candidate's account is not signed in, and `limit-paused` while `account.pausedUntil` is greater than `ctx.now`; an expired pause SHALL NOT block eligibility (ADR-021; DW-006, DW-010).
+The system SHALL report `signed-out` when the candidate's account is present and not signed in, and `limit-paused` while `account.pausedUntil` is greater than `ctx.now`; an expired pause SHALL NOT block eligibility; an absent account SHALL NOT by itself produce an account reason (ADR-021; DW-006, DW-010).
 
 #### Scenario: Signed-out account is excluded
 - **WHEN** `candidate.account.signedIn` is false
@@ -133,8 +133,12 @@ The system SHALL report `signed-out` when the candidate's account is not signed 
 - **WHEN** `account.pausedUntil` is at or before `ctx.now`
 - **THEN** `limit-paused` does not appear
 
+#### Scenario: Absent account produces no account reason
+- **WHEN** `candidate.account` is undefined and every other check passes
+- **THEN** neither `signed-out` nor `limit-paused` appears
+
 ### Requirement: Project allow and deny lists filter eligibility, deny wins
-The system SHALL report `denied` when the `provider/model` key is in `ctx.project.deny`; SHALL report `not-allowed` when `ctx.project.allow` is non-empty and the key is not in it. Deny SHALL win over allow (ADR-021; DW-007).
+The system SHALL report `denied` when the `provider/model` key is in `ctx.project.deny`; SHALL report `not-allowed` when `ctx.project.allow` is non-empty, the key is not in it, and the key is not denied. Deny SHALL win over allow (ADR-021; DW-007).
 
 #### Scenario: Deny list excludes
 - **WHEN** the key is in the deny list
@@ -154,6 +158,10 @@ The system SHALL produce reasons only from the closed set `access-unverified | n
 #### Scenario: Multiple failures reported together in canonical order
 - **WHEN** a candidate is unlisted, paid under `free-only`, and signed out
 - **THEN** reasons are exactly `[not-listed, spend-paid, signed-out]` in that order
+
+#### Scenario: All applicable reasons reported together
+- **WHEN** a candidate fails access, listing, spend, capability, consent, account and list checks at once
+- **THEN** every applicable reason appears in the one result, in canonical order, and no reason outside the closed set appears
 
 ### Requirement: Recovery candidates are eligible models on a different provider
 The system SHALL implement `recoveryCandidates(failed, candidates, ctx)` returning exactly the eligible candidates whose `provider` differs from `failed.provider`, so recovery never moves work to another account of the same provider (ADR-021; DW-006, DW-010).

@@ -16,6 +16,30 @@ Exempt: typo and link fixes, PROJECT-STATUS/SESSION-HANDOVER updates, research e
 
 Roles: Claude is lead architect, planner, coordinator and reviewer. Agent Manager delegates parallel sessions, one session and worktree per change. OpenCode workers draft specs, implement, test and correct, using the owner's existing OmniRoute/DSH free-model routing. GitHub holds history and issues. Do not modify OmniRoute, DSH or global OpenCode configuration, add paid fallback, or build another orchestration layer.
 
+## Development operating model (ADR-036, ADR-037)
+
+- **Cycle:** plan → specify (OpenSpec) → delegate → implement → test → review → correct → approve → integrate → next task. The lead architect reviews the actual diff and reruns the checks. A worker's report or a passing `openspec validate` is never enough to approve.
+- **Lead architect (Claude):** writes each phase's proposals, shared contracts and acceptance criteria, approves routine plans, delegates through Agent Manager, reviews, integrates, refreshes Graphify, maintains status, handover and GitHub issues, and pushes at checkpoints. Corrections are delegated to the worker; the architect fixes only small, precise items.
+- **Workers (OpenCode, `omniroute/coding-free-fallback`):**
+  - Start from a worktree the architect created from the verified local integration baseline. Do not trust Agent Manager's default base.
+  - Edit only the files the task allows.
+  - Load the skills the task names from [SKILLS.md](docs/technology-register/SKILLS.md).
+  - Use `graphify query` or `graphify section` before reading files.
+  - Save progress to disk as you go. Never commit, push or edit shared contracts, ADRs, status or handover files.
+- **Every delegated task states:** id; phase; objective and scope; OpenSpec change and spec references; PRD and ADR ids; GitHub issue; dependencies; files allowed; skills; Graphify starting queries; security and architecture constraints; tests or checks; acceptance criteria; deliverables; reporting format.
+- **Concurrency:** start with up to four workers and adjust to the independent tasks available, provider limits, worker context use and review load. Never spawn workers just to reach a count.
+- **Context and quota:**
+  - When a worker nears context exhaustion, keep its saved files, record what remains, and continue in the same or a fresh session without repeating analysis.
+  - A provider quota stop: pause safely and resume later, with no retry loops and no paid fallback.
+  - A configuration or permission error is escalated.
+- **Git:**
+  - Local integration branch: `docs/foundation` during M0.
+  - Commit reviewed work in meaningful groups that name the task and OpenSpec change.
+  - Push (never force) at feature, milestone or phase checkpoints, after validation and a secrets check.
+  - `main` changes only with owner approval.
+- **CI gate:** when CI exists (M1), it runs `openspec validate --all --strict` on every pull request (ADR-028/036).
+- **Escalate to the owner only for:** a product requirement that needs clarifying, a change to an accepted ADR, a stage transition, spending, a new dependency or external service, a security-sensitive setting, a destructive action, or a blocker that existing tools cannot resolve. M0 is documentation only until Point 5 planning is done and the owner approves development.
+
 ## General rules
 
 - Deliver the smallest change satisfying the task; do not repeat repository-wide analysis or expensive model tests without a concrete reason.
@@ -28,3 +52,22 @@ Roles: Claude is lead architect, planner, coordinator and reviewer. Agent Manage
 - Update documentation and decision records with actual changes. Flag unresolved choices instead of inventing approval.
 
 At every agreed decision checkpoint, update the decision register, research evidence, PROJECT-STATUS.md and SESSION-HANDOVER.md. Resume from the current decision; do not repeat completed discovery. Option C (modular reuse) is approved; individual dependency selection remains open.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
+
+Rules:
+- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
+
+DevWeft rules for graphify ([ADR-037](docs/decisions/ADR-037-GRAPHIFY-AND-SKILLS.md)):
+- The graph is built locally and deterministically (`graphify update .`): no LLM backend, no cloud, no API keys. Do not run `graphify extract` with a model backend, `graphify add`, or any export that pushes data.
+- Verify every graph finding against the source file and line before relying on it.
+- Workers never commit `graphify-out/`; they may run `graphify update .` locally for their own use. The lead architect refreshes and commits `graph.json` and `GRAPH_REPORT.md` after integrating work and at phase completion.

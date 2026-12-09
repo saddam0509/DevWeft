@@ -78,7 +78,7 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [LocalModel.run](https://github.com/ansumanshah/localmodel.run) | Model discovery | Alternative candidate |
 | [Ponytail](https://github.com/dietrichgebert/ponytail) | Global policy | Avoid overengineering |
 | [Caveman](https://github.com/juliusbrussee/caveman) | Global policy | Concise communication; exceptions |
-| [Graphify](https://github.com/Graphify-Labs/graphify) | Knowledge | Repository graph and selective context |
+| [Graphify](https://github.com/Graphify-Labs/graphify) | Knowledge | Adopted for DevWeft development, 0.9.120, local deterministic extraction ([ADR-037](../decisions/ADR-037-GRAPHIFY-AND-SKILLS.md)); product adapter still optional (ADR-025) |
 | [RTK](https://github.com/rtk-ai/rtk) | Efficiency | Command output compression; retain raw logs |
 | [Headroom](https://github.com/headroomlabs-ai/headroom) | Efficiency | Context compression candidate |
 | [GSD Core](https://github.com/open-gsd/gsd-core) | Workflow | Structured development, selective activation |

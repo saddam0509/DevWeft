@@ -1,0 +1,9 @@
+# Machine-specific agent settings (absolute paths)
+.claude/settings.local.json
+# Graphify: commit graph.json and GRAPH_REPORT.md only
+graphify-out/cache/
+graphify-out/memory/
+graphify-out/graph.html
+graphify-out/manifest.json
+graphify-out/*.tmp
+graphify-out/.graphify_*

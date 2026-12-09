@@ -1,0 +1,16 @@
+{
+  "name": "devweft-workspace",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.ts\"",
+    "check": "node scripts/check-boundaries.ts && npm test"
+  }
+}

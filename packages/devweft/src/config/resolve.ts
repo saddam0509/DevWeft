@@ -1,0 +1,189 @@
+// Resolution (ADR-031): defaults < user file < project file < flags, with
+// the tighten-only rule for project trust settings. File paths are
+// parameters; the platform module is wired in by M1-11. The widening
+// approval lives in the main store: this module computes the (project,
+// hash) binding and consults the injected approver, never storing anything.
+
+import { readFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { KEY_SPECS, specFor, type ConfigKey } from './schema.ts';
+import { validateConfigText, type ConfigIssue } from './validate.ts';
+
+export type ConfigValue = string | number | boolean | string[];
+export type ConfigSource = 'default' | 'user' | 'project' | 'flag';
+
+export interface WideningReport {
+  readonly key: ConfigKey;
+  readonly userValue: ConfigValue;
+  readonly projectValue: ConfigValue;
+  readonly hash: string;
+  readonly approved: boolean;
+}
+
+export interface ConfigExplain {
+  readonly value: ConfigValue;
+  readonly source: ConfigSource;
+  readonly ignoredWidening?: WideningReport;
+}
+
+export class ConfigError extends Error {
+  readonly issues: readonly ConfigIssue[];
+  constructor(issues: readonly ConfigIssue[]) {
+    super(issues.map((i) => `${i.file}: ${i.code} at ${i.key || '(root)'} — ${i.message}`).join('; '));
+    this.name = 'ConfigError';
+    this.issues = issues;
+  }
+}
+
+export interface LoadConfigOptions {
+  readonly userFile: string;
+  readonly projectFile?: string;
+  readonly projectId?: string;
+  readonly flags?: Partial<Record<ConfigKey, ConfigValue>>;
+  readonly isWideningApproved?: (projectId: string, hash: string) => boolean;
+}
+
+function copyValue(v: ConfigValue): ConfigValue {
+  return Array.isArray(v) ? [...v] : v;
+}
+
+function readLayer(file: string): Partial<Record<ConfigKey, ConfigValue>> {
+  if (!existsSync(file)) return {};
+  const text = readFileSync(file, 'utf8');
+  const issues = validateConfigText(file, text);
+  if (issues.length > 0) throw new ConfigError(issues);
+  const parsed = JSON.parse(text) as Record<string, unknown>;
+  const layer: Partial<Record<ConfigKey, ConfigValue>> = {};
+  for (const spec of KEY_SPECS) {
+    if (spec.key in parsed) layer[spec.key] = parsed[spec.key] as ConfigValue;
+  }
+  return layer;
+}
+
+function isWider(key: ConfigKey, userValue: ConfigValue, projectValue: ConfigValue): boolean {
+  const spec = specFor(key);
+  if (!spec?.trust) return false;
+  const t = spec.trust;
+  if (t.kind === 'set-subset') {
+    const user = new Set(userValue as string[]);
+    return (projectValue as string[]).some((x) => !user.has(x));
+  }
+  if (t.kind === 'max-number') {
+    return (projectValue as number) > (userValue as number);
+  }
+  // order: wider = earlier in the declared order (index 0 is widest)
+  const ui = t.order.indexOf(String(userValue));
+  const pi = t.order.indexOf(String(projectValue));
+  return pi >= 0 && ui >= 0 && pi < ui;
+}
+
+function wideningHash(entries: ReadonlyArray<{ key: string; userValue: ConfigValue; projectValue: ConfigValue }>): string {
+  const obj: Record<string, { from: ConfigValue; to: ConfigValue }> = {};
+  for (const e of [...entries].sort((a, b) => a.key.localeCompare(b.key))) {
+    obj[e.key] = {
+      from: Array.isArray(e.userValue) ? [...new Set(e.userValue)].sort() : e.userValue,
+      to: Array.isArray(e.projectValue) ? [...new Set(e.projectValue)].sort() : e.projectValue,
+    };
+  }
+  return createHash('sha256').update(JSON.stringify(obj)).digest('hex');
+}
+
+export class Config {
+  readonly #effective = new Map<ConfigKey, ConfigExplain>();
+  readonly widenings: readonly WideningReport[];
+
+  constructor(effective: Map<ConfigKey, ConfigExplain>, widenings: readonly WideningReport[]) {
+    this.#effective = effective;
+    this.widenings = widenings;
+  }
+
+  get<K extends ConfigKey>(key: K): ConfigValue {
+    const spec = specFor(key);
+    if (!spec) throw new ConfigError([{ file: '', key: String(key), code: 'unknown-key', message: `unknown config key "${String(key)}"` }]);
+    const entry = this.#effective.get(key);
+    return copyValue(entry ? entry.value : (spec.default as ConfigValue));
+  }
+
+  explain(key: ConfigKey): ConfigExplain {
+    const spec = specFor(key);
+    if (!spec) throw new ConfigError([{ file: '', key: String(key), code: 'unknown-key', message: `unknown config key "${String(key)}"` }]);
+    const entry = this.#effective.get(key);
+    if (!entry) return { value: copyValue(spec.default as ConfigValue), source: 'default' };
+    return {
+      value: copyValue(entry.value),
+      source: entry.source,
+      ...(entry.ignoredWidening ? { ignoredWidening: entry.ignoredWidening } : {}),
+    };
+  }
+
+  explainAll(): Record<ConfigKey, ConfigExplain> {
+    const out = {} as Record<ConfigKey, ConfigExplain>;
+    for (const spec of KEY_SPECS) out[spec.key] = this.explain(spec.key);
+    return out;
+  }
+}
+
+/** Loads and resolves the user and project layers plus one-invocation flags. */
+export function loadConfig(options: LoadConfigOptions): Config {
+  const user = readLayer(options.userFile);
+  const project = options.projectFile ? readLayer(options.projectFile) : {};
+  const projectId = options.projectId ?? '';
+  const flags = options.flags ?? {};
+
+  const userLayerValue = (key: ConfigKey): ConfigValue => {
+    const spec = specFor(key) as NonNullable<ReturnType<typeof specFor>>;
+    return user[key] ?? (spec.default as ConfigValue);
+  };
+
+  // First pass: find widening trust keys and their shared hash.
+  const wideningEntries: Array<{ key: ConfigKey; userValue: ConfigValue; projectValue: ConfigValue; hash: string }> = [];
+  for (const spec of KEY_SPECS) {
+    const key = spec.key;
+    const pv = project[key];
+    if (pv === undefined || (flags[key] !== undefined)) continue;
+    const uv = userLayerValue(key);
+    if (isWider(key, uv, pv)) {
+      wideningEntries.push({ key, userValue: copyValue(uv), projectValue: copyValue(pv), hash: '' });
+    }
+  }
+  const hash = wideningEntries.length > 0 ? wideningHash(wideningEntries) : '';
+  const approved = wideningEntries.length > 0 && options.isWideningApproved
+    ? options.isWideningApproved(projectId, hash)
+    : false;
+  const wideningByKey = new Map<ConfigKey, WideningReport>();
+  for (const e of wideningEntries) {
+    wideningByKey.set(e.key, { key: e.key, userValue: e.userValue, projectValue: e.projectValue, hash, approved });
+  }
+
+  const effective = new Map<ConfigKey, ConfigExplain>();
+  for (const spec of KEY_SPECS) {
+    const key = spec.key;
+    if (flags[key] !== undefined) {
+      effective.set(key, { value: copyValue(flags[key] as ConfigValue), source: 'flag' });
+      continue;
+    }
+    const widening = wideningByKey.get(key);
+    if (widening) {
+      if (approved) {
+        effective.set(key, { value: copyValue(widening.projectValue), source: 'project', ignoredWidening: widening });
+      } else {
+        const uv = userLayerValue(key);
+        effective.set(key, {
+          value: copyValue(uv),
+          source: user[key] !== undefined ? 'user' : 'default',
+          ignoredWidening: widening,
+        });
+      }
+      continue;
+    }
+    const pv = project[key];
+    if (pv !== undefined) {
+      effective.set(key, { value: copyValue(pv), source: 'project' });
+      continue;
+    }
+    const uv = user[key];
+    if (uv !== undefined) effective.set(key, { value: copyValue(uv), source: 'user' });
+  }
+
+  return new Config(effective, [...wideningByKey.values()]);
+}

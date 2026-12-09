@@ -18,5 +18,5 @@ Documentation checks only (M0). No implementation tasks: the notices generator, 
 
 ## 3. Validation and handover
 
-- [x] 3.1 Run `openspec validate third-party-transparency --strict` from the worktree root (`/home/sadi/Projects/DevWeft-worktrees/third-party-transparency`) and record the output; verify exit code 0.
+- [x] 3.1 Run `openspec validate third-party-transparency --strict` from the change worktree root and record the output; verify exit code 0.
 - [ ] 3.2 Lead architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md at integration.

@@ -10,7 +10,7 @@ Agent Manager 0.50.0 task list, probed with throwaway tasks that were deleted af
 - Task states are `pending`, `in_progress` and `done`.
 - Claiming a task whose dependency is unfinished is refused ("blocked on …"). `finish` unblocks dependents at once.
 - Each task has one holder. The CLI (`agent-manager task … --json`) and MCP give the same result.
-- It is not proven that a session other than the holder can finish a task, so the design below does not rely on it.
+- Only the holding session can `finish` or `release` a task. Verified 2026-12-09: another session was refused with "task … is not yours to settle; <holder> holds it".
 - No automatic dispatch and no quota detection.
 - Lifecycle hooks exist (`session_state`, `task_finish`) but none is configured. Adding one is a global settings change, so it is not done.
 
@@ -29,6 +29,7 @@ Tool and model facts:
 2. **Workers claim by id.**
    - A worker lists tasks and claims the oldest unblocked `IMPL` task. It never claims `REVIEW` or `LEASE` tasks.
    - Corrections go back to the same worker session through `send_session`. The REVIEW task stays claimed until the work passes.
+   - If a worker's context runs out, a fresh session continues from the saved files without claiming. The exhausted holder is then asked to `finish` only. If it cannot, the architect deletes and recreates the REVIEW task without the dependency and records why on the issue.
 3. **Extended states** are kept on the GitHub issue (labels) and in the handover record, not in a second database. They map to the queue like this:
 
    | Extended state | Agent Manager |

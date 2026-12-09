@@ -18,13 +18,13 @@ The single durable record an incoming architect (Claude Code primary, Codex stan
 - Queue: see `agent-manager task list`. In-flight worker sessions: see `agent-manager sessions`.
 - Open owner actions: OA-1 to OA-6.
 - Lease task: `d633bdc7` (held by 92f67aac).
-- Integrated: M1-01, M1-03 to M1-09 and M1-04b (#17, #19–#25, #30). `docs/foundation` has 317 tests and 35 valid specs, pushed.
-- In flight. Each task has a session, IMPL task, REVIEW task and worktree:
-
-  | Task | Session | IMPL | REVIEW | Worktree | Base |
-  |---|---|---|---|---|---|
-  | M1-10 (#26) | impl-m1-10-process-backend 34f97c65 | 00c38266 | 2f9f80a7 | `../DevWeft-worktrees/m1-10-process-backend` | 4efd4ef |
-  | M1-11 (#27) | impl-m1-11-cli 26abce4b | 679edee1 | 4e5c0d65 | `../DevWeft-worktrees/m1-11-cli` | 7ab3913 |
+- Integrated: M1-01, M1-03 to M1-10 and M1-04b (#17, #19–#26, #30). `docs/foundation` has 345 tests and 35 valid specs, pushed.
+- In flight:
+  - M1-11 (#27) CLI, worktree `../DevWeft-worktrees/m1-11-cli`, base 7ab3913.
+  - The first session, impl-m1-11-cli 26abce4b, ran out of context and still holds IMPL 679edee1.
+  - A continuation session, impl-m1-11-cli-2 11e479bf, is working without a claim.
+  - REVIEW 4e5c0d65 waits on 679edee1.
+- Open item for M1-12: the MCP server process is a second store writer. Route it through the controller, or move the fence check inside the store transaction (see the M1-10 design review).
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
 - Next ready after review:

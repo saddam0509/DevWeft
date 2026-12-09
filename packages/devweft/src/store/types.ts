@@ -107,6 +107,33 @@ export interface SaveCheckpointInput {
   evidenceRef?: string | null;
 }
 
+/** A `reviews` row as stored; `verdict` null means queued (DW-009). */
+export interface StoredReview {
+  id: number;
+  taskId: string;
+  projectId: string;
+  reviewer: string | null;
+  verdict: string | null;
+  notes: string | null;
+  createdAt: number;
+}
+
+/** Input for `insertReview`. `projectId` is required (NOT NULL on the row). */
+export interface InsertReviewInput {
+  taskId: string;
+  projectId: string;
+  reviewer?: string | null;
+  verdict?: string | null;
+  notes?: string | null;
+}
+
+/** Filter for `listExpiredLeases`: project scope plus an optional clock override. */
+export interface ExpiredLeasesFilter {
+  projectId?: string;
+  /** Epoch-ms instant judged against lease expiries. Defaults to the store clock. */
+  now?: number;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

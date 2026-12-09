@@ -83,7 +83,7 @@ The CLI SHALL present a bearer token read from the owner-only token file under `
 - **THEN** admission returns a `cli` principal with the `local` scope
 
 ### Requirement: UI session bootstrap
-`devweft ui` SHALL bootstrap the web UI with a one-time URL token exchanged for an `HttpOnly; SameSite=Strict` cookie; the token is single-use and UI sessions are stored hashed so they survive controller restarts (ADR-018; DW-003).
+`devweft ui` SHALL bootstrap the web UI with a one-time URL token exchanged for an `HttpOnly; SameSite=Strict` cookie; the token is single-use and UI sessions are stored hashed in the durable store (no sidecar database file) so they survive controller restarts (ADR-017, ADR-018; DW-003).
 
 #### Scenario: One-time token exchanged for cookie
 - **WHEN** the browser presents a fresh one-time UI token from `devweft ui`

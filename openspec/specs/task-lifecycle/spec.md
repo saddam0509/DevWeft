@@ -208,7 +208,7 @@ The system SHALL enforce a global concurrency cap across all projects and a per-
 - **THEN** it returns only rows whose `project_id` matches project A
 
 ### Requirement: Store schema
-The system SHALL keep tables tasks, task_deps, leases, checkpoints, reviews, integrations and events with columns and keys as designed, `project_id` on every project-scoped row, and an append-only events table whose AUTOINCREMENT id is the SSE id and is never reused. (ADR-017)
+The system SHALL keep tables tasks, task_deps, leases, checkpoints, reviews, integrations, events and ui_sessions with columns and keys as designed, `project_id` on every project-scoped row, and an append-only events table whose AUTOINCREMENT id is the SSE id and is never reused. (ADR-017)
 
 #### Scenario: Every row carries project_id
 - **WHEN** any project-scoped row is inserted into tasks, task_deps, leases, checkpoints, reviews or integrations
@@ -220,7 +220,7 @@ The system SHALL keep tables tasks, task_deps, leases, checkpoints, reviews, int
 
 #### Scenario: Migrations are forward-only and recorded
 - **WHEN** the store opens a fresh database file
-- **THEN** a `schema_version` row records version 1 and opening a database recorded at a higher version is refused
+- **THEN** a `schema_version` row records version 2 and opening a database recorded at a higher version is refused
 
 #### Scenario: Insert without project_id is refused
 - **WHEN** a project-scoped row is inserted without `project_id`

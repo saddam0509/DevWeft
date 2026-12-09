@@ -2,8 +2,11 @@
 // store, ADR-021 eligibility). One transition chokepoint owns `tasks.status`;
 // the scheduler tick promotes drafts, leases only eligible candidates under
 // global/per-project caps, and handles lease expiry. Worker calls are fenced
-// through the store guard before any write. Node built-ins only; no network
-// calls; no processes (worker spawning is M1-10, checkout is M1-09).
+// through the store guard before any write. Reviews, attempts and lease
+// liveness all read/write store rows (M1-04b) — a restarted controller ticks
+// from the store alone. Node built-ins only; no network calls; no processes
+// (worker spawning is M1-10, checkout is M1-09, restart reconciliation is
+// M1-12).
 import { eligible } from '../models/index.ts';
 import type { Candidate, SpendPolicy } from '../models/index.ts';
 import type { Lease, Store, TaskRow } from '../store/index.ts';
@@ -41,12 +44,6 @@ const SATISFIED: ReadonlySet<string> = new Set(['reviewed', 'integrated', 'appro
 
 const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_MAX_ATTEMPTS = 3;
-
-interface IssuedLease {
-  owner: string;
-  token: number;
-  expiry: number;
-}
 
 function slugify(id: string): string {
   return id
@@ -101,35 +98,32 @@ export function createController(store: Store, options: ControllerOptions = {}):
     throw new ValidationError('maxConcurrentPerProject must not be negative');
   }
 
-  // Leases this controller issued, by task id (for the expiry sweep — D4 note).
-  const issued = new Map<string, IssuedLease>();
   // Eligibility inputs held in memory (no store column yet — see types.ts).
   const taskCtx = new Map<string, { role: 'worker' | 'architect' | 'reviewer'; minContext?: number; requireReasoning?: boolean }>();
 
   const projectSettings = (projectId: string): ProjectSettings =>
     projects.get(projectId) ?? { id: projectId, trainingConsent: false };
 
-  function attemptsFor(taskId: string): number {
-    let count = 0;
-    for (const e of store.listEvents({})) {
-      if (e.taskId !== taskId || e.kind !== 'transition') continue;
-      const payload = e.payload as { to?: string } | null;
-      if (payload?.to === 'leased') count += 1;
-    }
-    return count;
-  }
-
-  function writeTransition(taskId: string, to: TaskStatus, actor: string, reason: string | undefined, from: string): TaskRow {
-    return store.withTransaction(() => {
-      store.updateTaskStatus(taskId, to);
-      const row = store.getTask(taskId);
-      if (!row) throw new ValidationError(`task ${taskId} not found`);
-      const payload: Record<string, unknown> = { from, to };
-      if (reason !== undefined) payload.reason = reason;
-      if (to === 'leased') payload.attempt = attemptsFor(taskId) + 1;
-      store.appendEvent({ projectId: row.projectId, taskId, kind: 'transition', actor, payload });
-      return row;
-    });
+  /**
+   * The transition write itself — status + `transition` event, no transaction
+   * management. Callers that need extra writes in the same transaction
+   * (review row, attempt bump) wrap this in `store.withTransaction`.
+   */
+  function applyTransition(
+    taskId: string,
+    to: TaskStatus,
+    actor: string,
+    reason: string | undefined,
+    from: string,
+  ): TaskRow {
+    store.updateTaskStatus(taskId, to);
+    const row = store.getTask(taskId);
+    if (!row) throw new ValidationError(`task ${taskId} not found`);
+    const payload: Record<string, unknown> = { from, to };
+    if (reason !== undefined) payload.reason = reason;
+    if (to === 'leased') payload.attempt = row.attempt ?? 0;
+    store.appendEvent({ projectId: row.projectId, taskId, kind: 'transition', actor, payload });
+    return row;
   }
 
   function transition(taskId: string, to: TaskStatus, opts: TransitionOptions = {}): TaskRow {
@@ -148,7 +142,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
       });
       throw new IllegalTransitionError(`transition ${from} -> ${to} is not declared for task ${taskId}`);
     }
-    return writeTransition(taskId, to, actor, opts.reason, from);
+    return store.withTransaction(() => applyTransition(taskId, to, actor, opts.reason, from));
   }
 
   function createTask(input: TaskInput): TaskRow {
@@ -216,7 +210,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
       taskId,
       owner,
       token,
-      attempt: attemptsFor(taskId),
+      attempt: row.attempt ?? 0,
       state: input.state,
       progress: input.progress ?? null,
       evidenceRef: input.evidenceRef ?? null,
@@ -229,15 +223,33 @@ export function createController(store: Store, options: ControllerOptions = {}):
 
   function completeTask(taskId: string, owner: string, token: number): TaskRow {
     store.assertFenced(taskId, owner, token);
-    const row = transition(taskId, 'awaiting-review', { actor: owner });
-    store.appendEvent({
-      projectId: row.projectId,
-      taskId,
-      kind: 'review-queued',
-      actor: owner,
-      payload: { branch: row.branch ?? null },
+    // Queue the review in the store in the same transaction as the status
+    // change, so `awaiting-review` never exists without its reviews row.
+    return store.withTransaction(() => {
+      const before = store.getTask(taskId);
+      if (!before) throw new ValidationError(`task ${taskId} not found`);
+      const from = before.status as TaskStatus;
+      if (!(ALLOWED[from] ?? []).includes('awaiting-review')) {
+        store.appendEvent({
+          projectId: before.projectId,
+          taskId,
+          kind: 'transition-refused',
+          actor: owner,
+          payload: { from, to: 'awaiting-review', reason: 'undeclared-transition' },
+        });
+        throw new IllegalTransitionError(`transition ${from} -> awaiting-review is not declared for task ${taskId}`);
+      }
+      const moved = applyTransition(taskId, 'awaiting-review', owner, undefined, from);
+      store.insertReview({ taskId, projectId: moved.projectId });
+      store.appendEvent({
+        projectId: moved.projectId,
+        taskId,
+        kind: 'review-queued',
+        actor: owner,
+        payload: { branch: moved.branch ?? null },
+      });
+      return moved;
     });
-    return row;
   }
 
   function blockTask(taskId: string, owner: string, token: number, reason: string): TaskRow {
@@ -248,7 +260,6 @@ export function createController(store: Store, options: ControllerOptions = {}):
   function limitPause(taskId: string, owner: string, token: number): TaskRow {
     store.assertFenced(taskId, owner, token);
     store.releaseLease(taskId, owner, token);
-    issued.delete(taskId);
     // running→ready (limit pause, no retry consumed) is a declared edge.
     return transition(taskId, 'ready', { actor: 'scheduler', reason: 'limit-pause' });
   }
@@ -259,15 +270,39 @@ export function createController(store: Store, options: ControllerOptions = {}):
 
   function recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string): TaskRow {
     const to: TaskStatus = verdict === 'pass' ? 'reviewed' : 'rejected';
-    const row = transition(taskId, to, { actor: reviewer });
-    store.appendEvent({
-      projectId: row.projectId,
-      taskId,
-      kind: 'review-recorded',
-      actor: reviewer,
-      payload: { verdict, reviewer, notes: notes ?? null },
+    // Stamp the queued reviews row in the same transaction as the verdict
+    // transition, so the row and the status can never disagree.
+    return store.withTransaction(() => {
+      const before = store.getTask(taskId);
+      if (!before) throw new ValidationError(`task ${taskId} not found`);
+      const from = before.status as TaskStatus;
+      if (!(ALLOWED[from] ?? []).includes(to)) {
+        store.appendEvent({
+          projectId: before.projectId,
+          taskId,
+          kind: 'transition-refused',
+          actor: reviewer,
+          payload: { from, to, reason: 'undeclared-transition' },
+        });
+        throw new IllegalTransitionError(`transition ${from} -> ${to} is not declared for task ${taskId}`);
+      }
+      const moved = applyTransition(taskId, to, reviewer, undefined, from);
+      const queued = store.latestReviewForTask(taskId);
+      if (queued && queued.verdict === null) {
+        store.setReviewVerdict(queued.id, verdict, reviewer, notes ?? null);
+      } else {
+        // No queued row (legacy task): insert the verdict row so traceability holds.
+        store.insertReview({ taskId, projectId: moved.projectId, reviewer, verdict, notes: notes ?? null });
+      }
+      store.appendEvent({
+        projectId: moved.projectId,
+        taskId,
+        kind: 'review-recorded',
+        actor: reviewer,
+        payload: { verdict, reviewer, notes: notes ?? null },
+      });
+      return moved;
     });
-    return row;
   }
 
   function integrate(taskId: string, actor: string): TaskRow {
@@ -301,15 +336,19 @@ export function createController(store: Store, options: ControllerOptions = {}):
     return true;
   }
 
+  /**
+   * Live leases judged from store rows (M1-04b D4): a lease counts when the
+   * store reports it current and its task is `leased`/`running`. Works after
+   * a controller restart — no in-memory tracking.
+   */
   function liveLeaseCount(projectId?: string): number {
+    const projectIds = projectId !== undefined ? [projectId] : [...projects.keys()];
     let count = 0;
-    for (const [taskId, rec] of issued) {
-      if (rec.expiry <= now()) continue;
-      const row = store.getTask(taskId);
-      if (!row) continue;
-      if (row.status !== 'leased' && row.status !== 'running') continue;
-      if (projectId !== undefined && row.projectId !== projectId) continue;
-      if (store.currentLease(taskId)) count += 1;
+    for (const pid of projectIds) {
+      for (const row of store.listTasks(pid)) {
+        if (row.status !== 'leased' && row.status !== 'running') continue;
+        if (store.currentLease(row.id)) count += 1;
+      }
     }
     return count;
   }
@@ -355,8 +394,20 @@ export function createController(store: Store, options: ControllerOptions = {}):
     const owner = ownerFor(chosen);
     const lease: Lease | null = store.acquireLease({ taskId: row.id, owner, ttlMs: leaseTtlMs });
     if (!lease) return false;
-    issued.set(row.id, { owner: lease.owner, token: lease.token, expiry: lease.expiry });
-    transition(row.id, 'leased', { actor: 'scheduler', reason: `eligible:${owner}` });
+    // Persist the attempt with the lease transition (M1-04b D3): the counter
+    // advances only on acquisition, and the two writes commit together.
+    store.withTransaction(() => {
+      const before = store.getTask(row.id);
+      if (!before) throw new ValidationError(`task ${row.id} not found`);
+      const from = before.status as TaskStatus;
+      if (!(ALLOWED[from] ?? []).includes('leased')) {
+        // Phase 4 only leases ready/retryable tasks, so this is an internal
+        // invariant breach; throwing rolls back the attempt bump with it.
+        throw new IllegalTransitionError(`transition ${from} -> leased is not declared for task ${row.id}`);
+      }
+      store.incrementAttempt(row.id);
+      applyTransition(row.id, 'leased', 'scheduler', `eligible:${owner}`, from);
+    });
     return true;
   }
 
@@ -372,37 +423,41 @@ export function createController(store: Store, options: ControllerOptions = {}):
     };
     const ts = now();
 
-    // Phase 1: expiry sweep + checkpointed release.
-    for (const [taskId, rec] of [...issued.entries()]) {
-      const row = store.getTask(taskId);
-      if (!row) continue;
-      if (row.status === 'checkpointed') {
-        if (store.currentLease(taskId)) store.releaseLease(taskId, rec.owner, rec.token);
-        issued.delete(taskId);
+    // Collect every task across known projects. (No list-all read exists on
+    // the port; tests inject every project they create. M1-04b D5.)
+    const projectIds = new Set<string>([...projects.keys()]);
+    const allRows: TaskRow[] = [];
+    for (const pid of projectIds) allRows.push(...store.listTasks(pid));
+    allRows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+    // Phase 1: expiry sweep + checkpointed release, judged from store rows
+    // (M1-04b D4/D5) — a restarted controller sweeps identically.
+    const seen = new Set<string>();
+    for (const row of allRows) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      const taskId = row.id;
+      const current = store.getTask(taskId);
+      if (!current) continue;
+      if (current.status === 'checkpointed') {
+        const live = store.currentLease(taskId);
+        if (live) store.releaseLease(taskId, live.owner, live.token);
         transition(taskId, 'ready', { actor: 'scheduler', reason: 'checkpointed-release' });
         result.checkpointReleased.push(taskId);
         result.returnedToReady.push(taskId);
         continue; // re-leased on a later tick, not this one
       }
-      if (rec.expiry > ts) continue;
-      if (row.status === 'leased') {
+      if (current.status !== 'leased' && current.status !== 'running') continue;
+      const expired = store.listExpiredLeases({ projectId: current.projectId, now: ts }).filter((l) => l.taskId === taskId);
+      if (expired.length === 0) continue;
+      if (current.status === 'leased') {
         transition(taskId, 'ready', { actor: 'scheduler', reason: 'lease-expiry-before-start' });
-        issued.delete(taskId);
         result.returnedToReady.push(taskId);
-      } else if (row.status === 'running') {
+      } else {
         transition(taskId, 'retryable', { actor: 'scheduler', reason: 'lease-expiry' });
-        issued.delete(taskId);
         result.retried.push(taskId);
       }
     }
-
-    // Collect every task across known projects plus any project rows present.
-    const projectIds = new Set<string>([...projects.keys()]);
-    // Discover projects from the store via a scan of issued/known ids is not
-    // possible (no list-all read); tests inject every project they create.
-    const allRows: TaskRow[] = [];
-    for (const pid of projectIds) allRows.push(...store.listTasks(pid));
-    allRows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
     // Phase 2: draft promotion.
     for (const row of allRows) {
@@ -420,7 +475,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
       const current = store.getTask(row.id);
       if (!current || current.status !== 'retryable') continue;
       if (result.retried.includes(row.id)) continue;
-      if (attemptsFor(row.id) >= maxAttempts) {
+      if ((current.attempt ?? 0) >= maxAttempts) {
         transition(row.id, 'failed', { actor: 'scheduler', reason: 'retries-exhausted' });
         result.failed.push(row.id);
       }

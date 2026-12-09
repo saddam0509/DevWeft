@@ -2,11 +2,11 @@
 // only, one `admit()` gate before every route, the shared error envelope,
 // `GET /v1/version`, store-backed task reads, and an SSE stream resumed by
 // `Last-Event-ID`. Write routes delegate to an injected handler; the
-// controller module is never imported here (M1-06/M1-11).
+// controller module is never imported here (M1-06/M1-11). UI sessions are
+// stored hashed in the durable store (ADR-017/018, M1-04b) — hashing stays
+// here, storage is the store port's; no sidecar database file exists.
 import http from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmodSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { VERSION } from '../index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
@@ -85,52 +85,6 @@ function secretEqual(presented: string, expected: string | null): boolean {
   return timingSafeEqual(a, b);
 }
 
-/**
- * Hashed UI sessions (ADR-018). The `ui_sessions` table is created here
- * (idempotent) rather than in a store migration: the store module is outside
- * this task's files, and the gate proved this shape (ipc_gate.mjs:22).
- * Only SHA-256 hashes are stored, so sessions survive controller restarts.
- * `dbPath` is the store file when the caller passes `storePath`; otherwise
- * a sidecar next to the token file (same config directory, 0700 parent).
- */
-class UiSessions {
-  private readonly dbPath: string;
-  private db: DatabaseSync | null = null;
-
-  constructor(dbPath: string) {
-    this.dbPath = dbPath;
-  }
-
-  private open(): DatabaseSync {
-    if (this.db !== null) return this.db;
-    const db = new DatabaseSync(this.dbPath);
-    db.exec('CREATE TABLE IF NOT EXISTS ui_sessions(id_hash TEXT PRIMARY KEY, created_at INTEGER NOT NULL) STRICT;');
-    this.db = db;
-    if (process.platform !== 'win32') {
-      try {
-        chmodSync(this.dbPath, 0o600);
-      } catch {
-        // best effort; the parent config directory is user-only (0700)
-      }
-    }
-    return db;
-  }
-
-  add(sessionId: string, createdAt: number): void {
-    this.open().prepare('INSERT OR IGNORE INTO ui_sessions(id_hash, created_at) VALUES (?, ?)').run(hashId(sessionId), createdAt);
-  }
-
-  has(sessionId: string): boolean {
-    const row = this.open().prepare('SELECT 1 FROM ui_sessions WHERE id_hash = ?').get(hashId(sessionId));
-    return row !== undefined;
-  }
-
-  close(): void {
-    this.db?.close();
-    this.db = null;
-  }
-}
-
 interface ApiInternals {
   store: Store;
   token: string;
@@ -139,7 +93,6 @@ interface ApiInternals {
   apiVersion: string;
   devweftVersion: string;
   handlers?: ApiServerOptions['handlers'];
-  sessions: UiSessions;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -218,8 +171,6 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
   const redactor = options.redactor ?? createRedactor();
   redactor.registerSecret(token);
 
-  const sessions = new UiSessions(options.storePath ?? `${options.tokenFile}.sessions.db`);
-
   const internals: ApiInternals = {
     store: options.store,
     token,
@@ -228,7 +179,6 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
     apiVersion: options.apiVersion ?? DEFAULT_API_VERSION,
     devweftVersion: options.devweftVersion ?? VERSION,
     handlers: options.handlers,
-    sessions,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -361,7 +311,8 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
           internals.consumedBootstrap = internals.unusedBootstrap;
           internals.unusedBootstrap = null; // single-use
           const sid = randomId();
-          sessions.add(sid, now());
+          // Hashed in the store (ADR-018): only the SHA-256 hash is kept.
+          options.store.addUiSession(hashId(sid), now());
           res.writeHead(303, {
             location: '/',
             'set-cookie': `${COOKIE_NAME}=${sid}; HttpOnly; SameSite=Strict; Path=/`,
@@ -394,7 +345,7 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
           authorities,
           origins,
           bearerToken: token,
-          hasUiSession: (id) => sessions.has(id),
+          hasUiSession: (id) => options.store.hasUiSession(hashId(id)),
         };
         const result = admit(admitInput, routeDecl);
         if (!result.ok) {
@@ -480,7 +431,6 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
     },
     async close(): Promise<void> {
       internals.subscribers.clear();
-      sessions.close();
       await new Promise<void>((resolve, reject) => {
         if (!server.listening) {
           resolve();

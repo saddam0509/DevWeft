@@ -1,0 +1,123 @@
+# cli Specification
+
+## Purpose
+
+Plain-Node `devweft` subcommands (`status`, `tasks`, `logs -f`, `approve`, `ui`, `doctor`, `config`) as the terminal-first control surface: line streaming, stable `--json` machine output, documented exit codes, and resumable `logs -f` (DW-003, DW-024).
+
+## ADDED Requirements
+
+### Requirement: CLI subcommands
+
+The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`, `tasks`, `logs -f`, `approve`, `ui`, `doctor`, `config`, each operating through the consumed `client-api` contracts (version check, error envelope, SSE) and never directly against the store. (DW-003, DW-024; ADR-020).
+
+#### Scenario: Happy-path subcommands succeed
+- **WHEN** a user runs `devweft status`, `tasks`, `doctor`, or `config` while admitted and the controller is reachable
+- **THEN** each prints its report to stdout and exits `0`
+
+#### Scenario: `ui` opens the local web UI
+- **WHEN** a user runs `devweft ui` while admitted
+- **THEN** the controller serves the same-origin web UI and the command exits `0` after handover
+
+#### Scenario: Task commands delegate to the task capability
+- **WHEN** a user runs task-listing or task-status through the CLI
+- **THEN** output reflects the `task-lifecycle` capability task commands and endpoints, referenced not restated here
+
+### Requirement: CLI exit codes
+
+CLI exit codes SHALL be `0` ok, `1` failure, `2` usage error, `3` not admitted, `4` controller unreachable, and SHALL be documented in `--help` output for every subcommand. (DW-003, DW-022; ADR-020).
+
+#### Scenario: Usage error exits 2
+- **WHEN** a user passes an unknown flag or a missing required argument
+- **THEN** the CLI prints usage to stderr and exits `2`
+
+#### Scenario: Generic failure exits 1
+- **WHEN** a command receives a controller error envelope that is neither admission nor reachability
+- **THEN** the CLI prints the envelope message and exits `1`
+
+#### Scenario: Not admitted exits 3
+- **WHEN** `admit()` refuses the client (no valid credential or wrong scope)
+- **THEN** the CLI prints the refusal reason and exits `3`, performing no mutation
+
+#### Scenario: Controller unreachable exits 4
+- **WHEN** the loopback controller cannot be reached (connection refused or timeout)
+- **THEN** the CLI prints a controller-unreachable message naming the expected endpoint and exits `4`
+
+### Requirement: `--json` machine output
+
+With `--json`, every command SHALL emit exactly one JSON object per line to stdout, with field names matching the API responses verbatim; human output SHALL be the default when `--json` is absent. (DW-003, DW-022; ADR-020).
+
+#### Scenario: `--json` emits one object per line
+- **WHEN** a user runs `devweft tasks --json`
+- **THEN** stdout is parseable line-by-line as JSON and each line's fields match the API response fields
+
+#### Scenario: `--json` status shape is stable
+- **WHEN** a user runs `devweft status --json`
+- **THEN** stdout is a single JSON object naming controller version and capability states, with no human prose
+
+#### Scenario: `--json` errors stay on stderr
+- **WHEN** a `--json` command fails
+- **THEN** stdout carries no partial JSON and stderr carries the error envelope message
+
+### Requirement: Line streaming and `logs -f` full history
+
+`logs -f` SHALL stream the full log history as lines in order, then follow live events, resuming after disconnect or controller restart by `Last-Event-ID` so no event is skipped or duplicated (EXECUTION scenario 9). (DW-003, DW-024; ADR-018, ADR-020).
+
+#### Scenario: `logs -f` prints full history then follows
+- **WHEN** a user runs `devweft logs -f`
+- **THEN** all stored events print in id order followed by live events as they arrive
+
+#### Scenario: `logs -f` resumes after controller restart
+- **WHEN** the controller restarts mid-stream and the CLI reconnects with the last received `Last-Event-ID`
+- **THEN** exactly the events after that id print, with no gap and no duplicate
+
+#### Scenario: Stream interruption is reported, not silent
+- **WHEN** the SSE stream drops and cannot be resumed within the retry window
+- **THEN** the CLI reports the interruption on stderr and exits non-zero
+
+### Requirement: Non-TTY degradation
+
+When stdout is not a TTY (pipe, redirect, or CI), the CLI SHALL emit plain line output identical in content to the interactive form and SHALL NOT start the TUI or emit ANSI control sequences. (DW-003, DW-022; ADR-020).
+
+#### Scenario: Piping disables the TUI
+- **WHEN** a user runs `devweft logs -f | cat`
+- **THEN** output is plain lines with no ANSI escapes and no full-screen redraws
+
+#### Scenario: Non-TTY `status` stays one-shot
+- **WHEN** `devweft status` runs with stdout redirected to a file
+- **THEN** the file contains the one-shot report and the command exits `0`
+
+### Requirement: Approval scope gate
+
+`devweft approve` SHALL show the exact item, diff summary, and actor identity being approved and SHALL send the approval request after explicit confirmation; `admit()` on the controller refuses it when the principal lacks `approve` or `local` scope, in which case the CLI prints the error-envelope message and exits `3` with no state change (EXECUTION scenario 8). (DW-024, DW-022; ADR-018, ADR-027).
+
+#### Scenario: Scoped approval succeeds after confirmation prompt
+- **WHEN** a user runs `devweft approve <gate-id>` and confirms
+- **THEN** the CLI shows what is being approved, sends the approval, and exits `0`
+
+#### Scenario: Approval refused by admission
+- **WHEN** the controller refuses the approval for a missing scope
+- **THEN** the CLI prints the envelope message, exits `3`, and the gate is unchanged
+
+### Requirement: Untrusted output rendered as data
+
+The CLI SHALL print agent output, logs, and evidence as plain text lines exactly as received (already `redact()`-applied upstream); it SHALL NOT interpret ANSI escapes, terminal control sequences, or markup contained in that content as instructions to the terminal. (DW-022, DW-023; ADR-019, ADR-020).
+
+#### Scenario: Control sequences in log content are inert
+- **WHEN** a log line contains ANSI escape sequences or markup
+- **THEN** `logs -f` prints the line content without executing the sequences against the terminal
+
+#### Scenario: Flood of output does not stall the CLI
+- **WHEN** a task emits a flood of lines (10,000+) faster than the terminal paints
+- **THEN** `logs -f` keeps consuming the stream in order and remains interruptible with Ctrl-C
+
+### Requirement: Version check on connect
+
+On connect, the CLI SHALL call `GET /v1/version` and refuse to proceed on a contract-version mismatch, reporting both versions, before issuing any command or mutation. (DW-024; ADR-018).
+
+#### Scenario: Version mismatch refused
+- **WHEN** the controller version differs from the CLI's expected contract version
+- **THEN** the CLI reports both versions, exits `1`, and sends no further requests
+
+#### Scenario: Version match proceeds
+- **WHEN** `GET /v1/version` returns the expected contract version
+- **THEN** the requested subcommand proceeds normally

@@ -1,0 +1,139 @@
+# web-ui Specification
+
+## Purpose
+
+React 19 + Vite SPA served same-origin behind admission, showing projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, with strict CSP, inert rendering of untrusted content, virtualised logs, and full accessibility (DW-003, DW-021, DW-024; ADR-019).
+
+## ADDED Requirements
+
+### Requirement: Same-origin serving behind admission
+
+The web UI SHALL be built to static assets and served same-origin by the controller behind the consumed `client-api` `admit()` gate (HttpOnly session cookie, `SameSite=Strict`); static assets and API calls SHALL share that admission, and no cross-origin API access is permitted. (DW-003; ADR-018, ADR-019).
+
+#### Scenario: Unadmitted browser is refused
+- **WHEN** a browser without a valid session requests the UI or any `/v1/` route
+- **THEN** admission refuses with the error envelope and no app shell is served
+
+#### Scenario: Admitted browser loads the SPA
+- **WHEN** a browser bootstrapped by `devweft ui` loads the origin
+- **THEN** the SPA loads and its API/SSE calls succeed same-origin
+
+### Requirement: Strict CSP
+
+Every web UI response SHALL carry a strict Content-Security-Policy: `default-src 'self'`, no inline script or style, `frame-ancestors 'none'`; a page or payload attempting to violate it SHALL be blocked by the browser with no script execution. (DW-022, DW-003; ADR-019).
+
+#### Scenario: CSP violation is blocked
+- **WHEN** rendered content attempts inline script, inline style, or framing of the UI
+- **THEN** the browser blocks the violation, no script runs, and the UI remains intact
+
+#### Scenario: External resource load is refused
+- **WHEN** a payload references an external script, style, or frame source
+- **THEN** the load is blocked under `default-src 'self'` and the content shows as inert text
+
+### Requirement: Views cover control surface
+
+The UI SHALL provide views for projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, each backed only by the consumed `client-api` and existing capability endpoints (task, provider, skill, doctor, version). (DW-003, DW-024; ADR-019).
+
+#### Scenario: Each view loads its data
+- **WHEN** a user navigates to each of the nine views while admitted
+- **THEN** the view renders its endpoint data or an explicit empty/error state, never a blank screen
+
+#### Scenario: Doctor view mirrors the CLI doctor capability
+- **WHEN** a user opens the doctor view
+- **THEN** it shows the `platform` capability doctor checks (paths, ok/warn/fail, outbound destinations) without restating their logic
+
+### Requirement: Markdown rendered with HTML disabled
+
+Markdown SHALL render with raw HTML disabled: `<script>`, event-handler attributes, and raw HTML blocks in agent or evidence Markdown SHALL display as inert/escaped text and SHALL never reach the DOM as executable markup. (DW-003, DW-021; ADR-019).
+
+#### Scenario: Script in Markdown is inert
+- **WHEN** Markdown evidence contains `<script>alert(1)</script>` or raw HTML with handlers
+- **THEN** the text is shown inert, no script executes, and no DOM injection occurs
+
+#### Scenario: Ordinary Markdown still reads well
+- **WHEN** Markdown contains headings, lists, code fences, and links
+- **THEN** it renders readably with links confined to safe schemes (http/https) or shown as text
+
+### Requirement: Mermaid diagrams sandboxed
+
+Mermaid SHALL load on demand inside a sandbox (e.g. sandboxed iframe / non-executing render) so diagram source — however malicious — cannot run script in the UI origin, access the DOM, or navigate the page. (DW-003, DW-021; ADR-019).
+
+#### Scenario: Malicious diagram cannot run script
+- **WHEN** a diagram source contains click handlers, `javascript:` URLs, or script-bearing labels
+- **THEN** the diagram renders or fails inertly, no script runs in the UI origin, and the page is not navigated
+
+#### Scenario: Diagram loads only when viewed
+- **WHEN** a user opens evidence containing a diagram
+- **THEN** the Mermaid library loads on demand for that view only, not in the initial bundle path
+
+### Requirement: Diffs shown in a viewer
+
+Diffs SHALL display in a dedicated viewer that treats file content and patch text as data (no raw HTML interpretation), with changed lines visually distinguished by text/pattern as well as colour. (DW-003, DW-024; ADR-019).
+
+#### Scenario: Diff content with markup stays inert
+- **WHEN** a diff hunk contains `<script>` or HTML in added lines
+- **THEN** the viewer shows the line as escaped text and executes nothing
+
+### Requirement: Virtualised logs
+
+The logs view SHALL virtualise rendering so only the visible window of lines is in the DOM; a 100k-line log SHALL remain scrollable and responsive with the full history held in the store. (DW-003, DW-024; ADR-019).
+
+#### Scenario: 100k-line log stays responsive
+- **WHEN** a user opens a 100,000-line log
+- **THEN** initial render is fast, scrolling does not freeze the UI, and DOM node count stays bounded to the visible window
+
+#### Scenario: Live tail appends without losing position
+- **WHEN** new log lines stream in while the user is scrolled back
+- **THEN** the view does not yank the scroll position; new lines are indicated without forcing a jump
+
+### Requirement: Accessibility baseline
+
+Every view SHALL provide labelled controls, landmark regions (header/nav/main), live regions (`aria-live`) for streamed content, visible focus, and full keyboard operation (Tab/Shift-Tab, Enter/Space, Escape) with state never conveyed by colour alone; automated axe-core checks are part of implementation verification. (DW-021, DW-003; ADR-019).
+
+#### Scenario: Keyboard-only task approval path
+- **WHEN** a keyboard-only user tabs to the review queue, opens an item, and activates Approve
+- **THEN** every step is reachable and operable by keyboard with visible focus at each stop
+
+#### Scenario: Stream announced without focus theft
+- **WHEN** live log/task events arrive while a user is elsewhere in the UI
+- **THEN** `aria-live` announces summaries without moving focus or interrupting the current control
+
+#### Scenario: Landmarks and labels present
+- **WHEN** a screen-reader user loads any view
+- **THEN** landmarks, headings in order, and labels on all controls are discoverable (automated axe check passes)
+
+### Requirement: Approval UX with scope gate
+
+Approval actions SHALL display exactly what is being approved (item, diff summary, requester identity) and SHALL require `local` or `approve` scope; a `read`-only session SHALL see approvals refused via the consumed error envelope, with no mutation sent (EXECUTION scenario 8). (DW-024, DW-022; ADR-018, ADR-027).
+
+#### Scenario: Scoped approval confirms then mutates
+- **WHEN** a `local`-scoped user clicks Approve on a review item
+- **THEN** the confirmation shows the item and diff summary, and confirmation sends exactly one approval
+
+#### Scenario: Unscoped approval refused with envelope
+- **WHEN** a `read`-only session attempts approval (direct API call bypassing the button)
+- **THEN** the controller returns the error envelope, the UI shows its message, and task state is unchanged
+
+### Requirement: Failure states are explicit
+
+The UI SHALL render explicit states for controller unreachable, not admitted, and stream interruption — never a perpetual spinner or blank view — each with a retry affordance where retry is meaningful. (DW-024, DW-022; ADR-018).
+
+#### Scenario: Controller unreachable shown, not blank
+- **WHEN** the controller stops responding while the UI is open
+- **THEN** views show a controller-unreachable message with retry, and last-known data is marked stale rather than presented as live
+
+#### Scenario: Session not admitted shown
+- **WHEN** the session cookie is revoked or expired and a request fails admission
+- **THEN** the UI shows the not-admitted state and directs the user to re-run `devweft ui`, without looping redirects
+
+### Requirement: Untrusted content rule
+
+Agent output, logs, Markdown, diagrams, diffs, and evidence SHALL be rendered as data only: never raw HTML in the DOM, never inline script/style, and always subject to the strict CSP; `redact()` output from upstream SHALL be displayed as received without re-exposing secrets. (DW-022, DW-023; ADR-019).
+
+#### Scenario: Flood of output does not wedge the UI
+- **WHEN** a task floods the log stream with 100k lines
+- **THEN** the UI stays responsive (virtualised logs), announcements are batched, and no script from the flood executes
+
+#### Scenario: Malicious evidence bundle stays inert
+- **WHEN** an evidence item contains Markdown, a diagram, and a diff each carrying script payloads
+- **THEN** all three render inertly and the page console shows CSP blocks rather than execution

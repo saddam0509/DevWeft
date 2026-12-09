@@ -1,0 +1,132 @@
+// Store port types (ADR-017): the durable-store contract other modules use.
+// Other modules import only `index.ts`; this file holds the shared shapes.
+
+/** One forward-only schema migration. `sql` may contain multiple statements. */
+export interface Migration {
+  version: number;
+  sql: string;
+}
+
+/** Options for `openStore`. */
+export interface OpenStoreOptions {
+  /** Injectable clock returning epoch milliseconds. Default `Date.now`. */
+  now?: () => number;
+  /** Migration list override (test seam). Defaults to the shipped migrations. */
+  migrations?: readonly Migration[];
+}
+
+/** A live lease row. `token` is the per-task fencing token. */
+export interface Lease {
+  id: number;
+  taskId: string;
+  projectId: string;
+  owner: string;
+  token: number;
+  expiry: number;
+  acquiredAt: number;
+  renewedAt: number;
+}
+
+/** A checkpoint row as stored; `state` is the parsed JSON state. */
+export interface StoredCheckpoint {
+  id: number;
+  taskId: string;
+  projectId: string;
+  attempt: number;
+  state: unknown;
+  progress: string | null;
+  evidenceRef: string | null;
+  createdAt: number;
+}
+
+/** An append-only event row. `id` is the future SSE id (ADR-018). */
+export interface StoredEvent {
+  id: number;
+  projectId: string | null;
+  taskId: string | null;
+  kind: string;
+  actor: string;
+  payload: unknown;
+  createdAt: number;
+}
+
+/** Input for `appendEvent`. */
+export interface AppendEventInput {
+  projectId?: string | null;
+  taskId?: string | null;
+  kind: string;
+  actor: string;
+  payload?: unknown;
+}
+
+/** Input for `listEvents`. */
+export interface ListEventsInput {
+  projectId?: string;
+  /** Only events with id strictly greater than this (SSE Last-Event-ID resume). */
+  afterId?: number;
+  limit?: number;
+}
+
+/** The Task contract row (living `task-lifecycle` spec, "Task contract"). */
+export interface TaskRow {
+  id: string;
+  projectId: string;
+  title?: string | null;
+  objective?: string | null;
+  sourceRequirement?: string | null;
+  scopeIn?: string | null;
+  scopeOut?: string | null;
+  acceptanceCriteria?: string | null;
+  expectedTests?: string | null;
+  dependencies?: unknown;
+  selectedSkills?: unknown;
+  status: string;
+  branch?: string | null;
+  baseRef?: string | null;
+  costCeiling?: unknown;
+  attempt?: number;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+/** Input for `acquireLease`. */
+export interface AcquireLeaseInput {
+  taskId: string;
+  owner: string;
+  ttlMs: number;
+}
+
+/** Input for `saveCheckpoint` (fenced). */
+export interface SaveCheckpointInput {
+  taskId: string;
+  owner: string;
+  token: number;
+  attempt: number;
+  state: unknown;
+  progress?: string | null;
+  evidenceRef?: string | null;
+}
+
+/** Base error for store failures (open, migration, closed). */
+export class StoreError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StoreError';
+  }
+}
+
+/** A migration failed or the database is newer than the code knows. */
+export class MigrationError extends StoreError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MigrationError';
+  }
+}
+
+/** A fenced write carried a stale, released or expired token. */
+export class StaleTokenError extends StoreError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StaleTokenError';
+  }
+}

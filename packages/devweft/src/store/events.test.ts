@@ -1,0 +1,81 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openStore } from './index.ts';
+
+test('event ids increase monotonically (scenario: Event ids increase monotonically)', () => {
+  const store = openStore(':memory:');
+  const a = store.appendEvent({ projectId: 'p1', kind: 'test.a', actor: 'tester' });
+  const b = store.appendEvent({ projectId: 'p1', kind: 'test.b', actor: 'tester', payload: { x: 1 } });
+  const c = store.appendEvent({ projectId: 'p1', kind: 'test.c', actor: 'tester' });
+  assert.ok(b > a && c > b);
+  const events = store.listEvents({ projectId: 'p1' });
+  assert.deepEqual(events.map((e) => e.id), [a, b, c]);
+  assert.deepEqual(events[1]?.payload, { x: 1 });
+  store.close();
+});
+
+test('event ids strictly increase within one store (scenario: Event ids are never reused after deletion)', () => {
+  const store = openStore(':memory:');
+  let prev = 0;
+  for (let i = 0; i < 5; i++) {
+    const id = store.appendEvent({ projectId: 'p1', kind: 'test.x', actor: 'tester' });
+    assert.ok(id > prev);
+    prev = id;
+  }
+  store.close();
+});
+
+test('event ids never reused after raw deletion and reopen (scenario: Events ids are append-only and never reused)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-store-events-'));
+  try {
+    const file = join(dir, 'devweft.db');
+    const store = openStore(file);
+    store.appendEvent({ projectId: 'p1', kind: 'test.a', actor: 'tester' });
+    const last = store.appendEvent({ projectId: 'p1', kind: 'test.b', actor: 'tester' });
+    store.close();
+    const raw = new DatabaseSync(file);
+    raw.prepare('DELETE FROM events WHERE id = ?').run(last);
+    raw.close();
+    const reopened = openStore(file);
+    const next = reopened.appendEvent({ projectId: 'p1', kind: 'test.c', actor: 'tester' });
+    assert.ok(next > last);
+    reopened.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('events after a given id replay in order (scenario: Events after a given id replay in order)', () => {
+  const store = openStore(':memory:');
+  const a = store.appendEvent({ projectId: 'p1', kind: 'test.a', actor: 'tester' });
+  store.appendEvent({ projectId: 'p1', kind: 'test.b', actor: 'tester' });
+  store.appendEvent({ projectId: 'p2', kind: 'test.c', actor: 'tester' });
+  const all = store.listEvents({ afterId: a });
+  assert.equal(all.length, 2);
+  assert.ok((all[0]?.id ?? 0) > a);
+  const p1 = store.listEvents({ projectId: 'p1', afterId: a });
+  assert.equal(p1.length, 1);
+  assert.equal(p1[0]?.kind, 'test.b');
+  store.close();
+});
+
+test('every project-scoped row carries project_id and schema refuses missing project_id (scenarios: Every row carries project_id, Insert without project_id is refused)', () => {
+  const store = openStore(':memory:');
+  assert.throws(() => store.insertTask({ id: 'bad', projectId: '', status: 'draft' }), /project_id/);
+  store.insertTask({ id: 't1', projectId: 'p1', status: 'ready' });
+  const lease = store.acquireLease({ taskId: 't1', owner: 'w', ttlMs: 1000 });
+  assert.equal(lease?.projectId, 'p1');
+  const cp = lease ? store.saveCheckpoint({ taskId: 't1', owner: 'w', token: lease.token, attempt: 1, state: {} }) : null;
+  assert.equal(cp?.projectId, 'p1');
+  store.close();
+});
+
+test('foreign keys refuse rows for missing tasks (scenario: Foreign-key violations are refused)', () => {
+  const store = openStore(':memory:');
+  assert.throws(() => store.addTaskDep({ projectId: 'p1', taskId: 'nope', dependsOnTaskId: 'alsono' }), /FOREIGN KEY/);
+  store.close();
+});

@@ -1,0 +1,33 @@
+// Store port (ADR-017): durable orchestration state over node:sqlite —
+// WAL single writer, forward-only migrations, the designed tables,
+// append-only events, fenced leases and checkpoints. Other modules import
+// only this file. Node built-ins only; no network calls. The task state
+// machine (M1-06), HTTP/SSE (M1-07) and restart reconciliation (M1-12)
+// consume this port; they are not implemented here.
+import { openStore as openStoreImpl } from './store.ts';
+import type { Store as StoreImpl } from './store.ts';
+
+export { LATEST_SCHEMA_VERSION } from './store.ts';
+export { MigrationError, StaleTokenError, StoreError } from './types.ts';
+export type {
+  AcquireLeaseInput,
+  AppendEventInput,
+  Lease,
+  ListEventsInput,
+  Migration,
+  OpenStoreOptions,
+  SaveCheckpointInput,
+  StoredCheckpoint,
+  StoredEvent,
+  TaskRow,
+} from './types.ts';
+
+/** The durable store port (ADR-017). */
+export type Store = StoreImpl;
+
+/** Open (creating if needed) the store at `path`; see `OpenStoreOptions`. */
+export function openStore(path: string, options?: import('./types.ts').OpenStoreOptions): Store {
+  return openStoreImpl(path, options);
+}
+
+

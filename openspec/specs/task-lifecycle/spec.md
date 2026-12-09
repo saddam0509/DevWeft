@@ -112,6 +112,14 @@ The system SHALL keep leases rows: id, task_id, owner, token, expiry, acquired_a
 - **WHEN** a task is leased, released, and leased again
 - **THEN** the second lease's token is strictly greater than the first lease's token
 
+#### Scenario: Acquire while leased is refused
+- **WHEN** a second owner tries to acquire a task whose lease has not expired
+- **THEN** no lease is granted and the current token is unchanged
+
+#### Scenario: Renew with a stale token is refused
+- **WHEN** a renewal carries a token older than the current lease token
+- **THEN** the renewal is refused and expiry is unchanged
+
 ### Requirement: Per-task checkout
 The system SHALL create one `git clone --shared` checkout per task on branch `task/<id>-<slug>`, mount the main object store read-only and the clone writable inside the worker sandbox, and clean up the checkout (and its alternates) when the task reaches a terminal state, never running `git gc --prune` on the main repository while clones borrow its objects. (ADR-022; PRD DW-014)
 
@@ -133,6 +141,10 @@ The system SHALL persist checkpoints (worker state, progress, evidence reference
 #### Scenario: Resume from latest checkpoint
 - **WHEN** a new worker takes a `checkpointed` or `retryable` task after rescheduling
 - **THEN** it starts from the latest checkpoints row for the attempt and makes no store write that repeats an earlier checkpoint's content
+
+#### Scenario: Checkpoint with a stale token is refused
+- **WHEN** a worker calls `checkpoint` with a token older than the current lease token
+- **THEN** no checkpoints row is saved
 
 ### Requirement: Review queue and ai/integration integration
 The system SHALL queue completed tasks for review, let the architect record pass/fail, let the architect integrate `reviewed` work into `ai/integration`, and require human approval for any merge to a protected branch; failed and rejected work stays traceable. (PRD DW-009, DW-014; ADR-028)
@@ -185,6 +197,14 @@ The system SHALL keep tables tasks, task_deps, leases, checkpoints, reviews, int
 #### Scenario: Events ids are append-only and never reused
 - **WHEN** events are written after a controller restart
 - **THEN** each new event id continues the AUTOINCREMENT sequence and no earlier id is reused
+
+#### Scenario: Migrations are forward-only and recorded
+- **WHEN** the store opens a fresh database file
+- **THEN** a `schema_version` row records version 1 and opening a database recorded at a higher version is refused
+
+#### Scenario: Insert without project_id is refused
+- **WHEN** a project-scoped row is inserted without `project_id`
+- **THEN** the schema refuses the insert
 
 ### Requirement: Task CLI commands
 The system SHALL expose task commands `devweft task plan`, `list`, `status`, `checkout`, `review`, `resume` and the human-only `approve-merge`, operating on the store through the controller API. (PRD DW-003, DW-024; ADR-028)

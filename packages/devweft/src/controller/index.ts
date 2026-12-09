@@ -4,15 +4,22 @@
 // worker spawning (M1-10), checkout (M1-09), HTTP API (M1-07), CLI (M1-11)
 // and restart reconciliation (M1-12) consume this port later.
 export { createController } from './controller.ts';
+export { reconcileStartup, createLinuxProcessIdentityProbe } from './reconcile.ts';
 export { StaleTokenError } from '../store/index.ts';
 export type { Store, TaskRow } from '../store/index.ts';
 export type { Candidate, SpendPolicy } from '../models/index.ts';
 export { IllegalTransitionError, ValidationError } from './types.ts';
 export type {
+  AmbiguousAttempt,
   CheckpointCallInput,
   Controller,
   ControllerOptions,
+  InterruptedAttempt,
+  ProcessIdentityProbe,
+  ProcessIdentityVerdict,
   ProjectSettings,
+  ReconcileOptions,
+  ReconcileOutcome,
   TaskInput,
   TaskStatus,
   TickResult,

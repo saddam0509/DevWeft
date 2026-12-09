@@ -125,6 +125,53 @@ export interface Controller {
   listTasks(projectId: string): TaskRow[];
 }
 
+/**
+ * Restart reconciliation verdict for one persisted attempt (M1-12):
+ * `gone` — the owner process is confirmed dead (interrupt + release);
+ * `live` — verified the same process still runs (stop its tree, then
+ * interrupt); `ambiguous` — identity cannot be proven (leave blocked).
+ */
+export type ProcessIdentityVerdict = 'gone' | 'live' | 'ambiguous';
+
+/**
+ * Probes a recorded process identity (pid + start ticks + boot id) against
+ * the operating system. The default probe reads Linux `/proc`; tests inject
+ * a fake. A probe must never guess: anything it cannot prove is `ambiguous`.
+ */
+export interface ProcessIdentityProbe {
+  check(pid: number, startTicks: bigint, bootId: string): ProcessIdentityVerdict;
+}
+
+/** Options for `reconcileStartup` (M1-12). Async stoppers make the call return a promise. */
+export interface ReconcileOptions {
+  /** Identity probe; defaults to the Linux `/proc` probe. */
+  probe?: ProcessIdentityProbe;
+  /** Stops a verified-live process tree by pid; default: SIGTERM group then SIGKILL. */
+  stopProcessTree?: (pid: number) => Promise<void> | void;
+}
+
+/** One interrupted attempt in a reconciliation outcome. */
+export interface InterruptedAttempt {
+  taskId: string;
+  token: number;
+  owner: string;
+  /** `gone` or `live-stopped` (also recorded in the interruption event). */
+  outcome: string;
+}
+
+/** One attempt left blocked by ambiguous identity. */
+export interface AmbiguousAttempt {
+  taskId: string;
+  token: number;
+  owner: string;
+}
+
+/** Outcome of one `reconcileStartup` pass, in task-id order. */
+export interface ReconcileOutcome {
+  interrupted: InterruptedAttempt[];
+  ambiguous: AmbiguousAttempt[];
+}
+
 /** A status change not declared by the transition requirements was refused. */
 export class IllegalTransitionError extends Error {
   constructor(message: string) {

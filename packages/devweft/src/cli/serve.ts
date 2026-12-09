@@ -1,11 +1,14 @@
-// `devweft serve` (ADR-018, ADR-038): opens the store in the platform data
-// root, loads config, creates the controller, starts the loopback API and
-// the scheduler tick. Writes `<data>/livedata.json` for client discovery
-// and `<data>/ui-url.txt` with the one-time UI bootstrap URL. No real
-// workers are started here — worker execution wiring is M1-12/M1-13.
+// `devweft serve` (ADR-017, ADR-018, ADR-038; M1-12): opens the store in the
+// platform data root, loads config, reconciles persisted attempts BEFORE the
+// first scheduler tick/dispatch, then runs the loopback API, the scheduler
+// tick and dispatch of eligible leased work through the checkout + process
+// execution ports. Writes `<data>/livedata.json` for client discovery and
+// `<data>/ui-url.txt` with the one-time UI bootstrap URL.
 
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
@@ -14,8 +17,19 @@ import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
 import type { Config } from '../config/index.ts';
-import { createController } from '../controller/index.ts';
-import type { Controller, ProjectSettings } from '../controller/index.ts';
+import { createController, createLinuxProcessIdentityProbe, reconcileStartup } from '../controller/index.ts';
+import type { Controller, ProjectSettings, ReconcileOptions } from '../controller/index.ts';
+import { createCheckoutProvider } from '../checkout/index.ts';
+import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
+import { createProcessExecutionBackend } from '../execution/index.ts';
+import type { AgentCliDefinition, ExecutionBackend, ExecutionHandle } from '../execution/index.ts';
+import { createSandboxBackend } from '../sandbox/index.ts';
+import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
+import { attemptSocketPath, createAttemptSocketServer } from '../mcp/index.ts';
+import type { AttemptSocketServerHandle } from '../mcp/index.ts';
+
+export { reconcileStartup };
+export type { ReconcileOptions };
 import { createApiServer } from '../api/index.ts';
 import type { ApiServer } from '../api/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
@@ -28,6 +42,386 @@ export interface ServeOptions {
   port?: number;
   tickMs?: number;
   signal?: AbortSignal;
+  /**
+   * Dispatcher wiring used by real `devweft serve` (M1-12): project
+   * repository paths (projectId → absolute path), the attempt runtime root
+   * (per-attempt sockets live under it), agent-CLI definitions and sandbox
+   * level. When `repositories` is empty, serve ticks but launches nothing.
+   */
+  dispatch?: {
+    repositories?: Record<string, string>;
+    runtimeRoot?: string;
+    definitions?: AgentCliDefinition[];
+    defaultDefinitionId?: string;
+    level?: SandboxLevel;
+    mcpServerPath?: string;
+    reconcile?: ReconcileOptions;
+  };
+}
+
+/** Outcome of one dispatched attempt (M1-12 serve dispatch). */
+export interface DispatchResult {
+  taskId: string;
+  token: number;
+  attempt: number;
+  outcome: 'launched' | 'refused' | 'failed';
+  reason?: string;
+}
+
+/** Options for `createServeDispatcher` (M1-12). */
+export interface ServeDispatcherOptions {
+  store: Store;
+  controller: Controller;
+  logger: Logger;
+  /** `<data>/checkouts`: clones land at `<root>/<projectId>/<taskId>`. */
+  checkoutsRoot: string;
+  /** Attempt-socket runtime root: `<root>/attempts/<attempt-id>.sock`. */
+  runtimeRoot: string;
+  /** Scheduler candidates (the same list the controller leases with). */
+  candidates: readonly Candidate[];
+  /** Project repository paths. A leased task without one is not launched. */
+  repositories: Record<string, string>;
+  definitions?: AgentCliDefinition[];
+  defaultDefinitionId?: string;
+  level?: SandboxLevel;
+  sandbox?: SandboxBackend;
+  checkoutProvider?: CheckoutProvider;
+  parentEnv?: Record<string, string | undefined>;
+  /** DevWeft MCP entrypoint registered in the per-checkout opencode.json. */
+  mcpServerPath?: string;
+  /** Startup reconciliation options (probe/stopper injection). */
+  reconcile?: ReconcileOptions;
+}
+
+export interface ServeDispatcher {
+  /** Reconcile persisted attempts, then tick once. Call before the first dispatch. */
+  reconcileAndTick(): Promise<void>;
+  /** Launch every eligible leased task the scheduler leased but nobody started. */
+  dispatchLeased(): Promise<DispatchResult[]>;
+  /** Stop live attempts and close their attempt sockets. */
+  shutdown(): Promise<void>;
+}
+
+interface LiveAttempt {
+  taskId: string;
+  token: number;
+  attempt: number;
+  handle: ExecutionHandle;
+  socketServer?: AttemptSocketServerHandle;
+  capability: string;
+}
+
+const MCP_ENTRYPOINT = fileURLToPath(new URL('../mcp/main.ts', import.meta.url));
+
+function slugFor(taskId: string, branch: string | null | undefined): string {
+  const prefix = `task/${taskId}-`;
+  if (branch && branch.startsWith(prefix)) return branch.slice(prefix.length);
+  return taskId.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || taskId;
+}
+
+/**
+ * Read `/proc/<pid>/stat` field 22 (start ticks) + kernel boot id for a
+ * freshly launched worker (M1-12 restart identity). Best effort: any read
+ * failure returns nulls, which reconciliation later treats as ambiguous —
+ * never as gone.
+ */
+function readProcessIdentity(pid: number): { startTicks: bigint | null; bootId: string | null } {
+  let bootId: string | null = null;
+  try {
+    bootId = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+  } catch { /* no procfs (macOS): identity stays unreadable */ }
+  let startTicks: bigint | null = null;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const close = stat.lastIndexOf(')');
+    if (close >= 0) {
+      const fields = stat.slice(close + 2).split(/\s+/);
+      const raw = fields[19];
+      if (raw !== undefined && /^\d+$/.test(raw)) startTicks = BigInt(raw);
+    }
+  } catch { /* process already exited or no procfs */ }
+  return { startTicks, bootId };
+}
+
+/**
+ * Serve dispatch (M1-12): after startup reconciliation, launch eligible
+ * leased work through the checkout + process execution ports. Per attempt:
+ * create/resume the checkout, bind the per-attempt socket, record attempt
+ * identity + `attempt-launched`, start the worker, and on exit record
+ * `attempt-exited` and unlink the socket. The controller (this process) is
+ * the only store writer; the worker gets no database path.
+ */
+export function createServeDispatcher(options: ServeDispatcherOptions): ServeDispatcher {
+  const { store, controller, logger } = options;
+  const checkoutProvider = options.checkoutProvider ?? createCheckoutProvider();
+  const sandbox = options.sandbox ?? createSandboxBackend();
+  const level = options.level ?? 'L0';
+  const backend: ExecutionBackend = createProcessExecutionBackend({
+    sandbox,
+    controller,
+    logger,
+    ...(options.definitions !== undefined ? { definitions: options.definitions } : {}),
+    ...(options.defaultDefinitionId !== undefined ? { defaultDefinitionId: options.defaultDefinitionId } : {}),
+    parentEnv: options.parentEnv ?? process.env,
+  });
+  const live = new Map<string, LiveAttempt>();
+  // Startup snapshot: reconciliation covers attempts that predate this
+  // dispatcher instance. Attempts leased by this process afterwards are
+  // owned here and must never be reconciled against themselves.
+  const startupAttempts = new Map(store.listOpenAttempts().map((a) => [`${a.taskId}:${a.token}`, a]));
+  let reconciled = false;
+  let dispatchChain: Promise<DispatchResult[]> = Promise.resolve([]);
+
+  async function ensureReconciled(): Promise<void> {
+    if (reconciled) return;
+    reconciled = true;
+    // Filtered startup reconciliation: run the standard pass through a
+    // store facade that only exposes the startup snapshot. Attempts leased
+    // by this process afterwards (recorded while we run) are untouched.
+    const baseProbe = options.reconcile?.probe ?? createLinuxProcessIdentityProbe();
+    const startupKeys = new Set(startupAttempts.keys());
+    const scopedStore = new Proxy(store, {
+      get(target, prop) {
+        if (prop === 'listOpenAttempts') {
+          return () => target.listOpenAttempts().filter((a) => startupKeys.has(`${a.taskId}:${a.token}`));
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    }) as Store;
+    await reconcileStartup(scopedStore, controller, {
+      ...(options.reconcile ?? {}),
+      probe: baseProbe,
+    });
+    // Reconciliation may have returned gone attempts to `ready`; the tick
+    // leases them so this pass can dispatch recovered work.
+    controller.tick();
+  }
+
+  async function dispatchOne(taskId: string): Promise<DispatchResult | null> {
+    const row = controller.getTask(taskId);
+    if (!row) return null;
+    if (row.status !== 'leased' && row.status !== 'running') return null;
+    const lease = store.currentLease(taskId);
+    if (!lease) return null;
+    if (live.has(`${taskId}:${lease.token}`)) return null;
+
+    const attemptId = `${taskId}-${row.attempt ?? 1}`;
+    const repositoryPath = options.repositories[row.projectId];
+    if (!repositoryPath) {
+      store.appendEvent({
+        projectId: row.projectId,
+        taskId,
+        kind: 'attempt-refused',
+        actor: 'scheduler',
+        payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-repository-configured' },
+      });
+      return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-repository-configured' };
+    }
+
+    // Candidate: the controller leased this task to the first eligible
+    // candidate; resolve the same way for the execution launch.
+    const ownerParts = lease.owner.split('/');
+    const candidate = options.candidates.find(
+      (c) => c.provider === ownerParts[0] && c.model === ownerParts[1],
+    ) ?? options.candidates[0];
+    if (!candidate) {
+      store.appendEvent({
+        projectId: row.projectId,
+        taskId,
+        kind: 'attempt-refused',
+        actor: 'scheduler',
+        payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-candidate' },
+      });
+      return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-candidate' };
+    }
+
+    let checkout: Checkout;
+    try {
+      checkout = await checkoutProvider.create({
+        repositoryPath,
+        checkoutsRoot: options.checkoutsRoot,
+        projectId: row.projectId,
+        taskId,
+        slug: slugFor(taskId, row.branch),
+        ...(row.baseRef ? { baseRef: row.baseRef } : {}),
+      });
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      store.appendEvent({
+        projectId: row.projectId,
+        taskId,
+        kind: 'attempt-refused',
+        actor: 'scheduler',
+        payload: { token: lease.token, attempt: row.attempt ?? 1, reason: `checkout-failed: ${reason}` },
+      });
+      return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'failed', reason: `checkout-failed: ${reason}` };
+    }
+
+    // Per-attempt socket + capability (M1-12): the capability lives only in
+    // the MCP child's environment — never in opencode.json, Git or logs.
+    const attemptNo = row.attempt ?? 1;
+    const capability = randomBytes(32).toString('hex');
+    const socketPath = attemptSocketPath(options.runtimeRoot, attemptId);
+    let socketServer: AttemptSocketServerHandle | undefined;
+    if (process.platform !== 'win32') {
+      socketServer = createAttemptSocketServer({
+        runtimeRoot: options.runtimeRoot,
+        attemptId,
+        taskId,
+        owner: lease.owner,
+        token: lease.token,
+        capability,
+        controller,
+        store,
+      });
+      try {
+        await socketServer.listen();
+      } catch (err) {
+        socketServer = undefined;
+        const reason = err instanceof Error ? err.message : String(err);
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'attempt-refused',
+          actor: 'scheduler',
+          payload: { token: lease.token, attempt: attemptNo, reason: `socket-bind-failed: ${reason}` },
+        });
+        return { taskId, token: lease.token, attempt: attemptNo, outcome: 'failed', reason: `socket-bind-failed: ${reason}` };
+      }
+    }
+
+    let handle: ExecutionHandle;
+    try {
+      handle = await backend.start({
+        taskId,
+        lease: { owner: lease.owner, token: lease.token },
+        candidate,
+        checkout,
+        skills: Array.isArray(row.selectedSkills) ? (row.selectedSkills as string[]) : [],
+        level,
+        mcpServerPath: options.mcpServerPath ?? MCP_ENTRYPOINT,
+        ...(process.platform !== 'win32'
+          ? { attemptSocketPath: socketPath, capability }
+          : {}),
+      });
+    } catch (err) {
+      if (socketServer) await socketServer.close();
+      const reason = err instanceof Error ? err.message : String(err);
+      store.appendEvent({
+        projectId: row.projectId,
+        taskId,
+        kind: 'attempt-refused',
+        actor: 'scheduler',
+        payload: { token: lease.token, attempt: attemptNo, reason },
+      });
+      return { taskId, token: lease.token, attempt: attemptNo, outcome: 'refused', reason };
+    }
+
+    // Record durable process identity for the launched attempt (pid from
+    // the sandbox handle, /proc start ticks + boot id on Linux) so a restart
+    // can reconcile it. Best effort: a lease lost in the meantime refuses
+    // the row and the attempt socket.
+    try {
+      const identity = handle.pid !== undefined ? readProcessIdentity(handle.pid) : { startTicks: null, bootId: null };
+      store.recordAttempt({
+        taskId,
+        owner: lease.owner,
+        token: lease.token,
+        attempt: attemptNo,
+        pid: handle.pid ?? null,
+        startTicks: identity.startTicks,
+        bootId: identity.bootId,
+      });
+    } catch {
+      // Lease moved under us; the worker's own fenced calls will refuse.
+    }
+
+    store.appendEvent({
+      projectId: row.projectId,
+      taskId,
+      kind: 'attempt-launched',
+      actor: 'scheduler',
+      payload: { token: lease.token, attempt: attemptNo, owner: lease.owner, pid: handle.pid ?? null },
+    });
+    logger.log('info', 'serve', 'attempt launched', { task: taskId, attempt: attemptNo, token: lease.token });
+
+    const liveKey = `${taskId}:${lease.token}`;
+    const rec: LiveAttempt = { taskId, token: lease.token, attempt: attemptNo, handle, socketServer, capability };
+    live.set(liveKey, rec);
+    void handle.exit.then((exit) => {
+      live.delete(liveKey);
+      // Record the exit outcome against the attempt first, then end it:
+      // unlinking the socket must not delay the durable evidence.
+      try {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'attempt-exited',
+          actor: 'scheduler',
+          payload: {
+            token: lease.token,
+            attempt: attemptNo,
+            owner: lease.owner,
+            code: exit.code,
+            reason: exit.reason,
+          },
+        });
+      } catch { /* store closing during shutdown */ }
+      if (rec.socketServer) void rec.socketServer.close().catch(() => {});
+    });
+
+    return { taskId, token: lease.token, attempt: attemptNo, outcome: 'launched' };
+  }
+
+  return {
+    async reconcileAndTick(): Promise<void> {
+      await ensureReconciled();
+      controller.tick();
+    },
+
+    dispatchLeased(): Promise<DispatchResult[]> {
+      // Launches are serialized (one dispatch at a time); the returned
+      // promise resolves once the attempts launched by *this* call have
+      // exited and their exit evidence is recorded. Later calls are not
+      // blocked behind earlier attempts' exits.
+      const launched: LiveAttempt[] = [];
+      const launchPhase = dispatchChain.then(async () => {
+        await ensureReconciled();
+        const taskIds = new Set<string>();
+        for (const att of store.listOpenAttempts()) taskIds.add(att.taskId);
+        const results: DispatchResult[] = [];
+        for (const taskId of [...taskIds].sort()) {
+          const before = new Set(live.keys());
+          const result = await dispatchOne(taskId);
+          if (result) results.push(result);
+          for (const key of live.keys()) {
+            if (!before.has(key)) {
+              const rec = live.get(key);
+              if (rec) launched.push(rec);
+            }
+          }
+        }
+        return results;
+      });
+      dispatchChain = launchPhase.then(() => [], () => []);
+      void launchPhase.catch(() => {});
+      return launchPhase.then(async (results) => {
+        await Promise.allSettled(launched.map((rec) => rec.handle.exit));
+        return results;
+      });
+    },
+
+    async shutdown(): Promise<void> {
+      for (const rec of [...live.values()]) {
+        try {
+          await backend.stop(rec.handle, 'controller-shutdown');
+        } catch { /* already exited */ }
+        if (rec.socketServer) await rec.socketServer.close().catch(() => {});
+      }
+      live.clear();
+    },
+  };
 }
 
 /**
@@ -121,6 +515,15 @@ class ServeHandler implements TaskCommandHandler {
   /** Run one scheduler tick over the current controller. */
   tick(): void {
     this.controller.tick();
+  }
+
+  /**
+   * The handler's current controller, for the M1-12 serve dispatcher: the
+   * dispatcher must tick/dispatch over the same scheduler instance the API
+   * commands mutate through (one controller process, ADR-017).
+   */
+  controllerForDispatch(): Controller {
+    return this.controller;
   }
 
   /** Register a project discovered at startup (seeding) without a task row. */
@@ -278,6 +681,33 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     activeHandler.registerProject(projectId);
   }
 
+  // M1-12: restart reconciliation runs BEFORE the first scheduler tick or
+  // dispatch. The dispatcher shares the handler's controller (one scheduler
+  // over one store); when dispatch wiring is absent, reconciliation still
+  // runs over the handler controller so blocked attempts surface in status.
+  const dispatchOpts = options.dispatch;
+  let dispatcher: ServeDispatcher | undefined;
+  if (dispatchOpts) {
+    dispatcher = createServeDispatcher({
+      store,
+      controller: activeHandler.controllerForDispatch(),
+      logger,
+      checkoutsRoot: join(roots.data, 'checkouts'),
+      runtimeRoot: dispatchOpts.runtimeRoot ?? join(roots.data, 'runtime'),
+      candidates: candidatesFromConfig(config),
+      repositories: dispatchOpts.repositories ?? {},
+      ...(dispatchOpts.definitions !== undefined ? { definitions: dispatchOpts.definitions } : {}),
+      ...(dispatchOpts.defaultDefinitionId !== undefined ? { defaultDefinitionId: dispatchOpts.defaultDefinitionId } : {}),
+      ...(dispatchOpts.level !== undefined ? { level: dispatchOpts.level } : {}),
+      ...(dispatchOpts.mcpServerPath !== undefined ? { mcpServerPath: dispatchOpts.mcpServerPath } : {}),
+      ...(dispatchOpts.reconcile !== undefined ? { reconcile: dispatchOpts.reconcile } : {}),
+    });
+    await dispatcher.reconcileAndTick();
+  } else {
+    await reconcileStartup(store, activeHandler.controllerForDispatch(), {});
+    activeHandler.tick();
+  }
+
   let server: ApiServer;
   try {
     server = createApiServer({
@@ -310,11 +740,14 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
 
   const tickMs = options.tickMs ?? 1000;
   const timer = setInterval(() => {
-    try {
-      activeHandler.tick();
-    } catch (err) {
-      logger.log('error', 'serve', 'scheduler tick failed', { error: err instanceof Error ? err.message : String(err) });
-    }
+    void (async () => {
+      try {
+        activeHandler.tick();
+        if (dispatcher) await dispatcher.dispatchLeased();
+      } catch (err) {
+        logger.log('error', 'serve', 'scheduler tick failed', { error: err instanceof Error ? err.message : String(err) });
+      }
+    })();
   }, tickMs);
   timer.unref?.();
 
@@ -331,6 +764,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   });
 
   clearInterval(timer);
+  if (dispatcher) await dispatcher.shutdown().catch(() => {});
   await server.close();
   // Remove this instance's discovery files, so a client starting after the
   // shutdown reports "controller unreachable" instead of dialling a dead

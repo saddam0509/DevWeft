@@ -134,6 +134,45 @@ export interface ExpiredLeasesFilter {
   now?: number;
 }
 
+/** Durable process identity for one attempt/lease (migration 3, M1-12). */
+export interface RecordAttemptInput {
+  taskId: string;
+  owner: string;
+  token: number;
+  attempt: number;
+  /** Worker process id; `null` when unknown (legacy rows). */
+  pid?: number | null;
+  /** Process start time in clock ticks since boot (`/proc/<pid>/stat` field 22); `null` unknown. */
+  startTicks?: bigint | null;
+  /** Kernel boot id (`/proc/sys/kernel/random/boot_id`); `null` unknown. */
+  bootId?: string | null;
+}
+
+/** One attempt row: a lease plus the identity that proves which process ran it. */
+export interface StoredAttempt {
+  id: number;
+  taskId: string;
+  projectId: string;
+  owner: string;
+  token: number;
+  attempt: number;
+  pid: number | null;
+  startTicks: bigint | null;
+  bootId: string | null;
+  recordedAt: number;
+}
+
+/** Input for `interruptAttempt` (atomic interruption + release, M1-12). */
+export interface InterruptAttemptInput {
+  taskId: string;
+  owner: string;
+  token: number;
+  /** Recorded in the `attempt-interrupted` event payload. */
+  reason: string;
+  /** Optional outcome label (`gone`, `live-stopped`, ...); defaults to `reason`. */
+  outcome?: string;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {
@@ -152,6 +191,13 @@ export class MigrationError extends StoreError {
 
 /** A fenced write carried a stale, released or expired token. */
 export class StaleTokenError extends StoreError {
+  /**
+   * Internal refusal detail attached when the fence fails inside a write
+   * transaction: the transaction rolls back (so its in-transaction event is
+   * discarded), and `withTransaction` re-appends the `stale-writer` event in a
+   * fresh transaction before rethrowing. Not part of the wire contract.
+   */
+  refusal?: { taskId: string; owner: string; token: number; currentToken: number | null };
   constructor(message: string) {
     super(message);
     this.name = 'StaleTokenError';

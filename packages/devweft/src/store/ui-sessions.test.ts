@@ -48,21 +48,23 @@ test('UI session survives reopen (scenario: UI session survives reopen)', () => 
   }
 });
 
-test('migration 2 creates ui_sessions and records version 2 (scenario: Fresh database migrates to the latest version)', () => {
+test('migration 2 creates ui_sessions (scenario: Fresh database migrates to the latest version)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-store-mig2-'));
   try {
-    assert.equal(LATEST_SCHEMA_VERSION, 2);
+    // M1-12 added migration 3 (attempt identity); v2 still creates ui_sessions.
+    assert.equal(LATEST_SCHEMA_VERSION, 3);
     const file = join(dir, 'devweft.db');
     const store = openStore(file);
-    assert.equal(store.schemaVersion(), 2);
+    assert.equal(store.schemaVersion(), 3);
     store.close();
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
-      assert.deepEqual(versions, [1, 2]);
-      assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, 2);
+      assert.deepEqual(versions, [1, 2, 3]);
+      assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, 3);
       const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r) => r.name);
       assert.ok(tables.includes('ui_sessions'), 'missing table ui_sessions');
+      assert.ok(tables.includes('attempts'), 'missing table attempts (migration 3)');
     } finally {
       raw.close();
     }
@@ -84,13 +86,13 @@ test('a version-1 database upgrades in place to 2 on open', () => {
       ],
     });
     v1.close();
-    const v2 = openStore(file); // shipped migrations: v1 skipped (recorded), v2 applied
-    assert.equal(v2.schemaVersion(), 2);
+    const v2 = openStore(file); // shipped migrations: v1 skipped (recorded), v2+v3 applied
+    assert.equal(v2.schemaVersion(), 3);
     v2.close();
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
-      assert.deepEqual(versions, [1, 2]);
+      assert.deepEqual(versions, [1, 2, 3]);
     } finally {
       raw.close();
     }

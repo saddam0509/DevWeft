@@ -11,6 +11,7 @@
   },
   "scripts": {
     "test": "node --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.ts\"",
-    "check": "node scripts/check-boundaries.ts && npm test"
+    "check": "node scripts/check-boundaries.ts && npm test",
+    "release:check": "node scripts/release.ts check"
   }
 }

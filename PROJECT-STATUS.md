@@ -32,13 +32,16 @@ Updated: 2026-12-09 | Stage: M1, walking skeleton
 
 **M1 in progress (2026-12-09).** Integration-first reassessment done: [ADR-038](docs/decisions/ADR-038-INTEGRATION-FIRST.md) (DevWeft governs existing tools; `ExecutionBackend` with `process` default and opt-in `agent-manager`; Ordewell deferred), [ADR-039](docs/decisions/ADR-039-DEVELOPMENT-OPERATIONS.md) (Agent Manager queue with IMPL/REVIEW pairs, dynamic workers, manual architect lease, Codex standby), OpenSpec change `integration-first-alignment` archived (32 specs valid). M1 starts with zero dependencies (Node 24 runs TypeScript natively). Owner items, none blocking: [OWNER-ACTIONS](docs/operations/OWNER-ACTIONS.md) OA-1 to OA-6.
 
-The remote-matched integration checkpoint `f85edb0` passed 345 tests, with one skipped, and 35 strict living-spec checks. M1-11 implementation is saved, its IMPL claim was settled by the original worker, and independent review is pending. M1-12 remains gated on that review. The original architect still holds the lease during a quota pause. Agent Manager's observed recovery limits are in [failover evidence](docs/research/evidence/agent-manager-architect-failover.md).
+M1 checkpoint `92d8522` (2026-12-09): M1-01 and M1-03 to M1-12 are integrated on `docs/foundation`.
+- Checks: 389 tests pass (+1 opt-in skip); 35 living specs pass strict validation; the deterministic graph is refreshed.
+- M1-11: the CLI integrated after the independent review's corrections. Protected-merge approval is disabled in M1, because no human-bound authentication exists (ADR-028).
+- M1-12: restart reconciliation, the fence check inside the store transaction, worker MCP over a per-attempt Unix socket, and `serve` dispatch through the process backend.
 
-Delegated OpenCode fixes were applied and independently verified. 11 focused tests passed. All four corrections were verified: literal-loopback handling, default `logs -f` resume, unknown-runner rejection, discovery ownership. M1-11 is blocked on human-only protected approval evidence. Later integration-baseline gates also apply. REVIEW `4e5c0d65` is pending. Claude still holds the lease. The M1-12 draft `docs/spec-m1-12-restart-reconciliation` at `339e334` requires architect review. The M2 price-evidence draft at `4efcddd` also requires architect review.
+M1-13 (#29, release 0.1 gate) is in progress. Its scenarios 8, 9 and 10 are run by the owner (OA-11). M1-02 CI waits on OA-2.
 
 **Workflow (2026-12-09, [ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md)):** every feature, behaviour or architectural change goes through OpenSpec: propose, approve, apply, validate (`openspec validate --strict`), review, archive. Claude is lead architect and reviewer; Agent Manager runs OpenCode workers (owner's OmniRoute/DSH free routing) in separate worktrees on `docs/spec-<change>` or `task/<id>-<slug>` branches. Rules: [AGENTS.md](AGENTS.md), [openspec/config.yaml](openspec/config.yaml).
 
-**Next:** resolve the M1-11 human-approval boundary. Finish the independent integration-baseline review. Then unblock M1-12. (On 2026-12-08 the owner said: "From now on, go for your recommandation for the remaining tasks." Design choices are therefore taken on recommendation and recorded as Accepted ADRs; installs, paid calls, account and GitHub settings actions stay parked. Do not repeat Point 1 or Point 2 research.)
+**Next:** integrate M1-13, then the owner runs the release 0.1 scenarios; M2 follows the epic backlog. (On 2026-12-08 the owner said: "From now on, go for your recommandation for the remaining tasks." Design choices are therefore taken on recommendation and recorded as Accepted ADRs; installs, paid calls, account and GitHub settings actions stay parked. Do not repeat Point 1 or Point 2 research.)
 
 ### Parked for the owner (needs a decision, download, account or settings change)
 

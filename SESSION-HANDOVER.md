@@ -82,9 +82,12 @@ Option C: maximum practical source/component reuse with a DevWeft-owned modular 
 
 ## 8. Exact next conversation task
 
-**M1 checkpoint, 2026-12-09.** Start with [the architect handover](docs/operations/ARCHITECT-HANDOVER.md) and verify the live lease and queue. At the verified integration baseline `f85edb0`, the original M1-11 worker completed IMPL `679edee1`, unblocking REVIEW `4e5c0d65`. Preserve the existing implementation worktree and use the current integration history in review. M1-12 must keep worker tool mutations inside the controller process and depends on M1-11 review. See [failover evidence](docs/research/evidence/agent-manager-architect-failover.md) and the [Codex skill inventory](docs/technology-register/SKILLS.md).
+**M1 checkpoint, 2026-12-09.** Start with [the architect handover](docs/operations/ARCHITECT-HANDOVER.md), and verify the live lease and the queue.
+- Baseline: `92d8522`. M1-01 and M1-03 to M1-12 are integrated.
+- Checks: 389 tests and 35 strict specs pass.
+- Lease: held by the Claude session 92f67aac. Codex is on standby after the quota handback.
 
-Delegated OpenCode fixes were independently verified. 11 focused tests passed. All four corrections were verified: literal-loopback, default `logs -f` resume, unknown-runner rejection, discovery ownership. M1-11 is blocked on human-only protected approval evidence. Later integration-baseline gates also apply. REVIEW `4e5c0d65` is pending. Claude still holds the lease. The M1-12 draft `docs/spec-m1-12-restart-reconciliation` at `339e334` requires architect review. The M2 price-evidence draft at `4efcddd` also requires architect review.
+In flight: M1-13 (#29), with worker impl-m1-13-release-gate, IMPL e5e3d273 and REVIEW 697006d9. The owner runs scenarios 8, 9 and 10 (OA-11) after it is integrated.
 
 **OpenSpec is mandatory (2026-12-09, [ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md)).** OpenSpec 1.16.1 is initialised (`openspec/`, schema `spec-driven`, Claude Code `/opsx:*` and OpenCode `/opsx-*` integrations). Every feature, behaviour or architectural change: propose → approve → apply in its own worktree → `openspec validate --strict` → lead-architect review → archive. Point 4 is complete; Point 3 specs are written as OpenSpec changes, not `docs/specs/`. Roles: Claude lead architect and reviewer; Agent Manager delegation with one worktree per change; OpenCode workers on the owner's OmniRoute/DSH free routing (configuration untouched, no paid fallback); GitHub for history and issues. Branches: `docs/spec-<change>` for specs, `task/<id>-<slug>` for code (ADR-028). First two Point 3 changes archived 2026-12-09 (task-lifecycle-controller, provider-catalogue-eligibility): 5 living specs in `openspec/specs/`, merged locally into `docs/foundation`, not pushed. Continue Point 3 with the next changes listed in PROJECT-STATUS.md.
 

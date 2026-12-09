@@ -30,6 +30,7 @@ The single durable record an incoming architect (Claude Code primary, Codex stan
   - A later milestone needs an authentication-bound approval before re-enabling it.
 - M1-12 (#28) and M1-13 (#29, code) are integrated. Baseline 7cef225: 409 tests, release check ok, 35 specs.
   - #29 stays open, labelled awaiting-owner, until the owner runs scenarios 8, 9 and 10 (OA-11) and tags the release.
+- Paused on OA-12: worker sessions cannot start. The orphaned `opencode serve --stdio` processes are recorded in OWNER-ACTIONS. After the owner clears them, start one worker on IMPL b647a0d0 with the standard prompt.
 - In flight: M1-14 (#31), a reviewed local overlay file.
   - Without it no runner can be eligible, so `serve` cannot launch any worker.
   - Worktree `../DevWeft-worktrees/m1-14-reviewed-overlay`, base be84b28.

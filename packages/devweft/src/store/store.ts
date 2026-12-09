@@ -15,11 +15,14 @@ import type {
   AppendEventInput,
   ExpiredLeasesFilter,
   InsertReviewInput,
+  InterruptAttemptInput,
   Lease,
   ListEventsInput,
   Migration,
   OpenStoreOptions,
+  RecordAttemptInput,
   SaveCheckpointInput,
+  StoredAttempt,
   StoredCheckpoint,
   StoredEvent,
   StoredReview,
@@ -111,10 +114,34 @@ CREATE TABLE ui_sessions (
 ) STRICT;
 `;
 
+/**
+ * Schema version 3 (M1-12): durable per-attempt process identity. A numeric
+ * PID alone proves nothing after a restart, so each attempt records pid +
+ * process start time (clock ticks since boot) + boot id; reconciliation
+ * requires all three to match before calling a worker live/gone. Legacy
+ * leases have no attempt row and stay ambiguous.
+ */
+const MIGRATION_3_SQL = `
+CREATE TABLE attempts (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  project_id TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  token INTEGER NOT NULL,
+  attempt INTEGER NOT NULL,
+  pid INTEGER,
+  start_ticks INTEGER,
+  boot_id TEXT,
+  recorded_at INTEGER NOT NULL,
+  UNIQUE (task_id, token)
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
   { version: 2, sql: MIGRATION_2_SQL },
+  { version: 3, sql: MIGRATION_3_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -183,6 +210,19 @@ interface ReviewDbRow {
   created_at: number;
 }
 
+interface AttemptDbRow {
+  id: number;
+  task_id: string;
+  project_id: string;
+  owner: string;
+  token: number;
+  attempt: number;
+  pid: number | null;
+  start_ticks: number | null;
+  boot_id: string | null;
+  recorded_at: number;
+}
+
 /** The durable store port (ADR-017). Open with `openStore`. */
 export interface Store {
   /** Recorded schema version (the `schema_version` table maximum). */
@@ -203,10 +243,39 @@ export interface Store {
   /** The task's live lease, or `null`. */
   currentLease(taskId: string): Lease | null;
   /**
+   * Record the durable identity of a launched attempt (M1-12): pid, process
+   * start ticks and boot id for this lease. Returns the attempt row id.
+   * Fenced: the (owner, token) must be the task's current live lease, checked
+   * inside the write transaction.
+   */
+  recordAttempt(input: RecordAttemptInput): number;
+  /**
+   * The attempt row for the task's current live lease, or `null` when none.
+   * A live lease with no attempt row (legacy) surfaces as a row with null
+   * identity so reconciliation treats it as ambiguous, never as gone.
+   */
+  openAttempt(taskId: string): StoredAttempt | null;
+  /**
+   * Every open attempt (tasks in `leased`/`running` with a newest lease row),
+   * in task-id order — the restart-reconciliation scan (M1-12). Legacy leases
+   * surface with null identity.
+   */
+  listOpenAttempts(): StoredAttempt[];
+  /**
+   * Atomically interrupt one attempt: release its exact lease, mark any
+   * attempt row interrupted, append one `attempt-interrupted` event and
+   * return the task to `ready` — all in one transaction (M1-12). Idempotent:
+   * a second call against the same reconciled attempt changes nothing and
+   * returns `false`. Checkpoints and checkout are never touched.
+   */
+  interruptAttempt(input: InterruptAttemptInput): boolean;
+  /**
    * Fenced-write guard (controller-recovery "Stale-writer refusal"): throws
    * `StaleTokenError`, counts the refusal and appends a `stale-writer` event
-   * when the token is not the task's current live lease token. Call before
-   * opening a write transaction.
+   * when the token is not the task's current live lease token. The check runs
+   * inside the caller's transaction when one is open (M1-12); standalone it
+   * runs in its own transaction. Fenced mutations must call this inside
+   * their write transaction so check and write are atomic.
    */
   assertFenced(taskId: string, owner: string, token: number): void;
   /** Number of fenced writes refused by this store instance. */
@@ -312,6 +381,23 @@ function toEvent(row: EventDbRow): StoredEvent {
     actor: row.actor,
     payload: row.payload_json === null ? null : (JSON.parse(row.payload_json) as unknown),
     createdAt: row.created_at,
+  };
+}
+
+function toAttempt(row: AttemptDbRow): StoredAttempt {
+  return {
+    id: row.id,
+    taskId: row.task_id,
+    projectId: row.project_id,
+    owner: row.owner,
+    token: row.token,
+    attempt: row.attempt,
+    pid: row.pid,
+    // start_ticks is stored as an integer; clock ticks fit in a JS number for
+    // any realistic uptime, but the port exposes bigint to avoid loss.
+    startTicks: row.start_ticks === null ? null : BigInt(row.start_ticks),
+    bootId: row.boot_id,
+    recordedAt: row.recorded_at,
   };
 }
 
@@ -427,6 +513,33 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       } catch {
         // transaction already gone; rethrow the original error
       }
+      // A fenced refusal thrown inside the failed write transaction rolled
+      // back with the refused write (its in-transaction stale-writer event
+      // is discarded). Re-append that event — and count the refusal exactly
+      // once — in a fresh transaction, so the durable audit trail survives
+      // while the refused mutation itself never lands (M1-12; living
+      // controller-recovery "Stale-writer refusal").
+      if (err instanceof StaleTokenError && err.refusal) {
+        const { taskId, owner, token, currentToken } = err.refusal;
+        refused += 1;
+        try {
+          db.exec('BEGIN IMMEDIATE');
+          appendEventInternal({
+            projectId: taskProjectId(taskId),
+            taskId,
+            kind: 'stale-writer',
+            actor: owner,
+            payload: { attemptedToken: token, currentToken },
+          });
+          db.exec('COMMIT');
+        } catch {
+          try {
+            db.exec('ROLLBACK');
+          } catch {
+            // original refusal below is the error that matters
+          }
+        }
+      }
       throw err;
     }
   };
@@ -436,6 +549,15 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
     const row = db
       .prepare('SELECT * FROM leases WHERE task_id = ? AND expiry > ? ORDER BY token DESC LIMIT 1')
       .get(taskId, now()) as LeaseRow | undefined;
+    return row ?? null;
+  };
+
+  /** The task's newest lease row (highest token), live or expired — the row
+   * reconciliation and interruption key off (M1-12). */
+  const newestLeaseRow = (taskId: string): LeaseRow | null => {
+    const row = db
+      .prepare('SELECT * FROM leases WHERE task_id = ? ORDER BY token DESC LIMIT 1')
+      .get(taskId) as LeaseRow | undefined;
     return row ?? null;
   };
 
@@ -449,6 +571,29 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       .prepare('INSERT INTO events(project_id, task_id, kind, actor, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(input.projectId ?? null, input.taskId ?? null, input.kind, input.actor, jsonOrNull(input.payload), now());
     return Number(info.lastInsertRowid);
+  };
+
+  /**
+   * Transaction-local fencing: returns true when (owner, token) is the task's
+   * current live lease. Must be called inside a write transaction so the
+   * check and the mutation are one atomic unit (M1-12 store review note).
+   */
+  const isFenced = (taskId: string, owner: string, token: number): boolean => {
+    const live = currentLeaseRow(taskId);
+    return live !== null && live.owner === owner && live.token === token;
+  };
+
+  /** Count one refused fenced write and append its `stale-writer` event. */
+  const recordRefusal = (taskId: string, owner: string, token: number): void => {
+    refused += 1;
+    const live = currentLeaseRow(taskId);
+    appendEventInternal({
+      projectId: taskProjectId(taskId),
+      taskId,
+      kind: 'stale-writer',
+      actor: owner,
+      payload: { attemptedToken: token, currentToken: live ? live.token : null },
+    });
   };
 
   const store: Store = {
@@ -580,42 +725,25 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
 
     assertFenced(taskId: string, owner: string, token: number): void {
       assertOpen();
+      if (isFenced(taskId, owner, token)) return;
       const live = currentLeaseRow(taskId);
-      if (live && live.owner === owner && live.token === token) return;
-      refused += 1;
       const currentToken = live ? live.token : null;
-      const projectId = taskProjectId(taskId);
-      // The refusal event is written in its own transaction so it survives
-      // even when the caller aborts its own work. Callers fence before
-      // opening their write transaction (the port contract).
-      const writeRefusal = (): void => {
-        db.exec('BEGIN IMMEDIATE');
-        try {
-          appendEventInternal({
-            projectId,
-            taskId,
-            kind: 'stale-writer',
-            actor: owner,
-            payload: { attemptedToken: token, currentToken },
-          });
-          db.exec('COMMIT');
-        } catch {
-          try {
-            db.exec('ROLLBACK');
-          } catch {
-            // best effort: the StaleTokenError below is the primary signal
-          }
-        }
-      };
       if (db.isTransaction) {
-        // Inside a caller transaction: record after rollback by deferring to
-        // the throw path — write the event now is impossible without joining
-        // the caller's transaction (it would roll back with it). The counter
-        // above already recorded the refusal; the throw propagates and the
-        // caller's rollback discards everything else.
-        throw new StaleTokenError(`stale fencing token for task ${taskId}: attempted ${token}, current ${currentToken ?? 'none'}`);
+        // Inside the caller's write transaction (the M1-12 contract:
+        // BEGIN IMMEDIATE; check lease; write). The refusal rides out on
+        // the thrown error: the transaction rolls back (the refused
+        // mutation never lands, and no in-transaction event survives),
+        // and `withTransaction` re-appends the single `stale-writer`
+        // event and increments the counter exactly once after rollback.
+        const err = new StaleTokenError(
+          `stale fencing token for task ${taskId}: attempted ${token}, current ${currentToken ?? 'none'}`,
+        );
+        err.refusal = { taskId, owner, token, currentToken };
+        throw err;
       }
-      writeRefusal();
+      // Standalone guard: persist the refusal durably in its own transaction
+      // so it survives even though no write follows.
+      withTransaction(() => recordRefusal(taskId, owner, token));
       throw new StaleTokenError(`stale fencing token for task ${taskId}: attempted ${token}, current ${currentToken ?? 'none'}`);
     },
 
@@ -625,8 +753,15 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
 
     saveCheckpoint(input: SaveCheckpointInput): StoredCheckpoint {
       assertOpen();
-      store.assertFenced(input.taskId, input.owner, input.token);
+      // M1-12: the fence is checked inside this write transaction
+      // (BEGIN IMMEDIATE; check lease; write), so a lease released or
+      // superseded between a caller's earlier check and this write can never
+      // land a checkpoint. A refusal throws inside the transaction: the
+      // transaction rolls back (no checkpoint), and `withTransaction`
+      // re-appends the `stale-writer` event and counts the refusal exactly
+      // once after rollback.
       return withTransaction(() => {
+        store.assertFenced(input.taskId, input.owner, input.token);
         const projectId = taskProjectId(input.taskId) ?? '';
         const info = db
           .prepare('INSERT INTO checkpoints(task_id, project_id, attempt, state_json, progress, evidence_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -634,6 +769,97 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         const row = db.prepare('SELECT * FROM checkpoints WHERE id = ?').get(Number(info.lastInsertRowid)) as CheckpointDbRow | undefined;
         if (!row) throw new StoreError('saveCheckpoint: inserted row not found');
         return toCheckpoint(row);
+      });
+    },
+
+    recordAttempt(input: RecordAttemptInput): number {
+      assertOpen();
+      return withTransaction(() => {
+        store.assertFenced(input.taskId, input.owner, input.token);
+        const projectId = taskProjectId(input.taskId) ?? '';
+        const startTicks = input.startTicks === undefined || input.startTicks === null ? null : Number(input.startTicks);
+        const info = db
+          .prepare(
+            'INSERT INTO attempts(task_id, project_id, owner, token, attempt, pid, start_ticks, boot_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            input.taskId, projectId, input.owner, input.token, input.attempt,
+            input.pid ?? null, startTicks, input.bootId ?? null, now(),
+          );
+        return Number(info.lastInsertRowid);
+      });
+    },
+
+    openAttempt(taskId: string): StoredAttempt | null {
+      assertOpen();
+      const live = currentLeaseRow(taskId);
+      if (!live) return null;
+      const row = db
+        .prepare('SELECT * FROM attempts WHERE task_id = ? AND token = ?')
+        .get(taskId, live.token) as AttemptDbRow | undefined;
+      if (row) return toAttempt(row);
+      // Live lease with no attempt row (legacy, pre-migration-3): surface it
+      // with null identity so reconciliation treats it as ambiguous.
+      return {
+        id: 0, taskId, projectId: live.project_id, owner: live.owner, token: live.token,
+        attempt: 0, pid: null, startTicks: null, bootId: null, recordedAt: live.acquired_at,
+      };
+    },
+
+    listOpenAttempts(): StoredAttempt[] {
+      assertOpen();
+      const rows = db
+        .prepare(
+          `SELECT t.id, t.project_id, t.status FROM tasks t
+           WHERE t.status IN ('leased', 'running')
+           ORDER BY t.id`,
+        )
+        .all() as unknown as { id: string; project_id: string; status: string }[];
+      const out: StoredAttempt[] = [];
+      for (const row of rows) {
+        const lease = newestLeaseRow(row.id);
+        if (!lease) continue;
+        const att = db
+          .prepare('SELECT * FROM attempts WHERE task_id = ? AND token = ?')
+          .get(row.id, lease.token) as AttemptDbRow | undefined;
+        if (att) {
+          out.push(toAttempt(att));
+        } else {
+          out.push({
+            id: 0, taskId: row.id, projectId: lease.project_id, owner: lease.owner,
+            token: lease.token, attempt: 0, pid: null, startTicks: null, bootId: null,
+            recordedAt: lease.acquired_at,
+          });
+        }
+      }
+      return out;
+    },
+
+    interruptAttempt(input: InterruptAttemptInput): boolean {
+      assertOpen();
+      return withTransaction(() => {
+        // Idempotent: only the exact live lease can be interrupted, once.
+        // A task already reconciled (lease released / task back to ready) or
+        // already re-leased under a newer token is left untouched.
+        const live = currentLeaseRow(input.taskId);
+        if (!live || live.owner !== input.owner || live.token !== input.token) return false;
+        const task = db.prepare('SELECT status, project_id FROM tasks WHERE id = ?').get(input.taskId) as
+          | { status: string; project_id: string }
+          | undefined;
+        if (!task) return false;
+        if (task.status !== 'leased' && task.status !== 'running') return false;
+        const ts = now();
+        db.prepare('UPDATE leases SET expiry = ? WHERE task_id = ? AND owner = ? AND token = ? AND expiry > ?')
+          .run(ts, input.taskId, input.owner, input.token, ts);
+        db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?').run('ready', ts, input.taskId);
+        appendEventInternal({
+          projectId: task.project_id,
+          taskId: input.taskId,
+          kind: 'attempt-interrupted',
+          actor: 'scheduler',
+          payload: { token: input.token, owner: input.owner, reason: input.reason, outcome: input.outcome ?? input.reason },
+        });
+        return true;
       });
     },
 

@@ -263,6 +263,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       const project = p.values.project as string | undefined;
       let counts: Record<string, number> | undefined;
       let total = 0;
+      const blockedAmbiguous: Array<{ taskId: string; token: number | null }> = [];
       if (project) {
         const listed = await client.request<{ tasks: TaskView[] }>('GET', `/v1/tasks?project=${encodeURIComponent(project)}`);
         if (!listed.ok) {
@@ -274,15 +275,50 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
           counts[task.status] = (counts[task.status] ?? 0) + 1;
           total += 1;
         }
+        // M1-12: surface attempts blocked by ambiguous identity. Derived
+        // from the durable event stream replay (display only): a task still
+        // leased/running whose latest attempt event for its current token
+        // is `attempt-ambiguous`.
+        const ambiguousByTask = new Map<string, { id: number; token: number | null }>();
+        const resolvedByTask = new Map<string, number>();
+        const controller = new AbortController();
+        await client.followEvents({
+          lastId: 0,
+          signal: controller.signal,
+          retryWindowMs: 1500,
+          onEvent: (event) => {
+            const kind = typeof event.kind === 'string' ? event.kind : '';
+            const taskId = typeof event.taskId === 'string' ? event.taskId : '';
+            const id = typeof event.id === 'number' ? event.id : 0;
+            if (!taskId) return;
+            const payload = (event.payload ?? {}) as { token?: number };
+            if (kind === 'attempt-ambiguous') {
+              ambiguousByTask.set(taskId, { id, token: typeof payload.token === 'number' ? payload.token : null });
+            } else if (kind === 'attempt-interrupted' || kind === 'attempt-exited') {
+              resolvedByTask.set(taskId, Math.max(resolvedByTask.get(taskId) ?? 0, id));
+            }
+          },
+        }).catch(() => { /* display only: a broken stream degrades to no annotation */ });
+        controller.abort();
+        for (const task of listed.value.tasks) {
+          if (task.status !== 'leased' && task.status !== 'running') continue;
+          const amb = ambiguousByTask.get(task.id);
+          if (amb && amb.id > (resolvedByTask.get(task.id) ?? -1)) {
+            blockedAmbiguous.push({ taskId: task.id, token: amb.token });
+          }
+        }
       }
       if (json) {
-        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} } } : {}) })}\n`);
+        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} }, blockedAmbiguous } : {}) })}\n`);
       } else {
         io.stdout(`controller: devweft ${client.devweftVersion} (api ${client.apiVersion})\n`);
         if (project) {
           io.stdout(`project ${project}: ${total} task(s)\n`);
           for (const [status, n] of Object.entries(counts ?? {}).sort()) {
             io.stdout(`  ${status}: ${n}\n`);
+          }
+          for (const b of blockedAmbiguous) {
+            io.stdout(`  blocked (ambiguous attempt identity): ${b.taskId}${b.token !== null ? ` token ${b.token}` : ''}\n`);
           }
         } else {
           io.stdout('capabilities: tasks, events (SSE), config via devweft config\n');

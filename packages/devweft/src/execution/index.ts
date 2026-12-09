@@ -61,6 +61,14 @@ export interface StartInput {
   definitionId?: string;
   /** Absolute path of the DevWeft MCP server entrypoint; writes opencode.json when set. */
   mcpServerPath?: string;
+  /**
+   * Per-attempt controller socket + capability (M1-12). The worker reaches
+   * the controller only here: the socket is bind-mounted read-only into the
+   * sandbox and the capability rides in the MCP child's environment only.
+   * When set together with `mcpServerPath`, the worker gets no database path.
+   */
+  attemptSocketPath?: string;
+  capability?: string;
   /** Resource limits passed through to the sandbox spec. */
   limits?: { tasksMax?: number; memoryMaxBytes?: number; cpuSeconds?: number };
 }
@@ -186,7 +194,13 @@ export interface BuildWorkerEnvInput {
    * values are ever registered with the shared redactor.
    */
   secretEnv?: Record<string, Record<string, string>>;
-  mcp?: { taskId: string; owner: string; token: number; checkoutPath: string; controllerDbPath: string; serverPath: string };
+  mcp?: {
+    taskId: string; owner: string; token: number; checkoutPath: string; serverPath: string;
+    /** Per-attempt controller socket (M1-12); replaces any database path. */
+    socketPath?: string;
+    /** 32-byte per-attempt capability; environment of the MCP child only. */
+    capability?: string;
+  };
 }
 
 /**
@@ -215,8 +229,11 @@ export function buildWorkerEnv(input: BuildWorkerEnvInput): Record<string, strin
     env.DEVWEFT_OWNER = input.mcp.owner;
     env.DEVWEFT_FENCING_TOKEN = String(input.mcp.token);
     env.DEVWEFT_CHECKOUT_PATH = input.mcp.checkoutPath;
-    env.DEVWEFT_CONTROLLER_DB = input.mcp.controllerDbPath;
     env.DEVWEFT_MCP_SERVER = input.mcp.serverPath;
+    // M1-12 single-writer: the MCP child forwards over the per-attempt
+    // socket with its capability. It never receives a database path.
+    if (input.mcp.socketPath) env.DEVWEFT_ATTEMPT_SOCKET = input.mcp.socketPath;
+    if (input.mcp.capability) env.DEVWEFT_ATTEMPT_CAPABILITY = input.mcp.capability;
   }
   return env;
 }
@@ -242,8 +259,6 @@ export interface ProcessBackendOptions {
   secretEnv?: Record<string, Record<string, string>>;
   /** Parent environment the allowlist is copied from. Default: process.env. */
   parentEnv?: Record<string, string | undefined>;
-  /** Controller DB path handed to the MCP subprocess. Required when mcpServerPath is used. */
-  controllerDbPath?: string;
   /**
    * Test seam: override the CLI version the probe reports (the fake CLI
    * asserts this number itself). Production probes run the real CLI.
@@ -341,6 +356,15 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
   }
 
   async function start(input: StartInput): Promise<ExecutionHandle> {
+    // M1-12 (design): on Windows the per-attempt Unix socket cannot be
+    // proven inside the sandbox, so M1 refuses to launch rather than fall
+    // back to the loopback API with broader privileges. Windows named-pipe
+    // parity is deferred to M6.
+    if (process.platform === 'win32' && input.mcpServerPath !== undefined) {
+      throw new StartRefusedError(
+        'per-attempt socket forwarding is unavailable on Windows in M1 (named-pipe parity is M6); refusing to launch',
+      );
+    }
     const def = definitionFor(input.definitionId);
 
     // (1) Eligibility gate: the backend refuses an ineligible candidate
@@ -396,27 +420,31 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
             owner: input.lease.owner,
             token: input.lease.token,
             checkoutPath: input.checkout.path,
-            controllerDbPath: options.controllerDbPath ?? '',
             serverPath: input.mcpServerPath,
+            ...(input.attemptSocketPath ? { socketPath: input.attemptSocketPath } : {}),
+            ...(input.capability ? { capability: input.capability } : {}),
           }
         : undefined,
     });
 
-    // (5) Per-checkout opencode.json (never the global config).
+    // (5) Per-checkout opencode.json (never the global config). The
+    // capability and socket path ride in the worker (MCP child) process
+    // environment only — never in this file, Git or logs (M1-12 design);
+    // this file carries no database path or general credential either.
     if (input.mcpServerPath) {
+      const environment: Record<string, string> = {
+        DEVWEFT_TASK_ID: input.taskId,
+        DEVWEFT_OWNER: input.lease.owner,
+        DEVWEFT_FENCING_TOKEN: String(input.lease.token),
+        DEVWEFT_CHECKOUT_PATH: input.checkout.path,
+      };
       const cfg = {
         mcp: {
           devweft: {
             type: 'local',
             command: [input.mcpServerPath],
             enabled: true,
-            environment: {
-              DEVWEFT_TASK_ID: input.taskId,
-              DEVWEFT_OWNER: input.lease.owner,
-              DEVWEFT_FENCING_TOKEN: String(input.lease.token),
-              DEVWEFT_CHECKOUT_PATH: input.checkout.path,
-              DEVWEFT_CONTROLLER_DB: options.controllerDbPath ?? '',
-            },
+            environment,
           },
         },
       };
@@ -433,14 +461,19 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     const prompt = input.prompt ?? `Work on task ${input.taskId}`;
     const args = def.buildArgs({ model, title: input.taskId, prompt });
 
-    // (6) Spawn through the sandbox with the checkout mounts.
+    // (6) Spawn through the sandbox with the checkout mounts. The attempt
+    // socket is the worker's only controller path: bind-mounted read-only
+    // into the sandbox (L1); at L0 mounts are advisory by definition.
+    const readOnlyPaths = input.attemptSocketPath
+      ? [...input.checkout.readOnlyPaths, input.attemptSocketPath]
+      : input.checkout.readOnlyPaths;
     const sandboxHandle = await sandbox.run(
       {
         command: def.command,
         args,
         cwd: input.checkout.path,
         writablePaths: input.checkout.writablePaths,
-        readOnlyPaths: input.checkout.readOnlyPaths,
+        readOnlyPaths,
         network: true,
         env,
         limits: input.limits,

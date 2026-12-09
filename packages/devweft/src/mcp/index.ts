@@ -1,11 +1,21 @@
-// DevWeft-hosted MCP task-tool server (ADR-014, ADR-018, ADR-038): a minimal
-// hand-written stdio JSON-RPC server exposing `task_complete` and `checkpoint`.
-// Every call carries the attempt's fencing token from its environment and is
-// applied through the controller's fenced calls only; a stale token is refused
-// with no state change. Node built-ins only; no packages; no network.
-import { openStore, StaleTokenError } from '../store/index.ts';
+// DevWeft-hosted MCP task-tool server (ADR-014, ADR-017, ADR-018, ADR-038;
+// M1-12 single-writer forwarding): the stdio child never opens the database.
+// It forwards `checkpoint`/`task_complete` over a per-attempt Unix socket to
+// the controller process, which alone mutates the store. The socket lives at
+// `<runtime root>/attempts/<attempt-id>.sock` (directory 0700, socket 0600)
+// and each request proves possession of a 32-byte per-attempt capability
+// (compared with `timingSafeEqual`); the controller accepts only those two
+// tools, for that attempt's task/owner/token, and unlinks the socket when
+// the attempt ends. The stdio frontend still speaks plain JSON-RPC
+// (`initialize`, `tools/list`, `tools/call`) to the agent CLI. Node built-ins
+// only; no packages; no network beyond the local socket.
+import { createServer, connect as netConnect } from 'node:net';
+import type { Server, Socket } from 'node:net';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { StaleTokenError } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
-import { createController } from '../controller/index.ts';
 import type { Controller } from '../controller/index.ts';
 import type { Readable, Writable } from 'node:stream';
 
@@ -13,6 +23,10 @@ export interface McpIdentity {
   taskId: string;
   owner: string;
   token: number;
+  /** Per-attempt Unix socket the stdio child forwards to (M1-12). */
+  socketPath?: string;
+  /** 32-byte per-attempt capability (hex), from the environment only. */
+  capability?: string;
 }
 
 export interface McpServerOptions extends McpIdentity {
@@ -206,30 +220,320 @@ export function identityFromEnv(env: Record<string, string | undefined>): McpIde
   if (!taskId || !owner || !Number.isInteger(token)) {
     throw new Error('DEVWEFT_TASK_ID, DEVWEFT_OWNER and DEVWEFT_FENCING_TOKEN must be set');
   }
-  return { taskId, owner, token };
+  const identity: McpIdentity = { taskId, owner, token };
+  const socketPath = env.DEVWEFT_ATTEMPT_SOCKET ?? '';
+  if (socketPath !== '') identity.socketPath = socketPath;
+  const capability = env.DEVWEFT_ATTEMPT_CAPABILITY ?? '';
+  if (capability !== '') identity.capability = capability;
+  return identity;
 }
 
-/** CLI entrypoint: `devweft-mcp` (stdio). `--self-test` prints the tools list. */
+// ---------------------------------------------------------------------------
+// M1-12: per-attempt controller socket (single writer)
+// ---------------------------------------------------------------------------
+
+/** `<runtime root>/attempts/<attempt-id>.sock` for one attempt (M1-12, design). */
+export function attemptSocketPath(runtimeRoot: string, attemptId: string): string {
+  return join(runtimeRoot, 'attempts', `${attemptId}.sock`);
+}
+
+export interface AttemptSocketServerOptions extends McpIdentity {
+  runtimeRoot: string;
+  attemptId: string;
+  capability: string;
+  controller: Controller;
+  store: Store;
+}
+
+export interface AttemptSocketServerHandle {
+  listen(): Promise<void>;
+  close(): Promise<void>;
+}
+
+interface SocketRequest {
+  capability?: string;
+  method?: string;
+  tool?: string;
+  args?: Record<string, unknown>;
+  id?: number | string | null;
+}
+
+function capabilityBuffer(capability: string): Buffer {
+  // SHA-256 normalizes any supplied proof to 32 bytes so timingSafeEqual
+  // always compares equal-length buffers.
+  return createHash('sha256').update(Buffer.from(capability, 'utf8')).digest();
+}
+
+/**
+ * Controller-owned attempt socket server (M1-12). Binds
+ * `<runtimeRoot>/attempts/<attemptId>.sock` (directory 0700, socket 0600),
+ * accepts only `checkpoint`/`task_complete` calls carrying the attempt's
+ * 32-byte capability, and applies them through the controller's fenced
+ * methods. Wrong-capability or unknown-tool requests are refused without
+ * touching state; a stale attempt's refusal is counted/recorded by the
+ * store fence inside the controller transaction. `close()` unlinks the
+ * socket (attempt end).
+ */
+export function createAttemptSocketServer(options: AttemptSocketServerOptions): AttemptSocketServerHandle {
+  const { runtimeRoot, attemptId, capability, controller, store, taskId, owner, token } = options;
+  const socketPath = attemptSocketPath(runtimeRoot, attemptId);
+  const expected = capabilityBuffer(capability);
+  let server: Server | undefined;
+  let sockets = new Set<Socket>();
+
+  function handleRequest(req: SocketRequest): { error?: string; result?: Record<string, unknown> } {
+    const provided = typeof req.capability === 'string' ? capabilityBuffer(req.capability) : null;
+    if (!provided || provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+      return { error: 'capability mismatch' };
+    }
+    const tool = req.tool ?? '';
+    if (tool !== 'checkpoint' && tool !== 'task_complete') {
+      return { error: `unknown tool: ${tool}` };
+    }
+    try {
+      const outcome = handleToolCall({ controller, store, taskId, owner, token }, tool, req.args ?? {});
+      return { result: { ok: outcome.ok, text: outcome.text, data: outcome.data ?? null } };
+    } catch (err) {
+      if (err instanceof StaleTokenError) {
+        return { error: `refused: stale fencing token for task ${taskId} (${err.message})` };
+      }
+      const text = err instanceof Error ? err.message : String(err);
+      if (/not declared|requires status|IllegalTransition/.test(text)) {
+        return { error: `refused: ${text}` };
+      }
+      return { error: text };
+    }
+  }
+
+  return {
+    async listen(): Promise<void> {
+      if (process.platform === 'win32') {
+        throw new Error('per-attempt Unix socket forwarding is unavailable on Windows in M1 (named-pipe parity is M6)');
+      }
+      mkdirSync(dirname(socketPath), { recursive: true, mode: 0o700 });
+      if (process.platform !== 'win32') {
+        try { chmodSync(dirname(socketPath), 0o700); } catch { /* best effort on exotic fs */ }
+      }
+      if (existsSync(socketPath)) rmSync(socketPath, { force: true });
+      server = createServer((socket) => {
+        sockets.add(socket);
+        socket.on('close', () => sockets.delete(socket));
+        socket.on('error', () => { /* client vanished; nothing to record */ });
+        let buffer = '';
+        socket.on('data', (chunk: Buffer) => {
+          buffer += chunk.toString('utf8');
+          let idx;
+          while ((idx = buffer.indexOf('\n')) >= 0) {
+            const line = buffer.slice(0, idx).trim();
+            buffer = buffer.slice(idx + 1);
+            if (!line) continue;
+            let req: SocketRequest;
+            try {
+              req = JSON.parse(line) as SocketRequest;
+            } catch {
+              socket.write(JSON.stringify({ id: null, error: 'parse error' }) + '\n');
+              continue;
+            }
+            const reply = handleRequest(req);
+            socket.write(JSON.stringify({ id: req.id ?? null, ...reply }) + '\n');
+          }
+        });
+      });
+      await new Promise<void>((resolve, reject) => {
+        server?.once('error', reject);
+        server?.listen(socketPath, () => resolve());
+      });
+      if (process.platform !== 'win32') {
+        try { chmodSync(socketPath, 0o600); } catch { /* best effort */ }
+      }
+      server.removeAllListeners('error');
+      server.on('error', () => { /* a socket error must not crash the controller */ });
+    },
+
+    async close(): Promise<void> {
+      for (const socket of sockets) socket.destroy();
+      sockets.clear();
+      if (server) {
+        await new Promise<void>((resolve) => {
+          server?.close(() => resolve());
+        });
+        server = undefined;
+      }
+      try { rmSync(socketPath, { force: true }); } catch { /* already gone */ }
+    },
+  };
+}
+
+export interface SocketForwarderOptions {
+  socketPath: string;
+  capability: string;
+  input: Readable;
+  output: Writable;
+}
+
+export interface SocketForwarderHandle {
+  close(): void;
+}
+
+/**
+ * The stdio MCP frontend (M1-12): speaks JSON-RPC to the agent CLI and
+ * forwards `tools/call` for `checkpoint`/`task_complete` over the
+ * per-attempt socket with the capability. It never opens the durable store
+ * and never sees a database path or general credential. `initialize`,
+ * `tools/list` and `ping` are answered locally; unknown tools are refused
+ * by the controller socket server.
+ */
+export function createSocketForwarder(options: SocketForwarderOptions): SocketForwarderHandle {
+  const { socketPath, capability, input, output } = options;
+  let buffer = '';
+  let closed = false;
+  let socket: Socket | undefined;
+  let socketBuffer = '';
+
+  function writeLine(obj: Record<string, unknown>): void {
+    if (closed) return;
+    output.write(JSON.stringify(obj) + '\n');
+  }
+  function fail(id: number | string | null | undefined, code: number, message: string): void {
+    writeLine({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+  }
+  function toolResult(text: string, isError: boolean, data?: Record<string, unknown>): Record<string, unknown> {
+    const result: Record<string, unknown> = { content: [{ type: 'text', text }], isError };
+    if (data) result.structuredContent = data;
+    return result;
+  }
+
+  function ensureSocket(): Socket {
+    if (socket) return socket;
+    socket = netConnect(socketPath);
+    socket.on('data', (chunk: Buffer) => {
+      socketBuffer += chunk.toString('utf8');
+      let idx;
+      while ((idx = socketBuffer.indexOf('\n')) >= 0) {
+        const line = socketBuffer.slice(0, idx).trim();
+        socketBuffer = socketBuffer.slice(idx + 1);
+        if (!line) continue;
+        let msg: { id?: number | string | null; error?: string; result?: { ok?: boolean; text?: string; data?: Record<string, unknown> | null } };
+        try {
+          msg = JSON.parse(line) as typeof msg;
+        } catch {
+          continue;
+        }
+        const id = msg.id ?? null;
+        if (msg.error) {
+          writeLine({ jsonrpc: '2.0', id, result: toolResult(msg.error, true) });
+        } else if (msg.result) {
+          writeLine({
+            jsonrpc: '2.0',
+            id,
+            result: toolResult(msg.result.text ?? '', !(msg.result.ok ?? true), msg.result.data ?? undefined),
+          });
+        }
+      }
+    });
+    socket.on('error', (err) => {
+      // The controller endpoint is gone (attempt ended): refuse new calls
+      // rather than crashing the stdio frontend.
+      void err;
+      socket = undefined;
+    });
+    return socket;
+  }
+
+  function handleLine(line: string): void {
+    let req: JsonRpcRequest;
+    try {
+      req = JSON.parse(line) as JsonRpcRequest;
+    } catch {
+      fail(null, -32700, 'parse error');
+      return;
+    }
+    const id = req.id;
+    const method = req.method ?? '';
+    const params = (req.params ?? {}) as Record<string, unknown>;
+    if (method.startsWith('notifications/')) return;
+
+    if (method === 'initialize') {
+      const requested = typeof params.protocolVersion === 'string' ? params.protocolVersion : '2024-11-05';
+      writeLine({
+        jsonrpc: '2.0',
+        id: id ?? null,
+        result: {
+          protocolVersion: requested,
+          capabilities: { tools: {} },
+          serverInfo: { name: 'devweft', version: '0.1.0' },
+        },
+      });
+      return;
+    }
+    if (method === 'ping') {
+      writeLine({ jsonrpc: '2.0', id: id ?? null, result: {} });
+      return;
+    }
+    if (method === 'tools/list') {
+      writeLine({ jsonrpc: '2.0', id: id ?? null, result: { tools: TOOLS.map((t) => ({ ...t })) } });
+      return;
+    }
+    if (method === 'tools/call') {
+      const name = params.name;
+      const args = (params.arguments ?? {}) as Record<string, unknown>;
+      if (typeof name !== 'string' || name === '') {
+        fail(id, -32602, 'tools/call requires a tool name');
+        return;
+      }
+      const sock = ensureSocket();
+      if (sock.destroyed) {
+        writeLine({ jsonrpc: '2.0', id: id ?? null, result: toolResult('refused: attempt socket unavailable', true) });
+        return;
+      }
+      sock.write(JSON.stringify({ capability, tool: name, args, id: id ?? null }) + '\n');
+      return;
+    }
+    fail(id, -32601, `method not found: ${method}`);
+  }
+
+  const onData = (chunk: Buffer) => {
+    buffer += chunk.toString('utf8');
+    let idx;
+    while ((idx = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, idx).trim();
+      buffer = buffer.slice(idx + 1);
+      if (line) handleLine(line);
+    }
+  };
+  input.on('data', onData);
+
+  return {
+    close() {
+      closed = true;
+      input.off('data', onData);
+      try { socket?.destroy(); } catch { /* already gone */ }
+      socket = undefined;
+    },
+  };
+}
+
+/** CLI entrypoint: `devweft-mcp` (stdio). `--self-test` prints the tools list.
+ * The stdio child only forwards (M1-12): it needs the attempt socket and
+ * capability from the environment and never opens the controller database. */
 export function runMcpStdio(argv: string[] = process.argv.slice(2)): void {
   if (argv.includes('--self-test')) {
     process.stdout.write(JSON.stringify({ tools: TOOLS.map((t) => t.name) }) + '\n');
     return;
   }
   const identity = identityFromEnv(process.env);
-  const dbPath = process.env.DEVWEFT_CONTROLLER_DB ?? '';
-  if (!dbPath) throw new Error('DEVWEFT_CONTROLLER_DB must be set');
-  const store = openStore(dbPath);
-  const controller = createController(store);
-  const server = createMcpServer({
-    ...identity,
-    controller,
-    store,
+  const socketPath = identity.socketPath ?? process.env.DEVWEFT_ATTEMPT_SOCKET ?? '';
+  const capability = identity.capability ?? process.env.DEVWEFT_ATTEMPT_CAPABILITY ?? '';
+  if (!socketPath) throw new Error('DEVWEFT_ATTEMPT_SOCKET must be set');
+  if (!capability) throw new Error('DEVWEFT_ATTEMPT_CAPABILITY must be set');
+  const forwarder = createSocketForwarder({
+    socketPath,
+    capability,
     input: process.stdin,
     output: process.stdout,
   });
   const shutdown = () => {
-    server.close();
-    store.close();
+    forwarder.close();
     process.exit(0);
   };
   process.stdin.once('end', shutdown);

@@ -1,0 +1,79 @@
+// The published v1 key inventory (ADR-031). This declaration is the single
+// source of truth: kinds, enums, bounds, defaults, wider directions, and the
+// generated JSON Schema document all come from here, so they cannot drift.
+
+export const CONFIG_SCHEMA_ID = 'urn:devweft:schema:config:v1';
+
+export type ConfigKey =
+  | 'allowedRunners'
+  | 'egressAllowlist'
+  | 'budgetCeiling'
+  | 'approvalMode'
+  | 'spendPolicy'
+  | 'preset'
+  | 'learning'
+  | 'testCommand';
+
+export type TrustDirection =
+  | { kind: 'set-subset' }
+  | { kind: 'max-number' }
+  | { kind: 'order'; order: readonly string[] };
+
+export interface KeySpec {
+  readonly key: ConfigKey;
+  readonly kind: 'string' | 'number' | 'boolean' | 'string-enum' | 'string-array';
+  readonly enumValues?: readonly string[];
+  readonly minimum?: number;
+  readonly default: string | number | boolean | string[];
+  readonly trust?: TrustDirection;
+}
+
+export const KEY_SPECS: readonly KeySpec[] = [
+  { key: 'allowedRunners', kind: 'string-array', default: [], trust: { kind: 'set-subset' } },
+  { key: 'egressAllowlist', kind: 'string-array', default: [], trust: { kind: 'set-subset' } },
+  { key: 'budgetCeiling', kind: 'number', minimum: 0, default: 0, trust: { kind: 'max-number' } },
+  { key: 'approvalMode', kind: 'string-enum', enumValues: ['auto', 'manual'], default: 'manual', trust: { kind: 'order', order: ['auto', 'manual'] } },
+  { key: 'spendPolicy', kind: 'string-enum', enumValues: ['budget', 'free-only'], default: 'free-only', trust: { kind: 'order', order: ['budget', 'free-only'] } },
+  { key: 'preset', kind: 'string-enum', enumValues: ['standard', 'student'], default: 'standard', trust: { kind: 'order', order: ['standard', 'student'] } },
+  { key: 'learning', kind: 'boolean', default: false },
+  { key: 'testCommand', kind: 'string', default: '' },
+];
+
+export const KEY_SPEC_MAP: ReadonlyMap<string, KeySpec> = new Map(KEY_SPECS.map((s) => [s.key, s]));
+
+export function specFor(key: unknown): KeySpec | undefined {
+  return typeof key === 'string' ? KEY_SPEC_MAP.get(key) : undefined;
+}
+
+function jsonSchemaFor(spec: KeySpec): Record<string, unknown> {
+  const base: Record<string, unknown> = {};
+  if (spec.kind === 'string') base['type'] = 'string';
+  else if (spec.kind === 'number') {
+    base['type'] = 'number';
+    if (spec.minimum !== undefined) base['minimum'] = spec.minimum;
+  } else if (spec.kind === 'boolean') base['type'] = 'boolean';
+  else if (spec.kind === 'string-enum') base['enum'] = [...(spec.enumValues ?? [])];
+  else if (spec.kind === 'string-array') base['items'] = { type: 'string' };
+  base['default'] = spec.default;
+  if (spec.trust) {
+    if (spec.trust.kind === 'set-subset') base['x-devweft-wider'] = 'superset';
+    else if (spec.trust.kind === 'max-number') base['x-devweft-wider'] = 'higher';
+    else base['x-devweft-wider'] = [...spec.trust.order];
+  }
+  return base;
+}
+
+/** The JSON Schema document published with DevWeft, generated from KEY_SPECS. */
+export function configSchemaDocument(): Record<string, unknown> {
+  const properties: Record<string, unknown> = {
+    $schema: { const: CONFIG_SCHEMA_ID },
+  };
+  for (const spec of KEY_SPECS) properties[spec.key] = jsonSchemaFor(spec);
+  return {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    type: 'object',
+    additionalProperties: false,
+    required: ['$schema'],
+    properties,
+  };
+}

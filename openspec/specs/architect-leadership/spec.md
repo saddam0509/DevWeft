@@ -1,0 +1,143 @@
+# architect-leadership Specification
+
+## Purpose
+Defines per-project architect leadership for DevWeft: leadership configuration, the single fenced leadership lease, handover on ineligibility, stored-state-only resumption, no-leader behaviour, anti-flap, and leadership events (DW-007, DW-010; ADR-021, ADR-017).
+
+## Requirements
+
+### Requirement: Leadership is configured per project
+
+The system SHALL store, per project, either user-named architect candidates in order or automatic selection; a deputy is optional and no particular provider is required (DW-007; ADR-021).
+
+#### Scenario: User-named candidates in order
+
+- **WHEN** the user configures named architect candidates `A`, then `B` for a project
+- **THEN** the stored leadership configuration records that order for succession
+
+#### Scenario: Automatic selection configured
+
+- **WHEN** no named candidates are configured for a project
+- **THEN** the leader is selected automatically from the eligible set by merit ranking (see `merit-ranking`)
+
+#### Scenario: No deputy configured
+
+- **WHEN** exactly one candidate is configured for a project
+- **THEN** no deputy exists, and the vacancy rules apply if that candidate becomes ineligible
+
+### Requirement: Exactly one fenced leader per project
+
+The system SHALL allow exactly one leadership lease holder per project; acquisition is compare-and-set, and only the current fencing token may act as leader (DW-010; ADR-017).
+
+#### Scenario: Competing acquisitions leave one holder
+
+- **WHEN** two candidates attempt to acquire leadership for the same project concurrently
+- **THEN** exactly one compare-and-set succeeds and exactly one holder exists
+
+#### Scenario: Stale leader writes are refused
+
+- **WHEN** a former leader attempts a write carrying its old token after handover
+- **THEN** the write is refused under the stale-writer rule in `controller-recovery` and no state changes
+
+### Requirement: Handover when the leader becomes ineligible
+
+The system SHALL pass leadership to the next eligible candidate when `eligible()` reports the leader ineligible (limit pause, signed out, or denied), issuing a new fencing token (DW-010; ADR-021).
+
+#### Scenario: Limit pause transfers leadership
+
+- **WHEN** the leader's account is limit-paused and the next candidate is eligible
+- **THEN** the next candidate holds the lease with a new, higher token, and a `leadership.transferred` event records the reason
+
+#### Scenario: Ineligible successors are skipped
+
+- **WHEN** the next candidate in succession order is ineligible
+- **THEN** that candidate is skipped and leadership passes to the next eligible candidate
+
+#### Scenario: Automatic succession follows rank order
+
+- **WHEN** the project uses automatic selection and the leader becomes ineligible
+- **THEN** leadership passes to the next candidate in merit-rank order over the currently eligible set
+
+### Requirement: New leader resumes from stored state only
+
+The system SHALL resume a new leader from stored state only (plans, review queue); it SHALL NOT act on unrecorded decisions from the previous leader (DW-010; ADR-017).
+
+#### Scenario: Queued reviews are resumed
+
+- **WHEN** leadership transfers and reviews are waiting in the review queue
+- **THEN** the new leader resumes by reading the stored plans and review queue
+
+#### Scenario: Unrecorded decision is not relied on
+
+- **WHEN** a previous leader's decision exists only in its own context and is not stored
+- **THEN** the new leader does not rely on that decision, and any task needing it stays `blocked` until it is recorded
+
+### Requirement: No eligible leader: work continues and vacancy is recorded
+
+When no candidate is eligible, the system SHALL record `leadership.vacant` and apply the "Work continues without an architect" rule in `task-lifecycle`; no new architectural decisions are made (DW-010; ADR-021).
+
+#### Scenario: Ready work continues with no leader
+
+- **WHEN** no architect candidate is eligible and a `ready` task has an eligible worker
+- **THEN** the scheduler leases the task to the worker, as specified in `task-lifecycle`
+
+#### Scenario: Reviews stay queued with no leader
+
+- **WHEN** no leader is eligible and completed tasks await review
+- **THEN** the tasks remain in the review queue and no new architectural decision is made for them
+
+#### Scenario: Vacancy is recorded with reasons
+
+- **WHEN** the last eligible leader becomes ineligible and no successor is eligible
+- **THEN** a `leadership.vacant` event is recorded with the eligibility reasons for the candidates
+
+### Requirement: Anti-flap minimum hold time
+
+The system SHALL NOT reclaim leadership for a recovered candidate before the configured minimum hold time expires; recovery alone does not displace the current leader (DW-010).
+
+#### Scenario: Recovered former leader waits
+
+- **WHEN** a former leader becomes eligible again before the minimum hold time expires
+- **THEN** the current leader retains leadership and no transfer occurs
+
+#### Scenario: Recovered candidate may lead again after the hold
+
+- **WHEN** the minimum hold time has expired and a handover point is reached
+- **THEN** the recovered candidate may lead again according to the succession order
+
+#### Scenario: Hold never traps an ineligible leader
+
+- **WHEN** the current leader becomes ineligible during the minimum hold time
+- **THEN** handover proceeds immediately to the next eligible candidate
+
+### Requirement: Leadership events are recorded
+
+The system SHALL record `leadership.acquired`, `leadership.transferred` and `leadership.vacant` events in the events table, each with the reason and the token(s) involved (DW-010; ADR-017).
+
+#### Scenario: Acquisition is recorded
+
+- **WHEN** a candidate acquires the leadership lease for a project
+- **THEN** a `leadership.acquired` event is recorded with the holder and token
+
+#### Scenario: Transfer records old holder, new holder and reason
+
+- **WHEN** leadership passes from one candidate to another
+- **THEN** a `leadership.transferred` event records both holders, the reason, and the tokens involved
+
+### Requirement: Leadership lease expiry and restart
+
+The system SHALL expire an unrenewed leadership lease and reconcile it on controller restart like task leases, so a crashed leader cannot block leadership (ADR-017; DW-010).
+
+#### Scenario: Lease expiry transfers leadership
+
+- **WHEN** the leader process crashes and does not renew, so the lease expires
+- **THEN** the next eligible candidate acquires the lease with a new token, and `leadership.transferred` records reason `lease-expired`
+
+#### Scenario: Expired token writes are refused
+
+- **WHEN** the old holder writes with its expired token
+- **THEN** the write is refused under the stale-writer rule in `controller-recovery` and no state changes
+
+#### Scenario: Restart reconciles the leadership lease
+
+- **WHEN** the controller restarts
+- **THEN** the leadership lease is kept if unexpired and the holder is eligible, otherwise leadership is handed over or the vacancy is recorded

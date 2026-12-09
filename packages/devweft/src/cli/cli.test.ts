@@ -172,7 +172,7 @@ test('happy paths against a live serve: status, tasks, task plan/status/review/r
     const list = await runCli(['task', 'list', '--project', 'p1'], { env });
     assert.equal(list.code, 0, list.stderr);
     assert.match(list.stdout, /t1/);
-    assert.match(list.stdout, /draft/);
+    assert.match(list.stdout, /\b(draft|ready)\b/);
     assert.match(list.stdout, /task\/t1-/);
 
     const listJson = await runCli(['tasks', '--project', 'p1', '--json'], { env });
@@ -187,7 +187,8 @@ test('happy paths against a live serve: status, tasks, task plan/status/review/r
     const status = await runCli(['task', 'status', 't1'], { env });
     assert.equal(status.code, 0, status.stderr);
     assert.match(status.stdout, /t1/);
-    assert.match(status.stdout, /draft/);
+    // The scheduler tick may already have promoted the dependency-free task.
+    assert.match(status.stdout, /\b(draft|ready)\b/);
 
     // checkout renders branch + deterministic path as data
     const checkout = await runCli(['task', 'checkout', 't1'], { env });

@@ -18,14 +18,23 @@ The single durable record an incoming architect (Claude Code primary, Codex stan
 - Queue: see `agent-manager task list`. In-flight worker sessions: see `agent-manager sessions`.
 - Open owner actions: OA-1 to OA-6.
 - Lease task: `d633bdc7` (held by 92f67aac).
-- In flight since 2026-12-09, base de27931. Each task has a session, IMPL task, REVIEW task and worktree:
+- Integrated so far:
+  - M1-01, scaffold (#17);
+  - M1-03a, M1-03b and M1-03c, which make up M1-03 (#19);
+  - M1-04, store (#20);
+  - M1-05, sandbox (#21);
+  - M1-08, `eligible()` (#24).
+
+  `docs/foundation` has 205 tests and 34 valid specs.
+- In flight, base 28bda41. Each task has a session, IMPL task, REVIEW task and worktree:
 
   | Task | Session | IMPL | REVIEW | Worktree |
   |---|---|---|---|---|
-  | M1-03a | impl-m1-03a-platform 4cacbe34 | 5ee72be6 | f2fbc46c | `../DevWeft-worktrees/m1-03a-platform` |
-  | M1-03b | impl-m1-03b-configuration ce796deb | 75adb879 | c35da364 | `../DevWeft-worktrees/m1-03b-configuration` |
-  | M1-03c | impl-m1-03c-logging fd862126 | 10b628d8 | c68ab9fc | `../DevWeft-worktrees/m1-03c-logging` |
-  | M1-05 | impl-m1-05-sandbox 4cc91a82 | ba27ad20 | f4895429 | `../DevWeft-worktrees/m1-05-sandbox-linux` |
-  | M1-08 | impl-m1-08-eligible 65ddf044 | 53971d55 | 10a3a168 | `../DevWeft-worktrees/m1-08-eligible` |
+  | M1-06 | impl-m1-06-state-machine 2013f087 | 4e7ffbd0 | ba839eba | `../DevWeft-worktrees/m1-06-task-state-machine` |
+  | M1-07 | impl-m1-07-loopback-api 967fe9a4 | 7afc9efb | 06dd729b | `../DevWeft-worktrees/m1-07-loopback-api` |
 
-- Next ready after review: M1-04 store, which needs M1-03.
+- Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
+- Next ready after review:
+  - M1-09 checkout, after M1-06;
+  - M1-11 CLI, after M1-07;
+  - M1-10 `process` ExecutionBackend, after M1-06, M1-08 and M1-09.

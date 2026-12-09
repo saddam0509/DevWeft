@@ -1,17 +1,17 @@
 # Graph Report - DevWeft  (2026-12-09)
 
 ## Corpus Check
-- 198 files · ~158,585 words
+- 225 files · ~166,696 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: (none) 5)
 
 ## Summary
-- 3378 nodes · 3497 edges · 236 communities (230 shown, 6 thin omitted)
+- 3532 nodes · 3688 edges · 257 communities (246 shown, 11 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 17 edges (avg confidence: 0.95)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6cf04bfb`
+- Built from commit: `c4d25ee7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -252,6 +252,27 @@
 - Proposed architecture
 - Product requirements (initial baseline)
 - DevWeft
+- check-boundaries.ts
+- compilerOptions
+- Requirement: Worker start is adapter-owned and leased-only
+- package.json
+- Requirement: Modules import each other only through their port file
+- devweft/package.json
+- Requirement: Gateway is optional and behind its contract
+- Requirement: Modules import each other only through their port file
+- ADR-038 — Integration-first architecture: DevWeft as the governance layer over Agent Manager, OpenCode, OmniRoute, OpenSpec and Graphify
+- CONTRIBUTING.md
+- ADR-039 — Development operations: Agent Manager queue, review-gated tasks, dynamic workers, architect lease, model allocation
+- Requirement: MCP task tools
+- Requirement: All processes start only through SandboxBackend
+- Integration-first decision matrix
+- 2026-12-09-integration-first-alignment/design.md
+- 2026-12-09-integration-first-alignment/proposal.md
+- 2026-12-09-m1-01-repository-scaffold/proposal.md
+- Requirements traceability
+- 2026-12-09-m1-01-repository-scaffold/design.md
+- 2026-12-09-integration-first-alignment/tasks.md
+- 2026-12-09-m1-01-repository-scaffold/tasks.md
 
 ## God Nodes (most connected - your core abstractions)
 1. `recoveryCandidates()` - 19 edges
@@ -262,8 +283,8 @@
 6. `ADDED Requirements` - 16 edges
 7. `Requirements` - 16 edges
 8. `ADDED Requirements` - 14 edges
-9. `Requirements` - 14 edges
-10. `ADDED Requirements` - 14 edges
+9. `ADDED Requirements` - 14 edges
+10. `Requirements` - 14 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Ownership (no duplication)` --references--> `recoveryCandidates()`  [INFERRED]
@@ -280,15 +301,11 @@
 ## Import Cycles
 - None detected.
 
-## Communities (236 total, 6 thin omitted)
+## Communities (257 total, 11 thin omitted)
 
 ### Community 0 - "ADDED Requirements"
 Cohesion: 0.18
 Nodes (11): ADDED Requirements, Requirement: Allowed state transitions, Requirement: Eligibility-gated leasing, Requirement: Task contract, Requirement: Work continues without an architect, Scenario: Architect plans a task in draft state, Scenario: Eligible candidate is leased, Scenario: Incomplete draft stays out of the scheduler (+3 more)
-
-### Community 1 - "SESSION-HANDOVER.md"
-Cohesion: 0.20
-Nodes (3): Contributing, Roadmap, Security
 
 ### Community 2 - "harness.py"
 Cohesion: 0.10
@@ -339,7 +356,7 @@ Cohesion: 0.11
 Nodes (14): ADR-0017, a, a2, acquire, b, blocked, child, db (+6 more)
 
 ### Community 14 - "knowledge_gate.mjs"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (10): ADR-0025, A, B, dbA, dbB, lat, n0, nNoop (+2 more)
 
 ### Community 15 - "Requirement: Interruption and recovery transitions"
@@ -427,7 +444,7 @@ Cohesion: 0.13
 Nodes (14): Context, Decisions, Design: Task lifecycle controller, Goals / Non-Goals, Leases and fencing tokens (ADR-017, ADR-018), Migration Plan, Open questions, Per-task checkout (ADR-022) (+6 more)
 
 ### Community 37 - "Task execution and evidence"
-Cohesion: 0.29
+Cohesion: 0.25
 Nodes (7): Evidence and efficiency, Git and review, Lifecycle, Minimum end-to-end acceptance scenarios, Scheduling, Task contract, Task execution and evidence
 
 ### Community 38 - "ADR-014 — Execution boundary: DevWeft controller, Ordewell runner layer as library"
@@ -679,8 +696,8 @@ Cohesion: 0.67
 Nodes (3): Requirement: Store schema, Scenario: Events ids are append-only and never reused, Scenario: Every row carries project_id
 
 ### Community 103 - "AGENTS.md"
-Cohesion: 0.12
-Nodes (14): Development operating model (ADR-036, ADR-037), DevWeft agent instructions, General rules, graphify, OpenSpec is mandatory ([ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md)), ADR-037 — Graphify knowledge graph and a reviewed skill inventory for DevWeft development, Alternatives, Consequences (+6 more)
+Cohesion: 0.08
+Nodes (20): Development operating model (ADR-036, ADR-037), DevWeft agent instructions, General rules, graphify, OpenSpec is mandatory ([ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md)), ADR-037 — Graphify knowledge graph and a reviewed skill inventory for DevWeft development, Alternatives, Consequences (+12 more)
 
 ### Community 104 - "Spec Delta"
 Cohesion: 0.50
@@ -747,8 +764,8 @@ Cohesion: 0.06
 Nodes (34): ADDED Requirements, Purpose, Requirement: All processes start only through SandboxBackend, Requirement: Checkout cloning never exposes main, Requirement: doctor reports available levels with reasons, Requirement: L0 is always available with clone, allowlist, group kill and limits, Requirement: L1 confines the whole worker process where available, Requirement: L2 sealed runs are offline and read-only (+26 more)
 
 ### Community 120 - "Requirement: Exit reasons map to task-lifecycle events"
-Cohesion: 0.06
-Nodes (34): Purpose, Requirement: Environment is cleared to an allowlist plus selected-account variables, Requirement: Exit reasons map to task-lifecycle events, Requirement: MCP task tools are DevWeft-hosted and fencing-checked, Requirement: Sandbox-unavailable releases the lease and offers L0, Requirement: Stop and crash kill the whole process tree, Requirement: Worker output goes to the per-attempt log through the redactor, Requirement: Worker start is adapter-owned and leased-only (+26 more)
+Cohesion: 0.05
+Nodes (37): Purpose, Requirement: Environment is cleared to an allowlist plus selected-account variables, Requirement: Exit reasons map to task-lifecycle events, Requirement: MCP task tools are DevWeft-hosted and fencing-checked, Requirement: Sandbox-unavailable releases the lease and offers L0, Requirement: Stop and crash kill the whole process tree, Requirement: Worker output goes to the per-attempt log through the redactor, Requirement: Worker start is adapter-owned and leased-only (+29 more)
 
 ### Community 121 - "Requirements"
 Cohesion: 0.06
@@ -1054,10 +1071,6 @@ Nodes (19): ADDED Requirements, Purpose, Requirement: Free-only single-model mod
 Cohesion: 0.10
 Nodes (19): merit-ranking Specification, Purpose, Requirement: Free-only single-model mode ranks one model sequentially, Requirement: Ranking inputs are declared and inspectable, Requirement: Ranking is explainable, Requirement: Ranking order is deterministic with stable ties, Requirement: Ranking runs only on the eligible set, Requirements (+11 more)
 
-### Community 198 - "PROJECT-STATUS.md"
-Cohesion: 0.22
-Nodes (4): Decisions, EXECUTION.md acceptance scenarios to capabilities, PRD requirements to capabilities, Requirements traceability
-
 ### Community 199 - "Design: presentation-surfaces"
 Cohesion: 0.12
 Nodes (16): Command-to-endpoint table (CLI), Context, D1. CLI is plain Node; TUI is a separate Ink surface selected by TTY (ADR-020), D2. Bounded windows everywhere; store is the history (ADR-020, ADR-019), D3. Web UI served same-origin behind `admit()` with strict CSP (ADR-018, ADR-019), D4. Approvals are scope-gated and item-showing on every surface (ADR-018, ADR-027; EXECUTION 8), D5. Failure states are first-class (DW-022, DW-024), Decisions (+8 more)
@@ -1139,8 +1152,8 @@ Cohesion: 0.17
 Nodes (11): Activation and deactivation sequence, Context, Decisions, Design, Goals / Non-Goals, Matching rule, Migration Plan, Open questions (+3 more)
 
 ### Community 220 - "Development plan (Point 5)"
-Cohesion: 0.33
-Nodes (6): Development plan (Point 5), How work flows, M1 entry: owner approvals required, M1 tasks, Milestones, Risks
+Cohesion: 0.29
+Nodes (7): Development plan (Point 5), How work flows, Later milestones (epic backlog), M1 tasks, Milestones, Owner items, Risks
 
 ### Community 221 - "Product vision"
 Cohesion: 0.33
@@ -1202,25 +1215,97 @@ Nodes (4): Explicit constraints, Open decisions, Personas and onboarding, Produc
 Cohesion: 0.50
 Nodes (4): DevWeft, Documentation, Planned capabilities, Vision
 
+### Community 236 - "check-boundaries.ts"
+Cohesion: 0.14
+Nodes (12): ADR-0029, VERSION, checkFile(), checkRepo(), importsOf(), packageName(), none, src (+4 more)
+
+### Community 237 - "compilerOptions"
+Cohesion: 0.14
+Nodes (13): compilerOptions, allowImportingTsExtensions, erasableSyntaxOnly, exactOptionalPropertyTypes, module, moduleResolution, noEmit, noUncheckedIndexedAccess (+5 more)
+
+### Community 238 - "Requirement: Worker start is adapter-owned and leased-only"
+Cohesion: 0.15
+Nodes (12): MODIFIED Requirements, Requirement: Environment is cleared to an allowlist plus selected-account variables, Requirement: Worker start is adapter-owned and leased-only, Scenario: Account variables present only for the selected account, Scenario: Agent CLI version outside the tested range, Scenario: agent-manager adapter is labelled and refused where L1 is required, Scenario: agent-manager worker environment is reported, Scenario: Leased task starts with the shared inputs (+4 more)
+
+### Community 239 - "package.json"
+Cohesion: 0.18
+Nodes (10): engines, node, license, name, private, scripts, check, test (+2 more)
+
+### Community 240 - "Requirement: Modules import each other only through their port file"
+Cohesion: 0.20
+Nodes (9): Purpose, repository-build Specification, Requirement: Modules import each other only through their port file, Requirement: Tests run on Node 24 with no installed packages, Requirements, Scenario: Deep import across modules is rejected, Scenario: Fresh clone runs the tests, Scenario: Port import is accepted (+1 more)
+
+### Community 241 - "devweft/package.json"
+Cohesion: 0.22
+Nodes (8): engines, node, exports, license, name, private, type, version
+
+### Community 242 - "Requirement: Gateway is optional and behind its contract"
+Cohesion: 0.25
+Nodes (7): MODIFIED Requirements, Requirement: Gateway is optional and behind its contract, Requirement: Subscription access goes through native sign-in only, Scenario: Gateway disabled by default, Scenario: Gateway enabled with API-key providers, Scenario: Gateway present with subscription provider is ineligible for task routing, Scenario: Subscription account used via runner sign-in
+
+### Community 243 - "Requirement: Modules import each other only through their port file"
+Cohesion: 0.25
+Nodes (7): ADDED Requirements, Requirement: Modules import each other only through their port file, Requirement: Tests run on Node 24 with no installed packages, Scenario: Deep import across modules is rejected, Scenario: Fresh clone runs the tests, Scenario: Port import is accepted, Scenario: Undeclared package import is rejected
+
+### Community 244 - "ADR-038 — Integration-first architecture: DevWeft as the governance layer over Agent Manager, OpenCode, OmniRoute, OpenSpec and Graphify"
+Cohesion: 0.33
+Nodes (6): ADR-038 — Integration-first architecture: DevWeft as the governance layer over Agent Manager, OpenCode, OmniRoute, OpenSpec and Graphify, Alternatives, Consequences, Context, Decision, Reversal
+
+### Community 245 - "CONTRIBUTING.md"
+Cohesion: 0.40
+Nodes (3): Code layout and checks, Contributing, Security
+
+### Community 246 - "ADR-039 — Development operations: Agent Manager queue, review-gated tasks, dynamic workers, architect lease, model allocation"
+Cohesion: 0.40
+Nodes (5): ADR-039 — Development operations: Agent Manager queue, review-gated tasks, dynamic workers, architect lease, model allocation, Consequences, Decision, Reversal, Verified facts (2026-12-09)
+
+### Community 247 - "Requirement: MCP task tools"
+Cohesion: 0.40
+Nodes (4): MODIFIED Requirements, Requirement: MCP task tools, Scenario: checkpoint during work saves a row and keeps running, Scenario: task_complete with valid token
+
+### Community 248 - "Requirement: All processes start only through SandboxBackend"
+Cohesion: 0.40
+Nodes (4): MODIFIED Requirements, Requirement: All processes start only through SandboxBackend, Scenario: Direct spawn outside the backend is refused by the design, Scenario: Worker start goes through the backend
+
+### Community 249 - "Integration-first decision matrix"
+Cohesion: 0.50
+Nodes (4): Agent Manager versus Ordewell for execution, Integration-first decision matrix, Requirements, Verified components (2026-12-09, this machine)
+
+### Community 250 - "2026-12-09-integration-first-alignment/design.md"
+Cohesion: 0.50
+Nodes (3): Context, Decisions, Open questions
+
+### Community 251 - "2026-12-09-integration-first-alignment/proposal.md"
+Cohesion: 0.50
+Nodes (3): Impact, What Changes, Why
+
+### Community 252 - "2026-12-09-m1-01-repository-scaffold/proposal.md"
+Cohesion: 0.50
+Nodes (3): Impact, What Changes, Why
+
+### Community 253 - "Requirements traceability"
+Cohesion: 0.67
+Nodes (3): EXECUTION.md acceptance scenarios to capabilities, PRD requirements to capabilities, Requirements traceability
+
 ## Knowledge Gaps
-- **12 isolated node(s):** `ADR-0014`, `ADR-0017`, `ADR-0025`, `ADR-0027`, `ADR-0018` (+7 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2394 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **14 isolated node(s):** `ADR-0026`, `ADR-0010`, `ADR-0025`, `ADR-0014`, `ADR-0027` (+9 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2496 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **11 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `recoveryCandidates()` connect `recoveryCandidates` to `DevWeft — project status`, `eligibility_gate.mjs`, `Decisions`, `Design: Provider catalogue, model eligibility and accounts`, `Proposal: task-lifecycle-controller`, `provider-eligibility Specification`?**
-  _High betweenness centrality (0.018) - this node is a cross-community bridge._
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
 - **Are the 17 inferred relationships involving `recoveryCandidates()` (e.g. with `Ownership (no duplication)` and `Out of scope`) actually correct?**
   _`recoveryCandidates()` has 17 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `ADR-0014`, `ADR-0017`, `ADR-0025` to the rest of the system?**
-  _12 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **What connects `ADR-0026`, `ADR-0010`, `ADR-0025` to the rest of the system?**
+  _14 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `harness.py` be split into smaller, more focused modules?**
   _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._
-- **Why does `Ownership (no duplication)` connect `Design: Provider catalogue, model eligibility and accounts` to `recoveryCandidates`?**
-  _High betweenness centrality (0.005) - this node is a cross-community bridge._
+- **Why does `Purpose` connect `provider-eligibility Specification` to `recoveryCandidates`?**
+  _High betweenness centrality (0.006) - this node is a cross-community bridge._
 - **Should `tui.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.05919661733615222 - nodes in this community are weakly interconnected._
-- **Should `eligibility_gate.mjs` be split into smaller, more focused modules?**
-  _Cohesion score 0.09420289855072464 - nodes in this community are weakly interconnected._
+- **Why does `provider-eligibility Specification` connect `provider-eligibility Specification` to `Requirements`?**
+  _High betweenness centrality (0.006) - this node is a cross-community bridge._

@@ -16,7 +16,7 @@ For OpenCode workers implementing one `IMPL` task from the Agent Manager queue (
    - a proposal;
    - a design that settles each open question it touches;
    - tasks;
-   - at least one delta: `MODIFIED` or `ADDED` requirements for the behaviour you settled. A requirement is under 500 characters, and a MODIFIED block copies every existing scenario.
+   - at least one delta: `MODIFIED` or `ADDED` requirements for the behaviour you settled. Keep each requirement under 500 characters, with no prose paragraph under it (settled mechanics go in `design.md`). A MODIFIED block copies every existing scenario.
 5. **Implement.**
    - Tests first, with `node:test`, as `*.test.ts` next to the code.
    - Edit only the files the task allows.
@@ -41,6 +41,8 @@ Deviations or unknowns: <list or none>
 ```
 
 ## Rules
+
+- Do not run `graphify update`. It rewrites tracked files in `graphify-out/`; use `graphify query` only.
 
 - Security:
   - Never read or print credentials, tokens or `.env` files.

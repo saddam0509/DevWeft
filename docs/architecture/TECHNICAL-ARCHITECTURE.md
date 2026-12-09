@@ -2,6 +2,8 @@
 
 Status: **final, 2026-12-08** — consolidates accepted ADR-013 to ADR-035; the §7 questions are closed by ADR-029 to ADR-035. Changes from here need a new or amended ADR. Conceptual planes: [ARCHITECTURE.md](ARCHITECTURE.md). Task rules: [EXECUTION.md](EXECUTION.md).
 
+> **Amended 2026-12-09 by [ADR-038](../decisions/ADR-038-INTEGRATION-FIRST.md)** (integration-first): workers start through `ExecutionBackend` (`process` adapter over the agent CLI's headless mode in `SandboxBackend`, opt-in `agent-manager` adapter); Ordewell is deferred. Evidence: [INTEGRATION-MATRIX](INTEGRATION-MATRIX.md).
+
 ## 1. Runtime topology
 
 ```mermaid
@@ -16,7 +18,7 @@ flowchart LR
     API[HTTP/JSON + SSE API<br/>admission]
     CTL[Controller: scheduler, leases,<br/>architect service, review queue]
     MCPS[Task-tool MCP server]
-    RUN[Ordewell runner layer]
+    RUN[ExecutionBackend:<br/>process / agent-manager]
     ST[(Store: node:sqlite)]
   end
   subgraph Children["child processes"]
@@ -48,13 +50,13 @@ Each external dependency sits behind a DevWeft-owned port, so it can be replaced
 |---|---|---|---|
 | Persistence | `Store` | `node:sqlite`, WAL, single writer | ADR-017 |
 | Client API | `Api` + `admit()` | loopback HTTP/JSON + SSE | ADR-018, ADR-027 |
-| Worker execution | `WorkerAdapter` | Ordewell `StructuredRunner` + runner manifests | ADR-014 |
-| Agent task tools | MCP server | Ordewell `OrdewellMcpServer` hosted by DevWeft | ADR-014, ADR-018 |
+| Worker execution | `ExecutionBackend` | `process`: agent CLI headless via `SandboxBackend`; `agent-manager`: Agent Manager CLI (opt-in) | ADR-038 |
+| Agent task tools | MCP server | DevWeft MCP server configured into the worker CLI | ADR-014, ADR-018, ADR-038 |
 | Checkout | `CheckoutProvider` | `git clone --shared`, read-only main objects | ADR-022 |
 | Sandbox | `SandboxBackend` | bubblewrap (Linux), Seatbelt (macOS), L0 (Windows) | ADR-022 |
 | Resource limits | `Limiter` | `systemd-run --user --scope` (Linux), job objects (Windows) | ADR-022 |
 | Models | `Catalogue`, `eligible()` | models.dev snapshot + live list + overlay | ADR-021 |
-| Accounts | `AccountService` | Ordewell runner accounts, limit readers | ADR-014, ADR-021 |
+| Accounts | `AccountService` | Agent CLIs' own sign-in, limit readers | ADR-021, ADR-038 |
 | Secrets | `SecretStore` | OS keychain, warned file fallback (access method open) | ADR-021 |
 | Gateway | `Gateway` | none; Magpie optional | ADR-015 |
 | Skills | `SkillRegistry`, `SkillScanner` | built-in inspector; SkillSpector optional | ADR-024 |
@@ -157,7 +159,7 @@ sequenceDiagram
 ## 7. Architecture questions closed for Point 2
 
 1. ~~Source layout~~ — **decided** ([ADR-029](../decisions/ADR-029-SOURCE-LAYOUT.md)): npm workspace with `packages/devweft` (core, CLI, TUI; modules as folders with a lint import rule) and private `packages/web`; `plugin-api` added at M7.
-2. ~~How Ordewell is consumed~~ — **decided** ([ADR-030](../decisions/ADR-030-ORDEWELL-CONSUMPTION.md)): exact-pinned `@ordewell/core` npm dependency, imported only by the worker adapter and MCP host; bundle checks; vendoring only on listed triggers.
+2. ~~How Ordewell is consumed~~ — **deferred by ADR-038**; previously decided ([ADR-030](../decisions/ADR-030-ORDEWELL-CONSUMPTION.md)): exact-pinned `@ordewell/core` npm dependency, imported only by the worker adapter and MCP host; bundle checks; vendoring only on listed triggers.
 3. ~~Configuration format and location~~ — **decided** ([ADR-031](../decisions/ADR-031-CONFIGURATION.md)): JSON with a published schema; user `<config>/config.json` plus optional repo `.devweft/config.json` that may only tighten trust settings without local approval; no secrets in files.
 4. ~~Per-OS data roots~~ — **decided** ([ADR-032](../decisions/ADR-032-DATA-ROOTS.md)): native per-OS locations split into config, data, logs and cache; `DEVWEFT_HOME` override; `doctor` prints paths and warns on WSL2 `/mnt` and network filesystems.
 5. ~~Logging~~ — **decided** ([ADR-033](../decisions/ADR-033-LOGGING.md)): own JSON-lines writer; one redactor for logs, evidence and UI streams; size rotation; 14/30-day retention; local only.

@@ -2,6 +2,8 @@
 
 Date: 2026-12-08 | Status: **Accepted** (recorded as proposed while the owner was away; owner ratified 2026-12-08: "Ratify all"; resolves the knowledge-backend part of DW-ADR-011) | Decision owner: DevWeft product owner.
 
+> **Amended 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md)** (integration-first). Where this record conflicts with ADR-038, ADR-038 applies.
+
 ## Context
 
 DW-013 requires task-specific context and shared indexes without duplicate work or routine model calls. The architecture's knowledge plane holds project standards, specs, task history, code graph and selective retrieval, with no cross-project leakage and no duplicated indexes. Students need it to work without GPUs, downloads or paid embeddings. Coding agents already search code with their own tools (grep, ripgrep, LSP) inside their checkouts.

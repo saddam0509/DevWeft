@@ -4,7 +4,7 @@
 
 An open-source, AI-powered development platform that brings agents, models, skills and tools together to help everyone learn, build and deliver software without boundaries.
 
-> Status: product definition and architecture research. No executable release or verified integration is available yet.
+> Status: M1 development (walking skeleton, release 0.1) started 2026-12-09 under an integration-first architecture: DevWeft governs existing tools (OpenCode and other agent CLIs, Agent Manager, OmniRoute, OpenSpec, Graphify) and builds only the missing pieces ([ADR-038](docs/decisions/ADR-038-INTEGRATION-FIRST.md)). No executable release yet.
 
 ## Vision
 

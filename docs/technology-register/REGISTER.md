@@ -45,7 +45,7 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 |---|---|---|
 | [Claw Orchestrator](https://github.com/Enderfga/claw-orchestrator) | Execution foundation | Native-engine delegation, recovery and isolation |
 | [Gas Town](https://github.com/gastownhall/gastown) | Execution foundation | Persistent coordination and worker supervision |
-| [Ordewell](https://github.com/ordewell/ordewell) | Planning / execution | Task merit and dependency scheduling |
+| [Ordewell](https://github.com/ordewell/ordewell) | Planning / execution | Deferred by [ADR-038](../decisions/ADR-038-INTEGRATION-FIRST.md); possible future `ExecutionBackend` adapter |
 | [Omnigent](https://github.com/omnigent-ai/omnigent) | Runtime | Portable agent definitions, policies, cross-harness delegation |
 | [Agent Orchestrator](https://github.com/OrchestratorInc/agent-orchestrator) | Execution | Lifecycle, worktrees and PRs |
 | [Paperclip](https://github.com/paperclipai/paperclip) | Execution | Persistent organisations, heartbeat and scheduling |
@@ -53,10 +53,10 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [Beads](https://github.com/gastownhall/beads) | Task state | Durable dependencies and memory; verify canonical repository |
 | [Magpie](https://github.com/yetone/magpie) | Gateway | MIT, Go. First optional gateway adapter, API-key/local only ([ADR-015](../decisions/ADR-015-PROVIDER-GATEWAY.md)) |
 | [models.dev](https://models.dev/) | Model catalogue | Chosen as bundled capability/price snapshot ([ADR-021](../decisions/ADR-021-PROVIDER-CATALOGUE-ELIGIBILITY-ACCOUNTS.md)); MIT; refresh opt-in |
-| [OmniRoute](https://github.com/cheaper-inference/OmniRoute) | Gateway | MIT, Next.js. Not used at runtime; free-tier/ToS catalogue as reference data ([ADR-015](../decisions/ADR-015-PROVIDER-GATEWAY.md)) |
+| [OmniRoute](https://github.com/cheaper-inference/OmniRoute) 3.8.54 | Gateway | MIT. Development worker route `coding-free-fallback`; first product gateway adapter ([ADR-038](../decisions/ADR-038-INTEGRATION-FIRST.md) §5, amends ADR-015); never assumed free |
 | Unsnooze (Canonical repository to confirm) | Recovery | Session resume; secondary rather than task authority |
 | [Poracode](https://github.com/Porabuild/Poracode) | UI / execution | Unified terminal workspace; verify exact project |
-| Agent Manager (Exact repository to confirm) | Execution | Lifecycle management reference |
+| [Agent Manager](https://github.com/wainmann/agent-manager) 0.50.0 | Execution | Apache-2.0. Used to develop DevWeft (sessions, worktrees, task queue, ADR-039); optional product `agent-manager` adapter ([ADR-038](../decisions/ADR-038-INTEGRATION-FIRST.md), owner item OA-3) |
 | Agent Board (Exact repository to confirm) | UI | Board and session visualisation reference |
 | [OpenCode](https://opencode.ai/) | Harness | First-class worker and gateway-compatible fallback |
 | [Cline](https://github.com/cline/cline) | Harness | CLI/SDK integration candidate |
@@ -97,13 +97,13 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [systemd](https://systemd.io/) | Process | Linux supervision; OS-specific alternatives needed |
 | [SQLite](https://www.sqlite.org/) via [`node:sqlite`](https://nodejs.org/api/sqlite.html) | State | Chosen ([ADR-017](../decisions/ADR-017-DURABLE-STORE.md)); `better-sqlite3` documented fallback |
 | [Git shared clones](https://git-scm.com/docs/git-clone#Documentation/git-clone.txt---shared) | Isolation | Chosen per-task checkout ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)); worktrees rejected for sandboxed workers |
-| [bubblewrap](https://github.com/containers/bubblewrap) / macOS Seatbelt | Sandbox | Chosen L1/L2 backends via Ordewell `SandboxBackend` ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)); LGPL-2.0+ tool invoked as a process |
+| [bubblewrap](https://github.com/containers/bubblewrap) / macOS Seatbelt | Sandbox | Chosen L1/L2 backends via DevWeft `SandboxBackend` ([ADR-022](../decisions/ADR-022-WORKER-ISOLATION.md)); LGPL-2.0+ tool invoked as a process |
 | [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) | Remote | Optional private networking; terms and cost review |
 | [Headscale](https://github.com/juanfont/headscale) | Remote | Self-hosted coordination |
 | [WireGuard](https://www.wireguard.com/) | Remote | Private networking |
 | [FRP](https://github.com/fatedier/frp) | Remote | Reverse proxy; authentication required |
 | [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) | Remote | Optional hosted service, authentication/cost review |
-| [ACP](https://agentclientprotocol.com/) | Protocol | Used via Ordewell's ACP connector ([ADR-018](../decisions/ADR-018-IPC-ADAPTER-PROTOCOL.md)); DevWeft as ACP agent deferred |
+| [ACP](https://agentclientprotocol.com/) | Protocol | Was planned via Ordewell's ACP connector (deferred by ADR-038) ([ADR-018](../decisions/ADR-018-IPC-ADAPTER-PROTOCOL.md)); DevWeft as ACP agent deferred |
 | [MCP](https://modelcontextprotocol.io/) | Protocol | Chosen for agent task tools and tool/browser/knowledge adapters ([ADR-018](../decisions/ADR-018-IPC-ADAPTER-PROTOCOL.md)) |
 | [Ink](https://github.com/vadimdemedes/ink) | TUI | Chosen for the full-screen TUI with bounded views ([ADR-020](../decisions/ADR-020-TUI-AND-CLI.md)); MIT |
 | [React](https://react.dev/) + [Vite](https://vite.dev/) | UI | Chosen for the local web UI ([ADR-019](../decisions/ADR-019-WEB-UI-FRAMEWORK.md)); Preact documented fallback |

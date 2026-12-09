@@ -2,6 +2,8 @@
 
 Date: 2026-12-08 | Status: **Accepted** (resolves part of DW-ADR-010) | Decision owner: DevWeft product owner.
 
+> **Amended 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md)** (integration-first). Where this record conflicts with ADR-038, ADR-038 applies.
+
 ## Context
 
 Under ADR-014 the DevWeft controller owns task-level failover and Ordewell runner accounts handle native CLI sign-ins. OpenCode already supports providers natively (models.dev catalogue, OpenRouter, Google, custom OpenAI-compatible `baseURL`, Ollama/LM Studio) and can allow/deny providers via `policies`; it documents no provider fallback on quota errors and no spend caps. A request-level gateway therefore adds only: other vendors' models for single-API harnesses (Claude Code, Codex), in-task request retry/fallback, and one point for API usage metering and spend caps. Evidence: [gateway evaluation](../research/FOUNDATION-EVALUATION.md#provider-gateway-evaluation-2026-12-08).

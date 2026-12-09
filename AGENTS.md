@@ -20,6 +20,9 @@ Roles: Claude is lead architect, planner, coordinator and reviewer. Agent Manage
 
 - **Cycle:** plan → specify (OpenSpec) → delegate → implement → test → review → correct → approve → integrate → next task. The lead architect reviews the actual diff and reruns the checks. A worker's report or a passing `openspec validate` is never enough to approve.
 - **Lead architect (Claude):** writes each phase's proposals, shared contracts and acceptance criteria, approves routine plans, delegates through Agent Manager, reviews, integrates, refreshes Graphify, maintains status, handover and GitHub issues, and pushes at checkpoints. Corrections are delegated to the worker; the architect fixes only small, precise items.
+- **Standby architect (Codex CLI):** activated manually through the `LEASE architect` queue task and [ARCHITECT-HANDOVER](docs/operations/ARCHITECT-HANDOVER.md); only one leader at a time. Automatic failover is not claimed (ADR-039 §5).
+- **Queue (ADR-039):** the Agent Manager task list. Work is `IMPL <id>` (worker claims and finishes) plus `REVIEW <id>` (architect only, finished after review and integration); downstream tasks depend on the REVIEW task. A worker that finishes claims the next ready `IMPL` task. Owner items go to [OWNER-ACTIONS](docs/operations/OWNER-ACTIONS.md) and never stop other work.
+- **Model allocation (Claude Code subagents):** opus for architecture, security, hard debugging and high-risk review; sonnet for routine planning and review; haiku for logs, doc checks and admin; deterministic tools first. Workers use only `omniroute/coding-free-fallback`; any other model fails closed.
 - **Workers (OpenCode, `omniroute/coding-free-fallback`):**
   - Start from a worktree the architect created from the verified local integration baseline. Do not trust Agent Manager's default base.
   - Edit only the files the task allows.
@@ -27,18 +30,18 @@ Roles: Claude is lead architect, planner, coordinator and reviewer. Agent Manage
   - Use `graphify query` or `graphify section` before reading files.
   - Save progress to disk as you go. Never commit, push or edit shared contracts, ADRs, status or handover files.
 - **Every delegated task states:** id; phase; objective and scope; OpenSpec change and spec references; PRD and ADR ids; GitHub issue; dependencies; files allowed; skills; Graphify starting queries; security and architecture constraints; tests or checks; acceptance criteria; deliverables; reporting format.
-- **Concurrency:** start with up to four workers and adjust to the independent tasks available, provider limits, worker context use and review load. Never spawn workers just to reach a count.
+- **Concurrency:** no fixed worker count ([ADR-039](docs/decisions/ADR-039-DEVELOPMENT-OPERATIONS.md)): start workers for the ready tasks, limited by free RAM and CPU, provider limits, worker context use and review load. Never spawn workers just to reach a count.
 - **Context and quota:**
   - When a worker nears context exhaustion, keep its saved files, record what remains, and continue in the same or a fresh session without repeating analysis.
   - A provider quota stop: pause safely and resume later, with no retry loops and no paid fallback.
   - A configuration or permission error is escalated.
 - **Git:**
-  - Local integration branch: `docs/foundation` during M0.
+  - Local integration branch: `docs/foundation` (M0 and M1; reviewed product code also merges here until `ai/integration` is created).
   - Commit reviewed work in meaningful groups that name the task and OpenSpec change.
   - Push (never force) at feature, milestone or phase checkpoints, after validation and a secrets check.
   - `main` changes only with owner approval.
 - **CI gate:** when CI exists (M1), it runs `openspec validate --all --strict` on every pull request (ADR-028/036).
-- **Escalate to the owner only for:** a product requirement that needs clarifying, a change to an accepted ADR, a stage transition, spending, a new dependency or external service, a security-sensitive setting, a destructive action, or a blocker that existing tools cannot resolve. M0 is documentation only until Point 5 planning is done and the owner approves development.
+- **Escalate to the owner only for:** a product requirement that needs clarifying, a decision beyond the approved scope, spending, a new dependency or external service, a security-sensitive setting, a destructive action, or a blocker that existing tools cannot resolve. Application development was authorised on 2026-12-09 under the integration-first strategy (ADR-038); ordinary phase transitions need no further owner approval.
 
 ## General rules
 

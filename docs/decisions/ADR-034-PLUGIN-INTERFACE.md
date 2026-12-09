@@ -2,6 +2,8 @@
 
 Date: 2026-12-08 | Status: **Accepted** (owner delegated on 2026-12-08: "From now on, go for your recommandation for the remaining tasks."; resolves TECHNICAL-ARCHITECTURE §7 question 6; implementation at M7) | Decision owner: DevWeft product owner.
 
+> **Amended 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md):** `WorkerAdapter` and Ordewell runner manifests read as `ExecutionBackend` adapters; agent-CLI definitions replace Ordewell manifests.
+
 ## Context
 
 - ROADMAP M7: community plugins with documented public interfaces and a security policy.

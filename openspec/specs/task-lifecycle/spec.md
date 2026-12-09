@@ -213,7 +213,7 @@ The system SHALL expose task endpoints over loopback HTTP/JSON (POST commands, G
 - **THEN** it receives the task's status, lease token, expiry and attempt as JSON
 
 ### Requirement: MCP task tools
-The system SHALL expose MCP task tools `task_complete` and `checkpoint` through the DevWeft-hosted OrdewellMcpServer, and every call SHALL carry and pass the current fencing-token check before state changes; refusal of stale calls is specified in controller-recovery. (ADR-014; ADR-018)
+The system SHALL expose MCP task tools `task_complete` and `checkpoint` through the DevWeft-hosted MCP server configured into the worker CLI, and every call SHALL carry and pass the current fencing-token check before state changes; refusal of stale calls is specified in controller-recovery. (ADR-014; ADR-018; ADR-038)
 
 #### Scenario: task_complete with valid token
 - **WHEN** a worker calls `task_complete` with the current fencing token and committed changes on `task/<id>-<slug>`

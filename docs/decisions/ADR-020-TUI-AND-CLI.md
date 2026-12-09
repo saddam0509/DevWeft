@@ -2,6 +2,8 @@
 
 Date: 2026-12-08 | Status: **Accepted** (resolves the TUI approach left open in DW-ADR-009; amends ADR-016 distribution) | Decision owner: DevWeft product owner.
 
+> **Amended 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md)** (integration-first). Where this record conflicts with ADR-038, ADR-038 applies.
+
 ## Context
 
 DW-003 makes DevWeft terminal-first: CLI/TUI plus the local web UI (ADR-019). Terminal clients drive the controller over the ADR-018 HTTP/SSE contract with the bearer token. They must run on low-end hardware, on Windows, macOS and Linux, and ship inside the single executable (ADR-016).

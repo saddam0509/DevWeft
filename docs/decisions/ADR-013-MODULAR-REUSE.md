@@ -2,6 +2,8 @@
 
 Date: 2026-12-07 | Status: **Accepted** | Decision owner: DevWeft product owner.
 
+> **Amended 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md)** (integration-first). Where this record conflicts with ADR-038, ADR-038 applies.
+
 ## Context
 
 DevWeft must unify existing native coding agents, provider access, task scheduling, persistent recovery, shared skills and tools across Linux, Windows and macOS. Multiple existing projects implement useful portions but none has been established to meet the complete requirements. Previous workflow failures showed that adding routers or session managers without independent task authority is inadequate.

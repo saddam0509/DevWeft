@@ -1,0 +1,71 @@
+# ADR-039 — Development operations: Agent Manager queue, review-gated tasks, dynamic workers, architect lease, model allocation
+
+Date: 2026-12-09 | Status: **Accepted** (owner instruction, 2026-12-09: "Use Agent Manager's native task-management capability as the persistent task queue"; "Use a dynamic worker pool rather than a fixed worker count"; "Do not claim automatic failover is operational unless it has been demonstrated") | Decision owner: lead architect under the owner's authorisation.
+
+Amends ADR-036 (removes the "start with up to four workers" rule). Applies to **developing DevWeft**, not to the product. Product decisions are in [ADR-038](ADR-038-INTEGRATION-FIRST.md).
+
+## Verified facts (2026-12-09)
+
+Agent Manager 0.50.0 task list, probed with throwaway tasks that were deleted afterwards:
+- Task states are `pending`, `in_progress` and `done`.
+- Claiming a task whose dependency is unfinished is refused ("blocked on …"). `finish` unblocks dependents at once.
+- Each task has one holder. The CLI (`agent-manager task … --json`) and MCP give the same result.
+- It is not proven that a session other than the holder can finish a task, so the design below does not rely on it.
+- No automatic dispatch and no quota detection.
+- Lifecycle hooks exist (`session_state`, `task_finish`) but none is configured. Adding one is a global settings change, so it is not done.
+
+Tool and model facts:
+- Node 24.21 runs `.ts` files natively and `node:test` runs `.ts` tests, so M1 can start with no packages. `tsc` and lint wait for approval E2.
+- Claude Code subagents can use opus, sonnet, haiku and fable.
+- OpenCode workers use `omniroute/coding-free-fallback`, which routes only to free-tier providers: OpenRouter free, NVIDIA, Groq, Cloudflare Workers AI and Gemini Flash-Lite.
+- Each provider account's billing state cannot be seen from the routing config. The route stays approved because the owner approved it (ADR-036). Every other model fails closed: not used.
+
+## Decision
+
+1. **Queue.** The Agent Manager task list is the development queue. Each unit of work is a pair of tasks:
+   - `IMPL <id>: …` is claimed by a worker and finished by the worker when its checks pass.
+   - `REVIEW <id>` depends on the IMPL task, is claimed only by the architect, and is finished only after review passes and the work is integrated.
+   - Downstream tasks depend on the REVIEW task, so nothing unlocks before review passes.
+2. **Workers claim by id.**
+   - A worker lists tasks and claims the oldest unblocked `IMPL` task. It never claims `REVIEW` or `LEASE` tasks.
+   - Corrections go back to the same worker session through `send_session`. The REVIEW task stays claimed until the work passes.
+3. **Extended states** are kept on the GitHub issue (labels) and in the handover record, not in a second database. They map to the queue like this:
+
+   | Extended state | Agent Manager |
+   |---|---|
+   | Planned, Blocked, Awaiting owner | Issue only, no task yet |
+   | Ready | IMPL pending, unblocked |
+   | Claimed, In progress | IMPL in progress |
+   | Interrupted | IMPL in progress and its session is dead. It is revived or released |
+   | Awaiting review | IMPL done, REVIEW pending |
+   | Requiring correction | REVIEW in progress, correction sent |
+   | Approved, Integrated | REVIEW done, merged |
+   | Completed | Issue closed |
+
+4. **Dynamic pool.** There is no fixed count. Start one worker per ready IMPL task, limited by:
+   - the RAM and CPU actually free;
+   - provider rate limits observed in sessions;
+   - the review backlog (no more than about three tasks awaiting review).
+   A worker that finishes claims the next ready IMPL task itself. Its prompt says so, which keeps the queue rolling while the architect's turn is over.
+5. **Architect lease, a single leader.**
+   - A queue task `LEASE architect` is claimed by the active architect session. A second claim is refused and names the holder.
+   - Handover means: update [ARCHITECT-HANDOVER](../operations/ARCHITECT-HANDOVER.md), then `release` the lease.
+   - The standby architect (Codex CLI 0.174.0 through Agent Manager) is activated **manually**: the owner starts it, or tells the active architect to hand over. It claims the lease and resumes from the handover record.
+   - Automatic failover is **not** claimed. It has not been demonstrated.
+6. **Model allocation** (Claude Code, `Agent` tool `model`):
+   - opus: architecture, security, hard debugging, high-risk review.
+   - sonnet: routine planning, standard review, supervision.
+   - haiku: log reading, documentation checks, administration.
+   - Deterministic tools first: `openspec validate`, `node --test`, `graphify`, `git`.
+   - The architect session's own model is whatever the owner launched. It is not switched from inside.
+7. **Owner actions** go to the [owner-action register](../operations/OWNER-ACTIONS.md). They never stop independent work.
+
+## Consequences
+
+- AGENTS.md and DEVELOPMENT-PLAN.md drop the four-worker cap.
+- Workers need the Agent Manager MCP tools, which sessions it spawns already have.
+- If the architect is absent, workers keep claiming ready IMPL tasks until they reach REVIEW gates. Dependent work waits, by design.
+
+## Reversal
+
+Go back to architect-dispatched tasks only (Point 3 mode). The queue tasks can simply be deleted.

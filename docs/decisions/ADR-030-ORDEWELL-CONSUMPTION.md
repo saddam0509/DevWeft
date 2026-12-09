@@ -2,6 +2,8 @@
 
 Date: 2026-12-08 | Status: **Accepted** (owner chose "Option 1" on 2026-12-08; resolves TECHNICAL-ARCHITECTURE §7 question 2; refines ADR-014, which allowed pinning or vendoring) | Decision owner: DevWeft product owner.
 
+> **Deferred 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md):** no `@ordewell/core` in M1–M6. Agent Manager is the execution substrate; these pinning rules apply if Ordewell returns as a second `ExecutionBackend`.
+
 ## Context
 
 ADR-014 reuses Ordewell's runner layer (`StructuredRunner`, runner manifests, account folders) and `OrdewellMcpServer` behind the DevWeft `WorkerAdapter`, and excludes the orchestrator, planner, plan store, supervisor and `createSession`. ADR-019 copies selected `@ordewell/ui` components instead of depending on that package; this ADR covers `@ordewell/core` only.

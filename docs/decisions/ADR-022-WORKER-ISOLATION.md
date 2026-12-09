@@ -2,6 +2,8 @@
 
 Date: 2026-12-08 | Status: **Accepted** (resolves the sandbox part of DW-ADR-011; replaces the per-task Git worktree assumption in EXECUTION.md, ARCHITECTURE.md and DW-ADR-008) | Decision owner: DevWeft product owner.
 
+> **Amended 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md)** (integration-first). Where this record conflicts with ADR-038, ADR-038 applies.
+
 ## Context
 
 SKILLS-AND-SECURITY.md requires least privilege per worker, command/file/network scopes, isolated credentials and states that human approval is not a substitute for isolation. EXECUTION.md requires one isolated checkout and branch per task with human-controlled merges. DW-002 requires honest per-OS support (Windows native or labelled WSL2); DW-016 forbids installing containers without asking. Coding agents edit files from their own process, not only through their shell.

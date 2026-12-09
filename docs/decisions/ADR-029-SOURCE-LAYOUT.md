@@ -2,6 +2,8 @@
 
 Date: 2026-12-08 | Status: **Accepted** (owner chose "Option 2" on 2026-12-08; resolves TECHNICAL-ARCHITECTURE §7 question 1) | Decision owner: DevWeft product owner.
 
+> **Amended 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md)** (integration-first). Where this record conflicts with ADR-038, ADR-038 applies.
+
 ## Context
 
 - ADR-016: strict TypeScript, one Node process, SEA binary. Only Node code is bundled into the binary.

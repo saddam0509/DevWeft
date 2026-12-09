@@ -2,6 +2,8 @@
 
 Date: 2026-12-08 | Status: **Accepted** | Decision owner: DevWeft product owner.
 
+> **Amended 2026-12-09 by [ADR-038](ADR-038-INTEGRATION-FIRST.md)** (integration-first). Where this record conflicts with ADR-038, ADR-038 applies.
+
 ## Context
 
 ADR-013 requires modular reuse under one authoritative controller. Ordewell and Claw Orchestrator were the leading application/task and execution candidates. Source-level evaluation ([evidence](../research/FOUNDATION-EVALUATION.md#execution-boundary-evaluation-2026-12-08)) found both contain a complete native-agent execution layer, so combining them would create duplicate runner, quota and session layers.

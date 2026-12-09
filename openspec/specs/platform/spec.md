@@ -103,7 +103,7 @@ The four root folders SHALL be created user-only (0700 on POSIX, owner-only ACL 
 
 #### Scenario: Unsupported platform is refused with a clear message
 - **WHEN** the platform is unsupported per ADR-023 (for example 32-bit or Windows below 10)
-- **THEN** `doctor` refuses with a clear unsupported-platform message rather than reporting checks as passing
+- **THEN** `doctor` refuses with a clear unsupported-platform message rather than reporting checks as passing, and exits `1`
 
 #### Scenario: Doctor does not modify settings
 - **WHEN** `devweft doctor` runs
@@ -120,6 +120,10 @@ The four root folders SHALL be created user-only (0700 on POSIX, owner-only ACL 
 #### Scenario: Registering a duplicate check id is rejected
 - **WHEN** a doctor check is registered with an id that is already registered
 - **THEN** registration throws and the original check remains registered
+
+#### Scenario: Doctor runs without a server
+- **WHEN** `devweft doctor` runs with no controller listening
+- **THEN** it prints the full report from the platform module alone and exits `0` when no check fails
 
 ### Requirement: Doctor lists configured outbound destinations
 `devweft doctor` SHALL list every outbound destination DevWeft is configured to contact, covering only configured, user-asked or documented destinations. (ADR-035; PRD DW-023)

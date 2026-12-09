@@ -1,0 +1,186 @@
+# Spec Delta
+
+## Purpose
+
+Lets the DevWeft controller decide, deterministically and without any model call, whether a given model is eligible for a role in a project, and which other providers are available for recovery (ADR-021; DW-005, DW-006, DW-007, DW-008, DW-023).
+
+## ADDED Requirements
+
+### Requirement: The eligibility filter is a pure deterministic function with canonical reason order
+The system SHALL implement `eligible(candidate, ctx)` returning `{ eligible: boolean, reasons: Reason[] }`, true exactly when `reasons` is empty. It SHALL be pure, perform no I/O and no model calls, and SHALL return reasons in the canonical declared order of the Reason set (ADR-021; DW-007).
+
+#### Scenario: Free tool model is eligible for a worker under free-only
+- **WHEN** a candidate has authorised access (`api-key`), is listed, has zero price, `entry.tool_call === true`, context ≥ `ctx.minContext`, account signed in and not paused, and the project has no deny entry for it
+- **THEN** `eligible()` returns `{ eligible: true, reasons: [] }`
+
+#### Scenario: Same inputs give the same result on repeated calls
+- **WHEN** `eligible()` is called twice with identical candidate and context
+- **THEN** both results are identical, including the order of reasons
+
+#### Scenario: Eligibility makes no network or model calls
+- **WHEN** `eligible()` is run against a candidate whose provider is unreachable
+- **THEN** the function still returns purely from the supplied candidate and context, with no call attempted
+
+### Requirement: Price class is free, paid or unknown — missing or partial price is unknown, never free
+The system SHALL classify price as `free` when access is `local` or cost input and output are both zero, `paid` when any stated cost is positive, and `unknown` when cost is missing or partial. A missing or partial price SHALL never classify as `free` (ADR-021; DW-023).
+
+#### Scenario: Local model with no price data is free
+- **WHEN** a candidate has access `local` and no cost data
+- **THEN** its price class is `free` and no `spend-*` reason appears
+
+#### Scenario: Missing price classifies as unknown, not free
+- **WHEN** a candidate has access `api-key` and no cost data
+- **THEN** its price class is `unknown`
+
+#### Scenario: Partial price classifies as unknown
+- **WHEN** a candidate has a cost input but no cost output
+- **THEN** its price class is `unknown`
+
+### Requirement: Spend policy gates price classes; unknown under budget needs approval
+The system SHALL, under `free-only`, exclude non-free models (`spend-paid`, `spend-unknown`); under `budget`, SHALL exclude an unknown-price model unless its `provider/model` key is in `policy.approvedUnknown` (`price-unknown-unapproved`). A paid model under `budget` SHALL get no spend reason (ADR-021; DW-023).
+
+#### Scenario: Paid model excluded under free-only
+- **WHEN** a candidate's price class is `paid` and `ctx.policy.spend` is `free-only`
+- **THEN** reasons include `spend-paid`
+
+#### Scenario: Unknown-price model excluded under free-only
+- **WHEN** a candidate's price class is `unknown` and `ctx.policy.spend` is `free-only`
+- **THEN** reasons include `spend-unknown`
+
+#### Scenario: Unknown-price model excluded under budget without approval
+- **WHEN** a candidate's price class is `unknown`, `ctx.policy.spend` is `budget`, and the key is not in `policy.approvedUnknown`
+- **THEN** reasons include `price-unknown-unapproved`
+
+#### Scenario: Unknown-price model allowed under budget with approval
+- **WHEN** a candidate's price class is `unknown`, `ctx.policy.spend` is `budget`, and the key is in `policy.approvedUnknown`
+- **THEN** no price reason appears
+
+#### Scenario: Paid model under budget gets no spend reason
+- **WHEN** a candidate's price class is `paid` and `ctx.policy.spend` is `budget`
+- **THEN** neither `spend-paid`, `spend-unknown` nor `price-unknown-unapproved` appears
+
+### Requirement: Only authorised access classes are eligible; approval before verification is a reviewed local overlay entry
+The system SHALL require overlay access in `local`, `api-key`, `free-tier` or `subscription-cli`; missing, unverified or `web-session` access yields `access-unverified`. Before upstream overlay verification, a model is explicitly approved only via a human-reviewed local overlay entry; no extra candidate field is added (ADR-021; DW-006).
+
+#### Scenario: Provider without overlay entry is unverified
+- **WHEN** `candidate.overlay` is undefined
+- **THEN** reasons include `access-unverified`
+
+#### Scenario: Web-session access is never authorised
+- **WHEN** the overlay access is `web-session`
+- **THEN** reasons include `access-unverified` even if the model is free and listed
+
+#### Scenario: Human-reviewed local overlay entry approves a model before upstream verification
+- **WHEN** no verified upstream overlay entry exists, AND a human has reviewed and added a local overlay entry giving an authorised access class
+- **THEN** `access-unverified` does not appear, provided all other checks pass
+
+### Requirement: Only listed models are eligible
+The system SHALL report `not-listed` for a candidate whose live listing (`candidate.listed`) is false; only listed models can be chosen (ADR-021; DW-005).
+
+#### Scenario: Unlisted model is excluded
+- **WHEN** `candidate.listed` is false
+- **THEN** reasons include `not-listed`
+
+### Requirement: Capability fits the role
+The system SHALL require `entry.tool_call === true` for role `worker` (`no-tool-calls`); SHALL require `(entry.limit.context ?? 0) >= ctx.minContext` (`context-too-small`); SHALL require `entry.reasoning === true` when `ctx.requireReasoning` is set (`no-reasoning`); architects SHALL NOT be rejected for lacking tool calls (ADR-021; DW-007, DW-008).
+
+#### Scenario: Worker needs tool calls
+- **WHEN** `ctx.role` is `worker` and `entry.tool_call` is not true
+- **THEN** reasons include `no-tool-calls`
+
+#### Scenario: Architect without tool calls is allowed
+- **WHEN** `ctx.role` is `architect` and `entry.tool_call` is false
+- **THEN** `no-tool-calls` does not appear
+
+#### Scenario: Small context is excluded
+- **WHEN** the entry context is below `ctx.minContext`
+- **THEN** reasons include `context-too-small`
+
+#### Scenario: Missing reasoning when required
+- **WHEN** `ctx.requireReasoning` is true and `entry.reasoning` is not true
+- **THEN** reasons include `no-reasoning`
+
+### Requirement: Training on prompts requires per-project consent, asked once at setup
+The system SHALL treat a provider as may-train when the overlay states `trainsOnPrompts` is true, and SHALL treat free-tier providers with no training statement as may-train. When may-train and `ctx.project.trainingConsent` is false, the reason SHALL be `training-consent-missing` (ADR-021; DW-023).
+
+#### Scenario: Free tier without statement needs consent
+- **WHEN** a candidate has access `free-tier`, no `trainsOnPrompts` statement, and the project has not consented
+- **THEN** reasons include `training-consent-missing`
+
+#### Scenario: Overlay-stated training on an api-key provider needs consent
+- **WHEN** a candidate has access `api-key` with overlay `trainsOnPrompts: true`, and the project has not consented
+- **THEN** reasons include `training-consent-missing`
+
+#### Scenario: Consent given makes the model eligible
+- **WHEN** the same may-train candidate is evaluated with `project.trainingConsent` true
+- **THEN** `training-consent-missing` does not appear
+
+#### Scenario: Consent is asked once at project setup
+- **WHEN** a new project is created
+- **THEN** training consent is asked once and stored in the project context, and later task runs do not ask again
+
+### Requirement: Account state gates eligibility
+The system SHALL report `signed-out` when the candidate's account is not signed in, and `limit-paused` while `account.pausedUntil` is greater than `ctx.now`; an expired pause SHALL NOT block eligibility (ADR-021; DW-006, DW-010).
+
+#### Scenario: Signed-out account is excluded
+- **WHEN** `candidate.account.signedIn` is false
+- **THEN** reasons include `signed-out`
+
+#### Scenario: Limit-paused account is excluded
+- **WHEN** `account.pausedUntil` is after `ctx.now`
+- **THEN** reasons include `limit-paused`
+
+#### Scenario: Expired pause is eligible
+- **WHEN** `account.pausedUntil` is at or before `ctx.now`
+- **THEN** `limit-paused` does not appear
+
+### Requirement: Project allow and deny lists filter eligibility, deny wins
+The system SHALL report `denied` when the `provider/model` key is in `ctx.project.deny`; SHALL report `not-allowed` when `ctx.project.allow` is non-empty and the key is not in it. Deny SHALL win over allow (ADR-021; DW-007).
+
+#### Scenario: Deny list excludes
+- **WHEN** the key is in the deny list
+- **THEN** reasons include `denied`
+
+#### Scenario: Key in both allow and deny gives denied
+- **WHEN** the key is in both `deny` and `allow`
+- **THEN** reasons include `denied` and do not include `not-allowed`
+
+#### Scenario: Allow list restricts
+- **WHEN** `ctx.project.allow` is non-empty and does not contain the key
+- **THEN** reasons include `not-allowed`
+
+### Requirement: Reasons form a closed set, are all reported, in canonical order
+The system SHALL produce reasons only from the closed set `access-unverified | not-listed | spend-paid | spend-unknown | price-unknown-unapproved | no-tool-calls | context-too-small | no-reasoning | training-consent-missing | signed-out | limit-paused | denied | not-allowed`, SHALL report every applicable reason in one call, and SHALL order them as declared here (ADR-021).
+
+#### Scenario: Multiple failures reported together in canonical order
+- **WHEN** a candidate is unlisted, paid under `free-only`, and signed out
+- **THEN** reasons are exactly `[not-listed, spend-paid, signed-out]` in that order
+
+### Requirement: Recovery candidates are eligible models on a different provider
+The system SHALL implement `recoveryCandidates(failed, candidates, ctx)` returning exactly the eligible candidates whose `provider` differs from `failed.provider`, so recovery never moves work to another account of the same provider (ADR-021; DW-006, DW-010).
+
+#### Scenario: Recovery skips same-provider other account
+- **WHEN** the failed task's provider matches another candidate's provider on a different account
+- **THEN** that candidate is not in the recovery set
+
+#### Scenario: Recovery allows another provider
+- **WHEN** an eligible candidate on a different provider is supplied
+- **THEN** it is in the recovery set
+
+#### Scenario: No recovery candidates when all are ineligible or same provider
+- **WHEN** no candidate is eligible on a different provider
+- **THEN** the recovery set is empty and the scheduler reports all ineligible rather than failing over within the provider
+
+### Requirement: Budget amounts and per-task cost ceilings are enforced outside eligible()
+The system SHALL NOT enforce budget amounts or per-task cost ceilings inside `eligible()`; `ctx.policy` carries only the spend mode and approved-unknown keys. Amount and ceiling enforcement is owned by the scheduler in change `task-lifecycle-controller` (ADR-021; DW-023).
+
+#### Scenario: Paid model under budget has no spend reason regardless of ceiling
+- **WHEN** a paid candidate is evaluated under `budget`
+- **THEN** `eligible()` reports no price reason, and any ceiling decision is left to the scheduler
+
+### Requirement: Merit ranking runs only on the eligible set
+The system SHALL NOT include merit scoring in `eligible()`; DW-008 merit ranking SHALL run only on models already judged eligible (ADR-021; DW-008).
+
+#### Scenario: High-merit but ineligible model stays ineligible
+- **WHEN** a model would merit-rank first but has a deny entry
+- **THEN** `eligible()` reports `denied` regardless of merit

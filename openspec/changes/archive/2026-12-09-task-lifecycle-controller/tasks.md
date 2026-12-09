@@ -11,4 +11,4 @@ Note: M0 is documentation-only, so this change lists documentation tasks only in
 ## 2. Validation
 
 - [x] 2.1 Run `openspec validate task-lifecycle-controller --strict` from the repository root and verify it exits cleanly with no errors or warnings — Result: `Change 'task-lifecycle-controller' is valid` (exit 0).
-- [ ] 2.2 Lead architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md at integration (workers do not edit them)
+- [x] 2.2 Lead architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md at integration (workers do not edit them)

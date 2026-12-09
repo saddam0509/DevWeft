@@ -1,0 +1,45 @@
+schema: spec-driven
+
+# DevWeft project context. Authority, in order: PRD (docs/requirements/PRD.md),
+# accepted ADRs (docs/decisions/), TECHNICAL-ARCHITECTURE.md, then this file.
+# OpenSpec adoption and workflow: docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md.
+context: |
+  DevWeft: local-first, terminal-first multi-agent software development system. Apache-2.0, public repo.
+  Stack (accepted ADRs): strict TypeScript, Node.js 24 LTS+ (ADR-016); node:sqlite behind a Store port (ADR-017);
+  loopback HTTP/JSON + SSE, MCP for agents (ADR-018); React 19 + Vite web UI (ADR-019); Ink 8 TUI + plain CLI (ADR-020);
+  two-package npm workspace (ADR-029). Every external dependency sits behind a DevWeft-owned port (TECHNICAL-ARCHITECTURE.md §2).
+  Accepted ADRs are binding. A change that contradicts one must propose a new or amended ADR, not silently diverge.
+  Do not repeat Point 1/2 research; cite the existing ADR or evidence instead.
+  Hard constraints: no unexpected paid calls (unknown price = paid, ADR-021); no telemetry (ADR-035);
+  Linux, macOS and Windows considered in every design (ADR-023); no credentials, private logs or customer code in the repo;
+  no new dependency without licence review (ADR-028); main is never changed without owner approval.
+  Branch names follow ADR-028: task/<id>-<slug>, docs/*, ai/integration.
+
+rules:
+  proposal:
+    - "Include a Traceability section listing: PRD ids (DW-xxx), ADR ids, GitHub issue (or 'none yet'), and EXECUTION.md scenarios affected"
+    - State what is out of scope
+    - State the owner approval required, if any (new dependency, ADR change, spend, install, GitHub settings)
+  specs:
+    - Every requirement cites at least one PRD id or ADR id in its text
+    - Every scenario is deterministic and testable without paid model calls
+    - Cover failure states, not only the happy path
+  design:
+    - Reference the ADRs and ports it relies on; record any ADR conflict as an open question
+    - Name platform differences (Linux, macOS, Windows) where behaviour differs
+  tasks:
+    - Each task names the files or modules it touches and the test or check that proves it
+    - Keep tasks small enough for one worker in one isolated worktree
+    - "Final tasks are 'openspec validate --strict' and updating PROJECT-STATUS.md and SESSION-HANDOVER.md"
+
+operations:
+  apply:
+    guidance:
+      - Implement only tasks of a change whose proposal the owner or lead architect approved
+      - Run targeted deterministic tests for changed behaviour; record results in tasks.md
+      - Work in the task's own worktree and branch; never push or merge without approval
+  archive:
+    guidance:
+      - "Archive only after review passed and 'openspec validate --strict' succeeds"
+      - Confirm the main specs in openspec/specs/ reflect the change before finishing
+      - "For a new capability, replace the placeholder '## Purpose' in openspec/specs/<capability>/spec.md, then rerun 'openspec validate --all --strict'"

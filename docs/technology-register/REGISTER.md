@@ -83,7 +83,7 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [Headroom](https://github.com/headroomlabs-ai/headroom) | Efficiency | Context compression candidate |
 | [GSD Core](https://github.com/open-gsd/gsd-core) | Workflow | Structured development, selective activation |
 | [Superpowers](https://github.com/obra/superpowers) | Workflow | Engineering methodology, task-specific |
-| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Workflow | Specification-driven development and existing project import |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Workflow | Adopted as DevWeft's mandatory development workflow, 1.16.1 ([ADR-036](../decisions/ADR-036-OPENSPEC-WORKFLOW.md)); product integration for user projects still a candidate |
 | [Agent Skills](https://agentskills.io/specification) | Standard | Portable skill format |
 | [Vercel Skills](https://github.com/vercel-labs/skills) | Skill manager | Discovery, install/sync after security review |
 | [Lightpanda](https://github.com/lightpanda-io/browser) | Browser | Chosen light DOM engine, separate process, not bundled (AGPL-3.0); screenshots ignore CSS ([ADR-026](../decisions/ADR-026-BROWSER-MANAGER.md)) |

@@ -37,5 +37,6 @@
 | DW-ADR-033 | Confirmed | [Logging: own JSON-lines writer, one redactor for logs, evidence and UI streams, size rotation, local-only retention](ADR-033-LOGGING.md) |
 | DW-ADR-034 | Confirmed (delegated) | [Plugin interface: declarative manifests or sandboxed out-of-process stdio JSON-RPC plugins with declared capabilities; no third-party code in the controller; M7](ADR-034-PLUGIN-INTERFACE.md) |
 | DW-ADR-035 | Confirmed (delegated) | [No telemetry; no automatic network calls the user did not configure; manual update checks](ADR-035-TELEMETRY.md) |
+| DW-ADR-036 | Confirmed | [OpenSpec mandatory for every feature, behaviour or architectural change: propose, approve, apply, validate, archive; traceability rules in `openspec/config.yaml`](ADR-036-OPENSPEC-WORKFLOW.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

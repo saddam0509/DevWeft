@@ -1,17 +1,17 @@
 # Graph Report - DevWeft  (2026-12-09)
 
 ## Corpus Check
-- 86 files · ~59,545 words
+- 128 files · ~98,782 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: (none) 5)
 
 ## Summary
-- 991 nodes · 1203 edges · 115 communities (109 shown, 6 thin omitted)
+- 1960 nodes · 2138 edges · 168 communities (163 shown, 5 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 17 edges (avg confidence: 0.95)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `458ab18c`
+- Built from commit: `aeb8f066`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -33,13 +33,13 @@
 - knowledge_gate.mjs
 - Requirement: Interruption and recovery transitions
 - Requirement: Interruption and recovery transitions
-- main.tsx
+- ADDED Requirements
 - Design: Provider catalogue, model eligibility and accounts
 - ADDED Requirements
 - Technical architecture (Point 2)
 - config.yaml
 - Requirements
-- ordewell-standalone.test.ts
+- ADDED Requirements
 - remote_gate.mjs
 - ADDED Requirements
 - Foundation candidates — selected source review
@@ -82,15 +82,15 @@
 - Requirement: Spend policy gates price classes; unknown under budget needs approval
 - Requirement: Spend policy gates price classes; unknown under budget needs approval
 - DevWeft — project status
-- Product vision
-- Skills, capabilities and security
+- Requirement: Widening project values are ignored, reported and approval-bound
+- Requirement: Redactor matches registered secrets and built-in token shapes
 - Requirement: Capability fits the role
 - Requirement: Training on prompts requires per-project consent, asked once at setup
 - Requirement: Capability fits the role
 - Requirement: Training on prompts requires per-project consent, asked once at setup
-- DevWeft agent instructions
-- Proposed architecture
-- Product requirements (initial baseline)
+- ADDED Requirements
+- Requirements
+- ADDED Requirements
 - Requirement: Account state gates eligibility
 - Requirement: Only authorised access classes are eligible; approval before verification is a reviewed local overlay entry
 - Requirement: Price class is free, paid or unknown — missing or partial price is unknown, never free
@@ -108,8 +108,8 @@
 - Requirement: Permissions
 - Requirement: Review queue and ai/integration integration
 - Requirement: Task CLI commands
-- DevWeft
-- Out of scope for this change
+- Requirements
+- ADDED Requirements
 - provider-eligibility Specification
 - task-lifecycle Specification
 - Requirement: Checkpoints
@@ -131,18 +131,71 @@
 - Requirement: MCP task tools
 - Requirement: Per-task checkout
 - Requirement: Store schema
+- ADDED Requirements
+- Requirements
+- Requirements
+- Requirement: Exit reasons map to task-lifecycle events
+- ADDED Requirements
+- Requirement: Exit reasons map to task-lifecycle events
+- Requirements
+- Decisions
+- Decisions
+- Decisions
+- Proposal
+- Proposal
+- Proposal
+- Proposal
+- Proposal
+- Proposal
+- Proposal
+- Proposal
+- ADDED Requirements
+- Requirements
+- Design
+- Requirement: High-severity file inventory findings
+- Requirement: High-severity file inventory findings
+- Tasks
+- Tasks
+- Requirement: Agent Skills validation
+- Requirement: Tree digest
+- Tasks
+- Tasks
+- Requirement: Agent Skills validation
+- Requirement: Tree digest
+- Requirement: High blocked; owner override per digest
+- Requirement: Local-only approval and override
+- Requirement: Medium-severity inventory findings and allowed-tools
+- Requirement: High blocked; owner override per digest
+- Requirement: Local-only approval and override
+- Requirement: Medium-severity inventory findings and allowed-tools
+- Requirement: External scanners behind the port
+- Requirement: Incomplete scan is never clean
+- Requirement: Low one-click approval
+- Requirement: Medium human review
+- Requirement: Never labelled safe
+- Requirement: Risk classification
+- Requirement: Sealed scanner execution
+- Requirement: External scanners behind the port
+- Requirement: Incomplete scan is never clean
+- Requirement: Low one-click approval
+- Requirement: Medium human review
+- Requirement: Never labelled safe
+- Requirement: Risk classification
+- Requirement: Sealed scanner execution
+- Requirement: Quarantine landing
+- skill-intake Specification
 
 ## God Nodes (most connected - your core abstractions)
 1. `recoveryCandidates()` - 19 edges
 2. `Requirement: Interruption and recovery transitions` - 18 edges
 3. `Requirement: Interruption and recovery transitions` - 18 edges
-4. `ADDED Requirements` - 16 edges
-5. `Requirements` - 16 edges
-6. `ADDED Requirements` - 14 edges
-7. `Requirements` - 14 edges
-8. `main()` - 11 edges
-9. `Design: Provider catalogue, model eligibility and accounts` - 10 edges
-10. `DevWeft — session handover` - 10 edges
+4. `ADDED Requirements` - 17 edges
+5. `Requirements` - 17 edges
+6. `ADDED Requirements` - 16 edges
+7. `Requirements` - 16 edges
+8. `ADDED Requirements` - 14 edges
+9. `Requirements` - 14 edges
+10. `ADDED Requirements` - 12 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Ownership (no duplication)` --references--> `recoveryCandidates()`  [INFERRED]
@@ -153,29 +206,29 @@
   openspec/changes/archive/2026-12-09-provider-catalogue-eligibility/proposal.md → docs/research/evidence/eligibility_gate.mjs
 - `Traceability` --references--> `recoveryCandidates()`  [INFERRED]
   openspec/changes/archive/2026-12-09-provider-catalogue-eligibility/proposal.md → docs/research/evidence/eligibility_gate.mjs
-- `Out of scope for this change` --references--> `recoveryCandidates()`  [INFERRED]
-  openspec/changes/archive/2026-12-09-provider-catalogue-eligibility/tasks.md → docs/research/evidence/eligibility_gate.mjs
+- `Recovery (EXECUTION scenarios 2, 3, 9; ADR-021)` --references--> `recoveryCandidates()`  [INFERRED]
+  openspec/changes/archive/2026-12-09-task-lifecycle-controller/design.md → docs/research/evidence/eligibility_gate.mjs
 
 ## Import Cycles
 - None detected.
 
-## Communities (115 total, 6 thin omitted)
+## Communities (168 total, 5 thin omitted)
 
 ### Community 0 - "ADDED Requirements"
 Cohesion: 0.18
 Nodes (11): ADDED Requirements, Requirement: Allowed state transitions, Requirement: Eligibility-gated leasing, Requirement: Task contract, Requirement: Work continues without an architect, Scenario: Architect plans a task in draft state, Scenario: Eligible candidate is leased, Scenario: Incomplete draft stays out of the scheduler (+3 more)
 
 ### Community 1 - "SESSION-HANDOVER.md"
-Cohesion: 0.14
-Nodes (7): Contributing, Decisions, Development skill inventory, Gaps, reviewed at M1 start, In use, Roadmap, Security
+Cohesion: 0.05
+Nodes (36): Development operating model (ADR-036, ADR-037), DevWeft agent instructions, General rules, graphify, OpenSpec is mandatory ([ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md)), Contributing, ADR-0014, Continuity and failure (+28 more)
 
 ### Community 2 - "harness.py"
 Cohesion: 0.10
 Nodes (7): free_port(), main(), post(), Upstream, free_port(), main(), winsize()
 
 ### Community 3 - "tui.tsx"
-Cohesion: 0.10
-Nodes (18): m, target, follow(), metricsWriter(), ADR-0018, App(), App(), count0() (+10 more)
+Cohesion: 0.06
+Nodes (22): m, target, follow(), metricsWriter(), ADR-0018, App(), App(), count0() (+14 more)
 
 ### Community 4 - "eligibility_gate.mjs"
 Cohesion: 0.09
@@ -229,9 +282,9 @@ Nodes (18): Requirement: Interruption and recovery transitions, Scenario: blocke
 Cohesion: 0.11
 Nodes (18): Requirement: Interruption and recovery transitions, Scenario: blocked to ready when the blocker clears, Scenario: checkpointed to ready for rescheduling, Scenario: draft to ready, Scenario: integrated to approved-merge on human approval, Scenario: leased expiry before start returns to ready, Scenario: leased to running, Scenario: ready to blocked when a decision is needed (+10 more)
 
-### Community 17 - "main.tsx"
-Cohesion: 0.14
-Nodes (4): DwEvent, sseBridge(), status(), ADR-0018
+### Community 17 - "ADDED Requirements"
+Cohesion: 0.04
+Nodes (45): ADDED Requirements, Purpose, Requirement: Config commands validate before writing, Requirement: Config files and locations, Requirement: One validation path for CLI and web UI, Requirement: Precedence and one-invocation flags, Requirement: Project files only tighten trust settings, Requirement: Schema rejects secrets, remote-access and runtime state (+37 more)
 
 ### Community 18 - "Design: Provider catalogue, model eligibility and accounts"
 Cohesion: 0.14
@@ -252,6 +305,10 @@ Nodes (12): guidance, guidance, context, operations, apply, archive, rules, desi
 ### Community 22 - "Requirements"
 Cohesion: 0.15
 Nodes (12): controller-recovery Specification, Purpose, Requirement: Controller crash restart reconciliation, Requirement: Limit-pause recovery, Requirement: No eligible model, Requirement: Stale-writer refusal, Requirements, Scenario: Account limit pause recovery (+4 more)
+
+### Community 23 - "ADDED Requirements"
+Cohesion: 0.04
+Nodes (45): ADDED Requirements, Purpose, Requirement: A logging failure never stops a task, Requirement: JSON-lines log format, Requirement: Log files for controller and workers, Requirement: Logs command reads local logs, Requirement: One redactor runs before every sink, Requirement: Redactor matches registered secrets and built-in token shapes (+37 more)
 
 ### Community 24 - "remote_gate.mjs"
 Cohesion: 0.23
@@ -362,8 +419,8 @@ Cohesion: 0.29
 Nodes (7): ADR-036 — OpenSpec is the mandatory specification-driven workflow, Alternatives, Consequences, Context, Decision, Enforcement, Reversal
 
 ### Community 52 - "recoveryCandidates"
-Cohesion: 0.48
-Nodes (7): recoveryCandidates(), Requirement: No failover to another account of the same provider; no pooling or warm-up, Scenario: Recovery may use a different provider, Scenario: Recovery skips same-provider accounts, Requirement: No failover to another account of the same provider; no pooling or warm-up, Scenario: Recovery may use a different provider, Scenario: Recovery skips same-provider accounts
+Cohesion: 0.29
+Nodes (9): recoveryCandidates(), Requirement: No failover to another account of the same provider; no pooling or warm-up, Scenario: Recovery may use a different provider, Scenario: Recovery skips same-provider accounts, Out of scope for this change, Tasks: provider-catalogue-eligibility (M0 — documentation only), Requirement: No failover to another account of the same provider; no pooling or warm-up, Scenario: Recovery may use a different provider (+1 more)
 
 ### Community 53 - "Design: Task lifecycle controller"
 Cohesion: 0.29
@@ -417,13 +474,13 @@ Nodes (6): Requirement: Spend policy gates price classes; unknown under budget n
 Cohesion: 0.33
 Nodes (6): DevWeft — project status, Known limitations, Next — Point 3 detailed functional specifications, Parked for the owner (needs a decision, download, account or settings change), Planning sequence, Repository rules
 
-### Community 66 - "Product vision"
-Cohesion: 0.40
-Nodes (5): Audiences, Mission, Product principles, Product vision, Success
+### Community 66 - "Requirement: Widening project values are ignored, reported and approval-bound"
+Cohesion: 0.04
+Nodes (45): configuration Specification, Purpose, Requirement: Config commands validate before writing, Requirement: Config files and locations, Requirement: One validation path for CLI and web UI, Requirement: Precedence and one-invocation flags, Requirement: Project files only tighten trust settings, Requirement: Schema rejects secrets, remote-access and runtime state (+37 more)
 
-### Community 67 - "Skills, capabilities and security"
-Cohesion: 0.40
-Nodes (5): Capability types and scope, Lifecycle, Security baseline, Security boundaries, Skills, capabilities and security
+### Community 67 - "Requirement: Redactor matches registered secrets and built-in token shapes"
+Cohesion: 0.04
+Nodes (45): logging Specification, Purpose, Requirement: A logging failure never stops a task, Requirement: JSON-lines log format, Requirement: Log files for controller and workers, Requirement: Logs command reads local logs, Requirement: One redactor runs before every sink, Requirement: Redactor matches registered secrets and built-in token shapes (+37 more)
 
 ### Community 68 - "Requirement: Capability fits the role"
 Cohesion: 0.40
@@ -441,17 +498,17 @@ Nodes (5): Requirement: Capability fits the role, Scenario: Architect without to
 Cohesion: 0.40
 Nodes (5): Requirement: Training on prompts requires per-project consent, asked once at setup, Scenario: Consent given makes the model eligible, Scenario: Consent is asked once at project setup, Scenario: Free tier without statement needs consent, Scenario: Overlay-stated training on an api-key provider needs consent
 
-### Community 72 - "DevWeft agent instructions"
-Cohesion: 0.40
-Nodes (5): Development operating model (ADR-036, ADR-037), DevWeft agent instructions, General rules, graphify, OpenSpec is mandatory ([ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md))
+### Community 72 - "ADDED Requirements"
+Cohesion: 0.05
+Nodes (41): ADDED Requirements, Purpose, Requirement: Activation refuses unapproved or mismatched skills, Requirement: Agent paths unverified until tested, Requirement: Approved-skill record, Requirement: Local-only registry writes, Requirement: Per-task activation copies selected skills only, Requirement: Pinned storage path (+33 more)
 
-### Community 73 - "Proposed architecture"
-Cohesion: 0.50
-Nodes (4): Continuity and failure, Proposed architecture, Selection principles, Subsystems
+### Community 73 - "Requirements"
+Cohesion: 0.05
+Nodes (41): Purpose, Requirement: Activation refuses unapproved or mismatched skills, Requirement: Agent paths unverified until tested, Requirement: Approved-skill record, Requirement: Local-only registry writes, Requirement: Per-task activation copies selected skills only, Requirement: Pinned storage path, Requirement: Re-verification before every sync (+33 more)
 
-### Community 74 - "Product requirements (initial baseline)"
-Cohesion: 0.50
-Nodes (4): Explicit constraints, Open decisions, Personas and onboarding, Product requirements (initial baseline)
+### Community 74 - "ADDED Requirements"
+Cohesion: 0.05
+Nodes (36): ADDED Requirements, client-api Specification, Purpose, Requirement: Admission before every route, Requirement: CLI bearer token, Requirement: Contract version endpoint, Requirement: Host must be DevWeft's loopback authority, Requirement: Local scope is local-only (+28 more)
 
 ### Community 75 - "Requirement: Account state gates eligibility"
 Cohesion: 0.50
@@ -521,9 +578,13 @@ Nodes (4): Requirement: Review queue and ai/integration integration, Scenario: P
 Cohesion: 0.50
 Nodes (4): Requirement: Task CLI commands, Scenario: Agent or architect cannot approve-merge, Scenario: Human approves a protected-branch merge, Scenario: Task list shows per-project status
 
-### Community 92 - "DevWeft"
-Cohesion: 0.50
-Nodes (4): DevWeft, Documentation, Planned capabilities, Vision
+### Community 92 - "Requirements"
+Cohesion: 0.05
+Nodes (36): client-api Specification, Purpose, Requirement: Admission before every route, Requirement: CLI bearer token, Requirement: Contract version endpoint, Requirement: Host must be DevWeft's loopback authority, Requirement: Local scope is local-only, Requirement: Loopback-only versioned contract (+28 more)
+
+### Community 93 - "ADDED Requirements"
+Cohesion: 0.06
+Nodes (35): ADDED Requirements, Purpose, remote-access Specification, Requirement: Allowed hosts are exact and changes need https Origin, Requirement: Bearer token never accepted remotely, Requirement: Default remote scopes are read and approve, Requirement: No remote settings in files, Requirement: Pairing codes are local, single-use, 5-minute (+27 more)
 
 ### Community 96 - "Requirement: Checkpoints"
 Cohesion: 0.67
@@ -597,25 +658,233 @@ Nodes (3): Requirement: Per-task checkout, Scenario: Checkout created on lease, 
 Cohesion: 0.67
 Nodes (3): Requirement: Store schema, Scenario: Events ids are append-only and never reused, Scenario: Every row carries project_id
 
+### Community 115 - "ADDED Requirements"
+Cohesion: 0.06
+Nodes (35): ADDED Requirements, Purpose, Requirement: Doctor command reports paths, warnings and checks, Requirement: Doctor lists configured outbound destinations, Requirement: Folders are created user-only and cache is deletable, Requirement: No telemetry and no unconfigured network calls, Requirement: Per-OS data roots, Requirement: Platform module needs no dependency (+27 more)
+
+### Community 116 - "Requirements"
+Cohesion: 0.06
+Nodes (35): platform Specification, Purpose, Requirement: Doctor command reports paths, warnings and checks, Requirement: Doctor lists configured outbound destinations, Requirement: Folders are created user-only and cache is deletable, Requirement: No telemetry and no unconfigured network calls, Requirement: Per-OS data roots, Requirement: Platform module needs no dependency (+27 more)
+
+### Community 117 - "Requirements"
+Cohesion: 0.06
+Nodes (35): Purpose, remote-access Specification, Requirement: Allowed hosts are exact and changes need https Origin, Requirement: Bearer token never accepted remotely, Requirement: Default remote scopes are read and approve, Requirement: No remote settings in files, Requirement: Pairing codes are local, single-use, 5-minute, Requirement: Remote mode off by default, loopback listener (+27 more)
+
+### Community 118 - "Requirement: Exit reasons map to task-lifecycle events"
+Cohesion: 0.06
+Nodes (34): ADDED Requirements, Purpose, Requirement: Environment is cleared to an allowlist plus selected-account variables, Requirement: Exit reasons map to task-lifecycle events, Requirement: MCP task tools are DevWeft-hosted and fencing-checked, Requirement: Sandbox-unavailable releases the lease and offers L0, Requirement: Stop and crash kill the whole process tree, Requirement: Worker output goes to the per-attempt log through the redactor (+26 more)
+
+### Community 119 - "ADDED Requirements"
+Cohesion: 0.06
+Nodes (34): ADDED Requirements, Purpose, Requirement: All processes start only through SandboxBackend, Requirement: Checkout cloning never exposes main, Requirement: doctor reports available levels with reasons, Requirement: L0 is always available with clone, allowlist, group kill and limits, Requirement: L1 confines the whole worker process where available, Requirement: L2 sealed runs are offline and read-only (+26 more)
+
+### Community 120 - "Requirement: Exit reasons map to task-lifecycle events"
+Cohesion: 0.06
+Nodes (34): Purpose, Requirement: Environment is cleared to an allowlist plus selected-account variables, Requirement: Exit reasons map to task-lifecycle events, Requirement: MCP task tools are DevWeft-hosted and fencing-checked, Requirement: Sandbox-unavailable releases the lease and offers L0, Requirement: Stop and crash kill the whole process tree, Requirement: Worker output goes to the per-attempt log through the redactor, Requirement: Worker start is adapter-owned and leased-only (+26 more)
+
+### Community 121 - "Requirements"
+Cohesion: 0.06
+Nodes (34): Purpose, Requirement: All processes start only through SandboxBackend, Requirement: Checkout cloning never exposes main, Requirement: doctor reports available levels with reasons, Requirement: L0 is always available with clone, allowlist, group kill and limits, Requirement: L1 confines the whole worker process where available, Requirement: L2 sealed runs are offline and read-only, Requirement: Unavailable L1 is reported, L0 offered under its label, never silent (+26 more)
+
+### Community 122 - "Decisions"
+Cohesion: 0.11
+Nodes (18): Context, D10. Platform differences that change behaviour (ADR-023), D1. Resolution order and layering (ADR-031), D2. Tighten-only is schema-driven and mechanical (ADR-031), D3. Secrets never enter config; validation fails closed (ADR-031, ADR-027), D4. One `Platform.paths()` resolution, per-OS defaults, one-folder override (ADR-032, ADR-023), D5. User-only folders; cache is disposable; the token stays tighter (ADR-032, ADR-018), D6. `doctor` is a registry, not a hard-coded list (ADR-023, ADR-032, ADR-035) (+10 more)
+
+### Community 123 - "Decisions"
+Cohesion: 0.11
+Nodes (17): Adapter ownership and pinning, Consumed contracts (referenced by name only), Context, Decisions, Design: Worker execution and sandbox, Doctor checks, Environment construction, Exit-reason to lifecycle mapping (+9 more)
+
+### Community 124 - "Decisions"
+Cohesion: 0.12
+Nodes (15): Context, Credential handling, Decisions, Design, Goals / Non-Goals, Migration Plan, One admission function before every route, Open Questions (+7 more)
+
+### Community 125 - "Proposal"
+Cohesion: 0.15
+Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
+
+### Community 126 - "Proposal"
+Cohesion: 0.15
+Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
+
+### Community 127 - "Proposal"
+Cohesion: 0.15
+Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
+
+### Community 128 - "Proposal"
+Cohesion: 0.15
+Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
+
+### Community 129 - "Proposal"
+Cohesion: 0.15
+Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
+
+### Community 130 - "Proposal"
+Cohesion: 0.15
+Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
+
+### Community 131 - "Proposal"
+Cohesion: 0.15
+Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
+
+### Community 132 - "Proposal"
+Cohesion: 0.15
+Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
+
+### Community 133 - "ADDED Requirements"
+Cohesion: 0.20
+Nodes (9): ADDED Requirements, Purpose, Requirement: Inspection never executes skill code, Requirement: Licence detection and unknown licence, Scenario: Install script is not run during inspection, Scenario: Known licence is recorded, Scenario: Lifecycle hook is not run during inspection, Scenario: Unknown licence goes to human review (+1 more)
+
+### Community 134 - "Requirements"
+Cohesion: 0.20
+Nodes (10): Requirement: Inspection never executes skill code, Requirement: Licence detection and unknown licence, Requirement: Quarantine landing, Requirements, Scenario: Install script is not run during inspection, Scenario: Known licence is recorded, Scenario: Lifecycle hook is not run during inspection, Scenario: New skill lands in quarantine (+2 more)
+
+### Community 135 - "Design"
+Cohesion: 0.25
+Nodes (7): Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs
+
+### Community 136 - "Requirement: High-severity file inventory findings"
+Cohesion: 0.25
+Nodes (8): Requirement: High-severity file inventory findings, Scenario: Binary file is high, Scenario: Install script file is high, Scenario: npm lifecycle hook is high, Scenario: Oversize single file is high, Scenario: Oversize total is high, Scenario: Symlink escaping the skill folder is high, Scenario: Unparsable package.json is high
+
+### Community 137 - "Requirement: High-severity file inventory findings"
+Cohesion: 0.25
+Nodes (8): Requirement: High-severity file inventory findings, Scenario: Binary file is high, Scenario: Install script file is high, Scenario: npm lifecycle hook is high, Scenario: Oversize single file is high, Scenario: Oversize total is high, Scenario: Symlink escaping the skill folder is high, Scenario: Unparsable package.json is high
+
+### Community 138 - "Tasks"
+Cohesion: 0.29
+Nodes (6): 1. Traceability and contract fidelity, 2. Acceptance criteria 1–3 (spec scenarios), 3. Requirement format checks, 4. Validation and integration, Tasks, Workflow follow-up
+
+### Community 139 - "Tasks"
+Cohesion: 0.29
+Nodes (6): 1. Traceability of accepted decisions, 2. Scenarios required by the proposal, 3. Design contracts and platform notes, 4. Validation and integration, Tasks, Workflow follow-up
+
+### Community 140 - "Requirement: Agent Skills validation"
+Cohesion: 0.33
+Nodes (6): Requirement: Agent Skills validation, Scenario: Invalid name format is high, Scenario: Missing description is high, Scenario: Missing SKILL.md is high, Scenario: Name not matching parent folder is high, Scenario: Oversize description is high
+
+### Community 141 - "Requirement: Tree digest"
+Cohesion: 0.33
+Nodes (6): Requirement: Tree digest, Scenario: Added file changes digest, Scenario: Content edit changes digest, Scenario: Digest is stable across copies, Scenario: Executable-bit change changes digest, Scenario: Symlink retarget changes digest
+
+### Community 142 - "Tasks"
+Cohesion: 0.33
+Nodes (5): 1. Traceability checks, 2. Acceptance-criteria checks (proposal criteria 1-6), 3. Validation and handover, Tasks, Workflow follow-up
+
+### Community 143 - "Tasks"
+Cohesion: 0.33
+Nodes (5): 1. Documentation completeness, 2. Acceptance criteria (proposal.md), 3. Handover, Tasks, Workflow follow-up
+
+### Community 144 - "Requirement: Agent Skills validation"
+Cohesion: 0.33
+Nodes (6): Requirement: Agent Skills validation, Scenario: Invalid name format is high, Scenario: Missing description is high, Scenario: Missing SKILL.md is high, Scenario: Name not matching parent folder is high, Scenario: Oversize description is high
+
+### Community 145 - "Requirement: Tree digest"
+Cohesion: 0.33
+Nodes (6): Requirement: Tree digest, Scenario: Added file changes digest, Scenario: Content edit changes digest, Scenario: Digest is stable across copies, Scenario: Executable-bit change changes digest, Scenario: Symlink retarget changes digest
+
+### Community 146 - "Requirement: High blocked; owner override per digest"
+Cohesion: 0.40
+Nodes (5): Requirement: High blocked; owner override per digest, Scenario: High without override is blocked, Scenario: Override does not carry to a new digest, Scenario: Override without a reason is refused, Scenario: Owner override unblocks one digest
+
+### Community 147 - "Requirement: Local-only approval and override"
+Cohesion: 0.40
+Nodes (5): Requirement: Local-only approval and override, Scenario: Agent or architect cannot approve, Scenario: Local owner approval is admitted, Scenario: Remote principal cannot approve, Scenario: Remote principal cannot override
+
+### Community 148 - "Requirement: Medium-severity inventory findings and allowed-tools"
+Cohesion: 0.40
+Nodes (5): Requirement: Medium-severity inventory findings and allowed-tools, Scenario: allowed-tools is surfaced as medium, Scenario: Executable script is medium, Scenario: Internal symlink is medium, Scenario: No allowed-tools declaration
+
+### Community 149 - "Requirement: High blocked; owner override per digest"
+Cohesion: 0.40
+Nodes (5): Requirement: High blocked; owner override per digest, Scenario: High without override is blocked, Scenario: Override does not carry to a new digest, Scenario: Override without a reason is refused, Scenario: Owner override unblocks one digest
+
+### Community 150 - "Requirement: Local-only approval and override"
+Cohesion: 0.40
+Nodes (5): Requirement: Local-only approval and override, Scenario: Agent or architect cannot approve, Scenario: Local owner approval is admitted, Scenario: Remote principal cannot approve, Scenario: Remote principal cannot override
+
+### Community 151 - "Requirement: Medium-severity inventory findings and allowed-tools"
+Cohesion: 0.40
+Nodes (5): Requirement: Medium-severity inventory findings and allowed-tools, Scenario: allowed-tools is surfaced as medium, Scenario: Executable script is medium, Scenario: Internal symlink is medium, Scenario: No allowed-tools declaration
+
+### Community 152 - "Requirement: External scanners behind the port"
+Cohesion: 0.50
+Nodes (4): Requirement: External scanners behind the port, Scenario: JSON scanner output is normalised, Scenario: No external scanner installed, Scenario: SARIF scanner output is normalised
+
+### Community 153 - "Requirement: Incomplete scan is never clean"
+Cohesion: 0.50
+Nodes (4): Requirement: Incomplete scan is never clean, Scenario: Completed scan with zero findings, Scenario: Scanner crashes before output, Scenario: Scanner reports incomplete
+
+### Community 154 - "Requirement: Low one-click approval"
+Cohesion: 0.50
+Nodes (4): Requirement: Low one-click approval, Scenario: Low skill approved in one click, Scenario: Low skill with incomplete scan is not approved as clean, Scenario: Low skill with unknown licence is not one-click approved
+
+### Community 155 - "Requirement: Medium human review"
+Cohesion: 0.50
+Nodes (4): Requirement: Medium human review, Scenario: Human approves a medium skill, Scenario: Human rejects a medium skill, Scenario: Medium awaits review with findings shown
+
+### Community 156 - "Requirement: Never labelled safe"
+Cohesion: 0.50
+Nodes (4): Requirement: Never labelled safe, Scenario: Clean result wording, Scenario: Incomplete scan is not shown as no findings, Scenario: The word safe is not used as a verdict
+
+### Community 157 - "Requirement: Risk classification"
+Cohesion: 0.50
+Nodes (4): Requirement: Risk classification, Scenario: High finding dominates, Scenario: Medium only, Scenario: No findings is low
+
+### Community 158 - "Requirement: Sealed scanner execution"
+Cohesion: 0.50
+Nodes (4): Requirement: Sealed scanner execution, Scenario: No model call during sealed scan, Scenario: Scanner network attempt is refused, Scenario: Scanner runs sealed with no network
+
+### Community 159 - "Requirement: External scanners behind the port"
+Cohesion: 0.50
+Nodes (4): Requirement: External scanners behind the port, Scenario: JSON scanner output is normalised, Scenario: No external scanner installed, Scenario: SARIF scanner output is normalised
+
+### Community 160 - "Requirement: Incomplete scan is never clean"
+Cohesion: 0.50
+Nodes (4): Requirement: Incomplete scan is never clean, Scenario: Completed scan with zero findings, Scenario: Scanner crashes before output, Scenario: Scanner reports incomplete
+
+### Community 161 - "Requirement: Low one-click approval"
+Cohesion: 0.50
+Nodes (4): Requirement: Low one-click approval, Scenario: Low skill approved in one click, Scenario: Low skill with incomplete scan is not approved as clean, Scenario: Low skill with unknown licence is not one-click approved
+
+### Community 162 - "Requirement: Medium human review"
+Cohesion: 0.50
+Nodes (4): Requirement: Medium human review, Scenario: Human approves a medium skill, Scenario: Human rejects a medium skill, Scenario: Medium awaits review with findings shown
+
+### Community 163 - "Requirement: Never labelled safe"
+Cohesion: 0.50
+Nodes (4): Requirement: Never labelled safe, Scenario: Clean result wording, Scenario: Incomplete scan is not shown as no findings, Scenario: The word safe is not used as a verdict
+
+### Community 164 - "Requirement: Risk classification"
+Cohesion: 0.50
+Nodes (4): Requirement: Risk classification, Scenario: High finding dominates, Scenario: Medium only, Scenario: No findings is low
+
+### Community 165 - "Requirement: Sealed scanner execution"
+Cohesion: 0.50
+Nodes (4): Requirement: Sealed scanner execution, Scenario: No model call during sealed scan, Scenario: Scanner network attempt is refused, Scenario: Scanner runs sealed with no network
+
+### Community 166 - "Requirement: Quarantine landing"
+Cohesion: 0.67
+Nodes (3): Requirement: Quarantine landing, Scenario: New skill lands in quarantine, Scenario: Quarantined skill is not synchronised
+
 ## Knowledge Gaps
 - **12 isolated node(s):** `ADR-0017`, `ADR-0025`, `ADR-0018`, `ADR-0014`, `ADR-0027` (+7 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 680 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1412 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **5 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `recoveryCandidates()` connect `recoveryCandidates` to `DevWeft — project status`, `eligibility_gate.mjs`, `Decisions`, `Design: Provider catalogue, model eligibility and accounts`, `Proposal: task-lifecycle-controller`, `Out of scope for this change`, `provider-eligibility Specification`, `Proposal: Provider catalogue, model eligibility and accounts`?**
-  _High betweenness centrality (0.199) - this node is a cross-community bridge._
+- **Why does `recoveryCandidates()` connect `recoveryCandidates` to `DevWeft — project status`, `eligibility_gate.mjs`, `Decisions`, `Design: Provider catalogue, model eligibility and accounts`, `Proposal: task-lifecycle-controller`, `provider-eligibility Specification`, `Proposal: Provider catalogue, model eligibility and accounts`?**
+  _High betweenness centrality (0.059) - this node is a cross-community bridge._
 - **Are the 17 inferred relationships involving `recoveryCandidates()` (e.g. with `Ownership (no duplication)` and `Out of scope`) actually correct?**
   _`recoveryCandidates()` has 17 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `ADR-0017`, `ADR-0025`, `ADR-0018` to the rest of the system?**
   _12 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `SESSION-HANDOVER.md` be split into smaller, more focused modules?**
-  _Cohesion score 0.1404081632653061 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.054392236976506636 - nodes in this community are weakly interconnected._
 - **Why does `Purpose` connect `provider-eligibility Specification` to `recoveryCandidates`?**
-  _High betweenness centrality (0.071) - this node is a cross-community bridge._
+  _High betweenness centrality (0.017) - this node is a cross-community bridge._
 - **Should `harness.py` be split into smaller, more focused modules?**
   _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._
-- **Why does `provider-eligibility Specification` connect `provider-eligibility Specification` to `Requirements`?**
-  _High betweenness centrality (0.070) - this node is a cross-community bridge._
+- **Why does `Requirements` connect `Requirements` to `Requirement: Spend policy gates price classes; unknown under budget needs approval`, `Requirement: Capability fits the role`, `Requirement: Training on prompts requires per-project consent, asked once at setup`, `Requirement: Account state gates eligibility`, `Requirement: Only authorised access classes are eligible; approval before verification is a reviewed local overlay entry`, `Requirement: Price class is free, paid or unknown — missing or partial price is unknown, never free`, `Requirement: Project allow and deny lists filter eligibility, deny wins`, `Requirement: Recovery candidates are eligible models on a different provider`, `Requirement: The eligibility filter is a pure deterministic function with canonical reason order`, `provider-eligibility Specification`?**
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._

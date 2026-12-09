@@ -18,13 +18,22 @@ The single durable record an incoming architect (Claude Code primary, Codex stan
 - Queue: see `agent-manager task list`. In-flight worker sessions: see `agent-manager sessions`.
 - Open owner actions: OA-1 to OA-6.
 - Lease task: `d633bdc7` (held by 92f67aac).
-- Integrated: M1-01, M1-03 to M1-10 and M1-04b (#17, #19–#26, #30). `docs/foundation` has 345 tests and 35 valid specs, pushed.
-- In flight:
-  - M1-11 (#27) CLI, worktree `../DevWeft-worktrees/m1-11-cli`, base 7ab3913.
-  - The first session, impl-m1-11-cli 26abce4b, ran out of context and still holds IMPL 679edee1.
-  - A continuation session, impl-m1-11-cli-2 11e479bf, is working without a claim.
-  - REVIEW 4e5c0d65 waits on 679edee1.
-- Open item for M1-12: the MCP server process is a second store writer. Route it through the controller, or move the fence check inside the store transaction (see the M1-10 design review).
+- Lease: `LEASE architect` d633bdc7 is held by the Claude Code session 92f67aac.
+  - It was kept through the five-hour quota stop on 2026-12-09.
+  - Codex (architect-backup 4a0d0f77) gathered evidence and reviewed while it was paused, then handed back at 20:21. Codex is on standby.
+- Integrated:
+  - M1-01, M1-03 to M1-11 and M1-04b (#17, #19–#27, #30).
+  - docs/codex-continuity: Codex OpenSpec skills, failover evidence and OA-11.
+  - `docs/foundation` has 368 tests (+1 opt-in skip) and 36 valid specs, pushed.
+- M1-11 decision: protected-merge approval is disabled in M1 (501 `protected-approval-unavailable`).
+  - No trustworthy human authentication exists, and ADR-028 keeps protected merges with the owner.
+  - A later milestone needs an authentication-bound approval before re-enabling it.
+- In flight: M1-12 (#28).
+  - Worktree `../DevWeft-worktrees/m1-12-restart-reconciliation`, base 476fba4.
+  - Worker impl-m1-12-restart e3473d04, IMPL 1bbd6406, REVIEW 9ecf613c.
+  - Spec decisions: per-attempt Unix socket with a 32-byte capability; restart identity from pid, start time and boot id; the fence check moves inside the store transaction.
+- Drafted, not queued: the M2 priced-candidate resolution spec, on branch `docs/spec-m2-priced-candidate-resolution` (4efcddd). It is acceptable as written and is queued with M2.
+- Next after M1-12: M1-13 (#29), the release 0.1 gate run by the owner (OA-11).
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
 - Next ready after review:

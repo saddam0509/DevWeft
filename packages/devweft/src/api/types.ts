@@ -1,0 +1,130 @@
+// API port types (ADR-018): the loopback HTTP/JSON + SSE contract other
+// modules use. Other modules import only `index.ts`; this file holds shapes.
+
+import type { Store } from '../store/index.ts';
+import type { Redactor } from '../log/index.ts';
+
+/** Route scopes (ADR-018). `local` covers every scope. */
+export type Scope = 'read' | 'approve' | 'local';
+
+/** An admitted principal (ADR-018). `remote` is granted by M7 only. */
+export interface Principal {
+  kind: 'cli' | 'ui' | 'remote';
+  id: string;
+  scopes: readonly Scope[];
+}
+
+/** A route's declared scope. A route declaring none is refused (client-api). */
+export interface RouteDecl {
+  scope?: Scope;
+}
+
+/** Admission outcome: ok carries principal + scopes; refusal carries status + code. */
+export type AdmitResult =
+  | { ok: true; principal: Principal; scopes: readonly Scope[] }
+  | { ok: false; status: 400 | 401 | 403 | 421; code: string };
+
+/** Header view `admit()` reads. Header names are lower-case (Node convention). */
+export interface AdmitHeaders {
+  host?: string;
+  origin?: string;
+  authorization?: string;
+  cookie?: string;
+}
+
+/** Inputs for the pure `admit()` gate (credentials resolved by the caller). */
+export interface AdmitInput {
+  method: string;
+  headers: AdmitHeaders;
+  /** DevWeft's own loopback authorities (`127.0.0.1:<port>` etc.). */
+  authorities: ReadonlySet<string>;
+  /** DevWeft's own origins (`http://<authority>`). */
+  origins: ReadonlySet<string>;
+  /** Token-file bearer token (constant-time compared inside `admit()`). */
+  bearerToken: string;
+  /** True when the session id maps to a stored hashed UI session. */
+  hasUiSession(sessionId: string): boolean;
+  /** Test seam: an already-authenticated principal (e.g. a remote one). */
+  principalOverride?: Principal;
+}
+
+/** A command delegated to the controller (injected; M1-11 wiring). */
+export interface TaskCommandRequest {
+  method: 'POST';
+  path: string;
+  principal: Principal;
+  scopes: readonly Scope[];
+  /** Parsed JSON body, or `null` when the body was empty/malformed-absent. */
+  body: unknown;
+}
+
+/** A handler reply: status + JSON body, written verbatim by the api module. */
+export interface TaskCommandResult {
+  status: number;
+  body: unknown;
+}
+
+/**
+ * Injected controller command handler. Write routes delegate here so the api
+ * module never imports the controller (M1-06/M1-11). Throwing an error with
+ * `status`/`code` fields maps to the envelope; any other throw is 500.
+ */
+export interface TaskCommandHandler {
+  handleCommand(request: TaskCommandRequest): TaskCommandResult | Promise<TaskCommandResult>;
+}
+
+/** Options for `createApiServer`. */
+export interface ApiServerOptions {
+  /** Durable store (task reads, events, UI session hashes). */
+  store: Store;
+  /**
+   * Database file holding the hashed `ui_sessions` table. Defaults to the
+   * store's own file when the caller knows it (M1-11 passes it); otherwise
+   * a sidecar `<tokenFile>.sessions.db` in the same config directory.
+   */
+  storePath?: string;
+  /** Owner-only bearer-token file path (created 0600 when absent). */
+  tokenFile: string;
+  /** Shared redactor; defaults to a fresh one from the log port. */
+  redactor?: Redactor;
+  /** Injectable clock (epoch ms); default `Date.now`. */
+  now?: () => number;
+  /** Product version returned by `GET /v1/version`. Default from the package. */
+  devweftVersion?: string;
+  /** Contract version returned by `GET /v1/version`. Default `"1.0.0"`. */
+  apiVersion?: string;
+  /** Bind address. Always loopback; default `127.0.0.1`. */
+  host?: string;
+  /** Port to bind; default `0` (ephemeral). */
+  port?: number;
+  /** One-time UI bootstrap token accepted at `GET /ui?t=…` (M1-11 mints it). */
+  uiBootstrapToken?: string;
+  /** Injected controller handler for write routes; absent ⇒ 501. */
+  handlers?: TaskCommandHandler;
+  /** SSE tail poll interval in ms; default 50. */
+  ssePollMs?: number;
+}
+
+/** A running api server. */
+export interface ApiServer {
+  /** Bind and listen; resolves with the bound address. */
+  listen(): Promise<{ address: string; port: number }>;
+  /** Stop listening and end open streams. */
+  close(): Promise<void>;
+  /** The bound address, or throws before `listen()` has resolved. */
+  address(): { address: string; port: number };
+  /** Mint a fresh one-time UI bootstrap token (single-use; M1-11 prints it). */
+  mintUiBootstrapToken(): string;
+}
+
+/** Base error for api failures (token file, server lifecycle). */
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(message: string, code = 'api-error', status = 500) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+  }
+}

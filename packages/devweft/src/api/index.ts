@@ -1,0 +1,22 @@
+// API port (ADR-018): loopback HTTP/JSON + SSE — one `admit()` gate, the
+// shared error envelope, `GET /v1/version`, store-backed task reads and an
+// SSE stream resumed by `Last-Event-ID`. Other modules import only this
+// file. Node built-ins only; no packages. Remote access (M7), the web UI
+// (M5) and CLI/controller wiring (M1-11) are later tasks.
+export { createApiServer } from './api.ts';
+export { admit } from './admit.ts';
+export { requireBearerToken } from './token.ts';
+export { ApiError } from './types.ts';
+export type {
+  AdmitHeaders,
+  AdmitInput,
+  AdmitResult,
+  ApiServer,
+  ApiServerOptions,
+  Principal,
+  RouteDecl,
+  Scope,
+  TaskCommandHandler,
+  TaskCommandRequest,
+  TaskCommandResult,
+} from './types.ts';

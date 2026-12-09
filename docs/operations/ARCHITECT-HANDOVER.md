@@ -18,17 +18,15 @@ The single durable record an incoming architect (Claude Code primary, Codex stan
 - Queue: see `agent-manager task list`. In-flight worker sessions: see `agent-manager sessions`.
 - Open owner actions: OA-1 to OA-6.
 - Lease task: `d633bdc7` (held by 92f67aac).
-- Integrated: M1-01, M1-03, M1-04, M1-05, M1-06, M1-07 and M1-08 (#17, #19–#24). `docs/foundation` has 286 tests and 35 valid specs, pushed.
-- In flight, base 26e8281. Each task has a session, IMPL task, REVIEW task and worktree:
+- Integrated: M1-01, M1-03 to M1-09 and M1-04b (#17, #19–#25, #30). `docs/foundation` has 317 tests and 35 valid specs, pushed.
+- In flight. Each task has a session, IMPL task, REVIEW task and worktree:
 
-  | Task | Session | IMPL | REVIEW | Worktree |
-  |---|---|---|---|---|
-  | M1-04b (#30) | impl-m1-04b-store-writers 73b0aea6 | 1204a872 | b93888a3 | `../DevWeft-worktrees/m1-04b-store-writers` |
-  | M1-09 (#25) | impl-m1-09-checkout e48ca74c | 820b72f1 | a65cef75 | `../DevWeft-worktrees/m1-09-checkout` |
+  | Task | Session | IMPL | REVIEW | Worktree | Base |
+  |---|---|---|---|---|---|
+  | M1-10 (#26) | impl-m1-10-process-backend 34f97c65 | 00c38266 | 2f9f80a7 | `../DevWeft-worktrees/m1-10-process-backend` | 4efd4ef |
+  | M1-11 (#27) | impl-m1-11-cli 26abce4b | 679edee1 | 4e5c0d65 | `../DevWeft-worktrees/m1-11-cli` | 7ab3913 |
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
 - Next ready after review:
-  - M1-11 CLI, after M1-04b;
-  - M1-10 `process` ExecutionBackend, after M1-09;
-  - M1-12 reconciliation, after M1-10;
-  - M1-13 release gate, last.
+  - M1-12 restart reconciliation and wiring of `serve` to the `process` backend, after M1-10 and M1-11;
+  - M1-13 release gate, which the owner runs.

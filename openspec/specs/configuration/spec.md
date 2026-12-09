@@ -1,0 +1,166 @@
+# configuration Specification
+
+## Purpose
+Settings files, schema validation, precedence with the tighten-only rule for project files, and the `devweft config` commands that edit them.
+
+## Requirements
+
+### Requirement: Config files and locations
+The system SHALL store user settings in `<config>/config.json` and optional project settings in `.devweft/config.json` at the repository root; both files SHALL declare `"$schema"`. (ADR-031; PRD DW-022)
+
+#### Scenario: User file loads as the user layer
+- **WHEN** a valid user file exists at the resolved `<config>/config.json`
+- **THEN** `Config.explain` reports source `user` for each key that file sets
+
+#### Scenario: Absent project file is not an error
+- **WHEN** `.devweft/config.json` does not exist in the repository
+- **THEN** effective settings resolve from defaults and the user file, with no error reported
+
+#### Scenario: Project file loads as the project layer
+- **WHEN** a valid `.devweft/config.json` exists at the repository root
+- **THEN** `Config.explain` reports source `project` for keys it sets that are not ignored widening
+
+### Requirement: Schema validation reports file and key path
+Both config files SHALL validate against the JSON Schema published with DevWeft; unknown keys, invalid values and a missing `"$schema"` SHALL be errors naming the file and key path, never silently ignored. (ADR-031; PRD DW-022)
+
+#### Scenario: Unknown key in user file is an error
+- **WHEN** the user file contains a key not in the published schema
+- **THEN** validation fails with an error naming `<config>/config.json` and that key path, and the value is not effective
+
+#### Scenario: Invalid value in project file is an error
+- **WHEN** the project file sets a budget key to a negative number
+- **THEN** validation fails naming `.devweft/config.json` and the budget key path, and the invalid value is not effective
+
+#### Scenario: Missing schema declaration is an error
+- **WHEN** a config file has no `"$schema"` declaration
+- **THEN** validation fails with an error naming that file
+
+#### Scenario: Valid files pass validation
+- **WHEN** both files validate against the published schema
+- **THEN** no validation error is reported and their values are effective per precedence
+
+### Requirement: Schema rejects secrets, remote-access and runtime state
+The published schema SHALL reject secret, token, remote-access, pairing and runtime-state keys in every config file; runtime state SHALL stay in the store. (ADR-031; ADR-027; PRD DW-023)
+
+#### Scenario: Secret key is rejected
+- **WHEN** the user file contains a token or password key
+- **THEN** schema validation rejects it naming the file and key path, and the secret value never becomes an effective setting
+
+#### Scenario: Remote-access setting is rejected
+- **WHEN** the project file contains a remote-access or pairing setting
+- **THEN** schema validation rejects it naming `.devweft/config.json` and the key path
+
+#### Scenario: Runtime-state key is rejected
+- **WHEN** a config file contains a task-status or lease key
+- **THEN** schema validation rejects it naming the file and key path
+
+### Requirement: Precedence and one-invocation flags
+Effective settings SHALL resolve as built-in defaults < user file < project file < command-line flags, where flags apply to one invocation only. (ADR-031; PRD DW-022)
+
+#### Scenario: Built-in default applies when no file sets a key
+- **WHEN** no user or project file sets the key
+- **THEN** `Config.get` returns the built-in default and `Config.explain` reports source `default`
+
+#### Scenario: User file overrides the default
+- **WHEN** the user file sets a key and the project file does not
+- **THEN** the effective value is the user value and `Config.explain` reports source `user`
+
+#### Scenario: Project file overrides the user file
+- **WHEN** the project file sets a non-trust key such as a test command that the user file also sets
+- **THEN** the effective value is the project value and `Config.explain` reports source `project`
+
+#### Scenario: Flag applies to one invocation only
+- **WHEN** an invocation passes a flag for a key
+- **THEN** the effective value for that invocation is the flag value, and the next invocation without the flag returns the project or user value
+
+#### Scenario: Project settings do not leak across projects
+- **WHEN** project A's `.devweft/config.json` sets a key and the user works in project B, which sets no such key
+- **THEN** project B's effective value comes from its own file, the user file or defaults, never from project A
+
+### Requirement: Project files only tighten trust settings
+Each trust setting SHALL declare in the schema which direction is wider; a project file SHALL only tighten trust settings relative to the user file. (ADR-031; PRD DW-022)
+
+#### Scenario: Schema declares the wider direction per trust setting
+- **WHEN** the published schema is inspected
+- **THEN** every trust setting declares which direction is wider, so the tighten-only check is mechanical
+
+#### Scenario: Project narrows allowed runners
+- **WHEN** the user file allows runners `{claude, codex}` and the project file allows only `{claude}`
+- **THEN** effective runners are `{claude}` and `Config.explain` reports source `project`
+
+#### Scenario: Project shrinks the egress allowlist
+- **WHEN** the user egress allowlist has two hosts and the project file lists one of them
+- **THEN** the effective allowlist is the project's single host
+
+#### Scenario: Project lowers a budget
+- **WHEN** the user budget ceiling is higher and the project file sets a lower ceiling
+- **THEN** the effective ceiling is the lower project value
+
+#### Scenario: Project makes approvals stricter
+- **WHEN** the user file allows auto-approval for a tier and the project file requires manual approval for it
+- **THEN** the effective approval mode is manual, from source `project`
+
+### Requirement: Widening project values are ignored, reported and approval-bound
+A project value wider than the user value SHALL be ignored and reported, and SHALL take effect only after local approval stored bound to the project and a hash of the widening values. (ADR-031; PRD DW-023)
+
+#### Scenario: Widening runners are ignored and reported
+- **WHEN** the project file adds a runner the user file does not allow
+- **THEN** effective runners stay at the user value and `Config.explain` reports `ignoredWidening` for that key
+
+#### Scenario: Widening egress is ignored and reported
+- **WHEN** the project file adds an egress host absent from the user allowlist
+- **THEN** the host is not effective and the widening is reported
+
+#### Scenario: Widening a budget is ignored and reported
+- **WHEN** the project budget ceiling is higher than the user ceiling
+- **THEN** the effective ceiling remains the user value and the widening is reported
+
+#### Scenario: Widening approvals is ignored and reported
+- **WHEN** the project file enables auto-approval where the user requires manual approval
+- **THEN** the effective mode remains manual and the widening is reported
+
+#### Scenario: A fresh clone grants nothing extra
+- **WHEN** a freshly cloned repository's project file widens trust settings and no local approval is recorded
+- **THEN** every effective trust setting equals the user-file value and each widening is reported
+
+#### Scenario: Local approval bound to the widening hash takes effect
+- **WHEN** the user approves the widening locally
+- **THEN** an approval is stored bound to the project and the hash of the widening values, and the effective value becomes the approved project value while those values are unchanged
+
+#### Scenario: Changed widening values ask again
+- **WHEN** the widening values change after approval, so the hash differs
+- **THEN** the stored approval no longer applies and the widening is ignored and reported again
+
+#### Scenario: Approval does not transfer to another project
+- **WHEN** widening was approved for project A and project B has the same widening values with no approval recorded
+- **THEN** project B's widening is ignored and reported
+
+### Requirement: Config commands validate before writing
+`devweft config get|set|unset [--project]` SHALL edit the user file, or the project file with `--project`, validating before writing; a rejected write SHALL leave the target file unchanged. (ADR-031; PRD DW-022)
+
+#### Scenario: Setting a valid user value
+- **WHEN** `devweft config set <key> <valid-value>` runs without `--project`
+- **THEN** `<config>/config.json` holds the new value and `config get <key>` returns it as the effective value
+
+#### Scenario: Setting with --project targets the project file
+- **WHEN** `devweft config set <key> <valid-value> --project` runs in a repository
+- **THEN** `.devweft/config.json` holds the new value and `<config>/config.json` is unchanged
+
+#### Scenario: Invalid set is refused and the file is unchanged
+- **WHEN** `config set` names an unknown key, an invalid value or a secret key
+- **THEN** the command fails naming the target file and key path, and the target file content is unchanged
+
+#### Scenario: Unset falls back to the next layer
+- **WHEN** a key is unset from the user file and no project file sets it
+- **THEN** `config get <key>` returns the built-in default
+
+### Requirement: One validation path for CLI and web UI
+The web UI and CLI SHALL change settings through the same validation, precedence and tighten-only checks; no surface may bypass them. (ADR-031; PRD DW-022)
+
+#### Scenario: Web UI invalid setting is rejected like a CLI write
+- **WHEN** the web UI submits a setting value the schema rejects
+- **THEN** the submission is rejected with the same file and key-path error and no file is written
+
+#### Scenario: Web UI cannot bypass the tighten-only rule
+- **WHEN** the web UI writes a project-file value that widens a trust setting
+- **THEN** the widening is ignored and reported exactly as for a CLI-loaded project file

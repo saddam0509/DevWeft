@@ -117,7 +117,7 @@ Controller logs SHALL rotate at 10 MB keeping 5 files, with files older than 14 
 - **THEN** files older than the configured value are deleted instead of at 14 days
 
 ### Requirement: A logging failure never stops a task
-Log writes SHALL be append-only and best effort; a logging failure SHALL never stop a task and SHALL be reported once through `doctor`. (ADR-033; PRD DW-024)
+Log writes SHALL be append-only and best effort; a logging failure SHALL never stop a task and SHALL be counted and reported once through a consume-once failure report that `doctor` reads. (ADR-033; PRD DW-024)
 
 #### Scenario: Unwritable log folder does not block the task
 - **WHEN** the log folder is unwritable and a worker run emits output
@@ -125,7 +125,9 @@ Log writes SHALL be append-only and best effort; a logging failure SHALL never s
 
 #### Scenario: Failure is reported once in doctor
 - **WHEN** a logging failure has occurred since the last report
-- **THEN** `devweft doctor` reports it once, and a second run without a new failure does not repeat it
+- **THEN** the failure report is returned once, and a second consumption without a new failure returns nothing
+
+Tests for these requirements live in `packages/devweft/src/log/` and run via `npm run check`.
 
 ### Requirement: Logs command reads local logs
 `devweft logs [-f] [--task <id>]` SHALL read local logs, following new lines with `-f`, and SHALL never send logs off the machine. (ADR-033; PRD DW-024)

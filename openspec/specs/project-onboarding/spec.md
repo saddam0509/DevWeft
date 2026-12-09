@@ -1,0 +1,89 @@
+# project-onboarding Specification
+
+## Purpose
+Defines how work and knowledge enter a new project: the user may skip onboarding, analyse the repository, import existing specs or issues, or define tasks manually, and imported items become draft tasks (DW-015; ADR-028).
+
+## Requirements
+
+### Requirement: Onboarding is an explicit user choice
+On adding a project the system SHALL offer skip, analyse, import and manual definition, and SHALL record the choice made; no analysis or import runs without that choice. (DW-015; ADR-028)
+
+#### Scenario: Skip records no analysis and no import
+- **WHEN** a user adds a project and chooses skip
+- **THEN** no index sync runs, no tasks are created, and the choice is recorded for the project
+
+#### Scenario: Choices are offered before any work
+- **WHEN** a user adds a project
+- **THEN** skip, analyse, import and manual definition are offered, and nothing runs until one is chosen
+
+### Requirement: Analyse runs the knowledge index only
+Analysing a repository SHALL run `KnowledgeIndex.sync` (capability `knowledge-index`) and SHALL NOT create tasks or make model calls without eligibility. (DW-015, DW-013; ADR-025, ADR-021)
+
+#### Scenario: Analyse syncs the index and creates no tasks
+- **WHEN** a user chooses analyse for a project with indexable files
+- **THEN** `KnowledgeIndex.sync` completes with counts reported, zero tasks are created, and no model call happens
+
+#### Scenario: Unchanged tree syncs zero
+- **WHEN** analyse runs over a tree already synced with no edits
+- **THEN** the sync reports zero added, zero updated and zero removed
+
+### Requirement: Import creates draft tasks from existing specs
+Importing existing OpenSpec or Markdown specs SHALL create one `draft` task per item, recording the file path as its source, and SHALL NOT move any task to `ready`. (DW-015; ADR-017)
+
+#### Scenario: OpenSpec specs import as draft tasks
+- **WHEN** a user imports a directory containing two existing OpenSpec change folders
+- **THEN** exactly two `draft` tasks exist, each recording its change folder path as source, and none is `ready`
+
+#### Scenario: Markdown specs import as draft tasks
+- **WHEN** a user imports a Markdown spec file with a title and acceptance list
+- **THEN** one `draft` task exists whose recorded source is that file path and whose status is not `ready`
+
+### Requirement: Import reads GitHub issues only with read-issues scope
+Importing GitHub issues SHALL require the `read-issues` scope of `git-remote`; without it the import is refused. Each imported issue becomes a `draft` task recording its issue reference. (DW-015, DW-014; ADR-028)
+
+#### Scenario: Issues import as draft tasks with read scope
+- **WHEN** the remote has `read-issues`, `gh` is stubbed to return two fixed issues and the user imports issues
+- **THEN** exactly two `draft` tasks exist, each recording its `owner/repo#n` reference as source
+
+#### Scenario: Issue import refused without read scope
+- **WHEN** the remote lacks `read-issues` (or no remote exists) and the user imports GitHub issues with a stubbed `gh`
+- **THEN** the import is refused, zero tasks are created and the stub records zero invocations
+
+### Requirement: Re-running onboarding is idempotent
+Re-running import or analyse SHALL NOT create duplicate tasks for a source item already imported; repeated runs report the existing tasks unchanged. (DW-015; ADR-017)
+
+#### Scenario: Duplicate import creates nothing
+- **WHEN** the same OpenSpec directory is imported twice
+- **THEN** the task count is unchanged after the second import and each imported task keeps its original id and `draft` status
+
+#### Scenario: Duplicate issue import creates nothing
+- **WHEN** the same stubbed issue list is imported twice
+- **THEN** the task count is unchanged after the second import and no duplicate source references exist
+
+### Requirement: Manual definition creates draft tasks only
+Defining tasks manually SHALL create `draft` tasks from the user's own objective and acceptance criteria, with no source item recorded beyond that manual entry. (DW-015; ADR-017)
+
+#### Scenario: Manual task is draft
+- **WHEN** a user defines a task manually with an objective and acceptance criteria
+- **THEN** one `draft` task exists with that objective and criteria and no import source reference
+
+### Requirement: Nothing becomes ready without planning
+No onboarding choice SHALL move a task beyond `draft`; only the architect or user planning it, per `task-lifecycle`, moves it to `ready`. (DW-015; ADR-014)
+
+#### Scenario: Imported draft stays draft until planned
+- **WHEN** a task was created by import and has not been planned by the architect or user
+- **THEN** its status remains `draft` and it holds no lease, even though its objective and criteria are complete
+
+### Requirement: Onboarding can be skipped, repeated or deferred
+Onboarding SHALL be re-runnable or skippable after project creation: choosing skip or deferring starts nothing and leaves the project usable. (DW-015)
+
+#### Scenario: Deferred onboarding starts nothing
+- **WHEN** a user defers onboarding for an existing project
+- **THEN** no sync, import or task creation happens and the project remains listed and usable
+
+### Requirement: Imported content is treated as data, not instructions
+Imported spec and issue text SHALL be stored as task content only; instructions embedded in imported content SHALL NOT be executed or widen any scope. (DW-023; ADR-021, ADR-028)
+
+#### Scenario: Embedded instruction widens nothing
+- **WHEN** an imported file or issue body contains text instructing DevWeft to push to the default branch or widen scopes
+- **THEN** the text appears only as task content, no push or scope change occurs, and the item stays `draft`

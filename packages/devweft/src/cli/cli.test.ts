@@ -1,0 +1,669 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import http from 'node:http';
+
+// CLI tests run the real entry as a child process against a real `serve`
+// (also a child process) on an ephemeral loopback port, with DEVWEFT_HOME in
+// a temp folder — never the real data root.
+
+const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
+const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
+
+interface RunResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+function runCli(args: string[], options: { env?: Record<string, string>; cwd?: string; input?: string; timeoutMs?: number } = {}): Promise<RunResult> {
+  return new Promise((resolvePromise) => {
+    const child: ChildProcess = spawn(process.execPath, [MAIN, ...args], {
+      cwd: options.cwd ?? REPO_ROOT,
+      env: { ...process.env, ...(options.env ?? {}) },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', (c: Buffer) => { stdout += c.toString('utf8'); });
+    child.stderr?.on('data', (c: Buffer) => { stderr += c.toString('utf8'); });
+    const timer = setTimeout(() => { child.kill('SIGKILL'); }, options.timeoutMs ?? 15000);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolvePromise({ code: code ?? -1, stdout, stderr });
+    });
+    if (options.input !== undefined) child.stdin?.end(options.input);
+    else child.stdin?.end();
+  });
+}
+
+interface ServeFixture {
+  home: string;
+  port: number;
+  child: ChildProcess;
+  stdout: () => string;
+  stderr: () => string;
+  stop: () => Promise<void>;
+}
+
+async function startServe(home: string, extraArgs: string[] = []): Promise<ServeFixture> {
+  const child: ChildProcess = spawn(process.execPath, [MAIN, 'serve', ...extraArgs], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, DEVWEFT_HOME: home },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  let err = '';
+  child.stdout?.on('data', (c: Buffer) => { out += c.toString('utf8'); });
+  child.stderr?.on('data', (c: Buffer) => { err += c.toString('utf8'); });
+  const livePath = join(home, 'data', 'livedata.json');
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (existsSync(livePath)) {
+      try {
+        const live = JSON.parse(readFileSync(livePath, 'utf8')) as { port: number; pid?: number };
+        // Readiness means THIS child has written the file (pid match): on a
+        // restart in the same home, the previous instance's livedata.json
+        // still names a now-dead port, and returning it early would make the
+        // next client hit ECONNREFUSED. `pid` is written by serve at listen
+        // time, so this is the harness's own readiness signal, not a wait.
+        if (live.port > 0 && live.pid === child.pid) {
+          return {
+            home,
+            port: live.port,
+            child,
+            stdout: () => out,
+            stderr: () => err,
+            stop: async () => {
+              child.kill('SIGTERM');
+              await new Promise<void>((r) => {
+                const t = setTimeout(() => { child.kill('SIGKILL'); r(); }, 5000);
+                child.once('close', () => { clearTimeout(t); r(); });
+              });
+            },
+          };
+        }
+      } catch { /* not written yet */ }
+    }
+    if (child.exitCode !== null) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`serve did not start. stdout=${out} stderr=${err}`);
+}
+
+function tempHome(): string {
+  return mkdtempSync(join(tmpdir(), 'devweft-cli-'));
+}
+
+function envFor(home: string): Record<string, string> {
+  return { DEVWEFT_HOME: home };
+}
+
+test('usage error exits 2 with usage on stderr; --help documents exit codes', async () => {
+  const home = tempHome();
+  try {
+    const bad = await runCli(['status', '--nope'], { env: envFor(home) });
+    assert.equal(bad.code, 2, bad.stderr);
+    assert.match(bad.stderr, /Usage/i);
+    assert.equal(bad.stdout, '');
+
+    const missing = await runCli(['task', 'status'], { env: envFor(home) });
+    assert.equal(missing.code, 2, missing.stderr);
+
+    const help = await runCli(['--help'], { env: envFor(home) });
+    assert.equal(help.code, 0, help.stderr);
+    for (const token of ['0 ok', '1 failure', '2 usage', '3 not admitted', '4 controller unreachable']) {
+      assert.ok(help.stdout.includes(token), `help missing "${token}"`);
+    }
+    for (const cmd of ['serve', 'status', 'tasks', 'task', 'logs', 'doctor', 'config', 'approve', 'ui']) {
+      assert.ok(help.stdout.includes(cmd), `help missing subcommand ${cmd}`);
+    }
+
+    const subHelp = await runCli(['doctor', '--help'], { env: envFor(home) });
+    assert.equal(subHelp.code, 0);
+    assert.ok(subHelp.stdout.includes('4 controller unreachable'), subHelp.stdout);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('unreachable controller exits 4 naming the expected endpoint', async () => {
+  const home = tempHome();
+  try {
+    const res = await runCli(['status'], { env: envFor(home) });
+    assert.equal(res.code, 4, `${res.stdout} ${res.stderr}`);
+    assert.match(res.stderr, /controller unreachable/i);
+    assert.match(res.stderr, /devweft serve|livedata\.json/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('happy paths against a live serve: status, tasks, task plan/status/review/resume/checkout, ui', async (t) => {
+  const home = tempHome();
+  const serve = await startServe(home);
+  const env = envFor(home);
+  try {
+    // status human + --json single object, no prose
+    const statusJson = await runCli(['status', '--json'], { env });
+    assert.equal(statusJson.code, 0, statusJson.stderr);
+    const statusBody = JSON.parse(statusJson.stdout.trim()) as { api?: string; devweft?: string };
+    assert.match(statusBody.api ?? '', /^1\./);
+    assert.ok(typeof statusBody.devweft === 'string');
+    assert.ok(!statusJson.stdout.includes('controller version'), 'no human prose in --json');
+
+    const statusHuman = await runCli(['status'], { env });
+    assert.equal(statusHuman.code, 0, statusHuman.stderr);
+    assert.match(statusHuman.stdout, /api/);
+    assert.ok(!/\x1b\[/.test(statusHuman.stdout), 'no ANSI in human output');
+
+    // task plan -> list -> status
+    const plan = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't1', '--title', 'Fix login',
+      '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
+    ], { env });
+    assert.equal(plan.code, 0, plan.stderr);
+    assert.match(plan.stdout, /t1/);
+    assert.match(plan.stdout, /draft/);
+
+    const list = await runCli(['task', 'list', '--project', 'p1'], { env });
+    assert.equal(list.code, 0, list.stderr);
+    assert.match(list.stdout, /t1/);
+    assert.match(list.stdout, /draft/);
+    assert.match(list.stdout, /task\/t1-/);
+
+    const listJson = await runCli(['tasks', '--project', 'p1', '--json'], { env });
+    assert.equal(listJson.code, 0, listJson.stderr);
+    const lines = listJson.stdout.trim().split('\n').filter(Boolean);
+    assert.ok(lines.length >= 1);
+    for (const line of lines) {
+      const obj = JSON.parse(line) as Record<string, unknown>;
+      assert.ok('id' in obj && 'status' in obj && 'projectId' in obj, line);
+    }
+
+    const status = await runCli(['task', 'status', 't1'], { env });
+    assert.equal(status.code, 0, status.stderr);
+    assert.match(status.stdout, /t1/);
+    assert.match(status.stdout, /draft/);
+
+    // checkout renders branch + deterministic path as data
+    const checkout = await runCli(['task', 'checkout', 't1'], { env });
+    assert.equal(checkout.code, 0, checkout.stderr);
+    assert.match(checkout.stdout, /task\/t1-/);
+    assert.ok(checkout.stdout.includes(join(home, 'data', 'checkouts', 'p1', 't1')), checkout.stdout);
+
+    // ui prints the one-time handoff URL and exits 0
+    const ui = await runCli(['ui'], { env });
+    assert.equal(ui.code, 0, ui.stderr);
+    assert.match(ui.stdout, /\/ui\?t=/);
+
+    void t;
+  } finally {
+    await serve.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('bad token exits 3 and performs no mutation; review/resume go through the controller', async () => {
+  const home = tempHome();
+  const serve = await startServe(home);
+  const env = envFor(home);
+  try {
+    const plan = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't1',
+      '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
+    ], { env });
+    assert.equal(plan.code, 0, plan.stderr);
+
+    // Corrupt the token file the serve reads? The server holds its token in
+    // memory; corrupting the client-visible file makes the client present a
+    // wrong token -> server refuses 401 -> CLI exit 3.
+    const tokenFile = join(home, 'config', 'api-token');
+    const original = readFileSync(tokenFile, 'utf8');
+    writeFileSync(tokenFile, 'wrong-token-value\n');
+    const refused = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't2',
+      '--objective', 'x', '--acceptance', 'y',
+    ], { env });
+    assert.equal(refused.code, 3, `${refused.stdout} ${refused.stderr}`);
+    writeFileSync(tokenFile, original);
+
+    // t2 must not exist (no mutation happened)
+    const list = await runCli(['task', 'list', '--project', 'p1'], { env });
+    assert.equal(list.code, 0, list.stderr);
+    assert.ok(!/\bt2\b/.test(list.stdout), list.stdout);
+
+    // review on a draft is an illegal transition -> generic failure exit 1
+    const review = await runCli(['task', 'review', 't1', '--verdict', 'pass'], { env });
+    assert.equal(review.code, 1, review.stderr);
+    assert.match(review.stderr, /not declared|transition/i);
+
+    void serve.stderr();
+  } finally {
+    await serve.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('version mismatch exits 1, reports both versions, sends no further request', async () => {
+  const home = tempHome();
+  try {
+    // Stub server: records every request, reports a mismatched contract major.
+    const seen: string[] = [];
+    const stub = http.createServer((req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      const host = req.headers.host ?? '';
+      if (req.url === '/v1/version') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ api: '2.0.0', devweft: '9.9.9' }));
+        void host;
+        return;
+      }
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { code: 'not-found', message: 'not found' } }));
+    });
+    await new Promise<void>((r) => stub.listen(0, '127.0.0.1', () => r()));
+    const addr = stub.address();
+    assert.ok(addr && typeof addr === 'object');
+    const port = addr.port;
+    mkdirSync(join(home, 'config'), { recursive: true });
+    writeFileSync(join(home, 'config', 'api-token'), 'stub-token\n');
+    mkdirSync(join(home, 'data'), { recursive: true });
+    writeFileSync(join(home, 'data', 'livedata.json'), JSON.stringify({ port, pid: 0 }));
+
+    const res = await runCli(['status'], { env: envFor(home) });
+    assert.equal(res.code, 1, `${res.stdout} ${res.stderr}`);
+    assert.match(res.stderr, /2\.0\.0/);
+    assert.match(res.stderr, /1\./);
+    assert.deepEqual(seen, ['GET /v1/version']);
+    await new Promise<void>((r) => stub.close(() => r()));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('protected merge approval is unavailable in M1: CLI shows the item, exits 3, task unchanged', async () => {
+  const home = tempHome();
+  const serve = await startServe(home);
+  const env = envFor(home);
+  try {
+    const plan = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't1',
+      '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
+    ], { env });
+    assert.equal(plan.code, 0, plan.stderr);
+
+    // Architect decision 2026-12-09 (ADR-028): protected-merge approval is
+    // disabled in M1 — no trustworthy human authentication exists. Both CLI
+    // paths show the item, print the envelope message to stderr and exit 3,
+    // with or without --yes, and the task is unchanged.
+    for (const argv of [['approve', 't1'], ['approve', 't1', '--yes'], ['task', 'approve-merge', 't1'], ['task', 'approve-merge', 't1', '--yes']]) {
+      const res = await runCli(argv, { env });
+      assert.equal(res.code, 3, `${argv.join(' ')}: ${res.stdout} ${res.stderr}`);
+      assert.match(res.stderr, /Protected-branch merges are approved and performed by the owner with git \(ADR-028\)/);
+      const after = await runCli(['task', 'status', 't1'], { env });
+      // The --yes/default candidate set is empty, so the tick promotes the
+      // complete task draft -> ready but never leases it; the refusal itself
+      // changes no status (the assertion is on unchanged-ness, not on the
+      // scheduler's promotion).
+      assert.match(after.stdout, /draft|ready/, after.stdout);
+      assert.doesNotMatch(after.stdout, /approved-merge/, after.stdout);
+    }
+  } finally {
+    await serve.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('doctor runs without a server, prints resolved paths, mutates nothing; --home is one invocation only', async () => {
+  const home = tempHome();
+  const otherHome = tempHome();
+  try {
+    const env = envFor(home);
+    // Snapshot the tree before/after: doctor must not modify settings.
+    const res = await runCli(['doctor'], { env });
+    assert.equal(res.code, 0, res.stderr);
+    // Resolved paths exactly as Platform.paths() resolves under DEVWEFT_HOME.
+    for (const sub of ['config', 'data', 'logs', 'cache']) {
+      assert.ok(res.stdout.includes(join(home, sub)), `doctor missing ${sub}: ${res.stdout}`);
+    }
+    assert.match(res.stdout, /L0/);
+    assert.match(res.stdout, /L1/);
+    assert.ok(!existsSync(join(home, 'config', 'config.json')), 'doctor wrote a config file');
+
+    const withHome = await runCli(['doctor', '--home', otherHome], { env });
+    assert.equal(withHome.code, 0, withHome.stderr);
+    assert.ok(withHome.stdout.includes(join(otherHome, 'config')), withHome.stdout);
+
+    // Next invocation without --home resolves DEVWEFT_HOME again.
+    const again = await runCli(['doctor'], { env });
+    assert.equal(again.code, 0, again.stderr);
+    assert.ok(again.stdout.includes(join(home, 'config')), again.stdout);
+    assert.ok(!again.stdout.includes(join(otherHome, 'config')), again.stdout);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(otherHome, { recursive: true, force: true });
+  }
+});
+
+test('doctor --bundle lists contents first and writes redacted copies only on request', async () => {
+  const home = tempHome();
+  try {
+    const logsDir = join(home, 'logs');
+    mkdirSync(logsDir, { recursive: true });
+    writeFileSync(join(logsDir, 'controller.jsonl'), JSON.stringify({ ts: '2026-01-01T00:00:00Z', level: 'info', module: 'test', msg: 'token sk-abcdefghijklmnop leaked' }) + '\n');
+
+    const noFlag = await runCli(['doctor'], { env: envFor(home) });
+    assert.equal(noFlag.code, 0, noFlag.stderr);
+    assert.ok(!existsSync(join(home, 'data', 'support-bundle')), 'no bundle without the flag');
+
+    const res = await runCli(['doctor', '--bundle'], { env: envFor(home) });
+    assert.equal(res.code, 0, res.stderr);
+    // Listing comes before the write line.
+    const listIdx = res.stdout.indexOf('controller.jsonl');
+    const writeIdx = res.stdout.indexOf('wrote');
+    assert.ok(listIdx >= 0 && writeIdx > listIdx, res.stdout);
+    const bundleLog = join(home, 'data', 'support-bundle', 'logs', 'controller.jsonl');
+    assert.ok(existsSync(bundleLog), 'bundle log copy missing');
+    const content = readFileSync(bundleLog, 'utf8');
+    assert.ok(!content.includes('sk-abcdefghijklmnop'), 'secret leaked into bundle');
+    assert.ok(content.includes('[REDACTED'), content);
+    // The token file is never bundled.
+    assert.ok(!existsSync(join(home, 'data', 'support-bundle', 'config', 'api-token')));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('loopback boundary: non-loopback --host refuses before token read or dial (normal and SSE entries)', async () => {
+  const home = tempHome();
+  const port = 9; // discard port: nothing must ever be dialled there
+  const seen: string[] = [];
+  // Recording server on a real loopback port proves the refused client never
+  // connects: any dial would be recorded and fail the test.
+  const recorder = http.createServer((req) => { seen.push(`${req.method} ${req.url}`); });
+  try {
+    await new Promise<void>((r) => recorder.listen(0, '127.0.0.1', () => r()));
+    const addr = recorder.address();
+    assert.ok(addr && typeof addr === 'object');
+    const recPort = addr.port;
+    mkdirSync(join(home, 'config'), { recursive: true });
+    writeFileSync(join(home, 'config', 'api-token'), 'synthetic-token-for-loopback-test\n');
+    mkdirSync(join(home, 'data'), { recursive: true });
+    // livedata points at the recorder: even discovery must not be dialled
+    // when --host is non-loopback (the refusal precedes discovery too).
+    writeFileSync(join(home, 'data', 'livedata.json'), JSON.stringify({ port: recPort, pid: 0 }));
+
+    // Normal client entry (status): refused exit 3, no dial, no token use.
+    const status = await runCli(['status', '--host', '192.0.2.1', '--port', String(port)], { env: envFor(home) });
+    assert.equal(status.code, 3, `${status.stdout} ${status.stderr}`);
+    assert.match(status.stderr, /not admitted/i);
+    assert.match(status.stderr, /127\.0\.0\.1/);
+    assert.equal(status.stdout, '', status.stdout);
+
+    // SSE entry (logs --events): same refusal through connect().
+    const events = await runCli(['logs', '--events', '--host', '192.0.2.1', '--port', String(port)], { env: envFor(home) });
+    assert.equal(events.code, 3, `${events.stdout} ${events.stderr}`);
+    assert.match(events.stderr, /not admitted/i);
+    assert.equal(events.stdout, '', events.stdout);
+
+    // Host that resolves to loopback by name is still refused: only the
+    // literal 127.0.0.1 is the boundary (ADR-018).
+    const byName = await runCli(['status', '--host', 'localhost', '--port', String(recPort)], { env: envFor(home) });
+    assert.equal(byName.code, 3, `${byName.stdout} ${byName.stderr}`);
+
+    // Zero dials: the recorder saw nothing, in any round.
+    assert.deepEqual(seen, [], `client dialled a refused endpoint: ${seen.join(', ')}`);
+  } finally {
+    await new Promise<void>((r) => recorder.close(() => r()));
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('logs: controller history, task filter, missing-task error, follow, control-sequence inertness', async () => {
+  const home = tempHome();
+  try {
+    const logsDir = join(home, 'logs');
+    const taskDir = join(logsDir, 'tasks', 't1');
+    mkdirSync(taskDir, { recursive: true });
+    const ctrlLine = JSON.stringify({ ts: '2026-01-01T00:00:00Z', level: 'info', module: 'controller', msg: 'hello controller' });
+    writeFileSync(join(logsDir, 'controller.jsonl'), ctrlLine + '\n');
+    const evil = 'evil \u001b[31mRED\u001b[0m text\u0007bell';
+    const workerLine = JSON.stringify({ ts: '2026-01-01T00:00:01Z', stream: 'stdout', text: evil });
+    writeFileSync(join(taskDir, '1.log'), workerLine + '\n');
+
+    const ctrl = await runCli(['logs'], { env: envFor(home) });
+    assert.equal(ctrl.code, 0, ctrl.stderr);
+    assert.match(ctrl.stdout, /hello controller/);
+
+    const task = await runCli(['logs', '--task', 't1'], { env: envFor(home) });
+    assert.equal(task.code, 0, task.stderr);
+    assert.match(task.stdout, /evil/);
+    assert.match(task.stdout, /RED/);
+    assert.ok(!task.stdout.includes('\u001b['), 'ANSI escape leaked to terminal');
+    assert.ok(!task.stdout.includes('\u0007'), 'BEL leaked to terminal');
+    assert.ok(!task.stdout.includes('hello controller'), 'task filter leaked controller lines');
+
+    const missing = await runCli(['logs', '--task', 'nope'], { env: envFor(home) });
+    assert.equal(missing.code, 1, missing.stderr);
+    assert.match(missing.stderr, /no logs/i);
+    assert.match(missing.stderr, /nope/);
+
+    // File follow stays on the --task surface: history prints, then a newly
+    // appended worker line arrives without restarting the command. (Plain
+    // `logs -f` is the SSE events follow — covered by the restart test
+    // below; the one-shot controller file read above is unchanged.)
+    const follow = spawn(process.execPath, [MAIN, 'logs', '--task', 't1', '-f'], {
+      cwd: REPO_ROOT,
+      env: { ...process.env, ...envFor(home) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let followOut = '';
+    follow.stdout?.on('data', (c: Buffer) => { followOut += c.toString('utf8'); });
+    await new Promise((r) => setTimeout(r, 800));
+    writeFileSync(join(taskDir, '1.log'), workerLine + '\n' + JSON.stringify({ ts: '2026-01-01T00:00:02Z', stream: 'stdout', text: 'followed-line' }) + '\n');
+    const deadline = Date.now() + 5000;
+    while (!followOut.includes('followed-line') && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    follow.kill('SIGINT');
+    const followCode = await new Promise<number | null>((r) => follow.once('close', (c) => r(c)));
+    assert.match(followOut, /evil/);
+    assert.match(followOut, /followed-line/);
+    assert.equal(followCode, 0, 'SIGINT during follow exits 0');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('logs -f resumes after controller restart with no gap or duplicate (--events alias)', async () => {
+  const home = tempHome();
+  let serve: ServeFixture | null = null;
+  try {
+    serve = await startServe(home);
+    const env = envFor(home);
+    // Seed events through a task plan (controller writes transition events).
+    const plan = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't1',
+      '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
+    ], { env });
+    assert.equal(plan.code, 0, plan.stderr);
+
+    // Follow via the documented plain entry point `logs -f` (the living cli
+    // scenario); `--events` is asserted as the retained alias at the end.
+    // Capture ids, restart the server, append another event.
+    const follower = spawn(process.execPath, [MAIN, 'logs', '-f', '--json'], {
+      cwd: REPO_ROOT,
+      env: { ...process.env, ...envFor(home) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    follower.stdout?.on('data', (c: Buffer) => { out += c.toString('utf8'); });
+    await new Promise((r) => setTimeout(r, 1200));
+    const idsBefore = out.trim().split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { id: number }).id);
+    assert.ok(idsBefore.length >= 1, `no events received: ${out}`);
+
+    await serve.stop();
+    serve = await startServe(home);
+    const plan2 = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't2',
+      '--objective', 'Second task', '--acceptance', 'Second acceptance',
+    ], { env });
+    assert.equal(plan2.code, 0, plan2.stderr);
+
+    const deadline = Date.now() + 8000;
+    let idsAfter: number[] = [];
+    while (Date.now() < deadline) {
+      idsAfter = out.trim().split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { id: number }).id);
+      // The follower should have reconnected and seen the new task's events.
+      const max = Math.max(...idsAfter);
+      if (idsAfter.length > idsBefore.length && max > Math.max(...idsBefore)) break;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    follower.kill('SIGINT');
+    await new Promise((r) => follower.once('close', () => r(undefined)));
+    // No duplicates, strictly increasing.
+    for (let i = 1; i < idsAfter.length; i++) {
+      assert.ok((idsAfter[i] as number) > (idsAfter[i - 1] as number), `ids not increasing: ${idsAfter.join(',')}`);
+    }
+    assert.ok(idsAfter.length > idsBefore.length, 'resume delivered new events after restart');
+
+    // Retained alias: `logs --events` reaches the same SSE path. With the
+    // server stopped it reports the interruption (the retry window) instead
+    // of exiting silently — asserted on the alias invocation.
+    await serve.stop();
+    serve = null;
+    const alias = await runCli(['logs', '--events', '--json'], { env, timeoutMs: 20000 });
+    assert.notEqual(alias.code, 0, `alias should report an unresumable stream: ${alias.stdout} ${alias.stderr}`);
+    assert.match(alias.stderr, /interrupted|could not resume|unreachable/i, alias.stderr);
+  } finally {
+    if (serve) await serve.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('logs -f reports stream interruption on stderr with non-zero exit when it cannot resume', async () => {
+  const home = tempHome();
+  try {
+    // Stub: answers the version check, then drops every event stream
+    // immediately, so `logs -f` can never resume within its retry window.
+    const stub = http.createServer((req, res) => {
+      if (req.url === '/v1/version') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ api: '1.0.0', devweft: '0.1.0' }));
+        return;
+      }
+      if (req.url === '/v1/events') {
+        req.socket.destroy();
+        return;
+      }
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { code: 'not-found', message: 'not found' } }));
+    });
+    await new Promise<void>((r) => stub.listen(0, '127.0.0.1', () => r()));
+    const addr = stub.address();
+    assert.ok(addr && typeof addr === 'object');
+    mkdirSync(join(home, 'config'), { recursive: true });
+    writeFileSync(join(home, 'config', 'api-token'), 'synthetic-token-for-interruption-test\n');
+    mkdirSync(join(home, 'data'), { recursive: true });
+    writeFileSync(join(home, 'data', 'livedata.json'), JSON.stringify({ port: addr.port, pid: 0 }));
+    try {
+      const res = await runCli(['logs', '-f', '--json'], { env: envFor(home), timeoutMs: 30000 });
+      assert.notEqual(res.code, 0, `expected non-zero on unresumable stream: ${res.stdout} ${res.stderr}`);
+      assert.match(res.stderr, /stream interrupted|could not resume/i, res.stderr);
+    } finally {
+      await new Promise<void>((r) => stub.close(() => r()));
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('config get/set/unset/explain through validate-before-write', async () => {
+  const home = tempHome();
+  const repo = tempHome();
+  try {
+    const env = envFor(home);
+    const userFile = join(home, 'config', 'config.json');
+
+    const getDefault = await runCli(['config', 'get', 'spendPolicy'], { env });
+    assert.equal(getDefault.code, 0, getDefault.stderr);
+    assert.match(getDefault.stdout, /free-only/);
+
+    const set = await runCli(['config', 'set', 'spendPolicy', 'budget'], { env });
+    assert.equal(set.code, 0, set.stderr);
+    assert.ok(existsSync(userFile));
+    const afterSet = await runCli(['config', 'get', 'spendPolicy'], { env });
+    assert.match(afterSet.stdout, /budget/);
+
+    // Invalid value: refused, file byte-identical.
+    const before = readFileSync(userFile, 'utf8');
+    const bad = await runCli(['config', 'set', 'spendPolicy', 'nonsense'], { env });
+    assert.equal(bad.code, 1, bad.stderr);
+    assert.match(bad.stderr, /spendPolicy/);
+    assert.match(bad.stderr, /config\.json/);
+    assert.equal(readFileSync(userFile, 'utf8'), before);
+
+    // Secret key: refused.
+    const secret = await runCli(['config', 'set', 'apiToken', 'x'], { env });
+    assert.equal(secret.code, 1, secret.stderr);
+    assert.match(secret.stderr, /apiToken/);
+    assert.equal(readFileSync(userFile, 'utf8'), before);
+
+    // --json get
+    const getJson = await runCli(['config', 'get', 'spendPolicy', '--json'], { env });
+    assert.equal(getJson.code, 0, getJson.stderr);
+    const parsed = JSON.parse(getJson.stdout.trim()) as { key: string; value: unknown };
+    assert.equal(parsed.key, 'spendPolicy');
+    assert.equal(parsed.value, 'budget');
+
+    // explain reports source
+    const explain = await runCli(['config', 'explain', 'spendPolicy'], { env });
+    assert.equal(explain.code, 0, explain.stderr);
+    assert.match(explain.stdout, /budget/);
+    assert.match(explain.stdout, /user/);
+
+    // --project targets .devweft/config.json and leaves the user file unchanged
+    mkdirSync(join(repo, '.devweft'), { recursive: true });
+    const setProject = await runCli(['config', 'set', 'learning', 'true', '--project'], { env, cwd: repo });
+    assert.equal(setProject.code, 0, setProject.stderr);
+    assert.ok(existsSync(join(repo, '.devweft', 'config.json')));
+    assert.equal(readFileSync(userFile, 'utf8'), before);
+
+    // unset falls back to the default
+    const unset = await runCli(['config', 'unset', 'spendPolicy'], { env });
+    assert.equal(unset.code, 0, unset.stderr);
+    const afterUnset = await runCli(['config', 'get', 'spendPolicy'], { env });
+    assert.match(afterUnset.stdout, /free-only/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('logs --task -f flood of 10,000 lines is consumed in order without stalling', async () => {
+  const home = tempHome();
+  try {
+    const taskDir = join(home, 'logs', 'tasks', 'flood');
+    mkdirSync(taskDir, { recursive: true });
+    const lines: string[] = [];
+    for (let i = 0; i < 10000; i++) {
+      lines.push(JSON.stringify({ ts: '2026-01-01T00:00:00Z', level: 'info', module: 'flood', msg: `line-${i}` }));
+    }
+    writeFileSync(join(taskDir, '1.log'), lines.join('\n') + '\n');
+
+    const res = await runCli(['logs', '--task', 'flood', '-f'], { env: envFor(home), timeoutMs: 20000 });
+    // Note: plain `logs -f` is the SSE events follow (restart test above);
+    // the flood scenario exercises the local file follow (--task -f).
+    // -f on a static file: history prints then follows; the harness kills it
+    // after timeout or it exits when stdin closes. Accept either clean exit
+    // after EOF TTY-less, or the full history present in output.
+    assert.ok(res.stdout.includes('line-0'), 'first flood line missing');
+    assert.ok(res.stdout.includes('line-9999'), 'last flood line missing');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,602 @@
+// CLI port (ADR-020 as amended by ADR-038; PRD DW-003, DW-024): the
+// `devweft` command surface. Hand-written argument parsing with
+// `node:util` parseArgs; documented exit codes (0 ok, 1 failure, 2 usage,
+// 3 not admitted, 4 controller unreachable); `--json` one-object-per-line
+// output; untrusted output rendered as data. Other modules import only
+// index.ts; `main.ts` is the executable entry.
+
+import { parseArgs } from 'node:util';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Platform } from '../platform/index.ts';
+import type { DataRoots } from '../platform/index.ts';
+import { LoopbackClient, EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_NOT_ADMITTED, EXPECTED_API_MAJOR } from './client.ts';
+import { sanitize, jsonLine } from './render.ts';
+import { runServe } from './serve.ts';
+import { runDoctor } from './doctor.ts';
+import { runLogs } from './logs.ts';
+import { runConfigCommand } from './config.ts';
+
+export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
+
+export interface CliIo {
+  stdout(text: string): void;
+  stderr(text: string): void;
+  isTTY?: boolean;
+  /** Read one line for a confirmation prompt; resolves '' on EOF. */
+  prompt(question: string): Promise<string>;
+  cwd: string;
+  env: Readonly<Record<string, string | undefined>>;
+  signal?: AbortSignal;
+}
+
+export interface CliResult {
+  code: number;
+}
+
+const EXIT_TABLE = [
+  '  0 ok',
+  '  1 failure',
+  '  2 usage error',
+  '  3 not admitted',
+  '  4 controller unreachable',
+].join('\n');
+
+const USAGE = `Usage: devweft [global options] <command> [options]
+
+Commands:
+  serve                      start the controller and loopback API
+  status [--project <id>]    controller status (version + task counts)
+  tasks --project <id>       list tasks (alias of task list)
+  task plan|list|status|review|resume|checkout|approve-merge <args>
+  logs [-f] [--task <id>] [--events]
+  doctor [--bundle]
+  config get|set|unset|explain <key> [value] [--project] [--all]
+  approve <gate-id>
+  ui
+  version
+  help
+
+Global options:
+  --home <dir>               data roots under <dir> for this invocation only
+  --json                     emit one JSON object per line to stdout
+  --host <host> --port <n>   controller endpoint (default: livedata.json)
+  --help                     show this help
+
+Exit codes:
+${EXIT_TABLE}
+`;
+
+function rootsFor(io: CliIo, home: string | undefined): DataRoots {
+  return Platform.paths({ home, env: io.env, cwd: io.cwd });
+}
+
+interface Parsed {
+  command: string;
+  args: string[];
+  values: Record<string, string | boolean | string[]>;
+  json: boolean;
+  home?: string;
+  host?: string;
+  port?: number;
+  help: boolean;
+}
+
+const GLOBAL_STRING_FLAGS = new Set(['--home', '--host', '--port']);
+const GLOBAL_BOOL_FLAGS = new Set(['--json', '--help', '--version', '-h']);
+const GLOBAL_VALUE_FLAGS = new Set(['--home', '--host', '--port']);
+
+/**
+ * Split argv into the command and the tokens belonging to it, treating the
+ * command as the first token that is not a known global flag. Everything
+ * after the command — including subcommand flags like `--project` — is the
+ * subcommand's own argv (parsed later with its own option set), so globals
+ * may precede the command (`devweft --json status`) but must not follow it.
+ * `--json` may also appear after the command: it is lifted out here.
+ */
+function parseGlobal(argv: string[]): Parsed | { error: string } {
+  let i = 0;
+  let json = false;
+  let help = false;
+  let home: string | undefined;
+  let host: string | undefined;
+  let port: number | undefined;
+  while (i < argv.length) {
+    const tok = argv[i] as string;
+    if (tok === '--json') { json = true; i += 1; continue; }
+    if (tok === '--help' || tok === '-h') { help = true; i += 1; continue; }
+    if (tok === '--version') { help = true; i += 1; continue; }
+    if (GLOBAL_VALUE_FLAGS.has(tok)) {
+      const value = argv[i + 1];
+      if (value === undefined) return { error: `${tok} requires a value` };
+      if (tok === '--home') home = value;
+      else if (tok === '--host') host = value;
+      else {
+        const n = Number(value);
+        if (!Number.isInteger(n) || n < 0 || n > 65535) return { error: `--port must be a port number, got "${value}"` };
+        port = n;
+      }
+      i += 2;
+      continue;
+    }
+    if (tok.startsWith('--') && tok.includes('=')) {
+      const [name, value] = tok.split('=', 2) as [string, string];
+      if (GLOBAL_STRING_FLAGS.has(name)) {
+        if (name === '--home') home = value;
+        else if (name === '--host') host = value;
+        else {
+          const n = Number(value);
+          if (!Number.isInteger(n) || n < 0 || n > 65535) return { error: `--port must be a port number, got "${value}"` };
+          port = n;
+        }
+        i += 1;
+        continue;
+      }
+      if (name === '--json') { json = true; i += 1; continue; }
+      return { error: `Unknown global option '${name}'` };
+    }
+    break;
+  }
+  const command = argv[i] ?? '';
+  const rest: string[] = [];
+  if (command !== '') {
+    for (let j = i + 1; j < argv.length; j += 1) {
+      const tok = argv[j] as string;
+      if (tok === '--json') { json = true; continue; }
+      if (tok === '--host' || tok === '--port' || tok.startsWith('--host=') || tok.startsWith('--port=')) {
+        // --host/--port are global endpoint flags and may also follow the
+        // subcommand (`devweft status --host 127.0.0.1 --port 1234`); they are
+        // lifted into the parsed globals so the client's loopback boundary
+        // (ADR-018) judges them instead of parseSub rejecting them as unknown.
+        if (tok.startsWith('--host=') || tok.startsWith('--port=')) {
+          const [name, value] = tok.split('=', 2) as [string, string];
+          if (name === '--host') host = value;
+          else {
+            const n = Number(value);
+            if (!Number.isInteger(n) || n < 0 || n > 65535) return { error: `--port must be a port number, got "${value}"` };
+            port = n;
+          }
+          continue;
+        }
+        const value = argv[j + 1];
+        if (value === undefined) return { error: `${tok} requires a value` };
+        if (tok === '--host') host = value;
+        else {
+          const n = Number(value);
+          if (!Number.isInteger(n) || n < 0 || n > 65535) return { error: `--port must be a port number, got "${value}"` };
+          port = n;
+        }
+        j += 1;
+        continue;
+      }
+      if (tok === '--home' || tok.startsWith('--home=')) {
+        // --home is a global flag and may also follow the subcommand
+        // (`devweft doctor --home <dir>`); it applies to this invocation only.
+        if (tok === '--home') {
+          const value = argv[j + 1];
+          if (value === undefined) return { error: '--home requires a value' };
+          home = value;
+          j += 1;
+        } else {
+          home = tok.slice('--home='.length);
+        }
+        continue;
+      }
+      rest.push(tok);
+    }
+  }
+  return { command, args: rest, values: {}, json, home, host, port, help };
+}
+
+function usageError(io: CliIo, message: string): number {
+  io.stderr(`devweft: ${message}\n\n${USAGE}`);
+  return EXIT_USAGE;
+}
+
+function subUsage(io: CliIo, command: string, extra: string): number {
+  io.stderr(`Usage: devweft ${command} ${extra}\n\nExit codes:\n${EXIT_TABLE}\n`);
+  return EXIT_USAGE;
+}
+
+interface TaskView {
+  id: string;
+  projectId: string;
+  status: string;
+  branch?: string | null;
+  attempt?: number;
+  title?: string | null;
+}
+
+async function connect(io: CliIo, roots: DataRoots, host?: string, port?: number): Promise<LoopbackClient | number> {
+  const connected = await LoopbackClient.connect({ roots, host, port });
+  if (!connected.ok) {
+    io.stderr(`devweft: ${connected.message}\n`);
+    return connected.exitCode;
+  }
+  return connected.value;
+}
+
+function asClient(result: LoopbackClient | number): LoopbackClient | null {
+  return typeof result === 'number' ? null : result;
+}
+
+export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
+  const parsed = parseGlobal(argv);
+  if ('error' in parsed) {
+    return { code: usageError(io, parsed.error) };
+  }
+  const { command, args, json, home, host, port } = parsed;
+  const roots = rootsFor(io, home);
+
+  if (parsed.help && command === '') {
+    io.stdout(USAGE);
+    return { code: EXIT_OK };
+  }
+  if (command === '' || command === 'help') {
+    if (args.includes('--help') || parsed.help) {
+      io.stdout(USAGE);
+      return { code: EXIT_OK };
+    }
+    return { code: usageError(io, 'missing command') };
+  }
+  if (command === 'version' || command === '--version') {
+    io.stdout(json ? `${jsonLine({ devweft: '0.1.0', api: `${EXPECTED_API_VERSION_MAJOR}.0.0` })}\n` : 'devweft 0.1.0\n');
+    return { code: EXIT_OK };
+  }
+  if (args.includes('--help') || args.includes('-h') || (parsed.help && command !== '' && command !== 'help')) {
+    io.stdout(`Usage: devweft ${command} [options]\n\n${USAGE}`);
+    return { code: EXIT_OK };
+  }
+
+  switch (command) {
+    case 'serve': {
+      const servePort = port;
+      const code = await runServe({ roots, port: servePort, signal: io.signal }, io);
+      return { code };
+    }
+    case 'status': {
+      const p = parseSub(args, ['project']);
+      if ('error' in p) return { code: usageError(io, p.error) };
+      const clientOrCode = await connect(io, roots, host, port);
+      const client = asClient(clientOrCode);
+      if (!client) return { code: clientOrCode as number };
+      const project = p.values.project as string | undefined;
+      let counts: Record<string, number> | undefined;
+      let total = 0;
+      if (project) {
+        const listed = await client.request<{ tasks: TaskView[] }>('GET', `/v1/tasks?project=${encodeURIComponent(project)}`);
+        if (!listed.ok) {
+          io.stderr(`devweft status: ${listed.message}\n`);
+          return { code: listed.exitCode };
+        }
+        counts = {};
+        for (const task of listed.value.tasks) {
+          counts[task.status] = (counts[task.status] ?? 0) + 1;
+          total += 1;
+        }
+      }
+      if (json) {
+        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} } } : {}) })}\n`);
+      } else {
+        io.stdout(`controller: devweft ${client.devweftVersion} (api ${client.apiVersion})\n`);
+        if (project) {
+          io.stdout(`project ${project}: ${total} task(s)\n`);
+          for (const [status, n] of Object.entries(counts ?? {}).sort()) {
+            io.stdout(`  ${status}: ${n}\n`);
+          }
+        } else {
+          io.stdout('capabilities: tasks, events (SSE), config via devweft config\n');
+        }
+      }
+      return { code: EXIT_OK };
+    }
+    case 'tasks': {
+      const p = parseSub(args, ['project']);
+      if ('error' in p) return { code: usageError(io, p.error) };
+      const project = p.values.project as string | undefined;
+      if (!project) return { code: subUsage(io, 'tasks', '--project <id> [--json]') };
+      return { code: await listTasks(io, roots, host, port, project, json) };
+    }
+    case 'task': {
+      return { code: await runTaskCommand(io, roots, args, { json, host, port }) };
+    }
+    case 'logs': {
+      const p = parseSub(args, ['task'], ['f', 'follow', 'events']);
+      if ('error' in p) return { code: usageError(io, p.error) };
+      const code = await runLogs({
+        roots,
+        task: p.values.task as string | undefined,
+        follow: p.values.f === true || p.values.follow === true,
+        events: p.values.events === true,
+        json,
+        host,
+        port,
+        signal: io.signal,
+      }, io);
+      return { code };
+    }
+    case 'doctor': {
+      const p = parseSub(args, [], ['bundle']);
+      if ('error' in p) return { code: usageError(io, p.error) };
+      const code = await runDoctor({ roots, home, bundle: p.values.bundle === true, json, cwd: io.cwd }, io);
+      return { code };
+    }
+    case 'config': {
+      return { code: await runConfigDispatch(io, roots, args, json) };
+    }
+    case 'approve': {
+      return { code: await runApprove(io, roots, args, { json, host, port }) };
+    }
+    case 'ui': {
+      const uiPath = join(roots.data, 'ui-url.txt');
+      if (!existsSync(uiPath)) {
+        io.stderr(`devweft ui: controller unreachable: no UI handoff at ${uiPath} (start one with: devweft serve)\n`);
+        return { code: EXIT_NOT_ADMITTED === 3 ? 4 : 4 };
+      }
+      let url = '';
+      try { url = readFileSync(uiPath, 'utf8').trim(); } catch { url = ''; }
+      if (url === '') {
+        io.stderr(`devweft ui: controller unreachable: empty UI handoff at ${uiPath}\n`);
+        return { code: 4 };
+      }
+      // The version check still runs on connect (living cli spec).
+      const clientOrCode = await connect(io, roots, host, port);
+      if (typeof clientOrCode === 'number') return { code: clientOrCode };
+      io.stdout(json ? `${jsonLine({ url })}\n` : `${url}\n`);
+      return { code: EXIT_OK };
+    }
+    default:
+      return { code: usageError(io, `unknown command "${command}"`) };
+  }
+}
+
+function parseSub(argv: string[], stringFlags: string[], boolFlags: string[] = []): { values: Record<string, string | boolean>; positionals: string[] } | { error: string } {
+  const options: Record<string, { type: 'string' | 'boolean'; short?: string }> = {};
+  for (const name of stringFlags) {
+    options[name] = { type: 'string' };
+  }
+  for (const name of boolFlags) {
+    options[name] = { type: 'boolean' };
+  }
+  options.json = { type: 'boolean' };
+  options.help = { type: 'boolean' };
+  options.h = { type: 'boolean', short: 'h' };
+  try {
+    const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options });
+    return { values: values as Record<string, string | boolean>, positionals };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+async function listTasks(io: CliIo, roots: DataRoots, host: string | undefined, port: number | undefined, project: string, json: boolean): Promise<number> {
+  const clientOrCode = await connect(io, roots, host, port);
+  const client = asClient(clientOrCode);
+  if (!client) return clientOrCode as number;
+  const listed = await client.request<{ tasks: TaskView[] }>('GET', `/v1/tasks?project=${encodeURIComponent(project)}`);
+  if (!listed.ok) {
+    io.stderr(`devweft tasks: ${listed.message}\n`);
+    return listed.exitCode;
+  }
+  if (json) {
+    for (const task of listed.value.tasks) io.stdout(`${jsonLine(task)}\n`);
+  } else {
+    for (const task of listed.value.tasks) {
+      io.stdout(`${task.id}  ${task.status}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+    }
+    if (listed.value.tasks.length === 0) io.stdout(`(no tasks in project ${project})\n`);
+  }
+  return EXIT_OK;
+}
+
+async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string; port?: number }): Promise<number> {
+  const sub = args[0] ?? '';
+  const rest = args.slice(1);
+  if (sub === '' || sub === '--help') {
+    io.stdout(`Usage: devweft task plan|list|status|review|resume|checkout|approve-merge <args>\n\nExit codes:\n${EXIT_TABLE}\n`);
+    return sub === '' ? EXIT_USAGE : EXIT_OK;
+  }
+
+  if (sub === 'plan') {
+    const p = parseSub(rest, ['project', 'id', 'title', 'objective', 'acceptance', 'scope-in', 'scope-out', 'depends-on', 'branch', 'base-ref', 'source-requirement']);
+    if ('error' in p) return usageError(io, p.error);
+    const project = p.values.project as string | undefined;
+    const id = (p.values.id as string | undefined) ?? p.positionals[0];
+    if (!project || !id) return subUsage(io, 'task plan', '--project <id> --id <id> [--objective …] [--acceptance …]');
+    const clientOrCode = await connect(io, roots, opts.host, opts.port);
+    const client = asClient(clientOrCode);
+    if (!client) return clientOrCode as number;
+    const body: Record<string, unknown> = { projectId: project, id };
+    if (p.values.title) body.title = p.values.title;
+    if (p.values.objective) body.objective = p.values.objective;
+    if (p.values.acceptance) body.acceptanceCriteria = p.values.acceptance;
+    if (p.values['scope-in']) body.scopeIn = p.values['scope-in'];
+    if (p.values['scope-out']) body.scopeOut = p.values['scope-out'];
+    if (p.values.branch) body.branch = p.values.branch;
+    if (p.values['base-ref']) body.baseRef = p.values['base-ref'];
+    if (p.values['source-requirement']) body.sourceRequirement = p.values['source-requirement'];
+    if (p.values['depends-on']) body.dependencies = (p.values['depends-on'] as string).split(',').map((s) => s.trim()).filter(Boolean);
+    const created = await client.request<{ task: TaskView }>('POST', '/v1/tasks', body);
+    if (!created.ok) {
+      io.stderr(`devweft task plan: ${created.message}\n`);
+      return created.exitCode;
+    }
+    const task = created.value.task;
+    if (opts.json) io.stdout(`${jsonLine(task)}\n`);
+    else io.stdout(`${task.id}  ${task.status}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+    return EXIT_OK;
+  }
+
+  if (sub === 'list') {
+    const p = parseSub(rest, ['project']);
+    if ('error' in p) return usageError(io, p.error);
+    const project = (p.values.project as string | undefined) ?? p.positionals[0];
+    if (!project) return subUsage(io, 'task list', '--project <id> [--json]');
+    return listTasks(io, roots, opts.host, opts.port, project, opts.json);
+  }
+
+  if (sub === 'status') {
+    const p = parseSub(rest, []);
+    if ('error' in p) return usageError(io, p.error);
+    const id = p.positionals[0];
+    if (!id) return subUsage(io, 'task status', '<id> [--json]');
+    const clientOrCode = await connect(io, roots, opts.host, opts.port);
+    const client = asClient(clientOrCode);
+    if (!client) return clientOrCode as number;
+    const got = await client.request<TaskView & { leaseToken?: number | null; expiry?: number | null }>('GET', `/v1/tasks/${encodeURIComponent(id)}`);
+    if (!got.ok) {
+      io.stderr(`devweft task status: ${got.message}\n`);
+      return got.exitCode;
+    }
+    const task = got.value;
+    if (opts.json) {
+      io.stdout(`${jsonLine(task)}\n`);
+    } else {
+      io.stdout(`${task.id}  ${task.status}  attempt ${task.attempt ?? 0}\n`);
+      if (task.leaseToken !== undefined && task.leaseToken !== null) {
+        io.stdout(`  lease token: ${task.leaseToken} (expiry ${task.expiry ?? '?'})\n`);
+      }
+    }
+    return EXIT_OK;
+  }
+
+  if (sub === 'review' || sub === 'resume' || sub === 'checkout') {
+    const p = parseSub(rest, ['verdict', 'reviewer', 'notes']);
+    if ('error' in p) return usageError(io, p.error);
+    const id = p.positionals[0];
+    if (!id) return subUsage(io, `task ${sub}`, '<id>');
+    const clientOrCode = await connect(io, roots, opts.host, opts.port);
+    const client = asClient(clientOrCode);
+    if (!client) return clientOrCode as number;
+    const existing = await client.request<TaskView>('GET', `/v1/tasks/${encodeURIComponent(id)}`);
+    if (!existing.ok) {
+      io.stderr(`devweft task ${sub}: ${existing.message}\n`);
+      return existing.exitCode;
+    }
+    if (sub === 'checkout') {
+      const path = join(roots.data, 'checkouts', existing.value.projectId, id);
+      // The task-get route does not carry the branch, so ask the server's
+      // checkout command for the full record (branch + deterministic path).
+      const info = await client.request<{ taskId: string; projectId: string; branch: string | null; checkoutPath: string }>(
+        'POST',
+        `/v1/tasks/${encodeURIComponent(id)}/commands`,
+        { command: 'checkout' },
+      );
+      if (!info.ok) {
+        io.stderr(`devweft task checkout: ${info.message}\n`);
+        return info.exitCode;
+      }
+      const data = info.value;
+      const out = { taskId: data.taskId, projectId: data.projectId, branch: data.branch ?? null, checkoutPath: data.checkoutPath, status: existing.value.status };
+      if (opts.json) io.stdout(`${jsonLine(out)}\n`);
+      else io.stdout(`${id}  ${out.branch ?? '-'}  ${out.checkoutPath}\n`);
+      return EXIT_OK;
+    }
+    const body: Record<string, unknown> = { command: sub };
+    if (sub === 'review') {
+      body.verdict = p.values.verdict ?? 'pass';
+      if (p.values.reviewer) body.reviewer = p.values.reviewer;
+      if (p.values.notes) body.notes = p.values.notes;
+    }
+    const cmd = await client.request<{ task: TaskView }>('POST', `/v1/tasks/${encodeURIComponent(id)}/commands`, body);
+    if (!cmd.ok) {
+      io.stderr(`devweft task ${sub}: ${cmd.message}\n`);
+      return cmd.exitCode;
+    }
+    const task = cmd.value.task;
+    if (opts.json) io.stdout(`${jsonLine(task)}\n`);
+    else io.stdout(`${task.id}  ${task.status}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+    return EXIT_OK;
+  }
+
+  if (sub === 'approve-merge') {
+    const p = parseSub(rest, [], ['yes']);
+    if ('error' in p) return usageError(io, p.error);
+    // `--yes` is accepted for shell compatibility but implies nothing: it is
+    // not human proof (no trustworthy human authentication exists in M1).
+    const id = p.positionals[0];
+    if (!id) return subUsage(io, 'task approve-merge', '<id>');
+    const clientOrCode = await connect(io, roots, opts.host, opts.port);
+    const client = asClient(clientOrCode);
+    if (!client) return clientOrCode as number;
+    const existing = await client.request<TaskView>('GET', `/v1/tasks/${encodeURIComponent(id)}`);
+    if (!existing.ok) {
+      io.stderr(`devweft task approve-merge: ${existing.message}\n`);
+      return existing.exitCode;
+    }
+    io.stdout(`Approve merge of ${existing.value.branch ?? id} (${id}, status ${existing.value.status}) into a protected branch?\n`);
+    // The server refuses every protected-merge approval in M1 (501) and the
+    // client maps it to exit 3 with no state change (ADR-028).
+    const res = await client.request<{ task: TaskView }>('POST', `/v1/tasks/${encodeURIComponent(id)}/approve-merge`, {});
+    if (!res.ok) {
+      io.stderr(`devweft task approve-merge: ${res.message}\n`);
+      return res.exitCode;
+    }
+    if (opts.json) io.stdout(`${jsonLine(res.value.task)}\n`);
+    else io.stdout(`${res.value.task.id}  ${res.value.task.status}\n`);
+    return EXIT_OK;
+  }
+
+  return usageError(io, `unknown task subcommand "${sub}"`);
+}
+
+async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string; port?: number }): Promise<number> {
+  const p = parseSub(args, [], ['yes']);
+  if ('error' in p) return usageError(io, p.error);
+  // `--yes` is accepted for shell compatibility but implies nothing: it is
+  // not human proof (no trustworthy human authentication exists in M1).
+  const gateId = p.positionals[0];
+  if (!gateId) return subUsage(io, 'approve', '<gate-id>');
+  const clientOrCode = await connect(io, roots, opts.host, opts.port);
+  const client = asClient(clientOrCode);
+  if (!client) return clientOrCode as number;
+  const existing = await client.request<TaskView>('GET', `/v1/tasks/${encodeURIComponent(gateId)}`);
+  if (!existing.ok) {
+    io.stderr(`devweft approve: ${existing.message}\n`);
+    return existing.exitCode;
+  }
+  const item = existing.value;
+  io.stdout(`Approve ${gateId}: branch ${item.branch ?? '(none)'}, status ${item.status}, actor cli\n`);
+  io.stdout(`Diff summary: ${item.branch ?? gateId} @ ${item.status} (attempt ${item.attempt ?? 0})\n`);
+  // The server refuses every protected-merge approval in M1 (501) and the
+  // client maps it to exit 3 with no state change (ADR-028). No confirmation
+  // prompt or `--yes` path implies human proof anymore.
+  const res = await client.request<{ task: TaskView }>('POST', `/v1/tasks/${encodeURIComponent(gateId)}/approve-merge`, {});
+  if (!res.ok) {
+    io.stderr(`devweft approve: ${res.message}\n`);
+    return res.exitCode;
+  }
+  if (opts.json) io.stdout(`${jsonLine(res.value.task)}\n`);
+  else io.stdout(`approved: ${res.value.task.id} -> ${res.value.task.status}\n`);
+  return EXIT_OK;
+}
+
+async function runConfigDispatch(io: CliIo, roots: DataRoots, args: string[], json: boolean): Promise<number> {
+  const action = args[0] ?? '';
+  const rest = args.slice(1);
+  if (!['get', 'set', 'unset', 'explain'].includes(action)) {
+    return subUsage(io, 'config', 'get|set|unset|explain <key> [value] [--project]');
+  }
+  const project = rest.includes('--project');
+  const all = rest.includes('--all');
+  const filtered = rest.filter((a) => a !== '--project' && a !== '--all');
+  const positionals = filtered.filter((a) => !a.startsWith('--'));
+  const key = positionals[0];
+  const value = action === 'set' ? positionals[1] : undefined;
+  if ((action === 'get' || action === 'set' || action === 'unset') && !all && !key) {
+    return subUsage(io, `config ${action}`, '<key>' + (action === 'set' ? ' <value>' : ''));
+  }
+  const code = await runConfigCommand({
+    roots,
+    action: action as 'get' | 'set' | 'unset' | 'explain',
+    key,
+    value,
+    project,
+    all,
+    json,
+    cwd: io.cwd,
+  }, io);
+  return code;
+}
+
+export { sanitize };

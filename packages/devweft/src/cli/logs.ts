@@ -1,0 +1,216 @@
+// `devweft logs [-f] [--task <id>] [--events]` (ADR-033; deferred M1-03c).
+// Plain `logs` (and `--task` file reads) read local JSON-lines files and
+// never send logs off the machine. The documented follow entry point,
+// `logs -f` (living cli spec: "Line streaming and logs -f full history"),
+// tails the controller event stream over SSE resumed by Last-Event-ID, so
+// it survives disconnects and controller restarts with no gap or duplicate;
+// `--events` is the retained alias for exactly the same path. A `--task`
+// follow stays on the local attempt files (the logging spec's file surface).
+// Content is sanitised before printing (untrusted output as data).
+
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import type { DataRoots } from '../platform/index.ts';
+import { LoopbackClient, EXIT_OK, EXIT_FAILURE } from './client.ts';
+import { sanitize, jsonLine } from './render.ts';
+import type { CliIo } from './index.ts';
+
+export interface LogsOptions {
+  roots: DataRoots;
+  task?: string;
+  follow: boolean;
+  events: boolean;
+  json: boolean;
+  host?: string;
+  port?: number;
+  signal?: AbortSignal;
+}
+
+interface LogRecord {
+  ts?: string;
+  level?: string;
+  module?: string;
+  msg?: string;
+  stream?: string;
+  text?: string;
+  [key: string]: unknown;
+}
+
+function renderRecord(record: LogRecord, json: boolean): string {
+  if (json) return jsonLine(record);
+  if (typeof record.text === 'string') return sanitize(record.text);
+  if (typeof record.msg === 'string') return sanitize(record.msg);
+  return sanitize(JSON.stringify(record));
+}
+
+function parseLine(line: string): LogRecord | null {
+  const trimmed = line.trim();
+  if (trimmed === '') return null;
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (parsed !== null && typeof parsed === 'object') return parsed as LogRecord;
+  } catch { /* fall through */ }
+  return { msg: trimmed };
+}
+
+function controllerLogPath(roots: DataRoots): string {
+  return join(roots.logs, 'controller.jsonl');
+}
+
+function taskLogFiles(roots: DataRoots, taskId: string): string[] {
+  const dir = join(roots.logs, 'tasks', taskId.replace(/[/\\]/g, '_'));
+  if (!existsSync(dir)) return [];
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith('.log'))
+    .sort((a, b) => {
+      const na = Number.parseInt(a, 10);
+      const nb = Number.parseInt(b, 10);
+      if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+      return a.localeCompare(b);
+    });
+  return files.map((f) => join(dir, f));
+}
+
+function readHistory(path: string): { records: LogRecord[]; offset: number } {
+  try {
+    const buf = readFileSync(path);
+    const text = buf.toString('utf8');
+    const records: LogRecord[] = [];
+    for (const line of text.split('\n')) {
+      const rec = parseLine(line);
+      if (rec) records.push(rec);
+    }
+    return { records, offset: buf.length };
+  } catch {
+    return { records: [], offset: 0 };
+  }
+}
+
+export async function runLogs(options: LogsOptions, io: CliIo): Promise<number> {
+  // Documented follow entry point: plain `logs -f` (and its retained alias
+  // `--events`) streams stored then live controller events via SSE with
+  // Last-Event-ID resume across restarts (living cli spec; EXECUTION
+  // scenario 9). `--task <id> -f` stays on the local attempt files below;
+  // `-f` there is a file follow, not the event stream.
+  if ((options.follow || options.events) && options.task === undefined) {
+    return runEventsLogs(options, io);
+  }
+
+  const files: string[] = [];
+  if (options.task !== undefined) {
+    const taskFiles = taskLogFiles(options.roots, options.task);
+    if (taskFiles.length === 0) {
+      io.stderr(`devweft logs: no logs exist for task ${options.task} (looked under ${join(options.roots.logs, 'tasks', options.task)})\n`);
+      return EXIT_FAILURE;
+    }
+    files.push(...taskFiles);
+  } else {
+    files.push(controllerLogPath(options.roots));
+  }
+
+  const offsets = new Map<string, number>();
+  for (const file of files) {
+    const { records, offset } = readHistory(file);
+    offsets.set(file, offset);
+    for (const record of records) io.stdout(`${renderRecord(record, options.json)}\n`);
+  }
+
+  if (!options.follow) return EXIT_OK;
+
+  // Follow: poll for appended bytes; SIGINT (or the injected signal) ends
+  // cleanly. A vanished file mid-follow is a reported interruption.
+  const signal = options.signal;
+  return new Promise<number>((resolvePromise) => {
+    let settled = false;
+    const finish = (code: number): void => {
+      if (settled) return;
+      settled = true;
+      clearInterval(timer);
+      resolvePromise(code);
+    };
+    const onSignal = (): void => finish(EXIT_OK);
+    if (signal) {
+      if (signal.aborted) { finish(EXIT_OK); return; }
+      signal.addEventListener('abort', onSignal, { once: true });
+    } else {
+      process.once('SIGINT', onSignal);
+      process.once('SIGTERM', onSignal);
+    }
+    const timer = setInterval(() => {
+      for (const file of files) {
+        let size: number;
+        try {
+          size = statSync(file).size;
+        } catch {
+          io.stderr(`devweft logs: interrupted: log file disappeared (${file})\n`);
+          finish(EXIT_FAILURE);
+          return;
+        }
+        const offset = offsets.get(file) ?? 0;
+        if (size <= offset) continue;
+        let chunk = '';
+        try {
+          chunk = readFileSync(file).subarray(offset).toString('utf8');
+        } catch (err) {
+          io.stderr(`devweft logs: interrupted: ${err instanceof Error ? err.message : String(err)}\n`);
+          finish(EXIT_FAILURE);
+          return;
+        }
+        // Only complete lines are printed; the partial tail is retried next tick
+        // from its start (we advance only past the last newline).
+        const lastNl = chunk.lastIndexOf('\n');
+        if (lastNl === -1) continue;
+        const complete = chunk.slice(0, lastNl + 1);
+        offsets.set(file, offset + Buffer.byteLength(complete, 'utf8'));
+        for (const line of complete.split('\n')) {
+          const rec = parseLine(line);
+          if (rec) io.stdout(`${renderRecord(rec, options.json)}\n`);
+        }
+      }
+    }, 100);
+    // Referenced on purpose: the follow runs until a signal ends it.
+  });
+}
+
+async function runEventsLogs(options: LogsOptions, io: CliIo): Promise<number> {
+  const connected = await LoopbackClient.connect({ roots: options.roots, host: options.host, port: options.port });
+  if (!connected.ok) {
+    io.stderr(`devweft logs: ${connected.message}\n`);
+    return connected.exitCode;
+  }
+  const client = connected.value;
+  const controller = new AbortController();
+  const signal = options.signal ?? controller.signal;
+  const onSig = (): void => controller.abort();
+  if (!options.signal) {
+    process.once('SIGINT', onSig);
+    process.once('SIGTERM', onSig);
+  }
+  let lastId = 0;
+  // History-then-live in one stream: the first connection replays every
+  // stored event from id 0 (Last-Event-ID resume), then follows live ones.
+  // Reconnection after a controller restart re-sends the last received id
+  // and re-discovers the endpoint via livedata.json (new ephemeral port).
+  const outcome = await client.followEvents({
+    lastId,
+    signal,
+    roots: options.roots,
+    retryWindowMs: 15_000,
+    onEvent: (event) => {
+      const id = typeof event.id === 'number' ? event.id : lastId;
+      lastId = id;
+      if (options.json) {
+        io.stdout(`${jsonLine(event)}\n`);
+      } else {
+        const kind = typeof event.kind === 'string' ? event.kind : 'event';
+        const payload = event.payload !== undefined ? sanitize(JSON.stringify(event.payload)) : '';
+        io.stdout(payload === '' ? `${kind} ${id}\n` : `${kind} ${id} ${payload}\n`);
+      }
+    },
+  });
+  if (outcome.interrupted) {
+    io.stderr(`devweft logs: stream interrupted: ${outcome.message ?? 'could not resume'} (last event id ${outcome.lastId})\n`);
+    return EXIT_FAILURE;
+  }
+  return EXIT_OK;
+}

@@ -1,0 +1,383 @@
+// Loopback client (ADR-018): discovery via `<data>/livedata.json`, bearer
+// token from `<config>/api-token`, version check on connect, the shared
+// error envelope mapped to CLI exit codes, and an SSE reader resumed by
+// Last-Event-ID. The client never touches the store directly.
+
+import http from 'node:http';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { DataRoots } from '../platform/index.ts';
+
+export const EXPECTED_API_MAJOR = '1';
+
+export const EXIT_OK = 0;
+export const EXIT_FAILURE = 1;
+export const EXIT_USAGE = 2;
+export const EXIT_NOT_ADMITTED = 3;
+export const EXIT_UNREACHABLE = 4;
+
+export interface EnvelopeError {
+  code: string;
+  message: string;
+}
+
+export type ClientOutcome<T> =
+  | { ok: true; value: T }
+  | { ok: false; exitCode: number; message: string };
+
+export interface ClientConfig {
+  roots: DataRoots;
+  host?: string;
+  port?: number;
+}
+
+interface LiveData {
+  port: number;
+  pid: number;
+}
+
+function readLiveData(roots: DataRoots): LiveData | null {
+  const path = join(roots.data, 'livedata.json');
+  if (!existsSync(path)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<LiveData>;
+    if (typeof parsed.port === 'number' && parsed.port > 0) {
+      return { port: parsed.port, pid: typeof parsed.pid === 'number' ? parsed.pid : 0 };
+    }
+  } catch { /* unreadable live data: unreachable, named below */ }
+  return null;
+}
+
+function readToken(roots: DataRoots): string | null {
+  const path = join(roots.config, 'api-token');
+  try {
+    const raw = readFileSync(path, 'utf8').trim();
+    return raw === '' ? null : raw;
+  } catch {
+    return null;
+  }
+}
+
+export interface ApiResponse<T> {
+  status: number;
+  body: T;
+}
+
+interface RawResult<T> {
+  status: number;
+  text: string;
+  value?: T;
+}
+
+async function rawRequest<T>(
+  host: string,
+  port: number,
+  method: string,
+  path: string,
+  token: string,
+  body?: unknown,
+  extraHeaders: Record<string, string> = {},
+): Promise<RawResult<T>> {
+  // Hard boundary (ADR-018): never dial a non-loopback host. connect() and
+  // followEvents() refuse earlier with the user-facing message; this is the
+  // last line of defence at the dial site itself.
+  const refusal = loopbackRefusal(host);
+  if (refusal !== null) return Promise.reject(new Error(refusal));
+  return new Promise((resolvePromise, reject) => {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const req = http.request(
+      {
+        host,
+        port,
+        method,
+        path,
+        headers: {
+          host: `${host}:${port}`,
+          authorization: `Bearer ${token}`,
+          ...(payload !== undefined ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) } : {}),
+          ...extraHeaders,
+        },
+        timeout: 10_000,
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (c: Buffer) => { data += c.toString('utf8'); });
+        res.on('end', () => {
+          let value: T | undefined;
+          if (data !== '') {
+            try { value = JSON.parse(data) as T; } catch { value = undefined; }
+          }
+          resolvePromise({ status: res.statusCode ?? 0, text: data, value });
+        });
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error('request timed out')));
+    req.on('error', reject);
+    if (payload !== undefined) req.write(payload);
+    req.end();
+  });
+}
+
+function envelopeMessage<T>(result: RawResult<T>): EnvelopeError | null {
+  if (result.status >= 200 && result.status < 300) return null;
+  const body = result.value as { error?: { code?: string; message?: string } } | undefined;
+  const code = body?.error?.code ?? 'error';
+  const message = body?.error?.message ?? `request failed with status ${result.status}`;
+  return { code, message };
+}
+
+const ADMISSION_CODES = new Set(['unauthenticated', 'insufficient-scope', 'bad-host', 'bad-origin', 'ui-origin-required', 'no-scope-declared', 'bootstrap-token-reused']);
+
+function exitCodeForStatus(status: number, envelope: EnvelopeError | null): number {
+  if (status === 401 || status === 403 || status === 421) return EXIT_NOT_ADMITTED;
+  if (envelope && ADMISSION_CODES.has(envelope.code)) return EXIT_NOT_ADMITTED;
+  // Protected-branch merge approval is unavailable in M1 (ADR-028; architect
+  // decision 2026-12-09): the CLI reports the envelope and exits 3, like a
+  // refusal, with no state change.
+  if (envelope?.code === 'protected-approval-unavailable') return EXIT_NOT_ADMITTED;
+  return EXIT_FAILURE;
+}
+
+/** The connected client: version-checked once, then per-request helpers. */
+export class LoopbackClient {
+  readonly host: string;
+  readonly port: number;
+  readonly token: string;
+  readonly apiVersion: string;
+  readonly devweftVersion: string;
+
+  private constructor(init: { host: string; port: number; token: string; apiVersion: string; devweftVersion: string }) {
+    this.host = init.host;
+    this.port = init.port;
+    this.token = init.token;
+    this.apiVersion = init.apiVersion;
+    this.devweftVersion = init.devweftVersion;
+  }
+
+  /**
+   * Discover the endpoint, read the token, and check the contract version.
+   * Exit-code mapping: missing token ⇒ 3; unreachable ⇒ 4; version
+   * mismatch or other envelope failure ⇒ 1; admission refusal ⇒ 3.
+   */
+  static async connect(config: ClientConfig): Promise<ClientOutcome<LoopbackClient>> {
+    // Loopback boundary first (ADR-018): a non-loopback endpoint override is
+    // refused before discovery, token read, or dialling — credentials must
+    // never be read for, let alone sent to, a non-loopback destination.
+    const requestedHost = config.host ?? '127.0.0.1';
+    const refusal = loopbackRefusal(requestedHost);
+    if (refusal !== null) {
+      return { ok: false, exitCode: EXIT_NOT_ADMITTED, message: refusal };
+    }
+    // Discovery next: with no liveserver there is nothing to be admitted
+    // to, so the outcome is controller-unreachable (exit 4), not a
+    // credential refusal (exit 3).
+    let host = requestedHost;
+    let port = config.port;
+    if (port === undefined) {
+      const live = readLiveData(config.roots);
+      if (live === null) {
+        return {
+          ok: false,
+          exitCode: EXIT_UNREACHABLE,
+          message: `controller unreachable: no live controller at ${join(config.roots.data, 'livedata.json')} (start one with: devweft serve)`,
+        };
+      }
+      port = live.port;
+    }
+    const token = readToken(config.roots);
+    if (token === null) {
+      return {
+        ok: false,
+        exitCode: EXIT_NOT_ADMITTED,
+        message: `not admitted: no bearer token readable at ${join(config.roots.config, 'api-token')} (is the controller running? start it with: devweft serve)`,
+      };
+    }
+    let version: RawResult<{ api?: string; devweft?: string }>;
+    try {
+      version = await rawRequest<{ api?: string; devweft?: string }>(host, port, 'GET', '/v1/version', token);
+    } catch (err) {
+      return {
+        ok: false,
+        exitCode: EXIT_UNREACHABLE,
+        message: `controller unreachable at http://${host}:${port}/v1/version: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    const env = envelopeMessage(version);
+    if (env) {
+      return { ok: false, exitCode: exitCodeForStatus(version.status, env), message: env.message };
+    }
+    const api = version.value?.api ?? '';
+    const major = api.split('.')[0] ?? '';
+    if (major !== EXPECTED_API_MAJOR) {
+      return {
+        ok: false,
+        exitCode: EXIT_FAILURE,
+        message: `version mismatch: CLI expects contract ${EXPECTED_API_MAJOR}.x but controller reports ${api || '(none)'} (devweft ${version.value?.devweft ?? '(unknown)'}); refusing to proceed`,
+      };
+    }
+    void host;
+    return {
+      ok: true,
+      value: new LoopbackClient({ host, port, token, apiVersion: api, devweftVersion: version.value?.devweft ?? '' }),
+    };
+  }
+
+  async request<T>(method: string, path: string, body?: unknown): Promise<ClientOutcome<T>> {
+    let result: RawResult<T>;
+    try {
+      result = await rawRequest<T>(this.host, this.port, method, path, this.token, body);
+    } catch (err) {
+      return {
+        ok: false,
+        exitCode: EXIT_UNREACHABLE,
+        message: `controller unreachable at http://${this.host}:${this.port}${path}: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    const env = envelopeMessage(result);
+    if (env) return { ok: false, exitCode: exitCodeForStatus(result.status, env), message: env.message };
+    return { ok: true, value: result.value as T };
+  }
+
+  /**
+   * Follow `/v1/events` from `lastId`, invoking `onEvent` per stored event.
+   * The endpoint is re-discovered (`livedata.json`) on every (re)connect, so
+   * a restarted controller on a new ephemeral port is picked up; `Last-
+   * Event-ID` resumes exactly after the last received event. After
+   * `retryWindowMs` continuously without a successful stream it reports the
+   * interruption via the outcome. Resolves when `signal` aborts or the
+   * retry window is exhausted.
+   */
+  async followEvents(opts: {
+    lastId: number;
+    onEvent: (event: Record<string, unknown>) => void;
+    signal: AbortSignal;
+    retryWindowMs?: number;
+    roots?: DataRoots;
+  }): Promise<{ lastId: number; interrupted: boolean; message?: string }> {
+    const windowMs = opts.retryWindowMs ?? 5000;
+    let lastId = opts.lastId;
+    let deadline = Date.now() + windowMs;
+    let lastMessage = 'event stream interrupted and could not be resumed within the retry window';
+    while (!opts.signal.aborted) {
+      // Re-discover the endpoint each round: the controller may have
+      // restarted on a new ephemeral port (resume-after-restart scenario).
+      let host = this.host;
+      let port = this.port;
+      if (opts.roots) {
+        const live = readLiveData(opts.roots);
+        if (live !== null) port = live.port;
+      }
+      // Loopback boundary on every reconnect round (ADR-018): the stored
+      // host is re-checked before each dial, so a non-loopback endpoint can
+      // never be dialled from the SSE path either.
+      const roundRefusal = loopbackRefusal(host);
+      if (roundRefusal !== null) {
+        return { lastId, interrupted: true, message: roundRefusal };
+      }
+      const outcome = await this.streamOnce(host, port, lastId, opts.onEvent, opts.signal);
+      if (outcome.lastId > lastId) lastId = outcome.lastId;
+      if (outcome.message) lastMessage = outcome.message;
+      if (opts.signal.aborted) return { lastId, interrupted: false };
+      if (outcome.endedCleanly) return { lastId, interrupted: false };
+      if (outcome.connected) {
+        // A live stream was established (even if it then ended): the
+        // resume succeeded, so the retry window restarts from now.
+        deadline = Date.now() + windowMs;
+      }
+      if (Date.now() >= deadline) {
+        return { lastId, interrupted: true, message: lastMessage };
+      }
+      await sleep(150);
+    }
+    return { lastId, interrupted: false };
+  }
+
+  private async streamOnce(
+    host: string,
+    port: number,
+    afterId: number,
+    onEvent: (event: Record<string, unknown>) => void,
+    signal: AbortSignal,
+  ): Promise<{ lastId: number; endedCleanly: boolean; connected: boolean; message?: string }> {
+    // Hard boundary (ADR-018): never dial a non-loopback host from the SSE
+    // path either (followEvents() refuses earlier with the user report).
+    const refusal = loopbackRefusal(host);
+    if (refusal !== null) {
+      return Promise.resolve({ lastId: afterId, endedCleanly: false, connected: false, message: refusal });
+    }
+    return new Promise((resolvePromise) => {
+      let settled = false;
+      let lastSeenId = afterId;
+      const done = (r: { lastId: number; endedCleanly: boolean; connected: boolean; message?: string }): void => {
+        if (settled) return;
+        settled = true;
+        resolvePromise(r);
+      };
+      const req = http.get(
+        {
+          host,
+          port,
+          path: '/v1/events',
+          headers: {
+            host: `${host}:${port}`,
+            authorization: `Bearer ${this.token}`,
+            'last-event-id': String(afterId),
+          },
+        },
+        (res) => {
+          if (res.statusCode !== 200) {
+            res.resume();
+            res.on('end', () => done({ lastId: afterId, endedCleanly: false, connected: false, message: `event stream refused with status ${res.statusCode ?? 0}` }));
+            return;
+          }
+          let buf = '';
+          res.on('data', (chunk: Buffer) => {
+            buf += chunk.toString('utf8');
+            let idx = buf.indexOf('\n\n');
+            while (idx !== -1) {
+              const block = buf.slice(0, idx);
+              buf = buf.slice(idx + 2);
+              const idMatch = /^id: (\d+)/m.exec(block);
+              const dataMatch = /^data: (.*)$/m.exec(block);
+              if (idMatch && dataMatch) {
+                lastSeenId = Number(idMatch[1]);
+                try {
+                  onEvent(JSON.parse(dataMatch[1] as string) as Record<string, unknown>);
+                } catch { /* malformed frame: skip, id still advances */ }
+              }
+              idx = buf.indexOf('\n\n');
+            }
+          });
+          res.on('end', () => done({ lastId: lastSeenId, endedCleanly: false, connected: true, message: 'event stream ended' }));
+          res.on('error', (err) => done({ lastId: lastSeenId, endedCleanly: false, connected: true, message: err instanceof Error ? err.message : String(err) }));
+        },
+      );
+      req.on('error', (err) => done({ lastId: lastSeenId, endedCleanly: false, connected: false, message: err instanceof Error ? err.message : String(err) }));
+      const onAbort = (): void => {
+        req.destroy();
+        done({ lastId: lastSeenId, endedCleanly: true, connected: true });
+      };
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/**
+ * Loopback boundary (ADR-018, the m1-11-cli client-api delta: HTTP/JSON on
+ * `127.0.0.1` only). The controller endpoint must be exactly `127.0.0.1` —
+ * any other host (a `--host` override, a name, `localhost`, another
+ * interface address) is refused client-side *before* the token file is read
+ * or any connection is dialled, so credentials can never leave the loopback
+ * interface. Returns the refusal message, or null when the host is allowed.
+ */
+export function loopbackRefusal(host: string): string | null {
+  if (host !== '127.0.0.1') {
+    return `not admitted: controller endpoint ${host} is not loopback (127.0.0.1 only, ADR-018); refusing to read the API token or dial`;
+  }
+  return null;
+}

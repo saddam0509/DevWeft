@@ -6,15 +6,15 @@ Defines the single loopback HTTP/JSON + SSE contract every DevWeft client uses: 
 ## Requirements
 
 ### Requirement: Loopback-only versioned contract
-The system SHALL serve HTTP/JSON on `127.0.0.1` only under one versioned contract; commands are `POST`, reads are `GET`, and clients SHALL check the contract version on connect and refuse a major mismatch (ADR-018; DW-003).
+The client and controller SHALL speak over loopback HTTP/JSON on `127.0.0.1` only, versioned under `/v1/`; the CLI client SHALL refuse a contract-major mismatch before issuing any other request. (ADR-018; PRD DW-003, DW-024)
 
 #### Scenario: Version match connects
-- **WHEN** a client connects and `GET /v1/version` returns a matching major `api` version
-- **THEN** the client proceeds using the versioned contract
+- **WHEN** the CLI calls `GET /v1/version` and the contract major matches
+- **THEN** the requested subcommand proceeds normally
 
 #### Scenario: Major mismatch refused
-- **WHEN** `GET /v1/version` returns an `api` major version the client does not support
-- **THEN** the client refuses to use the contract and makes no further calls
+- **WHEN** the CLI calls `GET /v1/version` and the contract major differs
+- **THEN** the CLI reports both versions, exits `1`, and sends no further requests
 
 ### Requirement: Contract version endpoint
 The system SHALL expose `GET /v1/version` returning `{ api: "1.x", devweft }` so clients can detect contract and product versions before any other call (ADR-018; DW-003).

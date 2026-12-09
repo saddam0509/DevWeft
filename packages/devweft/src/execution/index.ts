@@ -1,0 +1,546 @@
+// ExecutionBackend port and the `process` adapter (ADR-038 §2, ADR-014,
+// ADR-022). Starts an agent CLI's headless mode through SandboxBackend, with a
+// from-scratch environment (allowlist plus selected-account variables), output
+// streamed to the per-attempt log through the shared redactor, whole-tree
+// stop, and exit reasons mapped per the worker-execution table. Node built-ins
+// only; no packages; the only process spawns go through SandboxBackend.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { eligible } from '../models/index.ts';
+import type { Candidate } from '../models/index.ts';
+import type { Lease } from '../store/index.ts';
+import type { Checkout } from '../checkout/index.ts';
+import type { SandboxBackend, SandboxLevel, SandboxHandle } from '../sandbox/index.ts';
+import type { Logger, WorkerStream } from '../log/index.ts';
+import type { Controller } from '../controller/index.ts';
+import { Platform } from '../platform/index.ts';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type ExecutionExitReason = 'completed' | 'crashed' | 'killed' | 'limit' | 'sandbox-unavailable';
+
+export type StopReason = 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown';
+
+export interface ExecutionExit {
+  code: number | null;
+  signal: string | null;
+  reason: ExecutionExitReason;
+  /** Present when reason is `killed`: the reason passed to stop(handle, reason). */
+  stopReason?: StopReason;
+  /** Present when reason is `sandbox-unavailable`: level plus probe reason. */
+  detail?: string;
+  level: SandboxLevel;
+}
+
+export interface ExecutionHandle {
+  /** Sandbox pid; undefined when no process started (`sandbox-unavailable`). */
+  pid?: number;
+  level: SandboxLevel;
+  label: string;
+  taskId: string;
+  attempt: number;
+  exit: Promise<ExecutionExit>;
+  onOutput(cb: (stream: WorkerStream, line: string) => void): void;
+  /** MCP side-effect summary the adapter observed (never writes task state). */
+  taskComplete: Promise<boolean>;
+  checkpoints: Promise<number>;
+}
+
+export interface StartInput {
+  taskId: string;
+  lease: Pick<Lease, 'owner' | 'token'>;
+  candidate: Candidate;
+  checkout: Checkout;
+  skills: string[];
+  level: SandboxLevel;
+  /** Prompt text passed to the agent CLI's argument builder. Default derives from the task id. */
+  prompt?: string;
+  /** Agent-CLI definition to use; defaults to the factory's default. */
+  definitionId?: string;
+  /** Absolute path of the DevWeft MCP server entrypoint; writes opencode.json when set. */
+  mcpServerPath?: string;
+  /** Resource limits passed through to the sandbox spec. */
+  limits?: { tasksMax?: number; memoryMaxBytes?: number; cpuSeconds?: number };
+}
+
+export interface VersionCheckResult {
+  definitionId: string;
+  foundVersion: string | null;
+  inRange: boolean;
+  available: boolean;
+  detail: string;
+}
+
+export interface AgentCliDefinition {
+  id: string;
+  /** CLI binary name (or absolute path for tests). */
+  command: string;
+  /** Headless invocation arguments (never `--worktree`, never `--auto`). */
+  buildArgs(input: { model: string; title: string; prompt: string }): string[];
+  /** argv for the version probe. */
+  versionArgs: string[];
+  /** Extract the version from probe output. */
+  versionOutput(output: string): string | null;
+  /** Tested range, e.g. `>=2.4.0 <2.5.0`. */
+  testedRange: string;
+}
+
+/** Refused start: no current lease, ineligible candidate, or CLI out of range. */
+export class StartRefusedError extends Error {
+  readonly foundVersion?: string;
+  constructor(message: string, foundVersion?: string) {
+    super(message);
+    this.name = 'StartRefusedError';
+    this.foundVersion = foundVersion;
+  }
+}
+
+export interface ExecutionBackend {
+  start(input: StartInput): Promise<ExecutionHandle>;
+  stop(handle: ExecutionHandle, reason: StopReason): Promise<void>;
+  versionCheck(definitionId?: string): Promise<VersionCheckResult>;
+  definitions(): AgentCliDefinition[];
+}
+
+// ---------------------------------------------------------------------------
+// Version helpers
+// ---------------------------------------------------------------------------
+
+/** Extract `x.y.z` from probe output such as `opencode v2.4.4`. */
+export function parseVersionOutput(output: string): string | null {
+  const m = /(\d+\.\d+\.\d+)/.exec(output);
+  return m ? (m[1] as string) : null;
+}
+
+function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/** Check `version` against a space-separated range of `>=`/`<=`/`>`/`<`/`=` clauses. */
+export function versionInRange(version: string | null, range: string): boolean {
+  if (version === null) return false;
+  for (const clause of range.trim().split(/\s+/).filter(Boolean)) {
+    const m = /^(>=|<=|>|<|=)?\s*(\d+\.\d+\.\d+)$/.exec(clause);
+    if (!m) return false;
+    const op = m[1] ?? '=';
+    const cmp = compareVersions(version, m[2] as string);
+    if (op === '>=' && cmp < 0) return false;
+    if (op === '>' && cmp <= 0) return false;
+    if (op === '<=' && cmp > 0) return false;
+    if (op === '<' && cmp >= 0) return false;
+    if (op === '=' && cmp !== 0) return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Shipped definition: OpenCode 2.4.x headless run
+// ---------------------------------------------------------------------------
+
+/**
+ * OpenCode 2.4.x (installed and documented: `opencode run --help` shows
+ * `--format choice`, `--model`, `--title`; `--worktree` exists but is never
+ * used because DevWeft owns checkouts, and `--auto` is never passed).
+ */
+export function opencodeDefinition(): AgentCliDefinition {
+  return {
+    id: 'opencode',
+    command: 'opencode',
+    buildArgs: ({ model, title, prompt }) => [
+      'run',
+      '--format', 'json',
+      '--model', model,
+      '--title', title,
+      prompt,
+    ],
+    versionArgs: ['--version'],
+    versionOutput: parseVersionOutput,
+    testedRange: '>=2.4.0 <2.5.0',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Environment
+// ---------------------------------------------------------------------------
+
+/** Fixed allowlist copied from the parent environment when present. */
+export const ENV_ALLOWLIST = ['PATH', 'LANG', 'LC_ALL', 'TERM', 'TZ'] as const;
+
+export interface BuildWorkerEnvInput {
+  parentEnv: Record<string, string | undefined>;
+  /** Selected candidate's account id; only its entry is merged. */
+  accountId?: string;
+  /** Ordinary account variables keyed by account id (e.g. a fake CLI's steering vars). */
+  accountEnv?: Record<string, Record<string, string>>;
+  /**
+   * Secret account variables keyed by account id (e.g. API keys from the
+   * keychain). Merged into the worker env like ordinary vars, but only these
+   * values are ever registered with the shared redactor.
+   */
+  secretEnv?: Record<string, Record<string, string>>;
+  mcp?: { taskId: string; owner: string; token: number; checkoutPath: string; controllerDbPath: string; serverPath: string };
+}
+
+/**
+ * Build the worker environment from scratch: allowlist from the parent plus the
+ * selected account's variables plus the attempt's MCP identity. Nothing is
+ * inherited beyond the allowlist; another account's variables are never present.
+ */
+export function buildWorkerEnv(input: BuildWorkerEnvInput): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const key of ENV_ALLOWLIST) {
+    const v = input.parentEnv[key];
+    if (v !== undefined) env[key] = v;
+  }
+  if (input.accountId !== undefined) {
+    const acct = input.accountEnv?.[input.accountId];
+    if (acct) {
+      for (const [k, v] of Object.entries(acct)) env[k] = v;
+    }
+    const secret = input.secretEnv?.[input.accountId];
+    if (secret) {
+      for (const [k, v] of Object.entries(secret)) env[k] = v;
+    }
+  }
+  if (input.mcp) {
+    env.DEVWEFT_TASK_ID = input.mcp.taskId;
+    env.DEVWEFT_OWNER = input.mcp.owner;
+    env.DEVWEFT_FENCING_TOKEN = String(input.mcp.token);
+    env.DEVWEFT_CHECKOUT_PATH = input.mcp.checkoutPath;
+    env.DEVWEFT_CONTROLLER_DB = input.mcp.controllerDbPath;
+    env.DEVWEFT_MCP_SERVER = input.mcp.serverPath;
+  }
+  return env;
+}
+
+// ---------------------------------------------------------------------------
+// Process adapter
+// ---------------------------------------------------------------------------
+
+export interface ProcessBackendOptions {
+  sandbox: SandboxBackend;
+  controller: Controller;
+  logger: Logger;
+  /** Agent-CLI definitions available to this backend. Default: [opencode]. */
+  definitions?: AgentCliDefinition[];
+  /** Definition used when start does not name one. Default: first definition. */
+  defaultDefinitionId?: string;
+  /** Ordinary account variables keyed by account id; never registered with the redactor. */
+  accountEnv?: Record<string, Record<string, string>>;
+  /**
+   * Secret account variables keyed by account id (API keys etc.). Merged into
+   * the worker env; only these values are registered with the shared redactor.
+   */
+  secretEnv?: Record<string, Record<string, string>>;
+  /** Parent environment the allowlist is copied from. Default: process.env. */
+  parentEnv?: Record<string, string | undefined>;
+  /** Controller DB path handed to the MCP subprocess. Required when mcpServerPath is used. */
+  controllerDbPath?: string;
+  /**
+   * Test seam: override the CLI version the probe reports (the fake CLI
+   * asserts this number itself). Production probes run the real CLI.
+   */
+  fakeVersion?: string;
+  /** Register the doctor version check on/off. Default true. */
+  registerDoctorCheck?: boolean;
+}
+
+interface LiveHandle {
+  exec: ExecutionHandle;
+  sandbox: SandboxHandle;
+  stopReason: StopReason | null;
+}
+
+/** The doctor registry is process-global: register the version check once. */
+let doctorRegistered = false;
+
+function splitLines(stream: NodeJS.ReadableStream | null, onLine: (line: string) => void): void {
+  if (!stream) return;
+  let buffer = '';
+  stream.on('data', (chunk: Buffer) => {
+    buffer += chunk.toString('utf8');
+    let idx;
+    while ((idx = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, idx).replace(/\r$/, '');
+      buffer = buffer.slice(idx + 1);
+      onLine(line);
+    }
+  });
+  stream.once('end', () => {
+    if (buffer.length > 0) onLine(buffer.replace(/\r$/, ''));
+    buffer = '';
+  });
+}
+
+export function createProcessExecutionBackend(options: ProcessBackendOptions): ExecutionBackend {
+  const sandbox = options.sandbox;
+  const controller = options.controller;
+  const logger = options.logger;
+  const defs = options.definitions ?? [opencodeDefinition()];
+  const defaultDef = defs.find((d) => d.id === options.defaultDefinitionId) ?? defs[0];
+  if (!defaultDef) throw new Error('at least one agent-CLI definition is required');
+  const parentEnv = options.parentEnv ?? process.env;
+  const live = new Map<ExecutionHandle, LiveHandle>();
+
+  function definitionFor(id?: string): AgentCliDefinition {
+    if (id === undefined) return defaultDef;
+    const found = defs.find((d) => d.id === id);
+    if (!found) throw new StartRefusedError(`unknown agent-CLI definition: ${id}`);
+    return found;
+  }
+
+  async function probeVersion(def: AgentCliDefinition): Promise<string | null> {
+    if (options.fakeVersion !== undefined) return options.fakeVersion;
+    const handle = await sandbox.run(
+      { command: def.command, args: def.versionArgs, env: { PATH: parentEnv.PATH ?? '' }, cwd: undefined },
+      'L0',
+    );
+    let out = '';
+    handle.stdout?.on('data', (c: Buffer) => { out += c.toString('utf8'); });
+    const exit = await handle.exit;
+    if (exit.reason === 'sandbox-unavailable') return null;
+    return def.versionOutput(out);
+  }
+
+  async function versionCheck(definitionId?: string): Promise<VersionCheckResult> {
+    const def = definitionFor(definitionId);
+    const found = await probeVersion(def);
+    const inRange = versionInRange(found, def.testedRange);
+    return {
+      definitionId: def.id,
+      foundVersion: found,
+      inRange,
+      available: inRange,
+      detail: inRange
+        ? `${def.command} ${found} in tested range ${def.testedRange}`
+        : `${def.command} ${found ?? '(not found or unparsable)'} outside tested range ${def.testedRange}`,
+    };
+  }
+
+  if (options.registerDoctorCheck !== false && !doctorRegistered) {
+    doctorRegistered = true;
+    Platform.registerDoctorCheck({
+      id: 'execution-version',
+      run: () => {
+        // Synchronous registry: report the default definition's policy; the
+        // live probe result is available through versionCheck().
+        return {
+          status: 'ok',
+          detail: `${defaultDef.command} tested range ${defaultDef.testedRange} (probe via ExecutionBackend.versionCheck)`,
+        };
+      },
+    });
+  }
+
+  async function start(input: StartInput): Promise<ExecutionHandle> {
+    const def = definitionFor(input.definitionId);
+
+    // (1) Eligibility gate: the backend refuses an ineligible candidate
+    // regardless of how the caller obtained the lease.
+    const ctx = {
+      role: 'worker' as const,
+      minContext: 0,
+      now: Date.now(),
+      policy: { spend: 'budget' as const, approvedUnknown: new Set([`${input.candidate.provider}/${input.candidate.model}`]) },
+      project: { trainingConsent: true },
+    };
+    const verdict = eligible(input.candidate, ctx);
+    if (!verdict.eligible) {
+      throw new StartRefusedError(
+        `candidate ${input.candidate.provider}/${input.candidate.model} is ineligible: ${verdict.reasons.join(', ')}`,
+      );
+    }
+
+    // (2) Version gate: an out-of-range CLI refuses before any state change.
+    const check = await versionCheck(def.id);
+    if (!check.inRange) {
+      throw new StartRefusedError(
+        `agent CLI ${def.command} version ${check.foundVersion ?? '(unknown)'} is outside tested range ${def.testedRange}`,
+        check.foundVersion ?? undefined,
+      );
+    }
+
+    // (3) Fenced lease gate: markRunning proves the lease is current before
+    // the worker starts. StaleTokenError propagates; no process is started.
+    controller.markRunning(input.taskId, input.lease.owner, input.lease.token);
+
+    const attempt = Math.max(1, controller.getTask(input.taskId)?.attempt ?? 1);
+    const model = `${input.candidate.provider}/${input.candidate.model}`;
+
+    // (4) Environment (from scratch). Only variables the account definition
+    // marks secret are registered with the redactor — never ordinary ones.
+    const accountId = input.candidate.account?.id;
+    const secretVars = accountId !== undefined ? options.secretEnv?.[accountId] : undefined;
+    if (secretVars) {
+      // Guard: a short secret would redact common substrings everywhere.
+      for (const v of Object.values(secretVars)) {
+        if (v.length >= 8) logger.registerSecret(v);
+      }
+    }
+    const env = buildWorkerEnv({
+      parentEnv,
+      accountId,
+      accountEnv: options.accountEnv,
+      secretEnv: options.secretEnv,
+      mcp: input.mcpServerPath
+        ? {
+            taskId: input.taskId,
+            owner: input.lease.owner,
+            token: input.lease.token,
+            checkoutPath: input.checkout.path,
+            controllerDbPath: options.controllerDbPath ?? '',
+            serverPath: input.mcpServerPath,
+          }
+        : undefined,
+    });
+
+    // (5) Per-checkout opencode.json (never the global config).
+    if (input.mcpServerPath) {
+      const cfg = {
+        mcp: {
+          devweft: {
+            type: 'local',
+            command: [input.mcpServerPath],
+            enabled: true,
+            environment: {
+              DEVWEFT_TASK_ID: input.taskId,
+              DEVWEFT_OWNER: input.lease.owner,
+              DEVWEFT_FENCING_TOKEN: String(input.lease.token),
+              DEVWEFT_CHECKOUT_PATH: input.checkout.path,
+              DEVWEFT_CONTROLLER_DB: options.controllerDbPath ?? '',
+            },
+          },
+        },
+      };
+      writeFileSync(join(input.checkout.path, 'opencode.json'), JSON.stringify(cfg, null, 2) + '\n', 'utf8');
+      // Keep it out of the worker's commits: it holds local paths and the fencing token.
+      const exclude = join(input.checkout.path, '.git', 'info', 'exclude');
+      if (existsSync(join(input.checkout.path, '.git'))) {
+        mkdirSync(dirname(exclude), { recursive: true });
+        const current = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+        if (!current.split('\n').includes('/opencode.json')) appendFileSync(exclude, '/opencode.json\n');
+      }
+    }
+
+    const prompt = input.prompt ?? `Work on task ${input.taskId}`;
+    const args = def.buildArgs({ model, title: input.taskId, prompt });
+
+    // (6) Spawn through the sandbox with the checkout mounts.
+    const sandboxHandle = await sandbox.run(
+      {
+        command: def.command,
+        args,
+        cwd: input.checkout.path,
+        writablePaths: input.checkout.writablePaths,
+        readOnlyPaths: input.checkout.readOnlyPaths,
+        network: true,
+        env,
+        limits: input.limits,
+      },
+      input.level,
+    );
+
+    const listeners: Array<(stream: WorkerStream, line: string) => void> = [];
+    /** Lines emitted before any listener attached; replayed on registration. */
+    const buffered: Array<{ stream: WorkerStream; line: string }> = [];
+    let resolveTaskComplete!: (v: boolean) => void;
+    let resolveCheckpoints!: (v: number) => void;
+    const taskComplete = new Promise<boolean>((r) => { resolveTaskComplete = r; });
+    let checkpointCount = 0;
+    const checkpoints = new Promise<number>((r) => { resolveCheckpoints = r; });
+
+    const emit = (stream: WorkerStream, rawLine: string) => {
+      const line = logger.redactText(rawLine);
+      logger.writeWorkerLine(stream, rawLine, { task: input.taskId, attempt });
+      if (listeners.length === 0) {
+        buffered.push({ stream, line });
+        return;
+      }
+      for (const cb of listeners) {
+        try { cb(stream, line); } catch { /* a listener must never kill the worker */ }
+      }
+    };
+    splitLines(sandboxHandle.stdout, (line) => {
+      if (line === 'task_complete' || line.includes('"task_complete"')) resolveTaskComplete(true);
+      emit('stdout', line);
+    });
+    splitLines(sandboxHandle.stderr, (line) => emit('stderr', line));
+
+    // Observe MCP side effects through the store (read-only): the MCP server
+    // applied them through the controller's fenced calls at call time.
+    const pollInterval = setInterval(() => {
+      try {
+        const row = controller.getTask(input.taskId);
+        if (row?.status === 'awaiting-review') resolveTaskComplete(true);
+      } catch { /* store read race at exit; ignore */ }
+    }, 100);
+    pollInterval.unref?.();
+
+    const liveRec: LiveHandle = { exec: undefined as unknown as ExecutionHandle, sandbox: sandboxHandle, stopReason: null };
+    const exitPromise: Promise<ExecutionExit> = sandboxHandle.exit.then((sx) => {
+      clearInterval(pollInterval);
+      resolveTaskComplete(false);
+      resolveCheckpoints(checkpointCount);
+      let reason: ExecutionExitReason;
+      if (sx.reason === 'sandbox-unavailable') reason = 'sandbox-unavailable';
+      else if (liveRec.stopReason !== null) reason = 'killed';
+      else if (sx.reason === 'limit') reason = 'limit';
+      else if (sx.reason === 'completed' || sx.code === 0) reason = 'completed';
+      else reason = 'crashed';
+      const exit: ExecutionExit = {
+        code: sx.code,
+        signal: sx.signal,
+        reason,
+        level: input.level,
+      };
+      if (reason === 'killed' && liveRec.stopReason !== null) exit.stopReason = liveRec.stopReason;
+      if (reason === 'sandbox-unavailable') exit.detail = sandboxHandle.detail;
+      live.delete(handle);
+      return exit;
+    });
+
+    const handle: ExecutionHandle = {
+      pid: sandboxHandle.pid,
+      level: input.level,
+      label: sandboxHandle.label,
+      taskId: input.taskId,
+      attempt,
+      exit: exitPromise,
+      onOutput(cb) {
+        listeners.push(cb);
+        for (const item of buffered) {
+          try { cb(item.stream, item.line); } catch { /* a listener must never kill the worker */ }
+        }
+        buffered.length = 0;
+      },
+      taskComplete,
+      checkpoints,
+    };
+    liveRec.exec = handle;
+    live.set(handle, liveRec);
+    void checkpointCount;
+    return handle;
+  }
+
+  async function stop(handle: ExecutionHandle, reason: StopReason): Promise<void> {
+    const rec = live.get(handle);
+    if (!rec) return; // already exited: idempotent no-op
+    if (rec.stopReason === null) rec.stopReason = reason;
+    await rec.sandbox.stop();
+  }
+
+  return {
+    start,
+    stop,
+    versionCheck,
+    definitions: () => [...defs],
+  };
+}

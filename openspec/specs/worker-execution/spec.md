@@ -28,6 +28,14 @@ The system SHALL start workers only through the DevWeft-owned `ExecutionBackend`
 - **WHEN** a task runs through the `agent-manager` adapter
 - **THEN** its isolation is recorded as `runner-native`, never L0 or L1, and a task whose policy requires L1 is refused by that adapter
 
+#### Scenario: Process adapter refuses an out-of-range agent CLI before starting
+- **WHEN** the `process` adapter's version probe finds the agent CLI outside the definition's tested range
+- **THEN** start refuses with the found version and no worker process starts
+
+#### Scenario: Start with a stale fencing token starts nothing
+- **WHEN** `ExecutionBackend.start` is called with a lease token that is not the current lease token
+- **THEN** the start is refused and no worker process starts and no checkout file is written
+
 ### Requirement: Environment is cleared to an allowlist plus selected-account variables
 The system SHALL clear the environment of a worker started by the `process` adapter to a fixed allowlist plus variables of the selected account (ADR-021) only; unlisted variables, including foreign credentials, are absent inside the worker. An `agent-manager` worker's environment is not cleared and its task record SHALL say so. (ADR-038; ADR-022; ADR-021; PRD DW-023)
 
@@ -61,6 +69,10 @@ The system SHALL host the MCP task tools `task_complete` and `checkpoint` (ADR-0
 #### Scenario: checkpoint during work keeps the task running
 - **WHEN** the worker calls `checkpoint` with the current fencing token and continues working
 - **THEN** a checkpoint is saved and the task keeps running (task-lifecycle checkpoint semantics)
+
+#### Scenario: Process adapter registers the MCP server in the task checkout
+- **WHEN** the `process` adapter starts a worker with an MCP server path
+- **THEN** it writes `opencode.json` into the task checkout registering the `devweft` server with the attempt's task id, owner and fencing token, and never writes the global OpenCode config
 
 ### Requirement: Worker output goes to the per-attempt log through the redactor
 The system SHALL write worker stdout and stderr to the per-attempt log through the shared redactor before disk or any client stream, and a logging failure SHALL never stop the task. (ADR-033; PRD DW-023)
@@ -127,6 +139,14 @@ The system SHALL map every worker exit to exactly one reason — `completed`, `c
 - **WHEN** the worker exits with reason `limit` because its account is limit-paused
 - **THEN** the controller applies task-lifecycle's `running→ready` transition without consuming a retry
 
+#### Scenario: Non-zero exit maps to crashed
+- **WHEN** the worker process exits non-zero without a stop request
+- **THEN** the handle exit reason is `crashed` and the checkout is kept
+
+#### Scenario: Killed exits carry the stop reason
+- **WHEN** stop is requested with a reason and the handle exits
+- **THEN** the exit reason is `killed` and it carries that stop reason
+
 ### Requirement: Sandbox-unavailable releases the lease and offers L0
 The system SHALL, when the requested sandbox level cannot start so no worker process starts, release the lease (`leased→ready`), record an event naming the unavailable level and reason, and offer L0 with its "reduced isolation" label; the task SHALL NOT be marked completed. `SandboxBackend` reports it as handle exit reason `sandbox-unavailable` with the reason in its detail. (ADR-022; ADR-023; DW-002; DW-009)
 
@@ -137,3 +157,33 @@ The system SHALL, when the requested sandbox level cannot start so no worker pro
 #### Scenario: Unavailable level handle carries the reason and no process
 - **WHEN** `SandboxBackend.run` is called for an unavailable level
 - **THEN** the handle's exit resolves `sandbox-unavailable` with the probe reason in its detail and no worker process was started
+
+#### Scenario: Process adapter surfaces sandbox-unavailable without starting a process
+- **WHEN** the requested sandbox level cannot start for a worker start
+- **THEN** the execution handle exits `sandbox-unavailable` with the level and reason in its detail and no worker process was started
+
+### Requirement: Agent CLI definitions are small and version-gated
+The system SHALL describe each agent CLI by a definition holding its command, argument builder, version probe and tested version range, and SHALL refuse to start a worker through a CLI outside that range. (ADR-038; ADR-014; PRD DW-005)
+
+#### Scenario: OpenCode definition builds the headless run invocation
+- **WHEN** the shipped OpenCode definition builds arguments for a task
+- **THEN** the arguments are exactly `run --format json --model <provider/model> --title <task> <prompt>` with no `--worktree` and no `--auto`
+
+#### Scenario: Version probe parses the reported version
+- **WHEN** the version probe runs against a CLI reporting `opencode v2.4.4`
+- **THEN** the found version is `2.4.4` and it is in the tested range `>=2.4.0 <2.5.0`
+
+### Requirement: The process adapter owns per-attempt logs and never kills work
+The system SHALL write each worker's output to that attempt's log through the shared redactor and SHALL keep the worker running when a log write fails. (ADR-033; ADR-022; PRD DW-023)
+
+#### Scenario: Attempt number comes from the lease count
+- **WHEN** a worker starts for a task's second lease
+- **THEN** its output is written to the second attempt's log file
+
+#### Scenario: Secret account variable values are redacted from output
+- **WHEN** the worker prints a value the account definition marks secret (and it is at least 8 characters)
+- **THEN** the log and the streamed copy show the redacted form, not the value
+
+#### Scenario: Ordinary account variables are never registered as secrets
+- **WHEN** the worker prints an ordinary (unmarked) account variable value, or a marked secret shorter than 8 characters
+- **THEN** the value is not redacted and ordinary output text is not corrupted

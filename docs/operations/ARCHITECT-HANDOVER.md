@@ -67,6 +67,11 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - OA-12 resolved 2026-12-10: the owner asked the architect to kill the 22 orphaned `opencode serve --stdio` processes (21 killed; one fresh process tied to the running worker kept). The next worker started normally. About 32 archived, finished OpenCode sessions still have live processes; closing them is the owner's call.
 - Drafted, not queued: the M2 priced-candidate resolution spec, on branch `docs/spec-m2-priced-candidate-resolution` (4efcddd). It is acceptable as written and is queued with M2.
 - 2026-12-10: the development watchdog is installed and validated (section above). M2 is paused until the owner approves it (OA-13); the watchdog is in maintenance pause.
+- 2026-12-10: M2 opened (OA-13 approved). Plan table in DEVELOPMENT-PLAN § M2 tasks; issues #32–#38. Baseline d2f936d.
+  - In flight, one worktree each under `../DevWeft-worktrees/`: M2-01 `m2-01-catalogue` (IMPL 909903bd / REVIEW 02d3baa0), M2-02 `m2-02-priced-resolution` (a4730b32 / b76fd393), M2-03 `m2-03-accounts` (e7c05c91 / 71db13b1), M2-04 `m2-04-merit-ranking` (b3d7f4ae / 15f605f8), M2-06 `m2-06-leadership` (b62d01b7 / efeca596).
+  - Store migration versions reserved: 4 catalogue, 5 accounts, 6 leadership. Expect small merge conflicts in `store/store.ts` and CLI registration; resolve them at integration.
+  - M2-05 waits for M2-02; M2-07 waits for OA-3; M2-08 (serve wiring, release 0.2 gate) waits for M2-01 to M2-06.
+  - Model check: one M2-01 worker came up on a local Ollama model instead of `omniroute/coding-free-fallback`; it was stopped before doing any work and replaced. Check each new worker's footer model line after spawning.
 - Next: the owner runs the release 0.1 scenarios. Then M2 starts, with the priced-candidate resolution draft and the agent-manager adapter (OA-3).
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.

@@ -12,6 +12,8 @@
   "scripts": {
     "test": "node --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.ts\"",
     "check": "node scripts/check-boundaries.ts && npm test",
+    "web:build": "npm run build --workspace=@devweft/web",
+    "web:test": "npm run test --workspace=@devweft/web",
     "typecheck": "node scripts/typecheck.ts",
     "release:check": "node scripts/release.ts check"
   },

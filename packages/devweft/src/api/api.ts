@@ -7,6 +7,8 @@
 // here, storage is the store port's; no sidecar database file exists.
 import http from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
 import { VERSION } from '../index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
@@ -314,6 +316,8 @@ interface ApiInternals {
   consumedBootstrap: string | null;
   ssePollMs: number;
   subscribers: Set<(event: StoredEvent) => void>;
+  /** Built web UI dir (M5-01); null ⇒ static serving disabled. */
+  uiDistDir: string | null;
 }
 
 const KNOWLEDGE_KINDS = new Set(['doc', 'spec', 'adr', 'task', 'code']);
@@ -385,6 +389,105 @@ function sseFrame(event: StoredEvent, redactor: Redactor): string {
   return `id: ${event.id}\ndata: ${data}\n\n`;
 }
 
+// --- M5-01 web UI static serving (ADR-019): built SPA behind admit(). ---
+
+const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+const UI_CONTENT_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.map': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+/** Resolve a request path under the dist dir; null ⇒ refuse (traversal/unsafe). */
+function resolveUiPath(distDir: string, pathname: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('\\') || decoded.includes('\0')) return null;
+  const parts = decoded.split('/').filter((s) => s !== '' && s !== '.');
+  if (parts.some((p) => p === '..')) return null;
+  const root = resolve(distDir);
+  const candidate = resolve(root, ...parts);
+  if (candidate !== root && !candidate.startsWith(root + sep)) return null;
+  return candidate;
+}
+
+function serveUiFile(
+  res: http.ServerResponse,
+  method: string,
+  distDir: string,
+  pathname: string,
+  redactor: Redactor,
+): void {
+  const candidate = resolveUiPath(distDir, pathname);
+  if (candidate === null) {
+    writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+    return;
+  }
+  let filePath = candidate;
+  let stat: ReturnType<typeof statSync> | null = null;
+  try {
+    stat = statSync(filePath);
+  } catch {
+    stat = null;
+  }
+  if (stat !== null && stat.isDirectory()) {
+    filePath = join(filePath, 'index.html');
+    try {
+      stat = statSync(filePath);
+    } catch {
+      stat = null;
+    }
+  }
+  if (stat === null || !stat.isFile()) {
+    // SPA fallback: extensionless paths serve the shell; missing assets 404.
+    if (extname(candidate) === '') {
+      filePath = join(resolve(distDir), 'index.html');
+      try {
+        stat = statSync(filePath);
+      } catch {
+        stat = null;
+      }
+      if (stat === null || !stat.isFile()) {
+        writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+        return;
+      }
+    } else {
+      writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+      return;
+    }
+  }
+  let body: Buffer;
+  try {
+    body = readFileSync(filePath);
+  } catch {
+    writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+    return;
+  }
+  const contentType = UI_CONTENT_TYPES[extname(filePath).toLowerCase()] ?? 'application/octet-stream';
+  res.writeHead(200, {
+    'content-type': contentType,
+    'content-security-policy': UI_CSP,
+    'x-content-type-options': 'nosniff',
+    'cache-control': extname(filePath).toLowerCase() === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
+    'content-length': String(body.length),
+  });
+  res.end(method === 'HEAD' ? undefined : body);
+}
+
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
 export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam; device?: DeviceSeam; quota?: QuotaSeam; supervision?: import('./types.ts').SupervisionSeam }): ApiServer {
   const now = options.now ?? Date.now;
@@ -408,6 +511,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
     subscribers: new Set(),
+    uiDistDir: options.uiDistDir !== undefined && existsSync(join(options.uiDistDir, 'index.html')) ? resolve(options.uiDistDir) : null,
   };
 
   const host = options.host ?? '127.0.0.1';
@@ -543,6 +647,39 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             'set-cookie': `${COOKIE_NAME}=${sid}; HttpOnly; SameSite=Strict; Path=/`,
           });
           res.end();
+          return;
+        }
+
+        // --- M5-01 UI static serving (ADR-019): same admit() gate, read
+        // scope, before any file existence is revealed. Falls through to
+        // the 404 envelope when no dist is configured (API-only behaviour).
+        if (internals.uiDistDir !== null && !url.pathname.startsWith('/v1/') && url.pathname !== '/v1') {
+          const { authorities, origins } = authoritiesAndOrigins();
+          const uiResult = admit(
+            {
+              method,
+              headers: {
+                host: req.headers.host,
+                origin: req.headers.origin,
+                authorization: req.headers.authorization,
+                cookie: req.headers.cookie,
+              },
+              authorities,
+              origins,
+              bearerToken: token,
+              hasUiSession: (id) => options.store.hasUiSession(hashId(id)),
+            },
+            { scope: 'read' },
+          );
+          if (!uiResult.ok) {
+            writeAdmitRefusal(res, uiResult.status, uiResult.code, redactor);
+            return;
+          }
+          if (method !== 'GET' && method !== 'HEAD') {
+            writeEnvelope(res, 405, 'method-not-allowed', errorMessageFor('method-not-allowed'), redactor);
+            return;
+          }
+          serveUiFile(res, method, internals.uiDistDir, url.pathname, redactor);
           return;
         }
 

@@ -24,6 +24,7 @@ import { runRemoteCommand } from './remote.ts';
 import { runSkillCommand } from './skill.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
+import { runDeviceCommand } from './device.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
 
@@ -66,6 +67,7 @@ Commands:
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
   leader show|set|auto --project <id> [candidates…]
   knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
+  device                     device profile and worker recommendation (M6-01)
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
   skill list|show|approve|override|reject <args>
   onboard --project <id> analyse|import|manual|skip|defer
@@ -401,6 +403,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // controller owns the knowledge index; knowledge commands go
       // through its API (read scope, ADR-018/025).
       const code = await runKnowledgeCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'device': {
+      // Loopback client only (ADR-017 single writer): the running
+      // controller owns the live device probe; device commands go
+      // through its API (read scope, ADR-018/023).
+      const code = await runDeviceCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'remote': {

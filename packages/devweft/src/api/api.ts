@@ -47,11 +47,40 @@ export interface KnowledgeSearchSeam {
   }>;
 }
 
+// --- M6-01 adaptive concurrency (ADR-023, DW-016/021; design decision 5) ---
+// Injected device seam: the api module never imports the device module —
+// serve passes a snapshotter over its live probe through
+// `createApiServer` options (same pattern as KnowledgeSearchSeam above).
+// Absent ⇒ the route answers 501 like other unwired handlers.
+export interface DeviceSeam {
+  snapshot(): Promise<{
+    profile: {
+      os: { value: string | null; source: string; confidence: string };
+      cpus: { value: number | null; source: string; confidence: string };
+      totalRamMb: { value: number | null; source: string; confidence: string };
+      freeRamMb: { value: number | null; source: string; confidence: string };
+      load1: { value: number | null; source: string; confidence: string };
+      freeDiskMb: { value: number | null; source: string; confidence: string };
+      nearlyFull: boolean;
+      gpusList: Array<Record<string, unknown>>;
+      gpusReading: { value: unknown; source: string; confidence: string; sourcesTried: string[] };
+      tools: Array<Record<string, unknown>>;
+      sandboxLevels: { value: string[] | null; source: string; confidence: string };
+      sandboxAvailability: Array<{ level: string; available: boolean; label: string; reason?: string }>;
+      cpuCount: number | null;
+    };
+    maxWorkers: number;
+    recommendation: { workers: number; reasons: string[] };
+    sandbox: { level: string; label: string; reasons: string[] };
+    running: number;
+  }>;
+}
+
 interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'device';
 }
 
 const ROUTES: readonly Route[] = [
@@ -86,6 +115,10 @@ const ROUTES: readonly Route[] = [
   // served from the injected controller-owned KnowledgeIndex seam — the
   // api module opens no index file. Results are labelled data.
   { method: 'GET', segments: ['v1', 'projects', ':id', 'knowledge', 'search'], scope: 'read', kind: 'knowledge-search' },
+  // Device profile + concurrency recommendation (M6-01, ADR-023): read
+  // scope, served from the injected live-probe seam — the api module
+  // probes nothing itself.
+  { method: 'GET', segments: ['v1', 'device'], scope: 'read', kind: 'device' },
   { method: 'POST', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'local', kind: 'command' },
   // Git remotes (ADR-028; M4-01): reads are read-scope and served from the
   // store; writes (connect, scope changes, push, GitHub ops) are local-scope
@@ -251,6 +284,8 @@ interface ApiInternals {
   handlers?: ApiServerOptions['handlers'];
   /** Injected knowledge search seam (M3-02); absent ⇒ route answers 501. */
   knowledge?: KnowledgeSearchSeam;
+  /** Injected device seam (M6-01); absent ⇒ route answers 501. */
+  device?: DeviceSeam;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -327,7 +362,7 @@ function sseFrame(event: StoredEvent, redactor: Redactor): string {
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam; device?: DeviceSeam }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -342,6 +377,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     devweftVersion: options.devweftVersion ?? VERSION,
     handlers: options.handlers,
     knowledge: options.knowledge,
+    device: options.device,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -689,6 +725,28 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               }, redactor);
             } catch {
               writeEnvelope(res, 503, 'knowledge-unavailable', 'knowledge index unavailable; a rebuild may be needed', redactor);
+            }
+            return;
+          }
+          case 'device': {
+            // Read-scope admission already ran (ADR-018). The seam is the
+            // controller's live device probe (ADR-017/023); the api module
+            // probes nothing itself. Unwired -> 501, like knowledge-search.
+            if (!internals.device) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const snap = await internals.device.snapshot();
+              writeJson(res, 200, {
+                profile: snap.profile,
+                maxWorkers: snap.maxWorkers,
+                recommendation: snap.recommendation,
+                sandbox: snap.sandbox,
+                running: snap.running,
+              }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'device-unavailable', 'device profile unavailable', redactor);
             }
             return;
           }

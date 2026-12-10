@@ -1,0 +1,120 @@
+/* DevWeft web UI baseline (M5-01). External stylesheet only — the strict
+   CSP forbids inline style; dynamic heights in the log spacer use style
+   props only there. Text-first contrast, visible focus, no colour-only
+   state. */
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 1rem;
+  line-height: 1.5;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+header form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+nav {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+nav button[aria-current="page"] {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+button, input {
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+}
+
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+.panel {
+  border: 1px solid;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+
+.tasks, .events {
+  list-style: none;
+  padding: 0;
+}
+
+.tasks li {
+  margin: 0.4rem 0;
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.log-viewport {
+  height: 24rem;
+  overflow-y: auto;
+  border: 1px solid;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+}
+
+.log-line {
+  height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 0.5rem;
+}
+
+/* Virtualised-log spacers (M5-01): binary-decomposed heights so any scroll
+   offset costs ≤18 divs and zero inline style under the strict CSP. */
+.chunk-0 { height: 20px; }
+.chunk-1 { height: 40px; }
+.chunk-2 { height: 80px; }
+.chunk-3 { height: 160px; }
+.chunk-4 { height: 320px; }
+.chunk-5 { height: 640px; }
+.chunk-6 { height: 1280px; }
+.chunk-7 { height: 2560px; }
+.chunk-8 { height: 5120px; }
+.chunk-9 { height: 10240px; }
+.chunk-10 { height: 20480px; }
+.chunk-11 { height: 40960px; }
+.chunk-12 { height: 81920px; }
+.chunk-13 { height: 163840px; }
+.chunk-14 { height: 327680px; }
+.chunk-15 { height: 655360px; }
+.chunk-16 { height: 1310720px; }
+.chunk-17 { height: 2621440px; }
+
+.note {
+  font-style: italic;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

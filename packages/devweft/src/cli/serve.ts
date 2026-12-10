@@ -85,6 +85,8 @@ export interface ServeOptions {
    * (per-attempt sockets live under it), agent-CLI definitions and sandbox
    * level. When `repositories` is empty, serve ticks but launches nothing.
    */
+  /** M5-01 (ADR-019): built web UI dir to serve; null disables; default auto-detects packages/web/dist. */
+  uiDistDir?: string | null;
   dispatch?: {
     repositories?: Record<string, string>;
     runtimeRoot?: string;
@@ -1956,6 +1958,12 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
 
   let server: ApiServer;
   try {
+    // --- M5-01 UI serving block (ADR-019): serve packages/web/dist only
+    // when it exists; the api module re-checks index.html. ---
+    const defaultUiDist = fileURLToPath(new URL('../../../web/dist', import.meta.url));
+    const uiDistDir = options.uiDistDir === null
+      ? undefined
+      : (options.uiDistDir ?? (existsSync(join(defaultUiDist, 'index.html')) ? defaultUiDist : undefined));
     server = createApiServer({
       store,
       tokenFile: join(roots.config, 'api-token'),
@@ -1963,6 +1971,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M3-02: read-scope knowledge search over the handler's index.
       knowledge: activeHandler.knowledgeSearchSeam(),
       port: options.port ?? 0,
+      ...(uiDistDir !== undefined ? { uiDistDir } : {}),
     });
   } catch (err) {
     io.stderr(`devweft serve: failed to create API server: ${err instanceof Error ? err.message : String(err)}\n`);

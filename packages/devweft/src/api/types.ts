@@ -97,6 +97,8 @@ export interface ApiServerOptions {
   handlers?: TaskCommandHandler;
   /** SSE tail poll interval in ms; default 50. */
   ssePollMs?: number;
+  /** Built web UI directory (M5-01, ADR-019). Absent ⇒ no static serving. */
+  uiDistDir?: string;
 }
 
 /** A running api server. */

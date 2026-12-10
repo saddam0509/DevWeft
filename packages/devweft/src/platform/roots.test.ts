@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, statSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Platform } from './index.ts';
-import type { CommandResult, CommandRunner } from './index.ts';
+import type { CommandRunner } from './index.ts';
 
 const HOME = '/home/tester';
 

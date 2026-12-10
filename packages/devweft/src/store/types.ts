@@ -162,6 +162,39 @@ export interface StoredAttempt {
   recordedAt: number;
 }
 
+/**
+ * One stored catalogue snapshot row (migration 4, M2-01): a models.dev-shaped
+ * entry for one provider/model. `entry` is the parsed JSON entry object.
+ */
+export interface CatalogueSnapshotRow {
+  provider: string;
+  model: string;
+  entry: Record<string, unknown>;
+}
+
+/** Input row for `replaceCatalogueSnapshot` (same shape as the stored row). */
+export type CatalogueSnapshotInput = CatalogueSnapshotRow;
+
+/**
+ * One stored overlay row (migration 4, M2-01): per-provider (model null) or
+ * per-model access/training metadata, populated only from the reviewed
+ * overlay loader. `trainsOnPrompts` undefined means not stated.
+ */
+export interface OverlayRow {
+  provider: string;
+  model: string | null;
+  access: string;
+  trainsOnPrompts?: boolean;
+  tosSummary?: string;
+  tosSource?: string;
+  lastVerified?: string;
+  source: string;
+  verifiedBy?: string;
+}
+
+/** Input row for `replaceOverlayRows` (same shape as the stored row). */
+export type OverlayRowInput = OverlayRow;
+
 /** Input for `interruptAttempt` (atomic interruption + release, M1-12). */
 export interface InterruptAttemptInput {
   taskId: string;

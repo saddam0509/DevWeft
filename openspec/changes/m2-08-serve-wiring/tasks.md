@@ -6,17 +6,17 @@
 
 ## 1. M2-08a: candidates, listing, gateway and refresh (one worker)
 
-- [ ] 1.1 Config keys `catalogueRefresh` and `gatewayBaseUrl` and the `user-only` trust kind in `packages/devweft/src/config/` (schema, validate, explain). Tests: defaults; project-file widening is ignored and reported; a project file cannot set the gateway; a non-loopback URL is rejected.
-- [ ] 1.2 New module `packages/devweft/src/listing/` (port plus OpenCode adapter with an injected runner, `execFile`, timeout). Tests: lines are parsed; timeout, non-zero exit and malformed output each give an error result.
-- [ ] 1.3 `packages/devweft/src/cli/candidates.ts`, `buildCandidates`: snapshot, overlay rows, account state and listing go through `resolveCandidate`, gateway aliases through `resolveGatewayRoute`, and the result is ordered by `rank()`. Tests cover every `provider-eligibility` and gateway scenario in this change, using an in-memory store and stub listing and gateway.
-- [ ] 1.4 Owner-only file check shared between `models/overlay.ts` and the gateway token reader. `cli/doctor.ts` reports the gateway token status and the fallback warning. Tests: group-readable file refused; token absent from errors and logs.
-- [ ] 1.5 `cli/serve.ts`:
+- [x] 1.1 Config keys `catalogueRefresh` and `gatewayBaseUrl` and the `user-only` trust kind in `packages/devweft/src/config/` (schema, validate, explain). Tests: defaults; project-file widening is ignored and reported; a project file cannot set the gateway; a non-loopback URL is rejected.
+- [x] 1.2 New module `packages/devweft/src/listing/` (port plus OpenCode adapter with an injected runner, `execFile`, timeout). Tests: lines are parsed; timeout, non-zero exit and malformed output each give an error result.
+- [x] 1.3 `packages/devweft/src/cli/candidates.ts`, `buildCandidates`: snapshot, overlay rows, account state and listing go through `resolveCandidate`, gateway aliases through `resolveGatewayRoute`, and the result is ordered by `rank()`. Tests cover every `provider-eligibility` and gateway scenario in this change, using an in-memory store and stub listing and gateway.
+- [x] 1.4 Owner-only file check shared between `models/overlay.ts` and the gateway token reader. `cli/doctor.ts` reports the gateway token status and the fallback warning. Tests: group-readable file refused; token absent from errors and logs.
+- [x] 1.5 `cli/serve.ts`:
   - build candidates at startup and after controller writes to the catalogue, overlay or accounts;
   - the refresh handler enforces `catalogueRefresh` and calls the network fetch with `redirect: 'error'`;
   - delete `readCatalogueRefreshEnabled` and its use in `cli/catalogue.ts`.
 
   Tests: refresh is refused when not opted in, with no fetch; an opted-in refresh with an injected fetch replaces the snapshot.
-- [ ] 1.6 `npm run check`; `openspec validate m2-08-serve-wiring --strict`.
+- [x] 1.6 `npm run check`; `openspec validate m2-08-serve-wiring --strict`.
 
 ## 2. M2-08b: leadership wiring and release 0.2 runbook (one worker)
 

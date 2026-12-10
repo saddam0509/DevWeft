@@ -9,7 +9,7 @@
 import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
 import type { OverlayRow } from '../store/index.ts';
-import { readCatalogueRefreshEnabled } from '../catalogue/index.ts';
+import { loadConfig } from '../config/index.ts';
 import { sanitize } from './render.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientConfig, ClientOutcome } from './client.ts';
@@ -139,9 +139,18 @@ export async function runCatalogueCommand(
   return 2;
 }
 
-/** `devweft catalogue refresh`: explicit opt-in only; refused unless enabled. */
+/**
+ * `devweft catalogue refresh`: explicit opt-in only; refused unless enabled.
+ * The controller enforces the key (M2-08a decision 5); this pre-check reads
+ * the validated config so the CLI never makes a pointless controller call.
+ */
 export async function runCatalogueRefresh(options: CatalogueCliOptions, io: CliIo): Promise<number> {
-  const enabled = readCatalogueRefreshEnabled(join(options.roots.config, 'config.json'));
+  let enabled = false;
+  try {
+    enabled = loadConfig({ userFile: join(options.roots.config, 'config.json') }).get('catalogueRefresh') === true;
+  } catch {
+    enabled = false;
+  }
   if (!enabled) {
     const message = 'catalogue refresh is not enabled (set "catalogueRefresh": true in user config to opt in)';
     if (options.json) io.stdout(`${JSON.stringify({ refreshed: false, reason: 'refresh-not-enabled', message })}\n`);

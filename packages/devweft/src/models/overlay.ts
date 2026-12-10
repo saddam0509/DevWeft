@@ -92,6 +92,42 @@ export interface ReviewedOverlayResult {
  * directory.  The function refuses the whole file on any validation,
  * review-field, ownership or mode failure.  Gateway entries are refused in M1.
  */
+/** Outcome of the shared owner-only file check. */
+export type OwnerOnlyCheck =
+  | { ok: true }
+  | { ok: false; reason: string; detail: string };
+
+/**
+ * Shared owner-only file check (M2-08a task 1.4): stat first; on POSIX the
+ * file must be owned by the current user and not group- or world-readable.
+ * Used by `loadReviewedOverlay` here and by the gateway-token reader in
+ * `cli/serve.ts`, so both files follow identical rules. On Windows the
+ * check is skipped (doctor warns; Tier 2 reduced guarantees, ADR-023).
+ * An absent file is not an error: it simply yields no entries/token.
+ */
+export function checkOwnerOnlyFile(
+  path: string,
+  statOverride?: typeof statSync,
+): OwnerOnlyCheck | { absent: true } {
+  let ownStat;
+  try {
+    ownStat = statOverride?.(path) ?? statSync(path);
+  } catch (err) {
+    if ((err as { code?: string }).code === 'ENOENT') return { absent: true };
+    return { ok: false, reason: 'owner-only-file-unreadable', detail: 'cannot-stat' };
+  }
+  const realUid = typeof process !== 'undefined' && process.getuid ? process.getuid() : 0;
+  if (process.platform !== 'win32' && ownStat.uid !== undefined && ownStat.mode !== undefined) {
+    if (ownStat.uid !== realUid) {
+      return { ok: false, reason: 'owner-only-file-not-owner', detail: `uid:${ownStat.uid}!=${realUid}` };
+    }
+    if ((ownStat.mode & 0o077) !== 0) {
+      return { ok: false, reason: 'owner-only-file-mode-not-owner-only', detail: `mode:${ownStat.mode.toString(8)}` };
+    }
+  }
+  return { ok: true };
+}
+
 type RefusedResult = { entries: []; refused: { reason: string; detail?: string } };
 
 function refused(reason: string, detail: string): RefusedResult {
@@ -107,27 +143,16 @@ export function loadReviewedOverlay(
 ): ReviewedOverlayResult {
   // --- ownership / mode check FIRST (POSIX) --------------------------------
   // Content from a file that is not owner-only is never trusted, let alone read.
-  let ownStat;
-  try {
-    ownStat = options?.stat?.(path) ?? statSync(path);
-  } catch (err) {
-    // ENOENT → no overlay file: no candidates, no error.
-    if ((err as { code?: string }).code === 'ENOENT') return { entries: [] };
-    return refused('overlay-file-unreadable', 'cannot-stat');
-  }
-
-  const realUid = typeof process !== 'undefined' && process.getuid
-    ? process.getuid()
-    : 0; // non-Unix or missing: treat as non-owner
-
-  // POSIX owner-only check; skipped on Windows (doctor warns, M6 deferred).
-  if (process.platform !== 'win32' && ownStat.uid !== undefined && ownStat.mode !== undefined) {
-    if (ownStat.uid !== realUid) {
-      return refused('overlay-file-not-owner', `uid:${ownStat.uid}!=${realUid}`);
+  const ownerCheck = checkOwnerOnlyFile(path, options?.stat);
+  if ('absent' in ownerCheck) return { entries: [] };
+  if (!ownerCheck.ok) {
+    if (ownerCheck.reason === 'owner-only-file-unreadable') {
+      return refused('overlay-file-unreadable', ownerCheck.detail);
     }
-    if ((ownStat.mode & 0o077) !== 0) {
-      return refused('overlay-file-mode-not-owner-only', `mode:${ownStat.mode.toString(8)}`);
+    if (ownerCheck.reason === 'owner-only-file-not-owner') {
+      return refused('overlay-file-not-owner', ownerCheck.detail);
     }
+    return refused('overlay-file-mode-not-owner-only', ownerCheck.detail);
   }
 
   // --- read the file -------------------------------------------------------

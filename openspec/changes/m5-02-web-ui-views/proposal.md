@@ -13,7 +13,7 @@ M5-01 delivered the web UI foundation (same-origin serving behind admission, str
 ## What Changes
 
 - **Diff viewer**: a new read-scope route `GET /v1/tasks/:id/diff` returns the latest checkpoint's recorded diff text (`state.diff` or `state.patch`) or an explicit empty state (unknown task 404; no recorded diff → empty diff text). The task detail and approvals views render it in a dedicated viewer: lines classified as added/removed/context/hunk/file header with text markers (`+`/`-`/`@@`) plus colour, content mounted only as React text (no raw HTML), never `dangerouslySetInnerHTML`. The approval confirmation now names the item, its diff summary (added/removed counts), and the requester (task id).
-- **Mermaid diagrams**: fenced `mermaid` blocks in Markdown are extracted before parsing and rendered as a non-executing SVG `data:` image (`img-src 'self' data:` already permits this under the unchanged strict CSP). Mermaid initializes with `securityLevel: 'strict'` (clicks/labels sanitized; no DOM access, no navigation), loads lazily via dynamic `import()` only when a diagram is viewed, and any parse failure falls back to showing the diagram source as code with a note. No CSP change.
+- **Mermaid diagrams (correction)**: fenced `mermaid` blocks are extracted before parsing and rendered as inert source code with a visible note ("Diagram rendering is not available; showing source."). The `mermaid` package was removed at architect review because the ADR-028 licence gate refuses its bundled dependencies (elkjs, khroma, dompurify) and only the owner can record exceptions; rendering returns behind a licence-clean renderer or an owner exception (deferred follow-up in `tasks.md`). No CSP change.
 - **Skill approvals**: a Skills view lists intakes awaiting review (`review` status from the existing `GET /v1/skills` route) and, only with `local` scope, offers approve/reject controls through the existing `POST /v1/skills/:id/commands` route with the session cookie; confirmation names the item before exactly one POST, and server refusals surface via the error envelope unchanged.
 - **Licence view**: a new read-scope route `GET /v1/about/licences` returns the notices entries (`{name, version, license}`), served from an injected seam (`ApiServerOptions.licences`) that serve wires to the same `noticesPathFor`/`parseNoticesEntries` logic as `devweft about --licences` (cli module; absent or missing notices file → 501/empty, never a fabricated list). The About view renders the identical entries as a table.
 - **Views coverage**: nav gains Skills and About alongside the existing Tasks/Logs/Approvals; doctor/projects/evidence/providers views remain deferred (named in `design.md`) because no web-readable doctor endpoint exists and their data is already reachable via existing routes and the CLI.
@@ -26,7 +26,7 @@ M5-01 delivered the web UI foundation (same-origin serving behind admission, str
 
 ## Owner Approval
 
-Granted under the owner's 2026-12-10 core rule (`docs/operations/OWNER-ACTIONS.md`): the one new dependency (`mermaid`, exact-pinned, MIT) is recorded in `design.md`, installed only into this worktree, and no paid service is used.
+None (correction): the `mermaid` dependency initially pinned under the owner's 2026-12-10 core rule was removed at architect review — its bundled transitive licences fail ADR-028 and exceptions are the owner's to record. No dependency is added by this change as corrected.
 
 ## Capabilities
 

@@ -130,7 +130,13 @@ button, input {
 .diff-add { background: color-mix(in srgb, currentColor 12%, transparent); }
 .diff-del { background: color-mix(in srgb, currentColor 22%, transparent); text-decoration: line-through; }
 
-/* Diagrams (M5-02): non-executing SVG images. */
+/* Diagrams (M5-02 correction): inert source view while rendering is
+   unavailable under the ADR-028 licence gate. */
+.diagram-source pre {
+  border: 1px solid;
+  padding: 0.5rem;
+  overflow-x: auto;
+}
 .diagram {
   max-width: 100%;
   height: auto;

@@ -23,7 +23,7 @@ import { classifyDiff, diffSummary } from './diff.ts';
 import { classifyFailure, type FailureState } from './failure.ts';
 import { nextScrollTopAfterAppend, visibleRange } from './logwindow.ts';
 import { renderMarkdown, splitMermaidBlocks } from './markdown.ts';
-import { fallbackForDiagram, renderDiagram, svgToImageDataUri, type MermaidRenderResult } from './mermaid.ts';
+import { diagramSourceView } from './mermaid.ts';
 import { canApprove } from './scope.ts';
 import './styles.css';
 
@@ -242,26 +242,17 @@ function DiffViewer({ taskId }: { taskId: string }) {
   );
 }
 
-/** One Mermaid diagram (M5-02): lazy strict render shown as a
- * non-executing SVG image; any failure shows the source as inert code. */
+/** One Mermaid diagram block (M5-02 correction): rendering is
+ * unavailable (ADR-028 licence gate refuses mermaid's bundled deps), so
+ * the source shows as inert code with a visible note. */
 function MermaidDiagram({ source }: { source: string }) {
-  const [result, setResult] = useState<MermaidRenderResult | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void renderDiagram(source).then((r) => { if (!cancelled) setResult(r); });
-    return () => { cancelled = true; };
-  }, [source]);
-  if (result === null) return <p role="status">Rendering diagram…</p>;
-  if (!result.ok) {
-    const fb = fallbackForDiagram(result);
-    return (
-      <div>
-        <p>{fb.message}</p>
-        <pre>{fb.source}</pre>
-      </div>
-    );
-  }
-  return <img className="diagram" src={svgToImageDataUri(result.svg)} alt="Diagram" />;
+  const view = diagramSourceView(source);
+  return (
+    <div className="diagram-source">
+      <p>{view.message}</p>
+      <pre>{view.source}</pre>
+    </div>
+  );
 }
 
 /** Markdown with Mermaid blocks routed to the sandboxed renderer (M5-02). */

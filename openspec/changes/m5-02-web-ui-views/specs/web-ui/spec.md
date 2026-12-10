@@ -2,7 +2,7 @@
 
 ### Requirement: Mermaid diagrams sandboxed
 
-Mermaid SHALL load on demand as a non-executing render (SVG shown as a `data:` image, never inline markup in the UI origin) so diagram source — however malicious — cannot run script, access the DOM, or navigate the page; under the unchanged strict CSP (no `unsafe-eval`/`unsafe-inline`), anything that cannot render safely SHALL fall back to the diagram source shown as inert code. (DW-003, DW-021; ADR-019).
+Diagram source — however malicious — SHALL never run script, access the DOM, or navigate the page: while no licence-clean renderer is available (ADR-028), fenced diagram blocks SHALL render as inert source code with a visible note, and when rendering returns it SHALL be a non-executing render loaded on demand (never inline markup in the UI origin), all under the unchanged strict CSP. (DW-003, DW-021; ADR-019, ADR-028).
 
 #### Scenario: Malicious diagram cannot run script
 - **WHEN** a diagram source contains click handlers, `javascript:` URLs, or script-bearing labels

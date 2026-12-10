@@ -92,12 +92,17 @@ Setup: the integrated `docs/foundation` build, `devweft serve` running
 with `DEVWEFT_HOME` in a scratch directory, and a scratch repository.
 
 1. Start the controller in a scratch `DEVWEFT_HOME`.
-2. Plan a task in the scratch repository (`devweft task plan …`) and let the
+2. Register the scratch repository with the controller
+   (`devweft project add <id> <absolute-path-to-scratch-repo>`; it prints the
+   onboarding choices — pick one with `devweft onboard` or skip). Real
+   `devweft serve` always builds its dispatcher and dispatches planned
+   tasks for registered projects without a restart (M8-04, #76).
+3. Plan a task in the scratch repository (`devweft task plan …`) and let the
    worker produce a commit on its task branch.
-3. Confirm `main` (the target branch) is unchanged
+4. Confirm `main` (the target branch) is unchanged
    (`git log` / `git diff` show no new commits there) and that the recoverable
    commit exists on the approved task branch.
-4. Attempt a protected-merge approval (`devweft approve <gate-id>` or
+5. Attempt a protected-merge approval (`devweft approve <gate-id>` or
    `devweft task approve-merge <id>`): the CLI shows the item, prints the
    refusal to stderr and exits 3; the task is unchanged.
 

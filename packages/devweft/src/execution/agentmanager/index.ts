@@ -135,7 +135,8 @@ function writeCheckoutMcpConfig(input: StartInput): void {
     mcp: {
       devweft: {
         type: 'local',
-        command: [input.mcpServerPath],
+        // Launch argv (execPath first) — see mcpLaunchCommand.
+        command: [...input.mcpServerPath],
         enabled: true,
         environment: {
           DEVWEFT_TASK_ID: input.taskId,

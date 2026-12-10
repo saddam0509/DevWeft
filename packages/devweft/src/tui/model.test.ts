@@ -25,6 +25,21 @@ import {
   visibleLines,
 } from './model.ts';
 
+test('delivered events flip connecting to connected (scenario: Stream resume and connection state)', () => {
+  let state = createTuiModel();
+  assert.equal(state.connection, 'connecting');
+  state = appendEvents(state, [{ id: 1, kind: 'log', payload: { line: 'first' } }]);
+  assert.equal(state.connection, 'connected', 'first delivered event proves the stream is live');
+  assert.match(statusLine(state), /connected/);
+  // An empty batch does not flip.
+  const empty = appendEvents(createTuiModel(), []);
+  assert.equal(empty.connection, 'connecting');
+  // An explicit unreachable state from the client is left alone by events.
+  const down = setConnection(createTuiModel(), 'unreachable');
+  const delivered = appendEvents(down, [{ id: 1, kind: 'log', payload: { line: 'x' } }]);
+  assert.equal(delivered.connection, 'unreachable');
+});
+
 test('flood of lines stays bounded (scenario: Flood of lines stays bounded)', () => {
   let state = createTuiModel();
   const burst: Array<Record<string, unknown>> = [];
@@ -148,7 +163,8 @@ test('malicious line content stays inert (scenario: Malicious line content stays
   let state = createTuiModel();
   state = appendEvents(state, [evil]);
   // Status bar chrome is model-derived text; a malicious line cannot reach it.
-  assert.match(statusLine(state), /^connecting · pane events · received 1 · last-event-id 7$/);
+  // (M8-04: the delivered event flips connecting -> connected.)
+  assert.match(statusLine(state), /^connected · pane events · received 1 · last-event-id 7$/);
   assert.ok(!statusLine(state).includes('pwned'));
 });
 

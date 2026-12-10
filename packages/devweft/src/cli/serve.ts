@@ -6,8 +6,9 @@
 // `<data>/ui-url.txt` with the one-time UI bootstrap URL.
 
 import { randomBytes } from 'node:crypto';
-import { isAbsolute, join } from 'node:path';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { isAbsolute, join, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
@@ -28,7 +29,7 @@ import { buildSupervisionView, createController, createLinuxProcessIdentityProbe
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
 import { createCheckoutProvider } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
-import { createAgentManagerExecutionBackend, createProcessExecutionBackend } from '../execution/index.ts';
+import { agentManagerDefinition, createAgentManagerExecutionBackend, createProcessExecutionBackend, mcpLaunchCommand, opencodeDefinition } from '../execution/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionHandle } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -106,6 +107,14 @@ export interface ServeOptions {
    * repository paths (projectId → absolute path), the attempt runtime root
    * (per-attempt sockets live under it), agent-CLI definitions and sandbox
    * level. When `repositories` is empty, serve ticks but launches nothing.
+   *
+   * M8-04: omit `dispatch` entirely for the real path — serve always
+   * builds the dispatcher (repositories from the project registry, default
+   * definitions, strongest available sandbox level). Pass `dispatch: null`
+   * to disable dispatch explicitly (tick-only serve, tests that assert no
+   * launch). An object overrides individual fields; omitted fields take
+   * the real defaults, except `repositories` which defaults to the stored
+   * registry merged under any injected entries.
    */
   /** M5-01 (ADR-019): built web UI dir to serve; null disables; default auto-detects packages/web/dist. */
   uiDistDir?: string | null;
@@ -122,9 +131,11 @@ export interface ServeOptions {
     definitions?: AgentCliDefinition[];
     defaultDefinitionId?: string;
     level?: SandboxLevel;
-    mcpServerPath?: string;
+    sandbox?: SandboxBackend;
+    /** MCP launch argv (see `mcpLaunchCommand`); default derives from the running executable. */
+    mcpServerPath?: readonly string[];
     reconcile?: ReconcileOptions;
-  };
+  } | null;
 }
 
 /**
@@ -183,8 +194,13 @@ export interface ServeDispatcherOptions {
   checkoutsRoot: string;
   /** Attempt-socket runtime root: `<root>/attempts/<attempt-id>.sock`. */
   runtimeRoot: string;
-  /** Scheduler candidates (the same list the controller leases with). */
-  candidates: readonly Candidate[];
+  /**
+   * Scheduler candidates (the same list the controller leases with).
+   * `runServe` passes a function reading the handler's current candidate
+   * list, so candidate rebuilds after catalogue/account writes reach
+   * dispatch without a restart (an array stays supported for tests).
+   */
+  candidates: readonly Candidate[] | (() => readonly Candidate[]);
   /** Project repository paths. A leased task without one is not launched. */
   repositories: Record<string, string>;
   definitions?: AgentCliDefinition[];
@@ -193,8 +209,12 @@ export interface ServeDispatcherOptions {
   sandbox?: SandboxBackend;
   checkoutProvider?: CheckoutProvider;
   parentEnv?: Record<string, string | undefined>;
-  /** DevWeft MCP entrypoint registered in the per-checkout opencode.json. */
-  mcpServerPath?: string;
+  /**
+   * MCP launch argv registered in the per-checkout opencode.json. Default:
+   * `mcpLaunchCommand()` — `[execPath, entrypoint]` in source mode,
+   * `[execPath, 'mcp-stdio']` under SEA.
+   */
+  mcpServerPath?: readonly string[];
   /** Startup reconciliation options (probe/stopper injection). */
   reconcile?: ReconcileOptions;
   /**
@@ -314,8 +334,6 @@ interface LiveAttempt {
   stalled?: boolean;
 }
 
-const MCP_ENTRYPOINT = fileURLToPath(new URL('../mcp/main.ts', import.meta.url));
-
 function slugFor(taskId: string, branch: string | null | undefined): string {
   const prefix = `task/${taskId}-`;
   if (branch && branch.startsWith(prefix)) return branch.slice(prefix.length);
@@ -356,6 +374,10 @@ function readProcessIdentity(pid: number): { startTicks: bigint | null; bootId: 
  */
 export function createServeDispatcher(options: ServeDispatcherOptions): ServeDispatcher {
   const { store, controller, logger } = options;
+  // M8-04: candidate list read at each dispatch (function form), so a
+  // catalogue/account rebuild mid-run is seen without a restart.
+  const candidatesNow = (): readonly Candidate[] =>
+    (typeof options.candidates === 'function' ? options.candidates() : options.candidates);
   const checkoutProvider = options.checkoutProvider ?? createCheckoutProvider();
   const sandbox = options.sandbox ?? createSandboxBackend();
   const level = options.level ?? 'L0';
@@ -375,7 +397,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
           dataRoot: options.dataRoot,
           host: options.pluginHost ?? createPluginHost({ backend: sandbox }),
           evidence: createEvidenceStore({ store, dataRoot: options.dataRoot }),
-          eligibleModels: () => options.candidates,
+          eligibleModels: () => candidatesNow(),
           eligibilityContext: {
             role: 'worker',
             minContext: 0,
@@ -516,9 +538,10 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     // Candidate: the controller leased this task to the first eligible
     // candidate; resolve the same way for the execution launch.
     const ownerParts = lease.owner.split('/');
-    const candidate = options.candidates.find(
+    const candidatesAtDispatch = candidatesNow();
+    const candidate = candidatesAtDispatch.find(
       (c) => c.provider === ownerParts[0] && c.model === ownerParts[1],
-    ) ?? options.candidates[0];
+    ) ?? candidatesAtDispatch[0];
     if (!candidate) {
       store.appendEvent({
         projectId: row.projectId,
@@ -720,7 +743,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         // Names pass on only after successful activation (M3-08 decision 3).
         skills: selectedSkills,
         level,
-        mcpServerPath: options.mcpServerPath ?? MCP_ENTRYPOINT,
+        mcpServerPath: options.mcpServerPath ?? mcpLaunchCommand(),
         ...(process.platform !== 'win32'
           ? { attemptSocketPath: socketPath, capability }
           : {}),
@@ -1223,7 +1246,9 @@ export class ServeHandler implements TaskCommandHandler {
     this.listing = options?.listing;
     this.gateway = options?.gateway;
     this.fetchSnapshot = options?.fetchSnapshot;
-    this.repositories = options?.repositories ?? {};
+    // Null-prototype default (M8-04 review prep): same own-key safety as
+    // the runServe registry when no record is injected.
+    this.repositories = options?.repositories ?? (Object.create(null) as Record<string, string>);
     this.skillScanners = options?.skillScanners ?? [];
     this.deviceProbeFn = options?.deviceProbe ?? (() => createLiveProbe(dataRootPath));
     this.explanationModel = options?.explanationModel;
@@ -1419,8 +1444,32 @@ export class ServeHandler implements TaskCommandHandler {
    * commands mutate through (one controller process, ADR-017).
    */
   controllerForDispatch(): Controller {
-    return this.controller;
+    return this.dispatchController;
   }
+
+  /**
+   * The handler's current scheduler candidates (fixed, rebuilt, or bare
+   * config candidates). Read by the dispatcher on every launch so a
+   * rebuild reaches dispatch without a restart (M8-04).
+   */
+  currentCandidates(): readonly Candidate[] {
+    return [...(this.fixedCandidates ?? this.rebuiltCandidates ?? candidatesFromConfig(this.config))];
+  }
+
+  /**
+   * Stable dispatch controller (M8-04): forwards every call to the
+   * handler's *current* controller, so the dispatcher (which captured
+   * this object once) sees project registrations, candidate rebuilds and
+   * leadership changes instead of a stale snapshot. The handler rebuilds
+   * its controller on those changes; this proxy makes the rebuild
+   * visible to dispatch.
+   */
+  private readonly dispatchController: Controller = new Proxy({} as Controller, {
+    get: (_target, prop) => {
+      const value = Reflect.get(this.controller, prop, this.controller);
+      return typeof value === 'function' ? value.bind(this.controller) : value;
+    },
+  });
 
   /** Register a project discovered at startup (seeding) without a task row. */
   registerProject(projectId: string): void {
@@ -1613,6 +1662,15 @@ export class ServeHandler implements TaskCommandHandler {
     }
     if (request.method === 'POST' && /^\/v1\/learning\/tasks\/[^/]+\/explain$/.test(request.path)) {
       return this.handleLearningExplain(request);
+    }
+    if (request.method === 'POST' && request.path === '/v1/projects') {
+      return this.handleProjectAdd(request, body);
+    }
+    if (request.method === 'DELETE' && /^\/v1\/projects\/[^/]+$/.test(request.path)) {
+      return this.handleProjectRemove(request);
+    }
+    if (request.method === 'POST' && request.path === '/v1/ui/bootstrap') {
+      return this.handleUiBootstrap(request);
     }
     try {
       if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
@@ -2349,6 +2407,101 @@ export class ServeHandler implements TaskCommandHandler {
    * credential-shaped keys are never read, stored or echoed (ADR-021).
    * Nothing runs without an explicit choice (DW-015).
    */
+  /**
+   * Fresh UI bootstrap mint (M8-04, DW-003): the route is local-scope by
+   * declaration; this handler additionally requires the human principal.
+   * The api layer mints the token and builds the URL — this gate is the
+   * authorisation, the response shape comes from the api layer.
+   */
+  private handleUiBootstrap(request: TaskCommandRequest): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+      throw err;
+    }
+    return { status: 200, body: {} };
+  }
+
+  /**
+   * Project registration (M8-04, DW-009; ADR-017/018): human-principal
+   * gate, slug rule, absolute existing git work tree (argv-array git, no
+   * shell), duplicate refusal. On success the store row and the shared
+   * live repository map update together, so dispatch sees the project
+   * immediately without a restart.
+   */
+  private handleProjectAdd(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+      throw err;
+    }
+    const id = stringField(body.id);
+    if (!PROJECT_SLUG_RE.test(id) || id.includes('..') || id.includes('/') || id.includes('\\') || id.endsWith('.')) {
+      return envelope(400, 'bad-request', `invalid project id ${JSON.stringify(id)} (single segment without "..", "/", "\\" or trailing ".")`);
+    }
+    const rawPath = stringField(body.repositoryPath);
+    if (rawPath === '') return envelope(400, 'bad-request', 'repositoryPath is required');
+    if (!isAbsolute(rawPath)) return envelope(400, 'bad-request', 'repositoryPath must be an absolute path');
+    const resolved = resolve(rawPath);
+    if (!existsSync(resolved)) return envelope(400, 'bad-request', `repository path does not exist: ${resolved}`);
+    // Canonical form (M8-04 review prep): realpath resolves symlinks and
+    // ".." segments, so registration never stores an alias that a later
+    // move of the link target could silently redirect dispatch to.
+    let canonical: string;
+    try {
+      canonical = realpathSync(resolved);
+    } catch {
+      return envelope(400, 'bad-request', `repository path does not exist: ${resolved}`);
+    }
+    if (!isGitWorkTree(canonical)) return envelope(400, 'bad-request', `repository path is not a git work tree: ${canonical}`);
+    const targetBranchRaw = stringField(body.targetBranch);
+    const targetBranch = targetBranchRaw.trim() === '' ? 'main' : targetBranchRaw;
+    if (this.store.getProject(id) !== null) {
+      return envelope(409, 'duplicate-project', `project "${id}" is already registered`);
+    }
+    let row;
+    try {
+      row = this.store.addProject({ id, repositoryPath: canonical, targetBranch });
+    } catch (err) {
+      if (err instanceof StoreError && /duplicate/.test(err.message)) {
+        return envelope(409, 'duplicate-project', err.message);
+      }
+      return envelope(400, 'bad-request', err instanceof Error ? err.message : 'project registration refused');
+    }
+    this.repositories[id] = canonical;
+    this.ensureProject(id);
+    return { status: 201, body: { project: row } };
+  }
+
+  /**
+   * Project removal (M8-04, DW-009): human-principal gate; unknown id is
+   * 404; removal while any task is in a non-terminal status is refused
+   * (409 `project-not-empty`) and nothing changes.
+   */
+  private handleProjectRemove(request: TaskCommandRequest): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+      throw err;
+    }
+    const m = /^\/v1\/projects\/([^/]+)$/.exec(request.path);
+    const id = m ? decodeURIComponent(m[1] as string) : '';
+    const row = this.store.getProject(id);
+    if (row === null) return envelope(404, 'not-found', `unknown project "${id}"`);
+    const live = this.store.listTasks(id).filter((t) => !TERMINAL_TASK_STATUSES.has(t.status));
+    if (live.length > 0) {
+      return envelope(409, 'project-not-empty', `project "${id}" still has ${live.length} non-terminal task(s); removal refused`);
+    }
+    this.store.removeProject(id);
+    delete this.repositories[id];
+    this.projects.delete(id);
+    this.controller = this.buildController();
+    return { status: 200, body: { project: row } };
+  }
+
   private async handleOnboardingCommand(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
     try {
       requireHumanPrincipal(request.principal);
@@ -2537,6 +2690,49 @@ function serializeTask(task: { id: string; projectId: string; status: string; br
   };
 }
 
+/** M8-04 project id rule: the checkout slug rule (single segment). */
+const PROJECT_SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** Terminal task statuses (controller ALLOWED map, no outgoing edges). */
+const TERMINAL_TASK_STATUSES = new Set(['approved-merge', 'rejected', 'failed']);
+
+/**
+ * Is `absPath` a git work tree? Argv-array `git rev-parse`, never a shell
+ * (M8-04; same runner shape as the checkout port). Any failure — git
+ * missing, not a repo, not a work tree — is `false`.
+ */
+/**
+ * Resolve a bare agent-CLI command to an absolute path (argv-array `which`,
+ * never a shell). L1 sandboxes bind the command file itself and hide `$HOME`,
+ * so a CLI found only through a user PATH entry (e.g. `~/.opencode/bin`) is
+ * invisible inside the sandbox unless serve passes its absolute path. An
+ * unresolved or already-absolute command is returned unchanged (L0 then
+ * resolves through PATH at spawn; L1 fails honestly). Windows keeps the
+ * bare name (the adapter retries `opencode.cmd`).
+ */
+function resolveCliCommand(command: string): string {
+  if (command.includes('/') || command.includes('\\') || process.platform === 'win32') return command;
+  try {
+    const found = execFileSync('which', [command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n')[0];
+    return found !== undefined && found !== '' && isAbsolute(found) ? found : command;
+  } catch {
+    return command;
+  }
+}
+
+function isGitWorkTree(absPath: string): boolean {
+  try {
+    const out = execFileSync('git', ['-C', absPath, 'rev-parse', '--is-inside-work-tree'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 1024 * 1024,
+    });
+    return out.trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
 /** Seed the project registry from stored events (restart-safe discovery). */
 function seedProjects(store: Store): string[] {
   const ids = new Set<string>();
@@ -2586,14 +2782,30 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     logger.log('warn', 'serve', 'gateway token refused', { reason: tokenRead.refused });
   }
 
+  // M8-04: one shared live repository map. Seeded from the stored project
+  // registry at startup; the handler mutates this exact object on
+  // add/remove, and the dispatcher reads it on every dispatch — so live
+  // registration needs no restart. Injected entries win over stored rows.
+  // Null-prototype (M8-04 review prep): project ids are user-defined, and
+  // valid slugs like "constructor"/"toString" must not resolve through
+  // Object.prototype on a plain record.
+  const repositories: Record<string, string> = Object.create(null) as Record<string, string>;
+  for (const project of store.listProjects()) repositories[project.id] = project.repositoryPath;
+  if (options.dispatch && options.dispatch !== null) {
+    for (const [id, path] of Object.entries(options.dispatch.repositories ?? {})) repositories[id] = path;
+  }
+
   const activeHandler = new ServeHandler(store, config, 'cli', roots.data, roots.config, {
     listing,
     ...(gateway ? { gateway } : {}),
     // M3-02: the handler's knowledge index resolves project roots from
     // the same repository map the dispatcher launches from.
-    repositories: options.dispatch?.repositories ?? {},
+    repositories,
   });
   for (const projectId of seedProjects(store)) {
+    activeHandler.registerProject(projectId);
+  }
+  for (const projectId of Object.keys(repositories)) {
     activeHandler.registerProject(projectId);
   }
 
@@ -2618,24 +2830,66 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
 
   // M1-12: restart reconciliation runs BEFORE the first scheduler tick or
   // dispatch. The dispatcher shares the handler's controller (one scheduler
-  // over one store); when dispatch wiring is absent, reconciliation still
-  // runs over the handler controller so blocked attempts surface in status.
+  // over one store); with `dispatch: null`, reconciliation still runs over
+  // the handler controller so blocked attempts surface in status.
+  //
+  // M8-04: real `devweft serve` (no `dispatch` option) ALWAYS builds the
+  // dispatcher — the critical fix. Defaults: definitions
+  // `[opencodeDefinition()]` (+ `agentManagerDefinition()` when config
+  // `executionBackend` is `agent-manager`); level = strongest available
+  // L1 else L0 from the sandbox backend's `levels()` (L2 is unavailable
+  // until a later task), labelled honestly in the log; `mcpServerPath` =
+  // the MCP launch argv from `mcpLaunchCommand()` — execPath-first in
+  // both source and SEA modes (design.md §4). Injected fields still win;
+  // `dispatch: null` opts out.
   const dispatchOpts = options.dispatch;
   let dispatcher: ServeDispatcher | undefined;
-  if (dispatchOpts) {
+  if (dispatchOpts !== null) {
+    const injected = dispatchOpts ?? {};
+    const executionBackend = (config.get('executionBackend') as 'process' | 'agent-manager') ?? 'process';
+    // M8-04: resolve bare commands to absolute paths so L1 sandboxes can
+    // bind the CLI file (a PATH-only install under $HOME is hidden there).
+    const withResolvedCommand = (def: AgentCliDefinition): AgentCliDefinition => {
+      const command = resolveCliCommand(def.command);
+      return command === def.command ? def : { ...def, command };
+    };
+    const defaultDefinitions = executionBackend === 'agent-manager'
+      ? [agentManagerDefinition(), withResolvedCommand(opencodeDefinition())]
+      : [withResolvedCommand(opencodeDefinition())];
+    const sandbox = injected.sandbox ?? createSandboxBackend();
+    let level = injected.level;
+    if (level === undefined) {
+      const infos = await sandbox.levels();
+      const pick = infos.find((i) => i.level === 'L1' && i.available)
+        ?? infos.find((i) => i.level === 'L0' && i.available)
+        ?? infos.find((i) => i.level === 'L1')
+        ?? infos.find((i) => i.level === 'L0');
+      level = pick?.level ?? 'L0';
+      const pickedInfo = infos.find((i) => i.level === level);
+      logger.log('info', 'serve', 'sandbox level selected', {
+        level,
+        label: pickedInfo?.label ?? level,
+        ...(pickedInfo?.available === false ? { available: false } : {}),
+      });
+      io.stdout(`devweft serve: sandbox ${pickedInfo?.label ?? level}\n`);
+    }
     dispatcher = createServeDispatcher({
       store,
       controller: activeHandler.controllerForDispatch(),
       logger,
       checkoutsRoot: join(roots.data, 'checkouts'),
-      runtimeRoot: dispatchOpts.runtimeRoot ?? join(roots.data, 'runtime'),
-      candidates: allCandidates,
-      repositories: dispatchOpts.repositories ?? {},
-      ...(dispatchOpts.definitions !== undefined ? { definitions: dispatchOpts.definitions } : {}),
-      ...(dispatchOpts.defaultDefinitionId !== undefined ? { defaultDefinitionId: dispatchOpts.defaultDefinitionId } : {}),
-      ...(dispatchOpts.level !== undefined ? { level: dispatchOpts.level } : {}),
-      ...(dispatchOpts.mcpServerPath !== undefined ? { mcpServerPath: dispatchOpts.mcpServerPath } : {}),
-      ...(dispatchOpts.reconcile !== undefined ? { reconcile: dispatchOpts.reconcile } : {}),
+      runtimeRoot: injected.runtimeRoot ?? join(roots.data, 'runtime'),
+      // M8-04: read the handler's CURRENT candidates at each dispatch, so
+      // a catalogue/account rebuild (or a fresh project registration)
+      // reaches launching without a serve restart.
+      candidates: () => activeHandler.currentCandidates(),
+      repositories,
+      definitions: injected.definitions ?? defaultDefinitions,
+      ...(injected.defaultDefinitionId !== undefined ? { defaultDefinitionId: injected.defaultDefinitionId } : {}),
+      level,
+      sandbox,
+      mcpServerPath: injected.mcpServerPath ?? mcpLaunchCommand(),
+      ...(injected.reconcile !== undefined ? { reconcile: injected.reconcile } : {}),
       // [m2-07] Execution substrate from config (default 'process').
       executionBackend: (config.get('executionBackend') as 'process' | 'agent-manager') ?? 'process',
       // M3-02: per-attempt `knowledge.search` runs controller-side.

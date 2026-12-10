@@ -303,13 +303,18 @@ test('UI bootstrap exchanges a one-time token for an HttpOnly SameSite=Strict co
     const sid = /dw_session=([^;]+)/.exec(setCookie)?.[1];
     assert.ok(sid);
 
+    // M8-04 (DW-003): spent/invalid tokens get the small HTML guidance page
+    // ("run devweft ui again"), not the JSON envelope.
     const reuse = await request(port, 'GET', `/ui?t=${oneTime}`);
     assert.equal(reuse.status, 401);
-    assert.equal((JSON.parse(reuse.body) as { error: { code: string } }).error.code, 'bootstrap-token-reused');
+    assert.match(String(reuse.headers['content-type'] ?? ''), /text\/html/);
+    assert.match(reuse.body, /devweft ui/);
+    assert.equal(reuse.body.includes('bootstrap-token-reused'), false, 'no JSON envelope on the guidance page');
 
     const wrongToken = await request(port, 'GET', '/ui?t=not-the-token');
     assert.equal(wrongToken.status, 401);
-    assert.equal((JSON.parse(wrongToken.body) as { error: { code: string } }).error.code, 'unauthenticated');
+    assert.match(String(wrongToken.headers['content-type'] ?? ''), /text\/html/);
+    assert.match(wrongToken.body, /devweft ui/);
 
     const badHostBoot = await request(port, 'GET', `/ui?t=${oneTime}`, { hostHeader: 'evil.example:9' });
     assert.equal(badHostBoot.status, 421);
@@ -327,6 +332,43 @@ test('UI bootstrap exchanges a one-time token for an HttpOnly SameSite=Strict co
 
     void auth;
   });
+});
+
+test('POST /v1/ui/bootstrap mints a fresh one-time link each call (scenario: Fresh bootstrap token per ui invocation)', async () => {
+  // The delegation seam mirrors serve's handleUiBootstrap gate: the route
+  // requires the handler; the minted token replaces any unused one.
+  const handler: TaskCommandHandler = {
+    async handleCommand(request) {
+      assert.equal(request.path, '/v1/ui/bootstrap');
+      return { status: 200, body: {} };
+    },
+  };
+  await withServer(async ({ port, auth, token }) => {
+    const first = await request(port, 'POST', '/v1/ui/bootstrap', { headers: auth, body: '{}' });
+    assert.equal(first.status, 200);
+    const firstUrl = (JSON.parse(first.body) as { url: string }).url;
+    const firstToken = /t=([^&\s]+)/.exec(firstUrl)?.[1];
+    assert.ok(firstToken, `fresh url returned: ${first.body}`);
+
+    const second = await request(port, 'POST', '/v1/ui/bootstrap', { headers: auth, body: '{}' });
+    assert.equal(second.status, 200);
+    const secondUrl = (JSON.parse(second.body) as { url: string }).url;
+    const secondToken = /t=([^&\s]+)/.exec(secondUrl)?.[1];
+    assert.ok(secondToken);
+    assert.notEqual(secondToken, firstToken, 'each call mints a new token');
+
+    // The newest link works; the superseded one is spent.
+    const newest = await request(port, 'GET', `/ui?t=${secondToken}`);
+    assert.equal(newest.status, 303);
+    const spent = await request(port, 'GET', `/ui?t=${firstToken}`);
+    assert.equal(spent.status, 401);
+    assert.match(spent.body, /devweft ui/, 'spent token gets the guidance page');
+
+    // Unauthenticated bootstrap mint is refused at admission.
+    const noauth = await request(port, 'POST', '/v1/ui/bootstrap', { body: '{}' });
+    assert.equal(noauth.status, 401, `unauthenticated mint refused (${noauth.body})`);
+    void token;
+  }, { handlers: handler });
 });
 
 test('UI session stored hashed survives a server restart on the same store file (scenario: UI session survives controller restart)', async () => {

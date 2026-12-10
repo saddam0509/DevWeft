@@ -215,7 +215,12 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
             signal,
             roots: options.roots,
             retryWindowMs: 15_000,
-            onEvent: (event) => handlers.onEvents([event]),
+            // M8-04 (DW-024): a delivered event proves the stream is live —
+            // report `connected` (the model also does this; both paths agree).
+            onEvent: (event) => {
+              handlers.onStatus('connected');
+              handlers.onEvents([event]);
+            },
           }).then((outcome) => {
             handlers.onStatus(outcome.interrupted ? 'unreachable' : 'connecting');
           });

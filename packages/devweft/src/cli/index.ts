@@ -6,11 +6,10 @@
 // index.ts; `main.ts` is the executable entry.
 
 import { parseArgs } from 'node:util';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { VERSION } from '../index.ts';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXIT_NOT_ADMITTED, EXPECTED_API_MAJOR } from './client.ts';
+import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXPECTED_API_MAJOR } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import { runServe, parseServeRemoteHosts } from './serve.ts';
 import { runDoctor } from './doctor.ts';
@@ -23,6 +22,7 @@ import { runKnowledgeCommand } from './knowledge.ts';
 import { runSuperviseCommand } from './supervise.ts';
 import { runRemoteCommand } from './remote.ts';
 import { runSkillCommand } from './skill.ts';
+import { runProjectCommand } from './project.ts';
 import { runPluginCommand } from './plugin.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
@@ -31,6 +31,7 @@ import { runLearnCommand } from './learn.ts';
 import { runQuotaCommand } from './quota.ts';
 import { runTuiCommand } from './tui.ts';
 import { runRemoteAccessCommand } from './remote-access.ts';
+import { runMcpStdio } from '../mcp/index.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
 
@@ -67,6 +68,7 @@ Commands:
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|review|resume|checkout|approve-merge <args>
+  project add|list|remove <args> register, list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
   tui [--project <id>]         bounded live view (degrades to plain lines when not a TTY)
   doctor [--bundle]
@@ -271,7 +273,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     return { code: usageError(io, 'missing command') };
   }
   if (command === 'version' || command === '--version') {
-    io.stdout(json ? `${jsonLine({ devweft: '0.1.0', api: `${EXPECTED_API_VERSION_MAJOR}.0.0` })}\n` : 'devweft 0.1.0\n');
+    io.stdout(json ? `${jsonLine({ devweft: VERSION, api: `${EXPECTED_API_VERSION_MAJOR}.0.0` })}\n` : `devweft ${VERSION}\n`);
     return { code: EXIT_OK };
   }
   if (args.includes('--help') || args.includes('-h') || (parsed.help && command !== '' && command !== 'help')) {
@@ -375,6 +377,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'task': {
       return { code: await runTaskCommand(io, roots, args, { json, host, port }) };
+    }
+    case 'project': {
+      // Loopback client only (ADR-017 single writer; M8-04): the running
+      // controller owns the store and the project registry; registration
+      // goes through its API and is gated server-side by the human check.
+      const code = await runProjectCommand({ roots, args, json, host, port }, io);
+      return { code };
     }
     case 'logs': {
       const p = parseSub(args, ['task'], ['f', 'follow', 'events']);
@@ -545,21 +554,30 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       return { code };
     }
     case 'ui': {
-      const uiPath = join(roots.data, 'ui-url.txt');
-      if (!existsSync(uiPath)) {
-        io.stderr(`devweft ui: controller unreachable: no UI handoff at ${uiPath} (start one with: devweft serve)\n`);
-        return { code: EXIT_NOT_ADMITTED === 3 ? 4 : 4 };
-      }
-      let url = '';
-      try { url = readFileSync(uiPath, 'utf8').trim(); } catch { url = ''; }
-      if (url === '') {
-        io.stderr(`devweft ui: controller unreachable: empty UI handoff at ${uiPath}\n`);
-        return { code: 4 };
-      }
-      // The version check still runs on connect (living cli spec).
+      // M8-04 (DW-003): mint a FRESH one-time token through the
+      // authenticated local-only bootstrap route on every call — never
+      // reprint the single startup link from ui-url.txt (kept written at
+      // startup for scripts, but stale after first use). The version
+      // check still runs on connect (living cli spec).
       const clientOrCode = await connect(io, roots, host, port);
       if (typeof clientOrCode === 'number') return { code: clientOrCode };
+      const client = clientOrCode as LoopbackClient;
+      const res = await client.request<{ url: string }>('POST', '/v1/ui/bootstrap', {});
+      if (!res.ok) {
+        io.stderr(`devweft ui: ${res.message}\n`);
+        return { code: res.exitCode };
+      }
+      const url = res.value.url;
       io.stdout(json ? `${jsonLine({ url })}\n` : `${url}\n`);
+      return { code: EXIT_OK };
+    }
+    case 'mcp-stdio': {
+      // Hidden (M8-04 correction): serves the MCP stdio frontend under a
+      // SEA build, where no on-disk mcp/main.ts exists — spawned by agent
+      // CLIs as `[execPath, 'mcp-stdio']` from opencode.json. Absent from
+      // USAGE/help; takes no arguments besides the stdio env identity.
+      // runMcpStdio blocks on stdin and exits the process at EOF.
+      runMcpStdio(args);
       return { code: EXIT_OK };
     }
     default:

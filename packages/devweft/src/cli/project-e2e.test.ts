@@ -1,0 +1,190 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { Platform } from '../platform/index.ts';
+
+// M8-04 critical E2E (GitHub #76): the REAL `devweft serve` (main.ts →
+// runCli with NO injected dispatch) plus the real CLI entry must launch a
+// worker end-to-end: `project add` registers a scratch repo, `task plan`
+// promotes and leases it through the always-built dispatcher, and the fake
+// `opencode` commits on the task branch while the target branch is
+// unchanged. Install-free: skipped with a reason when git is missing.
+// No network beyond loopback on ephemeral ports.
+
+const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
+const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
+const gitMissing = spawnSync('git', ['--version'], { encoding: 'utf8' }).error !== undefined;
+
+// A /bin/sh fake: its interpreter is visible inside every sandbox level
+// (a node script's shebang target under $HOME is hidden by L1 bubblewrap).
+// Identity is set inline: the sandbox clears HOME and ~/.gitconfig is hidden.
+const FAKE_OPENCODE = `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "opencode v2.4.4"; exit 0; fi
+if [ "$1" = "models" ]; then echo "local/opencode"; exit 0; fi
+git -c user.email=t@example.invalid -c user.name=t commit --allow-empty -qm "fake worker commit"
+echo "fake-brief"
+exit 0
+`;
+
+function run(args: string[], cwd: string, env: NodeJS.ProcessEnv): { status: number; out: string } {
+  const r = spawnSync(process.execPath, [MAIN, ...args], { cwd, env, encoding: 'utf8', timeout: 30000 });
+  return { status: r.status ?? 1, out: `${r.stdout}\n${r.stderr}` };
+}
+
+async function waitFor(check: () => boolean | null, timeoutMs: number, label: string): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let last: unknown = null;
+  while (Date.now() < deadline) {
+    try {
+      const value = check();
+      if (value) return;
+      last = value;
+    } catch (err) {
+      last = err;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.fail(`${label} not satisfied within ${timeoutMs}ms (last: ${String(last)})`);
+}
+
+test('real serve dispatches a planned task to the fake opencode on the task branch (scenario: Real serve launches a worker end-to-end)', { skip: gitMissing || process.platform !== 'linux', timeout: 120000 }, async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-e2e-'));
+  const bin = join(home, 'bin');
+  const repo = join(home, 'repo');
+  const roots = Platform.paths({ home, env: { DEVWEFT_HOME: home }, cwd: home });
+  mkdirSync(roots.config, { recursive: true });
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(repo, { recursive: true });
+
+  const git = (args: string[], cwd: string) => {
+    const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  git(['init', '-q', '-b', 'main'], repo);
+  git(['config', 'user.email', 't@example.invalid'], repo);
+  git(['config', 'user.name', 't'], repo);
+  writeFileSync(join(repo, 'README.md'), 'hello\n', 'utf8');
+  git(['add', 'README.md'], repo);
+  git(['commit', '-qm', 'init'], repo);
+  const mainBefore = git(['rev-parse', 'main'], repo);
+
+  // Fake `opencode` FIRST on PATH: answers --version/models and commits+exits 0.
+  const fakeCli = join(bin, 'opencode');
+  writeFileSync(fakeCli, FAKE_OPENCODE, 'utf8');
+  chmodSync(fakeCli, 0o755);
+
+  // Eligible runner (RELEASE-0.1-RUNBOOK recipe): allowedRunners names it,
+  // the owner-only reviewed overlay makes it eligible (free, listed,
+  // tool-calling, access verified). `--model local/fake-runner` on plan.
+  writeFileSync(join(roots.config, 'config.json'), JSON.stringify({
+    $schema: 'urn:devweft:schema:config:v1',
+    allowedRunners: ['local/opencode'],
+    catalogueRefresh: true,
+  }), 'utf8');
+  const overlayPath = join(roots.config, 'reviewed-overlay.json');
+  writeFileSync(overlayPath, JSON.stringify({
+    schema: 'urn:devweft:schema:reviewed-overlay:v1',
+    entries: [{
+      provider: 'local',
+      model: 'opencode',
+      access: 'local',
+      cost: { input: 0, output: 0 },
+      limit: { context: 128000 },
+      toolCall: true,
+      trainsOnPrompts: false,
+      reviewedBy: 'test',
+      reviewedAt: '2026-12-10',
+      evidence: 'Fake local opencode on PATH for the M8-04 E2E; no network.',
+    }],
+  }, null, 2) + '\n', 'utf8');
+  chmodSync(overlayPath, 0o600);
+
+  // Serve builds candidates from STORED evidence (M2-08a): the snapshot
+  // entry carries cost/tool_call/limit, the store overlay row carries
+  // access, and the fake `opencode models` listing marks it listed. The
+  // overlay FILE alone (M1-14 merge) only wins when the rebuild pipeline
+  // yields no candidates at all — with allowedRunners set it always does.
+  writeFileSync(join(roots.config, 'catalogue-snapshot.json'), JSON.stringify({
+    local: {
+      models: {
+        opencode: {
+          cost: { input: 0, output: 0 },
+          limit: { context: 128000 },
+          tool_call: true,
+        },
+      },
+    },
+  }), 'utf8');
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    DEVWEFT_HOME: home,
+    PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+  };
+
+  const child: ChildProcess = spawn(process.execPath, [MAIN, 'serve'], {
+    cwd: REPO_ROOT,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let serveOut = '';
+  child.stdout?.on('data', (c: Buffer) => { serveOut += c.toString('utf8'); });
+  child.stderr?.on('data', (c: Buffer) => { serveOut += c.toString('utf8'); });
+
+  try {
+    const livePath = join(roots.data, 'livedata.json');
+    await waitFor(() => {
+      if (!existsSync(livePath)) return false;
+      return JSON.parse(readFileSync(livePath, 'utf8')).port > 0;
+    }, 20000, 'serve published livedata.json');
+
+    const add = run(['project', 'add', 'alpha', repo], REPO_ROOT, env);
+    assert.equal(add.status, 0, `project add failed: ${add.out}`);
+    assert.match(add.out, /skip\|analyse\|import\|manual/, 'onboarding choices printed');
+
+    // `task plan` has no --model option: the scheduler leases to the sole
+    // eligible candidate (local/opencode from config + overlay).
+    const plan = run(['task', 'plan', '--project', 'alpha', '--id', 't1', '--objective', 'Do the thing', '--acceptance', 'It works'], REPO_ROOT, env);
+    // The plan output names the task branch: task/<id>-<slug>.
+    assert.equal(plan.status, 0, `task plan failed: ${plan.out}`);
+    const planBranch = /task\/t1-\S+/.exec(plan.out)?.[0];
+    assert.ok(planBranch, `plan output names the task branch: ${plan.out}`);
+
+    // Reload the stored evidence pipeline (as `devweft catalogue refresh`
+    // would): serve reads overlay rows + the snapshot into the store, then
+    // rebuilds candidates. Without this store snapshot/restore, the fake
+    // runner stays ineligible and nothing dispatches.
+    const refresh = run(['catalogue', 'refresh'], REPO_ROOT, env);
+    assert.equal(refresh.status, 0, `catalogue refresh failed: ${refresh.out}`);
+
+    // The always-built real dispatcher must lease + launch the worker.
+    // Worker commits land on the task branch in the checkout clone (a
+    // --shared clone: the main repo's ref moves only at integration), so
+    // assert there — and that the repository's target branch is unchanged.
+    const taskBranch = planBranch;
+    const checkoutPath = join(roots.data, 'checkouts', 'alpha', 't1');
+    await waitFor(() => {
+      if (!existsSync(join(checkoutPath, '.git'))) return false;
+      const head = spawnSync('git', ['-C', checkoutPath, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' });
+      if (head.status !== 0 || head.stdout.trim() !== taskBranch) return false;
+      const checkout = spawnSync('git', ['-C', checkoutPath, 'log', '--oneline', '-3'], { encoding: 'utf8' });
+      return checkout.status === 0 && /fake worker commit/.test(checkout.stdout);
+    }, 60000, `fake worker commit on ${taskBranch} in the checkout (serve out so far: ${serveOut.slice(-2000)})`);
+
+    assert.equal(git(['rev-parse', 'main'], repo), mainBefore, 'target branch unchanged until approval');
+    const checkoutSha = git(['rev-parse', 'HEAD'], checkoutPath);
+    assert.notEqual(checkoutSha, mainBefore, 'worker commit landed on the task branch');
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((r) => {
+      const t = setTimeout(r, 3000);
+      child.once('exit', () => { clearTimeout(t); r(undefined); });
+    });
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    rmSync(home, { recursive: true, force: true });
+  }
+});

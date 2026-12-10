@@ -5,7 +5,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { SQLInputValue } from 'node:sqlite';
 import { chmodSync, existsSync, mkdirSync, statSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
 import {
   MigrationError,
   StaleTokenError,
@@ -64,6 +64,9 @@ import type {
   AddRemoteSessionInput,
   StoredPairingCode,
   StoredRemoteSession,
+  // --- M8-04 project registry (migration 13) ---
+  AddProjectInput,
+  StoredProject,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -439,6 +442,21 @@ const MIGRATION_12_SQL = `
 ALTER TABLE skill_intakes ADD COLUMN kind TEXT NOT NULL DEFAULT 'skill';
 `;
 
+/**
+ * Schema version 13 (M8-04, ADR-017): the durable project registry.
+ * One row per registered project: id, absolute canonical repository path,
+ * the target branch work must never land on directly, and creation time.
+ * The serve dispatcher seeds its repository map from this table.
+ */
+const MIGRATION_13_SQL = `
+CREATE TABLE projects (
+  id TEXT PRIMARY KEY,
+  repository_path TEXT NOT NULL,
+  target_branch TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -456,6 +474,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 11, sql: MIGRATION_11_SQL },
   // M7-02 plugin intake shares the skill intake tables (migration 12).
   { version: 12, sql: MIGRATION_12_SQL },
+  // M8-04 project registry (migration 13).
+  { version: 13, sql: MIGRATION_13_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -668,6 +688,13 @@ interface RemoteSessionDbRow {
   scopes_json: string;
 }
 
+interface ProjectDbRow {
+  id: string;
+  repository_path: string;
+  target_branch: string;
+  created_at: number;
+}
+
 // --- M3-05 skill registry (migration 10) ---
 
 interface SkillRegistryDbRow {
@@ -825,6 +852,18 @@ export interface Store {
   addUiSession(idHash: string, createdAt?: number): void;
   /** Whether a stored hashed UI session matches `idHash`. */
   hasUiSession(idHash: string): boolean;
+  /**
+   * Register one project (migration 13, M8-04). Validates a non-blank id,
+   * an absolute repository path and a non-blank target branch; a duplicate
+   * id is refused with `StoreError` and no row changes.
+   */
+  addProject(input: AddProjectInput): StoredProject;
+  /** The stored project row for `id`, or `null`. */
+  getProject(id: string): StoredProject | null;
+  /** Every stored project row, in id order. */
+  listProjects(): StoredProject[];
+  /** Remove one project row; `true` when a row existed. */
+  removeProject(id: string): boolean;
   /**
    * Store one hashed pairing code (SHA-256 hex of the code, 64 chars;
    * migration 11, M7-03). Throws `StoreError` on a non-hash key — the
@@ -1267,6 +1306,15 @@ function toPairingCode(row: PairingCodeDbRow): StoredPairingCode {
     codeHash: row.code_hash,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
+  };
+}
+
+function toProject(row: ProjectDbRow): StoredProject {
+  return {
+    id: row.id,
+    repositoryPath: row.repository_path,
+    targetBranch: row.target_branch,
+    createdAt: row.created_at,
   };
 }
 
@@ -1898,6 +1946,62 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       assertOpen();
       const row = db.prepare('SELECT 1 FROM ui_sessions WHERE id_hash = ?').get(idHash);
       return row !== undefined;
+    },
+
+    addProject(input: AddProjectInput): StoredProject {
+      assertOpen();
+      if (!input.id || !input.id.trim()) throw new StoreError('addProject: id is required');
+      if (!input.repositoryPath || !input.repositoryPath.trim()) {
+        throw new StoreError('addProject: repositoryPath is required');
+      }
+      if (!isAbsolute(input.repositoryPath)) {
+        throw new StoreError('addProject: repositoryPath must be an absolute path');
+      }
+      if (!input.targetBranch || !input.targetBranch.trim()) {
+        throw new StoreError('addProject: targetBranch is required');
+      }
+      const apply = (): StoredProject => {
+        const existing = db.prepare('SELECT id FROM projects WHERE id = ?').get(input.id);
+        if (existing !== undefined) {
+          throw new StoreError(`addProject: duplicate project id "${input.id}" already exists`);
+        }
+        const ts = now();
+        db.prepare('INSERT INTO projects(id, repository_path, target_branch, created_at) VALUES (?, ?, ?, ?)').run(
+          input.id,
+          input.repositoryPath,
+          input.targetBranch,
+          ts,
+        );
+        return { id: input.id, repositoryPath: input.repositoryPath, targetBranch: input.targetBranch, createdAt: ts };
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getProject(id: string): StoredProject | null {
+      assertOpen();
+      const row = db
+        .prepare('SELECT id, repository_path, target_branch, created_at FROM projects WHERE id = ?')
+        .get(id) as ProjectDbRow | undefined;
+      return row ? toProject(row) : null;
+    },
+
+    listProjects(): StoredProject[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT id, repository_path, target_branch, created_at FROM projects ORDER BY id')
+        .all() as unknown as ProjectDbRow[];
+      return rows.map(toProject);
+    },
+
+    removeProject(id: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        const info = db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
     },
 
     addPairingCode(codeHash: string, expiresAt: number, createdAt?: number): void {

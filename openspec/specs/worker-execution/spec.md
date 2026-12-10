@@ -200,7 +200,7 @@ The process backend SHALL forward worker task-tool calls to the controller throu
 - **THEN** the controller refuses the call without changing task state or checkpoint contents and records the refusal
 
 ### Requirement: Serve supervises the process adapter
-`devweft serve` SHALL dispatch eligible leased work through the process backend after restart reconciliation. The controller SHALL record launch and exit outcomes against the matching attempt and preserve the checkout and latest checkpoint on interruption. (DW-009, DW-010, DW-023; ADR-021, ADR-038)
+`devweft serve` SHALL always build its dispatcher in the real path (seeded from the stored project registry, updated live on project add/remove), dispatch eligible leased work through the process backend after restart reconciliation, use the strongest available sandbox level (L1, else L0) labelled honestly, and record launch and exit outcomes against the matching attempt while preserving the checkout and latest checkpoint on interruption. (DW-009, DW-010, DW-023; ADR-017, ADR-021, ADR-038)
 
 #### Scenario: Eligible process backend run reaches independent review
 - **WHEN** the controller dispatches an eligible leased task and its worker reports completion
@@ -209,6 +209,14 @@ The process backend SHALL forward worker task-tool calls to the controller throu
 #### Scenario: Ineligible candidate never launches
 - **WHEN** the configured candidate is unpriced or otherwise fails the approved eligibility policy
 - **THEN** its task stays unleased and no worker is started
+
+#### Scenario: Real serve launches work end to end
+- **WHEN** an eligible task is planned against a registered project while real `devweft serve` runs
+- **THEN** an attempt launches on the task branch without any test-injected dispatcher, and the target branch is unchanged
+
+#### Scenario: Project added after startup dispatches without restart
+- **WHEN** a project is registered while real `devweft serve` is already running and an eligible task is planned for it
+- **THEN** the task launches using the newly registered repository, with no serve restart
 
 ### Requirement: Agent-manager adapter starts visible sessions through the CLI
 The system SHALL start each leased attempt through the `agent-manager` adapter by calling only the `agent-manager` CLI with `--json` (`spawn --tool`, `--model`, `--directory`, `--name`, `--prompt`), and SHALL return a handle labelled `runner-native` that emits `exit`. (ADR-038; ADR-014; PRD DW-009)

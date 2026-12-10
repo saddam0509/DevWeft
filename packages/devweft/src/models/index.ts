@@ -179,3 +179,24 @@ export function recoveryCandidates(
 export type { ReviewedOverlayEntry, ReviewedOverlayResult };
 export { loadReviewedOverlay, overlayCandidates };
 
+/**
+ * Priced-candidate resolution (M2-02): pure resolver from typed evidence
+ * (catalogue entry, live listing, reviewed overlay, gateway route members)
+ * to Candidate values with canonical provider ids. See resolve.ts.
+ */
+export type {
+  CanonicalProviderSource,
+  CatalogueEvidence,
+  GatewayMemberEvidence,
+  GatewayRouteReason,
+  GatewayRouteRequest,
+  GatewayRouteResult,
+  LiveListingEvidence,
+  OverlayEvidence,
+  ResolvedCandidate,
+  ResolvedGatewayMember,
+  ResolveEvidence,
+  ResolveRequest,
+} from './resolve.ts';
+export { resolveCandidate, resolveCandidates, resolveGatewayRoute, resolvedRecoveryCandidates } from './resolve.ts';
+

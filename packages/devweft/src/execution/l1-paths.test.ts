@@ -1,0 +1,321 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openStore } from '../store/index.ts';
+import type { Store } from '../store/index.ts';
+import { createController } from '../controller/index.ts';
+import type { Controller } from '../controller/index.ts';
+import { createSandboxBackend } from '../sandbox/index.ts';
+import { createLogger } from '../log/index.ts';
+import type { Checkout } from '../checkout/index.ts';
+import type { Candidate } from '../models/index.ts';
+import {
+  agentManagerDefinition,
+  createProcessExecutionBackend,
+  opencodeDefinition,
+  resolveAgentHomeFolders,
+  resolveAgentLaunchPaths,
+  type ExecutionBackend,
+} from './index.ts';
+
+// M8-06 (#80): a real agent cannot start inside the default L1 sandbox
+// when the agent binary, node and the DevWeft program live under home.
+// Agent definitions declare their home folders; the launch spec binds
+// the agent executable directory, the MCP runtime directory and the
+// program tree read-only (under home only) at L1 — nothing else.
+
+const linuxOnly = process.platform !== 'linux';
+
+function scratchHome(): string {
+  return mkdtempSync(join(tmpdir(), 'dw-l1-home-'));
+}
+
+function mkdirFile(path: string, content = 'x'): void {
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, content);
+}
+
+// ---------------------------------------------------------------------------
+// Pure: declared home folders (no processes, scratch homes only)
+// ---------------------------------------------------------------------------
+
+test('opencode definition declares its home sign-in folders', () => {
+  const def = opencodeDefinition();
+  assert.deepEqual(def.homeFolders, [
+    { base: 'config', rel: 'opencode', access: 'read-only' },
+    { base: 'data', rel: 'opencode', access: 'writable' },
+    { base: 'state', rel: 'opencode', access: 'writable' },
+    { base: 'cache', rel: 'opencode', access: 'writable' },
+  ]);
+});
+
+test('resolveAgentHomeFolders: existing folders only, missing skipped and never created', () => {
+  const home = scratchHome();
+  try {
+    mkdirFile(join(home, '.config', 'opencode', 'cfg.txt'), 'cfg-value');
+    mkdirFile(join(home, '.local', 'share', 'opencode', 'seed.txt'));
+    // .local/state/opencode and .cache/opencode deliberately absent.
+    const { readOnlyPaths, writablePaths } = resolveAgentHomeFolders(opencodeDefinition(), { home, env: {} });
+    assert.deepEqual(readOnlyPaths, [join(home, '.config', 'opencode')]);
+    assert.deepEqual(writablePaths, [join(home, '.local', 'share', 'opencode')]);
+    assert.equal(existsSync(join(home, '.cache', 'opencode')), false, 'resolution must never create folders in the real home');
+    assert.equal(existsSync(join(home, '.local', 'state', 'opencode')), false);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('resolveAgentHomeFolders: absolute XDG bases honoured, relative XDG ignored', () => {
+  const home = scratchHome();
+  const xdg = scratchHome();
+  try {
+    mkdirFile(join(xdg, 'cfg', 'opencode', 'cfg.txt'));
+    mkdirFile(join(home, '.local', 'share', 'opencode', 'seed.txt'));
+    const honoured = resolveAgentHomeFolders(opencodeDefinition(), {
+      home,
+      env: { XDG_CONFIG_HOME: xdg },
+    });
+    // XDG_CONFIG_HOME points at <xdg>/cfg? No: it IS the base; rel appends.
+    assert.deepEqual(honoured.readOnlyPaths, [], 'no opencode folder directly under the XDG base yet');
+    mkdirFile(join(xdg, 'opencode', 'cfg.txt'));
+    const withFolder = resolveAgentHomeFolders(opencodeDefinition(), { home, env: { XDG_CONFIG_HOME: xdg } });
+    assert.deepEqual(withFolder.readOnlyPaths, [join(xdg, 'opencode')]);
+    const relative = resolveAgentHomeFolders(opencodeDefinition(), { home, env: { XDG_CONFIG_HOME: 'relative/path' } });
+    assert.deepEqual(relative.readOnlyPaths, [], 'relative XDG value must be ignored (default base), not joined');
+    mkdirFile(join(home, '.config', 'opencode', 'cfg.txt'));
+    const fallback = resolveAgentHomeFolders(opencodeDefinition(), { home, env: { XDG_CONFIG_HOME: 'relative/path' } });
+    assert.deepEqual(fallback.readOnlyPaths, [join(home, '.config', 'opencode')], 'relative XDG falls back to the home default');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(xdg, { recursive: true, force: true });
+  }
+});
+
+test('agent-manager definition declares its config folder', () => {
+  const def = agentManagerDefinition();
+  assert.deepEqual(def.homeFolders, [{ base: 'config', rel: 'agent-manager', access: 'read-only' }]);
+  const home = scratchHome();
+  try {
+    mkdirFile(join(home, '.config', 'agent-manager', 'cfg.toml'));
+    const { readOnlyPaths, writablePaths } = resolveAgentHomeFolders(def, { home, env: {} });
+    assert.deepEqual(readOnlyPaths, [join(home, '.config', 'agent-manager')]);
+    assert.deepEqual(writablePaths, []);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Pure: launch-path resolution (agent executable, MCP runtime, program)
+// ---------------------------------------------------------------------------
+
+test('resolveAgentLaunchPaths: resolves the agent command on PATH and binds its directory under home', () => {
+  const home = scratchHome();
+  try {
+    const exeDir = join(home, '.opencode', 'bin');
+    mkdirFile(join(exeDir, 'opencode'), '#!/bin/sh\n');
+    const res = resolveAgentLaunchPaths(opencodeDefinition(), {
+      home,
+      pathEnv: `${exeDir}:/usr/bin:/bin`,
+    });
+    assert.equal(res.command, join(exeDir, 'opencode'), 'launch the resolved absolute path, not the bare name');
+    assert.deepEqual(res.readOnlyPaths, [exeDir]);
+    assert.equal(res.executableDir, exeDir);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('resolveAgentLaunchPaths: system agent executable gets no under-home binds', () => {
+  const home = scratchHome();
+  try {
+    const res = resolveAgentLaunchPaths({ ...opencodeDefinition(), command: '/bin/true' }, { home, pathEnv: '/usr/bin' });
+    assert.ok(res.command.startsWith('/usr/') || res.command.startsWith('/bin/'), `system command resolves outside home: ${res.command}`);
+    assert.deepEqual(res.readOnlyPaths, [], 'system paths are already visible; nothing to bind');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('resolveAgentLaunchPaths: agent directly in home binds the file, never the whole home', () => {
+  const home = scratchHome();
+  try {
+    const exe = join(home, 'opencode');
+    mkdirFile(exe, '#!/bin/sh\n');
+    const res = resolveAgentLaunchPaths({ ...opencodeDefinition(), command: exe }, { home, pathEnv: '' });
+    assert.equal(res.command, exe);
+    assert.deepEqual(res.readOnlyPaths, [exe], 'binding home itself would re-expose it; bind only the file');
+    assert.ok(!res.readOnlyPaths.includes(home));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('resolveAgentLaunchPaths: MCP runtime directory and program tree under home are bound read-only', () => {
+  const home = scratchHome();
+  try {
+    const nodeBin = join(home, '.nvm', 'versions', 'node', 'v24.21.0', 'bin');
+    mkdirFile(join(nodeBin, 'node'), 'fake-node');
+    const entry = join(home, 'repo', 'packages', 'devweft', 'src', 'mcp', 'main.ts');
+    mkdirFile(entry, '// entry');
+    const execPath = join(nodeBin, 'node');
+    const res = resolveAgentLaunchPaths(opencodeDefinition(), {
+      home,
+      pathEnv: '/usr/bin:/bin',
+      mcpServerPath: [execPath, entry],
+      execPath,
+    });
+    assert.equal(res.runtimeDir, nodeBin);
+    assert.equal(res.programPath, join(home, 'repo', 'packages', 'devweft', 'src'));
+    assert.deepEqual(res.readOnlyPaths, [nodeBin, join(home, 'repo', 'packages', 'devweft', 'src')]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('resolveAgentLaunchPaths: SEA mode binds the executable file under home as the program', () => {
+  const home = scratchHome();
+  try {
+    const binDir = join(home, '.local', 'bin');
+    const exe = join(binDir, 'devweft');
+    mkdirFile(exe, 'fake-sea');
+    const res = resolveAgentLaunchPaths(opencodeDefinition(), {
+      home,
+      pathEnv: '/usr/bin:/bin',
+      mcpServerPath: [exe, 'mcp-stdio'],
+      isSea: true,
+      execPath: exe,
+    });
+    assert.equal(res.programPath, exe);
+    assert.ok(res.readOnlyPaths.includes(binDir), 'runtime directory bound');
+    assert.ok(res.readOnlyPaths.includes(exe) || res.readOnlyPaths.includes(binDir));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// L1 integration: real backend start with the fake agent under a scratch HOME
+// ---------------------------------------------------------------------------
+
+const FAKE_AGENT_UNDER_HOME = `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+console.log('agent-started');
+const scratch = process.env.DW_SCRATCH_HOME;
+const rd = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
+const cfg = rd(path.join(scratch, '.config', 'opencode', 'cfg.txt'));
+console.log(cfg === null ? 'config-missing' : 'config-ok:' + cfg.trim());
+try { fs.writeFileSync(path.join(scratch, '.local', 'share', 'opencode', 'data.txt'), 'data'); console.log('data-wrote'); } catch { console.log('data-refused'); }
+try { fs.writeFileSync(path.join(scratch, '.config', 'opencode', 'nope.txt'), 'x'); console.log('config-wrote'); } catch { console.log('config-refused'); }
+console.log(rd(path.join(scratch, '.ssh', 'id_test')) === null ? 'secret-hidden' : 'SECRET-LEAKED');
+const mcp = (process.env.DEVWEFT_MCP_SERVER ?? '').split(' ').filter(Boolean);
+if (mcp.length > 0) {
+  const r = spawnSync(mcp[0], mcp.slice(1), { encoding: 'utf8', timeout: 15000 });
+  console.log('mcp:' + (r.stdout ?? '').trim());
+  console.log('mcp-exit:' + String(r.status));
+}
+`;
+
+function freeCandidate(over: Partial<Candidate> = {}): Candidate {
+  return {
+    provider: 'fakeprov',
+    model: 'fake-1',
+    entry: { cost: { input: 0, output: 0 }, tool_call: true, reasoning: true, limit: { context: 128000 } },
+    listed: true,
+    overlay: { access: 'api-key', trainsOnPrompts: false },
+    account: { id: 'acct-a', signedIn: true },
+    ...over,
+  };
+}
+
+test('L1: agent installed under home starts, reads config, writes data, cannot write config or read a sibling secret', { skip: linuxOnly, timeout: 60000 }, async (t) => {
+  const backend0 = createSandboxBackend();
+  const l1 = (await backend0.levels()).find((l) => l.level === 'L1');
+  if (!l1?.available) return t.skip(`L1 unavailable on this host: ${l1?.reason ?? 'unknown'}`);
+
+  const scratch = scratchHome();
+  const work = mkdtempSync(join(tmpdir(), 'dw-l1-work-'));
+  const prevHome = process.env.HOME;
+  process.env.HOME = scratch; // sandbox masks homedir(): the scratch home
+  let store: Store | undefined;
+  try {
+    // Scratch HOME layout mimicking the owner machine: agent binary,
+    // config, writable data/state folders, a sibling secret, and the
+    // DevWeft program tree with an MCP entrypoint.
+    const exeDir = join(scratch, '.opencode', 'bin');
+    const fakeCli = join(exeDir, 'fakecli');
+    mkdirFile(fakeCli, FAKE_AGENT_UNDER_HOME.replace('#!/usr/bin/env node', '#!' + process.execPath));
+    chmodSync(fakeCli, 0o755);
+    mkdirFile(join(scratch, '.config', 'opencode', 'cfg.txt'), 'cfg-value');
+    mkdirSync(join(scratch, '.local', 'share', 'opencode'), { recursive: true });
+    mkdirSync(join(scratch, '.local', 'state', 'opencode'), { recursive: true });
+    mkdirFile(join(scratch, '.ssh', 'id_test'), 'fake-secret-key');
+    const entry = join(scratch, 'repo', 'packages', 'devweft', 'src', 'mcp', 'main.ts');
+    mkdirFile(entry, "console.log('mcp-entry-ok');\n");
+
+    store = openStore(join(work, 'store.db'));
+    const controller: Controller = createController(store, {
+      candidates: [freeCandidate()],
+      projects: [{ id: 'p1', trainingConsent: true }],
+    });
+    controller.createTask({ id: 't1', projectId: 'p1', objective: 'Build', acceptanceCriteria: 'Pass' });
+    controller.tick();
+    const lease = store.currentLease('t1');
+    assert.ok(lease);
+    const checkoutPath = join(work, 'checkout');
+    mkdirSync(checkoutPath, { recursive: true });
+    mkdirSync(join(work, 'repo', '.git', 'objects'), { recursive: true });
+    const checkout: Checkout = {
+      path: checkoutPath,
+      branch: 'task/t1-t1',
+      repositoryPath: join(work, 'repo'),
+      objectsPath: join(work, 'repo', '.git', 'objects'),
+      writablePaths: [checkoutPath],
+      readOnlyPaths: [join(work, 'repo', '.git', 'objects')],
+    };
+    const logger = createLogger({ filePath: join(work, 'logs', 'devweft.log'), tasksRoot: join(work, 'logs', 'tasks') });
+    const backend: ExecutionBackend = createProcessExecutionBackend({
+      sandbox: createSandboxBackend(),
+      controller,
+      logger,
+      definitions: [{ ...opencodeDefinition(), command: fakeCli }],
+      parentEnv: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: scratch },
+      accountEnv: { 'acct-a': { DW_SCRATCH_HOME: scratch } },
+      fakeVersion: '2.4.4',
+    });
+    const handle = await backend.start({
+      taskId: 't1',
+      lease: { owner: lease.owner, token: lease.token },
+      candidate: freeCandidate(),
+      checkout,
+      skills: [],
+      level: 'L1',
+      prompt: 'Do the task',
+      mcpServerPath: [process.execPath, entry],
+    });
+    const lines: string[] = [];
+    handle.onOutput((_s, line) => lines.push(line));
+    const exit = await handle.exit;
+    const joined = lines.join('\n');
+    assert.equal(exit.reason, 'completed', `agent under home must start at L1: ${joined} detail=${exit.detail ?? ''}`);
+    assert.match(joined, /agent-started/);
+    assert.match(joined, /config-ok:cfg-value/, joined);
+    assert.match(joined, /data-wrote/, joined);
+    assert.match(joined, /config-refused/, joined);
+    assert.match(joined, /secret-hidden/, joined);
+    assert.ok(!joined.includes('SECRET-LEAKED'), joined);
+    assert.match(joined, /mcp:mcp-entry-ok/, `MCP command must be spawnable from inside L1: ${joined}`);
+    assert.equal(readFileSync(join(scratch, '.local', 'share', 'opencode', 'data.txt'), 'utf8'), 'data', 'declared writable folder must persist on the host');
+    assert.equal(existsSync(join(scratch, '.config', 'opencode', 'nope.txt')), false, 'read-only config must stay unwritable');
+  } finally {
+    store?.close();
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+    rmSync(scratch, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});

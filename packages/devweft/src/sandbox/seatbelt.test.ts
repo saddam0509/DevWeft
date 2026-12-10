@@ -233,6 +233,57 @@ test('seatbelt L2 profile: without a launch cwd, relative mounts resolve against
   assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${expected}"\\)\\)`));
 });
 
+// ---------- L1 agent paths (M8-06, #80) ----------
+
+test('seatbelt L1 profile: declared agent folders are granted exactly, home itself is not', () => {
+  const profile = seatbeltProfile({
+    command: '/home/user/.opencode/bin/opencode',
+    readOnlyPaths: [
+      '/home/user/.config/opencode',
+      '/home/user/.opencode/bin',
+      '/home/user/.nvm/versions/node/v24/bin',
+      '/home/user/repo/packages/devweft/src',
+    ],
+    writablePaths: ['/home/user/.local/share/opencode', '/home/user/.local/state/opencode', '/home/user/.cache/opencode'],
+    network: true,
+    env: {},
+  });
+  // Read granted on declared config and the read-only launch paths.
+  for (const ro of ['/home/user/.config/opencode', '/home/user/.nvm/versions/node/v24/bin', '/home/user/repo/packages/devweft/src']) {
+    assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${ro.replaceAll('/', '\\/')}"\\)\\)`), `${ro} must be readable at L1`);
+  }
+  // Write granted only on the writable declared folders.
+  for (const w of ['/home/user/.local/share/opencode', '/home/user/.local/state/opencode']) {
+    assert.match(profile, new RegExp(`\\(allow file-write\\* \\(subpath "${w.replaceAll('/', '\\/')}"\\)\\)`), `${w} must be writable at L1`);
+  }
+  // Nothing else under home: no home grant, no .ssh grant, no write on config.
+  assert.doesNotMatch(profile, /\(allow file-(read|write)\* \(subpath "\/home\/user"\)\)/);
+  assert.doesNotMatch(profile, /subpath "\/home\/user\/\.ssh"/);
+  assert.doesNotMatch(profile, /file-write\* \(subpath "\/home\/user\/\.config\/opencode"\)/);
+  assert.doesNotMatch(profile, /file-write\* \(subpath "\/home\/user\/repo"/);
+  // Exec and map-executable granted for the agent binary's folder.
+  assert.match(profile, /\(allow process-exec\* \(subpath "\/home\/user\/\.opencode\/bin"\)\)/);
+  assert.match(profile, /\(allow file-map-executable \(subpath "\/home\/user\/\.opencode\/bin"\)\)/);
+});
+
+test('seatbelt L2 profile: agent path fields never grant home folders (sealed unchanged)', () => {
+  const profile = seatbeltProfile(
+    {
+      command: '/home/user/.opencode/bin/opencode',
+      readOnlyPaths: ['/home/user/.config/opencode'],
+      writablePaths: ['/home/user/.local/share/opencode'],
+      network: true,
+      env: {},
+    },
+    true,
+  );
+  // L2 sealed: the only write allowance is /dev/null, exactly as before.
+  const writeLines = profile.split('\n').filter((l) => l.includes('file-write'));
+  assert.deepEqual(writeLines, ['(allow file-write* (literal "/dev/null"))']);
+  assert.doesNotMatch(profile, /\(allow file-write\* \(subpath "\/home\/user/);
+  assert.doesNotMatch(profile, /\(allow network\*\)/);
+});
+
 test('Seatbelt profile uses only operation names sandbox-exec accepts (CI on macos-latest rejected posix-shm-read*)', () => {
   const profile = seatbeltProfile({ command: '/bin/echo', writablePaths: ['/tmp/wt'] });
   assert.match(profile, /\(allow ipc-posix-shm-read\*\)/);

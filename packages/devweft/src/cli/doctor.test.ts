@@ -126,6 +126,82 @@ test('gateway token under a non-owner-only root warns naming the precise problem
   }
 });
 
+// M8-06 (#80): doctor names the agent paths L1 will expose, in the
+// Sandbox levels section (text and --json), by definition and folder name.
+
+test('doctor sandbox levels name the agent paths L1 will expose (text)', { skip: process.platform === 'win32' ? 'POSIX home paths; L1 is not offered on Windows' : false }, async () => {
+  const { runDoctor } = await import('./doctor.ts');
+  const { Platform } = await import('../platform/index.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-doctor-agent-'));
+  try {
+    const roots = Platform.paths({ env: { DEVWEFT_HOME: dir } });
+    Platform.ensureRoots(roots);
+    // Scratch home with the OpenCode folders: never depends on (or reads) the host's home.
+    const home = join(dir, 'home');
+    for (const f of ['.config/opencode', '.local/share/opencode', '.local/state/opencode', '.cache/opencode']) mkdirSync(join(home, f), { recursive: true });
+    let out = '';
+    const io = { stdout: (s: string) => { out += s; }, stderr: (_s: string) => {} } as never;
+    // Hosts such as GitHub's Ubuntu runners set XDG_*; clear them so only the scratch home counts.
+    const xdg = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'];
+    const saved = xdg.map((k) => [k, process.env[k]] as const);
+    for (const k of xdg) delete process.env[k];
+    let code: number;
+    try {
+      code = await runDoctor({ roots, home, bundle: false, json: false, cwd: dir }, io);
+    } finally {
+      for (const [k, v] of saved) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+    assert.equal(code, 0, out);
+    assert.match(out, /agent paths \(L1\)/, out);
+    assert.match(out, /opencode/, out);
+    assert.match(out, /\.config\/opencode/, out);
+    assert.match(out, /\.local\/share\/opencode/, out);
+    assert.match(out, /\.local\/state\/opencode/, out);
+    assert.match(out, /\.cache\/opencode/, out);
+    assert.match(out, /agent-manager/, out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('doctor JSON reports the L1 agent paths', { skip: process.platform === 'win32' ? 'POSIX home paths; L1 is not offered on Windows' : false }, async () => {
+  const { runDoctor } = await import('./doctor.ts');
+  const { Platform } = await import('../platform/index.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-doctor-agent-json-'));
+  try {
+    const roots = Platform.paths({ env: { DEVWEFT_HOME: dir } });
+    Platform.ensureRoots(roots);
+    // Scratch home with the OpenCode folders: never depends on (or reads) the host's home.
+    const home = join(dir, 'home');
+    for (const f of ['.config/opencode', '.local/share/opencode', '.local/state/opencode', '.cache/opencode']) mkdirSync(join(home, f), { recursive: true });
+    let out = '';
+    const io = { stdout: (s: string) => { out += s; }, stderr: (_s: string) => {} } as never;
+    // Hosts such as GitHub's Ubuntu runners set XDG_*; clear them so only the scratch home counts.
+    const xdg = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'];
+    const saved = xdg.map((k) => [k, process.env[k]] as const);
+    for (const k of xdg) delete process.env[k];
+    let code: number;
+    try {
+      code = await runDoctor({ roots, home, bundle: false, json: true, cwd: dir }, io);
+    } finally {
+      for (const [k, v] of saved) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+    assert.equal(code, 0, out);
+    const parsed = JSON.parse(out.trim().split('\n').pop() ?? '{}') as {
+      agentPathsL1?: Array<{ definitionId: string; readOnly: string[]; writable: string[] }>;
+    };
+    assert.ok(Array.isArray(parsed.agentPathsL1), out);
+    const oc = parsed.agentPathsL1?.find((a) => a.definitionId === 'opencode');
+    assert.ok(oc, JSON.stringify(parsed));
+    assert.ok(oc.readOnly.some((p) => p.includes('.config/opencode')), JSON.stringify(oc));
+    assert.ok(oc.writable.some((p) => p.includes('.local/share/opencode')), JSON.stringify(oc));
+    assert.ok(oc.writable.some((p) => p.includes('.local/state/opencode')), JSON.stringify(oc));
+    assert.ok(oc.writable.some((p) => p.includes('.cache/opencode')), JSON.stringify(oc));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const skipWin = { skip: process.platform !== 'win32' ? 'Windows only' : false };
 
 test('real: doctor passes the owner-only check for a token under a fresh root', skipWin, () => {

@@ -4,8 +4,9 @@
 // streamed to the per-attempt log through the shared redactor, whole-tree
 // stop, and exit reasons mapped per the worker-execution table. Node built-ins
 // only; no packages; the only process spawns go through SandboxBackend.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isSea } from 'node:sea';
 import { eligible } from '../models/index.ts';
@@ -88,6 +89,20 @@ export interface VersionCheckResult {
   detail: string;
 }
 
+/** XDG base a declared home folder hangs off; defaults resolve under home. */
+export type AgentHomeBase = 'config' | 'data' | 'state' | 'cache';
+
+/**
+ * One home-relative folder an agent CLI needs inside the sandbox
+ * (M8-06, ADR-022): read-only config, or writable sign-in/data folders.
+ * `rel` is appended to the base directory (e.g. `.config/opencode`).
+ */
+export interface AgentHomeFolder {
+  base: AgentHomeBase;
+  rel: string;
+  access: 'read-only' | 'writable';
+}
+
 export interface AgentCliDefinition {
   id: string;
   /** CLI binary name (or absolute path for tests). */
@@ -100,6 +115,13 @@ export interface AgentCliDefinition {
   versionOutput(output: string): string | null;
   /** Tested range, e.g. `>=2.4.0 <2.5.0`. */
   testedRange: string;
+  /**
+   * Home-relative folders this agent needs visible at L1 (M8-06,
+   * ADR-022): read-only config and writable sign-in/data/state/cache.
+   * Resolved at launch by `resolveAgentHomeFolders`; only existing
+   * folders are mounted, and none are created in the real home.
+   */
+  homeFolders?: readonly AgentHomeFolder[];
 }
 
 /** Refused start: no current lease, ineligible candidate, or CLI out of range. */
@@ -179,6 +201,16 @@ export function opencodeDefinition(): AgentCliDefinition {
     versionArgs: ['--version'],
     versionOutput: parseVersionOutput,
     testedRange: '>=2.4.0 <2.5.0',
+    // M8-06 (#80): the agent's sign-in/config folders (ADR-022 L1:
+    // "the selected account's sign-in folder writable"). Config stays
+    // read-only; data/state/cache writable. Absolute XDG base variables
+    // replace the defaults when set (see resolveAgentHomeFolders).
+    homeFolders: [
+      { base: 'config', rel: 'opencode', access: 'read-only' },
+      { base: 'data', rel: 'opencode', access: 'writable' },
+      { base: 'state', rel: 'opencode', access: 'writable' },
+      { base: 'cache', rel: 'opencode', access: 'writable' },
+    ],
   };
 }
 
@@ -217,6 +249,187 @@ export function mcpLaunchCommand(options: McpLaunchOptions = {}): readonly strin
   const sea = options.isSea ?? isSea();
   if (sea) return [execPath, MCP_STDIO_SUBCOMMAND];
   return [execPath, options.entrypointPath ?? DEFAULT_MCP_ENTRYPOINT];
+}
+
+// ---------------------------------------------------------------------------
+// L1 agent paths (M8-06, #80; ADR-022 L1 as approved)
+// ---------------------------------------------------------------------------
+//
+// At L1 home is hidden (empty tmpfs on Linux, deny-default on macOS).
+// A real agent installed under home therefore cannot even start, the
+// MCP launch command (execPath + entrypoint) cannot be spawned, and
+// the agent's sign-in folder is invisible. Definitions declare their
+// home folders; the launch spec binds exactly those — plus the agent
+// executable directory, the MCP runtime directory and the DevWeft
+// program tree, read-only, under home only — and the sandbox applies
+// them at L1 only (L2/L0 unchanged).
+// ---------------------------------------------------------------------------
+
+/** XDG environment variable that overrides each base when absolute. */
+const XDG_ENV: Record<AgentHomeBase, string> = {
+  config: 'XDG_CONFIG_HOME',
+  data: 'XDG_DATA_HOME',
+  state: 'XDG_STATE_HOME',
+  cache: 'XDG_CACHE_HOME',
+};
+
+/** Default base under home when no absolute XDG variable is set. */
+function defaultBaseDir(base: AgentHomeBase, home: string): string {
+  switch (base) {
+    case 'config': return join(home, '.config');
+    case 'data': return join(home, '.local', 'share');
+    case 'state': return join(home, '.local', 'state');
+    case 'cache': return join(home, '.cache');
+  }
+}
+
+/** Realpath when the path exists, else the lexical absolute resolution. */
+function realOrResolve(p: string): string {
+  const abs = isAbsolute(p) ? p : resolve(p);
+  try {
+    return realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
+/** True when `p` is the home directory itself or one of its ancestors. */
+function coversHome(p: string, home: string): boolean {
+  const resolved = realOrResolve(p);
+  const homeResolved = realOrResolve(home);
+  if (resolved === homeResolved) return true;
+  const prefix = resolved.endsWith(sep) ? resolved : `${resolved}${sep}`;
+  return homeResolved.startsWith(prefix);
+}
+
+/** True when `p` sits strictly under the home directory. */
+function underHome(p: string, home: string): boolean {
+  const resolved = realOrResolve(p);
+  const homeResolved = realOrResolve(home);
+  const prefix = homeResolved.endsWith(sep) ? homeResolved : `${homeResolved}${sep}`;
+  return resolved.startsWith(prefix);
+}
+
+/**
+ * Resolve a definition's declared home folders to absolute paths the
+ * sandbox will expose at L1. Absolute XDG base variables from `env`
+ * replace the home defaults; a relative XDG value is ignored (XDG
+ * spec: relative values are invalid, so the default applies). Only
+ * folders that exist are returned — resolution never creates anything
+ * in the real home. De-duplicated, declaration order kept.
+ */
+export function resolveAgentHomeFolders(
+  def: AgentCliDefinition,
+  options: {
+    home?: string;
+    env?: Record<string, string | undefined>;
+  } = {},
+): { readOnlyPaths: string[]; writablePaths: string[] } {
+  const home = options.home ?? homedir();
+  const env = options.env ?? process.env;
+  const readOnlyPaths: string[] = [];
+  const writablePaths: string[] = [];
+  for (const folder of def.homeFolders ?? []) {
+    const xdg = env[XDG_ENV[folder.base]];
+    const baseDir = xdg !== undefined && isAbsolute(xdg) ? xdg : defaultBaseDir(folder.base, home);
+    const abs = join(baseDir, folder.rel);
+    if (!existsSync(abs)) continue;
+    const target = folder.access === 'read-only' ? readOnlyPaths : writablePaths;
+    if (!target.includes(abs)) target.push(abs);
+  }
+  return { readOnlyPaths, writablePaths };
+}
+
+export interface AgentLaunchPaths {
+  /** Absolute path to launch: the resolved agent executable. */
+  command: string;
+  /** Directory holding the agent executable (when resolved). */
+  executableDir?: string;
+  /** MCP launch runtime directory (realpath of the executable's dir). */
+  runtimeDir?: string;
+  /** DevWeft program tree root (source) or executable file (SEA). */
+  programPath?: string;
+  /** Read-only paths to bind under home at L1 (de-duplicated). */
+  readOnlyPaths: string[];
+}
+
+export interface ResolveAgentLaunchPathsOptions {
+  home?: string;
+  /** PATH string used to resolve `def.command` when it is not absolute. */
+  pathEnv?: string;
+  /** MCP launch argv (`mcpLaunchCommand`); runtime + program derive from it. */
+  mcpServerPath?: readonly string[];
+  /** Override SEA detection (tests). Default: the real `node:sea` probe. */
+  isSea?: boolean;
+  /** Override the running executable for the runtime directory (tests). */
+  execPath?: string;
+}
+
+/**
+ * Resolve what L1 must bind read-only so a real agent under home can
+ * start and spawn its MCP server (M8-06): the realpath of the resolved
+ * agent executable's directory, the MCP launch runtime's directory,
+ * and the DevWeft program (source tree root; SEA executable file).
+ * Only paths strictly under home that the home mask would hide are
+ * bound — system paths are already visible through the read-only
+ * root. An agent executable directly in home opts in as a single file
+ * bind, never its home directory.
+ */
+export function resolveAgentLaunchPaths(
+  def: AgentCliDefinition,
+  options: ResolveAgentLaunchPathsOptions = {},
+): AgentLaunchPaths {
+  const home = options.home ?? homedir();
+  const pathEnv = options.pathEnv ?? process.env.PATH ?? '';
+  const readOnlyPaths: string[] = [];
+  const push = (p: string | undefined): void => {
+    if (p === undefined || p === '') return;
+    if (!readOnlyPaths.includes(p)) readOnlyPaths.push(p);
+  };
+
+  // Agent executable: resolve on PATH (argv array, no shell).
+  let command = def.command;
+  let executableDir: string | undefined;
+  if (!isAbsolute(def.command)) {
+    for (const dir of pathEnv.split(delimiter)) {
+      if (dir === '') continue;
+      const candidate = join(dir, def.command);
+      if (existsSync(candidate)) {
+        command = realOrResolve(candidate);
+        break;
+      }
+    }
+  } else {
+    command = realOrResolve(def.command);
+  }
+  executableDir = dirname(command);
+  if (existsSync(command) && underHome(executableDir, home)) push(executableDir);
+  else if (existsSync(command) && coversHome(executableDir, home)) push(command);
+
+  // MCP launch runtime + DevWeft program.
+  const mcp = options.mcpServerPath;
+  const execPath = options.execPath ?? process.execPath;
+  const runtimeDir = dirname(realOrResolve(execPath));
+  if (existsSync(execPath) && underHome(runtimeDir, home)) push(runtimeDir);
+  else if (existsSync(execPath) && coversHome(runtimeDir, home)) push(execPath);
+
+  let programPath: string | undefined;
+  const sea = options.isSea ?? isSea();
+  if (sea) {
+    programPath = realOrResolve(execPath);
+    if (existsSync(programPath) && underHome(programPath, home)) push(programPath);
+    else if (existsSync(programPath) && coversHome(dirname(programPath), home)) push(programPath);
+  } else {
+    const entrypoint = mcp && mcp.length > 1 ? (mcp[1] as string) : DEFAULT_MCP_ENTRYPOINT;
+    // Source-mode program tree root: <root>/packages/devweft/src/mcp/main.ts
+    // → <root>/packages/devweft/src. Walk up while the parent still
+    // looks like a package tree is over-engineering; the entrypoint is
+    // always .../src/mcp/main.ts, so the root is dirname(dirname(entry)).
+    programPath = realOrResolve(join(dirname(entrypoint), '..'));
+    if (existsSync(programPath) && underHome(programPath, home)) push(programPath);
+  }
+
+  return { command, executableDir, runtimeDir, programPath, readOnlyPaths };
 }
 
 // ---------------------------------------------------------------------------
@@ -305,6 +518,11 @@ export interface ProcessBackendOptions {
   secretEnv?: Record<string, Record<string, string>>;
   /** Parent environment the allowlist is copied from. Default: process.env. */
   parentEnv?: Record<string, string | undefined>;
+  /**
+   * Home directory the L1 agent paths resolve against. Default:
+   * `os.homedir()`. Tests pass a scratch HOME (never the real home).
+   */
+  homeDir?: string;
   /**
    * Test seam: override the CLI version the probe reports (the fake CLI
    * asserts this number itself). Production probes run the real CLI.
@@ -513,16 +731,35 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     // (6) Spawn through the sandbox with the checkout mounts. The attempt
     // socket is the worker's only controller path: bind-mounted read-only
     // into the sandbox (L1); at L0 mounts are advisory by definition.
+    // M8-06 (#80): at L1 only, also expose the agent's own paths — its
+    // declared home folders (config read-only, sign-in/data writable,
+    // existing folders only) and the under-home launch binds (agent
+    // executable directory, MCP runtime directory, program tree) — so a
+    // real agent installed under home can start and spawn its MCP
+    // server. L0/L2 never receive the agent fields (L2 stays sealed:
+    // no home at all).
+    const homeDir = options.homeDir ?? homedir();
+    const launch = resolveAgentLaunchPaths(def, {
+      home: homeDir,
+      pathEnv: parentEnv.PATH ?? process.env.PATH ?? '',
+      ...(input.mcpServerPath ? { mcpServerPath: input.mcpServerPath, execPath: input.mcpServerPath[0] } : {}),
+    });
+    const agentFolders = resolveAgentHomeFolders(def, { home: homeDir, env: parentEnv });
+    const dedupe = (paths: readonly string[]): string[] => [...new Set(paths)];
+    const agentReadOnlyPaths = input.level === 'L1' ? dedupe([...launch.readOnlyPaths, ...agentFolders.readOnlyPaths]) : [];
+    const agentWritablePaths = input.level === 'L1' ? dedupe(agentFolders.writablePaths) : [];
     const readOnlyPaths = input.attemptSocketPath
       ? [...input.checkout.readOnlyPaths, input.attemptSocketPath]
       : input.checkout.readOnlyPaths;
     const sandboxHandle = await sandbox.run(
       {
-        command: def.command,
+        command: launch.command,
         args,
         cwd: input.checkout.path,
         writablePaths: input.checkout.writablePaths,
         readOnlyPaths,
+        ...(agentReadOnlyPaths.length > 0 ? { agentReadOnlyPaths } : {}),
+        ...(agentWritablePaths.length > 0 ? { agentWritablePaths } : {}),
         network: true,
         env,
         limits: input.limits,

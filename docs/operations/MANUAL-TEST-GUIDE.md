@@ -1,0 +1,117 @@
+# Manual test guide (owner)
+
+A hands-on walkthrough of DevWeft 0.1 on your own machine, in the order a new user
+meets it. Each step says what you should see. The formal release gate (scenarios 8–10
+and the gate commands) is in [RELEASE-0.1-RUNBOOK](RELEASE-0.1-RUNBOOK.md); this guide
+covers the whole product around it.
+
+Report anything that differs from "you should see" as a GitHub issue, with the command,
+its output and `devweft doctor --bundle` (the bundle is redacted; check it before
+attaching).
+
+## 0. Setup (5 minutes)
+
+Use a scratch home so nothing touches your real DevWeft data, and a scratch Git
+repository so nothing touches a real project.
+
+```bash
+cd ~/Projects/DevWeft            # the repository, on docs/foundation
+npm ci --ignore-scripts && npm run web:build
+alias dw="node $PWD/packages/devweft/src/main.ts"
+export DEVWEFT_HOME=$(mktemp -d)  # scratch data, config and logs
+mkdir -p /tmp/dw-repo && cd /tmp/dw-repo && git init -b main && echo hello > README.md \
+  && git add . && git commit -m init && cd -
+```
+
+You should see: `dw version` prints `devweft 0.1.0`.
+
+## 1. Health and read-only commands (no controller running)
+
+| Command | You should see |
+|---|---|
+| `dw doctor` | Paths, `reviewed-overlay` (absent is fine), `remote-access: off`, sandbox levels. On Linux: `L1: available`, `L2 (sealed): available`, and under L1 the agent paths it will expose (your `~/.opencode/bin`, Node's `bin`, the DevWeft `src` tree, OpenCode's config and data folders). |
+| `dw status` | Exit 4 with "no live controller … start one with: devweft serve". |
+| `dw config explain --all` | Every setting with its value and where it comes from (`default`, `user`, `project`). |
+| `dw about --licences` | Third-party notices. |
+
+## 2. Start the controller
+
+```bash
+dw serve          # leave it running in its own terminal
+```
+
+You should see: it prints the sandbox level (`sandbox L1` on Linux) and a loopback
+address. In another terminal (same `DEVWEFT_HOME` and alias):
+
+| Command | You should see |
+|---|---|
+| `dw status` | `controller: devweft 0.1.0 (api 1.0.0)` and task counts. |
+| `dw provider list` | "catalogue missing" plus how to enable the opt-in refresh. DevWeft fetches nothing unless you turn `catalogueRefresh` on. |
+| `dw skill list` / `dw plugin list` | `(no skills)` / `(no plugins)`. |
+| `dw device` | Your hardware profile and a worker-count recommendation. |
+| `dw supervise` | No running attempts. |
+
+## 3. Projects and the fake-runner flow (safe, no model calls)
+
+Follow the runbook's [eligible runner prerequisite](RELEASE-0.1-RUNBOOK.md#prerequisite-for-scenarios-8-and-10-an-eligible-runner)
+with `local/fake-runner`, and put a fake `opencode` first on `PATH` that makes one
+commit and exits (the runbook's scenario 8 setup). Restart `dw serve`, then:
+
+```bash
+dw project add demo /tmp/dw-repo
+dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "README greets"
+dw logs --events          # one-shot: prints stored events and exits
+dw logs --events -f       # follows live; Ctrl-C to stop
+```
+
+You should see, within a few seconds: `draft→ready→leased→running`, `attempt-launched`.
+A fake that exits **without** reporting completion is treated as worker loss:
+`running→retryable` (reason `exited-without-report`), a fresh lease each time, three
+attempts in total, then `failed` with one `supervision.escalated`. It is never relaunched
+in a loop. `git -C /tmp/dw-repo log main` still shows only `init`.
+
+## 4. Review, merge refusal and restart
+
+With a task that reached `awaiting-review` (a runner that calls the `task_complete` MCP
+tool, such as a real agent in step 6):
+
+| Command | You should see |
+|---|---|
+| `dw task review t1` | Status `reviewed`. |
+| `dw task checkout t1` | Where to inspect the task branch. |
+| `dw task approve-merge t1` | Exit 3: protected-branch merges stay with you in Git (ADR-028). `main` is unchanged. |
+| Stop and restart `dw serve`, then `dw task status t1` | The same state as before the restart (reconciled, not re-run). |
+
+## 5. Web UI and terminal UI
+
+| Command | You should see |
+|---|---|
+| `dw ui` | A one-time sign-in link for the browser. Opening a used link shows a short page telling you to run `devweft ui` again, which mints a fresh one. |
+| Web views | Tasks with live status (updates without reload), task detail with diff and evidence, Plugins (decisions need the local scope; full-network access needs the acknowledgement checkbox). |
+| `dw tui --project demo` | Connected header, task list and event pane that update live; the help line lists the keys. In a pipe (`dw tui \| cat`) it prints plain lines instead. |
+
+## 6. A real agent task (your acceptance run)
+
+This is the step automated testing cannot do for you: it makes real model calls. Use
+only a runner you have verified free (the runbook's scenario 10 rules) and a scratch
+repository.
+
+1. Add your runner to `allowedRunners` and a reviewed overlay entry for it (same
+   runbook section; state zero cost only if you verified it).
+2. `dw doctor`: the overlay shows your entry and L1 lists the agent paths.
+3. Restart `dw serve`, plan a small task (for example "Add a CONTRIBUTING.md with one
+   paragraph"), and watch `dw logs --events -f` and `dw logs --task <id> -f`.
+
+You should see: the agent starts inside L1 (it uses its own OpenCode sign-in; it cannot
+read `~/.ssh` or other projects), commits on its task branch, calls `task_complete`, and
+the task reaches `awaiting-review` with one launch. Then do step 4.
+
+## Known limits in 0.1
+
+- Protected-branch merges are yours to do in Git; `approve-merge` always refuses (exit 3).
+- Windows runs at L0 only ("reduced isolation"); L1 and L2 are Linux and macOS.
+- L1 allows network egress (no allowlist yet, ADR-022).
+- The catalogue is empty until you opt in to `catalogue refresh`; eligibility then relies
+  on your reviewed overlay.
+- macOS L1 and L2 are proven on GitHub's macOS runners, not yet on a real Mac with a real
+  agent.

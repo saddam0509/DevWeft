@@ -5,6 +5,8 @@ owner's steps for scenarios 8, 9 and 10 (EXECUTION.md) against the
 integrated `docs/foundation` build, plus the gate commands. The owner tags
 and publishes; no agent does.
 
+For a hands-on walkthrough of the whole product (CLI, web UI, TUI and a real agent task), see [MANUAL-TEST-GUIDE](MANUAL-TEST-GUIDE.md).
+
 ## Gate commands (run from the repository root)
 
 ```bash

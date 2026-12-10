@@ -139,3 +139,9 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - **Spawning workers:** OpenCode sometimes starts on another model (local Qwen3 4B, Flint 1.1 Free) although its launch config names `omniroute/coding-free-fallback`; OmniRoute answered in milliseconds each time, so the cause is inside OpenCode. Spawn without a prompt, confirm the model line reads "Coding Free Fallback OmniRoute", and only then send the task (scratchpad `safe_spawn.sh` does this, three tries).
 - **Merge hot spots:** `cli/serve.ts`, `api/api.ts`, `cli/index.ts`, `config/schema.ts`, `package.json`, `package-lock.json` (take foundation's, then `npm install --package-lock-only --ignore-scripts`), THIRD-PARTY-NOTICES.md (regenerate with `renderNotices(collect(root))`).
 - **Next:** typecheck baseline fixes (make the CI typecheck job blocking); CI runs `web:build`/`web:test`; plugin intake (M7, show or refuse full-network plugins: the sandbox has no per-origin filter); web UI slices (Mermaid, diff viewer, approvals UX); learning support; specialist integrations; remote access (ADR-027); release gates 0.4+.
+
+## 2026-12-10 — wave 8 and the end-to-end test
+
+- Integrated: M8-01 L2 sealed (#73, PR #77), M8-02 Windows ACLs (#74, PR #78), M8-03 web plugins (#75), M8-04 projects and serve wiring (#76), M8-05 runbook path fixes and the relaunch-loop fix (#79), M8-06 real agent under home at L1 (#80, PR #81). Baseline `docs/foundation` after M8-06: 1610 tests pass, 35 strict specs, CI green.
+- End-to-end evidence: a fresh scratch `DEVWEFT_HOME` and repository, a reviewed overlay for `local/fake-runner`, a fake `opencode` that drives the per-attempt MCP server; the real `opencode` v2.4.4 starts in DevWeft's L1 sandbox with `~/.ssh` hidden and its config read-only.
+- Queue empty. Next: owner feedback from [MANUAL-TEST-GUIDE](MANUAL-TEST-GUIDE.md); owner acceptance runs OA-11/15/17 and #29.

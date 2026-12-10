@@ -17,6 +17,9 @@ import { dirname, join } from 'node:path';
 import { StaleTokenError } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
 import type { Controller } from '../controller/index.ts';
+import { isLoopbackHost } from '../browser/index.ts';
+import type { BrowserManager, BrowserTaskKind } from '../browser/index.ts';
+import type { EvidenceStore } from '../evidence/index.ts';
 import type { Readable, Writable } from 'node:stream';
 
 export interface McpIdentity {
@@ -44,10 +47,22 @@ export interface McpKnowledgeSeam {
   }>;
 }
 
+/**
+ * Controller-owned browser check seam (M3-08, ADR-026/017): the manager
+ * (empty engine registry until OA-14) and the evidence store, both owned by
+ * `devweft serve`. The stdio child never holds one — only the controller-side
+ * socket server runs checks. Absent ⇒ the tool refuses.
+ */
+export interface McpBrowserSeam {
+  manager: BrowserManager;
+  evidence: EvidenceStore;
+}
+
 export interface McpServerOptions extends McpIdentity {
   controller: Controller;
   store: Store;
   knowledge?: McpKnowledgeSeam;
+  browser?: McpBrowserSeam;
   input: Readable;
   output: Writable;
 }
@@ -65,12 +80,24 @@ export interface ToolOutcome {
 const KNOWLEDGE_KINDS = new Set(['doc', 'spec', 'adr', 'task', 'code']);
 const KNOWLEDGE_PORT_MAX = 100;
 
+const BROWSER_KINDS = new Set(['dom', 'visual', 'e2e']);
+const BROWSER_CAPABILITIES = new Set([
+  'dom', 'js', 'forms', 'routing', 'cookies', 'screenshot', 'pdf', 'layout', 'crossBrowser',
+]);
+
+/** Capabilities a `browser.check` kind needs when the caller names none. */
+function defaultNeedsFor(kind: BrowserTaskKind): string[] {
+  if (kind === 'dom') return ['dom', 'js', 'forms'];
+  if (kind === 'visual') return ['screenshot'];
+  return ['dom', 'js', 'forms', 'routing', 'cookies'];
+}
+
 /** Apply one tool call through the controller's fenced methods. */
-export function handleToolCall(
-  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; knowledge?: McpKnowledgeSeam },
+export async function handleToolCall(
+  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; knowledge?: McpKnowledgeSeam; browser?: McpBrowserSeam },
   tool: string,
   args: Record<string, unknown>,
-): ToolOutcome {
+): Promise<ToolOutcome> {
   if (tool === 'task_complete') {
     ctx.controller.completeTask(ctx.taskId, ctx.owner, ctx.token);
     const row = ctx.store.getTask(ctx.taskId);
@@ -141,6 +168,109 @@ export function handleToolCall(
       data: { projectId: task.projectId, source: 'data', results },
     };
   }
+  if (tool === 'browser.check') {
+    // Controller-owned browser check (M3-08, DW-017/DW-024; ADR-026/017):
+    // scoped to exactly the calling task and attempt. Project, task and
+    // attempt come from the MCP context and the store row, never from
+    // arguments; a call naming another task or attempt is refused and
+    // records nothing. With no qualifying engine the result is unsupported
+    // with a reason — never passed — and recorded as evidence.
+    const refused = (text: string): ToolOutcome => ({ ok: false, text, data: { status: 'refused' } });
+    if (!ctx.browser) {
+      return refused('browser checks are not available on this controller');
+    }
+    if (typeof args.taskId === 'string' && args.taskId !== ctx.taskId) {
+      return refused(`browser.check is scoped to your own task ${ctx.taskId}, not ${args.taskId}`);
+    }
+    const task = ctx.store.getTask(ctx.taskId);
+    if (!task) {
+      return refused('browser.check has no task scope for this call');
+    }
+    // The open attempt comes from the store row (never from arguments). A
+    // live lease with no attempt row yet still names the task's current
+    // attempt counter; `openAttempt` only says attempt 0 in that case.
+    const open = ctx.store.openAttempt(ctx.taskId);
+    const attempt = (open && open.attempt > 0 ? open.attempt : (task.attempt ?? 0)) ?? 0;
+    if (!open || attempt <= 0) {
+      return refused('browser.check requires a running attempt for this task');
+    }
+    if (typeof args.attempt === 'number' && args.attempt !== attempt) {
+      return refused(`browser.check is scoped to your own attempt ${attempt}, not ${args.attempt}`);
+    }
+    const kindRaw = args.kind;
+    if (typeof kindRaw !== 'string' || !BROWSER_KINDS.has(kindRaw)) {
+      return refused(`invalid kind "${String(kindRaw)}" (one of dom, visual, e2e)`);
+    }
+    const kind = kindRaw as BrowserTaskKind;
+    const urlRaw = typeof args.url === 'string' ? args.url : '';
+    let parsed: URL;
+    try {
+      parsed = new URL(urlRaw);
+    } catch {
+      return refused('browser.check requires a valid url');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return refused('browser.check url must be http or https');
+    }
+    if (!isLoopbackHost(parsed.hostname)) {
+      return refused('browser.check url must be a loopback origin (declared origins come from the task contract)');
+    }
+    let needs: string[];
+    if (args.needs === undefined) {
+      needs = defaultNeedsFor(kind);
+    } else if (Array.isArray(args.needs) && args.needs.every((n) => typeof n === 'string' && BROWSER_CAPABILITIES.has(n))) {
+      needs = [...(args.needs as string[])];
+    } else {
+      return refused('browser.check needs must be a list of known capabilities (dom, js, forms, routing, cookies, screenshot, pdf, layout, crossBrowser)');
+    }
+    if (needs.length === 0) needs = defaultNeedsFor(kind);
+    const origin = `${parsed.protocol}//${parsed.host}`;
+    const checkName = `browser.check/${kind}`;
+    const outcome = await ctx.browser.manager.runCheck({
+      task: {
+        taskId: ctx.taskId,
+        kind,
+        needs: new Set(needs as never),
+        origins: [{ origin, production: false, approval: null }],
+      },
+      check: checkName,
+    });
+    const status = outcome.status === 'passed' ? 'passed' : outcome.status === 'failed' ? 'failed' : 'unsupported';
+    const reason = outcome.status === 'passed' ? null : outcome.reason;
+    const validated = ctx.browser.evidence.checkResult({ check: checkName, status, reason });
+    ctx.store.appendEvent({
+      projectId: task.projectId,
+      taskId: ctx.taskId,
+      kind: 'browser.check-result',
+      actor: ctx.owner,
+      payload: {
+        taskId: ctx.taskId,
+        attempt,
+        projectId: task.projectId,
+        kind,
+        url: origin,
+        status: validated.status,
+        reason: validated.reason,
+        check: validated.check,
+        ...(outcome.status === 'passed' || outcome.status === 'failed' ? { engineId: outcome.engineId } : {}),
+      },
+    });
+    return {
+      ok: true,
+      text: status === 'passed'
+        ? `browser check passed (${kind}) for task ${ctx.taskId} attempt ${attempt}`
+        : `browser check ${status}: ${validated.reason ?? status}`,
+      data: {
+        status: validated.status,
+        reason: validated.reason,
+        check: validated.check,
+        taskId: ctx.taskId,
+        attempt,
+        projectId: task.projectId,
+        kind,
+      },
+    };
+  }
   throw new Error(`unknown tool: ${tool}`);
 }
 
@@ -178,6 +308,19 @@ const TOOLS = [
       required: ['query'],
     },
   },
+  {
+    name: 'browser.check',
+    description: 'Run a browser check for your own task and attempt through the controller. With no engine installed the result is unsupported with a reason, recorded as evidence; it is never reported passed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['dom', 'visual', 'e2e'], description: 'Check kind.' },
+        url: { type: 'string', description: 'Loopback URL under test.' },
+        needs: { type: 'array', items: { type: 'string' }, description: 'Optional capability list (dom, js, forms, routing, cookies, screenshot, pdf, layout, crossBrowser).' },
+      },
+      required: ['kind', 'url'],
+    },
+  },
 ] as const;
 
 const KNOWN_TOOLS: ReadonlySet<string> = new Set(TOOLS.map((t) => t.name));
@@ -191,7 +334,7 @@ interface JsonRpcRequest {
 
 /** Run the MCP server over the given streams until they close. */
 export function createMcpServer(options: McpServerOptions): McpServerHandle {
-  const { controller, store, taskId, owner, token, knowledge, input, output } = options;
+  const { controller, store, taskId, owner, token, knowledge, browser, input, output } = options;
   let buffer = '';
   let closed = false;
 
@@ -212,7 +355,7 @@ export function createMcpServer(options: McpServerOptions): McpServerHandle {
     return result;
   }
 
-  function handleLine(line: string): void {
+  async function handleLine(line: string): Promise<void> {
     let req: JsonRpcRequest;
     try {
       req = JSON.parse(line) as JsonRpcRequest;
@@ -254,7 +397,7 @@ export function createMcpServer(options: McpServerOptions): McpServerHandle {
         return;
       }
       try {
-        const outcome = handleToolCall({ controller, store, taskId, owner, token, knowledge }, name, args);
+        const outcome = await handleToolCall({ controller, store, taskId, owner, token, knowledge, browser }, name, args);
         reply(id, toolResult(outcome.text, !outcome.ok, outcome.data));
       } catch (err) {
         if (err instanceof StaleTokenError) {
@@ -279,7 +422,9 @@ export function createMcpServer(options: McpServerOptions): McpServerHandle {
     while ((idx = buffer.indexOf('\n')) >= 0) {
       const line = buffer.slice(0, idx).trim();
       buffer = buffer.slice(idx + 1);
-      if (line) handleLine(line);
+      // `browser.check` may await the manager; other tools resolve
+      // immediately. Lines are handled in order by the single stream.
+      if (line) void handleLine(line);
     }
   };
   input.on('data', onData);
@@ -326,6 +471,8 @@ export interface AttemptSocketServerOptions extends McpIdentity {
   store: Store;
   /** Controller-side knowledge search (M3-02); the stdio child never holds it. */
   knowledge?: McpKnowledgeSeam;
+  /** Controller-owned browser manager + evidence (M3-08); the stdio child never holds it. */
+  browser?: McpBrowserSeam;
 }
 
 export interface AttemptSocketServerHandle {
@@ -358,13 +505,13 @@ function capabilityBuffer(capability: string): Buffer {
  * socket (attempt end).
  */
 export function createAttemptSocketServer(options: AttemptSocketServerOptions): AttemptSocketServerHandle {
-  const { runtimeRoot, attemptId, capability, controller, store, taskId, owner, token, knowledge } = options;
+  const { runtimeRoot, attemptId, capability, controller, store, taskId, owner, token, knowledge, browser } = options;
   const socketPath = attemptSocketPath(runtimeRoot, attemptId);
   const expected = capabilityBuffer(capability);
   let server: Server | undefined;
   let sockets = new Set<Socket>();
 
-  function handleRequest(req: SocketRequest): { error?: string; result?: Record<string, unknown> } {
+  async function handleRequest(req: SocketRequest): Promise<{ error?: string; result?: Record<string, unknown> }> {
     const provided = typeof req.capability === 'string' ? capabilityBuffer(req.capability) : null;
     if (!provided || provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
       return { error: 'capability mismatch' };
@@ -374,7 +521,7 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
       return { error: `unknown tool: ${tool}` };
     }
     try {
-      const outcome = handleToolCall({ controller, store, taskId, owner, token, knowledge }, tool, req.args ?? {});
+      const outcome = await handleToolCall({ controller, store, taskId, owner, token, knowledge, browser }, tool, req.args ?? {});
       return { result: { ok: outcome.ok, text: outcome.text, data: outcome.data ?? null } };
     } catch (err) {
       if (err instanceof StaleTokenError) {
@@ -403,7 +550,7 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
         socket.on('close', () => sockets.delete(socket));
         socket.on('error', () => { /* client vanished; nothing to record */ });
         let buffer = '';
-        socket.on('data', (chunk: Buffer) => {
+        socket.on('data', async (chunk: Buffer) => {
           buffer += chunk.toString('utf8');
           let idx;
           while ((idx = buffer.indexOf('\n')) >= 0) {
@@ -417,7 +564,7 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
               socket.write(JSON.stringify({ id: null, error: 'parse error' }) + '\n');
               continue;
             }
-            const reply = handleRequest(req);
+            const reply = await handleRequest(req);
             socket.write(JSON.stringify({ id: req.id ?? null, ...reply }) + '\n');
           }
         });

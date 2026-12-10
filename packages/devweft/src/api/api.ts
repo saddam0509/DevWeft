@@ -110,8 +110,9 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'skills', 'registry', ':name', 'commands'], scope: 'local', kind: 'command' },
   // Skill intake (ADR-024, DW-012/DW-022; M3-04): reads are read-scope and
   // served from the store (intake + findings + scan runs + approvals +
-  // verdict); decisions are local-scope writes delegated to the serve
-  // handler, which gates them with the human-principal check.
+  // verdict); adds and decisions are local-scope writes delegated to the
+  // serve handler, which gates them with the human-principal check.
+  { method: 'POST', segments: ['v1', 'skills'], scope: 'local', kind: 'command' },
   { method: 'GET', segments: ['v1', 'skills'], scope: 'read', kind: 'skill-list' },
   { method: 'GET', segments: ['v1', 'skills', ':id'], scope: 'read', kind: 'skill-get' },
   { method: 'POST', segments: ['v1', 'skills', ':id', 'commands'], scope: 'local', kind: 'command' },

@@ -6,7 +6,7 @@
 // `<data>/ui-url.txt` with the one-time UI bootstrap URL.
 
 import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
@@ -43,6 +43,10 @@ import { createApiServer } from '../api/index.ts';
 import type { ApiServer } from '../api/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
+import { createBrowserManager, createBrowserRegistry } from '../browser/index.ts';
+import type { BrowserManager } from '../browser/index.ts';
+import { createEvidenceStore } from '../evidence/index.ts';
+import type { EvidenceStore } from '../evidence/index.ts';
 import {
   AccountsError,
   addAccount,
@@ -62,8 +66,8 @@ import type { AccountStatus } from '../accounts/index.ts';
 import { DEFAULT_REFRESH_DESTINATION, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
-import { SkillsError, SkillRegistry, approveSkill, markSkillPathVerified, overrideSkill, promoteSkill, rejectSkill, revokeSkill, rollbackSkill, verifySkill } from '../skills/index.ts';
-import type { SkillPathPlatform } from '../skills/index.ts';
+import { SkillsError, SkillRegistry, approveSkill, decideIntake, inspectIntake, landSkill, markSkillPathVerified, overrideSkill, promoteSkill, rejectSkill, revokeSkill, rollbackSkill, runScanners, verdictFor, verifySkill } from '../skills/index.ts';
+import type { SkillPathPlatform, SkillScannerPort } from '../skills/index.ts';
 import type { StoredSkillRegistryEntry } from '../store/index.ts';
 import { createOnboardingService, OnboardingError } from '../onboarding/index.ts';
 import type { ImportSource, ManualDef, OnboardingChoice, OnboardingService } from '../onboarding/index.ts';
@@ -130,6 +134,21 @@ export interface ServeDispatcherOptions {
    * The stdio child never holds it. Absent ⇒ the tool refuses.
    */
   knowledge?: { search(input: { projectId: string; query: string; limit?: number }): Array<{ path: string; kind: string; snippet: string; score: number }> };
+  /**
+   * Controller data root: the pinned skills live under it. `serve` passes
+   * `roots.data`. Tests may inject `skillRegistry` instead (M3-08).
+   */
+  dataRoot?: string;
+  /** Shared controller `SkillRegistry` (M3-08); built from `dataRoot` when absent. */
+  skillRegistry?: SkillRegistry;
+  /** Injectable execution backend (tests); default is the process backend. */
+  backend?: ExecutionBackend;
+  /**
+   * Controller-owned browser manager + evidence (M3-08, ADR-026/017):
+   * handed to each attempt's socket server so `browser.check` runs
+   * controller-side. The stdio child never holds it. Absent ⇒ the tool refuses.
+   */
+  browser?: { manager: BrowserManager; evidence: EvidenceStore };
 }
 
 export interface ServeDispatcher {
@@ -139,6 +158,23 @@ export interface ServeDispatcher {
   dispatchLeased(): Promise<DispatchResult[]>;
   /** Stop live attempts and close their attempt sockets. */
   shutdown(): Promise<void>;
+}
+
+/**
+ * Controller-owned browser seam for `devweft serve` (M3-08, ADR-026/017;
+ * design decision 5): one browser manager over an empty engine registry
+ * (OA-14 pending) plus the evidence store over the same store and data
+ * root. Passed to the dispatcher so each attempt's socket server can run
+ * `browser.check` controller-side; the stdio child never holds it.
+ */
+export function createServeBrowser(
+  store: Store,
+  dataRoot: string,
+): { manager: BrowserManager; evidence: EvidenceStore } {
+  return {
+    manager: createBrowserManager({ registry: createBrowserRegistry([]) }),
+    evidence: createEvidenceStore({ store, dataRoot }),
+  };
 }
 
 interface LiveAttempt {
@@ -195,7 +231,10 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
   const checkoutProvider = options.checkoutProvider ?? createCheckoutProvider();
   const sandbox = options.sandbox ?? createSandboxBackend();
   const level = options.level ?? 'L0';
-  const backend: ExecutionBackend = createProcessExecutionBackend({
+  // One SkillRegistry per serve process over the controller data root
+  // (M3-08, ADR-024; design decision 1). Tests may inject one.
+  const skillRegistry = options.skillRegistry ?? (options.dataRoot ? new SkillRegistry(store, options.dataRoot) : undefined);
+  const backend: ExecutionBackend = options.backend ?? createProcessExecutionBackend({
     sandbox,
     controller,
     logger,
@@ -297,6 +336,69 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'failed', reason: `checkout-failed: ${reason}` };
     }
 
+    // Dispatch-time skill activation (M3-08, ADR-024; design decisions 1–3):
+    // after the checkout exists and before `backend.start`, activate each
+    // selected skill through the one controller registry. Any refusal
+    // refuses the whole attempt — no partial launch with a subset — records
+    // `attempt-refused {reason: 'skill-refused', skills}`, releases the
+    // lease exactly as other launch refusals do at the store level, and
+    // never calls `backend.start`. Tasks without selected skills are
+    // unchanged.
+    const selectedSkills = Array.isArray(row.selectedSkills) ? (row.selectedSkills as string[]) : [];
+    // A refused skill cannot succeed on retry: block the task (leased ->
+    // ready -> blocked) so it is not re-dispatched every tick; a human
+    // unblocks it after approving the skill.
+    const blockOnSkillRefusal = (): void => {
+      store.releaseLease(taskId, lease.owner, lease.token);
+      options.controller.transition(taskId, 'ready', { actor: 'scheduler', reason: 'skill-refused' });
+      options.controller.blockReady(taskId, 'skill-refused');
+    };
+    if (selectedSkills.length > 0) {
+      if (!skillRegistry) {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'attempt-refused',
+          actor: 'scheduler',
+          payload: {
+            token: lease.token,
+            attempt: row.attempt ?? 1,
+            reason: 'skill-refused',
+            skills: selectedSkills.map((name) => ({ name, digest: null, reason: `skill ${name} is not approved (no registry configured)` })),
+          },
+        });
+        blockOnSkillRefusal();
+        return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'skill-refused' };
+      }
+      // Agent id: the runner adapter id (the same id `skillPathsFor` takes).
+      // Candidates carry only provider/model, so the runner is the backend's
+      // default definition (only OpenCode exists today, DW-013).
+      const agentId = backend.definitions().find((d) => d.id === options.defaultDefinitionId)?.id
+        ?? backend.definitions()[0]?.id
+        ?? 'opencode';
+      const activation = skillRegistry.activate(taskId, selectedSkills, {
+        checkoutPath: checkout.path,
+        agentId,
+        platform: process.platform === 'win32' || process.platform === 'darwin' ? process.platform : 'linux',
+      });
+      if (activation.refused.length > 0) {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'attempt-refused',
+          actor: 'scheduler',
+          payload: {
+            token: lease.token,
+            attempt: row.attempt ?? 1,
+            reason: 'skill-refused',
+            skills: activation.refused.map((r) => ({ name: r.name, digest: r.digest, reason: r.reason })),
+          },
+        });
+        blockOnSkillRefusal();
+        return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'skill-refused' };
+      }
+    }
+
     // Per-attempt socket + capability (M1-12): the capability lives only in
     // the MCP child's environment — never in opencode.json, Git or logs.
     const attemptNo = row.attempt ?? 1;
@@ -314,6 +416,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         controller,
         store,
         ...(options.knowledge ? { knowledge: options.knowledge } : {}),
+        ...(options.browser ? { browser: options.browser } : {}),
       });
       try {
         await socketServer.listen();
@@ -338,7 +441,8 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         lease: { owner: lease.owner, token: lease.token },
         candidate,
         checkout,
-        skills: Array.isArray(row.selectedSkills) ? (row.selectedSkills as string[]) : [],
+        // Names pass on only after successful activation (M3-08 decision 3).
+        skills: selectedSkills,
         level,
         mcpServerPath: options.mcpServerPath ?? MCP_ENTRYPOINT,
         ...(process.platform !== 'win32'
@@ -722,6 +826,13 @@ export class ServeHandler implements TaskCommandHandler {
   private readonly repositories: Record<string, string>;
   /** M3-02: the controller-owned knowledge index, constructed lazily. */
   private knowledgeIdx: KnowledgeIndex | undefined;
+  /**
+   * M3-08 (ADR-024): configured external skill scanners for the owner add
+   * surface. Empty until a scanner-install surface exists: the add path
+   * then completes on built-in findings alone. The built-in inspection
+   * always runs; no sealed scanner is ever constructed here.
+   */
+  private readonly skillScanners: readonly SkillScannerPort[];
 
   constructor(
     store: Store,
@@ -735,6 +846,12 @@ export class ServeHandler implements TaskCommandHandler {
       fetchSnapshot?: (destination: string) => Promise<unknown>;
       /** Registered project repository roots (projectId → absolute path). */
       repositories?: Record<string, string>;
+      /**
+       * Configured external skill scanners for the owner add path (M3-08,
+       * ADR-024). Default: none — built-in inspection only. Tests may inject
+       * a fake through this seam; serve never constructs one itself.
+       */
+      skillScanners?: readonly SkillScannerPort[];
     },
   ) {
     this.store = store;
@@ -746,6 +863,7 @@ export class ServeHandler implements TaskCommandHandler {
     this.gateway = options?.gateway;
     this.fetchSnapshot = options?.fetchSnapshot;
     this.repositories = options?.repositories ?? {};
+    this.skillScanners = options?.skillScanners ?? [];
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
@@ -906,6 +1024,9 @@ export class ServeHandler implements TaskCommandHandler {
     const body = (request.body ?? {}) as Record<string, unknown>;
     if (request.method === 'POST' && (request.path === '/v1/accounts' || /^\/v1\/accounts\/[^/]+\/commands$/.test(request.path))) {
       return this.handleAccountCommand(request, body);
+    }
+    if (request.method === 'POST' && request.path === '/v1/skills') {
+      return this.handleSkillAdd(request, body);
     }
     if (request.method === 'POST' && /^\/v1\/skills\/registry\/[^/]+\/commands$/.test(request.path)) {
       return this.handleSkillRegistryCommand(request, body);
@@ -1137,6 +1258,60 @@ export class ServeHandler implements TaskCommandHandler {
    * any write, and again inside the decisions module (defence in depth).
    * Refusals write nothing: no approval row, status unchanged.
    */
+  /**
+   * Owner skill intake surface (M3-08, ADR-024/017; DW-012/022): the local
+   * human adds a skill from a local folder; it lands in quarantine, is
+   * inspected by the built-in inspector, runs only the configured scanners
+   * (built-in findings alone by default — no scanner is constructed here,
+   * and the sealed scanner is never built on this path), and receives the
+   * risk decision. Nothing is promoted or activated. Admission (`local`
+   * scope) already ran in api.ts; the human-principal check runs first,
+   * before any write, so a remote, agent, or architect principal is refused
+   * (403, no intake row, nothing landed). `SkillsError` maps to 400.
+   */
+  private async handleSkillAdd(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
+    try {
+      requireHumanPrincipal(request.principal);
+      const sourceDir = typeof body.sourceDir === 'string' ? body.sourceDir : '';
+      if (sourceDir === '' || !isAbsolute(sourceDir)) {
+        return envelope(400, 'bad-request', 'sourceDir must be a non-empty absolute path to a local skill folder');
+      }
+      const landed = landSkill(this.store, {
+        dataRoot: this.dataRootPath,
+        sourceDir,
+        // Generated intake id: no caller-supplied id frees an owner to
+        // squat/replay another intake's quarantine path.
+        actor: request.principal.id,
+        origin: 'controller-add',
+      });
+      inspectIntake(this.store, { dataRoot: this.dataRootPath, intakeId: landed.intakeId });
+      // runScanners records any configured scanners' runs (built-in
+      // findings alone by default) and classify through decideIntake; the
+      // explicit decision below is idempotent (status transitions only fire
+      // once) and makes the returned risk/status the decision state.
+      await runScanners(this.store, {
+        dataRoot: this.dataRootPath,
+        intakeId: landed.intakeId,
+        scanners: this.skillScanners,
+        actor: request.principal.id,
+      });
+      const decision = decideIntake(this.store, landed.intakeId, request.principal.id);
+      const verdict = verdictFor(this.store, landed.intakeId);
+      return {
+        status: 201,
+        body: { intakeId: landed.intakeId, risk: decision.risk, status: decision.status, label: verdict.label },
+      };
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        return envelope(403, 'insufficient-scope', err.message);
+      }
+      if (err instanceof SkillsError) {
+        return envelope(400, 'bad-request', err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
   private handleSkillCommand(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
     try {
       requireHumanPrincipal(request.principal);
@@ -1767,6 +1942,11 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       ...(dispatchOpts.reconcile !== undefined ? { reconcile: dispatchOpts.reconcile } : {}),
       // M3-02: per-attempt `knowledge.search` runs controller-side.
       knowledge: activeHandler.knowledgeSearchSeam(),
+      // M3-08: one SkillRegistry over the controller data root, and the
+      // controller-owned browser manager (empty engine registry, OA-14)
+      // plus evidence store for `browser.check` on each attempt socket.
+      dataRoot: roots.data,
+      browser: createServeBrowser(store, roots.data),
     });
     await dispatcher.reconcileAndTick();
   } else {

@@ -15,3 +15,5 @@ M3-05 provides `SkillRegistry.activate(taskId, names, { checkoutPath })`, which 
 
 - Scenario 7 cannot fully pass until OA-14: the runbook says so plainly, and the release stays owner-gated (OA-17).
 - Activation adds file copying to every dispatch that selects skills; tasks without skills are untouched.
+
+- Architect review: a skill refusal at dispatch blocks the task (leased -> ready -> blocked), so it is not re-dispatched every tick; a human unblocks it after approving the skill. Added the owner skill add surface (new skill-intake requirement), without which scenario 6 could not be run. browser.check and skill add scoping verified.

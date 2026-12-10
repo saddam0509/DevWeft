@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -142,6 +142,115 @@ test('skill reads round-trip through the running server (read scope)', async () 
 
     const missing = await request(f.port, 'GET', '/v1/skills/ghost', { token: f.token });
     assert.equal(missing.status, 404, missing.body);
+  } finally {
+    await teardown(f);
+  }
+});
+
+/** A clean skill folder the owner can add (folder name == SKILL.md name). */
+function makeSkillFolder(f: Fixture, name: string): string {
+  const src = join(f.home, name);
+  mkdirSync(join(src, 'references'), { recursive: true });
+  writeFileSync(join(src, 'SKILL.md'), `---\nname: ${name}\ndescription: Does ${name} things.\n---\nBody\n`);
+  writeFileSync(join(src, 'references', 'a.md'), 'ref\n');
+  writeFileSync(join(src, 'LICENSE'), 'MIT License\n');
+  return src;
+}
+
+test('owner adds a skill through the controller: quarantined, inspected, verdict, nothing activated (scenario: Owner adds a local skill folder)', async () => {
+  const f = await setup();
+  try {
+    const src = makeSkillFolder(f, 'table-format');
+    const res = await request(f.port, 'POST', '/v1/skills', {
+      token: f.token,
+      body: { sourceDir: src },
+    });
+    assert.equal(res.status, 201, res.body);
+    const intakeId = res.json.intakeId as string;
+    assert.equal(typeof intakeId, 'string');
+    assert.ok(intakeId.length > 0);
+    assert.equal(res.json.risk, 'low');
+    assert.equal(typeof res.json.status, 'string');
+    assert.equal(typeof res.json.label, 'string');
+    assert.equal(/\bsafe\b/i.test(String(res.json.label)), false);
+    const row = f.store.getSkillIntake(intakeId);
+    assert.ok(row, 'intake row exists');
+    assert.equal(row?.status, 'inspected');
+    assert.ok(row?.treeDigest, 'digest pinned by the built-in inspection');
+    assert.ok(existsSync(join(f.roots.data, 'quarantine', intakeId, 'SKILL.md')), 'landed in quarantine');
+    // Nothing promoted or activated: no registry entry for the skill.
+    assert.equal(f.store.getActiveSkillRegistryEntry('table-format'), null);
+    assert.equal(f.store.listAllSkillRegistryEntries().length, 0);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('non-human principals cannot add a skill: refused, no intake row (scenario: Non-human principal cannot add a skill)', async () => {
+  const f = await setup();
+  try {
+    const src = makeSkillFolder(f, 'table-format');
+    const refusedPrincipals: Principal[] = [
+      { kind: 'remote', id: 'paired-phone', scopes: ['read', 'local'] },
+      { kind: 'remote', id: 'paired-phone', scopes: ['read', 'approve'] },
+      { kind: 'cli', id: 'worker-1', scopes: ['read'] },
+      { kind: 'ui', id: 'ui-1', scopes: ['read', 'approve'] },
+    ];
+    for (const principal of refusedPrincipals) {
+      const req: TaskCommandRequest = {
+        method: 'POST',
+        path: '/v1/skills',
+        principal,
+        scopes: principal.scopes,
+        body: { sourceDir: src },
+      };
+      const result = await f.handler.handleCommand(req);
+      assert.equal(result.status, 403, `${principal.kind}/${principal.id}`);
+      const err = (result.body as { error?: { code?: string } }).error;
+      assert.equal(err?.code, 'insufficient-scope');
+    }
+    // Nothing landed for any refused principal.
+    assert.equal(f.store.listSkillIntakes().length, 0, 'no intake row exists');
+    assert.equal(f.store.listAllSkillRegistryEntries().length, 0);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('skill add refuses empty or relative sourceDir and a missing folder (400, no intake)', async () => {
+  const f = await setup();
+  try {
+    for (const sourceDir of ['', 'relative/path', 'table-format']) {
+      const res = await request(f.port, 'POST', '/v1/skills', {
+        token: f.token,
+        body: { sourceDir },
+      });
+      assert.equal(res.status, 400, JSON.stringify(sourceDir));
+    }
+    const missing = await request(f.port, 'POST', '/v1/skills', {
+      token: f.token,
+      body: { sourceDir: join(f.home, 'does-not-exist') },
+    });
+    assert.equal(missing.status, 400, missing.body);
+    assert.equal(f.store.listSkillIntakes().length, 0);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('configured scanners run on add; with none configured the built-in findings alone decide (M3-08, ADR-024)', async () => {
+  const f = await setup();
+  try {
+    const src = makeSkillFolder(f, 'table-format');
+    const res = await request(f.port, 'POST', '/v1/skills', {
+      token: f.token,
+      body: { sourceDir: src },
+    });
+    assert.equal(res.status, 201, res.body);
+    const intakeId = res.json.intakeId as string;
+    const runs = f.store.listSkillScanRuns(intakeId);
+    assert.equal(runs.length, 0, 'no configured scanner ran; built-in findings decide');
+    assert.equal(res.json.risk, 'low');
   } finally {
     await teardown(f);
   }

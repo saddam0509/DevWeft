@@ -1,5 +1,5 @@
-// `devweft skill list|show|approve|override|reject` (ADR-024, ADR-020;
-// DW-012, DW-022; M3-04): a loopback client only. The running controller
+// `devweft skill add|list|show|approve|override|reject` (ADR-024, ADR-020;
+// DW-012, DW-022; M3-04/M3-08): a loopback client only. The running controller
 // (`devweft serve`) is the single store writer (ADR-017); this command sends
 // requests through `LoopbackClient` and renders the replies — it never opens
 // the store and never runs migrations. Reads use read scope; decisions are
@@ -8,6 +8,7 @@
 // any write. Verdicts render the stored wording verbatim ("no findings by
 // … on …"); nothing here labels a skill safe.
 import { parseArgs } from 'node:util';
+import { resolve } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
@@ -33,7 +34,8 @@ export interface SkillCommandOptions {
 }
 
 const SKILL_USAGE =
-  'Usage: devweft skill list|show|approve|override|reject|registry … [options]\n' +
+  'Usage: devweft skill add|list|show|approve|override|reject|registry … [options]\n' +
+  '  add                        <skill-dir>\n' +
   '  list                       [--status <status>]\n' +
   '  show                       --id <intake-id>\n' +
   '  approve                    --id <intake-id>\n' +
@@ -41,7 +43,7 @@ const SKILL_USAGE =
   '  reject                     --id <intake-id>\n' +
   '  registry list|show|promote|approve-promote|revoke|rollback|verify|activate|paths [options]\n';
 
-const SUBCOMMANDS = new Set(['list', 'show', 'approve', 'override', 'reject', 'registry']);
+const SUBCOMMANDS = new Set(['add', 'list', 'show', 'approve', 'override', 'reject', 'registry']);
 
 // --- M3-05 skill registry subcommands (ADR-024; DW-012/DW-013/DW-022/DW-023) ---
 // `devweft skill registry …` is a loopback client only (ADR-017 single
@@ -379,13 +381,19 @@ export async function runSkillCommand(options: SkillCommandOptions, io: CliIo): 
     io.stderr(`devweft skill ${sub}: ${err instanceof Error ? err.message : String(err)}\n\n${SKILL_USAGE}`);
     return EXIT_USAGE;
   }
-  if (positionals.length > 0) {
+  // `add` takes its one positional (<skill-dir>); every other subcommand
+  // takes none, as before.
+  if (sub !== 'add' && positionals.length > 0) {
     io.stderr(`devweft skill ${sub}: unexpected argument "${sanitize(positionals[0] as string)}"\n\n${SKILL_USAGE}`);
+    return EXIT_USAGE;
+  }
+  if (sub === 'add' && positionals.length !== 1) {
+    io.stderr(`devweft skill add: exactly one <skill-dir> argument is required\n\n${SKILL_USAGE}`);
     return EXIT_USAGE;
   }
 
   const id = values.id as string | undefined;
-  if (sub !== 'list' && !id) {
+  if (sub !== 'list' && sub !== 'add' && !id) {
     io.stderr(`devweft skill ${sub}: --id <intake-id> is required\n\n${SKILL_USAGE}`);
     return EXIT_USAGE;
   }
@@ -409,6 +417,20 @@ export async function runSkillCommand(options: SkillCommandOptions, io: CliIo): 
   }
 
   switch (sub) {
+    case 'add': {
+      // Resolve client-side so the controller gets an absolute path even
+      // when the owner passes a relative folder; the server refuses empty
+      // or relative paths as defence in depth.
+      const sourceDir = resolve(positionals[0] as string);
+      const res = await client.request<{ intakeId: string; risk: string; status: string; label: string }>('POST', '/v1/skills', { sourceDir });
+      if (!res.ok) return fail(io, sub, res);
+      if (options.json) {
+        io.stdout(`${jsonLine({ intakeId: res.value.intakeId, risk: res.value.risk, status: res.value.status, label: res.value.label })}\n`);
+      } else {
+        io.stdout(`intake: ${sanitize(res.value.intakeId)}\n  risk: ${sanitize(res.value.risk)}\n  status: ${sanitize(res.value.status)}\n  verdict: ${sanitize(res.value.label)}\n`);
+      }
+      return EXIT_OK;
+    }
     case 'list': {
       const status = values.status as string | undefined;
       const query = status ? `?status=${encodeURIComponent(status)}` : '';

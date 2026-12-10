@@ -38,6 +38,15 @@ import type {
   StoredLimitPause,
   StoredReview,
   TaskRow,
+  InsertSkillIntakeInput,
+  RecordSkillApprovalInput,
+  RecordSkillScanRunInput,
+  SkillFindingInput,
+  StoredSkillApproval,
+  StoredSkillFinding,
+  StoredSkillIntake,
+  StoredSkillScanRun,
+  UpdateSkillInspectionInput,
   TransferLeadershipInput,
   UpsertAccountInput,
 } from './types.ts';
@@ -234,6 +243,62 @@ CREATE TABLE leadership_configs (
 ) STRICT;
 `;
 
+/**
+ * Schema version 7 (M3-03, ADR-024): skill intake persistence. `skill_intakes`
+ * anchors one quarantined skill (licence NULL = unknown, digest/risk NULL
+ * until inspected); `skill_findings` is the single findings table shared by
+ * the built-in inspector and normalised external scanners; `skill_scan_runs`
+ * and `skill_approvals` are recorded by M3-04 policy (types and tables only
+ * in M3-03).
+ */
+const MIGRATION_7_SQL = `
+CREATE TABLE skill_intakes (
+  id TEXT PRIMARY KEY,
+  quarantine_path TEXT NOT NULL,
+  source_name TEXT NOT NULL,
+  origin TEXT,
+  licence TEXT,
+  tree_digest TEXT,
+  provisional_risk TEXT CHECK (provisional_risk IS NULL OR provisional_risk IN ('high', 'medium', 'low')),
+  status TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX skill_intakes_status_idx ON skill_intakes(status);
+CREATE TABLE skill_findings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  intake_id TEXT NOT NULL REFERENCES skill_intakes(id),
+  scanner TEXT NOT NULL,
+  scanner_version TEXT,
+  severity TEXT NOT NULL CHECK (severity IN ('high', 'medium', 'low')),
+  code TEXT NOT NULL,
+  file_path TEXT,
+  line INTEGER,
+  message TEXT NOT NULL
+) STRICT;
+CREATE INDEX skill_findings_intake_idx ON skill_findings(intake_id, severity);
+CREATE TABLE skill_scan_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  intake_id TEXT NOT NULL REFERENCES skill_intakes(id),
+  scanner TEXT NOT NULL,
+  scanner_version TEXT,
+  completed INTEGER NOT NULL CHECK (completed IN (0, 1)),
+  finding_count INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX skill_scan_runs_intake_idx ON skill_scan_runs(intake_id, id);
+CREATE TABLE skill_approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  intake_id TEXT NOT NULL REFERENCES skill_intakes(id),
+  tree_digest TEXT NOT NULL,
+  approver TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  reason TEXT,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX skill_approvals_intake_idx ON skill_approvals(intake_id, id);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -242,6 +307,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 4, sql: MIGRATION_4_SQL },
   { version: 5, sql: MIGRATION_5_SQL },
   { version: 6, sql: MIGRATION_6_SQL },
+  { version: 7, sql: MIGRATION_7_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -371,6 +437,51 @@ interface LeadershipConfigDbRow {
   min_hold_ms: number;
   lease_ttl_ms: number;
   updated_at: number;
+}
+
+interface SkillIntakeDbRow {
+  id: string;
+  quarantine_path: string;
+  source_name: string;
+  origin: string | null;
+  licence: string | null;
+  tree_digest: string | null;
+  provisional_risk: string | null;
+  status: string;
+  created_at: number;
+  updated_at: number;
+}
+
+interface SkillFindingDbRow {
+  id: number;
+  intake_id: string;
+  scanner: string;
+  scanner_version: string | null;
+  severity: string;
+  code: string;
+  file_path: string | null;
+  line: number | null;
+  message: string;
+}
+
+interface SkillScanRunDbRow {
+  id: number;
+  intake_id: string;
+  scanner: string;
+  scanner_version: string | null;
+  completed: number;
+  finding_count: number;
+  created_at: number;
+}
+
+interface SkillApprovalDbRow {
+  id: number;
+  intake_id: string;
+  tree_digest: string;
+  approver: string;
+  kind: string;
+  reason: string | null;
+  created_at: number;
 }
 
 /** The durable store port (ADR-017). Open with `openStore`. */
@@ -551,6 +662,35 @@ export interface Store {
   catalogueMeta(key: string): string | null;
   /** Set one `catalogue_meta` value (upsert). */
   setCatalogueMeta(key: string, value: string): void;
+  /**
+   * Insert one skill intake row in `quarantined` status (M3-03, migration 7,
+   * ADR-024). Throws `StoreError` on a blank id/path/name.
+   */
+  insertSkillIntake(input: InsertSkillIntakeInput): void;
+  /** One skill intake by id, or `null`. */
+  getSkillIntake(id: string): StoredSkillIntake | null;
+  /** Skill intakes in id order; status-filtered when `status` is given. */
+  listSkillIntakes(status?: string): StoredSkillIntake[];
+  /**
+   * Stamp one built-in inspection outcome (licence, digest, provisional risk,
+   * status) on an intake. Throws `StoreError` when the intake does not exist.
+   */
+  updateSkillInspection(id: string, input: UpdateSkillInspectionInput): void;
+  /**
+   * Atomically replace one intake's findings (M3-03): delete then insert in
+   * one transaction, so re-inspection never duplicates rows.
+   */
+  replaceSkillFindings(intakeId: string, findings: readonly SkillFindingInput[]): void;
+  /** Findings for one intake in id order. */
+  listSkillFindings(intakeId: string): StoredSkillFinding[];
+  /** Record one external scan run (M3-04); returns its row id. */
+  recordSkillScanRun(input: RecordSkillScanRunInput): number;
+  /** Scan runs for one intake in id order. */
+  listSkillScanRuns(intakeId: string): StoredSkillScanRun[];
+  /** Record one approval/override for a digest (M3-04); returns its row id. */
+  recordSkillApproval(input: RecordSkillApprovalInput): number;
+  /** Approvals for one intake in id order. */
+  listSkillApprovals(intakeId: string): StoredSkillApproval[];
   close(): void;
 }
 
@@ -702,6 +842,60 @@ function toLeadershipConfig(row: LeadershipConfigDbRow): LeadershipConfig {
     minHoldMs: row.min_hold_ms,
     leaseTtlMs: row.lease_ttl_ms,
     updatedAt: row.updated_at,
+  };
+}
+
+function toSkillIntake(row: SkillIntakeDbRow): StoredSkillIntake {
+  return {
+    id: row.id,
+    quarantinePath: row.quarantine_path,
+    sourceName: row.source_name,
+    origin: row.origin,
+    licence: row.licence,
+    treeDigest: row.tree_digest,
+    provisionalRisk:
+      row.provisional_risk === null ? null : (row.provisional_risk as StoredSkillIntake['provisionalRisk']),
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toSkillFinding(row: SkillFindingDbRow): StoredSkillFinding {
+  return {
+    id: row.id,
+    intakeId: row.intake_id,
+    scanner: row.scanner,
+    scannerVersion: row.scanner_version,
+    severity: row.severity as StoredSkillFinding['severity'],
+    code: row.code,
+    filePath: row.file_path,
+    line: row.line,
+    message: row.message,
+  };
+}
+
+function toSkillScanRun(row: SkillScanRunDbRow): StoredSkillScanRun {
+  return {
+    id: row.id,
+    intakeId: row.intake_id,
+    scanner: row.scanner,
+    scannerVersion: row.scanner_version,
+    completed: row.completed === 1,
+    findingCount: row.finding_count,
+    createdAt: row.created_at,
+  };
+}
+
+function toSkillApproval(row: SkillApprovalDbRow): StoredSkillApproval {
+  return {
+    id: row.id,
+    intakeId: row.intake_id,
+    treeDigest: row.tree_digest,
+    approver: row.approver,
+    kind: row.kind,
+    reason: row.reason,
+    createdAt: row.created_at,
   };
 }
 
@@ -1698,6 +1892,141 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       };
       if (db.isTransaction) { set(); return; }
       withTransaction(set);
+    },
+
+    insertSkillIntake(input: InsertSkillIntakeInput): void {
+      assertOpen();
+      if (!input.id || !input.id.trim()) throw new StoreError('insertSkillIntake: id is required');
+      if (!input.quarantinePath || !input.quarantinePath.trim()) throw new StoreError('insertSkillIntake: quarantine_path is required');
+      if (!input.sourceName || !input.sourceName.trim()) throw new StoreError('insertSkillIntake: source_name is required');
+      const insert = (): void => {
+        const ts = now();
+        db.prepare(
+          `INSERT INTO skill_intakes(id, quarantine_path, source_name, origin, licence, tree_digest,
+             provisional_risk, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, NULL, NULL, NULL, 'quarantined', ?, ?)`,
+        ).run(input.id, input.quarantinePath, input.sourceName, input.origin ?? null, ts, ts);
+      };
+      if (db.isTransaction) { insert(); return; }
+      withTransaction(insert);
+    },
+
+    getSkillIntake(id: string): StoredSkillIntake | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM skill_intakes WHERE id = ?').get(id) as SkillIntakeDbRow | undefined;
+      return row ? toSkillIntake(row) : null;
+    },
+
+    listSkillIntakes(status?: string): StoredSkillIntake[] {
+      assertOpen();
+      const rows = (
+        status === undefined
+          ? db.prepare('SELECT * FROM skill_intakes ORDER BY id').all()
+          : db.prepare('SELECT * FROM skill_intakes WHERE status = ? ORDER BY id').all(status)
+      ) as unknown as SkillIntakeDbRow[];
+      return rows.map(toSkillIntake);
+    },
+
+    updateSkillInspection(id: string, input: UpdateSkillInspectionInput): void {
+      assertOpen();
+      if (!input.status || !input.status.trim()) throw new StoreError('updateSkillInspection: status is required');
+      const apply = (): void => {
+        const info = db
+          .prepare(
+            `UPDATE skill_intakes SET licence = ?, tree_digest = ?, provisional_risk = ?,
+               status = ?, updated_at = ? WHERE id = ?`,
+          )
+          .run(input.licence, input.treeDigest, input.provisionalRisk, input.status, now(), id);
+        if (info.changes === 0) throw new StoreError(`updateSkillInspection: skill intake ${id} not found`);
+      };
+      if (db.isTransaction) { apply(); return; }
+      withTransaction(apply);
+    },
+
+    replaceSkillFindings(intakeId: string, findings: readonly SkillFindingInput[]): void {
+      assertOpen();
+      const replace = (): void => {
+        db.prepare('DELETE FROM skill_findings WHERE intake_id = ?').run(intakeId);
+        const insert = db.prepare(
+          `INSERT INTO skill_findings(intake_id, scanner, scanner_version, severity, code, file_path, line, message)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const finding of findings) {
+          insert.run(
+            intakeId,
+            finding.scanner ?? 'builtin',
+            finding.scannerVersion ?? null,
+            finding.severity,
+            finding.code,
+            finding.filePath ?? null,
+            finding.line ?? null,
+            finding.message,
+          );
+        }
+      };
+      if (db.isTransaction) { replace(); return; }
+      withTransaction(replace);
+    },
+
+    listSkillFindings(intakeId: string): StoredSkillFinding[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM skill_findings WHERE intake_id = ? ORDER BY id')
+        .all(intakeId) as unknown as SkillFindingDbRow[];
+      return rows.map(toSkillFinding);
+    },
+
+    recordSkillScanRun(input: RecordSkillScanRunInput): number {
+      assertOpen();
+      if (!input.scanner || !input.scanner.trim()) throw new StoreError('recordSkillScanRun: scanner is required');
+      if (!Number.isInteger(input.findingCount) || input.findingCount < 0) {
+        throw new StoreError('recordSkillScanRun: finding_count must be a non-negative integer');
+      }
+      const record = (): number => {
+        const info = db
+          .prepare(
+            `INSERT INTO skill_scan_runs(intake_id, scanner, scanner_version, completed, finding_count, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          )
+          .run(input.intakeId, input.scanner, input.scannerVersion ?? null, input.completed ? 1 : 0, input.findingCount, now());
+        return Number(info.lastInsertRowid);
+      };
+      if (db.isTransaction) return record();
+      return withTransaction(record);
+    },
+
+    listSkillScanRuns(intakeId: string): StoredSkillScanRun[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM skill_scan_runs WHERE intake_id = ? ORDER BY id')
+        .all(intakeId) as unknown as SkillScanRunDbRow[];
+      return rows.map(toSkillScanRun);
+    },
+
+    recordSkillApproval(input: RecordSkillApprovalInput): number {
+      assertOpen();
+      if (!input.treeDigest || !input.treeDigest.trim()) throw new StoreError('recordSkillApproval: tree_digest is required');
+      if (!input.approver || !input.approver.trim()) throw new StoreError('recordSkillApproval: approver is required');
+      if (!input.kind || !input.kind.trim()) throw new StoreError('recordSkillApproval: kind is required');
+      const record = (): number => {
+        const info = db
+          .prepare(
+            `INSERT INTO skill_approvals(intake_id, tree_digest, approver, kind, reason, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          )
+          .run(input.intakeId, input.treeDigest, input.approver, input.kind, input.reason ?? null, now());
+        return Number(info.lastInsertRowid);
+      };
+      if (db.isTransaction) return record();
+      return withTransaction(record);
+    },
+
+    listSkillApprovals(intakeId: string): StoredSkillApproval[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM skill_approvals WHERE intake_id = ? ORDER BY id')
+        .all(intakeId) as unknown as SkillApprovalDbRow[];
+      return rows.map(toSkillApproval);
     },
 
     close(): void {

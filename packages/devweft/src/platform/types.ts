@@ -13,18 +13,18 @@ export interface DataRoots {
 /** Inputs for Platform.paths(). Every field is optional and injectable. */
 export interface PathInput {
   /** Node platform string ('linux', 'darwin', 'win32', ...). Defaults to os.platform(). */
-  platform?: string;
+  platform?: string | undefined;
   /** Environment map. Defaults to process.env. */
-  env?: Readonly<Record<string, string | undefined>>;
+  env?: Readonly<Record<string, string | undefined>> | undefined;
   /** The user's home directory. Defaults to os.homedir(). */
-  homeDir?: string;
+  homeDir?: string | undefined;
   /**
    * The `--home <dir>` value for one invocation (parsed by the CLI, M1-11).
    * Wins over DEVWEFT_HOME. A relative value is resolved against `cwd`.
    */
-  home?: string;
+  home?: string | undefined;
   /** Working directory used only to resolve a relative `home`. Defaults to process.cwd(). */
-  cwd?: string;
+  cwd?: string | undefined;
 }
 
 export type DoctorCheckStatus = 'ok' | 'warn' | 'fail';

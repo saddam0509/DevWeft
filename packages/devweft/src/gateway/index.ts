@@ -26,9 +26,9 @@ export interface OmniRouteGatewayOptions {
   /** Loopback base URL, e.g. `http://localhost:20128`. Required. */
   baseUrl: string;
   /** Optional Bearer token sent on management reads; never persisted. */
-  token?: string;
+  token?: string | undefined;
   /** Per-request timeout in milliseconds. Default 10_000. */
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
   /** fetch implementation; defaults to the global built-in fetch. */
-  fetch?: typeof fetch;
+  fetch?: (typeof fetch) | undefined;
 }

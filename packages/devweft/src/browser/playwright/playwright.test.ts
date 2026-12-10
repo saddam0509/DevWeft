@@ -60,6 +60,14 @@ class FakePage implements PwPage {
     return null;
   }
 
+  /** PwPage.route recording stub; the adapter routes at context level. */
+  async route(
+    _pattern: string,
+    _handler: (route: PwRoute, request: RoutedRequest) => Promise<void>,
+  ): Promise<void> {
+    // No-op: page-level routing is not exercised by the adapter under test.
+  }
+
   async screenshot(): Promise<Buffer> {
     return this.screenshotBytes;
   }

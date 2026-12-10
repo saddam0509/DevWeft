@@ -100,9 +100,9 @@ interface Parsed {
   args: string[];
   values: Record<string, string | boolean | string[]>;
   json: boolean;
-  home?: string;
-  host?: string;
-  port?: number;
+  home?: string | undefined;
+  host?: string | undefined;
+  port?: number | undefined;
   help: boolean;
 }
 
@@ -541,7 +541,7 @@ async function listTasks(io: CliIo, roots: DataRoots, host: string | undefined, 
   return EXIT_OK;
 }
 
-async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string; port?: number }): Promise<number> {
+async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string | undefined; port?: number | undefined }): Promise<number> {
   const sub = args[0] ?? '';
   const rest = args.slice(1);
   if (sub === '' || sub === '--help') {
@@ -692,7 +692,7 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
   return usageError(io, `unknown task subcommand "${sub}"`);
 }
 
-async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string; port?: number }): Promise<number> {
+async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string | undefined; port?: number | undefined }): Promise<number> {
   const p = parseSub(args, [], ['yes']);
   if ('error' in p) return usageError(io, p.error);
   // `--yes` is accepted for shell compatibility but implies nothing: it is

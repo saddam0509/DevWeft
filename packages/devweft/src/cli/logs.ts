@@ -17,13 +17,13 @@ import type { CliIo } from './index.ts';
 
 export interface LogsOptions {
   roots: DataRoots;
-  task?: string;
+  task?: string | undefined;
   follow: boolean;
   events: boolean;
   json: boolean;
-  host?: string;
-  port?: number;
-  signal?: AbortSignal;
+  host?: string | undefined;
+  port?: number | undefined;
+  signal?: AbortSignal | undefined;
 }
 
 interface LogRecord {

@@ -45,7 +45,7 @@ export interface GatewayMemberEvidence {
   model: string;
   /** Explicit canonical provider for this member; absence blocks the route. */
   canonicalProvider?: string;
-  account?: Account;
+  account?: Account | undefined;
 }
 
 /** Typed evidence the resolver joins; every layer is optional. */
@@ -58,7 +58,7 @@ export interface ResolveEvidence {
 export interface ResolveRequest {
   provider: string;
   model: string;
-  account?: Account;
+  account?: Account | undefined;
 }
 
 export type CanonicalProviderSource = 'overlay' | 'catalogue' | 'gateway-member' | 'requested';
@@ -143,7 +143,7 @@ export type GatewayRouteReason = 'gateway-topology-unknown' | 'gateway-route-emp
 
 export interface GatewayRouteRequest {
   alias: string;
-  members?: ReadonlyArray<GatewayMemberEvidence>;
+  members?: ReadonlyArray<GatewayMemberEvidence> | undefined;
 }
 
 export interface ResolvedGatewayMember {

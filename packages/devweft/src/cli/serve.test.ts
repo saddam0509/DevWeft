@@ -38,7 +38,7 @@ test('Fix A: configured runner identifiers get no invented price, listing or cap
       assert.deepEqual(candidate.entry, {}, 'no invented catalogue entry');
       assert.equal(candidate.listed, false, 'an identifier alone is not a listing');
       assert.equal(candidate.overlay, undefined, 'no invented access overlay');
-      assert.equal(priceClass(candidate.entry, candidate.overlay?.access), 'unknown', 'no invented free/local price');
+      assert.equal(priceClass(candidate.entry, undefined), 'unknown', 'no invented free/local price');
     }
 
     const ctx: EligibilityContext = {

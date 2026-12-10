@@ -208,3 +208,7 @@ TDD, tests first, `node:test` next to the code:
 - **Doctor read-only**: the check never writes ACLs; tightening happens
   only in `ensureRoots` (serve startup), matching the existing
   "doctor does not modify settings" scenario.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff (with the epoch-2 backup review). `icacls.exe` and `whoami.exe` run at their absolute `%SystemRoot%\System32` paths with argument arrays, no shell; the current user is never guessed (no grant when undeterminable); every failure is reported, and doctor reads the ACL back and reports the precise problem. POSIX mode-bit tests skip on Windows. Proven on CI: `sandbox-os (windows-latest)` ran the new ACL step green (PR #78, 2ff8074). Merged docs/foundation. Reran: lint clean; `tsc` 0 errors; `npm run check` (CI=true) green; `openspec validate --strict` valid.

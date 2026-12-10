@@ -46,7 +46,7 @@ push, run `graphify update`, or edit ADRs/status/handover/living specs.
 - [x] 5. Gates: `npx tsc --noEmit -p .` 0 errors; `npm run check` green (also
   with `CI=true`); `npm run lint` clean; `openspec validate
   m8-02-windows-owner-acl --strict` green. Tick tasks with results.
-- [ ] Lead architect reviews, archives and updates status.
+- [x] Lead architect reviews, archives and updates status.
 
 ## Scenario coverage (living `platform` spec)
 

@@ -210,6 +210,10 @@ class Architect(unittest.TestCase):
         self.assertNotIn("non-holder-review-claim", kinds(r))
         r, _ = assess(sessions, [task("T1", "bak1")], lease=lease)  # worker-style claim: not REVIEW, no finding
         self.assertNotIn("non-holder-review-claim", kinds(r))
+        # a session outside the roster (e.g. a drill or worker session) holding a REVIEW claim is reported too
+        others = sessions + [sess("drl1", tool="opencode", name="drill-primary")]
+        r, _ = assess(others, [task("R2", "drl1", title="REVIEW M6-01")], lease=lease)
+        self.assertIn("non-holder-review-claim", kinds(r))
 
 
 class Notifications(unittest.TestCase):
@@ -317,6 +321,10 @@ class EndToEnd(unittest.TestCase):
     """check() and run() against fixture documents: no Agent Manager calls, nothing real is signalled."""
 
     def setUp(self):
+        # never read the real repository's git state: handback depends on it
+        orig = w._git_state_for_integration
+        w._git_state_for_integration = lambda _cfg: {"merge_in_progress": False, "clean": True}
+        self.addCleanup(setattr, w, "_git_state_for_integration", orig)
         self.tmp = tempfile.TemporaryDirectory()
         self.fx = Path(self.tmp.name) / "fx"
         self.fx.mkdir()

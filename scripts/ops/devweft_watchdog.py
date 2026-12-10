@@ -864,19 +864,19 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
             or agent_alive(architect, arch.get("tool")) is False:
         blockers.append(f"architect-unavailable:{architect}")
 
-    # a roster architect who is not the holder must not hold a REVIEW claim (ADR-040 fencing)
-    roster = _roster_names(cfg)
+    # only the lease holder may hold a REVIEW claim (ADR-039 §2, ADR-040 fencing); any other
+    # session (a stale architect, a worker, a drill session) holding one is reported
     for t in tasks:
         if t.get("state") != "in_progress" or not t.get("owner"):
             continue
         if not t.get("title", "").startswith("REVIEW"):
             continue
         owner = sessions.get(t["owner"])
-        if owner and owner.get("name") in roster and t["owner"] != architect:
+        if architect and t["owner"] != architect:
             findings.append({"key": f"non-holder-review-claim:{t['id']}:{t['owner']}", "kind": "non-holder-review-claim",
                              "task": t["id"], "session": t["owner"],
-                             "text": (f"{t['title'][:60]} ({t['id']}) is claimed by roster architect "
-                                      f"{owner.get('name')} ({t['owner']}) who is not the lease holder ({architect}"
+                             "text": (f"{t['title'][:60]} ({t['id']}) is claimed by "
+                                      f"{(owner or {}).get('name', 'unknown session')} ({t['owner']}) who is not the lease holder ({architect}"
                                       f"{', epoch ' + str(lease.get('epoch')) if lease else ''}); it must not review, "
                                       f"approve or integrate until `lease check` succeeds.")})
 

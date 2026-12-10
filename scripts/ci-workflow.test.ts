@@ -41,6 +41,14 @@ test('required gates run: npm run check, licence check, secret scan, pinned Open
   assert.match(text, /validate --all --strict/);
 });
 
+test('lint step runs in the check job after npm run check (M1-16)', () => {
+  const text = workflowText();
+  const checkIdx = text.indexOf('npm run check');
+  const lintIdx = text.indexOf('npm run lint');
+  assert.ok(checkIdx >= 0, 'expected npm run check in the workflow');
+  assert.ok(lintIdx > checkIdx, 'expected npm run lint after npm run check in the check job');
+});
+
 test('typecheck job is blocking since the baseline reached zero (M1-15)', () => {
   const text = workflowText();
   assert.doesNotMatch(text, /continue-on-error:\s*true/);

@@ -17,6 +17,7 @@ import type { Store, StoredAccount, StoredEvent, StoredSkillIntake } from '../st
 import { catalogueStatus } from '../catalogue/index.ts';
 import { skillPathsFor, verdictFor } from '../skills/index.ts';
 import type { SkillPathPlatform } from '../skills/index.ts';
+import { describeForApproval } from '../plugins/index.ts';
 import { admit } from './admit.ts';
 import { requireBearerToken } from './token.ts';
 import { ApiError } from './types.ts';
@@ -134,7 +135,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get';
 }
 
 const ROUTES: readonly Route[] = [
@@ -227,6 +228,17 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'skills'], scope: 'read', kind: 'skill-list' },
   { method: 'GET', segments: ['v1', 'skills', ':id'], scope: 'read', kind: 'skill-get' },
   { method: 'POST', segments: ['v1', 'skills', ':id', 'commands'], scope: 'local', kind: 'command' },
+  // --- M7-02b plugin intake (ADR-024/ADR-034; DW-012/DW-022) ---
+  // Mirror of the skill intake routes: reads are read-scope and served from
+  // the store (plugin rows only — kind isolation); writes are local-scope
+  // and delegate to the serve handler, which gates them with the
+  // human-principal check. Approval presents the declared capabilities
+  // (approval description on the detail read); origins approval requires
+  // the explicit full-network acknowledgement server-side.
+  { method: 'POST', segments: ['v1', 'plugins'], scope: 'local', kind: 'command' },
+  { method: 'GET', segments: ['v1', 'plugins'], scope: 'read', kind: 'plugin-list' },
+  { method: 'GET', segments: ['v1', 'plugins', ':id'], scope: 'read', kind: 'plugin-get' },
+  { method: 'POST', segments: ['v1', 'plugins', ':id', 'commands'], scope: 'local', kind: 'command' },
   // Project onboarding (DW-015; M4-02): a write, so `local` scope; delegated
   // to the handler, which additionally gates it with the human-principal
   // check (ADR-017). Nothing runs without an explicit choice in the body.
@@ -302,6 +314,39 @@ function serializeSkillDetail(store: Store, row: StoredSkillIntake): Record<stri
     risk: verdict.risk,
     verdict: verdict.label,
     incompleteScanners: verdict.incompleteScanners,
+  };
+}
+
+/**
+ * Plugin detail read shape (M7-02b, ADR-034): the intake row plus the
+ * approval description (`describeForApproval` — declared capabilities,
+ * full-network warning, rendered text) and stored findings. Reads never
+ * mutate; kind isolation is enforced by the callers (plugin rows only).
+ */
+function serializePluginDetail(
+  store: Store,
+  row: StoredSkillIntake,
+  description: ReturnType<typeof describeForApproval>,
+): Record<string, unknown> {
+  return {
+    ...serializeSkillIntake(row),
+    name: description.name,
+    version: description.version,
+    port: description.port,
+    protocol: description.protocol,
+    pluginKind: description.kind,
+    entry: description.entry,
+    readPaths: description.readPaths,
+    writePaths: description.writePaths,
+    origins: description.origins,
+    maxMemoryMb: description.maxMemoryMb,
+    maxTimeMs: description.maxTimeMs,
+    fullNetwork: description.fullNetwork,
+    windowsReducedIsolation: description.windowsReducedIsolation,
+    risk: description.risk,
+    warnings: description.warnings,
+    text: description.text,
+    findings: store.listSkillFindings(row.id),
   };
 }
 
@@ -1018,6 +1063,32 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             writeJson(res, 200, { skill: serializeSkillDetail(internals.store, row) }, redactor);
+            return;
+          }
+          // --- M7-02b plugin intake reads (ADR-034): read-scope, store-backed. ---
+          case 'plugin-list': {
+            const status = url.searchParams.get('status');
+            // Kind isolation (M7-02): skill intakes share the table but are
+            // not plugins; the plugin listing skips them.
+            const intakes = internals.store
+              .listSkillIntakes(status === null || status === '' ? undefined : status)
+              .filter((row) => row.kind === 'plugin')
+              .map((row) => serializeSkillIntake(row));
+            writeJson(res, 200, { plugins: intakes }, redactor);
+            return;
+          }
+          case 'plugin-get': {
+            const id = decodeURIComponent(params.id as string);
+            const row = internals.store.getSkillIntake(id);
+            if (row === null || row.kind !== 'plugin') {
+              writeEnvelope(res, 404, 'not-found', `unknown plugin intake "${id}"`, redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, { plugin: serializePluginDetail(internals.store, row, describeForApproval(internals.store, id)) }, redactor);
+            } catch {
+              writeEnvelope(res, 404, 'not-found', `unknown plugin intake "${id}"`, redactor);
+            }
             return;
           }
           // --- M3-05 skill registry reads (ADR-024): read-scope, store-backed. ---

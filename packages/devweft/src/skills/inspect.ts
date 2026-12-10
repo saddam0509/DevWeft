@@ -14,7 +14,7 @@ import type { InspectionLimits, InspectionResult, SkillFinding, SkillFindingSeve
 const LIFECYCLE_HOOKS = ['preinstall', 'install', 'postinstall', 'prepare'] as const;
 const INSTALL_SCRIPTS = new Set(['setup.py', 'install.sh', 'install.ps1']);
 const SKILL_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const LICENCE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9.+\-]*$/;
+const LICENCE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9.+-]*$/;
 const BINARY_HEAD_BYTES = 8192;
 
 type EntryKind = 'dir' | 'file' | 'symlink' | 'other';
@@ -49,10 +49,6 @@ function sha256Hex(data: Buffer | string): string {
 
 function isInside(parent: string, child: string): boolean {
   return child === parent || (child + sep).startsWith(parent + sep);
-}
-
-function toPosix(rel: string): string {
-  return rel.split(sep).join('/');
 }
 
 function rootRelative(root: string, absPath: string): string {

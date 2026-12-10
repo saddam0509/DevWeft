@@ -23,7 +23,7 @@ function runCli(args: string[], options: { env?: Record<string, string>; cwd?: s
   return new Promise((resolvePromise) => {
     const child: ChildProcess = spawn(process.execPath, [MAIN, ...args], {
       cwd: options.cwd ?? REPO_ROOT,
-      env: { ...process.env, ...(options.env ?? {}) },
+      env: { ...process.env, ...options.env },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';

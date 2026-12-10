@@ -196,3 +196,7 @@ deviation in tasks.md for the architect.
    on the CI runner.
 4. `doctor` tier naming: Tier 1 = Linux + macOS, Tier 2 = native Windows
    (ADR-023 table); printed from the host platform, JSON `platformTier`.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff. Windows: L0 only, labelled reduced isolation, tree kill through `taskkill /PID <pid> /T /F` with arguments as an array; unsupported versions refused. macOS: L0 kill-only (limits reported unenforced, never silent), L1 through `/usr/bin/sandbox-exec` (absolute path) with a generated deny-default profile; paths escaped for SBPL strings. The first review found three profile defects: writable paths not readable, the sandboxed command itself not executable, and unrestricted signals. Corrected: writable paths are readable, `process-exec*` is limited to system subpaths and listed paths, and signals are limited to `same-sandbox`. Network follows the spec (allowed unless `network: false`), matching Linux and ADR-022. Real-macOS tests (worktree read/write, outside write refused, non-listed read refused, `network:false` connect refused) run in the `sandbox-os` job on macos-latest and windows-latest. Merged docs/foundation: kept both the `sea` and `sandbox-os` CI jobs. Reran: lint clean; `tsc` 0 errors; `npm run check` (CI=true) 1482 pass / 0 fail / 14 skipped; `openspec validate --strict` valid.

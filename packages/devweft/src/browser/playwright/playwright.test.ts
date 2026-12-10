@@ -36,7 +36,6 @@ import type {
   PwRoute,
   RoutedRequest,
 } from './index.ts';
-import type { BrowserEngine as BrowserEnginePort } from '../index.ts';
 
 // ---------------------------------------------------------------------------
 // Fake Playwright driver (structural; records every call it receives)

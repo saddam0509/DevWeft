@@ -78,7 +78,7 @@ test('ambiguous identity: lease and task stay blocked, ambiguous event recorded,
 });
 
 test('legacy attempt with no identity is ambiguous (probe never confirms gone)', async () => {
-  const { h, lease } = boot(true);
+  const { h } = boot(true);
   // No recordAttempt: identity columns are NULL (pre-migration-3 row).
   const calls: number[] = [];
   const outcome = await reconcileStartup(h.store, h.controller, { probe: probe('gone', calls) });

@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { LoopbackClient, EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_NOT_ADMITTED, EXPECTED_API_MAJOR } from './client.ts';
+import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXIT_NOT_ADMITTED, EXPECTED_API_MAJOR } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import { runServe, parseServeRemoteHosts } from './serve.ts';
 import { runDoctor } from './doctor.ts';
@@ -23,6 +23,7 @@ import { runKnowledgeCommand } from './knowledge.ts';
 import { runSuperviseCommand } from './supervise.ts';
 import { runRemoteCommand } from './remote.ts';
 import { runSkillCommand } from './skill.ts';
+import { runPluginCommand } from './plugin.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 import { runDeviceCommand } from './device.ts';
@@ -80,6 +81,7 @@ Commands:
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
   remote-access pair|status|revoke <args>  remote mode pairing + sessions (M7-03)
   skill list|show|approve|override|reject <args>
+  plugin add|list|show|approve|reject|revoke <args>
   onboard --project <id> analyse|import|manual|skip|defer
   approve <gate-id>
   ui
@@ -113,7 +115,6 @@ interface Parsed {
 }
 
 const GLOBAL_STRING_FLAGS = new Set(['--home', '--host', '--port']);
-const GLOBAL_BOOL_FLAGS = new Set(['--json', '--help', '--version', '-h']);
 const GLOBAL_VALUE_FLAGS = new Set(['--home', '--host', '--port']);
 
 /**
@@ -422,6 +423,14 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       const code = await runSkillCommand({ roots, args, json, host, port }, io);
       return { code };
     }
+    case 'plugin': {
+      // Loopback client only (ADR-017 single writer; M7-02b, ADR-034): the
+      // running controller owns the store; plugin intake decisions go
+      // through its API and are gated server-side by the human-principal
+      // check (ADR-018).
+      const code = await runPluginCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
     case 'leader': {
       // Loopback client only (ADR-017 single writer): the running
       // controller owns the store; leader commands go through its API.
@@ -682,7 +691,6 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
       return existing.exitCode;
     }
     if (sub === 'checkout') {
-      const path = join(roots.data, 'checkouts', existing.value.projectId, id);
       // The task-get route does not carry the branch, so ask the server's
       // checkout command for the full record (branch + deterministic path).
       const info = await client.request<{ taskId: string; projectId: string; branch: string | null; checkoutPath: string }>(

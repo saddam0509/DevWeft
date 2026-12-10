@@ -52,7 +52,7 @@ TypeScript; relative imports with `.ts`; other modules only via their
   green. Tick tasks with results.
   Result: `tsc` exit 0; `npm run check` 1426 pass / 0 fail / 9 skipped,
   identical with `CI=true`; openspec strict "is valid"; boundary check ok.
-- [ ] 6. Lead architect reviews, archives and updates status.
+- [x] 6. Lead architect reviews, archives and updates status.
 
 ## Scenario coverage (living `worker-sandbox` spec)
 

@@ -4,7 +4,7 @@
 // the sandbox backend; never in-process code. Intake/approval lives in
 // `intake.ts` (M7-02 part A): plugins enter through the shared skill-intake
 // path, and only an approved, digest-pinned manifest reaches the host.
-export { PLUGIN_PORTS, SUPPORTED_PROTOCOL_MAJOR, checkProtocol, parseProtocolMajor, validateManifest } from './manifest.ts';
+export { PLUGIN_PORTS, SPECIALIST_CATEGORIES, SUPPORTED_PROTOCOL_MAJOR, checkProtocol, parseProtocolMajor, validateManifest } from './manifest.ts';
 export type {
   ManifestIssue,
   ManifestValidation,
@@ -13,6 +13,8 @@ export type {
   PluginManifest,
   PluginPort,
   ProtocolCheck,
+  SpecialistBlock,
+  SpecialistCategory,
 } from './manifest.ts';
 export {
   PLUGIN_RPC_ERROR_CODES,

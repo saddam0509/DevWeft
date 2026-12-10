@@ -423,6 +423,41 @@ export interface RecordSkillApprovalInput {
   reason?: string | null;
 }
 
+/**
+ * Approved remote mutation scopes (migration 9, M4-01; ADR-028). The store
+ * validates against this set: unknown scopes are refused and never stored.
+ */
+export const REMOTE_SCOPES = ['push-task', 'push-ai', 'open-pr', 'read-issues', 'comment-issues'] as const;
+
+/** One approved remote scope (ship-shape text; the wire type is `string`). */
+export type RemoteScope = (typeof REMOTE_SCOPES)[number];
+
+/**
+ * One `remotes` row (migration 9, M4-01): project id, remote URL, the exact
+ * user-approved scopes, the auth *method name* and — for `keychain-token` —
+ * the keychain *reference*. There is deliberately no credential column
+ * anywhere (ADR-021).
+ */
+export interface StoredRemote {
+  projectId: string;
+  url: string;
+  scopes: readonly string[];
+  auth: string;
+  /** Keychain reference (name only); `null` unless auth is `keychain-token`. */
+  keychainRef: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `upsertRemote`: the exact approved scopes and method name only. */
+export interface UpsertRemoteInput {
+  projectId: string;
+  url: string;
+  scopes: readonly string[];
+  auth: string;
+  keychainRef?: string | null;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

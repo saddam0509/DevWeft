@@ -33,7 +33,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'remote-list' | 'remote-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh';
 }
 
 const ROUTES: readonly Route[] = [
@@ -59,6 +59,17 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'accounts', ':id'], scope: 'read', kind: 'account-get' },
   { method: 'POST', segments: ['v1', 'accounts'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'accounts', ':id', 'commands'], scope: 'local', kind: 'command' },
+  // Git remotes (ADR-028; M4-01): reads are read-scope and served from the
+  // store; writes (connect, scope changes, push, GitHub ops) are local-scope
+  // and delegate to the handler — connecting/changing scopes require the
+  // `local` scope via admission (ADR-018). The serialized remote shape
+  // carries the auth method name/reference only, never a credential.
+  { method: 'GET', segments: ['v1', 'remotes'], scope: 'read', kind: 'remote-list' },
+  { method: 'GET', segments: ['v1', 'remotes', ':projectId'], scope: 'read', kind: 'remote-get' },
+  { method: 'POST', segments: ['v1', 'remotes'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'remotes', ':projectId', 'commands'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'projects', ':projectId', 'push'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'projects', ':projectId', 'github'], scope: 'local', kind: 'command' },
 ];
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
@@ -81,6 +92,19 @@ function matchRoute(method: string, segments: string[]): { route: Route; params:
     pathMatched = true;
   }
   return pathMatched ? { methodNotAllowed: true } : null;
+}
+
+/** The remote read shape (ADR-028; M4-01): identity/scopes/method only — never a credential. */
+function serializeRemote(row: import('../store/index.ts').StoredRemote): Record<string, unknown> {
+  return {
+    projectId: row.projectId,
+    url: row.url,
+    scopes: [...row.scopes],
+    auth: row.auth,
+    keychainRef: row.keychainRef,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 /** Identity + sign-in state + current pause: the account read shape (ADR-021). */
@@ -432,6 +456,20 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
               return;
             }
             writeJson(res, 200, { account: serializeAccount(internals.store, row) }, redactor);
+            return;
+          }
+          case 'remote-list': {
+            writeJson(res, 200, { remotes: internals.store.listRemotes().map(serializeRemote) }, redactor);
+            return;
+          }
+          case 'remote-get': {
+            const projectId = decodeURIComponent(params.projectId as string);
+            const row = internals.store.getRemote(projectId);
+            if (row === null) {
+              writeEnvelope(res, 404, 'not-found', `no remote connected for project "${projectId}"`, redactor);
+              return;
+            }
+            writeJson(res, 200, { remote: serializeRemote(row) }, redactor);
             return;
           }
           case 'events': {

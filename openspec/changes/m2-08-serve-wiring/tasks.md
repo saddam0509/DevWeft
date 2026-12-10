@@ -20,11 +20,11 @@
 
 ## 2. M2-08b: leadership wiring and release 0.2 runbook (one worker)
 
-- [ ] 2.1 `cli/serve.ts`: pass `leadership` options (architect candidates and `rank()` successor order). Until task 1 lands, use the handler's current candidates. Tests: limit pause hands leadership to the ranked deputy; no eligible architect leaves leadership vacant.
-- [ ] 2.2 `api/api.ts` routes `GET`/`POST /v1/projects/:id/leadership`; the serve handler checks `requireHumanPrincipal`. Tests: a human sets candidates; agent and remote principals are refused with nothing stored.
-- [ ] 2.3 `cli/leader.ts` and `cli/index.ts`: `devweft leader show|set|auto` over `LoopbackClient`, never the store. Tests: stub client; controller-unreachable error.
-- [ ] 2.4 `docs/operations/RELEASE-0.2-RUNBOOK.md`: owner steps, expected evidence and gate commands for scenarios 1 to 4.
-- [ ] 2.5 `npm run check`; `openspec validate m2-08-serve-wiring --strict`.
+- [x] 2.1 `cli/serve.ts`: pass `leadership` options (architect candidates and `rank()` successor order). Until task 1 lands, use the handler's current candidates. Tests: limit pause hands leadership to the ranked deputy; no eligible architect leaves leadership vacant.
+- [x] 2.2 `api/api.ts` routes `GET`/`POST /v1/projects/:id/leadership`; the serve handler checks `requireHumanPrincipal`. Tests: a human sets candidates; agent and remote principals are refused with nothing stored.
+- [x] 2.3 `cli/leader.ts` and `cli/index.ts`: `devweft leader show|set|auto` over `LoopbackClient`, never the store. Tests: stub client; controller-unreachable error.
+- [x] 2.4 `docs/operations/RELEASE-0.2-RUNBOOK.md`: owner steps, expected evidence and gate commands for scenarios 1 to 4.
+- [x] 2.5 `npm run check`; `openspec validate m2-08-serve-wiring --strict`.
 
 ## 3. Architect
 

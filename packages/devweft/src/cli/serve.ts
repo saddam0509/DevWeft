@@ -34,7 +34,7 @@ export type { ReconcileOptions };
 import { createApiServer } from '../api/index.ts';
 import type { ApiServer } from '../api/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
-import type { Candidate, SpendPolicy } from '../models/index.ts';
+import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
 import {
   AccountsError,
   addAccount,
@@ -43,8 +43,13 @@ import {
   recordLimitPause,
   clearLimitPause,
   accountStatus,
+  accountStateFor,
   requireHumanPrincipal,
 } from '../accounts/index.ts';
+import { rank } from '../ranking/index.ts';
+import type { RankContext } from '../ranking/index.ts';
+import { StoreError } from '../store/index.ts';
+import type { LeadershipConfig, LeadershipLease } from '../store/index.ts';
 import type { AccountStatus } from '../accounts/index.ts';
 import { reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
@@ -511,6 +516,49 @@ function controllerOptionsFor(config: Config, projects: ProjectSettings[], candi
   return { policy, candidates: candidates ?? candidatesFromConfig(config), projects };
 }
 
+/**
+ * Architect candidates for leadership succession (M2-08b, DW-007): the
+ * handler's current scheduler candidates with live account state joined
+ * from the store (`accountStateFor` — sign-in state and `limit_pauses`).
+ * Until the candidate pipeline rebuild (task 1) lands, the handler's
+ * current candidates are the pool; at integration this function is
+ * repointed at the pipeline's architect-role candidates and nothing else
+ * in the wiring changes. A candidate without an account id keeps its
+ * embedded account state; an absent stored account yields no account
+ * reason (per `eligible()`), never an invented sign-in.
+ */
+export function architectCandidates(store: Store, candidates: readonly Candidate[]): Candidate[] {
+  return candidates.map((candidate) => {
+    const accountId = candidate.account?.id;
+    if (accountId === undefined) return candidate;
+    const state = accountStateFor(store, accountId);
+    if (state === null) return candidate;
+    return { ...candidate, account: state };
+  });
+}
+
+/**
+ * One eligibility context for architect succession (M2-08b): the handler's
+ * configured policy, the architect role, and no-consent project defaults.
+ * The same context feeds `rank()` in `successorOrder`, so the ranked
+ * deputy is drawn from exactly the set `eligible()` accepted, ranked by
+ * catalogue headroom with neutral recorded-outcome inputs (no history is
+ * invented; ties break deterministically inside `rank()`).
+ */
+function architectEligibility(config: Config, now: number): EligibilityContext {
+  const spend = config.get('spendPolicy');
+  return {
+    role: 'architect',
+    minContext: 0,
+    now,
+    policy: {
+      spend: spend === 'budget' ? 'budget' : 'free-only',
+      approvedUnknown: new Set<string>(),
+    },
+    project: { trainingConsent: false },
+  };
+}
+
 export class ServeHandler implements TaskCommandHandler {
   private controller: Controller;
   private readonly store: Store;
@@ -545,7 +593,29 @@ export class ServeHandler implements TaskCommandHandler {
   private buildController(): Controller {
     const candidates = this.fixedCandidates ?? candidatesFromConfig(this.config);
     const { policy } = controllerOptionsFor(this.config, [...this.projects.values()], [...candidates]);
-    return createController(this.store, { policy, candidates, projects: [...this.projects.values()] });
+    // Leadership (M2-08b, DW-007): architect candidates and the rank()
+    // successor order ride on the same store and config the scheduler
+    // uses. `successorOrder` receives only the already-eligible set, so
+    // ranking re-filters there and never promotes an ineligible deputy.
+    return createController(this.store, {
+      policy,
+      candidates,
+      projects: [...this.projects.values()],
+      leadership: {
+        candidates: () => architectCandidates(this.store, candidates),
+        successorOrder: (eligibleCandidates: Candidate[]): Candidate[] => {
+          const base = architectEligibility(this.config, Date.now());
+          const ctx: RankContext = {
+            ...base,
+            requiredCapabilities: [],
+            preferenceOrder: [],
+            passRates: {},
+            headroom: {},
+          };
+          return rank(eligibleCandidates, ctx).map((r) => r.candidate);
+        },
+      },
+    });
   }
 
   private ensureProject(projectId: string): void {
@@ -581,6 +651,9 @@ export class ServeHandler implements TaskCommandHandler {
     const body = (request.body ?? {}) as Record<string, unknown>;
     if (request.method === 'POST' && (request.path === '/v1/accounts' || /^\/v1\/accounts\/[^/]+\/commands$/.test(request.path))) {
       return this.handleAccountCommand(request, body);
+    }
+    if (request.method === 'POST' && /^\/v1\/projects\/[^/]+\/leadership$/.test(request.path)) {
+      return this.handleLeadershipCommand(request, body);
     }
     try {
       if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
@@ -760,6 +833,96 @@ export class ServeHandler implements TaskCommandHandler {
     }
   }
 
+  /**
+   * Leadership writes (M2-08b, DW-007, ADR-017 single writer): the
+   * controller is the only store writer. Every mutation passes the
+   * human-principal gate with the admitted Principal before any write; a
+   * refusal changes nothing and records no event. Validation mirrors the
+   * store's (`setLeadershipConfig` throws `StoreError` on blank/duplicate
+   * candidates and non-positive durations); the change is persisted and
+   * a `leadership.configured` event appended in one transaction, then
+   * the project is registered so the next tick reconciles it.
+   */
+  private handleLeadershipCommand(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+
+      const match = /^\/v1\/projects\/([^/]+)\/leadership$/.exec(request.path);
+      const projectId = match ? decodeURIComponent(match[1] as string) : '';
+      if (projectId.trim() === '') {
+        return envelope(400, 'bad-request', 'project id is required');
+      }
+
+      const input: { projectId: string; candidateIds?: string[] | null; minHoldMs?: number; leaseTtlMs?: number } = { projectId };
+      if ('candidateIds' in body) {
+        if (body.candidateIds === null) {
+          input.candidateIds = null;
+        } else if (Array.isArray(body.candidateIds)) {
+          const ids: string[] = [];
+          for (const value of body.candidateIds) {
+            if (typeof value !== 'string' || value.trim() === '') {
+              return envelope(400, 'bad-request', 'candidateIds must be non-empty strings');
+            }
+            ids.push(value);
+          }
+          if (new Set(ids).size !== ids.length) {
+            return envelope(400, 'bad-request', 'candidateIds must be unique');
+          }
+          input.candidateIds = ids;
+        } else {
+          return envelope(400, 'bad-request', 'candidateIds must be an array of strings or null');
+        }
+      }
+      for (const key of ['minHoldMs', 'leaseTtlMs'] as const) {
+        if (key in body) {
+          const value = body[key];
+          if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+            return envelope(400, 'bad-request', `${key} must be a positive number`);
+          }
+          input[key] = value;
+        }
+      }
+
+      let config: LeadershipConfig;
+      this.store.withTransaction(() => {
+        config = this.store.setLeadershipConfig(input);
+        this.store.appendEvent({
+          projectId,
+          kind: 'leadership.configured',
+          actor: request.principal?.id ?? 'cli',
+          payload: {
+            candidateIds: config.candidateIds,
+            minHoldMs: config.minHoldMs,
+            leaseTtlMs: config.leaseTtlMs,
+          },
+        });
+      });
+      this.ensureProject(projectId);
+      return { status: 200, body: { leadership: serializeLeadership(config!, this.store.currentLeadershipLease(projectId)) } };
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        const refusal = /may not change account or policy state|a human principal is required/.test(err.message);
+        return refusal
+          ? envelope(403, 'insufficient-scope', err.message)
+          : envelope(400, 'bad-request', err.message);
+      }
+      if (err instanceof StoreError) return envelope(400, 'bad-request', err.message);
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+}
+
+function serializeLeadership(config: LeadershipConfig, lease: LeadershipLease | null): Record<string, unknown> {
+  return {
+    projectId: config.projectId,
+    candidateIds: config.candidateIds,
+    minHoldMs: config.minHoldMs,
+    leaseTtlMs: config.leaseTtlMs,
+    holder: lease?.holder ?? null,
+    token: lease?.token ?? null,
+    expiry: lease?.expiry ?? null,
+  };
 }
 
 function serializeAccount(status: AccountStatus): Record<string, unknown> {

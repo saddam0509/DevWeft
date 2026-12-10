@@ -15,7 +15,7 @@ import type { Store } from '../store/index.ts';
 import { inspectSkill, isPathInside } from './inspect.ts';
 import type { InspectSkillOptions } from './inspect.ts';
 import { SkillsError } from './types.ts';
-import type { InspectionResult } from './types.ts';
+import type { InspectionResult, SkillFinding } from './types.ts';
 
 /** Intake id shape: path-safe, no separators or traversal. */
 const INTAKE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -33,6 +33,8 @@ export interface LandSkillInput {
   intakeId?: string;
   /** Recorded provenance label; `null` when unstated. */
   origin?: string | null;
+  /** Intake kind recorded on the row (`'skill'` default; plugins pass `'plugin'`, M7-02). */
+  kind?: string;
   /** Event actor for the `skill.quarantined` row. */
   actor: string;
   /** Landing caps override (tests). */
@@ -51,6 +53,12 @@ export interface InspectIntakeInput {
   intakeId: string;
   /** Inspection caps / folder-name override (tests). */
   inspectOptions?: InspectSkillOptions;
+  /**
+   * Findings override (M7-02): when supplied, the built-in inspection still
+   * computes the tree digest/licence/provisional risk, but these findings
+   * are stored instead (plugin inspection owns its own checks).
+   */
+  findings?: readonly SkillFinding[];
 }
 
 function quarantineRoot(dataRoot: string): string {
@@ -144,6 +152,7 @@ export function landSkill(store: Store, input: LandSkillInput): LandedSkill {
         id: intakeId,
         quarantinePath,
         sourceName,
+        kind: input.kind ?? 'skill',
         origin: input.origin ?? null,
       });
       store.appendEvent({
@@ -171,6 +180,13 @@ export function inspectIntake(store: Store, input: InspectIntakeInput): Inspecti
   const intakeId = requireIntakeId(input.intakeId);
   const intake = store.getSkillIntake(intakeId);
   if (intake === null) throw new SkillsError(`inspectIntake: unknown intake ${intakeId}`);
+  // Kind isolation (M7-02): the default skill inspector leg refuses plugin
+  // rows; plugin landing passes `findings` (the plugin leg) instead.
+  if (input.findings === undefined && intake.kind !== 'skill') {
+    const err = new SkillsError(`inspectIntake: intake ${intakeId} is a ${intake.kind} intake, not a skill (WRONG_INTAKE_KIND)`);
+    (err as SkillsError & { code?: string }).code = 'WRONG_INTAKE_KIND';
+    throw err;
+  }
   const expectedPath = join(quarantineRoot(input.dataRoot), intakeId);
   if (resolve(intake.quarantinePath) !== resolve(expectedPath)) {
     throw new SkillsError(`inspectIntake: stored quarantine path for ${intakeId} does not match the quarantine root`);
@@ -186,7 +202,7 @@ export function inspectIntake(store: Store, input: InspectIntakeInput): Inspecti
     expectedFolderName: input.inspectOptions?.expectedFolderName ?? intake.sourceName,
   });
   store.withTransaction(() => {
-    store.replaceSkillFindings(intakeId, result.findings);
+    store.replaceSkillFindings(intakeId, [...(input.findings ?? result.findings)]);
     store.updateSkillInspection(intakeId, {
       licence: result.licence,
       treeDigest: result.treeDigest,

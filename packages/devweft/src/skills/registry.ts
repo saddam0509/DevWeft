@@ -17,7 +17,7 @@ import type { Store, StoredSkillRegistryEntry } from '../store/index.ts';
 import { requireHumanPrincipal } from '../accounts/index.ts';
 import type { Principal } from '../api/index.ts';
 import { treeDigest } from './inspect.ts';
-import { approveSkill as approveSkillFor } from './decisions.ts';
+import { approveSkill as approveSkillFor, requireSkillIntakeKind } from './decisions.ts';
 import { SkillsError } from './types.ts';
 
 // ---------------------------------------------------------------------------
@@ -325,14 +325,23 @@ function declaredSkillName(quarantinePath: string): string | null {
   return null;
 }
 
+function isSkillRegistryEntry(store: Store, entry: StoredSkillRegistryEntry | null): StoredSkillRegistryEntry | null {
+  if (entry === null) return null;
+  const intake = store.getSkillIntake(entry.intakeId);
+  return intake !== null && intake.kind === 'skill' ? entry : null;
+}
+
 function resolveEntry(
   store: Store,
   name: string,
   digest: string | undefined,
 ): StoredSkillRegistryEntry | null {
-  return digest !== undefined
+  // Kind isolation (M7-02): plugin registry rows are invisible to the
+  // skill registry surface (verify/revoke/rollback/activation).
+  const entry = digest !== undefined
     ? store.getSkillRegistryEntry(name, digest)
     : store.getActiveSkillRegistryEntry(name);
+  return isSkillRegistryEntry(store, entry);
 }
 
 // ---------------------------------------------------------------------------
@@ -362,6 +371,7 @@ export function promoteSkill(store: Store, input: PromoteSkillInput): StoredSkil
   if (!input.dataRoot) throw new SkillsError('promoteSkill: dataRoot is required');
   const intake = store.getSkillIntake(input.intakeId);
   if (intake === null) throw new SkillsError(`promoteSkill: unknown intake ${input.intakeId}`);
+  requireSkillIntakeKind(intake, 'promoteSkill');
   if (intake.treeDigest === null) {
     throw new SkillsError(`promoteSkill: intake ${input.intakeId} has not been inspected`);
   }
@@ -597,6 +607,7 @@ export class SkillRegistry {
     requireHumanPrincipal(principal);
     const intake = this.store.getSkillIntake(intakeId);
     if (intake === null) throw new SkillsError(`approveAndPromote: unknown intake ${intakeId}`);
+    requireSkillIntakeKind(intake, 'approveAndPromote');
     if (intake.treeDigest === null) {
       throw new SkillsError(`approveAndPromote: intake ${intakeId} has not been inspected`);
     }
@@ -671,9 +682,17 @@ export class SkillRegistry {
     }
     const entry = resolveEntry(this.store, validName, digest);
     if (entry === null) {
+      // Kind isolation (M7-02): a name that resolves only to a plugin entry
+      // is refused as the wrong intake kind, never activated as a skill.
+      const pluginEntry = digest !== undefined
+        ? this.store.getSkillRegistryEntry(validName, digest)
+        : this.store.getActiveSkillRegistryEntry(validName);
+      if (pluginEntry !== null && !isSkillRegistryEntry(this.store, pluginEntry)) {
+        return { name: validName, digest: pluginEntry.digest, reason: `skill ${validName}@${pluginEntry.digest} is not a skill (WRONG_INTAKE_KIND)` };
+      }
       // A formerly-approved digest that was revoked reads as revoked, not
       // merely unapproved, so the recorded reason says why.
-      const revokedDigest = digest ?? this.store.listSkillRegistryEntries(validName).find((e) => e.status === 'revoked')?.digest;
+      const revokedDigest = digest ?? this.store.listSkillRegistryEntries(validName).find((e) => e.status === 'revoked' && isSkillRegistryEntry(this.store, e))?.digest;
       if (revokedDigest !== undefined && this.store.isSkillDigestRevoked(validName, revokedDigest)) {
         return { name: validName, digest: revokedDigest, reason: `skill ${validName}@${revokedDigest} was revoked` };
       }
@@ -756,11 +775,26 @@ export interface RevokeSkillInput {
  * skill, digest, time and actor. All further activation/promotion of that
  * digest is refused.
  */
+/** Throw WRONG_INTAKE_KIND when a registry entry belongs to a plugin intake. */
+function refusePluginEntry(store: Store, entry: StoredSkillRegistryEntry | null, op: string): void {
+  if (entry === null) return;
+  if (isSkillRegistryEntry(store, entry) !== null) return;
+  const err = new SkillsError(`${op}: registry entry ${entry.name}@${entry.digest} is a plugin entry, not a skill (WRONG_INTAKE_KIND)`);
+  (err as SkillsError & { code?: string }).code = 'WRONG_INTAKE_KIND';
+  throw err;
+}
+
 export function revokeSkill(store: Store, input: RevokeSkillInput): StoredSkillRegistryEntry {
   requireHumanPrincipal(input.principal);
   const name = requireSkillName(input.name, 'revokeSkill');
   const entry = resolveEntry(store, name, input.digest);
   if (entry === null) {
+    // Kind isolation (M7-02): a plugin entry refuses with WRONG_INTAKE_KIND
+    // rather than reading as a missing skill.
+    const raw = input.digest !== undefined
+      ? store.getSkillRegistryEntry(name, input.digest)
+      : store.getActiveSkillRegistryEntry(name);
+    refusePluginEntry(store, raw, 'revokeSkill');
     throw new SkillsError(`revokeSkill: no registry entry for ${name}${input.digest ? `@${input.digest}` : ''}`);
   }
   const at = input.at ?? Date.now();
@@ -798,6 +832,9 @@ export function rollbackSkill(store: Store, input: RollbackSkillInput): StoredSk
   if (!input.toDigest || !input.toDigest.trim()) {
     throw new SkillsError('rollbackSkill: toDigest is required');
   }
+  // Kind isolation (M7-02): rolling back to a plugin entry refuses with
+  // WRONG_INTAKE_KIND (no state change).
+  refusePluginEntry(store, store.getSkillRegistryEntry(name, input.toDigest), 'rollbackSkill');
   const at = input.at ?? Date.now();
   let rolled: StoredSkillRegistryEntry | undefined;
   // Store guard refuses unknown/revoked/unapproved targets before any

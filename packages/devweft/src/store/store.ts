@@ -430,6 +430,16 @@ CREATE TABLE remote_sessions (
 ) STRICT;
 `;
 
+/**
+ * Schema version 12 (M7-02, ADR-024/ADR-034): plugin intake records reuse the
+ * skill intake tables. `skill_intakes.kind` distinguishes them (`'skill'`
+ * for every legacy row, `'plugin'` for M7-02 plugin intakes); findings,
+ * approvals and scan runs are shared unchanged.
+ */
+const MIGRATION_12_SQL = `
+ALTER TABLE skill_intakes ADD COLUMN kind TEXT NOT NULL DEFAULT 'skill';
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -445,6 +455,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 10, sql: MIGRATION_10_SQL },
   // M7-03 remote access (migration 11).
   { version: 11, sql: MIGRATION_11_SQL },
+  // M7-02 plugin intake shares the skill intake tables (migration 12).
+  { version: 12, sql: MIGRATION_12_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -592,6 +604,7 @@ interface SkillIntakeDbRow {
   id: string;
   quarantine_path: string;
   source_name: string;
+  kind: string;
   origin: string | null;
   licence: string | null;
   tree_digest: string | null;
@@ -1161,6 +1174,7 @@ function toSkillIntake(row: SkillIntakeDbRow): StoredSkillIntake {
     id: row.id,
     quarantinePath: row.quarantine_path,
     sourceName: row.source_name,
+    kind: row.kind ?? 'skill',
     origin: row.origin,
     licence: row.licence,
     treeDigest: row.tree_digest,
@@ -2471,10 +2485,10 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const insert = (): void => {
         const ts = now();
         db.prepare(
-          `INSERT INTO skill_intakes(id, quarantine_path, source_name, origin, licence, tree_digest,
+          `INSERT INTO skill_intakes(id, quarantine_path, source_name, kind, origin, licence, tree_digest,
              provisional_risk, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, NULL, NULL, NULL, 'quarantined', ?, ?)`,
-        ).run(input.id, input.quarantinePath, input.sourceName, input.origin ?? null, ts, ts);
+           VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, 'quarantined', ?, ?)`,
+        ).run(input.id, input.quarantinePath, input.sourceName, input.kind ?? 'skill', input.origin ?? null, ts, ts);
       };
       if (db.isTransaction) { insert(); return; }
       withTransaction(insert);

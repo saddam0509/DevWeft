@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { seatbeltProfile, seatbeltEscape } from './index.ts';
 
 test('seatbelt profile: deny default is the first policy line', () => {
@@ -178,6 +179,58 @@ test('seatbelt L2 profile keeps the L1 start-up rules (proven on macos-latest CI
   assert.match(profile, /\(allow ipc-posix-shm-read\*\)/);
   assert.match(profile, /\(allow signal \(target same-sandbox\)\)/);
   assert.match(profile, /\(allow file-map-executable \(subpath "\/usr"\)\)/);
+});
+
+test('seatbelt L2 profile: home-covering listed mounts are excluded after resolution', () => {
+  const home = seatbeltEscape(homedir());
+  const sub = `${homedir()}/.dw-scoped`;
+  const profile = seatbeltProfile(
+    {
+      command: '/bin/true',
+      writablePaths: [homedir()],
+      readOnlyPaths: [homedir(), sub],
+      network: true,
+      env: {},
+    },
+    true,
+  );
+  // No read/write/exec grant covers the home directory itself at L2.
+  assert.doesNotMatch(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${home}"\\)\\)`));
+  assert.doesNotMatch(profile, new RegExp(`\\(allow process-exec\\* \\(subpath "${home}"\\)\\)`));
+  assert.doesNotMatch(profile, new RegExp(`\\(allow file-map-executable \\(subpath "${home}"\\)\\)`));
+  // The scoped descendant stays granted.
+  assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${seatbeltEscape(sub)}"\\)\\)`));
+  assert.match(profile, new RegExp(`\\(allow process-exec\\* \\(subpath "${seatbeltEscape(sub)}"\\)\\)`));
+});
+
+test('seatbelt L1 profile: listed home mount is still granted (L1 unchanged)', () => {
+  const home = seatbeltEscape(homedir());
+  const profile = seatbeltProfile({ command: '/bin/true', writablePaths: [homedir()], network: false, env: {} });
+  assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${home}"\\)\\)`));
+  assert.match(profile, new RegExp(`\\(allow file-write\\* \\(subpath "${home}"\\)\\)`));
+});
+
+test('seatbelt L2 profile: relative mounts resolve against the launch cwd and cannot cover home', () => {
+  // Launch cwd is a scoped dir under home; a relative '..' mount would
+  // land on home itself. The profile must normalise it away entirely,
+  // and a kept relative mount must appear as its launch-cwd absolute.
+  const launch = join(homedir(), 'ws');
+  const profile = seatbeltProfile(
+    { command: '/bin/true', readOnlyPaths: ['..', 'repo'], network: true, env: {} },
+    true,
+    launch,
+  );
+  const home = seatbeltEscape(homedir());
+  const repoAbs = seatbeltEscape(join(launch, 'repo'));
+  assert.doesNotMatch(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${home}"\\)\\)`));
+  assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${repoAbs}"\\)\\)`), 'kept mount must be the launch-cwd absolute path');
+  assert.doesNotMatch(profile, /\(subpath "\.\.\)\)/, 'relative spelling must not reach the policy');
+});
+
+test('seatbelt L2 profile: without a launch cwd, relative mounts resolve against process.cwd()', () => {
+  const profile = seatbeltProfile({ command: '/bin/true', readOnlyPaths: ['repo'], env: {} }, true);
+  const expected = seatbeltEscape(join(process.cwd(), 'repo'));
+  assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${expected}"\\)\\)`));
 });
 
 test('Seatbelt profile uses only operation names sandbox-exec accepts (CI on macos-latest rejected posix-shm-read*)', () => {

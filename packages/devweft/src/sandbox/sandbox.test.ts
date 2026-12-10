@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createSandboxBackend } from './index.ts';
+import { createSandboxBackend, excludeHomeCoveringMounts, normalizeSealedMounts } from './index.ts';
 
 const linuxOnly = process.platform !== 'linux';
 const darwinOnly = process.platform !== 'darwin' ? 'macOS only' : false;
@@ -312,6 +312,85 @@ test('run at unavailable L2 exits sandbox-unavailable and starts no process', as
   assert.match(handle.detail, /bwrap/);
 });
 
+// ---------- L2 home-covering mounts (pure helper, runs anywhere) ----------
+
+test('excludeHomeCoveringMounts: home itself and ancestors dropped, scoped subpaths kept', () => {
+  const home = homedir();
+  const names = (paths: string[]) => excludeHomeCoveringMounts(paths).map((p) => p.replaceAll('\\', '/'));
+  const resolved = (p: string) => names([p]);
+  // Home itself and every ancestor cover the whole home.
+  assert.deepEqual(resolved(home), [], 'home itself must be excluded');
+  assert.deepEqual(resolved('/'), [], 'root must be excluded');
+  if (home !== '/') {
+    assert.deepEqual(resolved(home.slice(0, home.lastIndexOf('/'))), [], 'parent of home must be excluded');
+  }
+  if (home.includes('/Users/')) {
+    assert.deepEqual(resolved('/Users'), [], 'grandparent must be excluded');
+  }
+  // Scoped descendants stay usable (checkouts and quarantines live there).
+  const sub = `${home}/.dw-test-checkout`;
+  assert.deepEqual(resolved(sub), [sub], 'scoped home descendant must be kept');
+  // A sibling sharing the home string prefix is not an ancestor.
+  assert.deepEqual(resolved(`${home}-sibling`), [`${home}-sibling`], 'prefix sibling must be kept (segment-aware)');
+  // Unrelated system paths are not home-covering.
+  assert.deepEqual(resolved('/usr/lib'), ['/usr/lib']);
+  // Relative paths are not resolved against anything and are kept as-is.
+  assert.deepEqual(resolved('relative/path'), ['relative/path']);
+  // Mixed lists keep order and only drop the covering entries.
+  const mixed = excludeHomeCoveringMounts([home, sub, '/tmp/ws']);
+  assert.deepEqual(
+    mixed.map((p) => p.replaceAll('\\', '/')),
+    [sub.replaceAll('\\', '/'), '/tmp/ws'],
+  );
+});
+
+test('normalizeSealedMounts: relative mounts resolve against the launch cwd, one interpretation', () => {
+  const home = homedir();
+  const launch = join(home, 'ws'); // hypothetical launch cwd (need not exist)
+  // A relative spelling that lands on home itself from the launch cwd
+  // must be excluded, and the kept paths must be absolute.
+  const kept = normalizeSealedMounts(['..', 'sub', join(home, 'abs')], launch);
+  assert.deepEqual(
+    kept.map((p) => p.replaceAll('\\', '/')),
+    [`${launch.replaceAll('\\', '/')}/sub`, join(home, 'abs').replaceAll('\\', '/')],
+    "'..' from the launch cwd is home itself and must be excluded; kept mounts must be absolute",
+  );
+  // Without a launch cwd, relative paths resolve against process.cwd().
+  const noCwd = normalizeSealedMounts(['rel/path'], undefined);
+  assert.equal(noCwd.length, 1);
+  assert.equal(noCwd[0]?.replaceAll('\\', '/'), `${process.cwd().replaceAll('\\', '/')}/rel/path`);
+  // A relative mount landing on a scoped descendant of home is kept.
+  const scoped = normalizeSealedMounts(['repo'], launch);
+  assert.deepEqual(scoped.map((p) => p.replaceAll('\\', '/')), [`${launch.replaceAll('\\', '/')}/repo`]);
+});
+
+test('excludeHomeCoveringMounts: a symlink to home is resolved then excluded', async () => {
+  const { symlinkSync } = await import('node:fs');
+  const { mkdtempSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'dw-sbx-link-'));
+  const link = join(dir, 'home-link');
+  try {
+    symlinkSync(homedir(), link);
+    assert.deepEqual(excludeHomeCoveringMounts([link]), [], 'symlink resolving to home must be excluded');
+    const subLink = join(dir, 'sub-link');
+    symlinkSync(join(homedir(), 'dw-nonexistent-sub'), subLink);
+    // A symlink to a non-existent descendant resolves lexically and stays.
+    const kept = excludeHomeCoveringMounts([subLink]);
+    assert.equal(kept.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- L2 levels (injected probes, runs anywhere) ----------
+
+test('levels: L2 sealed available on Linux when the bwrap trial passes', async () => {
+  const backend = createSandboxBackend({ platform: 'linux', which: () => '/usr/bin/bwrap', bwrapTrial: () => ({ ok: true }) });
+  const l2 = (await backend.levels()).find((l) => l.level === 'L2');
+  assert.equal(l2?.available, true, 'L2 sealed must follow the passing bwrap trial');
+  assert.match(l2?.label ?? '', /sealed/);
+});
+
 test('win32: run at L2 starts no process and names the L0-only reason', async () => {
   const backend = createSandboxBackend({
     platform: 'win32',
@@ -396,20 +475,136 @@ test('L2 sealed: a write into the workspace is refused and creates no file', { s
   }
 });
 
+test('L2 sealed: a home-covering mount is excluded and home stays hidden', { skip: linuxOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  // Self-contained fixture in the real home (same shape as the HOME test).
+  const marker = join(homedir(), `.dw-sbx-l2-home-${process.pid}-${Date.now()}.txt`);
+  writeFileSync(marker, 'dw-home-secret\n');
+  try {
+    assert.equal(readFileSync(marker, 'utf8').trim(), 'dw-home-secret', 'fixture must exist outside the sandbox before the run');
+    const script = `cat ${marker} 2>/dev/null && echo LEAKED || echo hidden; ls -A ${homedir()} 2>/dev/null | wc -l`;
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: homedir(),
+        readOnlyPaths: [homedir()],
+        writablePaths: [homedir()],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('hidden'), out);
+    assert.ok(!out.includes('dw-home-secret'), 'home-covering mount re-exposed the home inside L2');
+    assert.ok(out.includes('\n0'), `home must stay empty inside L2: ${out}`);
+    assert.match(handle.detail, /home-covering mounts excluded/);
+    assert.match(handle.detail, /L2 sealed/);
+  } finally {
+    rmSync(marker, { force: true });
+  }
+});
+
+test('L2 sealed: a scoped home descendant stays readable (positive check)', { skip: linuxOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  // A checkout/quarantine subpath under home must remain usable at L2:
+  // the scoped mount is kept, only home-covering mounts are excluded.
+  const root = mkdtempSync(join(homedir(), '.dw-l2-pos-'));
+  const ws = join(root, 'ws');
+  try {
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, 'seed.txt'), 'scoped-seed');
+    const script = `cat ${ws}/seed.txt; echo x > ${ws}/f.txt 2>/dev/null && echo WROTE || echo refused`;
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: ws,
+        readOnlyPaths: [ws],
+        writablePaths: [ws],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('scoped-seed'), `scoped home descendant must stay readable at L2: ${out} ${handle.detail}`);
+    assert.ok(out.includes('refused'), out);
+    assert.equal(existsSync(join(ws, 'f.txt')), false, 'L2 created a file inside the scoped workspace');
+    assert.doesNotMatch(handle.detail, /home-covering mounts excluded/, 'scoped mount must not be reported excluded');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('L2 sealed: a relative mount is interpreted against the launch cwd, not the controller cwd', { skip: linuxOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  // Layout: launch/ws is the child's cwd; the scoped checkout lives at
+  // launch/ws/repo. The spec lists it relatively ('repo') — under the
+  // old spelling the home check (and any host-side read) resolved it
+  // against the controller cwd, while the bind inside the child
+  // resolved it against launch/ws. At L2 the mount must be normalised
+  // to the launch-cwd absolute path and used everywhere.
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-l2-rel-'));
+  const ws = join(root, 'ws');
+  const repo = join(ws, 'repo');
+  try {
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, 'seed.txt'), 'rel-seed');
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', `cat ${repo}/seed.txt; echo x > ${repo}/f.txt 2>/dev/null && echo WROTE || echo refused`],
+        cwd: ws,
+        readOnlyPaths: ['repo'],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('rel-seed'), `relative mount must resolve against the launch cwd: ${out} ${handle.detail}`);
+    assert.ok(out.includes('refused'), out);
+    assert.equal(existsSync(join(repo, 'f.txt')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('L2 sealed: $HOME contents are not readable', { skip: linuxOnly, timeout: 30000 }, async (t) => {
   const skip = await hostSandboxSkip('L2');
   if (skip) return t.skip(skip);
-  // Read-only probe: the real home has entries outside; inside L2 it must list nothing.
-  const home = homedir();
-  if (readdirSync(home).length === 0) return t.skip('real home is empty on this host; nothing to hide');
-  const handle = await createSandboxBackend().run(
-    { command: '/bin/sh', args: ['-c', `ls -A '${home}' 2>/dev/null | wc -l`], network: false, env: { PATH: '/usr/bin:/bin' } },
-    'L2',
-  );
-  const out = (await collect(handle.stdout)).trim();
-  const exit = await handle.exit;
-  assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
-  assert.equal(out, '0', `real home entries were listable inside L2 (${out})`);
+  // Self-contained fixture: a uniquely named disposable file in the real
+  // home, proved to exist outside the sandbox, removed in `finally`.
+  // Only the host-sandbox-unusable case above skips — never a missing
+  // fixture on a usable host.
+  const marker = join(homedir(), `.dw-sbx-l2-home-${process.pid}-${Date.now()}.txt`);
+  writeFileSync(marker, 'dw-home-secret\n');
+  try {
+    assert.equal(readFileSync(marker, 'utf8').trim(), 'dw-home-secret', 'fixture must exist outside the sandbox before the run');
+    const script = `cat ${marker} 2>/dev/null && echo LEAKED || echo hidden`;
+    const handle = await createSandboxBackend().run(
+      { command: '/bin/sh', args: ['-c', script], network: false, env: { PATH: '/usr/bin:/bin' } },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('hidden'), out);
+    assert.ok(!out.includes('dw-home-secret'), 'real home contents were readable inside L2');
+  } finally {
+    rmSync(marker, { force: true });
+  }
 });
 
 // ---------- L0 on Linux (real) ----------
@@ -869,20 +1064,126 @@ test('macOS L2 sealed: a write into the workspace is refused and creates no file
   }
 });
 
+test('macOS L2 sealed: a home-covering mount is excluded and home stays hidden', { skip: darwinOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  const marker = join(homedir(), `.dw-sbx-l2-home-${process.pid}-${Date.now()}.txt`);
+  writeFileSync(marker, 'dw-home-secret\n');
+  try {
+    assert.equal(readFileSync(marker, 'utf8').trim(), 'dw-home-secret', 'fixture must exist outside the sandbox before the run');
+    const script = `cat ${marker} 2>/dev/null && echo LEAKED || echo hidden`;
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: homedir(),
+        readOnlyPaths: [homedir()],
+        writablePaths: [homedir()],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('hidden'), out);
+    assert.ok(!out.includes('dw-home-secret'), 'home-covering mount re-exposed the home inside macOS L2');
+    assert.match(handle.detail, /home-covering mounts excluded/);
+    assert.match(handle.detail, /L2 sealed/);
+  } finally {
+    rmSync(marker, { force: true });
+  }
+});
+
+test('macOS L2 sealed: a scoped home descendant stays readable (positive check)', { skip: darwinOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  const root = mkdtempSync(join(homedir(), '.dw-l2-pos-'));
+  const ws = join(root, 'ws');
+  try {
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, 'seed.txt'), 'scoped-seed');
+    const script = `cat ${ws}/seed.txt; echo x > ${ws}/f.txt 2>/dev/null && echo WROTE || echo refused`;
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: ws,
+        readOnlyPaths: [ws],
+        writablePaths: [ws],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('scoped-seed'), `scoped home descendant must stay readable at macOS L2: ${out} ${handle.detail}`);
+    assert.ok(out.includes('refused'), out);
+    assert.equal(existsSync(join(ws, 'f.txt')), false, 'macOS L2 created a file inside the scoped workspace');
+    assert.doesNotMatch(handle.detail, /home-covering mounts excluded/, 'scoped mount must not be reported excluded');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('macOS L2 sealed: a relative mount is interpreted against the launch cwd, not the controller cwd', { skip: darwinOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-mac-l2-rel-'));
+  const ws = join(root, 'ws');
+  const repo = join(ws, 'repo');
+  try {
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, 'seed.txt'), 'rel-seed');
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', `cat ${repo}/seed.txt; echo x > ${repo}/f.txt 2>/dev/null && echo WROTE || echo refused`],
+        cwd: ws,
+        readOnlyPaths: ['repo'],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('rel-seed'), `relative mount must resolve against the launch cwd: ${out} ${handle.detail}`);
+    assert.ok(out.includes('refused'), out);
+    assert.equal(existsSync(join(repo, 'f.txt')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('macOS L2 sealed: $HOME contents are not readable', { skip: darwinOnly, timeout: 30000 }, async (t) => {
   const skip = await hostSandboxSkip('L2');
   if (skip) return t.skip(skip);
-  // Read-only probe: the real home has entries outside; inside L2 it must list nothing.
-  const home = homedir();
-  if (readdirSync(home).length === 0) return t.skip('real home is empty on this host; nothing to hide');
-  const handle = await createSandboxBackend().run(
-    { command: '/bin/sh', args: ['-c', `ls -A '${home}' 2>/dev/null | wc -l`], network: false, env: { PATH: '/usr/bin:/bin' } },
-    'L2',
-  );
-  const out = (await collect(handle.stdout)).trim();
-  const exit = await handle.exit;
-  assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
-  assert.equal(out, '0', `real home entries were listable inside L2 (${out})`);
+  // Self-contained fixture: a uniquely named disposable file in the real
+  // home, proved to exist outside the sandbox, removed in `finally`.
+  // Only the host-sandbox-unusable case above skips — never a missing
+  // fixture on a usable host.
+  const marker = join(homedir(), `.dw-sbx-l2-home-${process.pid}-${Date.now()}.txt`);
+  writeFileSync(marker, 'dw-home-secret\n');
+  try {
+    assert.equal(readFileSync(marker, 'utf8').trim(), 'dw-home-secret', 'fixture must exist outside the sandbox before the run');
+    const script = `cat ${marker} 2>/dev/null && echo LEAKED || echo hidden`;
+    const handle = await createSandboxBackend().run(
+      { command: '/bin/sh', args: ['-c', script], network: false, env: { PATH: '/usr/bin:/bin' } },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('hidden'), out);
+    assert.ok(!out.includes('dw-home-secret'), 'real home contents were readable inside macOS L2');
+  } finally {
+    rmSync(marker, { force: true });
+  }
 });
 
 // ---------- Windows (real, guarded) ----------

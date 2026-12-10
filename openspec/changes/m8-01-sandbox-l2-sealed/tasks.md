@@ -21,9 +21,10 @@ is unusable (repository-build rule).
   Result: RED confirmed — exactly the 11 new L2 expectations failed
   (injected levels on all three platforms, sealed profile text);
   all pre-existing tests passed, 16 platform-guarded tests skipped.
-  The `$HOME` real tests skip with a reason when no marker fixture
-  exists on the host (`~/dw-sbx-l2-home.txt`); every other real L2
-  test ran here against the host bwrap.
+  The `$HOME` real tests create a uniquely named disposable fixture
+  in the real home (proved to exist outside the sandbox, removed in
+  `finally`) and skip only when the host sandbox is unusable. Every
+  real L2 test ran here against the host bwrap.
 - [x] 2. Implement L2 in `packages/devweft/src/sandbox/index.ts`:
   sealed bubblewrap argv (`--unshare-net` always, all listed paths
   read-only), sealed Seatbelt profile via `seatbeltProfile(spec,
@@ -45,4 +46,28 @@ is unusable (repository-build rule).
   Result: `tsc` exit 0; `npm run lint` clean; `npm run check` 1505
   pass / 0 fail / 18 skipped, identical with `CI=true`
   (boundary check ok); openspec strict "is valid".
-- [ ] 4. Lead architect reviews, archives and updates status.
+- [x] 4. Review follow-up (self-contained HOME fixtures): the L2
+  `$HOME` tests create a uniquely named disposable fixture in the
+  real home, prove it exists outside the sandbox, and remove it in
+  `finally`; they skip only when the host sandbox is unusable.
+  Proves: Linux HOME tests execute here (full suite 1506 pass /
+  0 fail); the macOS mirrors execute on macos-latest CI.
+- [x] 5. Review follow-up (home-covering mounts): at L2 a listed mount
+  that is the host home or an ancestor is excluded after resolution
+  (`excludeHomeCoveringMounts`, shared by the bwrap argv and the
+  Seatbelt profile); scoped descendants stay usable; L1 unchanged.
+  Proves: helper unit tests (home, ancestors, `/`, siblings,
+  symlinks), sealed-profile text tests, real Linux home-covering and
+  scoped-descendant positive tests, darwin-guarded mirrors.
+  Result: focused suites 61 pass / 0 fail / 14 skipped; full suite
+  1513 pass / 0 fail / 19 skipped (identical with `CI=true`); `tsc`
+  0 errors; lint clean; openspec strict valid.
+- [x] 6. Review follow-up (relative L2 mounts): listed paths are
+  normalised to absolute against the launch cwd (`spec.cwd`) before
+  the home check and policy construction, so a relative spelling has
+  one interpretation; different-cwd policy tests cover it (helper,
+  sealed profile text, real Linux, darwin mirror). L1 unchanged.
+  Result: focused suites 65 pass / 0 fail / 15 skipped; `tsc` 0
+  errors; lint clean; openspec strict valid. Full `npm run check`
+  not re-run for this targeted follow-up per instructions.
+- [ ] 7. Lead architect reviews, archives and updates status.

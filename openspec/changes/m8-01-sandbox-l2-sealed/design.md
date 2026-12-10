@@ -62,6 +62,28 @@ limits). Because `--unshare-net` creates a namespace with only loopback
 down, even loopback connects fail — the acceptance test asserts exactly
 that.
 
+### Home-covering mounts at L2
+
+A listed mount that *is* the configured host home or one of its
+ancestors must never re-expose home behind the default mask: on Linux
+the bind is applied after `--tmpfs <home>`, and in the Seatbelt
+profile the grant is emitted after deny-default. At L2 both policy
+constructors therefore pass listed paths through the exported pure
+helper `normalizeSealedMounts` first: each path is made absolute
+against the *launch* cwd (`spec.cwd`, or the controller's cwd when
+unset) so a relative spelling has one interpretation — the same
+absolute strings feed the home check and the policy (bwrap binds,
+Seatbelt grants) — then `excludeHomeCoveringMounts` drops the path
+whose resolved form (realpath when it exists, so a symlink to home
+counts as home) is home or an ancestor of home (segment-aware check;
+`/` is an ancestor). Scoped descendants — checkouts and quarantine
+dirs under home — and unrelated paths are kept, in order. All
+production callers already supply absolute paths, so normalization
+changes nothing for them. When mounts are dropped, the handle detail
+names them ("home-covering mounts excluded: …") so the exclusion is
+honest, never silent. L1 never calls these helpers: a caller-supplied
+broad or relative mount at L1 is honoured exactly as before.
+
 ### macOS L2 — sealed Seatbelt profile
 
 `seatbeltProfile(spec, sealed)` gains a sealed flag; L1 output is
@@ -130,8 +152,11 @@ with a tiny absolute-path JSON-emitting command and asserts completion.
   even with `network: true`, no home read grant; L1 profile unchanged.
 - Real Linux (skip with reason when bwrap unusable): loopback connect
   blocked; workspace write refused and creates no file; `$HOME`
-  contents unreadable. Real macOS mirrors guarded by `darwinOnly` so
-  CI proves them (HOME test skips unless the marker file exists).
+  contents unreadable. The HOME tests are self-contained: each
+  creates a uniquely named disposable fixture in the real home,
+  proves it exists outside the sandbox, and removes it in `finally`;
+  they skip only when the host sandbox is unusable. Real macOS
+  mirrors are guarded by `darwinOnly` so CI proves them.
 - Sealed scanner with the real backend on Linux.
 
 ### Risks / Trade-offs

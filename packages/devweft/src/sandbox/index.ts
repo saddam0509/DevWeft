@@ -6,7 +6,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { arch as hostArch, homedir, release as hostRelease } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 export type SandboxLevel = 'L0' | 'L1' | 'L2';
 
@@ -101,6 +101,59 @@ export function seatbeltEscape(path: string): string {
 }
 
 /**
+ * Resolve a path for the home-covering check: realpath when the path
+ * exists (a symlink to home is home), otherwise the lexical path with
+ * backslashes folded to `/` and a trailing slash removed.
+ */
+function resolveForHomeCheck(p: string): string {
+  const resolved = existsSync(p) ? realpathSync(p) : p;
+  const folded = resolved.replaceAll('\\', '/');
+  return folded.length > 1 && folded.endsWith('/') ? folded.slice(0, -1) : folded;
+}
+
+/**
+ * L2 sealed mounts with one unambiguous interpretation (M8-01
+ * follow-up): every listed path is made absolute against the *launch*
+ * cwd (`spec.cwd`, or the controller's cwd when unset) and passed
+ * through `excludeHomeCoveringMounts`. Both the home check and the
+ * policy (bwrap binds, Seatbelt grants) then use the same absolute
+ * strings — a relative spelling can never mean one path to the check
+ * and another to a child started with a different cwd. All production
+ * callers already supply absolute paths, so this changes nothing for
+ * them. Pure and exported for the different-cwd policy tests.
+ */
+export function normalizeSealedMounts(paths: readonly string[] | undefined, launchCwd?: string): string[] {
+  if (!paths || paths.length === 0) return [];
+  const base = launchCwd !== undefined && launchCwd !== '' ? resolve(launchCwd) : process.cwd();
+  const absolute = paths.map((p) => (isAbsolute(p) ? p : resolve(base, p)));
+  return excludeHomeCoveringMounts(absolute);
+}
+
+/** True when `resolved` is the home directory or one of its ancestors (segment-aware). */
+function coversHome(resolved: string, home: string): boolean {
+  if (resolved === home) return true;
+  const prefix = resolved.endsWith('/') ? resolved : `${resolved}/`;
+  return home.startsWith(prefix);
+}
+
+/**
+ * L2 sealed mount filter (M8-01 follow-up): drop any listed path whose
+ * resolved form is the configured host home or one of its ancestors.
+ * Such a broad mount would otherwise be bound/granted *after* the
+ * default home mask (bwrap `--tmpfs <home>`, Seatbelt deny-default) and
+ * re-expose the whole home inside a sealed run. Scoped descendants
+ * (checkouts, quarantine dirs under home) and unrelated paths are kept
+ * verbatim, in order. Pure and exported so both policy constructors
+ * (bwrap argv, Seatbelt profile) and tests share one rule. L1 never
+ * calls this — a caller-supplied broad mount at L1 is honoured as before.
+ */
+export function excludeHomeCoveringMounts(paths: readonly string[] | undefined): string[] {
+  if (!paths || paths.length === 0) return [];
+  const home = resolveForHomeCheck(homedir());
+  return paths.filter((p) => !coversHome(resolveForHomeCheck(p), home));
+}
+
+/**
  * Generated deny-default Seatbelt (SBPL) profile for a macOS run.
  * L1 (`sealed` false): writes are allowed only inside `spec.writablePaths`;
  * reads are allowed everywhere the system needs them plus each
@@ -110,10 +163,20 @@ export function seatbeltEscape(path: string): string {
  * alike) are readable only — the sole `file-write*` allowance is
  * `/dev/null` (process start-up writes); network is never allowed,
  * regardless of `spec.network`; home is never granted (deny-default
- * refuses it, as at L1). The L1 start-up rules are kept unchanged.
+ * refuses it, as at L1), and a listed mount that is the home directory
+ * or one of its ancestors is excluded after resolution
+ * (`normalizeSealedMounts`, resolved against the launch cwd
+ * `launchCwd` so a relative spelling has one interpretation) so a
+ * broad caller-supplied path cannot re-expose home. The L1 start-up
+ * rules are kept unchanged; L1 grants listed mounts as before.
  * Pure and exported so the profile is unit-testable as text on any host.
  */
-export function seatbeltProfile(spec: SandboxSpec, sealed = false): string {
+export function seatbeltProfile(spec: SandboxSpec, sealed = false, launchCwd?: string): string {
+  // L2 sealed: listed mounts are made absolute against the launch cwd
+  // and home-covering ones excluded, so the check and the grants use
+  // the same paths.
+  const readOnlyPaths = sealed ? normalizeSealedMounts(spec.readOnlyPaths, launchCwd) : spec.readOnlyPaths;
+  const writablePaths = sealed ? normalizeSealedMounts(spec.writablePaths, launchCwd) : spec.writablePaths;
   const lines: string[] = ['(version 1)', '(deny default)'];
   // System subpaths every process needs to start and exec (architect
   // correction M6-05): reads and execs are granted here and only here,
@@ -135,7 +198,7 @@ export function seatbeltProfile(spec: SandboxSpec, sealed = false): string {
   lines.push('(allow file-read* (literal "/dev/null"))');
   lines.push('(allow file-read* (literal "/dev/urandom"))');
   lines.push('(allow file-read* (literal "/dev/random"))');
-  for (const r of spec.readOnlyPaths ?? []) {
+  for (const r of readOnlyPaths ?? []) {
     lines.push(`(allow file-read* (subpath "${seatbeltEscape(r)}"))`);
   }
   // Writes. L2 sealed: listed paths are read-only and nothing is writable
@@ -144,12 +207,12 @@ export function seatbeltProfile(spec: SandboxSpec, sealed = false): string {
   // read its own worktree). Either way read-only paths and home get no
   // write allowance — the deny default refuses them.
   if (sealed) {
-    for (const w of spec.writablePaths ?? []) {
+    for (const w of writablePaths ?? []) {
       lines.push(`(allow file-read* (subpath "${seatbeltEscape(w)}"))`);
     }
     lines.push('(allow file-write* (literal "/dev/null"))');
   } else {
-    for (const w of spec.writablePaths ?? []) {
+    for (const w of writablePaths ?? []) {
       lines.push(`(allow file-read* (subpath "${seatbeltEscape(w)}"))`);
       lines.push(`(allow file-write* (subpath "${seatbeltEscape(w)}"))`);
     }
@@ -160,17 +223,17 @@ export function seatbeltProfile(spec: SandboxSpec, sealed = false): string {
   for (const sys of systemSubpaths) {
     lines.push(`(allow process-exec* (subpath "${sys}"))`);
   }
-  for (const r of spec.readOnlyPaths ?? []) {
+  for (const r of readOnlyPaths ?? []) {
     lines.push(`(allow process-exec* (subpath "${seatbeltEscape(r)}"))`);
   }
-  for (const w of spec.writablePaths ?? []) {
+  for (const w of writablePaths ?? []) {
     lines.push(`(allow process-exec* (subpath "${seatbeltEscape(w)}"))`);
   }
   // Mapping executables and libraries is checked separately from exec.
   for (const sys of systemSubpaths) {
     lines.push(`(allow file-map-executable (subpath "${sys}"))`);
   }
-  for (const p of [...(spec.readOnlyPaths ?? []), ...(spec.writablePaths ?? [])]) {
+  for (const p of [...(readOnlyPaths ?? []), ...(writablePaths ?? [])]) {
     lines.push(`(allow file-map-executable (subpath "${seatbeltEscape(p)}"))`);
   }
   lines.push('(allow process-fork)');
@@ -574,10 +637,17 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
     // Bind only the command file itself: binding its folder could re-expose the hidden home
     // (e.g. a command directly in ~). Anything else the command needs goes in readOnlyPaths.
     if (spec.command.includes('/')) argv.push('--ro-bind', spec.command, spec.command);
-    for (const r of spec.readOnlyPaths ?? []) argv.push('--ro-bind', r, r);
-    // L2 sealed: every listed path is read-only, writablePaths included —
-    // a sealed run inspects, it never writes.
-    for (const w of spec.writablePaths ?? []) argv.push(sealed ? '--ro-bind' : '--bind', w, w);
+    // L2 sealed: listed mounts are made absolute against the launch cwd
+    // (`spec.cwd`) and home-covering ones excluded — binds run after the
+    // `--tmpfs <home>` mask above, so a home/ancestor bind (or a relative
+    // spelling resolved against the wrong cwd) would otherwise
+    // re-expose the whole home.
+    const readOnlyPaths = sealed ? normalizeSealedMounts(spec.readOnlyPaths, spec.cwd) : spec.readOnlyPaths;
+    for (const r of readOnlyPaths ?? []) argv.push('--ro-bind', r, r);
+    // L2 sealed: every (remaining) listed path is read-only, writablePaths
+    // included — a sealed run inspects, it never writes.
+    const writablePaths = sealed ? normalizeSealedMounts(spec.writablePaths, spec.cwd) : spec.writablePaths;
+    for (const w of writablePaths ?? []) argv.push(sealed ? '--ro-bind' : '--bind', w, w);
     argv.push('--clearenv');
     for (const [k, v] of Object.entries(spec.env ?? {})) argv.push('--setenv', k, v);
     argv.push('--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-cgroup-try', '--new-session');
@@ -655,7 +725,17 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       const real = (paths: readonly string[] | undefined): string[] =>
         (paths ?? []).map((p) => (existsSync(p) ? realpathSync(p) : p));
       const resolved = { ...spec, readOnlyPaths: real(spec.readOnlyPaths), writablePaths: real(spec.writablePaths) };
-      const child = spawn(sandboxExecPath, ['-p', seatbeltProfile(resolved, sealed), spec.command, ...(spec.args ?? [])], {
+      // L2 sealed: note any home-covering mounts the profile excluded
+      // (compared after the same resolution the profile applies).
+      const profilePaths = sealed
+        ? [...normalizeSealedMounts(resolved.readOnlyPaths, spec.cwd), ...normalizeSealedMounts(resolved.writablePaths, spec.cwd)]
+        : [];
+      const excluded = sealed
+        ? [...(resolved.readOnlyPaths ?? []), ...(resolved.writablePaths ?? [])].filter(
+            (p) => !profilePaths.includes(p) && !profilePaths.includes(resolve(spec.cwd ?? process.cwd(), p)),
+          )
+        : [];
+      const child = spawn(sandboxExecPath, ['-p', seatbeltProfile(resolved, sealed, spec.cwd), spec.command, ...(spec.args ?? [])], {
         cwd: spec.cwd,
         env,
         detached: true,
@@ -666,7 +746,7 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
         sealed ? 'L2' : 'L1',
         info.label,
         sealed
-          ? 'L2 sealed Seatbelt: deny-default profile, no writes except /dev/null, no network, home hidden'
+          ? `L2 sealed Seatbelt: deny-default profile, no writes except /dev/null, no network, home hidden${excluded.length > 0 ? `; home-covering mounts excluded: ${excluded.join(', ')}` : ''}`
           : 'L1 Seatbelt: deny-default profile, writes only in listed writable paths, network per spec',
         [],
         limitNames,
@@ -701,6 +781,16 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
     const sealed = level === 'L2';
     const bwrapPath = which('bwrap');
     if (!bwrapPath) return unavailableHandle(level, info.label, 'bwrap not found at an absolute system path');
+    // L2 sealed: note any home-covering mounts the argv excluded
+    // (compared after the same launch-cwd resolution the argv applies).
+    const argvPaths = sealed
+      ? [...normalizeSealedMounts(spec.readOnlyPaths, spec.cwd), ...normalizeSealedMounts(spec.writablePaths, spec.cwd)]
+      : [];
+    const excluded = sealed
+      ? [...(spec.readOnlyPaths ?? []), ...(spec.writablePaths ?? [])].filter(
+          (p) => !argvPaths.includes(p) && !argvPaths.includes(resolve(spec.cwd ?? process.cwd(), p)),
+        )
+      : [];
     const wrapped = wrapWithLimits(bwrapPath, bwrapArgv(spec, bwrapPath, sealed), spec.limits, true);
     // Only the wrapper sees XDG_RUNTIME_DIR (systemd-run needs it); bwrap --clearenv strips it for the worker.
     const runtimeDir = process.env['XDG_RUNTIME_DIR'];
@@ -716,7 +806,7 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       sealed ? 'L2' : 'L1',
       info.label,
       sealed
-        ? 'L2 sealed bubblewrap: no network, every listed path read-only, home hidden, private /tmp, die-with-parent'
+        ? `L2 sealed bubblewrap: no network, every listed path read-only, home hidden, private /tmp, die-with-parent${excluded.length > 0 ? `; home-covering mounts excluded: ${excluded.join(', ')}` : ''}`
         : 'L1 bubblewrap: read-only root, home hidden, only listed paths writable, die-with-parent',
       wrapped.applied,
       wrapped.unenforced,

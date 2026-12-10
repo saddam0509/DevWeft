@@ -1,13 +1,3 @@
-    // Run Node by absolute path (PATH is cleared in the sandbox); its install prefix is read-only.
-    const probe = "require('net').connect(443,'1.1.1.1').on('connect',()=>{console.log('CONNECTED');process.exit(0)}).on('error',()=>{console.log('BLOCKED');process.exit(0)})";
-    const backend = createSandboxBackend();
-    const handle = await backend.run(
-      {
-        command: process.execPath,
-        args: ['-e', probe],
-        cwd: ws,
-        writablePaths: [ws],
-        readOnlyPaths: [dirname(dirname(process.execPath))],
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -632,17 +622,16 @@ test('macOS L1 Seatbelt: network:false blocks a TCP connect to 1.1.1.1:443', { s
   try {
     const { mkdirSync } = await import('node:fs');
     mkdirSync(ws, { recursive: true });
-    const script = [
-      `node -e "require('net').connect(443,'1.1.1.1').on('connect',()=>{console.log('CONNECTED');process.exit(0)}).on('error',()=>{console.log('BLOCKED');process.exit(0)})"`,
-    ].join('; ');
+    // Run Node by absolute path (PATH is cleared in the sandbox); its install prefix is read-only.
+    const probe = "require('net').connect(443,'1.1.1.1').on('connect',()=>{console.log('CONNECTED');process.exit(0)}).on('error',()=>{console.log('BLOCKED');process.exit(0)})";
     const backend = createSandboxBackend();
     const handle = await backend.run(
       {
-        command: '/bin/sh',
-        args: ['-c', script],
+        command: process.execPath,
+        args: ['-e', probe],
         cwd: ws,
         writablePaths: [ws],
-        readOnlyPaths: [process.execPath],
+        readOnlyPaths: [dirname(dirname(process.execPath))],
         network: false,
         env: { PATH: '/usr/bin:/bin' },
       },

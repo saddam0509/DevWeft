@@ -168,6 +168,9 @@ class Supervision(unittest.TestCase):
         st = {"sessions": {"w2": {"starts": [0], "fails": [], "last_start": 0, "spawned_by": "arch", "working_since_start": False}}}
         r, _ = assess([sess("arch", tool="claude"), sess("w2", "idle")], [LEASE], st, now=301)
         self.assertEqual(kinds(r), ["startup-stall"])
+        # an idle standby architect (roster name) is never a blank start
+        r, _ = assess([sess("arch", tool="claude"), sess("w2", "idle", tool="cursor", name="architect-backup-cursor")], [LEASE], st, now=301)
+        self.assertNotIn("startup-stall", kinds(r))
 
     def test_unrelated_and_archived_sessions_ignored(self):
         st = {"sessions": {"u": {"last_start": 0, "last_fail": 100, "fails": [100], "starts": [0]}}}

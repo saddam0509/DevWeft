@@ -45,3 +45,27 @@ Agent Manager 0.50.0, Linux. Tool: `scripts/ops/devweft_watchdog.py`.
 - **Not verified:** whether the 2026-12-09 orphans were attributed; behaviour after a reboot; real memory pressure (thresholds tested with injected values).
 
 Sources: [Agent Manager 0.50.0 queues and sessions](https://github.com/wainmann/agent-manager/blob/v0.50.0/docs/usage.md#waiting-and-the-shared-task-list), [lifecycle hook payload](https://github.com/wainmann/agent-manager/blob/v0.50.0/docs/configuration.md#lifecycle-hooks), [ADR-039](../../decisions/ADR-039-DEVELOPMENT-OPERATIONS.md).
+
+## Automatic failover drill, 2026-12-10 (ADR-040)
+
+Agent Manager 0.50.0 (latest stable; upstream stale-claim issue wainmann/agent-manager#1128 still open, no supported claim recovery), Linux, `scripts/ops/devweft_watchdog.py` at merge 79d3ecd. Disposable sessions `drill-primary` (0a61a912) and `drill-backup` (6d289b21), both OpenCode on the free route, in a throwaway git repo, with a separate watchdog home and a copy of the script whose default home pointed at it. The live watchdog home, real sessions and real queue were never touched.
+
+| Step | Observation |
+|---|---|
+| Intentional pause | `drill-primary`'s agent was SIGKILLed while the drill watchdog was paused. Four passes over about 105 s (window 60 s): every pass `nothing/paused`; lease stayed epoch 1. |
+| Detection and transfer | After `resume`, the first pass classified the primary `dead` (confirmed since the kill) and transferred: epoch 2, holder `drill-backup`. Exactly one activation and one standby message; later passes sent nothing. |
+| Backup active without owner | `drill-backup` ran `lease check` (exit 0, epoch 2) and `lease ack` itself; the lease recorded `acked_epoch` 2. Success was judged by the ack, not by delivery. |
+| One authority | Git guard: commit as `drill-primary` refused ("not the lease holder; the holder is drill-backup at epoch 2"), as `drill-backup` allowed; `lease check` exit 3 vs 0. |
+| Workers unaffected | The nine real `impl-*` worker sessions had the same states before and after (one moved finished→idle by its own activity). |
+| Primary returns | The first `agent-manager revive` typed its restart into the bare shell left by the SIGKILL and failed (`command not found`); the watchdog correctly kept the primary `dead` and did not hand back. A second revive started the agent. |
+| Controlled handback | About 75 s after the agent was alive (window 60 s): `handback-pending`, request sent to the backup; next pass the backup was idle with a clean tree and no REVIEW claims, so `handback`: epoch 3, holder `drill-primary`, which ran `lease ack` (acked 3). |
+| Backup to standby | `drill-backup` reported standby; its `lease check` exits 3 and its commit is refused; the primary's commit is allowed. |
+
+Defects found by the architect's review and the drill, fixed with tests before merge:
+- Limit phrases were matched anywhere in an idle pane, so an architect discussing quotas would be failed over. Now only an `errored` session's last 12 lines count; an idle session counts only Claude's own "prompt/conversation is too long" error.
+- A quota-stopped Claude stays `errored` until a message wakes it (08:59 and 09:11 events on 2026-12-10), so handback could never start. The watchdog now sends the unavailable primary a bounded probe (every 30 min, at most 12 per epoch) telling it that it is not the architect.
+- `lease init` stored the session id as the holder name, so class history never matched and failover never fired (found live; the unit fixture had masked it). Init now records the name and role; the planner keys history by the roster name.
+
+Not demonstrated live: a real quota exhaustion (covered by deterministic tests on the exact 2026-12-10 Claude text), Codex or Cursor as the activated backup (Cursor waits on OA-18), and a reboot.
+
+Live state after the drill: the lease file holds `architect` (92f67aac) at epoch 1, acked; git guard installed in the DevWeft repository; queue task `LEASE architect` (d633bdc7) finished and retired; Cursor backup session `architect-backup-cursor` (0c809460) waiting on OA-18.

@@ -1,14 +1,18 @@
 # Architect handover record
 
-The single durable record an incoming architect (Claude Code primary, Codex standby) reads before acting. Rules: [ADR-039](../decisions/ADR-039-DEVELOPMENT-OPERATIONS.md) §5. Only the holder of the queue task `LEASE architect` writes here.
+The single durable record an incoming architect (Claude Code primary; Codex, then Cursor CLI standby) reads before acting. Rules: [ADR-040](../decisions/ADR-040-ARCHITECT-FAILOVER.md), amending [ADR-039](../decisions/ADR-039-DEVELOPMENT-OPERATIONS.md) §5. Only the holder of the watchdog lease file writes here.
 
-## Activation procedure (manual; automatic failover is not demonstrated)
+## Activation procedure (automatic failover, ADR-040)
 
-1. `agent-manager task list --json`: find `LEASE architect`. If held by a live session, stop: there is already a leader.
-2. If the holder is dead (`agent-manager sessions --json`, status `dead`), the owner confirms takeover. Then `agent-manager task release <lease-id>` from a shell, and `claim` it from the new architect session.
+`W=python3 scripts/ops/devweft_watchdog.py`. The lease is the file `~/.local/state/devweft-watchdog/architect-lease.json`; the `LEASE architect` queue task is retired (finished 2026-12-10).
+
+1. `$W lease check`: exit 0 prints your epoch; exit 3 names the holder. Run it before assigning tasks, claiming a REVIEW task, approving or integrating, and after any interruption (quota, crash, compaction). If it fails, do none of those: you are on standby.
+2. If the watchdog activated you, run `$W lease ack` within 10 minutes, or the next backup is tried.
 3. Read this file, then PROJECT-STATUS.md, SESSION-HANDOVER.md, AGENTS.md, [OWNER-ACTIONS](OWNER-ACTIONS.md).
 4. `git status`, `git worktree list`, `openspec list`; review every IMPL task in state `done` whose REVIEW task is pending.
-5. Continue the cycle in AGENTS.md.
+5. Continue the cycle in AGENTS.md. Commits, merges and pushes by a roster architect that is not the holder are refused by the git guard.
+6. Handback is automatic: when the primary has been available for 10 minutes, the watchdog asks the backup holder to reach a safe checkpoint (no merge in progress, clean tree, own REVIEW claims finished or released) and run `$W lease handback-ready`; an idle backup with a clean tree and no REVIEW claims counts as that checkpoint.
+7. Planned absence: `$W lease hold --reason TEXT --until ISO-TIME` stops failover until then; `$W lease handover --to NAME` transfers cooperatively. Development pause: `$W pause "reason"` (no failover while paused).
 
 ## Development watchdog
 

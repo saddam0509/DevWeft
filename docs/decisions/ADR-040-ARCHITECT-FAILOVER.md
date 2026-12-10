@@ -27,7 +27,7 @@ Verified facts ([failover evidence](../research/evidence/agent-manager-architect
    - `errored-sustained`: `errored` with no known cause;
    - otherwise `available`.
 
-   `working` is always available, however long it lasts, and idleness is never unavailability. Failover requires the same unavailable class on consecutive passes for a confirmation window: 3 minutes for `dead`, `quota` and `context`, and 15 minutes for `errored-sustained`. Brief API errors therefore never trigger it. Nothing fails over while the watchdog is paused (an intentional development pause) or while the holder has declared a hold (`lease hold --reason --until`).
+   Pane text counts only in the last 12 lines of an `errored` session; an idle session is `context` only on the agent's own "prompt/conversation is too long" error, because an idle architect's conversation routinely quotes limit phrases. `working` is always available, however long it lasts, and idleness is never unavailability. Failover requires the same unavailable class on consecutive passes for a confirmation window: 3 minutes for `dead`, `quota` and `context`, and 15 minutes for `errored-sustained`. Brief API errors therefore never trigger it. Nothing fails over while the watchdog is paused (an intentional development pause) or while the holder has declared a hold (`lease hold --reason --until`).
 4. **Failover.** The watchdog:
    - increments the epoch and makes the first eligible backup the holder;
    - revives it if it is stopped;
@@ -40,6 +40,7 @@ Verified facts ([failover evidence](../research/evidence/agent-manager-architect
    - Machine-local git hooks (`pre-commit`, `pre-merge-commit`, `pre-push`), installed by `lease install-git-hooks`, refuse commits, merges and pushes from any roster architect that is not the holder. Workers and the owner's own shell are unaffected.
    - The watchdog reports a REVIEW claim taken by a non-holder architect.
 6. **Handback.**
+   - A quota-stopped Claude stays `errored` until a message wakes it. While a backup holds the lease, the watchdog sends the unavailable primary a probe (every 30 minutes, at most 12 per epoch) stating that it is not the architect and must only run `lease check`.
    - When the primary has been classified available for 10 consecutive minutes (and past any reset time it showed), the lease enters `handback-pending` and the backup is asked to reach a safe checkpoint: no merge in progress, a clean integration worktree, and its own REVIEW claims finished or released. It then runs `lease handback-ready`.
    - If the backup holds no REVIEW claims and is idle with a clean tree on two passes, the watchdog treats that as the checkpoint.
    - The watchdog then increments the epoch, makes the primary the holder, sends it an activation message (it must run `lease check` before resuming), and tells the backup to return to standby.
@@ -56,6 +57,8 @@ Verified facts ([failover evidence](../research/evidence/agent-manager-architect
 - An architect returning from a quota stop cannot integrate while it is not the holder: the git hooks refuse, and `lease check` tells it so. Queue claims already held by the old holder stay with it; workers' IMPL claims are unaffected.
 - If the machine reboots, the lease file persists. The watchdog re-reads it, and the holder must still `lease check` before acting.
 - Cursor's first launch registers the Agent Manager MCP server in `~/.cursor/mcp.json`; this is Agent Manager's documented behaviour.
+
+Demonstrated 2026-12-10 with disposable sessions: [failover evidence](../research/evidence/agent-manager-architect-failover.md#automatic-failover-drill-2026-12-10-adr-040).
 
 ## Reversal
 

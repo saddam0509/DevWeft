@@ -27,8 +27,8 @@ export type ClientOutcome<T> =
 
 export interface ClientConfig {
   roots: DataRoots;
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
 }
 
 interface LiveData {
@@ -66,7 +66,7 @@ export interface ApiResponse<T> {
 interface RawResult<T> {
   status: number;
   text: string;
-  value?: T;
+  value?: T | undefined;
 }
 
 async function rawRequest<T>(

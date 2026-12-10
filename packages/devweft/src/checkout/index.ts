@@ -16,7 +16,7 @@ export interface GitRunResult {
 }
 
 export interface GitRunOptions {
-  cwd?: string;
+  cwd?: string | undefined;
 }
 
 /** Injectable git runner; the default spawns `git` with an argument array and no shell. */

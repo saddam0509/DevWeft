@@ -39,10 +39,10 @@ export interface KnowledgeCommandOptions {
   args: string[];
   json: boolean;
   /** Endpoint override; the CLI defaults to livedata.json discovery. */
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /** Injected client seam for tests; defaults to a LoopbackClient connection. */
-  client?: KnowledgeApiClient;
+  client?: KnowledgeApiClient | undefined;
 }
 
 const KNOWLEDGE_USAGE =

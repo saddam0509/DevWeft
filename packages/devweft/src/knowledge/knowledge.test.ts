@@ -80,7 +80,7 @@ test('each project has its own index file (scenario: Index lives apart from the 
       const projectsDir = join(dataRoot, 'projects');
       const segments = readdirSync(projectsDir);
       assert.equal(segments.length, 1);
-      const segmentDir = join(projectsDir, segments[0]);
+      const segmentDir = join(projectsDir, segments[0] ?? '');
       assert.equal(statSync(segmentDir).isDirectory(), true);
       assert.ok(existsSync(join(segmentDir, 'knowledge.db')));
     } finally {
@@ -133,7 +133,7 @@ test('corrupt index is rebuilt before search (scenario: Corrupt index file is de
 
     // Corrupt the file on disk, then reopen through a fresh index.
     const projectsDir = join(base, 'data', 'projects');
-    const segment = readdirSync(projectsDir)[0];
+    const segment = readdirSync(projectsDir)[0] ?? '';
     writeFileSync(join(projectsDir, segment, 'knowledge.db'), 'garbage not sqlite');
     const idx2 = createKnowledgeIndex({
       dataRoot: join(base, 'data'),

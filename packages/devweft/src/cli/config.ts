@@ -14,8 +14,8 @@ import type { CliIo } from './index.ts';
 export interface ConfigCommandOptions {
   roots: DataRoots;
   action: 'get' | 'set' | 'unset' | 'explain';
-  key?: string;
-  value?: string;
+  key?: string | undefined;
+  value?: string | undefined;
   project: boolean;
   all: boolean;
   json: boolean;

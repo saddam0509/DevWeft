@@ -160,7 +160,7 @@ test('startup reconciliation runs before the first dispatch (gone worker frees t
     s.controller.markRunning('t1', lease.owner, lease.token);
     s.store.recordAttempt({ taskId: 't1', owner: lease.owner, token: lease.token, attempt: 1, pid: 99999999, startTicks: 1n, bootId: 'stale-boot' });
     // Probe: a pid that does not exist is confirmed gone.
-    const outcome = reconcileStartup(s.store, s.controller, {});
+    const outcome = await reconcileStartup(s.store, s.controller, {});
     assert.equal(outcome.interrupted.length, 1);
     assert.equal(s.store.getTask('t1')?.status, 'ready');
     assert.equal(s.store.currentLease('t1'), null);

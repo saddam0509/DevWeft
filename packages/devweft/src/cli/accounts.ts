@@ -29,10 +29,10 @@ export interface AccountCommandOptions {
   args: string[];
   json: boolean;
   /** Endpoint override for tests; the CLI defaults to livedata.json discovery. */
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /** Injected client seam for tests; defaults to a LoopbackClient connection. */
-  client?: AccountApiClient;
+  client?: AccountApiClient | undefined;
 }
 
 const ACCOUNT_USAGE =
@@ -72,7 +72,7 @@ function printStatus(io: CliIo, status: AccountStatus, json: boolean): void {
   }
 }
 
-function fail(io: CliIo, sub: string, outcome: ClientOutcome<unknown>): number {
+function fail(io: CliIo, sub: string, outcome: Extract<ClientOutcome<unknown>, { ok: false }>): number {
   io.stderr(`devweft account ${sub}: ${sanitize(outcome.message)}\n`);
   return outcome.exitCode;
 }

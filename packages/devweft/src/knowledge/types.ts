@@ -72,7 +72,7 @@ export interface KnowledgeIndexOptions {
   /** Redactor applied to indexed bodies before storage. Default: `createRedactor()` from the log module. */
   redactor?: { redact(text: string): string };
   /** Called when a corrupt index file is detected and rebuilt (message is redacted by the caller). */
-  onCorrupt?: (projectId: string, message: string) => void;
+  onCorrupt?: ((projectId: string, message: string) => void) | undefined;
   /** Injectable seam for tests: file reads that may fail (unreadable-file scenario without chmod). */
   readFileBytes?: (absolutePath: string) => Buffer;
 }

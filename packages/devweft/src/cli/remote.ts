@@ -40,10 +40,10 @@ export interface RemoteCommandOptions {
   args: string[];
   json: boolean;
   /** Endpoint override for tests; the CLI defaults to livedata.json discovery. */
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /** Injected client seam for tests; defaults to a LoopbackClient connection. */
-  client?: RemoteApiClient;
+  client?: RemoteApiClient | undefined;
 }
 
 const REMOTE_USAGE =
@@ -74,7 +74,7 @@ function printRemote(io: CliIo, row: RemoteView, json: boolean): void {
   }
 }
 
-function fail(io: CliIo, sub: string, outcome: ClientOutcome<unknown>): number {
+function fail(io: CliIo, sub: string, outcome: Extract<ClientOutcome<unknown>, { ok: false }>): number {
   io.stderr(`devweft remote ${sub}: ${sanitize(outcome.message)}\n`);
   return outcome.exitCode;
 }

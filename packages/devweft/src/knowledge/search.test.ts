@@ -52,8 +52,8 @@ test('word search returns ranked contract-shaped results (scenario: Word search 
       assert.equal(typeof r.score, 'number');
     }
     // The file with three mentions outranks the one-mention file.
-    assert.equal(results[0].path, 'jobs.md');
-    assert.ok(results[0].score > results[1].score);
+    assert.equal(results[0]?.path, 'jobs.md');
+    assert.ok((results[0]?.score ?? 0) > (results[1]?.score ?? 0));
     // Porter stemming: "run" matches "running".
     assert.ok(f.index.search({ projectId: f.projectId, query: 'runs' }).length >= 1);
   } finally {
@@ -82,7 +82,7 @@ test('limit bounds the result count in score order (scenario: Limit bounds the r
     f.index.sync(f.projectId);
     const limited = f.index.search({ projectId: f.projectId, query: 'commonterm', limit: 2 });
     assert.equal(limited.length, 2);
-    assert.ok(limited[0].score >= limited[1].score);
+    assert.ok((limited[0]?.score ?? 0) >= (limited[1]?.score ?? 0));
   } finally {
     cleanup(f);
   }

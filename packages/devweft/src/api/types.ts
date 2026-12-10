@@ -26,10 +26,10 @@ export type AdmitResult =
 
 /** Header view `admit()` reads. Header names are lower-case (Node convention). */
 export interface AdmitHeaders {
-  host?: string;
-  origin?: string;
-  authorization?: string;
-  cookie?: string;
+  host?: string | undefined;
+  origin?: string | undefined;
+  authorization?: string | undefined;
+  cookie?: string | undefined;
 }
 
 /** Inputs for the pure `admit()` gate (credentials resolved by the caller). */
@@ -90,27 +90,27 @@ export interface ApiServerOptions {
   /** Owner-only bearer-token file path (created 0600 when absent). */
   tokenFile: string;
   /** Shared redactor; defaults to a fresh one from the log port. */
-  redactor?: Redactor;
+  redactor?: Redactor | undefined;
   /** Injectable clock (epoch ms); default `Date.now`. */
-  now?: () => number;
+  now?: (() => number) | undefined;
   /** Product version returned by `GET /v1/version`. Default from the package. */
-  devweftVersion?: string;
+  devweftVersion?: string | undefined;
   /** Contract version returned by `GET /v1/version`. Default `"1.0.0"`. */
-  apiVersion?: string;
+  apiVersion?: string | undefined;
   /** Bind address. Always loopback; default `127.0.0.1`. */
-  host?: string;
+  host?: string | undefined;
   /** Port to bind; default `0` (ephemeral). */
-  port?: number;
+  port?: number | undefined;
   /** One-time UI bootstrap token accepted at `GET /ui?t=…` (M1-11 mints it). */
-  uiBootstrapToken?: string;
+  uiBootstrapToken?: string | undefined;
   /** Injected controller handler for write routes; absent ⇒ 501. */
-  handlers?: TaskCommandHandler;
+  handlers?: TaskCommandHandler | undefined;
   /** Injected supervision view builder (M3-09); absent ⇒ route answers 501. */
-  supervision?: SupervisionSeam;
+  supervision?: SupervisionSeam | undefined;
   /** SSE tail poll interval in ms; default 50. */
-  ssePollMs?: number;
+  ssePollMs?: number | undefined;
   /** Built web UI directory (M5-01, ADR-019). Absent ⇒ no static serving. */
-  uiDistDir?: string;
+  uiDistDir?: string | undefined;
 }
 
 /** A running api server. */

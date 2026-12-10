@@ -54,10 +54,10 @@ export interface SuperviseCommandOptions {
   args: string[];
   json: boolean;
   /** Endpoint override; the CLI defaults to livedata.json discovery. */
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /** Injected client seam for tests; defaults to a LoopbackClient connection. */
-  client?: SuperviseApiClient;
+  client?: SuperviseApiClient | undefined;
 }
 
 const SUPERVISE_USAGE =

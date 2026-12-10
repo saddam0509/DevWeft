@@ -17,6 +17,7 @@ import { runDoctor } from './doctor.ts';
 import { runLogs } from './logs.ts';
 import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
+import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
 
@@ -47,6 +48,9 @@ const USAGE = `Usage: devweft [global options] <command> [options]
 
 Commands:
   serve                      start the controller and loopback API
+  provider list|show [p]     read-only catalogue providers
+  model list [--provider p]  read-only catalogue models
+  catalogue refresh          opt-in catalogue refresh (off by default)
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|review|resume|checkout|approve-merge <args>
@@ -361,6 +365,27 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'config': {
       return { code: await runConfigDispatch(io, roots, args, json) };
+    }
+    case 'provider': {
+      const sub = args[0] ?? '';
+      if (sub !== 'list' && sub !== 'show') return { code: subUsage(io, 'provider', 'list|show [provider]') };
+      const provider = sub === 'show' ? args.slice(1).find((a) => !a.startsWith('--')) : undefined;
+      const code = await runCatalogueCommand({ roots, json, host, port, subject: 'provider', action: sub, provider }, io);
+      return { code };
+    }
+    case 'model': {
+      const sub = args[0] ?? '';
+      if (sub !== 'list') return { code: subUsage(io, 'model', 'list [--provider <p>]') };
+      const providerIdx = args.indexOf('--provider');
+      const provider = providerIdx >= 0 ? args[providerIdx + 1] : undefined;
+      const code = await runCatalogueCommand({ roots, json, host, port, subject: 'model', action: 'list', provider }, io);
+      return { code };
+    }
+    case 'catalogue': {
+      const sub = args[0] ?? '';
+      if (sub !== 'refresh') return { code: subUsage(io, 'catalogue', 'refresh') };
+      const code = await runCatalogueRefresh({ roots, json, host, port }, io);
+      return { code };
     }
     case 'approve': {
       return { code: await runApprove(io, roots, args, { json, host, port }) };

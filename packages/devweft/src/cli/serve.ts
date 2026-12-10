@@ -35,6 +35,7 @@ import { createApiServer } from '../api/index.ts';
 import type { ApiServer } from '../api/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, SpendPolicy } from '../models/index.ts';
+import { reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -507,12 +508,18 @@ class ServeHandler implements TaskCommandHandler {
   private readonly actor: string;
   private readonly dataRootPath: string;
   private fixedCandidates: readonly Candidate[] | undefined;
+  /**
+   * User config root for the opt-in catalogue refresh (M2-01 correction,
+   * ADR-017 single writer): `devweft serve` always supplies its config root.
+   */
+  private readonly configRootPath: string | undefined;
 
-  constructor(store: Store, config: Config, actor: string, dataRootPath: string) {
+  constructor(store: Store, config: Config, actor: string, dataRootPath: string, configRootPath?: string) {
     this.store = store;
     this.config = config;
     this.actor = actor;
     this.dataRootPath = dataRootPath;
+    this.configRootPath = configRootPath;
     this.fixedCandidates = undefined;
     this.controller = this.buildController();
   }
@@ -562,6 +569,30 @@ class ServeHandler implements TaskCommandHandler {
   async handleCommand(request: TaskCommandRequest): Promise<TaskCommandResult> {
     const body = (request.body ?? {}) as Record<string, unknown>;
     try {
+      if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
+        // Opt-in catalogue refresh (M2-01 correction, ADR-017 single
+        // writer): the controller reloads the owner-supplied files on its
+        // own store. Admission (`local` scope) already ran in api.ts; the
+        // optional `catalogueRefresh` config flag is enforced client-side by
+        // `devweft catalogue refresh` before this POST. Network refresh is
+        // deferred to M2-08; nothing here dials out.
+        if (this.configRootPath === undefined) {
+          return envelope(501, 'not-implemented', 'catalogue refresh is not wired on this controller');
+        }
+        reloadCatalogueFromFiles(this.store, this.configRootPath);
+        const status = catalogueStatus(this.store);
+        return {
+          status: 200,
+          body: {
+            refreshed: status.status !== 'catalogue_missing',
+            status: status.status,
+            snapshotAt: status.snapshotAt,
+            models: status.models,
+            providers: status.providers,
+          },
+        };
+      }
+
       if (request.method === 'POST' && request.path === '/v1/tasks') {
         const projectId = typeof body.projectId === 'string' ? body.projectId : '';
         const id = typeof body.id === 'string' ? body.id : '';
@@ -715,7 +746,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   const overlayEntries = overlayResult.refused ? [] : overlayResult.entries;
   const allCandidates = mergeOverlayCandidates(bare, [...overlayEntries], config.get('allowedRunners') as string[]);
 
-  const activeHandler = new ServeHandler(store, config, 'cli', roots.data).withCandidates(allCandidates);
+  const activeHandler = new ServeHandler(store, config, 'cli', roots.data, roots.config).withCandidates(allCandidates);
   for (const projectId of seedProjects(store)) {
     activeHandler.registerProject(projectId);
   }

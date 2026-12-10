@@ -48,6 +48,19 @@ export interface ActiveSpecialist {
   tools: string[];
 }
 
+/**
+ * One tool descriptor captured at activation (M7-04b): the metadata the
+ * per-attempt MCP server lists for this task's worker. Structural mirror of
+ * the plugin host's `McpToolDescriptor` plus the owning plugin, so the MCP
+ * layer needs no second registration source.
+ */
+export interface SpecialistToolDescriptor {
+  plugin: string;
+  name: string;
+  description?: string | undefined;
+  inputSchema?: unknown;
+}
+
 /** Result of `activateSpecialists`. */
 export interface SpecialistActivation {
   taskId: string;
@@ -110,6 +123,13 @@ export interface SpecialistActivator {
   deactivateAll(input: { taskId: string; owner?: string; token?: number }): Promise<void>;
   /** The activation recorded for one task, or `null`. */
   activationFor(taskId: string): SpecialistActivation | null;
+  /**
+   * The tool descriptors captured at activation for one task (M7-04b), in
+   * activation order. Empty when the task has no live activation — the
+   * per-attempt MCP listing reads this on every `tools/list`, so tools
+   * disappear the moment the lease ends. Read-only; never starts anything.
+   */
+  toolDescriptorsFor(taskId: string): SpecialistToolDescriptor[];
 }
 
 /** Dependencies for `createSpecialistActivator`. */
@@ -501,5 +521,20 @@ export function createSpecialistActivator(options: SpecialistActivatorOptions): 
     };
   }
 
-  return { activateSpecialists, callTool, recordFileOutput, deactivateAll, activationFor };
+  function toolDescriptorsFor(taskId: string): SpecialistToolDescriptor[] {
+    const live = liveByTask.get(taskId);
+    if (live === undefined) return [];
+    const out: SpecialistToolDescriptor[] = [];
+    for (const adapter of live.adapters) {
+      for (const descriptor of adapter.tools) {
+        const entry: SpecialistToolDescriptor = { plugin: adapter.plugin, name: descriptor.name };
+        if (descriptor.description !== undefined) entry.description = descriptor.description;
+        if (descriptor.inputSchema !== undefined) entry.inputSchema = descriptor.inputSchema;
+        out.push(entry);
+      }
+    }
+    return out;
+  }
+
+  return { activateSpecialists, callTool, recordFileOutput, deactivateAll, activationFor, toolDescriptorsFor };
 }

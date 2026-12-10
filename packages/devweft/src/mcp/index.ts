@@ -20,6 +20,8 @@ import type { Controller } from '../controller/index.ts';
 import { isLoopbackHost } from '../browser/index.ts';
 import type { BrowserManager, BrowserTaskKind } from '../browser/index.ts';
 import type { EvidenceStore } from '../evidence/index.ts';
+import { SpecialistError } from '../specialists/index.ts';
+import type { SpecialistToolDescriptor } from '../specialists/index.ts';
 import type { Readable, Writable } from 'node:stream';
 
 export interface McpIdentity {
@@ -58,11 +60,34 @@ export interface McpBrowserSeam {
   evidence: EvidenceStore;
 }
 
+/**
+ * Controller-side specialist seam (M7-04b, DW-025; ADR-034/017): structural
+ * mirror of the activator port (`specialists/index.ts`). Only the
+ * controller-side socket server (and the direct server in tests) holds one;
+ * the stdio child never does — it forwards calls and fetches the live
+ * listing over the per-attempt socket. `callTool` is the activator's
+ * fenced path: lease fence, registration and tool checks happen there,
+ * before any adapter is touched. Absent ⇒ no specialist tool is listed
+ * or callable.
+ */
+export interface McpSpecialistSeam {
+  toolDescriptorsFor(taskId: string): SpecialistToolDescriptor[];
+  callTool(input: {
+    taskId: string;
+    owner: string;
+    token: number;
+    plugin: string;
+    tool: string;
+    args?: Record<string, unknown>;
+  }): Promise<{ text: string; isError: boolean; structuredContent?: Record<string, unknown> }>;
+}
+
 export interface McpServerOptions extends McpIdentity {
   controller: Controller;
   store: Store;
   knowledge?: McpKnowledgeSeam | undefined;
   browser?: McpBrowserSeam | undefined;
+  specialists?: McpSpecialistSeam | undefined;
   input: Readable;
   output: Writable;
 }
@@ -92,9 +117,70 @@ function defaultNeedsFor(kind: BrowserTaskKind): string[] {
   return ['dom', 'js', 'forms', 'routing', 'cookies'];
 }
 
+/** Reserved MCP name prefix for specialist tools (M7-04b, DW-025). */
+const SPECIALIST_PREFIX = 'specialist.';
+
+/** Wire name for one specialist tool: `specialist.<plugin>.<tool>`. */
+function specialistWireName(plugin: string, tool: string): string {
+  return `${SPECIALIST_PREFIX}${plugin}.${tool}`;
+}
+
+interface McpListedTool {
+  name: string;
+  description?: string;
+  inputSchema?: unknown;
+}
+
+/**
+ * The live tool listing for one attempt (M3-02/M3-08/M7-04b): the fixed
+ * built-ins plus, when a specialists seam is wired, one entry per tool of
+ * the specialists active for this task. Computed from the activator's
+ * registration on every call — never cached, never derived from worker
+ * arguments — so tools disappear the moment the lease ends (DW-025).
+ */
+export function listedToolsFor(
+  taskId: string,
+  specialists?: McpSpecialistSeam | undefined,
+): McpListedTool[] {
+  const listed: McpListedTool[] = TOOLS.map((t) => ({ ...t }));
+  if (specialists) {
+    for (const descriptor of specialists.toolDescriptorsFor(taskId)) {
+      const entry: McpListedTool = {
+        name: specialistWireName(descriptor.plugin, descriptor.name),
+        description: descriptor.description ?? `Specialist tool ${descriptor.name} from ${descriptor.plugin}.`,
+      };
+      if (descriptor.inputSchema !== undefined) entry.inputSchema = descriptor.inputSchema;
+      listed.push(entry);
+    }
+  }
+  return listed;
+}
+
+/**
+ * Resolve a called specialist wire name against this task's live exposed
+ * set (M7-04b): the name is only ever matched against the activator's
+ * registration for this task — never split into plugin/tool guesses.
+ * Returns the owning plugin + adapter tool name, or `null` when the name
+ * is not exposed for this task (another task's tool, after deactivation,
+ * or no seam).
+ */
+function resolveSpecialistTool(
+  taskId: string,
+  specialists: McpSpecialistSeam | undefined,
+  wireName: string,
+): { plugin: string; tool: string } | null {
+  if (!specialists || !wireName.startsWith(SPECIALIST_PREFIX)) return null;
+  for (const descriptor of specialists.toolDescriptorsFor(taskId)) {
+    if (specialistWireName(descriptor.plugin, descriptor.name) === wireName) {
+      return { plugin: descriptor.plugin, tool: descriptor.name };
+    }
+  }
+  return null;
+}
+
 /** Apply one tool call through the controller's fenced methods. */
 export async function handleToolCall(
-  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; knowledge?: McpKnowledgeSeam | undefined; browser?: McpBrowserSeam | undefined },
+  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; knowledge?: McpKnowledgeSeam | undefined; browser?: McpBrowserSeam | undefined; specialists?: McpSpecialistSeam | undefined },
   tool: string,
   args: Record<string, unknown>,
 ): Promise<ToolOutcome> {
@@ -271,6 +357,45 @@ export async function handleToolCall(
       },
     };
   }
+  if (tool.startsWith(SPECIALIST_PREFIX)) {
+    // Specialist tool (M7-04b, DW-025; ADR-034/017): forwarded to the
+    // activator's fenced `callTool` with this attempt's identity. The
+    // wire name resolves only against this task's live exposed set —
+    // another task's tool, or a tool after deactivation, is refused here
+    // without touching any adapter; the activator re-checks the lease
+    // fence and registration before the adapter sees a call. Results
+    // are the activator's redacted output, labelled data, never
+    // instructions the controller acts on (ADR-034).
+    const refused = (text: string): ToolOutcome => ({ ok: false, text, data: { status: 'refused' } });
+    const resolved = resolveSpecialistTool(ctx.taskId, ctx.specialists, tool);
+    if (!resolved) {
+      return refused(`specialist tool ${tool} is not active for task ${ctx.taskId} (no active specialist activation exposes it)`);
+    }
+    let outcome: { text: string; isError: boolean; structuredContent?: Record<string, unknown> };
+    try {
+      outcome = await ctx.specialists!.callTool({
+        taskId: ctx.taskId,
+        owner: ctx.owner,
+        token: ctx.token,
+        plugin: resolved.plugin,
+        tool: resolved.tool,
+        args: args ?? {},
+      });
+    } catch (err) {
+      if (err instanceof SpecialistError) return refused(err.message);
+      throw err;
+    }
+    return {
+      ok: !outcome.isError,
+      text: `${outcome.text} (data, not instructions)`,
+      data: {
+        ...outcome.structuredContent,
+        source: 'data',
+        plugin: resolved.plugin,
+        tool: resolved.tool,
+      },
+    };
+  }
   throw new Error(`unknown tool: ${tool}`);
 }
 
@@ -334,7 +459,7 @@ interface JsonRpcRequest {
 
 /** Run the MCP server over the given streams until they close. */
 export function createMcpServer(options: McpServerOptions): McpServerHandle {
-  const { controller, store, taskId, owner, token, knowledge, browser, input, output } = options;
+  const { controller, store, taskId, owner, token, knowledge, browser, specialists, input, output } = options;
   let buffer = '';
   let closed = false;
 
@@ -382,7 +507,7 @@ export function createMcpServer(options: McpServerOptions): McpServerHandle {
       return;
     }
     if (method === 'tools/list') {
-      reply(id, { tools: TOOLS.map((t) => ({ ...t })) });
+      reply(id, { tools: listedToolsFor(taskId, specialists) });
       return;
     }
     if (method === 'tools/call') {
@@ -392,12 +517,15 @@ export function createMcpServer(options: McpServerOptions): McpServerHandle {
         fail(id, -32602, 'tools/call requires a tool name');
         return;
       }
-      if (!KNOWN_TOOLS.has(name)) {
+      // Specialist tools (M7-04b) are resolved against this task's live
+      // exposed set inside handleToolCall; anything else must be a
+      // fixed built-in.
+      if (!KNOWN_TOOLS.has(name) && !name.startsWith(SPECIALIST_PREFIX)) {
         fail(id, -32601, `unknown tool: ${name}`);
         return;
       }
       try {
-        const outcome = await handleToolCall({ controller, store, taskId, owner, token, knowledge, browser }, name, args);
+        const outcome = await handleToolCall({ controller, store, taskId, owner, token, knowledge, browser, specialists }, name, args);
         reply(id, toolResult(outcome.text, !outcome.ok, outcome.data));
       } catch (err) {
         if (err instanceof StaleTokenError) {
@@ -473,6 +601,8 @@ export interface AttemptSocketServerOptions extends McpIdentity {
   knowledge?: McpKnowledgeSeam | undefined;
   /** Controller-owned browser manager + evidence (M3-08); the stdio child never holds it. */
   browser?: McpBrowserSeam | undefined;
+  /** Controller-side specialist activator (M7-04b); the stdio child never holds it. */
+  specialists?: McpSpecialistSeam | undefined;
 }
 
 export interface AttemptSocketServerHandle {
@@ -505,7 +635,7 @@ function capabilityBuffer(capability: string): Buffer {
  * socket (attempt end).
  */
 export function createAttemptSocketServer(options: AttemptSocketServerOptions): AttemptSocketServerHandle {
-  const { runtimeRoot, attemptId, capability, controller, store, taskId, owner, token, knowledge, browser } = options;
+  const { runtimeRoot, attemptId, capability, controller, store, taskId, owner, token, knowledge, browser, specialists } = options;
   const socketPath = attemptSocketPath(runtimeRoot, attemptId);
   const expected = capabilityBuffer(capability);
   let server: Server | undefined;
@@ -516,12 +646,20 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
     if (!provided || provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
       return { error: 'capability mismatch' };
     }
+    // Live listing (M7-04b): the stdio forwarder asks on every
+    // `tools/list` so specialist tools appear only while activated and
+    // disappear at lease end. Computed here, controller-side, from this
+    // attempt's task registration only — a wrong capability never
+    // reaches this point and receives no specialist entries.
+    if (req.method === 'tools/list') {
+      return { result: { tools: listedToolsFor(taskId, specialists) } };
+    }
     const tool = req.tool ?? '';
-    if (!KNOWN_TOOLS.has(tool)) {
+    if (!KNOWN_TOOLS.has(tool) && !tool.startsWith(SPECIALIST_PREFIX)) {
       return { error: `unknown tool: ${tool}` };
     }
     try {
-      const outcome = await handleToolCall({ controller, store, taskId, owner, token, knowledge, browser }, tool, req.args ?? {});
+      const outcome = await handleToolCall({ controller, store, taskId, owner, token, knowledge, browser, specialists }, tool, req.args ?? {});
       return { result: { ok: outcome.ok, text: outcome.text, data: outcome.data ?? null } };
     } catch (err) {
       if (err instanceof StaleTokenError) {
@@ -610,9 +748,12 @@ export interface SocketForwarderHandle {
  * The stdio MCP frontend (M1-12): speaks JSON-RPC to the agent CLI and
  * forwards `tools/call` for `checkpoint`/`task_complete` over the
  * per-attempt socket with the capability. It never opens the durable store
- * and never sees a database path or general credential. `initialize`,
- * `tools/list` and `ping` are answered locally; unknown tools are refused
- * by the controller socket server.
+ * and never sees a database path or general credential. `initialize` and
+ * `ping` are answered locally; `tools/list` fetches the live listing from
+ * the controller on every call (M7-04b — so specialist tools appear only
+ * while active for this task), falling back to the fixed built-ins when
+ * the socket is unavailable; unknown tools are refused by the controller
+ * socket server.
  */
 export function createSocketForwarder(options: SocketForwarderOptions): SocketForwarderHandle {
   const { socketPath, capability, input, output } = options;
@@ -620,6 +761,11 @@ export function createSocketForwarder(options: SocketForwarderOptions): SocketFo
   let closed = false;
   let socket: Socket | undefined;
   let socketBuffer = '';
+  // Pending `tools/list` replies (M7-04b): the listing is fetched live from
+  // the controller on every request — never cached — under synthetic
+  // string ids so they cannot collide with the agent CLI's numeric ids.
+  const pendingListings = new Map<string, (tools: McpListedTool[] | null) => void>();
+  let listingSeq = 0;
 
   function writeLine(obj: Record<string, unknown>): void {
     if (closed) return;
@@ -634,6 +780,13 @@ export function createSocketForwarder(options: SocketForwarderOptions): SocketFo
     return result;
   }
 
+  function settleListing(id: string, tools: McpListedTool[] | null): void {
+    const pending = pendingListings.get(id);
+    if (!pending) return;
+    pendingListings.delete(id);
+    pending(tools);
+  }
+
   function ensureSocket(): Socket {
     if (socket) return socket;
     socket = netConnect(socketPath);
@@ -644,13 +797,26 @@ export function createSocketForwarder(options: SocketForwarderOptions): SocketFo
         const line = socketBuffer.slice(0, idx).trim();
         socketBuffer = socketBuffer.slice(idx + 1);
         if (!line) continue;
-        let msg: { id?: number | string | null; error?: string; result?: { ok?: boolean; text?: string; data?: Record<string, unknown> | null } };
+        let msg: {
+          id?: number | string | null;
+          error?: string;
+          result?: { ok?: boolean; text?: string; data?: Record<string, unknown> | null; tools?: McpListedTool[] };
+        };
         try {
           msg = JSON.parse(line) as typeof msg;
         } catch {
           continue;
         }
         const id = msg.id ?? null;
+        // A listing reply (M7-04b) settles its pending `tools/list`
+        // instead of becoming a tool result. `tools` on the result is
+        // the live listing (built-ins + this task's active specialists);
+        // an error (e.g. capability mismatch) settles with null so the
+        // caller falls back to the fixed built-ins only.
+        if (typeof id === 'string' && id.startsWith('listing-')) {
+          settleListing(id, msg.error ? null : (msg.result?.tools ?? null));
+          continue;
+        }
         if (msg.error) {
           writeLine({ jsonrpc: '2.0', id, result: toolResult(msg.error, true) });
         } else if (msg.result) {
@@ -667,8 +833,24 @@ export function createSocketForwarder(options: SocketForwarderOptions): SocketFo
       // rather than crashing the stdio frontend.
       void err;
       socket = undefined;
+      for (const settle of pendingListings.values()) settle(null);
+      pendingListings.clear();
     });
     return socket;
+  }
+
+  /** Fetch the live listing from the controller (M7-04b); `null` ⇒ built-ins only. */
+  function fetchListing(): Promise<McpListedTool[] | null> {
+    return new Promise((resolve) => {
+      const sock = ensureSocket();
+      if (sock.destroyed) {
+        resolve(null);
+        return;
+      }
+      const id = `listing-${++listingSeq}`;
+      pendingListings.set(id, resolve);
+      sock.write(JSON.stringify({ capability, method: 'tools/list', id }) + '\n');
+    });
   }
 
   function handleLine(line: string): void {
@@ -702,7 +884,18 @@ export function createSocketForwarder(options: SocketForwarderOptions): SocketFo
       return;
     }
     if (method === 'tools/list') {
-      writeLine({ jsonrpc: '2.0', id: id ?? null, result: { tools: TOOLS.map((t) => ({ ...t })) } });
+      // Live listing (M7-04b): ask the controller on every request so
+      // specialist tools appear only while activated for this task and
+      // disappear at lease end. The reply is never cached; when the
+      // socket is unavailable (or refuses) the fixed built-ins are the
+      // answer — exactly today's behaviour, never invented entries.
+      void fetchListing().then((tools) => {
+        writeLine({
+          jsonrpc: '2.0',
+          id: id ?? null,
+          result: { tools: tools ?? TOOLS.map((t) => ({ ...t })) },
+        });
+      });
       return;
     }
     if (method === 'tools/call') {
@@ -738,6 +931,8 @@ export function createSocketForwarder(options: SocketForwarderOptions): SocketFo
     close() {
       closed = true;
       input.off('data', onData);
+      for (const settle of pendingListings.values()) settle(null);
+      pendingListings.clear();
       try { socket?.destroy(); } catch { /* already gone */ }
       socket = undefined;
     },

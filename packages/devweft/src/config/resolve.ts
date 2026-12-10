@@ -71,6 +71,12 @@ function isWider(key: ConfigKey, userValue: ConfigValue, projectValue: ConfigVal
   if (t.kind === 'max-number') {
     return (projectValue as number) > (userValue as number);
   }
+  if (t.kind === 'min-number') {
+    // Wider = lower (M3-09 stallMinutes): a project value below the user
+    // value tightens a safety threshold the user set, so it is the
+    // widening direction and is refused/ignored without approval.
+    return (projectValue as number) < (userValue as number);
+  }
   if (t.kind === 'user-only') {
     // A project value may be present but never applies: any project value
     // that differs counts as widening that is ignored and reported.

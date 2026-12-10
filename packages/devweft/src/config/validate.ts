@@ -43,6 +43,11 @@ function valueIssue(file: string, spec: KeySpec, value: unknown): ConfigIssue | 
   if (spec.kind === 'number') {
     if (typeof value !== 'number' || !Number.isFinite(value)) return bad(spec.key, 'expected a finite number');
     if (spec.minimum !== undefined && value < spec.minimum) return bad(spec.key, `must be at least ${spec.minimum}`);
+    // M3-09: stallMinutes is a whole-minute threshold, so fractional
+    // values (e.g. 1.5) are rejected alongside zero/negative.
+    if (spec.key === 'stallMinutes' && !Number.isInteger(value)) {
+      return bad(spec.key, 'must be a positive integer number of minutes');
+    }
     return undefined;
   }
   if (spec.kind === 'string-enum') {

@@ -66,6 +66,11 @@ The CI licence check SHALL refuse a new dependency whose licence is not on the A
 - **WHEN** a fixture manifest adds a dependency licensed MIT
 - **THEN** the check passes for that dependency
 
+#### Scenario: CI runs the licence gate on every pull request
+
+- **WHEN** a pull request adds an exact-pinned devDependency and CI runs
+- **THEN** the licence check runs as a required gate and the new dependency's licence is recorded in the change design
+
 ### Requirement: Owner-reviewed licence exception
 
 The CI licence check SHALL pass a dependency outside the ADR-028 allowlist only when a recorded owner exception names that package, version, licence, reason and date; only the local owner SHALL record an exception, and no agent SHALL record one. (DW-001; ADR-028)

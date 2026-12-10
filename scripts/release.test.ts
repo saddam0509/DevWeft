@@ -68,6 +68,9 @@ function runRelease(args: string[]): Promise<{ code: number; stdout: string; std
 
 test('collectFromLockfile lists each bundled component once, excluding dev-only entries', () => {
   assert.deepEqual(collectFromLockfile(LOCK), BUNDLED);
+  // an npm workspace link (first-party package) is not a third-party component
+  const withLink = { packages: { ...LOCK.packages, 'node_modules/devweft': { resolved: 'packages/devweft', link: true } } };
+  assert.deepEqual(collectFromLockfile(withLink), BUNDLED);
 });
 
 test('renderNotices lists every bundled component once with name, version, licence, source and bundled flag', () => {

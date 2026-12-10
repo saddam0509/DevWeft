@@ -108,7 +108,7 @@ function makeSession(w: World) {
 // Protocol
 // ---------------------------------------------------------------------------
 
-test('initialize negotiates and tools/list advertises task_complete, checkpoint and knowledge.search', async () => {
+test('initialize negotiates and tools/list advertises task_complete, checkpoint, knowledge.search and browser.check', async () => {
   const w = makeWorld();
   try {
     const s = makeSession(w);
@@ -118,7 +118,7 @@ test('initialize negotiates and tools/list advertises task_complete, checkpoint 
     s.notify('notifications/initialized', {});
     const list = await s.send('tools/list', {});
     const tools = (list.result?.tools ?? []) as Array<{ name: string }>;
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['checkpoint', 'knowledge.search', 'task_complete']);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['browser.check', 'checkpoint', 'knowledge.search', 'task_complete']);
     const ping = await s.send('ping', {});
     assert.ok(ping.result);
     s.server.close();
@@ -215,17 +215,17 @@ test('checkpoint with a stale token is refused and saves nothing', async () => {
   } finally { w.cleanup(); }
 });
 
-test('handleToolCall surfaces StaleTokenError text for a stale checkpoint', () => {
+test('handleToolCall surfaces StaleTokenError text for a stale checkpoint', async () => {
   const w = makeWorld();
   try {
-    assert.throws(
-      () => handleToolCall(
+    async function act() {
+      await handleToolCall(
         { controller: w.controller, store: w.store, taskId: 't1', owner: w.owner, token: 424242 },
         'checkpoint',
         { state: {} },
-      ),
-      StaleTokenError,
-    );
+      );
+    }
+    await assert.rejects(act, StaleTokenError);
     assert.equal(w.store.latestCheckpoint('t1'), null);
   } finally { w.cleanup(); }
 });

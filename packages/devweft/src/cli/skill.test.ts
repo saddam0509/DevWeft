@@ -115,6 +115,53 @@ test('skill CLI lists, shows and overrides through the loopback controller', asy
   }
 });
 
+/** A clean skill folder the owner can add via `devweft skill add`. */
+function makeAddFolder(f: Fixture, name: string): string {
+  const src = join(f.home, name);
+  mkdirSync(join(src, 'references'), { recursive: true });
+  writeFileSync(join(src, 'SKILL.md'), `---\nname: ${name}\ndescription: Does ${name} things.\n---\nBody\n`);
+  writeFileSync(join(src, 'references', 'a.md'), 'ref\n');
+  writeFileSync(join(src, 'LICENSE'), 'MIT License\n');
+  return src;
+}
+
+test('skill CLI add lands, inspects and decides through the loopback controller, nothing activated (scenario: Owner adds a local skill folder)', async () => {
+  const f = await setup();
+  try {
+    const src = makeAddFolder(f, 'table-format');
+    const cap = captureIo();
+    const code = await runSkillCommand({ roots: f.roots, args: ['add', src], json: true }, cap.io);
+    assert.equal(code, 0, cap.err.join(''));
+    const out = JSON.parse(cap.out.join('')) as Record<string, unknown>;
+    assert.equal(typeof out.intakeId, 'string');
+    assert.equal(out.risk, 'low');
+    assert.equal(typeof out.label, 'string');
+    assert.equal(/\bsafe\b/i.test(String(out.label)), false);
+    const row = f.store.getSkillIntake(out.intakeId as string);
+    assert.ok(row, 'intake row exists');
+    assert.ok(row?.treeDigest, 'digest pinned by the built-in inspection');
+    assert.equal(f.store.getActiveSkillRegistryEntry('table-format'), null, 'nothing activated');
+    assert.equal(f.store.listAllSkillRegistryEntries().length, 0);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('skill CLI add requires exactly one directory argument (usage error, no writes)', async () => {
+  const f = await setup();
+  try {
+    for (const args of [['add'], ['add', 'one', 'two']]) {
+      const cap = captureIo();
+      const code = await runSkillCommand({ roots: f.roots, args, json: false }, cap.io);
+      assert.equal(code, 2);
+      assert.match(cap.err.join(''), /skill-dir/);
+    }
+    assert.equal(f.store.listSkillIntakes().length, 0, 'no intake written');
+  } finally {
+    await teardown(f);
+  }
+});
+
 test('skill CLI override without --reason is a usage error (exit 2)', async () => {
   const f = await setup();
   try {

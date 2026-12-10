@@ -21,6 +21,7 @@ Traceability: DW-012, DW-013, DW-017, DW-022, DW-024; ADR-017, ADR-024, ADR-026,
 ### Modified Capabilities
 - `skill-registry`: dispatch-time activation and refusal (ADDED requirement).
 - `browser-manager`: task access through the controller with evidence (ADDED requirement).
+- `skill-intake`: owner adds a skill through the controller (ADDED requirement); without it scenario 6 cannot be run by the owner.
 
 ## Impact
 

@@ -149,7 +149,7 @@ test('tools/list advertises knowledge.search', async () => {
     const s = makeSession(w);
     const list = await s.send('tools/list', {});
     const tools = (list.result?.tools ?? []) as Array<{ name: string }>;
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['checkpoint', 'knowledge.search', 'task_complete']);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['browser.check', 'checkpoint', 'knowledge.search', 'task_complete']);
     s.server.close();
   } finally { w.cleanup(); }
 });
@@ -200,7 +200,7 @@ test('missing project scope is rejected (scenario: Missing project scope is reje
   const w = makeWorld();
   try {
     // A caller-supplied different project must not widen the scope.
-    const mismatched = handleToolCall(
+    const mismatched = await handleToolCall(
       { controller: w.controller, store: w.store, taskId: 't1', owner: w.owner, token: w.token, knowledge: w.index },
       'knowledge.search',
       { query: 'zanzibar', projectId: 'p2' },
@@ -208,7 +208,7 @@ test('missing project scope is rejected (scenario: Missing project scope is reje
     assert.equal(mismatched.ok, false);
     assert.deepEqual((mismatched.data?.results ?? []) as unknown[], []);
     // A task that does not exist has no derivable scope.
-    const unknownTask = handleToolCall(
+    const unknownTask = await handleToolCall(
       { controller: w.controller, store: w.store, taskId: 'no-such-task', owner: 'x', token: 1, knowledge: w.index },
       'knowledge.search',
       { query: 'quokka' },
@@ -216,7 +216,7 @@ test('missing project scope is rejected (scenario: Missing project scope is reje
     assert.equal(unknownTask.ok, false);
     assert.deepEqual((unknownTask.data?.results ?? []) as unknown[], []);
     // A matching projectId argument is accepted and stays scoped.
-    const matching = handleToolCall(
+    const matching = await handleToolCall(
       { controller: w.controller, store: w.store, taskId: 't1', owner: w.owner, token: w.token, knowledge: w.index },
       'knowledge.search',
       { query: 'quokka', projectId: 'p1' },
@@ -268,19 +268,19 @@ test('injected instruction text has no effect (scenario: Injected instruction te
 test('invalid kind and missing query are refused without rows', async () => {
   const w = makeWorld();
   try {
-    const badKind = handleToolCall(
+    const badKind = await handleToolCall(
       { controller: w.controller, store: w.store, taskId: 't1', owner: w.owner, token: w.token, knowledge: w.index },
       'knowledge.search',
       { query: 'quokka', kind: 'banana' },
     );
     assert.equal(badKind.ok, false);
-    const noQuery = handleToolCall(
+    const noQuery = await handleToolCall(
       { controller: w.controller, store: w.store, taskId: 't1', owner: w.owner, token: w.token, knowledge: w.index },
       'knowledge.search',
       {},
     );
     assert.equal(noQuery.ok, false);
-    const noSeam = handleToolCall(
+    const noSeam = await handleToolCall(
       { controller: w.controller, store: w.store, taskId: 't1', owner: w.owner, token: w.token },
       'knowledge.search',
       { query: 'quokka' },

@@ -240,3 +240,7 @@ temp store — no network, no real plugin process:
 - None blocking. The descriptor accessor is the only activator change;
   if the lead architect prefers names-only listings it can be dropped
   without changing the module contract.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff. The task identity for listing and calling specialist tools comes only from the attempt context bound to the authenticated per-attempt socket (`ctx.taskId`), never from tool arguments; calls resolve against the live exposed set and go through the activator's fenced `callTool`, so another task's worker neither sees nor reaches them. Listings are recomputed on every `tools/list` and never cached, so tools disappear at lease end. Outputs are redacted and labelled as data. Merged docs/foundation cleanly. Reran: lint clean; `tsc` 0 errors; `npm run check` (CI=true) 1493 pass / 0 fail / 14 skipped; `openspec validate --strict` valid.

@@ -37,3 +37,29 @@ md.renderer.rules.link_open = (tokens: any[], idx: number, options: any, env: an
 export function renderMarkdown(source: string): string {
   return md.render(source);
 }
+
+// --- M5-02: mermaid fence extraction -------------------------------------
+// Fenced ```mermaid blocks are split out BEFORE markdown-it parsing, so
+// diagram source (however malicious) never reaches the HTML renderer; the
+// UI renders each diagram through the non-executing Mermaid path
+// (mermaid.ts) and the surrounding Markdown through renderMarkdown().
+
+export type MarkdownPart =
+  | { kind: 'markdown'; source: string }
+  | { kind: 'mermaid'; source: string };
+
+const MERMAID_FENCE = /^```mermaid[^\n]*\n([\s\S]*?)^```[^\n]*$/gm;
+
+export function splitMermaidBlocks(source: string): MarkdownPart[] {
+  const parts: MarkdownPart[] = [];
+  let last = 0;
+  for (const match of source.matchAll(MERMAID_FENCE)) {
+    const start = match.index ?? 0;
+    if (start > last) parts.push({ kind: 'markdown', source: source.slice(last, start) });
+    parts.push({ kind: 'mermaid', source: (match[1] ?? '').trim() });
+    last = start + match[0].length;
+  }
+  if (last < source.length) parts.push({ kind: 'markdown', source: source.slice(last) });
+  if (parts.length === 0) parts.push({ kind: 'markdown', source });
+  return parts;
+}

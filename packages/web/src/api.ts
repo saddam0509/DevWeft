@@ -74,6 +74,76 @@ export async function sessionScopes(): Promise<readonly string[]> {
   return result.ok ? ['local'] : [];
 }
 
+/** The recorded diff text for a task (M5-02): '' when none is recorded. */
+export async function getTaskDiff(taskId: string): Promise<ApiResult<string>> {
+  const result = await getJson(`/v1/tasks/${encodeURIComponent(taskId)}/diff`);
+  if (!result.ok) return result;
+  const body = result.value as { diff?: unknown };
+  return { ok: true, value: typeof body.diff === 'string' ? body.diff : '' };
+}
+
+export interface SkillIntakeView {
+  id: string;
+  sourceName: string;
+  origin: string;
+  licence: string;
+  status: string;
+}
+
+/** Skill intakes awaiting review (M5-02): existing read route, ?status=review. */
+export async function listReviewSkills(): Promise<ApiResult<SkillIntakeView[]>> {
+  const result = await getJson('/v1/skills?status=review');
+  if (!result.ok) return result;
+  const body = result.value as { skills?: SkillIntakeView[] };
+  const skills = body.skills ?? [];
+  if (skills.length === 0) return { ok: false, failure: classifyFailure(EMPTY_TASKS) };
+  return { ok: true, value: skills };
+}
+
+/** POST one skill decision; the server envelope is authoritative. */
+export async function postSkillDecision(
+  intakeId: string,
+  command: 'approve' | 'reject',
+): Promise<ApiResult<unknown>> {
+  let res: Response;
+  try {
+    res = await fetch(`/v1/skills/${encodeURIComponent(intakeId)}/commands`, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ command }),
+    });
+  } catch {
+    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  const envelope = body as { error?: { code?: string; message?: string } } | null;
+  if (!res.ok || envelope?.error) {
+    const code = envelope?.error?.code ?? 'unknown';
+    const message = envelope?.error?.message ?? `request failed (${res.status})`;
+    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
+  }
+  return { ok: true, value: body };
+}
+
+export interface LicenceEntryView {
+  name: string;
+  version: string;
+  license: string;
+}
+
+/** Third-party notices entries (M5-02): identical to the CLI's parser output. */
+export async function getLicences(): Promise<ApiResult<LicenceEntryView[]>> {
+  const result = await getJson('/v1/about/licences');
+  if (!result.ok) return result;
+  const body = result.value as { licences?: LicenceEntryView[] };
+  return { ok: true, value: body.licences ?? [] };
+}
+
 /** POST an approval decision; the server envelope is authoritative. */
 export async function postApproval(taskId: string, decision: 'merge' | 'reject'): Promise<ApiResult<unknown>> {
   let res: Response;

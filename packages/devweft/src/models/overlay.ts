@@ -10,7 +10,10 @@
 // ---------------------------------------------------------------
 
 import { statSync, readFileSync } from 'node:fs';
+import { dirname, win32 } from 'node:path';
 
+import { Platform } from '../platform/index.ts';
+import type { OwnerOnlyDirCheck } from '../platform/index.ts';
 import type { Candidate } from './index.ts';
 
 /**
@@ -74,11 +77,11 @@ export interface ReviewedOverlayResult {
  *   - access must be one of: local, api-key, free-tier, subscription-cli
  *   - `reviewedBy`, `reviewedAt`, `evidence` must be present on every entry
  *
- * Stateful (POSIX) checks — injected via `stat` parameter:
- *   - `uid` from `stat` must equal `process.getuid()`
- *   - `(mode & 0o077)` from `stat` must be `0`  (owner-only, 0600)
- *   On Windows the check is skipped and doctor warns that owner-only ACLs
- *   are deferred to M6 (the code path checks for that).
+ * Stateful checks:
+ *   - POSIX: `uid` from `stat` must equal `process.getuid()` and
+ *     `(mode & 0o077)` must be `0` (owner-only, 0600).
+ *   - Windows: a real ACL check on the containing directory (owner-only
+ *     root ⇒ file protected); a non-owner-only directory refuses the file.
  *
  * @param path          Path to the reviewed-overlay.json file
  * @param options.stat  Override for `statSync`; when omitted the real
@@ -97,17 +100,30 @@ export type OwnerOnlyCheck =
   | { ok: true }
   | { ok: false; reason: string; detail: string };
 
+/** Injectable seams for the shared owner-only file check (Windows ACL). */
+export interface OwnerOnlyFileOptions {
+  /** Containing-directory ACL check on Windows; defaults to the platform check. */
+  aclCheck?: OwnerOnlyDirCheck | undefined;
+  /** Node platform string; defaults to process.platform. */
+  platform?: string | undefined;
+}
+
 /**
- * Shared owner-only file check (M2-08a task 1.4): stat first; on POSIX the
- * file must be owned by the current user and not group- or world-readable.
- * Used by `loadReviewedOverlay` here and by the gateway-token reader in
- * `cli/serve.ts`, so both files follow identical rules. On Windows the
- * check is skipped (doctor warns; Tier 2 reduced guarantees, ADR-023).
- * An absent file is not an error: it simply yields no entries/token.
+ * Shared owner-only file check (M2-08a task 1.4; M8-02 for Windows): stat
+ * first; on POSIX the file must be owned by the current user and not
+ * group- or world-readable. On Windows the file's own ACL and its
+ * containing directory's ACL are both read back — an independently
+ * permissive explicit ACE on the child fails even under an owner-only
+ * root, and a non-owner-only directory refuses. Used by
+ * `loadReviewedOverlay` here and by the gateway-token reader in
+ * `cli/serve.ts`, so both files follow identical rules. An absent file
+ * is not an error: it simply yields no entries/token (stat runs before
+ * any ACL work).
  */
 export function checkOwnerOnlyFile(
   path: string,
   statOverride?: typeof statSync,
+  options?: OwnerOnlyFileOptions,
 ): OwnerOnlyCheck | { absent: true } {
   let ownStat;
   try {
@@ -116,8 +132,25 @@ export function checkOwnerOnlyFile(
     if ((err as { code?: string }).code === 'ENOENT') return { absent: true };
     return { ok: false, reason: 'owner-only-file-unreadable', detail: 'cannot-stat' };
   }
+  const platform = options?.platform ?? process.platform;
+  if (platform === 'win32') {
+    if (typeof ownStat.isFile === 'function' && !ownStat.isFile()) {
+      return { ok: false, reason: 'owner-only-file-not-regular', detail: `not-regular:${path}` };
+    }
+    const check = options?.aclCheck;
+    const fileCheck = (check ?? Platform.ownerOnlyPathCheck)(path);
+    if (!fileCheck.ok) {
+      return { ok: false, reason: 'owner-only-file-not-owner-only', detail: `file:${path}:${fileCheck.problems.join('; ')}` };
+    }
+    const dir = platform === 'win32' ? win32.dirname(path) : dirname(path);
+    const dirCheck = (check ?? Platform.ownerOnlyDirCheck)(dir);
+    if (!dirCheck.ok) {
+      return { ok: false, reason: 'owner-only-dir-not-owner-only', detail: `dir:${dir}:${dirCheck.problems.join('; ')}` };
+    }
+    return { ok: true };
+  }
   const realUid = typeof process !== 'undefined' && process.getuid ? process.getuid() : 0;
-  if (process.platform !== 'win32' && ownStat.uid !== undefined && ownStat.mode !== undefined) {
+  if (ownStat.uid !== undefined && ownStat.mode !== undefined) {
     if (ownStat.uid !== realUid) {
       return { ok: false, reason: 'owner-only-file-not-owner', detail: `uid:${ownStat.uid}!=${realUid}` };
     }
@@ -139,11 +172,16 @@ export function loadReviewedOverlay(
   options?: {
     stat?: typeof statSync;
     read?: typeof readFileSync;
+    aclCheck?: OwnerOnlyDirCheck | undefined;
+    platform?: string | undefined;
   }
 ): ReviewedOverlayResult {
-  // --- ownership / mode check FIRST (POSIX) --------------------------------
+  // --- ownership / ACL check FIRST -----------------------------------------
   // Content from a file that is not owner-only is never trusted, let alone read.
-  const ownerCheck = checkOwnerOnlyFile(path, options?.stat);
+  const ownerCheck = checkOwnerOnlyFile(path, options?.stat, {
+    aclCheck: options?.aclCheck,
+    platform: options?.platform,
+  });
   if ('absent' in ownerCheck) return { entries: [] };
   if (!ownerCheck.ok) {
     if (ownerCheck.reason === 'owner-only-file-unreadable') {
@@ -151,6 +189,15 @@ export function loadReviewedOverlay(
     }
     if (ownerCheck.reason === 'owner-only-file-not-owner') {
       return refused('overlay-file-not-owner', ownerCheck.detail);
+    }
+    if (ownerCheck.reason === 'owner-only-file-not-regular') {
+      return refused('overlay-file-not-regular', ownerCheck.detail);
+    }
+    if (ownerCheck.reason === 'owner-only-file-not-owner-only') {
+      return refused('overlay-file-not-owner-only', ownerCheck.detail);
+    }
+    if (ownerCheck.reason === 'owner-only-dir-not-owner-only') {
+      return refused('overlay-dir-not-owner-only', ownerCheck.detail);
     }
     return refused('overlay-file-mode-not-owner-only', ownerCheck.detail);
   }

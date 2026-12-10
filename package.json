@@ -12,6 +12,11 @@
   "scripts": {
     "test": "node --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.ts\"",
     "check": "node scripts/check-boundaries.ts && npm test",
+    "typecheck": "node scripts/typecheck.ts",
     "release:check": "node scripts/release.ts check"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2"
   }
 }

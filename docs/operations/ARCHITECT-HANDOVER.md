@@ -89,6 +89,16 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - Migrations: 7 skill intake, 8 test evidence, 9 git remote, 10 skill registry. M3-06 and M4-01 ship marked placeholders; replace them at integration, merging in migration order.
   - Next waves: M3-02 after M3-01; M3-04 then M3-05 after M3-03; M3-07 after M3-06; M4-02 after M3-01 and M4-01. M2-07 waits on OA-3; browser engine adapters wait on OA-14.
   - Launcher and rules: the scratchpad's `launch.py` and `common-rules.txt`, recreated from these notes if the scratchpad is lost.
+- 2026-12-10: release 0.2 code and the first release 0.3 wave are integrated, baseline `181807c`: 849 tests, 35 strict specs.
+  - Merged: M4-01 1339fdf (#43), M3-01 1f7d7c8 (#40), M2-08a 8e990f0 and M2-08b 30123a9 (#39, change archived), M3-04 181807c (#44). Workers stopped and archived; worktrees kept.
+  - Architect fixes in review: M4-01 git option injection through the remote URL (URL allowlist plus `--`); M3-01 symlink to a secret file indexed (target path now checked); M2-08a startup candidates pinned so rebuilds never applied (now seeded); M2-08b every project gated by leadership (now opt-in per project, new requirement); M3-04 approval row written outside the status transaction (now atomic). Each fix has a test that fails without it.
+  - In flight (slug: IMPL / REVIEW, base 30123a9 unless noted):
+    - M3-02 `m3-02-knowledge-search`: 2414ea4d / ac7a146d (#45); owns `ServeHandler.knowledgeIndex()`
+    - M3-07 `m3-07-browser-manager`: f74136a4 / 541c922f (#46); no engine adapter (OA-14)
+    - M4-02 `m4-02-project-onboarding`: 8d7f9b73 / f1b8fd12 (#47); unify its index factory with M3-02's at merge
+    - M3-05 `m3-05-skill-registry`: d5b3acf2 / b5b8bbb0 (#48), base 181807c, migration 10
+  - Merge conflicts recur in `api/api.ts` (kind union, route list, switch cases), `cli/index.ts` and `cli/serve.ts`: concatenate both sides and restore the shared closing lines that git attributes to one side.
+  - Release 0.2 acceptance (EXECUTION scenarios 1–4) is owner-run per RELEASE-0.2-RUNBOOK (OA-15).
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
 - Next ready after review:

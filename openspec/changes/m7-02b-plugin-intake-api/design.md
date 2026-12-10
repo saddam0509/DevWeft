@@ -101,3 +101,7 @@ ADR-017; ADR-018). Settled mechanics below; no requirement changes
 No platform-specific behaviour: the approval description already carries the
 reduced-isolation label on win32 (part A), and the routes/CLI are
 platform-neutral.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff. Plugin reads are read scope and mutations are local scope, with `requireHumanPrincipal` in every serve handler. The full-network acknowledgement is enforced on the server: `approvePlugin` receives `acknowledgeFullNetwork` only when the body sets it to `true`. The CLI's `--acknowledge-full-network` gate is an extra check, not the only one. Tests cover the HTTP acknowledgement refusal, non-human principals (403), admission (401), and kind isolation in both directions over HTTP. Merged docs/foundation cleanly. Reran: `tsc` 0 errors; `npm run check` (CI=true) 1420 pass / 0 fail; `openspec validate --strict` valid.

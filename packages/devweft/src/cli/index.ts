@@ -23,6 +23,7 @@ import { runKnowledgeCommand } from './knowledge.ts';
 import { runSuperviseCommand } from './supervise.ts';
 import { runRemoteCommand } from './remote.ts';
 import { runSkillCommand } from './skill.ts';
+import { runPluginCommand } from './plugin.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 import { runDeviceCommand } from './device.ts';
@@ -80,6 +81,7 @@ Commands:
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
   remote-access pair|status|revoke <args>  remote mode pairing + sessions (M7-03)
   skill list|show|approve|override|reject <args>
+  plugin add|list|show|approve|reject|revoke <args>
   onboard --project <id> analyse|import|manual|skip|defer
   approve <gate-id>
   ui
@@ -420,6 +422,14 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017 single writer): the running
       // controller owns the store; skill decisions go through its API.
       const code = await runSkillCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'plugin': {
+      // Loopback client only (ADR-017 single writer; M7-02b, ADR-034): the
+      // running controller owns the store; plugin intake decisions go
+      // through its API and are gated server-side by the human-principal
+      // check (ADR-018).
+      const code = await runPluginCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'leader': {

@@ -13,7 +13,8 @@ import type { Redactor } from '../log/index.ts';
 import { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from '../store/index.ts';
 import type { Store, StoredAccount, StoredEvent, StoredSkillIntake } from '../store/index.ts';
 import { catalogueStatus } from '../catalogue/index.ts';
-import { verdictFor } from '../skills/index.ts';
+import { skillPathsFor, verdictFor } from '../skills/index.ts';
+import type { SkillPathPlatform } from '../skills/index.ts';
 import { admit } from './admit.ts';
 import { requireBearerToken } from './token.ts';
 import { ApiError } from './types.ts';
@@ -50,7 +51,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths';
 }
 
 const ROUTES: readonly Route[] = [
@@ -97,6 +98,16 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'remotes', ':projectId', 'commands'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':projectId', 'push'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':projectId', 'github'], scope: 'local', kind: 'command' },
+  // --- M3-05 skill registry (ADR-024; DW-012/DW-013/DW-022/DW-023) ---
+  // Literal segments are listed before the intake `:id` routes so
+  // `/v1/skills/registry` and `/v1/skills/paths` cannot shadow-match an
+  // intake id. Reads are read-scope and served from the store; writes are
+  // local-scope and delegate to the serve handler's registry method, which
+  // gates them with the human-principal check (ADR-017 single writer).
+  { method: 'GET', segments: ['v1', 'skills', 'registry'], scope: 'read', kind: 'skill-registry-list' },
+  { method: 'GET', segments: ['v1', 'skills', 'registry', ':name'], scope: 'read', kind: 'skill-registry-get' },
+  { method: 'GET', segments: ['v1', 'skills', 'paths'], scope: 'read', kind: 'skill-paths' },
+  { method: 'POST', segments: ['v1', 'skills', 'registry', ':name', 'commands'], scope: 'local', kind: 'command' },
   // Skill intake (ADR-024, DW-012/DW-022; M3-04): reads are read-scope and
   // served from the store (intake + findings + scan runs + approvals +
   // verdict); decisions are local-scope writes delegated to the serve
@@ -172,6 +183,32 @@ function serializeSkillDetail(store: Store, row: StoredSkillIntake): Record<stri
     verdict: verdict.label,
     incompleteScanners: verdict.incompleteScanners,
   };
+}
+
+// --- M3-05 skill registry (ADR-024): the registry read shape. ---
+
+/** Registry read shape: identity, approval snapshot, pin status — no paths beyond the pinned store path. */
+function serializeSkillRegistryEntry(row: import('../store/index.ts').StoredSkillRegistryEntry): Record<string, unknown> {
+  return {
+    name: row.name,
+    digest: row.digest,
+    origin: row.origin,
+    licence: row.licence,
+    scannerVersions: row.scannerVersions,
+    findings: row.findings,
+    approver: row.approver,
+    approvedAt: row.approvedAt,
+    status: row.status,
+    active: row.isActive,
+    pinnedPath: row.pinnedPath,
+    intakeId: row.intakeId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function skillsPathPlatform(value: string | null): SkillPathPlatform {
+  return value === 'win32' || value === 'darwin' ? value : 'linux';
 }
 
 function serializeAccount(store: Store, row: StoredAccount): Record<string, unknown> {
@@ -546,6 +583,32 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             writeJson(res, 200, { skill: serializeSkillDetail(internals.store, row) }, redactor);
+            return;
+          }
+          // --- M3-05 skill registry reads (ADR-024): read-scope, store-backed. ---
+          case 'skill-registry-list': {
+            const entries = internals.store
+              .listAllSkillRegistryEntries()
+              .map((row) => serializeSkillRegistryEntry(row));
+            writeJson(res, 200, { skills: entries }, redactor);
+            return;
+          }
+          case 'skill-registry-get': {
+            const name = decodeURIComponent(params.name as string);
+            const digest = url.searchParams.get('digest');
+            const entry = digest !== null && digest !== ''
+              ? internals.store.getSkillRegistryEntry(name, digest)
+              : internals.store.getActiveSkillRegistryEntry(name);
+            if (entry === null) {
+              writeEnvelope(res, 404, 'not-found', `no approved registry entry for skill "${name}"`, redactor);
+              return;
+            }
+            writeJson(res, 200, { skill: serializeSkillRegistryEntry(entry) }, redactor);
+            return;
+          }
+          case 'skill-paths': {
+            const agent = url.searchParams.get('agent') ?? 'opencode';
+            writeJson(res, 200, { paths: skillPathsFor(agent, skillsPathPlatform(url.searchParams.get('platform')), internals.store) }, redactor);
             return;
           }
           case 'leadership-get': {

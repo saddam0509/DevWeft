@@ -62,7 +62,9 @@ import type { AccountStatus } from '../accounts/index.ts';
 import { DEFAULT_REFRESH_DESTINATION, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
-import { SkillsError, approveSkill, overrideSkill, rejectSkill } from '../skills/index.ts';
+import { SkillsError, SkillRegistry, approveSkill, markSkillPathVerified, overrideSkill, promoteSkill, rejectSkill, revokeSkill, rollbackSkill, verifySkill } from '../skills/index.ts';
+import type { SkillPathPlatform } from '../skills/index.ts';
+import type { StoredSkillRegistryEntry } from '../store/index.ts';
 import { createOnboardingService, OnboardingError } from '../onboarding/index.ts';
 import type { ImportSource, ManualDef, OnboardingChoice, OnboardingService } from '../onboarding/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
@@ -905,6 +907,9 @@ export class ServeHandler implements TaskCommandHandler {
     if (request.method === 'POST' && (request.path === '/v1/accounts' || /^\/v1\/accounts\/[^/]+\/commands$/.test(request.path))) {
       return this.handleAccountCommand(request, body);
     }
+    if (request.method === 'POST' && /^\/v1\/skills\/registry\/[^/]+\/commands$/.test(request.path)) {
+      return this.handleSkillRegistryCommand(request, body);
+    }
     if (request.method === 'POST' && /^\/v1\/skills\/[^/]+\/commands$/.test(request.path)) {
       return this.handleSkillCommand(request, body);
     }
@@ -1160,6 +1165,122 @@ export class ServeHandler implements TaskCommandHandler {
         return envelope(403, 'insufficient-scope', err.message);
       }
       if (err instanceof SkillsError) {
+        return envelope(400, 'bad-request', err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
+   * Skill registry writes (M3-05, ADR-024/017; DW-012/DW-013/DW-022/DW-023):
+   * promote / revoke / rollback / verify / activate / mark-path-verified.
+   * Admission (`local` scope) already ran in api.ts; the human-principal
+   * check runs here with the admitted Principal before any write — a
+   * remote, agent, or architect principal is refused (403, nothing
+   * written). The controller is the single writer: promotion copies into
+   * `<data>/skills/…` and activation copies into the task checkout here.
+   */
+  private handleSkillRegistryCommand(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+      const match = /^\/v1\/skills\/registry\/([^/]+)\/commands$/.exec(request.path);
+      const name = match ? decodeURIComponent(match[1] as string) : '';
+      const command = typeof body.command === 'string' ? body.command : '';
+      const registry = new SkillRegistry(this.store, this.dataRootPath);
+      switch (command) {
+        case 'promote': {
+          const intakeId = typeof body.intakeId === 'string' ? body.intakeId : '';
+          if (intakeId.trim() === '') {
+            return envelope(400, 'bad-request', 'intakeId is required to promote a skill');
+          }
+          const entry = promoteSkill(this.store, { dataRoot: this.dataRootPath, intakeId, principal: request.principal });
+          return { status: 200, body: { skill: serializeRegistryEntry(entry) } };
+        }
+        case 'approve-promote': {
+          const intakeId = typeof body.intakeId === 'string' ? body.intakeId : '';
+          if (intakeId.trim() === '') {
+            return envelope(400, 'bad-request', 'intakeId is required to approve and promote a skill');
+          }
+          const entry = registry.approveAndPromote(intakeId, request.principal);
+          return { status: 200, body: { skill: serializeRegistryEntry(entry) } };
+        }
+        case 'verify': {
+          const digest = typeof body.digest === 'string' && body.digest !== '' ? body.digest : undefined;
+          const result = verifySkill(this.store, {
+            dataRoot: this.dataRootPath,
+            name,
+            ...(digest !== undefined ? { digest } : {}),
+            actor: request.principal.id,
+          });
+          return { status: 200, body: { verification: result } };
+        }
+        case 'revoke': {
+          const digest = typeof body.digest === 'string' && body.digest !== '' ? body.digest : undefined;
+          const entry = revokeSkill(this.store, {
+            dataRoot: this.dataRootPath,
+            name,
+            ...(digest !== undefined ? { digest } : {}),
+            principal: request.principal,
+          });
+          return { status: 200, body: { skill: serializeRegistryEntry(entry) } };
+        }
+        case 'rollback': {
+          const toDigest = typeof body.digest === 'string' ? body.digest : typeof body.toDigest === 'string' ? body.toDigest : '';
+          if (toDigest.trim() === '') {
+            return envelope(400, 'bad-request', 'digest is required to roll back a skill');
+          }
+          const entry = rollbackSkill(this.store, {
+            dataRoot: this.dataRootPath,
+            name,
+            toDigest,
+            principal: request.principal,
+          });
+          return { status: 200, body: { skill: serializeRegistryEntry(entry) } };
+        }
+        case 'activate': {
+          const taskId = typeof body.taskId === 'string' ? body.taskId : '';
+          const checkoutPath = typeof body.checkoutPath === 'string' ? body.checkoutPath : '';
+          const skillIds = Array.isArray(body.skillIds)
+            ? body.skillIds.filter((v): v is string => typeof v === 'string')
+            : [];
+          if (taskId.trim() === '' || checkoutPath.trim() === '' || skillIds.length === 0) {
+            return envelope(400, 'bad-request', 'taskId, checkoutPath and a non-empty skillIds list are required to activate skills');
+          }
+          const agentId = typeof body.agentId === 'string' && body.agentId !== '' ? body.agentId : undefined;
+          const platform = body.platform === 'win32' || body.platform === 'darwin' || body.platform === 'linux'
+            ? (body.platform as SkillPathPlatform)
+            : undefined;
+          const result = registry.activate(taskId, skillIds, {
+            checkoutPath,
+            ...(agentId !== undefined ? { agentId } : {}),
+            ...(platform !== undefined ? { platform } : {}),
+          });
+          return { status: 200, body: { activation: result } };
+        }
+        case 'mark-path-verified': {
+          const platform = body.platform === 'win32' || body.platform === 'darwin' || body.platform === 'linux'
+            ? (body.platform as SkillPathPlatform)
+            : 'linux' as SkillPathPlatform;
+          const agentId = typeof body.agentId === 'string' && body.agentId !== '' ? body.agentId : 'opencode';
+          const path = markSkillPathVerified(this.store, {
+            agentId,
+            platform,
+            principal: request.principal,
+            ...(typeof body.path === 'string' && body.path !== '' ? { path: body.path } : {}),
+          });
+          return { status: 200, body: { path } };
+        }
+        default:
+          return envelope(400, 'bad-request', `unknown skill registry command "${command}"`);
+      }
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        return envelope(403, 'insufficient-scope', err.message);
+      }
+      if (err instanceof SkillsError) {
+        return envelope(400, 'bad-request', err.message);
+      }
+      if (err instanceof StoreError) {
         return envelope(400, 'bad-request', err.message);
       }
       return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
@@ -1507,6 +1628,26 @@ function serializeAccount(status: AccountStatus): Record<string, unknown> {
     signedInAt: status.signedInAt,
     pausedUntil: status.pausedUntil,
     resetSource: status.resetSource,
+  };
+}
+
+/** M3-05: registry entry wire shape (same fields as the api.ts read shape). */
+function serializeRegistryEntry(row: StoredSkillRegistryEntry): Record<string, unknown> {
+  return {
+    name: row.name,
+    digest: row.digest,
+    origin: row.origin,
+    licence: row.licence,
+    scannerVersions: row.scannerVersions,
+    findings: row.findings,
+    approver: row.approver,
+    approvedAt: row.approvedAt,
+    status: row.status,
+    active: row.isActive,
+    pinnedPath: row.pinnedPath,
+    intakeId: row.intakeId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 

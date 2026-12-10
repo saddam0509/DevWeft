@@ -157,3 +157,131 @@ test('skill CLI unknown subcommand is a usage error', async () => {
   assert.equal(code, 2);
   assert.match(cap.err.join(''), /Usage: devweft skill/);
 });
+
+// --- M3-05 skill registry CLI (ADR-024/017; DW-012/DW-013/DW-022/DW-023) ---
+// `devweft skill registry …` is a loopback client only: the tests below run
+// a real in-process controller and drive the registry subcommands through
+// LoopbackClient discovery. The CLI never opens the store.
+
+/** Land + inspect a clean (low-risk, MIT) skill fixture; returns digest. */
+function landCleanRegistry(f: Fixture, intakeId: string): string {
+  const src = join(f.home, 'table-format');
+  mkdirSync(join(src, 'references'), { recursive: true });
+  writeFileSync(join(src, 'SKILL.md'), '---\nname: table-format\ndescription: Formats tables.\n---\nBody\n');
+  writeFileSync(join(src, 'references', 'a.md'), 'ref\n');
+  writeFileSync(join(src, 'LICENSE'), 'MIT License\n');
+  landSkill(f.store, { dataRoot: f.roots.data, sourceDir: src, intakeId, actor: 'test' });
+  inspectIntake(f.store, { dataRoot: f.roots.data, intakeId });
+  return f.store.getSkillIntake(intakeId)?.treeDigest ?? '';
+}
+
+test('skill registry CLI promotes, lists, shows, verifies and activates through the loopback controller', async () => {
+  const f = await setup();
+  try {
+    const digest = landCleanRegistry(f, 'intake-cli-reg');
+
+    const promoteCap = captureIo();
+    const promoteCode = await runSkillCommand(
+      { roots: f.roots, args: ['registry', 'approve-promote', '--id', 'intake-cli-reg'], json: true },
+      promoteCap.io,
+    );
+    assert.equal(promoteCode, 0, promoteCap.err.join(''));
+    assert.ok(promoteCap.out.join('').includes('table-format'), promoteCap.out.join(''));
+    assert.equal(f.store.getSkillRegistryEntry('table-format', digest)?.status, 'active');
+
+    const listCap = captureIo();
+    assert.equal(await runSkillCommand({ roots: f.roots, args: ['registry', 'list'], json: true }, listCap.io), 0, listCap.err.join(''));
+    assert.ok(listCap.out.join('').includes(digest), listCap.out.join(''));
+
+    const showCap = captureIo();
+    assert.equal(
+      await runSkillCommand({ roots: f.roots, args: ['registry', 'show', '--name', 'table-format'], json: true }, showCap.io),
+      0,
+      showCap.err.join(''),
+    );
+    assert.ok(showCap.out.join('').includes('MIT'), showCap.out.join(''));
+
+    const verifyCap = captureIo();
+    assert.equal(
+      await runSkillCommand({ roots: f.roots, args: ['registry', 'verify', '--name', 'table-format'], json: true }, verifyCap.io),
+      0,
+      verifyCap.err.join(''),
+    );
+    assert.ok(verifyCap.out.join('').includes('"ok":true'), verifyCap.out.join(''));
+
+    const checkout = join(f.home, 'checkout-cli-reg');
+    mkdirSync(checkout, { recursive: true });
+    const actCap = captureIo();
+    assert.equal(
+      await runSkillCommand(
+        { roots: f.roots, args: ['registry', 'activate', '--task', 'task-cli-reg', '--checkout', checkout, '--skill', 'table-format'], json: true },
+        actCap.io,
+      ),
+      0,
+      actCap.err.join(''),
+    );
+    assert.ok(actCap.out.join('').includes(digest), actCap.out.join(''));
+
+    const pathsCap = captureIo();
+    assert.equal(
+      await runSkillCommand({ roots: f.roots, args: ['registry', 'paths', '--platform', 'linux'], json: false }, pathsCap.io),
+      0,
+      pathsCap.err.join(''),
+    );
+    assert.ok(pathsCap.out.join('').includes('unverified'), pathsCap.out.join(''));
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('skill registry CLI revokes through the loopback controller; rollback to an unapproved digest is refused', async () => {
+  const f = await setup();
+  try {
+    const digest = landCleanRegistry(f, 'intake-cli-reg-revoke');
+    const promoteCap = captureIo();
+    assert.equal(
+      await runSkillCommand(
+        { roots: f.roots, args: ['registry', 'approve-promote', '--id', 'intake-cli-reg-revoke'], json: true },
+        promoteCap.io,
+      ),
+      0,
+      promoteCap.err.join(''),
+    );
+
+    const rollbackCap = captureIo();
+    const rollbackCode = await runSkillCommand(
+      { roots: f.roots, args: ['registry', 'rollback', '--name', 'table-format', '--digest', 'f'.repeat(64)], json: true },
+      rollbackCap.io,
+    );
+    assert.notEqual(rollbackCode, 0);
+    assert.equal(f.store.getActiveSkillRegistryEntry('table-format')?.digest, digest);
+
+    const revokeCap = captureIo();
+    assert.equal(
+      await runSkillCommand({ roots: f.roots, args: ['registry', 'revoke', '--name', 'table-format'], json: true }, revokeCap.io),
+      0,
+      revokeCap.err.join(''),
+    );
+    assert.equal(f.store.getSkillRegistryEntry('table-format', digest)?.status, 'revoked');
+    const revokedEvents = f.store.listEvents({ limit: 10000 }).filter((e) => e.kind === 'skill.revoked');
+    assert.equal(revokedEvents.length, 1);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('skill registry CLI requires its arguments (usage errors, no writes)', async () => {
+  const f = await setup();
+  try {
+    const cap = captureIo();
+    const code = await runSkillCommand(
+      { roots: f.roots, args: ['registry', 'revoke'], json: false },
+      cap.io,
+    );
+    assert.equal(code, 2);
+    assert.match(cap.err.join(''), /--name <skill> is required/);
+    assert.equal(f.store.listAllSkillRegistryEntries().length, 0);
+  } finally {
+    await teardown(f);
+  }
+});

@@ -33,14 +33,278 @@ export interface SkillCommandOptions {
 }
 
 const SKILL_USAGE =
-  'Usage: devweft skill list|show|approve|override|reject [options]\n' +
+  'Usage: devweft skill list|show|approve|override|reject|registry … [options]\n' +
   '  list                       [--status <status>]\n' +
   '  show                       --id <intake-id>\n' +
   '  approve                    --id <intake-id>\n' +
   '  override                   --id <intake-id> --reason <text>\n' +
-  '  reject                     --id <intake-id>\n';
+  '  reject                     --id <intake-id>\n' +
+  '  registry list|show|promote|approve-promote|revoke|rollback|verify|activate|paths [options]\n';
 
-const SUBCOMMANDS = new Set(['list', 'show', 'approve', 'override', 'reject']);
+const SUBCOMMANDS = new Set(['list', 'show', 'approve', 'override', 'reject', 'registry']);
+
+// --- M3-05 skill registry subcommands (ADR-024; DW-012/DW-013/DW-022/DW-023) ---
+// `devweft skill registry …` is a loopback client only (ADR-017 single
+// writer): reads are read-scope; writes are local-scope and gated
+// server-side by the human-principal check. Registry writes never touch
+// the store from the CLI.
+
+const REGISTRY_USAGE =
+  'Usage: devweft skill registry list|show|promote|approve-promote|revoke|rollback|verify|activate|paths [options]\n' +
+  '  list                      \n' +
+  '  show                      --name <skill> [--digest <digest>]\n' +
+  '  promote                   --id <intake-id>\n' +
+  '  approve-promote           --id <intake-id>\n' +
+  '  revoke                    --name <skill> [--digest <digest>]\n' +
+  '  rollback                  --name <skill> --digest <digest>\n' +
+  '  verify                    --name <skill> [--digest <digest>]\n' +
+  '  activate                  --task <task-id> --checkout <path> --skill <name>… [--agent <agent-id>]\n' +
+  '  paths                     [--agent <agent-id>] [--platform <linux|darwin|win32>]\n' +
+  '  mark-path-verified        --agent <agent-id> --platform <linux|darwin|win32>\n';
+
+const REGISTRY_SUBCOMMANDS = new Set([
+  'list', 'show', 'promote', 'approve-promote', 'revoke', 'rollback',
+  'verify', 'activate', 'paths', 'mark-path-verified',
+]);
+
+interface RegistrySummary {
+  name: string;
+  digest: string;
+  status: string;
+  active?: boolean;
+  licence: string | null;
+  approver?: string;
+  [key: string]: unknown;
+}
+
+function printRegistrySummary(io: CliIo, row: RegistrySummary, json: boolean): void {
+  if (json) {
+    const out: Record<string, unknown> = { ...(row as Record<string, unknown>) };
+    for (const key of Object.keys(out)) {
+      if (out[key] === undefined) delete out[key];
+    }
+    io.stdout(`${jsonLine(out)}\n`);
+    return;
+  }
+  const licence = row.licence === null || row.licence === undefined ? 'unknown' : String(row.licence);
+  const active = row.active === true ? ' (active)' : '';
+  io.stdout(`${sanitize(row.name)}  digest: ${sanitize(String(row.digest))}  status: ${sanitize(String(row.status))}${sanitize(active)}  licence: ${sanitize(licence)}\n`);
+}
+
+async function runRegistryCommand(options: SkillCommandOptions, io: CliIo): Promise<number> {
+  const sub = options.args[1] ?? '';
+  const rest = options.args.slice(2);
+  if (!REGISTRY_SUBCOMMANDS.has(sub)) {
+    io.stderr(REGISTRY_USAGE);
+    return EXIT_USAGE;
+  }
+
+  let values: Record<string, string | boolean>;
+  let positionals: string[];
+  try {
+    const parsed = parseArgs({
+      args: rest,
+      allowPositionals: true,
+      options: {
+        id: { type: 'string' },
+        name: { type: 'string' },
+        digest: { type: 'string' },
+        task: { type: 'string' },
+        checkout: { type: 'string' },
+        skill: { type: 'string', multiple: true },
+        agent: { type: 'string' },
+        platform: { type: 'string' },
+        json: { type: 'boolean' },
+        help: { type: 'boolean' },
+        h: { type: 'boolean', short: 'h' },
+      },
+    });
+    values = parsed.values as Record<string, string | boolean>;
+    positionals = parsed.positionals;
+  } catch (err) {
+    io.stderr(`devweft skill registry ${sub}: ${err instanceof Error ? err.message : String(err)}\n\n${REGISTRY_USAGE}`);
+    return EXIT_USAGE;
+  }
+  if (positionals.length > 0) {
+    io.stderr(`devweft skill registry ${sub}: unexpected argument "${sanitize(positionals[0] as string)}"\n\n${REGISTRY_USAGE}`);
+    return EXIT_USAGE;
+  }
+
+  const name = values.name as string | undefined;
+  const needsName = sub === 'show' || sub === 'revoke' || sub === 'rollback' || sub === 'verify';
+  if (needsName && !name) {
+    io.stderr(`devweft skill registry ${sub}: --name <skill> is required\n\n${REGISTRY_USAGE}`);
+    return EXIT_USAGE;
+  }
+  if ((sub === 'promote' || sub === 'approve-promote') && !values.id) {
+    io.stderr(`devweft skill registry ${sub}: --id <intake-id> is required\n\n${REGISTRY_USAGE}`);
+    return EXIT_USAGE;
+  }
+  if (sub === 'rollback' && !values.digest) {
+    io.stderr('devweft skill registry rollback: --digest <digest> is required\n\n' + REGISTRY_USAGE);
+    return EXIT_USAGE;
+  }
+  if (sub === 'activate') {
+    const skills = values.skill as unknown as string[] | undefined;
+    if (!values.task || !values.checkout || !skills || skills.length === 0) {
+      io.stderr('devweft skill registry activate: --task <task-id> --checkout <path> --skill <name>… are required\n\n' + REGISTRY_USAGE);
+      return EXIT_USAGE;
+    }
+  }
+  if (sub === 'mark-path-verified' && !values.platform) {
+    io.stderr('devweft skill registry mark-path-verified: --platform <linux|darwin|win32> is required\n\n' + REGISTRY_USAGE);
+    return EXIT_USAGE;
+  }
+
+  let client: SkillApiClient;
+  if (options.client) {
+    client = options.client;
+  } else {
+    const connected = await LoopbackClient.connect({ roots: options.roots, host: options.host, port: options.port });
+    if (!connected.ok) {
+      io.stderr(`devweft skill registry ${sub}: ${sanitize(connected.message)}\n`);
+      return connected.exitCode;
+    }
+    client = connected.value;
+  }
+
+  const failRegistry = (outcome: ClientOutcome<unknown>): number => {
+    io.stderr(`devweft skill registry ${sub}: ${sanitize(outcome.message)}\n`);
+    return outcome.exitCode;
+  };
+
+  switch (sub) {
+    case 'list': {
+      const res = await client.request<{ skills: RegistrySummary[] }>('GET', '/v1/skills/registry');
+      if (!res.ok) return failRegistry(res);
+      for (const row of res.value.skills) printRegistrySummary(io, row, options.json);
+      return EXIT_OK;
+    }
+    case 'show': {
+      const digest = values.digest as string | undefined;
+      const query = digest ? `?digest=${encodeURIComponent(digest)}` : '';
+      const res = await client.request<{ skill: RegistrySummary }>('GET', `/v1/skills/registry/${encodeURIComponent(name as string)}${query}`);
+      if (!res.ok) return failRegistry(res);
+      printRegistrySummary(io, res.value.skill, options.json);
+      return EXIT_OK;
+    }
+    case 'promote':
+    case 'approve-promote': {
+      const intakeId = values.id as string;
+      // The registry write route is keyed by skill name; promotion resolves
+      // the name from the intake server-side, so any valid name placeholder
+      // routes there — read the name from the body the server recorded.
+      const body = sub === 'promote' ? { command: 'promote', intakeId } : { command: 'approve-promote', intakeId };
+      const res = await client.request<{ skill: RegistrySummary }>('POST', `/v1/skills/registry/${encodeURIComponent(name ?? 'promote')}/commands`, body);
+      if (!res.ok) return failRegistry(res);
+      printRegistrySummary(io, res.value.skill, options.json);
+      return EXIT_OK;
+    }
+    case 'revoke': {
+      const digest = values.digest as string | undefined;
+      const res = await client.request<{ skill: RegistrySummary }>('POST', `/v1/skills/registry/${encodeURIComponent(name as string)}/commands`, {
+        command: 'revoke',
+        ...(digest ? { digest } : {}),
+      });
+      if (!res.ok) return failRegistry(res);
+      printRegistrySummary(io, res.value.skill, options.json);
+      return EXIT_OK;
+    }
+    case 'rollback': {
+      const res = await client.request<{ skill: RegistrySummary }>('POST', `/v1/skills/registry/${encodeURIComponent(name as string)}/commands`, {
+        command: 'rollback',
+        digest: values.digest as string,
+      });
+      if (!res.ok) return failRegistry(res);
+      printRegistrySummary(io, res.value.skill, options.json);
+      return EXIT_OK;
+    }
+    case 'verify': {
+      const digest = values.digest as string | undefined;
+      const res = await client.request<{ verification: { ok: boolean; digest?: string; reason?: string } }>(
+        'POST',
+        `/v1/skills/registry/${encodeURIComponent(name as string)}/commands`,
+        { command: 'verify', ...(digest ? { digest } : {}) },
+      );
+      if (!res.ok) return failRegistry(res);
+      const v = res.value.verification;
+      if (options.json) {
+        io.stdout(`${jsonLine({ name, ...(v as Record<string, unknown>) })}\n`);
+      } else if (v.ok) {
+        io.stdout(`verified ${sanitize(name as string)}@${sanitize(String(v.digest ?? ''))}\n`);
+      } else {
+        io.stdout(`not verified ${sanitize(name as string)}: ${sanitize(String(v.reason ?? ''))}\n`);
+      }
+      return EXIT_OK;
+    }
+    case 'activate': {
+      const skills = values.skill as unknown as string[];
+      const res = await client.request<{ activation: { activated: Array<{ name: string; digest: string; path: string }>; refused: Array<{ name: string; reason: string }>; agentPath: string; pathVerified: boolean } }>(
+        'POST',
+        `/v1/skills/registry/${encodeURIComponent(skills[0] as string)}/commands`,
+        {
+          command: 'activate',
+          taskId: values.task as string,
+          checkoutPath: values.checkout as string,
+          skillIds: skills,
+          ...(values.agent ? { agentId: values.agent as string } : {}),
+        },
+      );
+      if (!res.ok) return failRegistry(res);
+      const act = res.value.activation;
+      if (options.json) {
+        io.stdout(`${jsonLine({ ...(act as unknown as Record<string, unknown>) })}\n`);
+      } else {
+        for (const a of act.activated) {
+          io.stdout(`activated ${sanitize(a.name)}@${sanitize(a.digest)} -> ${sanitize(a.path)} (${act.pathVerified ? 'verified' : 'unverified'} path ${sanitize(act.agentPath)})\n`);
+        }
+        for (const r of act.refused) {
+          io.stdout(`refused ${sanitize(r.name)}: ${sanitize(r.reason)}\n`);
+        }
+      }
+      return EXIT_OK;
+    }
+    case 'paths': {
+      const agent = values.agent as string | undefined;
+      const platform = values.platform as string | undefined;
+      const qs = new URLSearchParams();
+      if (agent) qs.set('agent', agent);
+      if (platform) qs.set('platform', platform);
+      const query = qs.toString() === '' ? '' : `?${qs.toString()}`;
+      const res = await client.request<{ paths: Array<{ agentId: string; platform: string; path: string; verified: boolean }> }>('GET', `/v1/skills/paths${query}`);
+      if (!res.ok) return failRegistry(res);
+      for (const p of res.value.paths) {
+        if (options.json) {
+          io.stdout(`${jsonLine({ agentId: p.agentId, platform: p.platform, path: p.path, verified: p.verified })}\n`);
+        } else {
+          io.stdout(`${sanitize(p.agentId)} ${sanitize(p.platform)} ${sanitize(p.path)} ${p.verified ? 'verified' : 'unverified'}\n`);
+        }
+      }
+      return EXIT_OK;
+    }
+    case 'mark-path-verified': {
+      const res = await client.request<{ path: { agentId: string; platform: string; path: string; verified: boolean } }>(
+        'POST',
+        '/v1/skills/registry/opencode/commands',
+        {
+          command: 'mark-path-verified',
+          agentId: (values.agent as string | undefined) ?? 'opencode',
+          platform: values.platform as string,
+        },
+      );
+      if (!res.ok) return failRegistry(res);
+      const p = res.value.path;
+      if (options.json) {
+        io.stdout(`${jsonLine({ agentId: p.agentId, platform: p.platform, path: p.path, verified: p.verified })}\n`);
+      } else {
+        io.stdout(`${sanitize(p.agentId)} ${sanitize(p.platform)} ${sanitize(p.path)} verified\n`);
+      }
+      return EXIT_OK;
+    }
+    default:
+      return EXIT_USAGE;
+  }
+}
 
 interface SkillSummary {
   id: string;
@@ -89,6 +353,9 @@ export async function runSkillCommand(options: SkillCommandOptions, io: CliIo): 
   if (!SUBCOMMANDS.has(sub)) {
     io.stderr(SKILL_USAGE);
     return EXIT_USAGE;
+  }
+  if (sub === 'registry') {
+    return runRegistryCommand(options, io);
   }
 
   let values: Record<string, string | boolean>;

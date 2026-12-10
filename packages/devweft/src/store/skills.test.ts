@@ -143,6 +143,36 @@ test('findings for an unknown intake are refused by the foreign key', () => {
   }
 });
 
+test('updateSkillStatus changes only the status (M3-04 decision transitions)', () => {
+  const dir = tmpDir();
+  try {
+    const store = openStore(join(dir, 'devweft.db'), { now: () => 1000 });
+    store.insertSkillIntake({
+      id: 'intake-status',
+      quarantinePath: '/data/quarantine/intake-status',
+      sourceName: 'table-format',
+      origin: 'local-folder',
+    });
+    store.updateSkillInspection('intake-status', {
+      licence: 'MIT',
+      treeDigest: 'digest-1',
+      provisionalRisk: 'high',
+      status: 'inspected',
+    });
+    store.updateSkillStatus('intake-status', 'blocked');
+    const row = store.getSkillIntake('intake-status');
+    assert.equal(row?.status, 'blocked');
+    assert.equal(row?.licence, 'MIT');
+    assert.equal(row?.treeDigest, 'digest-1');
+    assert.equal(row?.provisionalRisk, 'high');
+    assert.throws(() => store.updateSkillStatus('intake-status', '  '), /status is required/);
+    assert.throws(() => store.updateSkillStatus('ghost', 'blocked'), /not found/);
+    store.close();
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test('updating the inspection of an unknown intake throws instead of creating one', () => {
   const dir = tmpDir();
   try {

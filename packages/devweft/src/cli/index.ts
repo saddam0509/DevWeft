@@ -20,6 +20,7 @@ import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runLeaderCommand } from './leader.ts';
 import { runRemoteCommand } from './remote.ts';
+import { runSkillCommand } from './skill.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 
@@ -64,6 +65,7 @@ Commands:
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
   leader show|set|auto --project <id> [candidates…]
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
+  skill list|show|approve|override|reject <args>
   onboard --project <id> analyse|import|manual|skip|defer
   approve <gate-id>
   ui
@@ -378,6 +380,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017 single writer): the running
       // controller owns the store; account commands go through its API.
       const code = await runAccountCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'skill': {
+      // Loopback client only (ADR-017 single writer): the running
+      // controller owns the store; skill decisions go through its API.
+      const code = await runSkillCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'leader': {

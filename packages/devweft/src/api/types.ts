@@ -73,6 +73,16 @@ export interface TaskCommandHandler {
   handleCommand(request: TaskCommandRequest): TaskCommandResult | Promise<TaskCommandResult>;
 }
 
+/**
+ * Injected supervision view builder (M3-09, ADR-018): serve passes the
+ * controller's `buildSupervisionView` bound to the dispatcher's activity
+ * map. Absent ⇒ the route answers 501 like other unwired seams. Declared
+ * structurally here so the api module never imports the controller.
+ */
+export interface SupervisionSeam {
+  (): import('../controller/index.ts').SupervisionView;
+}
+
 /** Options for `createApiServer`. */
 export interface ApiServerOptions {
   /** Durable store (task reads, events, UI session hashes). */
@@ -95,6 +105,8 @@ export interface ApiServerOptions {
   uiBootstrapToken?: string;
   /** Injected controller handler for write routes; absent ⇒ 501. */
   handlers?: TaskCommandHandler;
+  /** Injected supervision view builder (M3-09); absent ⇒ route answers 501. */
+  supervision?: SupervisionSeam;
   /** SSE tail poll interval in ms; default 50. */
   ssePollMs?: number;
 }

@@ -3,7 +3,7 @@
 // only this file. Node built-ins only; no network calls; no processes —
 // worker spawning (M1-10), checkout (M1-09), HTTP API (M1-07), CLI (M1-11)
 // and restart reconciliation (M1-12) consume this port later.
-export { createController } from './controller.ts';
+export { createController, buildSupervisionView } from './controller.ts';
 export { reconcileStartup, createLinuxProcessIdentityProbe } from './reconcile.ts';
 export { StaleTokenError } from '../store/index.ts';
 export type { Store, TaskRow } from '../store/index.ts';
@@ -22,6 +22,10 @@ export type {
   ProjectSettings,
   ReconcileOptions,
   ReconcileOutcome,
+  SupervisionActivity,
+  SupervisionRecentEvent,
+  SupervisionRunningAttempt,
+  SupervisionView,
   TaskInput,
   TaskStatus,
   TickResult,

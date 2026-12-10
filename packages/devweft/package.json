@@ -19,5 +19,9 @@
   ],
   "optionalDependencies": {
     "playwright": "1.65.2"
+  },
+  "dependencies": {
+    "ink": "8.0.0",
+    "react": "19.3.1"
   }
 }

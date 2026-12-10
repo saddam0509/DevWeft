@@ -14,7 +14,8 @@ export type ConfigKey =
   | 'learning'
   | 'testCommand'
   | 'catalogueRefresh'
-  | 'gatewayBaseUrl';
+  | 'gatewayBaseUrl'
+  | 'maxWorkers';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
@@ -46,6 +47,9 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // M2-08a: gateway connection target. user-only: it names the loop stack's
   // own adapter, holds no credential, and a project file can never set it.
   { key: 'gatewayBaseUrl', kind: 'string', default: '', trust: { kind: 'user-only' } },
+  // M6-01: parallel-worker hard cap (DW-021, ADR-031). Positive integer,
+  // default 2; a repository file may only lower it (max-number).
+  { key: 'maxWorkers', kind: 'number', minimum: 1, default: 2, trust: { kind: 'max-number' } },
 ];
 
 export const KEY_SPEC_MAP: ReadonlyMap<string, KeySpec> = new Map(KEY_SPECS.map((s) => [s.key, s]));

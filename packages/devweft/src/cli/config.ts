@@ -13,9 +13,11 @@ import type { CliIo } from './index.ts';
 
 export interface ConfigCommandOptions {
   roots: DataRoots;
-  action: 'get' | 'set' | 'unset' | 'explain';
+  action: 'get' | 'set' | 'unset' | 'explain' | 'preset';
   key?: string;
   value?: string;
+  /** Preset name for the `preset` action (M6-04): writes only `preset`. */
+  preset?: 'student' | 'standard';
   project: boolean;
   all: boolean;
   json: boolean;
@@ -60,6 +62,28 @@ function loadForRead(options: ConfigCommandOptions) {
 
 export async function runConfigCommand(options: ConfigCommandOptions, io: CliIo): Promise<number> {
   const { action } = options;
+
+  // `config preset <student|standard> [--project]` (M6-04, DW-021; ADR-031):
+  // writes the ordinary `preset` key only, through the validated write path.
+  // The preset-derived effective values (`spendPolicy`, `learning`,
+  // `maxWorkers`) follow at read time in `loadConfig` — never written here —
+  // so every preset value stays individually changeable and `explain` always
+  // shows its real source layer.
+  if (action === 'preset') {
+    const name = options.preset;
+    if (name !== 'student' && name !== 'standard') {
+      io.stderr('devweft config preset: missing <student|standard>\n');
+      return EXIT_FAILURE;
+    }
+    try {
+      setConfigValue(targetFile(options), 'preset', name);
+    } catch (err) {
+      return configErrorExit(err, io);
+    }
+    if (options.json) io.stdout(`${jsonLine({ key: 'preset', value: name })}\n`);
+    else io.stdout(`preset = ${name}\n`);
+    return EXIT_OK;
+  }
 
   if (action === 'explain' && options.all) {
     let config;

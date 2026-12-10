@@ -24,7 +24,7 @@ Remote access SHALL be reached only via an SSH same-port local forward, or a pri
 - **THEN** requests arrive through the loopback listener and still pass normal admission
 
 ### Requirement: Allowed hosts are exact and changes need https Origin
-`remote.allowedHosts` SHALL list exact host names, and any change to a remote-scoped route SHALL require an `https://` `Origin` of that exact host (ADR-027; DW-019, DW-022).
+The allowed-hosts list (`remote.allowedHosts`, supplied at `serve` invocation, never in a config file per ADR-031) SHALL list exact host names, and any change to a remote-scoped route SHALL require an `https://` `Origin` of that exact host (ADR-027; DW-019, DW-022).
 
 #### Scenario: Unlisted host refused
 - **WHEN** a remote request's host is not in `remote.allowedHosts`

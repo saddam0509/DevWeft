@@ -45,3 +45,7 @@ Deferred, named:
 - Doctor view ("Doctor view mirrors the CLI doctor capability") — no web-readable doctor endpoint exists; needs a read route over the `platform` doctor capability in a later slice.
 - Plugin approval UX — M7-02 (#61), noted in the Skills view (decision 8).
 - Browser-level proof (axe-core, keyboard walk, malicious-diagram click-through, lazy-chunk network assertion) — Playwright slice (OA-14); this slice unit-tests the pure logic and asserts the lazy boundary structurally.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff. Diff lines render as React text, and the CSP is unchanged. The new read routes (task diff, licences) are read scope; skill approvals reuse the existing scope-gated command route with a confirmation step. The first version bundled Mermaid 12.4.1, whose dependencies fail the ADR-028 gate (elkjs EPL-2.0/GPL-3.0, khroma without a licence, dompurify's parenthesised dual licence). Licence exceptions are owner-only, so the correction removed Mermaid and diagrams show as source (owner decision recorded as OA-19). Merged docs/foundation twice (M6-04, then M7-03), resolving the `api.ts` conflicts to keep all routes. Reran: `tsc` 0 errors; `npm run check` 1355 pass / 0 fail; `web:test` 31 pass; `web:build`, then `release.ts check` ok (11 bundled components, notices fresh, SBOM matches); `openspec validate --strict` valid.

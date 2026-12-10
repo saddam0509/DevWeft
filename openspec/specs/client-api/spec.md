@@ -46,7 +46,7 @@ The system SHALL run the single `admit()` admission function before every route 
 - **THEN** the request is refused before the handler runs and no state changes
 
 ### Requirement: Host must be DevWeft's loopback authority
-Admission SHALL require the `Host` header to be DevWeft's own loopback authority and SHALL refuse any other `Host` with status 421 (ADR-018; DW-022).
+Admission SHALL require the `Host` header to be DevWeft's own loopback authority — or, when remote mode is on, an exact allowed remote host (ADR-027) — and SHALL refuse any other `Host` with status 421 (403 for an unlisted host while remote mode is on) (ADR-018, ADR-027; DW-022).
 
 #### Scenario: Foreign Host refused
 - **WHEN** a request arrives with a `Host` that is not DevWeft's loopback authority
@@ -57,7 +57,7 @@ Admission SHALL require the `Host` header to be DevWeft's own loopback authority
 - **THEN** the Host check passes
 
 ### Requirement: Origin must be DevWeft's own origin
-When `Origin` is present it SHALL be DevWeft's own origin, otherwise admission refuses with 403; cookie-authenticated mutations additionally require DevWeft's own `Origin` (ADR-018; DW-022).
+When `Origin` is present it SHALL be DevWeft's own origin — or, on an allowed remote host, `https://<that exact host>` — otherwise admission refuses with 403; cookie-authenticated mutations additionally require DevWeft's own `Origin` (the remote https origin while remote) (ADR-018, ADR-027; DW-022).
 
 #### Scenario: Foreign Origin refused
 - **WHEN** a request carries an `Origin` that is not DevWeft's own origin
@@ -68,7 +68,7 @@ When `Origin` is present it SHALL be DevWeft's own origin, otherwise admission r
 - **THEN** admission refuses it with 403 and no state changes
 
 ### Requirement: CLI bearer token
-The CLI SHALL present a bearer token read from the owner-only token file under `<config>`, compared in constant time; a missing or wrong token refuses admission with 401 (ADR-018; DW-003, DW-022).
+The CLI SHALL present a bearer token read from the owner-only token file under `<config>`, compared in constant time; a missing or wrong token refuses admission with 401. The bearer token SHALL never be accepted through a remote host, even when correct (ADR-018, ADR-027; DW-003, DW-022).
 
 #### Scenario: Missing bearer token refused
 - **WHEN** a CLI request arrives without a bearer token
@@ -125,3 +125,14 @@ Every SSE stream payload SHALL pass through the shared redactor before being sen
 #### Scenario: Secret in a stream event is redacted
 - **WHEN** an event payload contains a held secret value or a known token shape
 - **THEN** the client receives the event with that text replaced by `[REDACTED:<kind>]`
+
+### Requirement: Remote session cookie admission
+A `__Host-dw_remote` cookie SHALL admit a `remote` principal only on its allowed remote host, from a live hashed `remote_sessions` row within 12 h of creation; on any other host, or when expired or revoked, admission refuses with 401 (ADR-027; DW-019, DW-022).
+
+#### Scenario: Remote cookie useless on loopback host
+- **WHEN** a remote session cookie is presented with a loopback `Host`
+- **THEN** admission refuses it with 401 and the handler does not run
+
+#### Scenario: Revoked remote session refused
+- **WHEN** a revoked remote session cookie is presented on its allowed host
+- **THEN** admission refuses it with 401 and the handler does not run

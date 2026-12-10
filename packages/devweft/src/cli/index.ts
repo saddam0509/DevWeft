@@ -28,6 +28,7 @@ import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 import { runDeviceCommand } from './device.ts';
 import { runLearnCommand } from './learn.ts';
 import { runQuotaCommand } from './quota.ts';
+import { runTuiCommand } from './tui.ts';
 import { runRemoteAccessCommand } from './remote-access.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
@@ -66,6 +67,7 @@ Commands:
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|review|resume|checkout|approve-merge <args>
   logs [-f] [--task <id>] [--events]
+  tui [--project <id>]         bounded live view (degrades to plain lines when not a TTY)
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
@@ -452,6 +454,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // controller owns the store and the quota readers; the view is
       // read-only and goes through its API (read scope, ADR-018/021).
       const code = await runQuotaCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'tui': {
+      // Loopback client only (ADR-017 single writer; M5-03/ADR-020): the
+      // running controller owns the store; the TUI is an Ink client of the
+      // loopback API and degrades to plain lines when not a TTY.
+      const code = await runTuiCommand({ roots, args, json, host, port, signal: io.signal }, io);
       return { code };
     }
     case 'learn': {

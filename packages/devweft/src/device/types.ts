@@ -94,7 +94,7 @@ export interface DeviceProbe {
   gpus: ProbeGpu[];
   tools: ProbeTool[];
   /** Sandbox levels; undefined → resolved from the backend by detect(). */
-  sandboxLevels?: ProbeSandboxLevel[];
+  sandboxLevels?: ProbeSandboxLevel[] | undefined;
 }
 
 /** Input for `recommendWorkers` (design decision 2). */

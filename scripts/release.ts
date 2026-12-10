@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSbom, renderSbom } from './sbom.ts';
+import type { SbomComponent } from './sbom.ts';
 
 export { parseSbom, renderSbom } from './sbom.ts';
 export type { SbomComponent } from './sbom.ts';
@@ -24,6 +25,7 @@ export interface Component {
 }
 
 interface LockPackage {
+  name?: string;
   version?: string;
   license?: string;
   resolved?: string;
@@ -35,6 +37,7 @@ interface LockPackage {
 }
 
 interface Lockfile {
+  lockfileVersion?: number;
   packages?: Record<string, LockPackage>;
 }
 

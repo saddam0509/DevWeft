@@ -176,3 +176,7 @@ render; there is no separate learning surface — see the deferral note).
 - [Explanation generation could bypass the spend policy] → the only calling
   seam is `eligible()`-gated in the learning module; with no eligible model it
   skips and stores nothing.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff. The preset resolves through the existing layered loader: a project-level preset is subject to the same tighten-only rule as a directly set key, and its derived values are checked against the user layer (with the shipped table, `student` only tightens: `free-only`, one worker, learning on; `standard` sets only `learning`). Learning routes: reads are read scope; the explanation write is local scope plus a human principal, and no model is called unless one is injected. Merged docs/foundation (M1-15): resolved the `api.ts` and `cli/config.ts` conflicts to keep both sides, and fixed two type errors under the now-blocking typecheck (`serve.ts` explanationModel field; a test lease guard). Reran: `tsc` 0 errors; `npm run check` 1292 pass / 0 fail / 4 skipped; `openspec validate --strict` valid.

@@ -42,7 +42,7 @@ import type { Learning, ExplanationModel } from '../learning/index.ts';
 export { reconcileStartup };
 export type { ReconcileOptions };
 import { createApiServer } from '../api/index.ts';
-import type { ApiServer } from '../api/index.ts';
+import type { ApiServer, DeviceSeam } from '../api/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
 import { createBrowserManager, createBrowserRegistry, loadPlaywrightEngine } from '../browser/index.ts';
@@ -93,9 +93,9 @@ import type { CliIo } from './index.ts';
 
 export interface ServeOptions {
   roots: DataRoots;
-  port?: number;
-  tickMs?: number;
-  signal?: AbortSignal;
+  port?: number | undefined;
+  tickMs?: number | undefined;
+  signal?: AbortSignal | undefined;
   /**
    * Dispatcher wiring used by real `devweft serve` (M1-12): project
    * repository paths (projectId → absolute path), the attempt runtime root
@@ -244,7 +244,7 @@ interface LiveAttempt {
   token: number;
   attempt: number;
   handle: ExecutionHandle;
-  socketServer?: AttemptSocketServerHandle;
+  socketServer?: AttemptSocketServerHandle | undefined;
   capability: string;
   // --- M3-09 (design 1): last activity (epoch ms, in memory only) ---
   lastActivityAt: number;
@@ -999,11 +999,11 @@ export class ServeHandler implements TaskCommandHandler {
    */
   private readonly configRootPath: string | undefined;
   /** M2-08a: live listing source used when rebuilding evidence-backed candidates. */
-  private readonly listing?: ListingSource;
+  private readonly listing?: ListingSource | undefined;
   /** M2-08a: configured gateway (created once at startup when `gatewayBaseUrl` is set). */
-  private readonly gateway?: Gateway;
+  private readonly gateway?: Gateway | undefined;
   /** M2-08a: network snapshot fetch for the opt-in refresh (injected in tests). */
-  private readonly fetchSnapshot?: (destination: string) => Promise<unknown>;
+  private readonly fetchSnapshot?: ((destination: string) => Promise<unknown>) | undefined;
   /**
    * M3-02 (ADR-025/017): registered project repository roots
    * (projectId → absolute path), the same map the dispatcher launches
@@ -1023,7 +1023,7 @@ export class ServeHandler implements TaskCommandHandler {
   /** M6-01 (ADR-023): live device probe factory; see constructor options. */
   private readonly deviceProbeFn: () => DeviceProbe;
   /** M6-04 (DW-021): explanation model seam; undefined ⇒ always skipped. */
-  private readonly explanationModel?: ExplanationModel;
+  private readonly explanationModel: ExplanationModel | undefined;
   /** M6-04: the controller-owned learning module, built lazily once. */
   private learningMod: Learning | undefined;
   /** M2-09: configured quota readers (design decision 3 — none by default). */
@@ -1058,7 +1058,7 @@ export class ServeHandler implements TaskCommandHandler {
        * layer. Default: none — explanations are skipped with a reason and
        * no model is ever called. Tests inject a stub that records calls.
        */
-      explanationModel?: ExplanationModel;
+      explanationModel?: ExplanationModel | undefined;
     },
   ) {
     this.store = store;
@@ -1241,8 +1241,21 @@ export class ServeHandler implements TaskCommandHandler {
   }
 
   /** Stable device seam for the API route (M6-01): delegates on every call. */
-  deviceSeam(): { snapshot(): Promise<Awaited<ReturnType<ServeHandler['deviceSnapshot']>>> } {
-    return { snapshot: () => this.deviceSnapshot() };
+  deviceSeam(): DeviceSeam {
+    return {
+      snapshot: async (): Promise<Awaited<ReturnType<DeviceSeam['snapshot']>>> => {
+        const snap = await this.deviceSnapshot();
+        return {
+          ...snap,
+          profile: {
+            ...snap.profile,
+            // Seam renders the profile as serialisable records (api DeviceSeam).
+            gpusList: snap.profile.gpusList as unknown as Array<Record<string, unknown>>,
+            tools: snap.profile.tools as unknown as Array<Record<string, unknown>>,
+          },
+        };
+      },
+    };
   }
 
   /**
@@ -2014,11 +2027,11 @@ export class ServeHandler implements TaskCommandHandler {
         const op = stringField(body.op);
         if (op === 'open-pr') {
           const outcome = await service.githubOp({ projectId, op, branch: stringField(body.branch) });
-          return { status: 200, body: outcome.ok ? { ok: true, url: outcome.url } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
+          return { status: 200, body: outcome.ok && outcome.op === 'open-pr' ? { ok: true, url: outcome.url } : outcome.ok ? { ok: false, reason: 'unexpected-op' } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
         }
         if (op === 'read-issues') {
           const outcome = await service.githubOp({ projectId, op });
-          return { status: 200, body: outcome.ok ? { ok: true, issues: outcome.issues } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
+          return { status: 200, body: outcome.ok && outcome.op === 'read-issues' ? { ok: true, issues: outcome.issues } : outcome.ok ? { ok: false, reason: 'unexpected-op' } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
         }
         if (op === 'comment-issues') {
           const issue = body.issue;
@@ -2026,7 +2039,7 @@ export class ServeHandler implements TaskCommandHandler {
             return envelope(400, 'bad-request', 'issue must be an integer');
           }
           const outcome = await service.githubOp({ projectId, op, issue, body: stringField(body.body) });
-          return { status: 200, body: outcome.ok ? { ok: true, issue: outcome.issue } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
+          return { status: 200, body: outcome.ok && outcome.op === 'comment-issues' ? { ok: true, issue: outcome.issue } : outcome.ok ? { ok: false, reason: 'unexpected-op' } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
         }
         return envelope(400, 'bad-request', `unknown github operation "${op}"`);
       }

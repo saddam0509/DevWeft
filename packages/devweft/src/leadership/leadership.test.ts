@@ -10,6 +10,7 @@ import {
   renewLeadership,
   storedQueueSnapshot,
 } from './index.ts';
+import type { LeadershipDeps } from './index.ts';
 
 const NOW0 = 1_700_000_000_000;
 
@@ -60,7 +61,7 @@ function setup(options: {
   let now = options.now ?? NOW0;
   const store: Store = openStore(':memory:', { now: () => now });
   const candidates = options.candidates ?? [candidate('acme/a'), candidate('acme/b')];
-  const deps = {
+  const deps: LeadershipDeps = {
     now: () => now,
     candidates,
     leaseTtlMs: options.leaseTtlMs ?? 60_000,

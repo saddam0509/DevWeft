@@ -197,7 +197,7 @@ export async function buildCandidates(
     const { provider, model } = parsed;
 
     if (provider === gatewayProvider && gateway) {
-      let members: GatewayMemberEvidence[] | undefined;
+      let members: ReadonlyArray<GatewayMemberEvidence> | undefined;
       try {
         const route = await gateway.resolveRoute(model);
         members = route.members;

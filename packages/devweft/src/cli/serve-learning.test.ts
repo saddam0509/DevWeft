@@ -77,7 +77,7 @@ function seedCompletedTask(store: Store, opts: { evidenceRef?: string | null } =
   store.saveCheckpoint({
     taskId: 't1',
     owner: 'worker',
-    token: lease.token,
+    token: lease!.token, // acquired on a fresh store
     attempt: 1,
     state: { progress: 'done' },
     evidenceRef: opts.evidenceRef === undefined ? 'checkpoint:1' : opts.evidenceRef,

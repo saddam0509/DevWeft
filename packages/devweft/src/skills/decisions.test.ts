@@ -79,8 +79,8 @@ function eventsOfKind(store: Store, kind: string): number {
 test('classifyRisk: high finding dominates a medium finding', () => {
   assert.equal(
     classifyRisk([
-      { scanner: 'builtin', scannerVersion: null, severity: 'medium', code: 'executable', filePath: 'run.sh', line: null, message: 'x' },
-      { scanner: 'extscan', scannerVersion: '1', severity: 'high', code: 'evil', filePath: null, line: null, message: 'y' },
+      { severity: 'medium' },
+      { severity: 'high' },
     ]),
     'high',
   );
@@ -89,7 +89,7 @@ test('classifyRisk: high finding dominates a medium finding', () => {
 test('classifyRisk: medium findings only classify as medium', () => {
   assert.equal(
     classifyRisk([
-      { scanner: 'builtin', scannerVersion: null, severity: 'medium', code: 'unknown-licence', filePath: null, line: null, message: 'x' },
+      { severity: 'medium' },
     ]),
     'medium',
   );

@@ -37,10 +37,10 @@ export interface LeaderCommandOptions {
   args: string[];
   json: boolean;
   /** Endpoint override; the CLI defaults to livedata.json discovery. */
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /** Injected client seam for tests; defaults to a LoopbackClient connection. */
-  client?: LeaderApiClient;
+  client?: LeaderApiClient | undefined;
 }
 
 const LEADER_USAGE =
@@ -70,7 +70,7 @@ function printView(io: CliIo, view: LeadershipView, json: boolean): void {
   }
 }
 
-function fail(io: CliIo, sub: string, outcome: ClientOutcome<unknown>): number {
+function fail(io: CliIo, sub: string, outcome: Extract<ClientOutcome<unknown>, { ok: false }>): number {
   io.stderr(`devweft leader ${sub}: ${sanitize(outcome.message)}\n`);
   return outcome.exitCode;
 }

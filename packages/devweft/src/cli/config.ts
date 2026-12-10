@@ -14,10 +14,10 @@ import type { CliIo } from './index.ts';
 export interface ConfigCommandOptions {
   roots: DataRoots;
   action: 'get' | 'set' | 'unset' | 'explain' | 'preset';
-  key?: string;
-  value?: string;
+  key?: string | undefined;
+  value?: string | undefined;
   /** Preset name for the `preset` action (M6-04): writes only `preset`. */
-  preset?: 'student' | 'standard';
+  preset?: 'student' | 'standard' | undefined;
   project: boolean;
   all: boolean;
   json: boolean;

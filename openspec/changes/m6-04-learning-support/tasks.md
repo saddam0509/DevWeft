@@ -8,4 +8,4 @@
 - [x] 3.2 `cli/serve.ts`: handler `learningModule()`/`learningSeam()` over config + knowledge index + store; explanation POST stores a labelled event, never a task-state transition, human-principal gate (403 for remote); `cli/serve-learning.test.ts` end-to-end via a stub model (6 tests)
 - [x] 4.1 `cli/learn.ts` + `cli/index.ts` dispatch: `devweft learn status|explanation|explain|structure|aids` (loopback client only, no store/config open); `cli/config.ts` `config preset` write via `setConfigValue`; `cli/learn.test.ts` + `cli/config-preset.test.ts` with an injected client seam (11 tests)
 - [x] 5.1 `npm run check` green (1292 pass, 0 fail, 4 pre-existing skips; boundary check ok) and `openspec validate m6-04-learning-support --strict` green
-- [ ] 5.2 Lead architect reviews, archives and updates status
+- [x] 5.2 Lead architect reviews, archives and updates status

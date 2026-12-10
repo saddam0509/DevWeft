@@ -40,7 +40,7 @@ test('explicitly false tool-call support is shown as unsupported, not unknown', 
 test('wrong-typed catalogue values are unknown, never coerced into support', () => {
   const view = buildLocalCandidate({
     ...baseRow,
-    entry: { tool_call: 'yes', runtime: 42, limit: { context: '8192' } },
+    entry: { tool_call: 'yes', runtime: 42, limit: { context: '8192' } } as unknown as LocalModelCandidateInput['entry'],
     fitInput: { paramsB: 7, quantBits: 4, contextTokens: 8192 },
   });
   assert.equal(view.toolSupport, 'unknown');

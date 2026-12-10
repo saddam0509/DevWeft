@@ -5,17 +5,27 @@ First `tsc --noEmit` run under TypeScript 7.0.2 with root `tsconfig.json`
 `allowImportingTsExtensions`, `noUncheckedIndexedAccess`,
 `exactOptionalPropertyTypes`, `types: ["node"]`), Node 24.
 
-- **Total errors: 173** across 52 files.
-- `npm run typecheck` exits non-zero while any error remains; CI
-  runs it as a non-blocking job until this baseline reaches zero.
+- **Total errors: 0** (reached zero on 2026-12-10, M1-15, change
+  `m1-15-typecheck-zero`: `npx tsc --noEmit -p .` exits 0). Fixes were
+  type-level only — optional-property widening (`prop?: T | undefined`)
+  under `exactOptionalPropertyTypes`, indexed-access guards (`!`,
+  optional chaining) in tests, and two discriminated-union narrowings
+  (`onboarding.ts`, `cli/serve.ts` GitHub routes) whose failure branches
+  are unreachable at runtime. No runtime behaviour changed; `npm run
+  check` stayed green at 1242 tests throughout (1238 pass, 4 skipped).
+- `npm run typecheck` exits non-zero while any error remains; CI runs
+  it as a **blocking** job since the baseline reached zero (M1-15 made
+  the `typecheck` job `continue-on-error: false`).
+
+The tables below are the historical M1-02 snapshot (Snapshot at base
+`249c643`); they are kept for provenance only.
+
 - Errors are **not** fixed by M1-02 (eight workers were editing
   `packages/devweft/src`); a follow-up task owns the fixes.
 - Before `@types/node` was wired in, 867 of 1447 errors were TS2591
   ("Cannot find name 'node:…'"); the table below is the remainder:
   genuine strict-mode findings (exactOptionalPropertyTypes and
   noUncheckedIndexedAccess dominate).
-- Snapshot at base `249c643`; eight workers were editing sources
-  during the run, so counts drift slightly between runs.
 
 ## Errors per file
 

@@ -107,7 +107,7 @@ function landClean(f: Fixture, intakeId: string, body = 'Body\n'): string {
 }
 
 /** Approve + promote one intake through the handler as the local owner. */
-async function localApprovePromote(f: Fixture, intakeId: string): number {
+async function localApprovePromote(f: Fixture, intakeId: string): Promise<number> {
   const result = await f.handler.handleCommand({
     method: 'POST',
     path: '/v1/skills/registry/table-format/commands',

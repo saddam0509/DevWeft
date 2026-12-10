@@ -41,7 +41,7 @@ const COOKIE_NAME = 'dw_session';
  * route answers 501 like other unwired handlers.
  */
 export interface KnowledgeSearchSeam {
-  search(input: { projectId: string; query: string; limit?: number }): Array<{
+  search(input: { projectId: string; query: string; limit?: number | undefined }): Array<{
     path: string;
     kind: string;
     snippet: string;
@@ -329,17 +329,17 @@ interface ApiInternals {
   now: () => number;
   apiVersion: string;
   devweftVersion: string;
-  handlers?: ApiServerOptions['handlers'];
+  handlers?: ApiServerOptions['handlers'] | undefined;
   /** Injected knowledge search seam (M3-02); absent ⇒ route answers 501. */
-  knowledge?: KnowledgeSearchSeam;
+  knowledge?: KnowledgeSearchSeam | undefined;
   /** Injected supervision view builder (M3-09); absent ⇒ route answers 501. */
-  supervision?: import('./types.ts').SupervisionSeam;
+  supervision?: import('./types.ts').SupervisionSeam | undefined;
   /** Injected device seam (M6-01); absent ⇒ route answers 501. */
-  device?: DeviceSeam;
+  device?: DeviceSeam | undefined;
   /** Injected quota view seam (M2-09); absent ⇒ route answers 501. */
-  quota?: QuotaSeam;
+  quota?: QuotaSeam | undefined;
   /** Injected learning aids seam (M6-04); absent ⇒ route answers 501. */
-  learning?: LearningSeam;
+  learning?: LearningSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -517,7 +517,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam; device?: DeviceSeam; quota?: QuotaSeam; learning?: LearningSeam; supervision?: import('./types.ts').SupervisionSeam }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();

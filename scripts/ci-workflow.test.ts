@@ -41,10 +41,11 @@ test('required gates run: npm run check, licence check, secret scan, pinned Open
   assert.match(text, /validate --all --strict/);
 });
 
-test('typecheck job is non-blocking while the baseline is non-zero', () => {
+test('typecheck job is blocking since the baseline reached zero (M1-15)', () => {
   const text = workflowText();
-  assert.match(text, /continue-on-error:\s*true/);
+  assert.doesNotMatch(text, /continue-on-error:\s*true/);
   assert.match(text, /npm run typecheck\b/);
+  assert.match(text, /npm run web:test\b/);
 });
 
 test('workflow requests read-only contents permission', () => {

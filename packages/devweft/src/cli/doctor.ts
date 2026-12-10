@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { createSandboxBackend } from '../sandbox/index.ts';
+import { createSandboxBackend, platformTier } from '../sandbox/index.ts';
 import { createRedactor } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
 import { checkOwnerOnlyFile, loadReviewedOverlay } from '../models/index.ts';
@@ -223,6 +223,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
       warnings: report.warnings,
       checks: report.checks,
       sandboxLevels: levels.map((l) => ({ level: l.level, available: l.available, label: l.label, ...(l.reason ? { reason: l.reason } : {}) })),
+      platformTier: platformTier(process.platform),
       outboundDestinations: report.outboundDestinations,
       reviewedOverlay: {
         status: overlay.status,
@@ -287,9 +288,20 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
       }
     }
     io.stdout('\nSandbox levels:\n');
+    io.stdout(`  tier: ${sanitize(platformTier(process.platform))} (${sanitize(process.platform)})\n`);
     for (const level of levels) {
       const state = level.available ? 'available' : `unavailable${level.reason ? `: ${level.reason}` : ''}`;
       io.stdout(`  ${level.label}: ${sanitize(state)}\n`);
+    }
+    io.stdout('  prerequisites:\n');
+    if (process.platform === 'linux') {
+      io.stdout('    bwrap (L1), systemd-run or prlimit (limits)\n');
+    } else if (process.platform === 'darwin') {
+      io.stdout('    sandbox-exec (L1 Seatbelt)\n');
+    } else if (process.platform === 'win32') {
+      io.stdout('    taskkill (L0 whole-tree kill)\n');
+    } else {
+      io.stdout(`    (none known for ${sanitize(process.platform)})\n`);
     }
     io.stdout('\nOutbound destinations:\n');
     if (report.outboundDestinations.length === 0) io.stdout('  (none configured)\n');

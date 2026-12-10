@@ -17,6 +17,7 @@ import type {
   CatalogueSnapshotInput,
   CatalogueSnapshotRow,
   ExpiredLeasesFilter,
+  InsertEvidenceInput,
   InsertReviewInput,
   InterruptAttemptInput,
   LeadershipConfig,
@@ -35,12 +36,25 @@ import type {
   StoredAttempt,
   StoredCheckpoint,
   StoredEvent,
+  StoredEvidence,
   StoredLimitPause,
   StoredReview,
   TaskRow,
+  InsertSkillIntakeInput,
+  RecordSkillApprovalInput,
+  RecordSkillScanRunInput,
+  SkillFindingInput,
+  StoredSkillApproval,
+  StoredSkillFinding,
+  StoredSkillIntake,
+  StoredSkillScanRun,
+  UpdateSkillInspectionInput,
   TransferLeadershipInput,
   UpsertAccountInput,
+  StoredRemote,
+  UpsertRemoteInput,
 } from './types.ts';
+import { REMOTE_SCOPES } from './types.ts';
 
 /** Schema version 1: every designed table (archived task-lifecycle design, ADR-017). */
 const MIGRATION_1_SQL = `
@@ -234,6 +248,106 @@ CREATE TABLE leadership_configs (
 ) STRICT;
 `;
 
+/**
+ * Schema version 7 (M3-03, ADR-024): skill intake persistence. `skill_intakes`
+ * anchors one quarantined skill (licence NULL = unknown, digest/risk NULL
+ * until inspected); `skill_findings` is the single findings table shared by
+ * the built-in inspector and normalised external scanners; `skill_scan_runs`
+ * and `skill_approvals` are recorded by M3-04 policy (types and tables only
+ * in M3-03).
+ */
+const MIGRATION_7_SQL = `
+CREATE TABLE skill_intakes (
+  id TEXT PRIMARY KEY,
+  quarantine_path TEXT NOT NULL,
+  source_name TEXT NOT NULL,
+  origin TEXT,
+  licence TEXT,
+  tree_digest TEXT,
+  provisional_risk TEXT CHECK (provisional_risk IS NULL OR provisional_risk IN ('high', 'medium', 'low')),
+  status TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX skill_intakes_status_idx ON skill_intakes(status);
+CREATE TABLE skill_findings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  intake_id TEXT NOT NULL REFERENCES skill_intakes(id),
+  scanner TEXT NOT NULL,
+  scanner_version TEXT,
+  severity TEXT NOT NULL CHECK (severity IN ('high', 'medium', 'low')),
+  code TEXT NOT NULL,
+  file_path TEXT,
+  line INTEGER,
+  message TEXT NOT NULL
+) STRICT;
+CREATE INDEX skill_findings_intake_idx ON skill_findings(intake_id, severity);
+CREATE TABLE skill_scan_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  intake_id TEXT NOT NULL REFERENCES skill_intakes(id),
+  scanner TEXT NOT NULL,
+  scanner_version TEXT,
+  completed INTEGER NOT NULL CHECK (completed IN (0, 1)),
+  finding_count INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX skill_scan_runs_intake_idx ON skill_scan_runs(intake_id, id);
+CREATE TABLE skill_approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  intake_id TEXT NOT NULL REFERENCES skill_intakes(id),
+  tree_digest TEXT NOT NULL,
+  approver TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  reason TEXT,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX skill_approvals_intake_idx ON skill_approvals(intake_id, id);
+`;
+
+/**
+ * Schema version 8 (M3-06, ADR-026): test-evidence registry. One row per
+ * recorded artefact: task + attempt linkage, kind, SHA-256 of the stored
+ * bytes (changed by redaction for textual kinds — the hash always names the
+ * stored file), byte size, optional engine, recording time. Files live
+ * content-addressed under <data>/evidence/<sha256>. The matching
+ * `evidence-recorded` event is appended in the same transaction by the
+ * `evidence` module (capability `task-lifecycle`).
+ */
+const MIGRATION_8_SQL = `
+CREATE TABLE evidence (
+  id INTEGER PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  attempt INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  engine TEXT,
+  recorded_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX evidence_task_attempt_idx ON evidence(task_id, attempt);
+CREATE INDEX evidence_sha256_idx ON evidence(sha256);
+`;
+
+/**
+ * Schema version 9 (M4-01, ADR-028): one optional Git remote per project —
+ * project id, remote URL, the exact user-approved scopes, the auth *method
+ * name* and the keychain *reference* for `keychain-token`. There is
+ * deliberately no credential column of any kind (ADR-021): credentials are
+ * held by git's own credential helper, the SSH agent, or the OS keychain.
+ */
+const MIGRATION_9_SQL = `
+CREATE TABLE remotes (
+  project_id TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  scopes_json TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  keychain_ref TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -242,6 +356,9 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 4, sql: MIGRATION_4_SQL },
   { version: 5, sql: MIGRATION_5_SQL },
   { version: 6, sql: MIGRATION_6_SQL },
+  { version: 7, sql: MIGRATION_7_SQL },
+  { version: 8, sql: MIGRATION_8_SQL },
+  { version: 9, sql: MIGRATION_9_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -355,6 +472,18 @@ interface AttemptDbRow {
   recorded_at: number;
 }
 
+interface EvidenceDbRow {
+  id: number;
+  project_id: string;
+  task_id: string;
+  attempt: number;
+  kind: string;
+  sha256: string;
+  size: number;
+  engine: string | null;
+  recorded_at: number;
+}
+
 interface LeadershipLeaseDbRow {
   project_id: string;
   holder: string | null;
@@ -370,6 +499,61 @@ interface LeadershipConfigDbRow {
   candidate_ids_json: string | null;
   min_hold_ms: number;
   lease_ttl_ms: number;
+  updated_at: number;
+}
+
+interface SkillIntakeDbRow {
+  id: string;
+  quarantine_path: string;
+  source_name: string;
+  origin: string | null;
+  licence: string | null;
+  tree_digest: string | null;
+  provisional_risk: string | null;
+  status: string;
+  created_at: number;
+  updated_at: number;
+}
+
+interface SkillFindingDbRow {
+  id: number;
+  intake_id: string;
+  scanner: string;
+  scanner_version: string | null;
+  severity: string;
+  code: string;
+  file_path: string | null;
+  line: number | null;
+  message: string;
+}
+
+interface SkillScanRunDbRow {
+  id: number;
+  intake_id: string;
+  scanner: string;
+  scanner_version: string | null;
+  completed: number;
+  finding_count: number;
+  created_at: number;
+}
+
+interface SkillApprovalDbRow {
+  id: number;
+  intake_id: string;
+  tree_digest: string;
+  approver: string;
+  kind: string;
+  reason: string | null;
+  created_at: number;
+}
+
+interface RemoteDbRow {
+  project_id: string;
+  url: string;
+  scopes_json: string;
+  auth: string;
+  keychain_ref: string | null;
+  created_at: number;
   updated_at: number;
 }
 
@@ -529,6 +713,35 @@ export interface Store {
   getLimitPause(accountId: string): StoredLimitPause | null;
   /** Delete the account's pause row; `true` when one existed. */
   clearLimitPause(accountId: string): boolean;
+  /**
+   * One project's remote record (migration 9, M4-01): URL + approved scopes +
+   * auth method name/reference only — never a credential value (ADR-021).
+   */
+  getRemote(projectId: string): StoredRemote | null;
+  /**
+   * Insert or replace a project's remote record with exactly the given
+   * approved scopes. Validates blank project/url and unknown scopes; a
+   * refusal leaves any stored record unchanged.
+   */
+  upsertRemote(input: UpsertRemoteInput): void;
+  /** Every remote record, in project-id order. */
+  listRemotes(): StoredRemote[];
+  /** Delete a project's remote record; `true` when one existed. */
+  deleteRemote(projectId: string): boolean;
+  /**
+   * Insert one `evidence` row (migration 8, M3-06): a content-addressed
+   * artefact recorded for a task attempt. `projectId` is taken from the task
+   * row (throws `StoreError` on a missing task before the FK fires); joins a
+   * caller transaction when one is open so the row and its
+   * `evidence-recorded` event commit together.
+   */
+  insertEvidence(input: InsertEvidenceInput): StoredEvidence;
+  /** Evidence rows for one task attempt, in insertion order. */
+  listEvidenceForAttempt(taskId: string, attempt: number): StoredEvidence[];
+  /** One evidence row by id, or `null`. */
+  getEvidence(id: number): StoredEvidence | null;
+  /** Every evidence row naming `sha256` (identical content, several attempts). */
+  evidenceByHash(sha256: string): StoredEvidence[];
   /** Append an event; returns its AUTOINCREMENT id (the future SSE id). */
   appendEvent(input: AppendEventInput): number;
   /** Events in id order, optionally project-filtered and `afterId`-resumed. */
@@ -551,6 +764,35 @@ export interface Store {
   catalogueMeta(key: string): string | null;
   /** Set one `catalogue_meta` value (upsert). */
   setCatalogueMeta(key: string, value: string): void;
+  /**
+   * Insert one skill intake row in `quarantined` status (M3-03, migration 7,
+   * ADR-024). Throws `StoreError` on a blank id/path/name.
+   */
+  insertSkillIntake(input: InsertSkillIntakeInput): void;
+  /** One skill intake by id, or `null`. */
+  getSkillIntake(id: string): StoredSkillIntake | null;
+  /** Skill intakes in id order; status-filtered when `status` is given. */
+  listSkillIntakes(status?: string): StoredSkillIntake[];
+  /**
+   * Stamp one built-in inspection outcome (licence, digest, provisional risk,
+   * status) on an intake. Throws `StoreError` when the intake does not exist.
+   */
+  updateSkillInspection(id: string, input: UpdateSkillInspectionInput): void;
+  /**
+   * Atomically replace one intake's findings (M3-03): delete then insert in
+   * one transaction, so re-inspection never duplicates rows.
+   */
+  replaceSkillFindings(intakeId: string, findings: readonly SkillFindingInput[]): void;
+  /** Findings for one intake in id order. */
+  listSkillFindings(intakeId: string): StoredSkillFinding[];
+  /** Record one external scan run (M3-04); returns its row id. */
+  recordSkillScanRun(input: RecordSkillScanRunInput): number;
+  /** Scan runs for one intake in id order. */
+  listSkillScanRuns(intakeId: string): StoredSkillScanRun[];
+  /** Record one approval/override for a digest (M3-04); returns its row id. */
+  recordSkillApproval(input: RecordSkillApprovalInput): number;
+  /** Approvals for one intake in id order. */
+  listSkillApprovals(intakeId: string): StoredSkillApproval[];
   close(): void;
 }
 
@@ -680,6 +922,20 @@ export const DEFAULT_LEADERSHIP_MIN_HOLD_MS = 300_000;
 /** Default leadership lease TTL when a leadership config is first stored. */
 export const DEFAULT_LEADERSHIP_TTL_MS = 60_000;
 
+function toEvidence(row: EvidenceDbRow): StoredEvidence {
+  return {
+    id: row.id,
+    taskId: row.task_id,
+    projectId: row.project_id,
+    attempt: row.attempt,
+    kind: row.kind,
+    sha256: row.sha256,
+    size: row.size,
+    engine: row.engine,
+    recordedAt: row.recorded_at,
+  };
+}
+
 function toLeadershipLease(row: LeadershipLeaseDbRow): LeadershipLease {
   return {
     projectId: row.project_id,
@@ -705,8 +961,80 @@ function toLeadershipConfig(row: LeadershipConfigDbRow): LeadershipConfig {
   };
 }
 
+function toSkillIntake(row: SkillIntakeDbRow): StoredSkillIntake {
+  return {
+    id: row.id,
+    quarantinePath: row.quarantine_path,
+    sourceName: row.source_name,
+    origin: row.origin,
+    licence: row.licence,
+    treeDigest: row.tree_digest,
+    provisionalRisk:
+      row.provisional_risk === null ? null : (row.provisional_risk as StoredSkillIntake['provisionalRisk']),
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toSkillFinding(row: SkillFindingDbRow): StoredSkillFinding {
+  return {
+    id: row.id,
+    intakeId: row.intake_id,
+    scanner: row.scanner,
+    scannerVersion: row.scanner_version,
+    severity: row.severity as StoredSkillFinding['severity'],
+    code: row.code,
+    filePath: row.file_path,
+    line: row.line,
+    message: row.message,
+  };
+}
+
+function toSkillScanRun(row: SkillScanRunDbRow): StoredSkillScanRun {
+  return {
+    id: row.id,
+    intakeId: row.intake_id,
+    scanner: row.scanner,
+    scannerVersion: row.scanner_version,
+    completed: row.completed === 1,
+    findingCount: row.finding_count,
+    createdAt: row.created_at,
+  };
+}
+
+function toSkillApproval(row: SkillApprovalDbRow): StoredSkillApproval {
+  return {
+    id: row.id,
+    intakeId: row.intake_id,
+    treeDigest: row.tree_digest,
+    approver: row.approver,
+    kind: row.kind,
+    reason: row.reason,
+    createdAt: row.created_at,
+  };
+}
+
+function toRemote(row: RemoteDbRow): StoredRemote {
+  return {
+    projectId: row.project_id,
+    url: row.url,
+    scopes: JSON.parse(row.scopes_json) as string[],
+    auth: row.auth,
+    keychainRef: row.keychain_ref,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Every scope value the remotes port accepts (ADR-028; migration 9). */
+const KNOWN_REMOTE_SCOPES: ReadonlySet<string> = new Set(REMOTE_SCOPES);
+
 /** A stored UI-session key must be a lowercase SHA-256 hex hash (ADR-018). */
 const UI_SESSION_HASH_RE = /^[0-9a-f]{64}$/;
+
+/** A stored evidence hash must be a lowercase SHA-256 hex hash (ADR-026). */
+const EVIDENCE_HASH_RE = /^[0-9a-f]{64}$/;
 
 function jsonOrNull(value: unknown): string | null {
   return value === undefined || value === null ? null : JSON.stringify(value);
@@ -1386,6 +1714,105 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       return withTransaction(() => appendEventInternal(input));
     },
 
+    insertEvidence(input: InsertEvidenceInput): StoredEvidence {
+      assertOpen();
+      if (!EVIDENCE_HASH_RE.test(input.sha256)) {
+        throw new StoreError('insertEvidence: sha256 must be a 64-character lowercase hex SHA-256 hash');
+      }
+      if (!input.kind || !input.kind.trim()) throw new StoreError('insertEvidence: kind is required');
+      if (!Number.isFinite(input.size) || input.size < 0) {
+        throw new StoreError('insertEvidence: size must be a non-negative number');
+      }
+      const insert = (): StoredEvidence => {
+        // Missing task: the empty project scope lets the evidence.task_id FK
+        // report it precisely (mirrors acquireLease), inside the transaction.
+        const projectId = taskProjectId(input.taskId) ?? '';
+        const info = db
+          .prepare('INSERT INTO evidence(project_id, task_id, attempt, kind, sha256, size, engine, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(projectId, input.taskId, input.attempt, input.kind, input.sha256, input.size, input.engine ?? null, now());
+        const row = db.prepare('SELECT * FROM evidence WHERE id = ?').get(Number(info.lastInsertRowid)) as EvidenceDbRow | undefined;
+        if (!row) throw new StoreError('insertEvidence: inserted row not found');
+        return toEvidence(row);
+      };
+      // Join a caller transaction when one is open so the evidence row and
+      // its `evidence-recorded` event commit (or roll back) together (M3-06).
+      if (db.isTransaction) return insert();
+      return withTransaction(insert);
+    },
+
+    listEvidenceForAttempt(taskId: string, attempt: number): StoredEvidence[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM evidence WHERE task_id = ? AND attempt = ? ORDER BY id')
+        .all(taskId, attempt) as unknown as EvidenceDbRow[];
+      return rows.map(toEvidence);
+    },
+
+    getEvidence(id: number): StoredEvidence | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM evidence WHERE id = ?').get(id) as EvidenceDbRow | undefined;
+      return row ? toEvidence(row) : null;
+    },
+
+    evidenceByHash(sha256: string): StoredEvidence[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM evidence WHERE sha256 = ? ORDER BY id')
+        .all(sha256) as unknown as EvidenceDbRow[];
+      return rows.map(toEvidence);
+    },
+
+    getRemote(projectId: string): StoredRemote | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM remotes WHERE project_id = ?').get(projectId) as RemoteDbRow | undefined;
+      return row ? toRemote(row) : null;
+    },
+
+    upsertRemote(input: UpsertRemoteInput): void {
+      assertOpen();
+      const projectId = input.projectId.trim();
+      if (projectId === '') throw new StoreError('upsertRemote: project_id is required (NOT NULL)');
+      const url = input.url.trim();
+      if (url === '') throw new StoreError('upsertRemote: url is required');
+      const auth = input.auth.trim();
+      if (auth === '') throw new StoreError('upsertRemote: auth method is required');
+      const scopes: string[] = [];
+      for (const scope of input.scopes) {
+        if (!KNOWN_REMOTE_SCOPES.has(scope)) throw new StoreError(`upsertRemote: unknown remote scope "${scope}"`);
+        if (!scopes.includes(scope)) scopes.push(scope);
+      }
+      const keychainRef = input.keychainRef === undefined || input.keychainRef === null || input.keychainRef.trim() === ''
+        ? null
+        : input.keychainRef.trim();
+      const apply = (): void => {
+        const ts = now();
+        db.prepare(
+          `INSERT INTO remotes(project_id, url, scopes_json, auth, keychain_ref, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(project_id) DO UPDATE SET url = excluded.url, scopes_json = excluded.scopes_json,
+             auth = excluded.auth, keychain_ref = excluded.keychain_ref, updated_at = excluded.updated_at`,
+        ).run(projectId, url, JSON.stringify(scopes), auth, keychainRef, ts, ts);
+      };
+      if (db.isTransaction) apply();
+      else withTransaction(apply);
+    },
+
+    listRemotes(): StoredRemote[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM remotes ORDER BY project_id').all() as RemoteDbRow[];
+      return rows.map(toRemote);
+    },
+
+    deleteRemote(projectId: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        const info = db.prepare('DELETE FROM remotes WHERE project_id = ?').run(projectId);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
     getLeadershipConfig(projectId: string): LeadershipConfig | null {
       assertOpen();
       requireLeadershipProject(projectId);
@@ -1698,6 +2125,141 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       };
       if (db.isTransaction) { set(); return; }
       withTransaction(set);
+    },
+
+    insertSkillIntake(input: InsertSkillIntakeInput): void {
+      assertOpen();
+      if (!input.id || !input.id.trim()) throw new StoreError('insertSkillIntake: id is required');
+      if (!input.quarantinePath || !input.quarantinePath.trim()) throw new StoreError('insertSkillIntake: quarantine_path is required');
+      if (!input.sourceName || !input.sourceName.trim()) throw new StoreError('insertSkillIntake: source_name is required');
+      const insert = (): void => {
+        const ts = now();
+        db.prepare(
+          `INSERT INTO skill_intakes(id, quarantine_path, source_name, origin, licence, tree_digest,
+             provisional_risk, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, NULL, NULL, NULL, 'quarantined', ?, ?)`,
+        ).run(input.id, input.quarantinePath, input.sourceName, input.origin ?? null, ts, ts);
+      };
+      if (db.isTransaction) { insert(); return; }
+      withTransaction(insert);
+    },
+
+    getSkillIntake(id: string): StoredSkillIntake | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM skill_intakes WHERE id = ?').get(id) as SkillIntakeDbRow | undefined;
+      return row ? toSkillIntake(row) : null;
+    },
+
+    listSkillIntakes(status?: string): StoredSkillIntake[] {
+      assertOpen();
+      const rows = (
+        status === undefined
+          ? db.prepare('SELECT * FROM skill_intakes ORDER BY id').all()
+          : db.prepare('SELECT * FROM skill_intakes WHERE status = ? ORDER BY id').all(status)
+      ) as unknown as SkillIntakeDbRow[];
+      return rows.map(toSkillIntake);
+    },
+
+    updateSkillInspection(id: string, input: UpdateSkillInspectionInput): void {
+      assertOpen();
+      if (!input.status || !input.status.trim()) throw new StoreError('updateSkillInspection: status is required');
+      const apply = (): void => {
+        const info = db
+          .prepare(
+            `UPDATE skill_intakes SET licence = ?, tree_digest = ?, provisional_risk = ?,
+               status = ?, updated_at = ? WHERE id = ?`,
+          )
+          .run(input.licence, input.treeDigest, input.provisionalRisk, input.status, now(), id);
+        if (info.changes === 0) throw new StoreError(`updateSkillInspection: skill intake ${id} not found`);
+      };
+      if (db.isTransaction) { apply(); return; }
+      withTransaction(apply);
+    },
+
+    replaceSkillFindings(intakeId: string, findings: readonly SkillFindingInput[]): void {
+      assertOpen();
+      const replace = (): void => {
+        db.prepare('DELETE FROM skill_findings WHERE intake_id = ?').run(intakeId);
+        const insert = db.prepare(
+          `INSERT INTO skill_findings(intake_id, scanner, scanner_version, severity, code, file_path, line, message)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const finding of findings) {
+          insert.run(
+            intakeId,
+            finding.scanner ?? 'builtin',
+            finding.scannerVersion ?? null,
+            finding.severity,
+            finding.code,
+            finding.filePath ?? null,
+            finding.line ?? null,
+            finding.message,
+          );
+        }
+      };
+      if (db.isTransaction) { replace(); return; }
+      withTransaction(replace);
+    },
+
+    listSkillFindings(intakeId: string): StoredSkillFinding[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM skill_findings WHERE intake_id = ? ORDER BY id')
+        .all(intakeId) as unknown as SkillFindingDbRow[];
+      return rows.map(toSkillFinding);
+    },
+
+    recordSkillScanRun(input: RecordSkillScanRunInput): number {
+      assertOpen();
+      if (!input.scanner || !input.scanner.trim()) throw new StoreError('recordSkillScanRun: scanner is required');
+      if (!Number.isInteger(input.findingCount) || input.findingCount < 0) {
+        throw new StoreError('recordSkillScanRun: finding_count must be a non-negative integer');
+      }
+      const record = (): number => {
+        const info = db
+          .prepare(
+            `INSERT INTO skill_scan_runs(intake_id, scanner, scanner_version, completed, finding_count, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          )
+          .run(input.intakeId, input.scanner, input.scannerVersion ?? null, input.completed ? 1 : 0, input.findingCount, now());
+        return Number(info.lastInsertRowid);
+      };
+      if (db.isTransaction) return record();
+      return withTransaction(record);
+    },
+
+    listSkillScanRuns(intakeId: string): StoredSkillScanRun[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM skill_scan_runs WHERE intake_id = ? ORDER BY id')
+        .all(intakeId) as unknown as SkillScanRunDbRow[];
+      return rows.map(toSkillScanRun);
+    },
+
+    recordSkillApproval(input: RecordSkillApprovalInput): number {
+      assertOpen();
+      if (!input.treeDigest || !input.treeDigest.trim()) throw new StoreError('recordSkillApproval: tree_digest is required');
+      if (!input.approver || !input.approver.trim()) throw new StoreError('recordSkillApproval: approver is required');
+      if (!input.kind || !input.kind.trim()) throw new StoreError('recordSkillApproval: kind is required');
+      const record = (): number => {
+        const info = db
+          .prepare(
+            `INSERT INTO skill_approvals(intake_id, tree_digest, approver, kind, reason, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          )
+          .run(input.intakeId, input.treeDigest, input.approver, input.kind, input.reason ?? null, now());
+        return Number(info.lastInsertRowid);
+      };
+      if (db.isTransaction) return record();
+      return withTransaction(record);
+    },
+
+    listSkillApprovals(intakeId: string): StoredSkillApproval[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM skill_approvals WHERE intake_id = ? ORDER BY id')
+        .all(intakeId) as unknown as SkillApprovalDbRow[];
+      return rows.map(toSkillApproval);
     },
 
     close(): void {

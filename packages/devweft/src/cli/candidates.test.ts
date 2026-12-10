@@ -1,0 +1,341 @@
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openStore } from '../store/index.ts';
+import type { Store } from '../store/index.ts';
+import { loadConfig } from '../config/index.ts';
+import type { Config } from '../config/index.ts';
+import { eligible } from '../models/index.ts';
+import type { EligibilityContext } from '../models/index.ts';
+import { addAccount, recordSignIn, recordLimitPause, clearLimitPause } from '../accounts/index.ts';
+import type { Gateway, GatewayRouteRequest } from '../gateway/index.ts';
+import type { ListingSource } from '../listing/index.ts';
+import { buildCandidates } from './candidates.ts';
+
+// M2-08a task 1.3: candidate pipeline over an in-memory store with stub
+// listing and gateway sources. Every provider-eligibility and
+// provider-accounts scenario of this change has a named test below.
+
+const NOW = Date.parse('2026-12-10T12:00:00Z');
+const dirs: string[] = [];
+
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+function freshStore(): Store {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-candidates-'));
+  dirs.push(dir);
+  return openStore(join(dir, 'devweft.db'), { now: () => NOW });
+}
+
+function makeConfig(runners: string[]): Config {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-candidates-cfg-'));
+  dirs.push(dir);
+  mkdirSync(join(dir, 'config'), { recursive: true });
+  const userFile = join(dir, 'config', 'config.json');
+  writeFileSync(userFile, JSON.stringify({
+    $schema: 'urn:devweft:schema:config:v1',
+    allowedRunners: runners,
+  }));
+  return loadConfig({ userFile });
+}
+
+const ctx: EligibilityContext = {
+  role: 'worker',
+  minContext: 1000,
+  now: NOW,
+  policy: { spend: 'free-only', approvedUnknown: new Set() },
+  project: { trainingConsent: false },
+};
+
+const freeEntry = { cost: { input: 0, output: 0 }, limit: { context: 128000 }, tool_call: true, reasoning: true };
+const paidEntry = { cost: { input: 2, output: 4 }, limit: { context: 128000 }, tool_call: true, reasoning: true };
+
+const listingOf = (models: string[]): ListingSource => async () => ({ models, source: 'runner' });
+const noListing: ListingSource = async () => ({ models: [], source: 'runner' });
+
+function seedFreeModel(store: Store, provider = 'acme', model = 'free-model'): void {
+  store.replaceCatalogueSnapshot([{ provider, model, entry: freeEntry }], NOW);
+  store.replaceOverlayRows([{ provider, model, access: 'local', source: 'local', verifiedBy: 'test' }]);
+}
+
+test('Evidence-backed candidate is eligible and ranked (scenario: Evidence-backed candidate is eligible and ranked)', async () => {
+  const store = freshStore();
+  seedFreeModel(store);
+  const result = await buildCandidates(store, makeConfig(['acme/free-model']), listingOf(['acme/free-model']), undefined, { ctx, now: () => NOW });
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.equal(eligible(candidate, ctx).eligible, true);
+  assert.deepEqual(result.ranked.map((c) => `${c.provider}/${c.model}`), ['acme/free-model']);
+  assert.equal(candidate.listingSource, 'runner');
+  assert.deepEqual(candidate.resolution?.sources, { catalogue: true, liveListing: true, overlay: true });
+});
+
+test('Missing listing keeps the candidate ineligible (scenario: Missing listing keeps the candidate ineligible)', async () => {
+  const store = freshStore();
+  store.replaceCatalogueSnapshot([{ provider: 'acme', model: 'free-model', entry: freeEntry }], NOW);
+  store.replaceOverlayRows([{ provider: 'acme', model: null, access: 'local', source: 'local', verifiedBy: 'test' }]);
+  const result = await buildCandidates(store, makeConfig(['acme/free-model']), noListing, undefined, { ctx, now: () => NOW });
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  const verdict = eligible(candidate, ctx);
+  assert.equal(verdict.eligible, false);
+  assert.ok(verdict.reasons.includes('not-listed'));
+});
+
+test('Limit pause from the accounts store applies (scenario: Limit pause from the accounts store applies)', async () => {
+  const store = freshStore();
+  seedFreeModel(store);
+  addAccount(store, { id: 'acc-acme', provider: 'acme' });
+  recordSignIn(store, 'acc-acme', NOW);
+  recordLimitPause(store, 'acc-acme', NOW + 60 * 60 * 1000, 'official-store-endpoint');
+  const paused = await buildCandidates(store, makeConfig(['acme/free-model']), listingOf(['acme/free-model']), undefined, { ctx, now: () => NOW });
+  const verdict = eligible(paused.candidates[0] as never, ctx);
+  assert.equal(verdict.eligible, false);
+  assert.ok(verdict.reasons.includes('limit-paused'));
+});
+
+test('Evidence changes take effect without restart (scenario: Evidence changes take effect without restart)', async () => {
+  const store = freshStore();
+  seedFreeModel(store);
+  addAccount(store, { id: 'acc-acme', provider: 'acme' });
+  recordSignIn(store, 'acc-acme', NOW);
+  recordLimitPause(store, 'acc-acme', NOW + 60 * 60 * 1000, 'official-store-endpoint');
+  const config = makeConfig(['acme/free-model']);
+  const before = await buildCandidates(store, config, listingOf(['acme/free-model']), undefined, { ctx, now: () => NOW });
+  assert.equal(eligible(before.candidates[0] as never, ctx).eligible, false);
+
+  clearLimitPause(store, 'acc-acme');
+  const after = await buildCandidates(store, config, listingOf(['acme/free-model']), undefined, { ctx, now: () => NOW });
+  assert.equal(eligible(after.candidates[0] as never, ctx).eligible, true);
+  assert.deepEqual(after.ranked.map((c) => `${c.provider}/${c.model}`), ['acme/free-model']);
+});
+
+test('Runner model list marks models listed (scenario: Runner model list marks models listed)', async () => {
+  const store = freshStore();
+  const result = await buildCandidates(store, makeConfig(['acme/model-a']), listingOf(['acme/model-a']), undefined, { ctx, now: () => NOW });
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.equal(candidate.listed, true);
+  assert.equal(candidate.listingSource, 'runner');
+});
+
+test('Listing source failure lists nothing (scenario: Listing source failure lists nothing)', async () => {
+  const store = freshStore();
+  const failing: ListingSource = async () => ({ error: 'opencode listing failed (exit 2)' });
+  const result = await buildCandidates(store, makeConfig(['acme/model-a', 'acme/model-b']), failing, undefined, { ctx, now: () => NOW });
+  assert.equal(result.candidates.every((c) => !c.listed), true);
+  assert.equal(result.events.length, 1);
+  assert.equal(result.events[0]?.kind, 'listing-failed');
+  assert.match(result.events[0]?.error ?? '', /failed/);
+
+  const throwing: ListingSource = async () => {
+    throw new Error('spawn blew up');
+  };
+  const thrown = await buildCandidates(store, makeConfig(['acme/model-a']), throwing, undefined, { ctx, now: () => NOW });
+  assert.equal(thrown.candidates[0]?.listed, false);
+  assert.equal(thrown.events[0]?.kind, 'listing-failed');
+});
+
+test('Reviewed overlay entry still counts as listed (scenario: Reviewed overlay entry still counts as listed)', async () => {
+  const store = freshStore();
+  seedFreeModel(store);
+  const result = await buildCandidates(store, makeConfig(['acme/free-model']), noListing, undefined, { ctx, now: () => NOW });
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.equal(candidate.listed, true);
+  assert.equal(candidate.listingSource, 'overlay');
+  assert.equal(eligible(candidate, ctx).eligible, true);
+});
+
+test('No gateway makes no gateway request (scenario: No gateway configured makes no gateway request)', async () => {
+  const store = freshStore();
+  // Without a gateway (serve creates one only when gatewayBaseUrl is set),
+  // the alias carries no route evidence and nothing is requested.
+  const result = await buildCandidates(store, makeConfig(['omniroute/my-alias']), listingOf(['omniroute/my-alias']), undefined, { ctx, now: () => NOW });
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.equal(candidate.gatewayRoute, undefined);
+});
+
+function stubGateway(route: (alias: string) => GatewayRouteRequest | Promise<GatewayRouteRequest>, calls?: string[]): Gateway {
+  return {
+    resolveRoute: async (alias: string) => {
+      calls?.push(alias);
+      return route(alias);
+    },
+    close: () => {},
+  };
+}
+
+test('Gateway alias with an ineligible member is ineligible (scenario: Gateway alias with an ineligible member is ineligible)', async () => {
+  const store = freshStore();
+  store.replaceCatalogueSnapshot([
+    { provider: 'acme', model: 'free-model', entry: freeEntry },
+    { provider: 'globex', model: 'paid-model', entry: paidEntry },
+  ], NOW);
+  store.replaceOverlayRows([
+    { provider: 'acme', model: 'free-model', access: 'api-key', source: 'local', verifiedBy: 'test' },
+    { provider: 'globex', model: 'paid-model', access: 'api-key', source: 'local', verifiedBy: 'test' },
+  ]);
+  const gateway = stubGateway(() => ({
+    alias: 'my-alias',
+    members: [
+      { provider: 'acme', model: 'free-model', canonicalProvider: 'acme' },
+      { provider: 'globex', model: 'paid-model', canonicalProvider: 'globex' },
+    ],
+  }));
+  const result = await buildCandidates(
+    store,
+    makeConfig(['omniroute/my-alias']),
+    listingOf(['acme/free-model', 'globex/paid-model']),
+    gateway,
+    { ctx, now: () => NOW },
+  );
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.equal(candidate.gatewayRoute?.eligible, false);
+  assert.equal(candidate.listed, false);
+  const paid = candidate.gatewayRoute?.members.find((m) => m.provider === 'globex');
+  assert.ok(paid);
+  assert.equal(paid.eligible, false);
+  assert.ok(paid.reasons.includes('spend-paid'));
+  const free = candidate.gatewayRoute?.members.find((m) => m.provider === 'acme');
+  assert.equal(free?.eligible, true);
+});
+
+test('Unreachable gateway leaves the alias unknown (scenario: Unreachable gateway leaves the alias unknown)', async () => {
+  const store = freshStore();
+  const gateway = stubGateway(async () => ({ alias: 'my-alias', members: undefined }));
+  const result = await buildCandidates(store, makeConfig(['omniroute/my-alias']), noListing, gateway, { ctx, now: () => NOW });
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.equal(candidate.gatewayRoute?.eligible, false);
+  assert.deepEqual(candidate.gatewayRoute?.reasons, ['gateway-topology-unknown']);
+  assert.equal(candidate.listed, false);
+
+  const throwing = stubGateway(async () => {
+    throw new Error('connect ECONNREFUSED');
+  });
+  const thrown = await buildCandidates(store, makeConfig(['omniroute/my-alias']), noListing, throwing, { ctx, now: () => NOW });
+  assert.deepEqual(thrown.candidates[0]?.gatewayRoute?.reasons, ['gateway-topology-unknown']);
+});
+
+test('Eligible gateway route marks the alias listed via the gateway (gateway positive path)', async () => {
+  const store = freshStore();
+  store.replaceCatalogueSnapshot([{ provider: 'acme', model: 'free-model', entry: freeEntry }], NOW);
+  store.replaceOverlayRows([{ provider: 'acme', model: 'free-model', access: 'api-key', source: 'local', verifiedBy: 'test' }]);
+  const gateway = stubGateway(() => ({
+    alias: 'my-alias',
+    members: [{ provider: 'acme', model: 'free-model', canonicalProvider: 'acme' }],
+  }));
+  const result = await buildCandidates(
+    store,
+    makeConfig(['omniroute/my-alias']),
+    listingOf(['acme/free-model']),
+    gateway,
+    { ctx, now: () => NOW },
+  );
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.equal(candidate.gatewayRoute?.eligible, true);
+  assert.equal(candidate.listed, true);
+  assert.equal(candidate.listingSource, 'gateway');
+});
+
+test('Two-member free gateway route yields an eligible alias candidate (correction 1, positive twin)', async () => {
+  const store = freshStore();
+  store.replaceCatalogueSnapshot([
+    { provider: 'acme', model: 'free-model', entry: freeEntry },
+    { provider: 'globex', model: 'free-model', entry: { ...freeEntry, limit: { context: 64000 } } },
+  ], NOW);
+  store.replaceOverlayRows([
+    { provider: 'acme', model: 'free-model', access: 'api-key', source: 'local', verifiedBy: 'test' },
+    { provider: 'globex', model: 'free-model', access: 'free-tier', trainsOnPrompts: false, source: 'local', verifiedBy: 'test' },
+  ]);
+  const gateway = stubGateway(() => ({
+    alias: 'my-alias',
+    members: [
+      { provider: 'acme', model: 'free-model', canonicalProvider: 'acme' },
+      { provider: 'globex', model: 'free-model', canonicalProvider: 'globex' },
+    ],
+  }));
+  const result = await buildCandidates(
+    store,
+    makeConfig(['omniroute/my-alias']),
+    listingOf(['acme/free-model', 'globex/free-model']),
+    gateway,
+    { ctx, now: () => NOW },
+  );
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  // Worst case over members: max cost, min context, all-member caps/overlay.
+  assert.deepEqual(candidate.entry.cost, { input: 0, output: 0 });
+  assert.equal(candidate.entry.limit?.context, 64000);
+  assert.equal(candidate.entry.tool_call, true);
+  assert.equal(candidate.entry.reasoning, true);
+  assert.equal(candidate.overlay?.access, 'api-key');
+  assert.equal(candidate.overlay?.trainsOnPrompts, undefined);
+  assert.equal(eligible(candidate, ctx).eligible, true);
+  assert.deepEqual(result.ranked.map((c) => `${c.provider}/${c.model}`), ['omniroute/my-alias']);
+});
+
+test('Ranked order follows rank() output, not input order (correction 2)', async () => {
+  const store = freshStore();
+  for (const [provider, model, context] of [
+    ['aaa', 'small-model', 4000],
+    ['bbb', 'large-model', 256000],
+  ] as const) {
+    store.replaceCatalogueSnapshot([{ provider, model, entry: { ...freeEntry, limit: { context } } }], NOW);
+    store.replaceOverlayRows([{ provider, model, access: 'local', source: 'local', verifiedBy: 'test' }]);
+  }
+  const result = await buildCandidates(
+    store,
+    makeConfig(['aaa/small-model', 'bbb/large-model']),
+    listingOf(['aaa/small-model', 'bbb/large-model']),
+    undefined,
+    {
+      ctx,
+      now: () => NOW,
+      rankCtx: {
+        ...ctx,
+        requiredCapabilities: [],
+        preferenceOrder: ['bbb/large-model', 'aaa/small-model'],
+        passRates: {},
+        headroom: {},
+      },
+    },
+  );
+  assert.deepEqual(result.candidates.map((c) => `${c.provider}/${c.model}`), ['aaa/small-model', 'bbb/large-model']);
+  assert.deepEqual(result.ranked.map((c) => `${c.provider}/${c.model}`), ['bbb/large-model', 'aaa/small-model']);
+});
+
+test('Ineligible candidates stay after the ranked eligible ones (correction 3)', async () => {
+  const store = freshStore();
+  seedFreeModel(store, 'acme', 'free-model');
+  // A second runner with catalogue and provider-wide overlay evidence but
+  // no listing anywhere (a provider-wide row is not listing evidence).
+  store.replaceCatalogueSnapshot([
+    { provider: 'acme', model: 'free-model', entry: freeEntry },
+    { provider: 'globex', model: 'ghost-model', entry: freeEntry },
+  ], NOW);
+  store.replaceOverlayRows([
+    { provider: 'acme', model: 'free-model', access: 'local', source: 'local', verifiedBy: 'test' },
+    { provider: 'globex', model: null, access: 'local', source: 'local', verifiedBy: 'test' },
+  ]);
+  const result = await buildCandidates(
+    store,
+    makeConfig(['globex/ghost-model', 'acme/free-model']),
+    listingOf(['acme/free-model']),
+    undefined,
+    { ctx, now: () => NOW },
+  );
+  assert.deepEqual(result.candidates.map((c) => `${c.provider}/${c.model}`), ['globex/ghost-model', 'acme/free-model']);
+  assert.deepEqual(result.ranked.map((c) => `${c.provider}/${c.model}`), ['acme/free-model', 'globex/ghost-model']);
+  const ghost = result.ranked[1];
+  assert.ok(ghost);
+  assert.ok(eligible(ghost, ctx).reasons.includes('not-listed'));
+});

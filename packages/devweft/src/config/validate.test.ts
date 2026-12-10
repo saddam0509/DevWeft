@@ -92,6 +92,21 @@ test('wrong types, bad enum values and non-string array items are invalid values
   assert.equal(items[0]?.key, 'allowedRunners[1]');
 });
 
+test('non-loopback gatewayBaseUrl is rejected naming the key (M2-08a scenario)', () => {
+  const base = { $schema: 'urn:devweft:schema:config:v1' };
+  const issues = validateConfigObject(FILE, { ...base, gatewayBaseUrl: 'https://example.com' });
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0]?.code, 'invalid-value');
+  assert.equal(issues[0]?.key, 'gatewayBaseUrl');
+});
+
+test('loopback gatewayBaseUrl and empty gateway pass validation (M2-08a)', () => {
+  const base = { $schema: 'urn:devweft:schema:config:v1' };
+  assert.deepEqual(validateConfigObject(FILE, { ...base, gatewayBaseUrl: 'http://127.0.0.1:20128' }), []);
+  assert.deepEqual(validateConfigObject(FILE, { ...base, gatewayBaseUrl: '' }), []);
+  assert.deepEqual(validateConfigObject(FILE, { ...base, catalogueRefresh: true }), []);
+});
+
 test('non-object top level and unparseable JSON fail closed', () => {
   assert.equal(validateConfigObject(FILE, [1, 2])[0]?.code, 'not-an-object');
   assert.equal(validateConfigObject(FILE, 'text')[0]?.code, 'not-an-object');

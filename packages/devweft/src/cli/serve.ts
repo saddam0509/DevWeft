@@ -16,8 +16,14 @@ import type { Store } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
-import { loadReviewedOverlay, overlayCandidates } from '../models/index.ts';
+import { checkOwnerOnlyFile, loadReviewedOverlay, overlayCandidates } from '../models/index.ts';
 import type { Config } from '../config/index.ts';
+import { createOpenCodeListing } from '../listing/index.ts';
+import type { ListingResult, ListingSource } from '../listing/index.ts';
+import { createOmniRouteGateway } from '../gateway/index.ts';
+import type { Gateway } from '../gateway/index.ts';
+import { buildCandidates } from './candidates.ts';
+import type { BuiltCandidate } from './candidates.ts';
 import { createController, createLinuxProcessIdentityProbe, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions } from '../controller/index.ts';
 import { createCheckoutProvider } from '../checkout/index.ts';
@@ -51,7 +57,9 @@ import type { RankContext } from '../ranking/index.ts';
 import { StoreError } from '../store/index.ts';
 import type { LeadershipConfig, LeadershipLease } from '../store/index.ts';
 import type { AccountStatus } from '../accounts/index.ts';
-import { reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
+import { DEFAULT_REFRESH_DESTINATION, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
+import { createRemoteService, RemoteError } from '../remote/index.ts';
+import type { RemoteService } from '../remote/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -483,6 +491,117 @@ export function mergeOverlayCandidates(candidates: readonly Candidate[], overlay
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// M2-08a candidate/listing/gateway wiring
+// ---------------------------------------------------------------------------
+
+/** Outcome of reading the gateway token file; the token itself is never logged. */
+export type GatewayTokenRead =
+  | { token: string }
+  | { absent: true }
+  | { refused: string };
+
+/**
+ * Read the gateway token from `<config root>/gateway-token` (owner-only file
+ * fallback, ADR-021 §4). The shared owner-only check drops to the same
+ * stat/uid/mode rules as the reviewed overlay. The token is trimmed and is
+ * never stored anywhere besides this return value, never logged, and never
+ * placed in config. An absent file is not an error.
+ */
+export function readGatewayToken(configRoot: string): GatewayTokenRead {
+  const path = join(configRoot, 'gateway-token');
+  const check = checkOwnerOnlyFile(path);
+  if ('absent' in check) return { absent: true };
+  if (!check.ok) return { refused: check.reason };
+  try {
+    const raw = readFileSync(path, 'utf8');
+    const token = raw.trim();
+    return token === '' ? { absent: true } : { token };
+  } catch {
+    return { refused: 'gateway-token-unreadable' };
+  }
+}
+
+/**
+ * Listing source for serve: runs the OpenCode adapter, but converts any
+ * unexpected throw into an error result so a broken runner never stops the
+ * controller (scenario: Listing source failure lists nothing).
+ */
+export function createServeListingSource(): ListingSource {
+  const listing = createOpenCodeListing();
+  return async (): Promise<ListingResult> => {
+    try {
+      const result: ListingResult = await listing();
+      return result;
+    } catch (err) {
+      return { error: `opencode listing failed: ${err instanceof Error ? err.message : String(err)}` };
+    }
+  };
+}
+
+/**
+ * Rebuild scheduler candidates from stored evidence (M2-08a task 1.3/1.5):
+ * snapshot, overlay rows, account state and the live listing through
+ * `resolveCandidate`, gateway aliases through `resolveGatewayRoute`, ordered
+ * by merit `rank()`. A listing failure is recorded as a `listing-failed`
+ * event; absent evidence stays absent.
+ */
+export async function rebuildServeCandidates(
+  store: Store,
+  config: Config,
+  listing: ListingSource,
+  gateway?: Gateway,
+): Promise<{ candidates: BuiltCandidate[]; ranked: BuiltCandidate[] }> {
+  const built = await buildCandidates(store, config, listing, gateway);
+  if (built.events.length > 0) {
+    for (const event of built.events) {
+      store.appendEvent({
+        kind: event.kind,
+        actor: 'serve',
+        payload: { source: event.source, detail: event.error },
+      });
+    }
+  }
+  return { candidates: built.candidates, ranked: built.ranked };
+}
+
+/**
+ * Create the gateway for serve when `gatewayBaseUrl` is set (decision 4):
+ * the M2-05 OmniRoute adapter once, with the token from the owner-only
+ * `gateway-token` file. When no base URL is configured no gateway exists
+ * and no gateway request is ever made.
+ */
+export function createServeGateway(configRoot: string, baseUrl: string): Gateway | undefined {
+  if (baseUrl.trim() === '') return undefined;
+  const tokenRead = readGatewayToken(configRoot);
+  let token: string | undefined;
+  if ('token' in tokenRead) {
+    token = tokenRead.token;
+  } else if ('refused' in tokenRead) {
+    // The refusal reason is recorded by the caller/doctor; no token is used.
+    token = undefined;
+  }
+  return createOmniRouteGateway({ baseUrl, ...(token ? { token } : {}) });
+}
+
+/**
+ * Network snapshot fetch for the opt-in refresh (decision 6): Node `fetch`
+ * with a 30 s timeout and `redirect: 'error'` (a redirect could leave the
+ * registered destination), targeting the M2-01 default destination.
+ * Returns the parsed snapshot JSON; throws on any non-2xx or failure so
+ * `refreshCatalogue` preserves the previous snapshot.
+ */
+export async function fetchSnapshotFromNetwork(destination: string): Promise<unknown> {
+  const response = await fetch(destination, {
+    method: 'GET',
+    headers: { accept: 'application/json' },
+    redirect: 'error',
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) throw new Error(`catalogue refresh fetch failed (HTTP ${response.status})`);
+  return (await response.json()) as unknown;
+}
+
 /**
  * Remove this instance's discovery files (`livedata.json`, `ui-url.txt`) at
  * shutdown, guarded by the owning-instance check in `livedata.json`
@@ -567,31 +686,98 @@ export class ServeHandler implements TaskCommandHandler {
   private readonly actor: string;
   private readonly dataRootPath: string;
   private fixedCandidates: readonly Candidate[] | undefined;
+  /** M2-08a: last successfully rebuilt evidence-backed candidates (live, not pinned). */
+  private rebuiltCandidates: BuiltCandidate[] | undefined;
   /**
    * User config root for the opt-in catalogue refresh (M2-01 correction,
    * ADR-017 single writer): `devweft serve` always supplies its config root.
    */
   private readonly configRootPath: string | undefined;
+  /** M2-08a: live listing source used when rebuilding evidence-backed candidates. */
+  private readonly listing?: ListingSource;
+  /** M2-08a: configured gateway (created once at startup when `gatewayBaseUrl` is set). */
+  private readonly gateway?: Gateway;
+  /** M2-08a: network snapshot fetch for the opt-in refresh (injected in tests). */
+  private readonly fetchSnapshot?: (destination: string) => Promise<unknown>;
 
-  constructor(store: Store, config: Config, actor: string, dataRootPath: string, configRootPath?: string) {
+  constructor(
+    store: Store,
+    config: Config,
+    actor: string,
+    dataRootPath: string,
+    configRootPath?: string,
+    options?: {
+      listing?: ListingSource;
+      gateway?: Gateway;
+      fetchSnapshot?: (destination: string) => Promise<unknown>;
+    },
+  ) {
     this.store = store;
     this.config = config;
     this.actor = actor;
     this.dataRootPath = dataRootPath;
     this.configRootPath = configRootPath;
+    this.listing = options?.listing;
+    this.gateway = options?.gateway;
+    this.fetchSnapshot = options?.fetchSnapshot;
     this.fixedCandidates = undefined;
+    this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
+  }
+
+  /**
+   * Seed the startup candidates without pinning them, so later rebuilds after
+   * catalogue, overlay or account writes replace them (M2-08a). `withCandidates`
+   * pins a list and is for tests only.
+   */
+  seedCandidates(candidates: readonly Candidate[]): ServeHandler {
+    this.fixedCandidates = undefined;
+    this.rebuiltCandidates = [...candidates] as BuiltCandidate[];
+    this.controller = this.buildController();
+    return this;
   }
 
   /** Replace candidates (M1-14 overlay merge). */
   withCandidates(candidates: readonly Candidate[]): ServeHandler {
     this.fixedCandidates = candidates;
+    this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
     return this;
   }
 
+  /**
+   * Rebuild evidence-backed candidates from the store (M2-08a): snapshot,
+   * overlay rows, account state and the live listing through the resolver
+   * pipeline, ranked. Called at startup and after controller writes to the
+   * catalogue, overlay or accounts; the next scheduling pass uses the new
+   * evidence without a restart. A failed rebuild records a
+   * `candidates-rebuild-failed` event and keeps the previous candidates
+   * (correction 4); it never propagates to command handlers. Candidates
+   * pinned via `withCandidates` (tests) are left untouched.
+   */
+  async rebuildCandidates(): Promise<BuiltCandidate[]> {
+    if (this.fixedCandidates !== undefined || !this.listing) {
+      const current = this.fixedCandidates ?? this.rebuiltCandidates ?? candidatesFromConfig(this.config);
+      return [...current] as BuiltCandidate[];
+    }
+    try {
+      const built = await rebuildServeCandidates(this.store, this.config, this.listing, this.gateway);
+      this.rebuiltCandidates = built.ranked;
+      this.controller = this.buildController();
+      return [...this.rebuiltCandidates];
+    } catch (err) {
+      this.store.appendEvent({
+        kind: 'candidates-rebuild-failed',
+        actor: 'serve',
+        payload: { detail: err instanceof Error ? err.message : String(err) },
+      });
+      const current = this.rebuiltCandidates ?? candidatesFromConfig(this.config);
+      return [...current] as BuiltCandidate[];
+    }
+  }
+
   private buildController(): Controller {
-    const candidates = this.fixedCandidates ?? candidatesFromConfig(this.config);
+    const candidates = this.fixedCandidates ?? this.rebuiltCandidates ?? candidatesFromConfig(this.config);
     const { policy } = controllerOptionsFor(this.config, [...this.projects.values()], [...candidates]);
     // Leadership (M2-08b, DW-007): architect candidates and the rank()
     // successor order ride on the same store and config the scheduler
@@ -655,23 +841,44 @@ export class ServeHandler implements TaskCommandHandler {
     if (request.method === 'POST' && /^\/v1\/projects\/[^/]+\/leadership$/.test(request.path)) {
       return this.handleLeadershipCommand(request, body);
     }
+    if (
+      request.method === 'POST' &&
+      (request.path === '/v1/remotes' ||
+        /^\/v1\/remotes\/[^/]+\/commands$/.test(request.path) ||
+        /^\/v1\/projects\/[^/]+\/(push|github)$/.test(request.path))
+    ) {
+      return this.handleRemoteCommand(request, body);
+    }
     try {
       if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
-        // Opt-in catalogue refresh (M2-01 correction, ADR-017 single
-        // writer): the controller reloads the owner-supplied files on its
-        // own store. Admission (`local` scope) already ran in api.ts; the
-        // optional `catalogueRefresh` config flag is enforced client-side by
-        // `devweft catalogue refresh` before this POST. Network refresh is
-        // deferred to M2-08; nothing here dials out.
+        // Opt-in catalogue refresh (M2-08a, ADR-017 single writer): the
+        // running controller enforces the validated `catalogueRefresh` key
+        // (decision 5; the handler never reads raw config JSON). Admission
+        // (`local` scope) already ran in api.ts. When opted in, the network
+        // fetch runs with `redirect: 'error'`; the file overlay reload
+        // follows (decision 6). A refused refresh makes no network request
+        // and leaves the snapshot unchanged.
         if (this.configRootPath === undefined) {
           return envelope(501, 'not-implemented', 'catalogue refresh is not wired on this controller');
         }
+        const enabled = this.config.get('catalogueRefresh') === true;
+        if (!enabled) {
+          return envelope(403, 'refresh-not-enabled', 'catalogue refresh is not enabled (set "catalogueRefresh": true in user config to opt in)');
+        }
+        const fetchSnapshot = this.fetchSnapshot ?? fetchSnapshotFromNetwork;
+        const refreshed = await refreshCatalogue(this.store, {
+          enabled: true,
+          fetchSnapshot,
+          destination: DEFAULT_REFRESH_DESTINATION,
+        });
         reloadCatalogueFromFiles(this.store, this.configRootPath);
+        await this.rebuildCandidates();
         const status = catalogueStatus(this.store);
         return {
           status: 200,
           body: {
-            refreshed: status.status !== 'catalogue_missing',
+            refreshed: refreshed.refreshed,
+            ...(refreshed.refreshed ? {} : { reason: refreshed.reason }),
             status: status.status,
             snapshotAt: status.snapshotAt,
             models: status.models,
@@ -770,6 +977,7 @@ export class ServeHandler implements TaskCommandHandler {
       return envelope(404, 'not-found', 'unknown command path');
     } catch (err) {
       if (err instanceof AccountsError) return envelope(400, 'bad-request', err.message);
+      if (err instanceof RemoteError) return envelope(400, err.code, err.message);
       const message = err instanceof Error ? err.message : String(err);
       const name = err instanceof Error ? err.name : '';
       if (name === 'IllegalTransitionError') return envelope(409, 'illegal-transition', message);
@@ -796,6 +1004,8 @@ export class ServeHandler implements TaskCommandHandler {
           return envelope(400, 'bad-request', 'account id and provider are required');
         }
         const status = addAccount(this.store, { id, provider });
+        // M2-08a: account evidence changed; refresh candidates.
+        void this.rebuildCandidates();
         return { status: 201, body: { account: serializeAccount(status) } };
       }
       const match = /^\/v1\/accounts\/([^/]+)\/commands$/.exec(request.path);
@@ -804,21 +1014,30 @@ export class ServeHandler implements TaskCommandHandler {
       switch (command) {
         case 'sign-in': {
           const at = typeof body.at === 'number' && Number.isFinite(body.at) ? body.at : Date.now();
-          return { status: 200, body: { account: serializeAccount(recordSignIn(this.store, accountId, at)) } };
+          const status = recordSignIn(this.store, accountId, at);
+          void this.rebuildCandidates();
+          return { status: 200, body: { account: serializeAccount(status) } };
         }
-        case 'sign-out':
-          return { status: 200, body: { account: serializeAccount(recordSignOut(this.store, accountId)) } };
+        case 'sign-out': {
+          const status = recordSignOut(this.store, accountId);
+          void this.rebuildCandidates();
+          return { status: 200, body: { account: serializeAccount(status) } };
+        }
         case 'pause': {
           const pausedUntil = body.pausedUntil;
           const resetSource = typeof body.resetSource === 'string' ? body.resetSource : '';
           if (typeof pausedUntil !== 'number' || !Number.isFinite(pausedUntil)) {
             return envelope(400, 'bad-request', 'pausedUntil must be an epoch-ms number');
           }
-          return { status: 200, body: { account: serializeAccount(recordLimitPause(this.store, accountId, pausedUntil, resetSource)) } };
+          const status = recordLimitPause(this.store, accountId, pausedUntil, resetSource);
+          void this.rebuildCandidates();
+          return { status: 200, body: { account: serializeAccount(status) } };
         }
-        case 'clear-pause':
+        case 'clear-pause': {
           clearLimitPause(this.store, accountId);
+          void this.rebuildCandidates();
           return { status: 200, body: { account: serializeAccount(accountStatus(this.store, accountId)) } };
+        }
         default:
           return envelope(400, 'bad-request', `unknown account command "${command}"`);
       }
@@ -911,6 +1130,154 @@ export class ServeHandler implements TaskCommandHandler {
     }
   }
 
+  /**
+   * Remote writes (M4-01, ADR-028/017/018): the controller is the single
+   * store writer. Connecting a remote, changing its scopes, pushing and
+   * GitHub operations all require the admitted `local` scope (admission ran
+   * in api.ts; the check repeats here with the admitted Principal before any
+   * write, so a directly-invoked handler with a non-local principal is also
+   * refused). Only the named body fields are read — credential-shaped keys
+   * are never read, stored or echoed (ADR-021). Repository settings changes
+   * are always refused before any git/`gh` call.
+   */
+  private async handleRemoteCommand(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
+    try {
+      requireLocalScope(request.principal);
+      const service: RemoteService = this.remoteService();
+
+      if (request.path === '/v1/remotes') {
+        const remote = service.connect({
+          projectId: stringField(body.projectId),
+          url: stringField(body.url),
+          scopes: stringArrayField(body.scopes),
+          authMethod: stringField(body.authMethod),
+          ...(typeof body.keychainRef === 'string' ? { keychainRef: body.keychainRef } : {}),
+        });
+        return { status: 201, body: { remote: serializeRemote(remote) } };
+      }
+
+      const commandsMatch = /^\/v1\/remotes\/([^/]+)\/commands$/.exec(request.path);
+      if (commandsMatch) {
+        const projectId = decodeURIComponent(commandsMatch[1] as string);
+        const command = stringField(body.command);
+        switch (command) {
+          case 'connect': {
+            const remote = service.connect({
+              projectId,
+              url: stringField(body.url),
+              scopes: stringArrayField(body.scopes),
+              authMethod: stringField(body.authMethod),
+              ...(typeof body.keychainRef === 'string' ? { keychainRef: body.keychainRef } : {}),
+            });
+            return { status: 200, body: { remote: serializeRemote(remote) } };
+          }
+          case 'scopes': {
+            const remote = service.setScopes({ projectId, scopes: stringArrayField(body.scopes) });
+            return { status: 200, body: { remote: serializeRemote(remote) } };
+          }
+          case 'disconnect':
+            return { status: 200, body: { disconnected: service.disconnect(projectId) } };
+          case 'settings':
+            service.requestSettingsChange({ projectId, setting: stringField(body.setting) || 'repository-settings' });
+            return envelope(403, 'settings-change-refused', 'repository settings changes are refused (ADR-028)');
+          default:
+            return envelope(400, 'bad-request', `unknown remote command "${command}"`);
+        }
+      }
+
+      const pushMatch = /^\/v1\/projects\/([^/]+)\/push$/.exec(request.path);
+      if (pushMatch) {
+        const projectId = decodeURIComponent(pushMatch[1] as string);
+        const ref = stringField(body.ref);
+        const repositoryPath = stringField(body.repositoryPath);
+        if (ref.trim() === '' || repositoryPath.trim() === '') {
+          return envelope(400, 'bad-request', 'ref and repositoryPath are required to push');
+        }
+        const outcome = await service.push({
+          projectId,
+          repositoryPath,
+          ref,
+          ...(body.force === true ? { force: true } : {}),
+        });
+        if (outcome.ok) return { status: 200, body: { ok: true, ref: outcome.ref, commit: outcome.commit, attempts: outcome.attempts } };
+        if ('reason' in outcome) {
+          return { status: 200, body: { ok: false, reason: outcome.reason, attempts: outcome.attempts } };
+        }
+        return { status: 200, body: { ok: false, kind: outcome.kind, detail: outcome.detail, attempts: outcome.attempts } };
+      }
+
+      const githubMatch = /^\/v1\/projects\/([^/]+)\/github$/.exec(request.path);
+      if (githubMatch) {
+        const projectId = decodeURIComponent(githubMatch[1] as string);
+        const op = stringField(body.op);
+        if (op === 'open-pr') {
+          const outcome = await service.githubOp({ projectId, op, branch: stringField(body.branch) });
+          return { status: 200, body: outcome.ok ? { ok: true, url: outcome.url } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
+        }
+        if (op === 'read-issues') {
+          const outcome = await service.githubOp({ projectId, op });
+          return { status: 200, body: outcome.ok ? { ok: true, issues: outcome.issues } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
+        }
+        if (op === 'comment-issues') {
+          const issue = body.issue;
+          if (typeof issue !== 'number' || !Number.isInteger(issue)) {
+            return envelope(400, 'bad-request', 'issue must be an integer');
+          }
+          const outcome = await service.githubOp({ projectId, op, issue, body: stringField(body.body) });
+          return { status: 200, body: outcome.ok ? { ok: true, issue: outcome.issue } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
+        }
+        return envelope(400, 'bad-request', `unknown github operation "${op}"`);
+      }
+
+      return envelope(404, 'not-found', 'unknown remote path');
+    } catch (err) {
+      if (err instanceof RemoteError) {
+        if (err.code === 'settings-change-refused') return envelope(403, err.code, err.message);
+        return envelope(400, err.code, err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** The controller's remote service over its own store (ADR-017 single writer). */
+  private remoteService(): RemoteService {
+    return createRemoteService({ store: this.store });
+  }
+}
+
+/**
+ * Local-scope gate for remote mutations (ADR-018): connecting a remote and
+ * changing its scopes require admission with the `local` scope. A remote
+ * principal never receives `local` at admission; the explicit kind check is
+ * defence in depth (mirrors the accounts human-principal boundary).
+ */
+function requireLocalScope(principal: TaskCommandRequest['principal']): void {
+  if (principal === undefined || principal.kind === 'remote' || !principal.scopes.includes('local')) {
+    throw new RemoteError(
+      `principal "${principal?.id ?? ''}" (${principal?.kind ?? 'unknown'}) may not connect remotes, change scopes or push; a local human principal is required`,
+      'insufficient-scope',
+    );
+  }
+}
+
+function stringField(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function stringArrayField(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+function serializeRemote(row: import('../store/index.ts').StoredRemote): Record<string, unknown> {
+  return {
+    projectId: row.projectId,
+    url: row.url,
+    scopes: [...row.scopes],
+    auth: row.auth,
+    keychainRef: row.keychainRef,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 function serializeLeadership(config: LeadershipConfig, lease: LeadershipLease | null): Record<string, unknown> {
@@ -987,12 +1354,45 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
 
   const bare = candidatesFromConfig(config);
   const overlayEntries = overlayResult.refused ? [] : overlayResult.entries;
-  const allCandidates = mergeOverlayCandidates(bare, [...overlayEntries], config.get('allowedRunners') as string[]);
+  const mergedCandidates = mergeOverlayCandidates(bare, [...overlayEntries], config.get('allowedRunners') as string[]);
 
-  const activeHandler = new ServeHandler(store, config, 'cli', roots.data, roots.config).withCandidates(allCandidates);
+  // M2-08a: the real listing adapter and the configured gateway (created
+  // once, only when `gatewayBaseUrl` is set). The token comes from the
+  // owner-only `gateway-token` file; a refusal is logged without the token.
+  const listing = createServeListingSource();
+  const gatewayBaseUrl = config.get('gatewayBaseUrl') as string;
+  const gateway = createServeGateway(roots.config, gatewayBaseUrl);
+  const tokenRead = readGatewayToken(roots.config);
+  if ('refused' in tokenRead) {
+    logger.log('warn', 'serve', 'gateway token refused', { reason: tokenRead.refused });
+  }
+
+  const activeHandler = new ServeHandler(store, config, 'cli', roots.data, roots.config, {
+    listing,
+    ...(gateway ? { gateway } : {}),
+  });
   for (const projectId of seedProjects(store)) {
     activeHandler.registerProject(projectId);
   }
+
+  // M2-08a: build evidence-backed candidates at startup from the store,
+  // and keep them after controller writes. `ranked` carries the eligible
+  // candidates in merit order followed by the ineligible ones (corrections
+  // 2–3), so the scheduler sees blocked reasons. The M1-14 overlay merge
+  // above is the fallback when the pipeline yields no candidates.
+  let allCandidates: Candidate[];
+  try {
+    const rebuilt = await rebuildServeCandidates(store, config, listing, gateway);
+    allCandidates = rebuilt.candidates.length > 0 ? rebuilt.ranked : [...mergedCandidates];
+  } catch (err) {
+    store.appendEvent({
+      kind: 'candidates-rebuild-failed',
+      actor: 'serve',
+      payload: { detail: err instanceof Error ? err.message : String(err) },
+    });
+    allCandidates = [...mergedCandidates];
+  }
+  activeHandler.seedCandidates(allCandidates);
 
   // M1-12: restart reconciliation runs BEFORE the first scheduler tick or
   // dispatch. The dispatcher shares the handler's controller (one scheduler
@@ -1078,6 +1478,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
 
   clearInterval(timer);
   if (dispatcher) await dispatcher.shutdown().catch(() => {});
+  gateway?.close();
   await server.close();
   // Remove this instance's discovery files, so a client starting after the
   // shutdown reports "controller unreachable" instead of dialling a dead

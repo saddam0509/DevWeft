@@ -3,7 +3,7 @@
 // remote-access, pairing and runtime-state keys are rejected structurally:
 // the schema declares additionalProperties false, so only declared keys pass.
 
-import { CONFIG_SCHEMA_ID, KEY_SPEC_MAP, type KeySpec } from './schema.ts';
+import { CONFIG_SCHEMA_ID, KEY_SPEC_MAP, isValidGatewayBaseUrl, type KeySpec } from './schema.ts';
 
 export type IssueCode =
   | 'missing-schema'
@@ -29,6 +29,11 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 
 function valueIssue(file: string, spec: KeySpec, value: unknown): ConfigIssue | undefined {
   const bad = (key: string, message: string): ConfigIssue => ({ file, key, code: 'invalid-value', message });
+  if (spec.key === 'gatewayBaseUrl') {
+    if (typeof value !== 'string') return bad(spec.key, `expected a string, got ${typeof value}`);
+    if (!isValidGatewayBaseUrl(value)) return bad(spec.key, 'must be a loopback http/https URL or empty');
+    return undefined;
+  }
   if (spec.kind === 'string') {
     return typeof value === 'string' ? undefined : bad(spec.key, `expected a string, got ${typeof value}`);
   }

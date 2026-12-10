@@ -167,7 +167,11 @@ test('catalogue refresh with opt-in posts to the controller (scenario: Opted-in 
   try {
     const roots = rootsFor(home);
     mkdirSync(roots.config, { recursive: true });
-    writeFileSync(join(roots.config, 'config.json'), JSON.stringify({ catalogueRefresh: true }));
+    // M2-08a: the CLI reads the validated config key (schema required).
+    writeFileSync(join(roots.config, 'config.json'), JSON.stringify({
+      $schema: 'urn:devweft:schema:config:v1',
+      catalogueRefresh: true,
+    }));
     const { io, out } = ioFor(home);
     const code = await runCatalogueRefresh(
       { roots, json: false, connect: async () => ({ ok: true as const, value: okClient() }) },

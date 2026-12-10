@@ -19,6 +19,7 @@ import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runLeaderCommand } from './leader.ts';
+import { runRemoteCommand } from './remote.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
@@ -61,6 +62,7 @@ Commands:
   config get|set|unset|explain <key> [value] [--project] [--all]
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
   leader show|set|auto --project <id> [candidates…]
+  remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
   approve <gate-id>
   ui
   about --licences           third-party notices (name, version, licence)
@@ -380,6 +382,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017 single writer): the running
       // controller owns the store; leader commands go through its API.
       const code = await runLeaderCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'remote': {
+      // Loopback client only (ADR-017 single writer, ADR-028): the running
+      // controller owns the store and runs git; remote commands go through
+      // its API and are gated server-side by the local scope (ADR-018).
+      const code = await runRemoteCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'provider': {

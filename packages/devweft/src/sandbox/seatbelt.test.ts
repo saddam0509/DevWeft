@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { seatbeltProfile, seatbeltEscape } from './index.ts';
 
 test('seatbelt profile: deny default is the first policy line', () => {
@@ -105,6 +107,130 @@ test('seatbelt profile: paths with quotes and backslashes cannot break out', () 
 
 test('seatbeltEscape escapes backslash then quote', () => {
   assert.equal(seatbeltEscape('a"b\\c'), 'a\\"b\\\\c');
+});
+
+// ---------- L2 sealed profile (M8-01) ----------
+
+test('seatbelt L2 profile: no file-write* to listed paths, only /dev/null writable', () => {
+  const profile = seatbeltProfile(
+    {
+      command: '/bin/true',
+      writablePaths: ['/tmp/ws-a', '/tmp/ws-b'],
+      readOnlyPaths: ['/tmp/ro'],
+      network: false,
+      env: {},
+    },
+    true,
+  );
+  const lines = profile.split('\n').filter((l) => l.trim() !== '');
+  assert.equal(lines[0], '(version 1)');
+  assert.equal(lines[1], '(deny default)');
+  // Listed paths stay readable (sealed runs inspect, they cannot write).
+  assert.match(profile, /\(allow file-read\* \(subpath "\/tmp\/ro"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/tmp\/ws-a"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/tmp\/ws-b"\)\)/);
+  // No write allowance for any listed path.
+  assert.doesNotMatch(profile, /file-write\* \(subpath "\/tmp\/ws-a"\)/);
+  assert.doesNotMatch(profile, /file-write\* \(subpath "\/tmp\/ws-b"\)/);
+  assert.doesNotMatch(profile, /file-write\* \(subpath "\/tmp\/ro"\)/);
+  assert.doesNotMatch(profile, /\(allow file-write\*\)/);
+  // The only writable target is /dev/null (process start-up writes).
+  const writeLines = profile.split('\n').filter((l) => l.includes('file-write'));
+  assert.deepEqual(writeLines, ['(allow file-write* (literal "/dev/null"))']);
+});
+
+test('seatbelt L2 profile: network never allowed, even when the spec allows it', () => {
+  for (const network of [true, false, undefined]) {
+    const profile = seatbeltProfile({ command: '/bin/true', writablePaths: ['/tmp/ws'], network, env: {} }, true);
+    assert.doesNotMatch(profile, /\(allow network/, `network must never be allowed at L2 (spec.network=${String(network)})`);
+  }
+  // The L1 profile still honours the spec (alias back-compat).
+  const l1 = seatbeltProfile({ command: '/bin/true', writablePaths: ['/tmp/ws'], network: true, env: {} });
+  assert.match(l1, /\(allow network\*\)/);
+});
+
+test('seatbelt L2 profile: home is never readable', () => {
+  const profile = seatbeltProfile(
+    { command: '/bin/true', writablePaths: ['/tmp/ws'], readOnlyPaths: ['/tmp/ro'], network: true, env: {} },
+    true,
+  );
+  const home = seatbeltEscape(homedir());
+  assert.doesNotMatch(profile, new RegExp(`\\(allow file-(read|write)\\* \\(subpath "${home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\)\\)`));
+  assert.doesNotMatch(profile, /\(allow file-read\*\)/);
+  assert.doesNotMatch(profile, /\(allow file-write\* \(subpath "\/Users\//);
+});
+
+test('seatbelt L2 profile keeps the L1 start-up rules (proven on macos-latest CI)', () => {
+  const profile = seatbeltProfile({ command: '/bin/true', writablePaths: ['/tmp/ws'], readOnlyPaths: ['/tmp/ro'], env: {} }, true);
+  for (const sys of ['/usr', '/bin', '/sbin', '/System', '/Library']) {
+    assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${sys}"\\)\\)`), `missing read for ${sys}`);
+    assert.match(profile, new RegExp(`\\(allow process-exec\\* \\(subpath "${sys}"\\)\\)`), `missing exec for ${sys}`);
+  }
+  assert.match(profile, /\(allow file-read\* \(literal "\/"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/private\/etc"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/private\/var\/db"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/dev"\)\)/);
+  assert.match(profile, /\(allow process-exec\* \(subpath "\/tmp\/ro"\)\)/, 'command under a listed path must still exec');
+  assert.match(profile, /\(allow process-fork\)/);
+  assert.match(profile, /\(allow file-read-metadata\)/);
+  assert.match(profile, /\(allow sysctl-read\)/);
+  assert.match(profile, /\(allow mach-lookup\)/);
+  assert.match(profile, /\(allow iokit-open\)/);
+  assert.match(profile, /\(allow ipc-posix-shm-read\*\)/);
+  assert.match(profile, /\(allow signal \(target same-sandbox\)\)/);
+  assert.match(profile, /\(allow file-map-executable \(subpath "\/usr"\)\)/);
+});
+
+test('seatbelt L2 profile: home-covering listed mounts are excluded after resolution', { skip: process.platform === 'win32' ? 'POSIX home paths; L2 and Seatbelt are not offered on Windows' : false }, () => {
+  const home = seatbeltEscape(homedir());
+  const sub = `${homedir()}/.dw-scoped`;
+  const profile = seatbeltProfile(
+    {
+      command: '/bin/true',
+      writablePaths: [homedir()],
+      readOnlyPaths: [homedir(), sub],
+      network: true,
+      env: {},
+    },
+    true,
+  );
+  // No read/write/exec grant covers the home directory itself at L2.
+  assert.doesNotMatch(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${home}"\\)\\)`));
+  assert.doesNotMatch(profile, new RegExp(`\\(allow process-exec\\* \\(subpath "${home}"\\)\\)`));
+  assert.doesNotMatch(profile, new RegExp(`\\(allow file-map-executable \\(subpath "${home}"\\)\\)`));
+  // The scoped descendant stays granted.
+  assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${seatbeltEscape(sub)}"\\)\\)`));
+  assert.match(profile, new RegExp(`\\(allow process-exec\\* \\(subpath "${seatbeltEscape(sub)}"\\)\\)`));
+});
+
+test('seatbelt L1 profile: listed home mount is still granted (L1 unchanged)', { skip: process.platform === 'win32' ? 'POSIX home paths; L2 and Seatbelt are not offered on Windows' : false }, () => {
+  const home = seatbeltEscape(homedir());
+  const profile = seatbeltProfile({ command: '/bin/true', writablePaths: [homedir()], network: false, env: {} });
+  assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${home}"\\)\\)`));
+  assert.match(profile, new RegExp(`\\(allow file-write\\* \\(subpath "${home}"\\)\\)`));
+});
+
+test('seatbelt L2 profile: relative mounts resolve against the launch cwd and cannot cover home', { skip: process.platform === 'win32' ? 'POSIX home paths; L2 and Seatbelt are not offered on Windows' : false }, () => {
+  // Launch cwd is a scoped dir under home; a relative '..' mount would
+  // land on home itself. The profile must normalise it away entirely,
+  // and a kept relative mount must appear as its launch-cwd absolute.
+  const launch = join(homedir(), 'ws');
+  const profile = seatbeltProfile(
+    { command: '/bin/true', readOnlyPaths: ['..', 'repo'], network: true, env: {} },
+    true,
+    launch,
+  );
+  const home = seatbeltEscape(homedir());
+  const repoAbs = seatbeltEscape(join(launch, 'repo'));
+  assert.doesNotMatch(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${home}"\\)\\)`));
+  assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${repoAbs}"\\)\\)`), 'kept mount must be the launch-cwd absolute path');
+  assert.doesNotMatch(profile, /\(subpath "\.\.\)\)/, 'relative spelling must not reach the policy');
+});
+
+test('seatbelt L2 profile: without a launch cwd, relative mounts resolve against process.cwd()', { skip: process.platform === 'win32' ? 'POSIX home paths; L2 and Seatbelt are not offered on Windows' : false }, () => {
+  const profile = seatbeltProfile({ command: '/bin/true', readOnlyPaths: ['repo'], env: {} }, true);
+  const expected = seatbeltEscape(join(process.cwd(), 'repo'));
+  assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${expected}"\\)\\)`));
 });
 
 test('Seatbelt profile uses only operation names sandbox-exec accepts (CI on macos-latest rejected posix-shm-read*)', () => {

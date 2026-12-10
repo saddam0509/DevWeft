@@ -1,9 +1,19 @@
+    // Run Node by absolute path (PATH is cleared in the sandbox); its install prefix is read-only.
+    const probe = "require('net').connect(443,'1.1.1.1').on('connect',()=>{console.log('CONNECTED');process.exit(0)}).on('error',()=>{console.log('BLOCKED');process.exit(0)})";
+    const backend = createSandboxBackend();
+    const handle = await backend.run(
+      {
+        command: process.execPath,
+        args: ['-e', probe],
+        cwd: ws,
+        writablePaths: [ws],
+        readOnlyPaths: [dirname(dirname(process.execPath))],
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createSandboxBackend, seatbeltProfile } from './index.ts';
 

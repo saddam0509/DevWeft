@@ -47,9 +47,9 @@ const COMBOS = {
 };
 
 interface SeenRequest {
-  method?: string;
-  url?: string;
-  authorization?: string;
+  method?: string | undefined;
+  url?: string | undefined;
+  authorization?: string | undefined;
 }
 
 async function stubServer(

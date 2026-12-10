@@ -37,7 +37,7 @@ export type PluginHostErrorCode =
 export class PluginHostError extends Error {
   readonly code: PluginHostErrorCode;
   /** JSON-RPC error code, when the failure came from the plugin (`-32000` etc.). */
-  readonly rpcCode?: number;
+  readonly rpcCode?: number | undefined;
 
   constructor(code: PluginHostErrorCode, message: string, rpcCode?: number) {
     super(message);

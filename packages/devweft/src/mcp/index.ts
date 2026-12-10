@@ -39,7 +39,7 @@ export interface McpIdentity {
  * controller-owned `KnowledgeIndex`. Absent ⇒ the tool refuses.
  */
 export interface McpKnowledgeSeam {
-  search(input: { projectId: string; query: string; limit?: number }): Array<{
+  search(input: { projectId: string; query: string; limit?: number | undefined }): Array<{
     path: string;
     kind: string;
     snippet: string;
@@ -61,8 +61,8 @@ export interface McpBrowserSeam {
 export interface McpServerOptions extends McpIdentity {
   controller: Controller;
   store: Store;
-  knowledge?: McpKnowledgeSeam;
-  browser?: McpBrowserSeam;
+  knowledge?: McpKnowledgeSeam | undefined;
+  browser?: McpBrowserSeam | undefined;
   input: Readable;
   output: Writable;
 }
@@ -94,7 +94,7 @@ function defaultNeedsFor(kind: BrowserTaskKind): string[] {
 
 /** Apply one tool call through the controller's fenced methods. */
 export async function handleToolCall(
-  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; knowledge?: McpKnowledgeSeam; browser?: McpBrowserSeam },
+  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; knowledge?: McpKnowledgeSeam | undefined; browser?: McpBrowserSeam | undefined },
   tool: string,
   args: Record<string, unknown>,
 ): Promise<ToolOutcome> {
@@ -470,9 +470,9 @@ export interface AttemptSocketServerOptions extends McpIdentity {
   controller: Controller;
   store: Store;
   /** Controller-side knowledge search (M3-02); the stdio child never holds it. */
-  knowledge?: McpKnowledgeSeam;
+  knowledge?: McpKnowledgeSeam | undefined;
   /** Controller-owned browser manager + evidence (M3-08); the stdio child never holds it. */
-  browser?: McpBrowserSeam;
+  browser?: McpBrowserSeam | undefined;
 }
 
 export interface AttemptSocketServerHandle {
@@ -537,11 +537,12 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
 
   return {
     async listen(): Promise<void> {
-      if (process.platform === 'win32') {
+      const platform: string = process.platform;
+      if (platform === 'win32') {
         throw new Error('per-attempt Unix socket forwarding is unavailable on Windows in M1 (named-pipe parity is M6)');
       }
       mkdirSync(dirname(socketPath), { recursive: true, mode: 0o700 });
-      if (process.platform !== 'win32') {
+      if (platform !== 'win32') {
         try { chmodSync(dirname(socketPath), 0o700); } catch { /* best effort on exotic fs */ }
       }
       if (existsSync(socketPath)) rmSync(socketPath, { force: true });
@@ -573,7 +574,7 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
         server?.once('error', reject);
         server?.listen(socketPath, () => resolve());
       });
-      if (process.platform !== 'win32') {
+      if (platform !== 'win32') {
         try { chmodSync(socketPath, 0o600); } catch { /* best effort */ }
       }
       server.removeAllListeners('error');

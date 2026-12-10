@@ -12,7 +12,7 @@ import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient, EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_NOT_ADMITTED, EXPECTED_API_MAJOR } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
-import { runServe } from './serve.ts';
+import { runServe, parseServeRemoteHosts } from './serve.ts';
 import { runDoctor } from './doctor.ts';
 import { runLogs } from './logs.ts';
 import { runConfigCommand } from './config.ts';
@@ -26,7 +26,9 @@ import { runSkillCommand } from './skill.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 import { runDeviceCommand } from './device.ts';
+import { runLearnCommand } from './learn.ts';
 import { runQuotaCommand } from './quota.ts';
+import { runRemoteAccessCommand } from './remote-access.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
 
@@ -56,7 +58,7 @@ const EXIT_TABLE = [
 const USAGE = `Usage: devweft [global options] <command> [options]
 
 Commands:
-  serve                      start the controller and loopback API
+  serve [--remote-host <host>]  start the controller and loopback API (remote mode off by default)
   provider list|show [p]     read-only catalogue providers
   model list [--provider p]  read-only catalogue models
   catalogue refresh          opt-in catalogue refresh (off by default)
@@ -72,7 +74,9 @@ Commands:
   knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
   supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
   device                     device profile and worker recommendation (M6-01)
+  learn status|explanation|explain|structure|aids [--project <id>] [--task <id>]
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
+  remote-access pair|status|revoke <args>  remote mode pairing + sessions (M7-03)
   skill list|show|approve|override|reject <args>
   onboard --project <id> analyse|import|manual|skip|defer
   approve <gate-id>
@@ -100,9 +104,9 @@ interface Parsed {
   args: string[];
   values: Record<string, string | boolean | string[]>;
   json: boolean;
-  home?: string;
-  host?: string;
-  port?: number;
+  home?: string | undefined;
+  host?: string | undefined;
+  port?: number | undefined;
   help: boolean;
 }
 
@@ -275,7 +279,16 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
   switch (command) {
     case 'serve': {
       const servePort = port;
-      const code = await runServe({ roots, port: servePort, signal: io.signal }, io);
+      // M7-03 (ADR-027): serve-time remote allowlist from --remote-host
+      // (repeatable/comma-separated) and/or DEVWEFT_REMOTE_HOSTS — never a
+      // config file (ADR-031). Absent ⇒ remote mode off.
+      const remoteHosts = parseServeRemoteHosts(args, io.env);
+      const code = await runServe({
+        roots,
+        ...(servePort !== undefined ? { port: servePort } : {}),
+        ...(io.signal !== undefined ? { signal: io.signal } : {}),
+        ...(remoteHosts.length > 0 ? { remoteHosts } : {}),
+      }, io);
       return { code };
     }
     case 'status': {
@@ -376,9 +389,20 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       return { code };
     }
     case 'doctor': {
-      const p = parseSub(args, [], ['bundle']);
+      const p = parseSub(args, ['remote-host'], ['bundle']);
       if ('error' in p) return { code: usageError(io, p.error) };
-      const code = await runDoctor({ roots, home, bundle: p.values.bundle === true, json, cwd: io.cwd }, io);
+      // M7-03 (ADR-027): doctor reports the serve-time allowlist from its
+      // own --remote-host flag / DEVWEFT_REMOTE_HOSTS env; authoritative
+      // state (incl. sessions) comes from the controller API when reachable.
+      const remoteHosts = parseServeRemoteHosts(args, io.env);
+      const code = await runDoctor({
+        roots,
+        ...(home !== undefined ? { home } : {}),
+        bundle: p.values.bundle === true,
+        json,
+        cwd: io.cwd,
+        ...(remoteHosts.length > 0 ? { remoteHosts } : {}),
+      }, io);
       return { code };
     }
     case 'config': {
@@ -430,11 +454,34 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       const code = await runQuotaCommand({ roots, args, json, host, port }, io);
       return { code };
     }
+    case 'learn': {
+      // Loopback client only (ADR-017 single writer; M6-04): the running
+      // controller owns the config, index, store and explanation model;
+      // aids are read-scope API reads, generation is a handler-gated write.
+      const sub = args[0] ?? '';
+      if (!['status', 'explanation', 'explain', 'structure', 'aids'].includes(sub)) {
+        return { code: subUsage(io, 'learn', 'status|explanation|explain|structure|aids [--project <id>] [--task <id>]') };
+      }
+      const code = await runLearnCommand({ roots, action: sub as 'status' | 'explanation' | 'explain' | 'structure' | 'aids', args: args.slice(1), json }, io);
+      return { code };
+    }
     case 'remote': {
       // Loopback client only (ADR-017 single writer, ADR-028): the running
       // controller owns the store and runs git; remote commands go through
       // its API and are gated server-side by the local scope (ADR-018).
       const code = await runRemoteCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'remote-access': {
+      // Loopback client only (ADR-017 single writer; M7-03, ADR-027): the
+      // running controller owns the store, pairing codes and remote
+      // sessions; issuance/revocation/status go through its API and are
+      // gated server-side by the local scope (ADR-018).
+      const code = await runRemoteAccessCommand({
+        roots, args, json,
+        ...(host !== undefined ? { host } : {}),
+        ...(port !== undefined ? { port } : {}),
+      }, io);
       return { code };
     }
     case 'onboard': {
@@ -541,7 +588,7 @@ async function listTasks(io: CliIo, roots: DataRoots, host: string | undefined, 
   return EXIT_OK;
 }
 
-async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string; port?: number }): Promise<number> {
+async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string | undefined; port?: number | undefined }): Promise<number> {
   const sub = args[0] ?? '';
   const rest = args.slice(1);
   if (sub === '' || sub === '--help') {
@@ -692,7 +739,7 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
   return usageError(io, `unknown task subcommand "${sub}"`);
 }
 
-async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string; port?: number }): Promise<number> {
+async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string | undefined; port?: number | undefined }): Promise<number> {
   const p = parseSub(args, [], ['yes']);
   if ('error' in p) return usageError(io, p.error);
   // `--yes` is accepted for shell compatibility but implies nothing: it is
@@ -726,8 +773,8 @@ async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { j
 async function runConfigDispatch(io: CliIo, roots: DataRoots, args: string[], json: boolean): Promise<number> {
   const action = args[0] ?? '';
   const rest = args.slice(1);
-  if (!['get', 'set', 'unset', 'explain'].includes(action)) {
-    return subUsage(io, 'config', 'get|set|unset|explain <key> [value] [--project]');
+  if (!['get', 'set', 'unset', 'explain', 'preset'].includes(action)) {
+    return subUsage(io, 'config', 'get|set|unset|explain <key> [value] [--project] | preset <student|standard> [--project]');
   }
   const project = rest.includes('--project');
   const all = rest.includes('--all');
@@ -735,14 +782,19 @@ async function runConfigDispatch(io: CliIo, roots: DataRoots, args: string[], js
   const positionals = filtered.filter((a) => !a.startsWith('--'));
   const key = positionals[0];
   const value = action === 'set' ? positionals[1] : undefined;
+  const presetName = action === 'preset' ? positionals[0] : undefined;
+  if (action === 'preset' && presetName !== 'student' && presetName !== 'standard') {
+    return subUsage(io, 'config preset', '<student|standard> [--project]');
+  }
   if ((action === 'get' || action === 'set' || action === 'unset') && !all && !key) {
     return subUsage(io, `config ${action}`, '<key>' + (action === 'set' ? ' <value>' : ''));
   }
   const code = await runConfigCommand({
     roots,
-    action: action as 'get' | 'set' | 'unset' | 'explain',
+    action: action as 'get' | 'set' | 'unset' | 'explain' | 'preset',
     key,
     value,
+    preset: presetName as 'student' | 'standard' | undefined,
     project,
     all,
     json,

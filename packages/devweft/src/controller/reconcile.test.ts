@@ -26,12 +26,12 @@ function probe(verdict: 'gone' | 'live' | 'ambiguous', calls?: number[]): Proces
   };
 }
 
-test('gone worker: lease released, task ready, one interruption event, checkpoint kept', () => {
+test('gone worker: lease released, task ready, one interruption event, checkpoint kept', async () => {
   const { h, lease } = boot(true);
   h.store.recordAttempt({ taskId: 't1', owner: lease.owner, token: lease.token, attempt: 1, pid: 4242, startTicks: 99n, bootId: 'boot-a' });
   h.controller.checkpoint('t1', lease.owner, lease.token, { state: { step: 7 } });
 
-  const outcome = reconcileStartup(h.store, h.controller, { probe: probe('gone') });
+  const outcome = await reconcileStartup(h.store, h.controller, { probe: probe('gone') });
   assert.equal(outcome.interrupted.length, 1);
   assert.equal(outcome.interrupted[0]?.taskId, 't1');
   assert.equal(h.store.getTask('t1')?.status, 'ready');
@@ -59,11 +59,11 @@ test('verified live worker: tree stopped via injected stopper, then interrupted 
   h.cleanup();
 });
 
-test('ambiguous identity: lease and task stay blocked, ambiguous event recorded, no second lease', () => {
+test('ambiguous identity: lease and task stay blocked, ambiguous event recorded, no second lease', async () => {
   const { h, lease } = boot(true);
   h.store.recordAttempt({ taskId: 't1', owner: lease.owner, token: lease.token, attempt: 1, pid: 4242, startTicks: 99n, bootId: 'boot-a' });
 
-  const outcome = reconcileStartup(h.store, h.controller, { probe: probe('ambiguous') });
+  const outcome = await reconcileStartup(h.store, h.controller, { probe: probe('ambiguous') });
   assert.equal(outcome.interrupted.length, 0);
   assert.equal(outcome.ambiguous.length, 1);
   assert.equal(outcome.ambiguous[0]?.taskId, 't1');
@@ -77,11 +77,11 @@ test('ambiguous identity: lease and task stay blocked, ambiguous event recorded,
   h.cleanup();
 });
 
-test('legacy attempt with no identity is ambiguous (probe never confirms gone)', () => {
+test('legacy attempt with no identity is ambiguous (probe never confirms gone)', async () => {
   const { h, lease } = boot(true);
   // No recordAttempt: identity columns are NULL (pre-migration-3 row).
   const calls: number[] = [];
-  const outcome = reconcileStartup(h.store, h.controller, { probe: probe('gone', calls) });
+  const outcome = await reconcileStartup(h.store, h.controller, { probe: probe('gone', calls) });
   assert.equal(calls.length, 0, 'probe is not consulted for a row with no identity');
   assert.equal(outcome.ambiguous.length, 1);
   assert.equal(outcome.interrupted.length, 0);
@@ -90,12 +90,12 @@ test('legacy attempt with no identity is ambiguous (probe never confirms gone)',
   h.cleanup();
 });
 
-test('repeated restart does not repeat the interruption (one event, at most one lease)', () => {
+test('repeated restart does not repeat the interruption (one event, at most one lease)', async () => {
   const { h, lease } = boot(true);
   h.store.recordAttempt({ taskId: 't1', owner: lease.owner, token: lease.token, attempt: 1, pid: 4242, startTicks: 99n, bootId: 'boot-a' });
 
-  const first = reconcileStartup(h.store, h.controller, { probe: probe('gone') });
-  const second = reconcileStartup(h.store, h.controller, { probe: probe('gone') });
+  const first = await reconcileStartup(h.store, h.controller, { probe: probe('gone') });
+  const second = await reconcileStartup(h.store, h.controller, { probe: probe('gone') });
   assert.equal(first.interrupted.length, 1);
   assert.equal(second.interrupted.length, 0, 'second restart reconciles nothing new');
   assert.equal(h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-interrupted').length, 1);
@@ -107,10 +107,10 @@ test('repeated restart does not repeat the interruption (one event, at most one 
   h.cleanup();
 });
 
-test('a leased (not yet running) task with a gone worker also reconciles to ready', () => {
+test('a leased (not yet running) task with a gone worker also reconciles to ready', async () => {
   const { h, lease } = boot(false);
   h.store.recordAttempt({ taskId: 't1', owner: lease.owner, token: lease.token, attempt: 1, pid: 4242, startTicks: 99n, bootId: 'boot-a' });
-  const outcome = reconcileStartup(h.store, h.controller, { probe: probe('gone') });
+  const outcome = await reconcileStartup(h.store, h.controller, { probe: probe('gone') });
   assert.equal(outcome.interrupted.length, 1);
   assert.equal(h.store.getTask('t1')?.status, 'ready');
   h.cleanup();

@@ -29,7 +29,7 @@ the loopback API routes, serve handlers, and CLI are a later task (M7-02b).
   (`landSkill` kind, `inspectIntake` findings seam, `decideIntake`
   event-kind + actor options, `approveSkill` event-kind + kind override);
   every existing skills test keeps passing unchanged in behaviour.
-- Store migration 11 adds `kind TEXT NOT NULL DEFAULT 'skill'` to
+- Store migration 12 adds `kind TEXT NOT NULL DEFAULT 'skill'` to
   `skill_intakes` (and exposes `kind` on the stored row type): plugin records
   reuse `skill_intakes`/`skill_findings`/`skill_approvals`/`skill_registry`
   with `kind = 'plugin'`; existing rows default to `'skill'`.

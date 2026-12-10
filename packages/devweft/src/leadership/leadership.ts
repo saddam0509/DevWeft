@@ -19,20 +19,20 @@ export { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from '../st
 /** Everything `reconcileLeadership` needs besides the store and project. */
 export interface LeadershipDeps {
   /** Injectable clock returning epoch milliseconds. Default `Date.now`. */
-  now?: () => number;
+  now?: (() => number) | undefined;
   /** Architect candidates under consideration (any of the configured/known set). */
   candidates: readonly Candidate[];
   /** Per-project eligibility overrides (role/context/policy/project). */
-  eligibilityFor?: (projectId: string) => Partial<EligibilityContext>;
+  eligibilityFor?: ((projectId: string) => Partial<EligibilityContext>) | undefined;
   /** Default leadership lease TTL when the project configures none. Default 60000 ms. */
-  leaseTtlMs?: number;
+  leaseTtlMs?: number | undefined;
   /** Default anti-flap hold when the project configures none. Default 300000 ms. */
-  minHoldMs?: number;
+  minHoldMs?: number | undefined;
   /**
    * Automatic-mode successor order over the already-eligible set (M2-04 ranking
    * in M2-08 wiring). Default: input order. Never receives an ineligible candidate.
    */
-  successorOrder?: (eligibleCandidates: Candidate[]) => Candidate[];
+  successorOrder?: ((eligibleCandidates: Candidate[]) => Candidate[]) | undefined;
 }
 
 export type LeadershipAction = 'acquired' | 'kept' | 'transferred' | 'vacant';

@@ -224,6 +224,7 @@ test('CLI renders a stub leadership view as data (stub client seam)', async () =
       leaseTtlMs: 60_000,
       holder: 'acme/a/acct-1',
       token: 7,
+      expiry: 1_700_000_300_000,
     };
     const stub: LeaderApiClient = {
       async request<T>(): Promise<ClientOutcome<T>> {

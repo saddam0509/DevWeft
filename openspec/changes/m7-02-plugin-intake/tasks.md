@@ -11,7 +11,8 @@
 
 ## 2. Implementation (tests first, `node:test`, next to the code)
 
-- [x] 2.1 Store migration 11 (`kind` column on `skill_intakes`):
+- [x] 2.1 Store migration 12 (`kind` column on `skill_intakes`; renumbered
+  from 11 after M7-03 took 11):
   `packages/devweft/src/store/store.ts` + `types.ts` (`StoredSkillIntake.kind`,
   `InsertSkillIntakeInput.kind`); skills tests keep passing
 - [x] 2.2 Shared-path generalisation with optional params:

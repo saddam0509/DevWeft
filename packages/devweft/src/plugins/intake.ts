@@ -1,7 +1,7 @@
 // Plugin intake core (ADR-034, ADR-024, DW-012; M7-02 part A). Every plugin
 // enters through the shared skill-intake path — quarantine landing, tree
 // digest, licence check, local-scope approval — storing its record in the
-// skill intake tables with `kind = 'plugin'` (migration 11). Approval shows
+// skill intake tables with `kind = 'plugin'` (migration 12). Approval shows
 // the manifest's declared capabilities first (with the mandatory
 // full-network warning when origins are declared); the tree digest is
 // pinned at approval and re-verified before each start; an upgrade is a

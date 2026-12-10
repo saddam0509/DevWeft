@@ -27,10 +27,10 @@ export interface SkillCommandOptions {
   args: string[];
   json: boolean;
   /** Endpoint override for tests; the CLI defaults to livedata.json discovery. */
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /** Injected client seam for tests; defaults to a LoopbackClient connection. */
-  client?: SkillApiClient;
+  client?: SkillApiClient | undefined;
 }
 
 const SKILL_USAGE =
@@ -170,7 +170,7 @@ async function runRegistryCommand(options: SkillCommandOptions, io: CliIo): Prom
     client = connected.value;
   }
 
-  const failRegistry = (outcome: ClientOutcome<unknown>): number => {
+  const failRegistry = (outcome: Extract<ClientOutcome<unknown>, { ok: false }>): number => {
     io.stderr(`devweft skill registry ${sub}: ${sanitize(outcome.message)}\n`);
     return outcome.exitCode;
   };
@@ -344,7 +344,7 @@ function printDetail(io: CliIo, skill: SkillSummary & { findings?: unknown[] }, 
   }
 }
 
-function fail(io: CliIo, sub: string, outcome: ClientOutcome<unknown>): number {
+function fail(io: CliIo, sub: string, outcome: Extract<ClientOutcome<unknown>, { ok: false }>): number {
   io.stderr(`devweft skill ${sub}: ${sanitize(outcome.message)}\n`);
   return outcome.exitCode;
 }

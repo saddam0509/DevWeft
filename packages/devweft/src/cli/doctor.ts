@@ -14,15 +14,74 @@ import { createRedactor } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
 import { checkOwnerOnlyFile, loadReviewedOverlay } from '../models/index.ts';
 import { sanitize, jsonLine } from './render.ts';
-import { EXIT_OK, EXIT_FAILURE } from './client.ts';
+import { LoopbackClient, EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
 
 export interface DoctorOptions {
   roots: DataRoots;
-  home?: string;
+  home?: string | undefined;
   bundle: boolean;
   json: boolean;
   cwd: string;
+  /**
+   * M7-03 (ADR-027): the serve-time remote allowlist as seen by this
+   * invocation (`--remote-host` / `DEVWEFT_REMOTE_HOSTS`), used only when
+   * the controller API is unreachable. Absent ⇒ remote mode off.
+   */
+  remoteHosts?: readonly string[];
+}
+
+interface RemoteDoctorInfo {
+  enabled: boolean;
+  allowedHosts: string[];
+  sessions: Array<{ idHash: string; createdAt: number; expiresAt: number }>;
+  /** 'controller' = authoritative API state; 'configured' = this invocation's flag/env. */
+  source: 'controller' | 'configured';
+}
+
+/**
+ * Remote-access status for doctor (M7-03, ADR-027): the controller API is
+ * authoritative when reachable (mode, hosts, active hashed sessions);
+ * otherwise doctor honestly reports this invocation's own flag/env
+ * allowlist with no sessions (never opens the store — ADR-017). A failure
+ * here never changes doctor's exit code.
+ */
+async function remoteDoctorInfo(roots: DataRoots, configuredHosts: readonly string[]): Promise<RemoteDoctorInfo> {
+  try {
+    const connected = await LoopbackClient.connect({ roots });
+    if (connected.ok) {
+      const res = await connected.value.request<{
+        enabled?: unknown;
+        allowedHosts?: unknown;
+        sessions?: unknown;
+      }>('GET', '/v1/remote/access');
+      if (res.ok) {
+        const sessionsRaw = Array.isArray(res.value.sessions) ? res.value.sessions : [];
+        return {
+          enabled: res.value.enabled === true,
+          allowedHosts: Array.isArray(res.value.allowedHosts)
+            ? res.value.allowedHosts.filter((h): h is string => typeof h === 'string')
+            : [],
+          sessions: sessionsRaw
+            .filter((s): s is { idHash: string; createdAt: number; expiresAt: number } =>
+              typeof s === 'object' && s !== null &&
+              typeof (s as { idHash?: unknown }).idHash === 'string' &&
+              typeof (s as { createdAt?: unknown }).createdAt === 'number' &&
+              typeof (s as { expiresAt?: unknown }).expiresAt === 'number')
+            .map((s) => ({ idHash: s.idHash, createdAt: s.createdAt, expiresAt: s.expiresAt })),
+          source: 'controller',
+        };
+      }
+    }
+  } catch {
+    // Fall through to the configured view below.
+  }
+  return {
+    enabled: configuredHosts.length > 0,
+    allowedHosts: [...configuredHosts],
+    sessions: [],
+    source: 'configured',
+  };
 }
 
 interface OverlayDoctorInfo {
@@ -153,6 +212,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
   let exitCode = EXIT_OK;
   const overlay = overlayDoctorInfo(options.roots.config);
   const gatewayToken = gatewayTokenDoctorInfo(options.roots.config);
+  const remoteAccess = await remoteDoctorInfo(options.roots, options.remoteHosts ?? []);
   const hasFail = report.checks.some((c) => c.status === 'fail') || overlay.status === 'fail';
   if (hasFail) exitCode = EXIT_FAILURE;
 
@@ -178,6 +238,12 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
         ...(gatewayToken.refusedReason ? { refused: { reason: gatewayToken.refusedReason } } : {}),
         ...(gatewayToken.fallbackWarning ? { fallbackWarning: gatewayToken.fallbackWarning } : {}),
       },
+      remoteAccess: {
+        enabled: remoteAccess.enabled,
+        allowedHosts: remoteAccess.allowedHosts,
+        sessions: remoteAccess.sessions,
+        source: remoteAccess.source,
+      },
     }) + '\n');
   } else {
     io.stdout('devweft doctor\n');
@@ -202,6 +268,24 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
     io.stdout('\nGateway:\n');
     io.stdout(`  gateway-token: ${gatewayToken.status} — ${sanitize(gatewayToken.detail)}\n`);
     if (gatewayToken.fallbackWarning) io.stdout(`  warning: ${sanitize(gatewayToken.fallbackWarning)}\n`);
+    io.stdout('\nRemote access:\n');
+    if (!remoteAccess.enabled) {
+      io.stdout('  remote-access: off\n');
+    } else {
+      io.stdout(`  remote-access: on (hosts: ${remoteAccess.allowedHosts.map((h) => sanitize(h)).join(', ') || '(none)'})\n`);
+      if (remoteAccess.source === 'controller') {
+        if (remoteAccess.sessions.length === 0) {
+          io.stdout('  sessions: (none)\n');
+        } else {
+          io.stdout('  sessions:\n');
+          for (const s of remoteAccess.sessions) {
+            io.stdout(`    ${sanitize(s.idHash)} (created ${new Date(s.createdAt).toISOString()}, expires ${new Date(s.expiresAt).toISOString()})\n`);
+          }
+        }
+      } else {
+        io.stdout('  sessions: unknown (controller unreachable; showing this invocation\'s --remote-host / DEVWEFT_REMOTE_HOSTS)\n');
+      }
+    }
     io.stdout('\nSandbox levels:\n');
     for (const level of levels) {
       const state = level.available ? 'available' : `unavailable${level.reason ? `: ${level.reason}` : ''}`;

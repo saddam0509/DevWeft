@@ -5,7 +5,7 @@
 // fields are read, wrong-typed or absent values are unknown — never support.
 // The download offer is a pure value: it never downloads anything.
 import type { Candidate, ModelEntry } from '../models/index.ts';
-import type { CatalogueSnapshotRow } from '../catalogue/index.ts';
+import type { CatalogueSnapshotRow } from '../store/index.ts';
 import { estimateFit } from './fit.ts';
 import type { FitEstimate, FitInput } from './fit.ts';
 
@@ -35,7 +35,7 @@ export interface LocalModelCandidateInput {
   provider: string;
   model: string;
   /** Catalogue entry fields (models.dev-shaped). */
-  entry?: ModelEntry;
+  entry?: ModelEntry | undefined;
   /** Stored catalogue snapshot row for this provider/model (catalogue/ port). */
   snapshotRow?: CatalogueSnapshotRow;
   /** Existing eligibility candidate; its entry wins over the snapshot row. */

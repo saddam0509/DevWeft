@@ -33,6 +33,11 @@ import type {
 
 const DEFAULT_API_VERSION = '1.0.0';
 const COOKIE_NAME = 'dw_session';
+// M7-03 remote access (ADR-027): pairing codes live 5 minutes, remote
+// sessions 12 h; the session cookie is a `__Host-` cookie.
+const REMOTE_COOKIE_NAME = '__Host-dw_remote';
+const PAIRING_TTL_MS = 5 * 60_000;
+const REMOTE_SESSION_TTL_MS = 12 * 3_600_000;
 
 /**
  * Injected knowledge search (M3-02, ADR-025): the api module never imports
@@ -41,7 +46,7 @@ const COOKIE_NAME = 'dw_session';
  * route answers 501 like other unwired handlers.
  */
 export interface KnowledgeSearchSeam {
-  search(input: { projectId: string; query: string; limit?: number }): Array<{
+  search(input: { projectId: string; query: string; limit?: number | undefined }): Array<{
     path: string;
     kind: string;
     snippet: string;
@@ -89,11 +94,47 @@ export interface QuotaSeam {
   quota(): Promise<Array<Record<string, unknown>>>;
 }
 
+/**
+ * Injected licences view (M5-02, DW-001; ADR-028): serve passes a reader
+ * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
+ * `devweft about --licences`) through `createApiServer` options. Absent
+ * seam, or a `null` result (notices file missing), ⇒ the route answers
+ * 501 — never a fabricated empty list. The api module reads no notices
+ * file itself.
+ */
+export interface LicenceEntry {
+  name: string;
+  version: string;
+  license: string;
+}
+
+export interface LicencesSeam {
+  licences(): LicenceEntry[] | null;
+}
+
+/**
+ * Injected learning aids view (M6-04, DW-021; ADR-017/018/025): serve passes
+ * the controller-owned learning module's aids (structure view, Git command
+ * equivalents, checklist entry point) through `createApiServer` options. The
+ * api module never imports the learning module. Absent ⇒ 501 like other
+ * seams; failing seam ⇒ 503.
+ */
+export interface LearningSeam {
+  aids(projectId: string): {
+    projectId: string;
+    learningOn: boolean;
+    state: 'indexed' | 'not-indexed';
+    entries: Array<{ path: string; kind: string }>;
+    git: Array<{ action: string; command: string; effect: string }>;
+    checklistEntryPoint: { id: string; label: string } | null;
+  };
+}
+
 interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences';
 }
 
 const ROUTES: readonly Route[] = [
@@ -104,6 +145,13 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'supervision'], scope: 'read', kind: 'supervision' },
   { method: 'GET', segments: ['v1', 'tasks'], scope: 'read', kind: 'task-list' },
   { method: 'GET', segments: ['v1', 'tasks', ':id'], scope: 'read', kind: 'task-get' },
+  // Recorded task diff (M5-02, DW-003/DW-024; ADR-019): read scope,
+  // store-backed from the latest checkpoint state; read-only.
+  { method: 'GET', segments: ['v1', 'tasks', ':id', 'diff'], scope: 'read', kind: 'task-diff' },
+  // Licence view entries (M5-02, DW-001; ADR-028): read scope, served
+  // from the injected licences seam (same parser as the CLI); absent
+  // seam or missing notices file ⇒ 501.
+  { method: 'GET', segments: ['v1', 'about', 'licences'], scope: 'read', kind: 'licences' },
   { method: 'GET', segments: ['v1', 'events'], scope: 'read', kind: 'events' },
   // Read-only catalogue views (ADR-021, M2-01): no mutation, no credentials.
   { method: 'GET', segments: ['v1', 'catalogue'], scope: 'read', kind: 'catalogue' },
@@ -141,6 +189,14 @@ const ROUTES: readonly Route[] = [
   // scope, served from the injected live-probe seam — the api module
   // probes nothing itself.
   { method: 'GET', segments: ['v1', 'device'], scope: 'read', kind: 'device' },
+  // Learning aids (M6-04, DW-021; ADR-017/018/025): reads are read-scope and
+  // served from the injected controller-owned learning seam — the api module
+  // opens no index and imports no learning module. The explain write is
+  // local-scope and delegates to the handler, which gates it with the
+  // privileged-principal check and stores the labelled record as an event.
+  { method: 'GET', segments: ['v1', 'learning', 'project', ':projectId', 'aids'], scope: 'read', kind: 'learning-aids' },
+  { method: 'GET', segments: ['v1', 'learning', 'explanations'], scope: 'read', kind: 'learning-explanations' },
+  { method: 'POST', segments: ['v1', 'learning', 'tasks', ':taskId', 'explain'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'local', kind: 'command' },
   // Git remotes (ADR-028; M4-01): reads are read-scope and served from the
   // store; writes (connect, scope changes, push, GitHub ops) are local-scope
@@ -175,6 +231,14 @@ const ROUTES: readonly Route[] = [
   // to the handler, which additionally gates it with the human-principal
   // check (ADR-017). Nothing runs without an explicit choice in the body.
   { method: 'POST', segments: ['v1', 'projects', ':id', 'onboarding'], scope: 'local', kind: 'command' },
+  // --- M7-03 remote access (ADR-027, DW-019): pairing codes are issued
+  // locally only (`local` scope, loopback Host); redemption happens on an
+  // allowed remote Host (read scope via the pairing credential); revoke and
+  // status are local-only. All pass the same admit() gate.
+  { method: 'POST', segments: ['v1', 'remote', 'pairing'], scope: 'local', kind: 'pairing-issue' },
+  { method: 'POST', segments: ['v1', 'remote', 'pair'], scope: 'read', kind: 'pair-redeem' },
+  { method: 'POST', segments: ['v1', 'remote', 'revoke'], scope: 'local', kind: 'remote-revoke' },
+  { method: 'GET', segments: ['v1', 'remote', 'access'], scope: 'local', kind: 'remote-access' },
 ];
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
@@ -303,21 +367,29 @@ interface ApiInternals {
   now: () => number;
   apiVersion: string;
   devweftVersion: string;
-  handlers?: ApiServerOptions['handlers'];
+  handlers?: ApiServerOptions['handlers'] | undefined;
   /** Injected knowledge search seam (M3-02); absent ⇒ route answers 501. */
-  knowledge?: KnowledgeSearchSeam;
+  knowledge?: KnowledgeSearchSeam | undefined;
   /** Injected supervision view builder (M3-09); absent ⇒ route answers 501. */
-  supervision?: import('./types.ts').SupervisionSeam;
+  supervision?: import('./types.ts').SupervisionSeam | undefined;
   /** Injected device seam (M6-01); absent ⇒ route answers 501. */
-  device?: DeviceSeam;
+  device?: DeviceSeam | undefined;
   /** Injected quota view seam (M2-09); absent ⇒ route answers 501. */
-  quota?: QuotaSeam;
+  quota?: QuotaSeam | undefined;
+  /** Injected learning aids seam (M6-04); absent ⇒ route answers 501. */
+  learning?: LearningSeam | undefined;
+  /** Injected licences seam (M5-02); absent ⇒ route answers 501. */
+  licences?: LicencesSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
   subscribers: Set<(event: StoredEvent) => void>;
   /** Built web UI dir (M5-01); null ⇒ static serving disabled. */
   uiDistDir: string | null;
+  /** Exact remote Host allowlist, lower-cased (M7-03); empty ⇒ remote mode off. */
+  remoteHosts: ReadonlySet<string>;
+  /** Live SSE responses per remote session hash (M7-03 revocation). */
+  remoteStreams: Map<string, Set<http.ServerResponse>>;
 }
 
 const KNOWLEDGE_KINDS = new Set(['doc', 'spec', 'adr', 'task', 'code']);
@@ -328,6 +400,10 @@ function errorMessageFor(code: string): string {
     case 'bad-host': return 'Host is not DevWeft loopback authority';
     case 'bad-origin': return 'Origin is not DevWeft origin';
     case 'ui-origin-required': return 'cookie-authenticated mutation requires DevWeft Origin';
+    case 'remote-host': return 'host is not in the remote allowlist';
+    case 'bearer-remote-refused': return 'bearer token is never accepted through a remote host';
+    case 'remote-origin-required': return 'remote mutation requires the https Origin of the exact host';
+    case 'pairing-expired': return 'pairing code expired';
     case 'unauthenticated': return 'missing or invalid credentials';
     case 'insufficient-scope': return 'principal lacks the required scope';
     case 'no-scope-declared': return 'route declares no scope';
@@ -489,7 +565,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam; device?: DeviceSeam; quota?: QuotaSeam; supervision?: import('./types.ts').SupervisionSeam }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -507,11 +583,19 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     supervision: options.supervision,
     device: options.device,
     quota: options.quota,
+    learning: options.learning,
+    licences: options.licences,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
     subscribers: new Set(),
     uiDistDir: options.uiDistDir !== undefined && existsSync(join(options.uiDistDir, 'index.html')) ? resolve(options.uiDistDir) : null,
+    // M7-03 (ADR-027): serve-time allowlist only (flag/env), never a config
+    // file (ADR-031). Entries are exact Host values, matched lower-cased.
+    remoteHosts: new Set((options.remoteAccess?.allowedHosts ?? [])
+      .map((h) => h.trim().toLowerCase())
+      .filter((h) => h !== '')),
+    remoteStreams: new Map(),
   };
 
   const host = options.host ?? '127.0.0.1';
@@ -561,7 +645,37 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     }
   }
 
-  function handleEvents(req: http.IncomingMessage, res: http.ServerResponse): void {
+  /**
+   * Resolve a plaintext remote session id to its live hashed session
+   * (M7-03): `{ id: <hash>, scopes }` for a live, unexpired row, else
+   * `null`; an expired row is pruned lazily on read (single writer).
+   * Hashing stays here, storage is the store port's (as with UI sessions).
+   */
+  function resolveRemoteSession(sid: string): { id: string; scopes: readonly Scope[] } | null {
+    const idHash = hashId(sid);
+    const row = internals.store.getRemoteSession(idHash);
+    if (row === null) return null;
+    if (row.expiresAt <= now()) {
+      internals.store.deleteRemoteSession(idHash);
+      return null;
+    }
+    const scopes = row.scopes.filter(
+      (s): s is Scope => s === 'read' || s === 'approve' || s === 'local',
+    );
+    return { id: idHash, scopes };
+  }
+
+  /** End every live SSE stream of one remote session hash, at once (M7-03). */
+  function closeRemoteStreams(idHash: string): void {
+    const streams = internals.remoteStreams.get(idHash);
+    if (streams === undefined) return;
+    internals.remoteStreams.delete(idHash);
+    for (const res of streams) {
+      try { res.end(); } catch { /* stream already gone */ }
+    }
+  }
+
+  function handleEvents(req: http.IncomingMessage, res: http.ServerResponse, principal?: Principal): void {
     let afterId: number;
     try {
       afterId = parseLastEventId(req.headers['last-event-id']);
@@ -601,9 +715,27 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
       }
     }, internals.ssePollMs);
     poll.unref?.();
+    // M7-03: a remote principal's streams are tracked by session hash so
+    // local revocation can close them immediately.
+    if (principal !== undefined && principal.kind === 'remote') {
+      const idHash = principal.id;
+      let set = internals.remoteStreams.get(idHash);
+      if (set === undefined) {
+        set = new Set();
+        internals.remoteStreams.set(idHash, set);
+      }
+      set.add(res);
+    }
     req.on('close', () => {
       clearInterval(poll);
       internals.subscribers.delete(send);
+      if (principal !== undefined && principal.kind === 'remote') {
+        const set = internals.remoteStreams.get(principal.id);
+        if (set !== undefined) {
+          set.delete(res);
+          if (set.size === 0) internals.remoteStreams.delete(principal.id);
+        }
+      }
     });
   }
 
@@ -696,6 +828,51 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         const { route, params } = matched;
         const routeDecl: RouteDecl = { scope: route.scope };
         const { authorities, origins } = authoritiesAndOrigins();
+
+        // --- M7-03 pairing redemption (ADR-027): the pairing code is the
+        // credential, and it travels in the body, which admit() never reads.
+        // Resolve it here exactly as the other credential resolvers are
+        // resolved: peek (never consume) a live code and, only when the
+        // request Host is in the remote allowlist, supply the override
+        // principal admit() then subjects to the full Host/Origin/bearer/
+        // scope gauntlet. An expired code is consumed on presentation and
+        // its 401 is remapped to `pairing-expired` below. The handler
+        // consumes a live code atomically after admission passes, so a
+        // refusal (bad Origin, bearer, ...) never burns the code.
+        let pairBody: unknown = null;
+        let pairExpired = false;
+        let pairOverride: Principal | undefined;
+        if (route.kind === 'pair-redeem') {
+          let raw = '';
+          try {
+            raw = await readBody(req);
+          } catch {
+            raw = '';
+          }
+          if (raw.trim() !== '') {
+            try {
+              pairBody = JSON.parse(raw) as unknown;
+            } catch {
+              pairBody = null;
+            }
+          }
+          const presentedCode = pairBody !== null && typeof pairBody === 'object' && !Array.isArray(pairBody)
+            ? (pairBody as { code?: unknown }).code
+            : undefined;
+          if (typeof presentedCode === 'string' && presentedCode !== '') {
+            const codeHash = hashId(presentedCode);
+            const row = internals.store.getPairingCode(codeHash);
+            if (row !== null && secretEqual(codeHash, row.codeHash)) {
+              if (row.expiresAt <= now()) {
+                internals.store.consumePairingCode(codeHash);
+                pairExpired = true;
+              } else if (internals.remoteHosts.has((req.headers.host ?? '').toLowerCase())) {
+                pairOverride = { kind: 'remote', id: `pairing:${codeHash.slice(0, 12)}`, scopes: ['read'] };
+              }
+            }
+          }
+        }
+
         const admitInput: AdmitInput = {
           method,
           headers: {
@@ -708,10 +885,17 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           origins,
           bearerToken: token,
           hasUiSession: (id) => options.store.hasUiSession(hashId(id)),
+          remoteHosts: internals.remoteHosts,
+          resolveRemoteSession: (sid) => resolveRemoteSession(sid),
+          ...(pairOverride !== undefined ? { principalOverride: pairOverride } : {}),
         };
         const result = admit(admitInput, routeDecl);
         if (!result.ok) {
-          writeAdmitRefusal(res, result.status, result.code, redactor);
+          if (route.kind === 'pair-redeem' && pairExpired && result.status === 401) {
+            writeAdmitRefusal(res, 401, 'pairing-expired', redactor);
+          } else {
+            writeAdmitRefusal(res, result.status, result.code, redactor);
+          }
           return;
         }
         const { principal, scopes } = result;
@@ -747,6 +931,35 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               expiry: lease?.expiry ?? null,
               attempt: task.attempt ?? 0,
             }, redactor);
+            return;
+          }
+          case 'task-diff': {
+            // Recorded diff text (M5-02): the latest checkpoint's
+            // state.diff (or state.patch) when it is a string; '' when
+            // the task has none recorded — an explicit empty state, not
+            // an error. Unknown task → 404 envelope. Read-only.
+            const id = decodeURIComponent(params.id as string);
+            const task = internals.store.getTask(id);
+            if (task === null) {
+              writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+              return;
+            }
+            const checkpoint = internals.store.latestCheckpoint(id);
+            const state = (checkpoint?.state ?? null) as { diff?: unknown; patch?: unknown } | null;
+            const diff = typeof state?.diff === 'string' ? state.diff : typeof state?.patch === 'string' ? state.patch : '';
+            writeJson(res, 200, { taskId: id, diff }, redactor);
+            return;
+          }
+          case 'licences': {
+            // Notices entries (M5-02, DW-001): from the injected seam
+            // (the CLI's parser over the shipped file). Absent seam or
+            // missing notices file ⇒ 501 — never a fabricated list.
+            const entries = internals.licences?.licences() ?? null;
+            if (entries === null) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            writeJson(res, 200, { licences: entries }, redactor);
             return;
           }
           case 'account-list': {
@@ -961,8 +1174,164 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             }
             return;
           }
+          case 'pairing-issue': {
+            // M7-03 (ADR-027): local-scope admission already ran; issuance
+            // is loopback-only by scope. The plaintext code exists only in
+            // this response; the store keeps its SHA-256 hash, and the
+            // event carries expiry only — never the code or its hash.
+            const code = randomBytes(12).toString('base64url');
+            const codeHash = hashId(code);
+            const createdAt = now();
+            const expiresAt = createdAt + PAIRING_TTL_MS;
+            internals.store.addPairingCode(codeHash, expiresAt, createdAt);
+            internals.store.appendEvent({
+              kind: 'remote.pairing-issued',
+              actor: principal.kind,
+              payload: { expiresAt },
+            });
+            writeJson(res, 201, { code, expiresAt }, redactor);
+            redactor.registerSecret(code);
+            return;
+          }
+          case 'pair-redeem': {
+            // Admission passed via the pairing override (allowed remote
+            // Host, https Origin, read scope). Consume atomically now:
+            // single-use is a schema fact. Mint a 32-byte session id;
+            // store only its hash; set the __Host- cookie. The event
+            // carries the session hash prefix only — never plaintext.
+            const presentedCode = pairBody !== null && typeof pairBody === 'object' && !Array.isArray(pairBody)
+              ? (pairBody as { code?: unknown }).code
+              : undefined;
+            if (typeof presentedCode !== 'string' || presentedCode === '') {
+              writeEnvelope(res, 400, 'bad-request', 'code is required', redactor);
+              return;
+            }
+            const codeHash = hashId(presentedCode);
+            const row = internals.store.consumePairingCode(codeHash);
+            if (row === null || !secretEqual(codeHash, row.codeHash)) {
+              writeAdmitRefusal(res, 401, 'unauthenticated', redactor);
+              return;
+            }
+            const createdAt = now();
+            if (row.expiresAt <= createdAt) {
+              writeAdmitRefusal(res, 401, 'pairing-expired', redactor);
+              return;
+            }
+            const sid = randomId();
+            const idHash = hashId(sid);
+            const expiresAt = createdAt + REMOTE_SESSION_TTL_MS;
+            internals.store.addRemoteSession(idHash, {
+              expiresAt,
+              scopes: ['read', 'approve'],
+              createdAt,
+            });
+            internals.store.appendEvent({
+              kind: 'remote.session-created',
+              actor: 'remote',
+              payload: { sessionId: idHash.slice(0, 12), expiresAt },
+            });
+            const body = JSON.stringify({ session: { expiresAt } });
+            res.writeHead(200, {
+              'content-type': 'application/json',
+              'cache-control': 'no-store',
+              'set-cookie': `${REMOTE_COOKIE_NAME}=${sid}; Secure; HttpOnly; SameSite=Strict; Path=/`,
+            });
+            res.end(redactor.redact(body));
+            redactor.registerSecret(presentedCode);
+            redactor.registerSecret(sid);
+            return;
+          }
+          case 'remote-revoke': {
+            // M7-03 (ADR-027): local scope only. Deleting the row refuses
+            // the cookie everywhere; tracked SSE streams end at once.
+            const raw = await readBody(req);
+            let body: unknown = null;
+            if (raw.trim() !== '') {
+              try {
+                body = JSON.parse(raw) as unknown;
+              } catch {
+                writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                return;
+              }
+            }
+            const obj = body !== null && typeof body === 'object' && !Array.isArray(body)
+              ? (body as Record<string, unknown>)
+              : null;
+            if (obj !== null && obj.all === true) {
+              const hashes = internals.store.listRemoteSessions().map((r) => r.idHash);
+              const count = internals.store.deleteAllRemoteSessions();
+              for (const idHash of hashes) closeRemoteStreams(idHash);
+              internals.store.appendEvent({
+                kind: 'remote.sessions-revoked',
+                actor: principal.kind,
+                payload: { count },
+              });
+              writeJson(res, 200, { revoked: count }, redactor);
+              return;
+            }
+            const idHash = obj !== null && typeof obj.idHash === 'string' ? obj.idHash : null;
+            if (idHash === null) {
+              writeEnvelope(res, 400, 'bad-request', 'idHash or all is required', redactor);
+              return;
+            }
+            const revoked = internals.store.deleteRemoteSession(idHash);
+            closeRemoteStreams(idHash);
+            internals.store.appendEvent({
+              kind: 'remote.session-revoked',
+              actor: principal.kind,
+              payload: { sessionId: idHash.slice(0, 12), revoked },
+            });
+            writeJson(res, 200, { revoked: revoked ? 1 : 0 }, redactor);
+            return;
+          }
+          case 'remote-access': {
+            // M7-03 (ADR-027): local scope only; hashes only, active
+            // sessions only. Expired rows are pruned lazily by the
+            // resolver on use; listing filters them out here.
+            const t = now();
+            const sessions = internals.store.listRemoteSessions()
+              .filter((r) => r.expiresAt > t)
+              .map((r) => ({ idHash: r.idHash, createdAt: r.createdAt, expiresAt: r.expiresAt }));
+            writeJson(res, 200, {
+              enabled: internals.remoteHosts.size > 0,
+              allowedHosts: [...internals.remoteHosts],
+              sessions,
+            }, redactor);
+            return;
+          }
+          case 'learning-aids': {
+            // Read-scope admission already ran (ADR-018). The seam is the
+            // controller-owned learning module (ADR-017/025); the api module
+            // opens no index file. Unwired -> 501, failing seam -> 503.
+            if (!internals.learning) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const projectId = decodeURIComponent(params.projectId as string);
+            try {
+              writeJson(res, 200, internals.learning.aids(projectId), redactor);
+            } catch {
+              writeEnvelope(res, 503, 'learning-unavailable', 'learning aids unavailable', redactor);
+            }
+            return;
+          }
+          case 'learning-explanations': {
+            // Read-scope admission already ran (ADR-018). Stored explanation
+            // records are labelled events in the store (M6-04); reads never
+            // change task state and never call a model.
+            const taskId = url.searchParams.get('taskId');
+            if (taskId === null || taskId === '') {
+              writeEnvelope(res, 400, 'bad-request', 'taskId query parameter is required', redactor);
+              return;
+            }
+            const rows = internals.store.listEvents({ limit: 10000 })
+              .filter((e) => e.kind === 'learning.explanation' && e.payload !== null && typeof e.payload === 'object' && (e.payload as Record<string, unknown>).taskId === taskId)
+              .map((e) => e.payload as Record<string, unknown>);
+            writeJson(res, 200, { taskId, label: 'generated', source: 'data', explanations: rows }, redactor);
+            return;
+          }
           case 'events': {
-            handleEvents(req, res);
+            handleEvents(req, res, principal);
             return;
           }
           case 'catalogue': {

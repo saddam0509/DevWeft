@@ -13,17 +13,17 @@ import type { Candidate, SpendPolicy } from '../models/index.ts';
  */
 export interface ControllerLeadershipOptions {
   /** Injectable clock returning epoch milliseconds. Default `Date.now`. */
-  now?: () => number;
+  now?: (() => number) | undefined;
   /** Current architect candidates evaluated by `eligible()`. */
-  candidates?: readonly Candidate[] | (() => readonly Candidate[]);
+  candidates?: (readonly Candidate[] | (() => readonly Candidate[])) | undefined;
   /** Per-project eligibility overrides (architect role context). */
-  eligibilityFor?: (projectId: string) => Partial<import('../models/index.ts').EligibilityContext>;
+  eligibilityFor?: ((projectId: string) => Partial<import('../models/index.ts').EligibilityContext>) | undefined;
   /** Default leadership lease TTL when a project configures none. Default 60000 ms. */
-  leaseTtlMs?: number;
+  leaseTtlMs?: number | undefined;
   /** Default anti-flap hold when a project configures none. Default 300000 ms. */
-  minHoldMs?: number;
+  minHoldMs?: number | undefined;
   /** Automatic-mode successor order over the eligible set (M2-04 ranking seam). */
-  successorOrder?: (eligibleCandidates: Candidate[]) => Candidate[];
+  successorOrder?: ((eligibleCandidates: Candidate[]) => Candidate[]) | undefined;
 }
 
 /** Every task status in the lifecycle (living `task-lifecycle` spec). */
@@ -46,26 +46,26 @@ export type TaskStatus =
 export interface TaskInput {
   id: string;
   projectId: string;
-  title?: string;
-  objective?: string;
-  sourceRequirement?: string;
-  scopeIn?: string;
-  scopeOut?: string;
-  acceptanceCriteria?: string;
-  expectedTests?: string;
+  title?: string | undefined;
+  objective?: string | undefined;
+  sourceRequirement?: string | undefined;
+  scopeIn?: string | undefined;
+  scopeOut?: string | undefined;
+  acceptanceCriteria?: string | undefined;
+  expectedTests?: string | undefined;
   /** Accepted for forward compatibility; the store has no evidence column yet (design D6 follow-up). */
-  evidence?: string;
+  evidence?: string | undefined;
   /** Task ids this task depends on; written to `task_deps` and the task row. */
-  dependencies?: string[];
-  selectedSkills?: string[];
+  dependencies?: string[] | undefined;
+  selectedSkills?: string[] | undefined;
   /** Explicit branch; must match `task/<id>-<slug>`. Defaults to that pattern. */
-  branch?: string;
-  baseRef?: string;
+  branch?: string | undefined;
+  baseRef?: string | undefined;
   costCeiling?: unknown;
   /** Leasing role for eligibility; default `worker`. Held in memory (no store column yet). */
-  role?: 'worker' | 'architect' | 'reviewer';
-  minContext?: number;
-  requireReasoning?: boolean;
+  role?: ('worker' | 'architect' | 'reviewer') | undefined;
+  minContext?: number | undefined;
+  requireReasoning?: boolean | undefined;
 }
 
 /** Per-project settings the scheduler builds eligibility contexts from. */
@@ -81,21 +81,21 @@ export interface ProjectSettings {
 /** Options for `createController`. Every external input is injectable for tests. */
 export interface ControllerOptions {
   /** Injectable clock returning epoch milliseconds. Default `Date.now`. */
-  now?: () => number;
+  now?: (() => number) | undefined;
   /** Injected candidate list evaluated by `eligible()`; order is the pick order. */
-  candidates?: readonly Candidate[];
+  candidates?: readonly Candidate[] | undefined;
   /** Known projects and their settings. Unlisted projects get default (no-consent) settings. */
-  projects?: readonly ProjectSettings[];
+  projects?: readonly ProjectSettings[] | undefined;
   /** Spend policy for eligibility. Default free-only with no unknown-price approvals. */
-  policy?: SpendPolicy;
+  policy?: SpendPolicy | undefined;
   /** Global live-lease cap across projects. Unset means unconstrained. */
-  maxConcurrentGlobal?: number;
+  maxConcurrentGlobal?: number | undefined;
   /** Per-project live-lease cap. Unset means unconstrained. */
-  maxConcurrentPerProject?: number;
+  maxConcurrentPerProject?: number | undefined;
   /** Retry bound: a `retryable` task at this many leases fails. Default 3 (DW-010 bounded retries). */
-  maxAttempts?: number;
+  maxAttempts?: number | undefined;
   /** Lease TTL applied on acquire. Default 60000 ms. */
-  leaseTtlMs?: number;
+  leaseTtlMs?: number | undefined;
   /**
    * Live device capacity (M6-01, ADR-023; design decision 3): recomputed
    * on every tick; the tick leases only while live attempts are below

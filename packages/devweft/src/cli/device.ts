@@ -53,10 +53,10 @@ export interface DeviceCommandOptions {
   args: string[];
   json: boolean;
   /** Endpoint override; the CLI defaults to livedata.json discovery. */
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /** Injected client seam for tests; defaults to a LoopbackClient connection. */
-  client?: DeviceApiClient;
+  client?: DeviceApiClient | undefined;
 }
 
 const DEVICE_USAGE = 'Usage: devweft device [--json]\n';

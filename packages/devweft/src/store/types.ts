@@ -286,8 +286,8 @@ export interface SetLeadershipConfigInput {
   projectId: string;
   /** Ordered named candidates; omit to keep, `null` to switch to automatic. */
   candidateIds?: string[] | null;
-  minHoldMs?: number;
-  leaseTtlMs?: number;
+  minHoldMs?: number | undefined;
+  leaseTtlMs?: number | undefined;
 }
 
 /** The project's leadership lease row (migration 6, M2-06). `holder` null means vacant. */
@@ -330,7 +330,7 @@ export interface StoredSkillIntake {
   id: string;
   quarantinePath: string;
   sourceName: string;
-  /** Intake kind (migration 11, M7-02): `'skill'` (default/legacy) or `'plugin'`. */
+  /** Intake kind (migration 12, M7-02): `'skill'` (default/legacy) or `'plugin'`. */
   kind: string;
   origin: string | null;
   licence: string | null;
@@ -346,7 +346,7 @@ export interface InsertSkillIntakeInput {
   id: string;
   quarantinePath: string;
   sourceName: string;
-  /** Intake kind (migration 11, M7-02); defaults to `'skill'`. */
+  /** Intake kind (migration 12, M7-02); defaults to `'skill'`. */
   kind?: string;
   origin?: string | null;
 }
@@ -526,6 +526,41 @@ export interface SetSkillAgentPathInput {
   platform: string;
   path: string;
   verified: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// M7-03 remote access (migration 11, ADR-027; DW-019)
+// ---------------------------------------------------------------------------
+
+/**
+ * One hashed pairing code (migration 11, M7-03): the SHA-256 hash of a
+ * single-use, locally issued code. Only the hash is ever stored (ADR-018);
+ * the plaintext exists only in the issuing response. `expiresAt` is 5
+ * minutes after creation.
+ */
+export interface StoredPairingCode {
+  codeHash: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+/**
+ * One hashed remote session (migration 11, M7-03): the SHA-256 hash of the
+ * session id plus its scopes (`read`/`approve` by default, ADR-027).
+ * Sessions expire 12 h after creation; revocation deletes the row.
+ */
+export interface StoredRemoteSession {
+  idHash: string;
+  createdAt: number;
+  expiresAt: number;
+  scopes: readonly string[];
+}
+
+/** Input for `addRemoteSession` (M7-03). */
+export interface AddRemoteSessionInput {
+  expiresAt: number;
+  scopes: readonly string[];
+  createdAt?: number;
 }
 
 /** Base error for store failures (open, migration, closed). */

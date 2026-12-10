@@ -6,7 +6,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { KEY_SPECS, specFor, type ConfigKey } from './schema.ts';
+import { KEY_SPECS, presetValues, specFor, type ConfigKey } from './schema.ts';
 import { validateConfigText, type ConfigIssue } from './validate.ts';
 
 export type ConfigValue = string | number | boolean | string[];
@@ -146,7 +146,7 @@ export function loadConfig(options: LoadConfigOptions): Config {
     return user[key] ?? (spec.default as ConfigValue);
   };
 
-  // First pass: find widening trust keys and their shared hash.
+  // First pass: find widening directly-set trust keys and their shared hash.
   const wideningEntries: Array<{ key: ConfigKey; userValue: ConfigValue; projectValue: ConfigValue; hash: string }> = [];
   for (const spec of KEY_SPECS) {
     const key = spec.key;
@@ -166,6 +166,74 @@ export function loadConfig(options: LoadConfigOptions): Config {
     wideningByKey.set(e.key, { key: e.key, userValue: e.userValue, projectValue: e.projectValue, hash, approved });
   }
 
+  // Preset-derived defaults (M6-04, DW-021; ADR-031): the effective `preset`
+  // is resolved with the same verdict as the `preset` key itself — a refused
+  // project preset derives from the user's preset, an approved one from the
+  // project preset — and its derived values apply at the layer the effective
+  // preset came from. A directly-set value at a higher-or-equal layer always
+  // wins; a derivation at the project layer still goes through the
+  // tighten-only gate below (with the shipped table its derivations only
+  // tighten or equal, so the gate is defensive).
+  const presetFlag = flags['preset'];
+  const presetProject = project['preset'];
+  const presetUser = user['preset'];
+  const presetSpec = specFor('preset') as NonNullable<ReturnType<typeof specFor>>;
+  const presetDefault = presetSpec.default as ConfigValue;
+  let effectivePreset: ConfigValue = presetDefault;
+  let presetSource: ConfigSource = 'default';
+  if (presetFlag !== undefined) {
+    effectivePreset = copyValue(presetFlag);
+    presetSource = 'flag';
+  } else if (presetProject !== undefined) {
+    const uv = userLayerValue('preset');
+    if (isWider('preset', uv, presetProject) && !approved) {
+      effectivePreset = copyValue(uv);
+      presetSource = uv === presetDefault && presetUser === undefined ? 'default' : 'user';
+    } else {
+      effectivePreset = copyValue(presetProject);
+      presetSource = 'project';
+    }
+  } else if (presetUser !== undefined) {
+    effectivePreset = copyValue(presetUser);
+    presetSource = 'user';
+  }
+  const derived = presetValues(effectivePreset);
+  const derivedAt: ConfigSource = presetSource;
+  const derivedValue = (key: ConfigKey): ConfigValue | undefined => {
+    if (derived === undefined) return undefined;
+    return derived[key as keyof typeof derived] as ConfigValue | undefined;
+  };
+  // Defensive tighten-only check for project-layer derivations (unreachable
+  // with the shipped table: `student` derives only tightening-or-equal
+  // values, `standard` derives only the trustless `learning` key).
+  const derivedWidenings: Array<{ key: ConfigKey; userValue: ConfigValue; projectValue: ConfigValue; hash: string }> = [];
+  let derivedApproved = approved;
+  let derivedHash = hash;
+  if (derivedAt === 'project' && derived !== undefined) {
+    for (const spec of KEY_SPECS) {
+      const key = spec.key;
+      if (project[key] !== undefined || flags[key] !== undefined) continue;
+      const dv = derivedValue(key);
+      if (dv === undefined) continue;
+      const uv = userLayerValue(key);
+      if (isWider(key, uv, dv)) {
+        derivedWidenings.push({ key, userValue: copyValue(uv), projectValue: copyValue(dv), hash: '' });
+      }
+    }
+    if (derivedWidenings.length > 0) {
+      const all = [...wideningEntries, ...derivedWidenings];
+      derivedHash = wideningHash(all);
+      derivedApproved = options.isWideningApproved
+        ? options.isWideningApproved(projectId, derivedHash)
+        : false;
+      for (const e of derivedWidenings) {
+        wideningByKey.set(e.key, { key: e.key, userValue: e.userValue, projectValue: e.projectValue, hash: derivedHash, approved: derivedApproved });
+      }
+    }
+  }
+  const derivedBlocked = (key: ConfigKey): boolean =>
+    derivedWidenings.some((e) => e.key === key) && !derivedApproved;
+
   const effective = new Map<ConfigKey, ConfigExplain>();
   for (const spec of KEY_SPECS) {
     const key = spec.key;
@@ -173,9 +241,14 @@ export function loadConfig(options: LoadConfigOptions): Config {
       effective.set(key, { value: copyValue(flags[key] as ConfigValue), source: 'flag' });
       continue;
     }
+    // Flag-layer derivation outranks project/user direct values by precedence.
+    if (derivedAt === 'flag' && derivedValue(key) !== undefined) {
+      effective.set(key, { value: copyValue(derivedValue(key) as ConfigValue), source: 'flag' });
+      continue;
+    }
     const widening = wideningByKey.get(key);
     if (widening) {
-      if (approved) {
+      if (widening.approved) {
         effective.set(key, { value: copyValue(widening.projectValue), source: 'project', ignoredWidening: widening });
       } else {
         const uv = userLayerValue(key);
@@ -192,8 +265,20 @@ export function loadConfig(options: LoadConfigOptions): Config {
       effective.set(key, { value: copyValue(pv), source: 'project' });
       continue;
     }
+    if (derivedAt === 'project' && derivedValue(key) !== undefined && !derivedBlocked(key)) {
+      effective.set(key, { value: copyValue(derivedValue(key) as ConfigValue), source: 'project' });
+      continue;
+    }
     const uv = user[key];
-    if (uv !== undefined) effective.set(key, { value: copyValue(uv), source: 'user' });
+    if (uv !== undefined) {
+      effective.set(key, { value: copyValue(uv), source: 'user' });
+      continue;
+    }
+    if (derivedAt === 'user' && derivedValue(key) !== undefined) {
+      effective.set(key, { value: copyValue(derivedValue(key) as ConfigValue), source: 'user' });
+    } else if (derivedAt === 'default' && derivedValue(key) !== undefined) {
+      effective.set(key, { value: copyValue(derivedValue(key) as ConfigValue), source: 'default' });
+    }
   }
 
   return new Config(effective, [...wideningByKey.values()]);

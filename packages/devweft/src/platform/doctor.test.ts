@@ -241,7 +241,7 @@ test('A destination registered twice is listed once', () => {
 test('Resolution runs on platform APIs alone (no package, no network code in the module)', () => {
   const files = readdirSync(HERE).filter((n) => n.endsWith('.ts') && !n.endsWith('.test.ts'));
   const text = files.map((n) => readFileSync(join(HERE, n), 'utf8')).join('\n');
-  const imports = [...text.matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  const imports = [...text.matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1] ?? '');
   for (const spec of imports) {
     assert.ok(
       spec.startsWith('node:') || spec.startsWith('.'),

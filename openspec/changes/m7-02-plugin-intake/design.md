@@ -24,7 +24,7 @@ ADR-024; ADR-034). Settled mechanics below; no requirement changes
   `source_name` must be the quarantine folder basename (the inspector
   validates `SKILL.md` name against it), a plugin needs its manifest
   `name` + `port` recoverable, and intake listings must separate kinds.
-  Migration 11 therefore adds one column: `kind TEXT NOT NULL DEFAULT
+  Migration 12 (renumbered at integration; M7-03 took 11) therefore adds one column: `kind TEXT NOT NULL DEFAULT
   'skill'` on `skill_intakes`, exposed as `kind` on `StoredSkillIntake`
   (default `'skill'` for legacy rows). Findings, approvals and scan runs are
   reused unchanged; the registry rows (`skill_registry`,
@@ -148,3 +148,7 @@ Plus: full-network acknowledgement gate (mandatory warning), one approved
 plugin per port, unapproved start refusal, invalid-manifest rollback,
 inspected-but-high-risk refusal, and skills-smoke regression (a skill
 landed via `kind` default still approves through `approveSkill`).
+
+## Architect review (2026-12-10)
+
+Reviewed part A (the intake core). It reuses the shared skill intake path through optional parameters, and every existing skills test still passes. Approval names the full-network acknowledgement whenever a plugin declares origins, an upgrade is always a new intake, and revocation stops the plugin through `host.stopPlugin`. The first review found a security gap: plugin rows in `skill_intakes` could be approved through skill operations. The correction makes each side refuse the other's rows (`WRONG_INTAKE_KIND`, no state change), and start requires a `plugin`-kind approval. Disabling the guard makes 4 isolation tests fail. Merged docs/foundation: M7-03 had taken migration 11, so this change's column migration was renumbered to 12. Reran: `tsc` 0 errors; `npm run check` 1379 pass / 0 fail / 4 skipped; `openspec validate --strict` valid. Part B (API routes, serve handlers, `devweft plugin` CLI) follows as M7-02b.

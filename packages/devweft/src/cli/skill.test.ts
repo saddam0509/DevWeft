@@ -36,6 +36,8 @@ function captureIo(): Capture {
     stdout: (s: string) => { out.push(s); },
     stderr: (s: string) => { err.push(s); },
     cwd: process.cwd(),
+    env: {},
+    prompt: async () => '',
   };
   return { out, err, io };
 }

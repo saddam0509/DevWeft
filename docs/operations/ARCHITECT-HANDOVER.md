@@ -110,3 +110,21 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - Next ready after review:
   - M1-12 restart reconciliation and wiring of `serve` to the `process` backend, after M1-10 and M1-11;
   - M1-13 release gate, which the owner runs.
+
+## 2026-12-10 — core rule and waves 4–5
+
+- **Owner core rule (verbatim):** "I'm asking to complete all the tasks. No need to wait for my (owner) approval. Keep developing continuously. … make sure to use the backups if you hit 5 hours limit." Open owner actions OA-1, OA-2, OA-3, OA-14 (Playwright only) and OA-16 are approved under it (OWNER-ACTIONS). Still excluded: paid spend, history rewrite (OA-5), `main`/ruleset changes (OA-4), paid signing, and acceptance runs that need the owner's real accounts.
+- **Backup:** the Codex standby (session `architect-backup` 4a0d0f77) takes over when the Claude session nears its usage limit. The outgoing architect updates this file, releases `LEASE architect`, and messages the backup. The backup continues the same review-and-integrate loop.
+- **Wave 4** (owner-requested features and dependency-free specs, base 3e70b4f; slug: IMPL / REVIEW, issue):
+  - M6-01 `m6-01-adaptive-concurrency`: 7addfd25 / 656fc743 (#50)
+  - M2-09 `m2-09-provider-quota-view`: c82d965d / e838da53 (#51)
+  - M3-09 `m3-09-worker-supervision`: f921cf8e / 18e3613b (#52); adds trust kind `min-number`
+  - M6-02 `m6-02-local-models`: d22dde81 / ad38240b (#53)
+  - M7-01 `m7-01-plugin-host`: 60aa956b / 23d6ed55 (#54)
+- **Wave 5** (unblocked by the core rule, base 249c643):
+  - M1-02 `m1-02-ci-typecheck`: 91704e3f / dc433c7e (#55); reports the typecheck baseline, fixes come in a follow-up task
+  - M2-07 `m2-07-agent-manager-backend`: 6b3e2e4e / 0f69ba96 (#38); tests must never touch real sessions
+  - M3-10 `m3-10-playwright-adapter`: 7af2a97e / f85072b8 (#56); optional dependency
+  - M5-01 `m5-01-web-ui-foundation`: be3062ab / c774076d (#57)
+- **Merge hot spots:** `cli/serve.ts`, `api/api.ts`, `cli/index.ts`, `config/schema.ts`, `package.json`. Integrate one at a time, rerunning `npm run check` and `openspec validate --all --strict` after each.
+- **Next after these:** fix the typecheck baseline; plugin intake (M7); remaining web UI slices (Mermaid, diff viewer, approvals UX); third-party transparency; learning support; specialist integrations; remote access (ADR-027); then release gates for 0.4 and later.

@@ -279,3 +279,7 @@ mode that follows.
 - None new: overlay owner-only checks already branch POSIX/Windows in the
   loader; the listing adapter already retries `opencode.cmd` on Windows;
   `logs` file/SSE paths are platform-neutral.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff and re-ran the owner runbook literally against the branch (scratch DEVWEFT_HOME, scratch repo, fake `opencode` on PATH, no snapshot, no `catalogue refresh`). Reviewed overlay-file entries now fill only missing stored evidence (stored values win), and only via the existing owner-only loader. Blocked-state events are emitted once per change of reasons. One-shot `logs` reads until a server `replay-complete` marker (no id line) and fails on an interrupted replay instead of reporting a partial snapshot (corrected from a 250 ms idle heuristic). Review found a relaunch loop (a worker exiting without `task_complete` was relaunched under the same lease about once a second); corrected with a fenced `applyAttemptExit` giving exactly one transition per exit. Observed end to end: attempts 1–3 with tokens 1–3, `exited-without-report` → retryable each time, then `retries-exhausted` → failed with one escalation; 3 launches total; `main` unchanged. Reran: lint clean; `tsc` 0; `npm run check` (CI=true) 1573 pass / 0 fail / 16 skipped; release check ok; `openspec validate --strict` valid.

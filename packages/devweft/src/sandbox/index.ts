@@ -121,6 +121,12 @@ export function seatbeltProfile(spec: SandboxSpec): string {
   for (const sys of systemSubpaths) {
     lines.push(`(allow file-read* (subpath "${sys}"))`);
   }
+  // Process start-up on macOS (proven on macos-latest CI, M6-05b): dyld and
+  // libc read the root directory entry, system configuration and devices.
+  lines.push('(allow file-read* (literal "/"))');
+  lines.push('(allow file-read* (subpath "/private/etc"))');
+  lines.push('(allow file-read* (subpath "/private/var/db"))');
+  lines.push('(allow file-read* (subpath "/dev"))');
   lines.push('(allow file-read* (literal "/dev/null"))');
   lines.push('(allow file-read* (literal "/dev/urandom"))');
   lines.push('(allow file-read* (literal "/dev/random"))');
@@ -145,6 +151,13 @@ export function seatbeltProfile(spec: SandboxSpec): string {
   }
   for (const w of spec.writablePaths ?? []) {
     lines.push(`(allow process-exec* (subpath "${seatbeltEscape(w)}"))`);
+  }
+  // Mapping executables and libraries is checked separately from exec.
+  for (const sys of systemSubpaths) {
+    lines.push(`(allow file-map-executable (subpath "${sys}"))`);
+  }
+  for (const p of [...(spec.readOnlyPaths ?? []), ...(spec.writablePaths ?? [])]) {
+    lines.push(`(allow file-map-executable (subpath "${seatbeltEscape(p)}"))`);
   }
   lines.push('(allow process-fork)');
   // Path resolution needs metadata (stat) of parent directories; contents

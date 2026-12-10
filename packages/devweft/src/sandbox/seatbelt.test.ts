@@ -112,4 +112,8 @@ test('Seatbelt profile uses only operation names sandbox-exec accepts (CI on mac
   assert.match(profile, /\(allow ipc-posix-shm-read\*\)/);
   assert.doesNotMatch(profile, /\(allow posix-shm/);
   assert.match(profile, /\(allow file-read-metadata\)/);
+  // Start-up needs proven on macos-latest: root entry, system config, map-executable.
+  assert.match(profile, /\(allow file-read\* \(literal "\/"\)\)/);
+  assert.match(profile, /\(allow file-map-executable \(subpath "\/tmp\/wt"\)\)/);
+  assert.doesNotMatch(profile, /\(allow file-map-executable\)/, 'map-executable is never unrestricted');
 });

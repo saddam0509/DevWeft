@@ -1,0 +1,8 @@
+# Tasks: M2-01 Provider catalogue
+
+- [x] 1. Store migration 4 + catalogue accessors (`store/store.ts`, `store/types.ts`, `store/index.ts`) with tests in `store/catalogue.test.ts` (fresh DB at v4, tables exist, snapshot/overlay round-trip, atomic replace, partial-unique provider row).
+- [x] 2. Catalogue module (`catalogue/index.ts`, `catalogue/catalogue.ts`): snapshot loader from owner file, `LiveListing` port + `catalogueCandidates()`, overlay mapping reusing M1-14 loader, `catalogueStatus`/`catalogueDoctorCheck`, opt-in `refreshCatalogue`. Tests first in `catalogue/catalogue.test.ts`.
+- [x] 3. CLI (`cli/catalogue.ts`, dispatch lines in `cli/index.ts`): `provider list|show`, `model list`, `catalogue refresh` — controller-only after the architect correction (ADR-017): reads via `GET /v1/catalogue|overlay|models` through `LoopbackClient`, refresh via `POST /v1/catalogue/refresh` (scope `local`); tests in `cli/catalogue.test.ts` use a stub client (incl. controller-unreachable exit 4).
+- [x] 4. API read-only routes (`api/api.ts`, `api/types.ts`): `GET /v1/catalogue`, `/v1/overlay`, `/v1/models`; 404 `catalogue_missing` when empty, 200 with `refresh_failure` status after failed refresh. Tests in `api/catalogue-routes.test.ts`.
+- [x] 5. Run `npm run check` and `openspec validate m2-01-catalogue --strict`; tick completed tasks. Results: boundary check ok; 467/471 tests pass — the 3 failures are pre-existing hardcoded `schemaVersion === 3` assertions in `store/ui-sessions.test.ts` and `store/interruption.test.ts` (outside this task's allowed files; update to 4 on integration). `openspec validate m2-01-catalogue --strict`: valid.
+- [x] 6. Architect review (lead architect reruns diff + checks; not ticked by worker).

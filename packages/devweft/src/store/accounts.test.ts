@@ -20,15 +20,15 @@ test('fresh database migrates to version 5 with accounts and limit_pauses (scena
   try {
     const file = join(dir, 'devweft.db');
     const store: Store = openStore(file);
-    assert.equal(LATEST_SCHEMA_VERSION, 5);
-    assert.equal(store.schemaVersion(), 5);
+    assert.ok(LATEST_SCHEMA_VERSION >= 5);
+    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
     store.close();
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
       // v4 is M2-01's reserved slot (no-op placeholder in this worktree, design D6).
-      assert.deepEqual(versions, [1, 2, 3, 4, 5]);
-      assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, 5);
+      assert.deepEqual(versions, Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1));
+      assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
       const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
       assert.ok(tables.includes('accounts'), 'missing table accounts');
       assert.ok(tables.includes('limit_pauses'), 'missing table limit_pauses');
@@ -155,7 +155,7 @@ test('a version-3 database upgrades in place to 5 on open (placeholder v4 applie
     });
     v3.close();
     const store = openStore(file);
-    assert.equal(store.schemaVersion(), 5);
+    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
     store.upsertAccount({ id: 'acct-1', provider: 'acme' });
     assert.ok(store.getAccount('acct-1'));
     store.close();

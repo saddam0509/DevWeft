@@ -13,6 +13,8 @@ import {
 import type {
   AcquireLeaseInput,
   AppendEventInput,
+  CatalogueSnapshotInput,
+  CatalogueSnapshotRow,
   ExpiredLeasesFilter,
   InsertReviewInput,
   InterruptAttemptInput,
@@ -20,6 +22,8 @@ import type {
   ListEventsInput,
   Migration,
   OpenStoreOptions,
+  OverlayRow,
+  OverlayRowInput,
   RecordAttemptInput,
   SaveCheckpointInput,
   SetLimitPauseInput,
@@ -142,15 +146,41 @@ CREATE TABLE attempts (
 `;
 
 /**
- * Schema version 4 is reserved for M2-01 (provider catalogue). M2-03 owns
- * version 5 and ships this marked no-op placeholder so the chain stays
- * contiguous in its worktree; integration replaces it with M2-01's SQL
- * (m2-03-accounts design D6). M2 has not shipped, so no user database can
- * carry this placeholder.
+ * Schema version 4 (M2-01, ADR-021): provider catalogue persistence.
+ * `catalogue_snapshot` holds the models.dev-shaped snapshot (entry JSON);
+ * `overlay` holds per-provider/model access + training metadata populated only
+ * from the reviewed overlay loader; `catalogue_meta` persists the last refresh
+ * outcome so a `refresh_failure` survives restart. Booleans are 0/1/NULL,
+ * dates ISO text (STRICT tables have no boolean/date types).
  */
 const MIGRATION_4_SQL = `
--- placeholder: replaced by M2-01 catalogue migration at integration (design D6)
-SELECT 1;
+CREATE TABLE catalogue_snapshot (
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  entry_json TEXT NOT NULL,
+  snapshot_at INTEGER NOT NULL,
+  PRIMARY KEY (provider, model)
+) STRICT;
+CREATE INDEX catalogue_snapshot_at_idx ON catalogue_snapshot(snapshot_at);
+CREATE TABLE overlay (
+  provider TEXT NOT NULL,
+  -- '' marks a provider-wide row (model NULL in the port shape): a STRICT
+  -- table's PK column cannot be NULL, so the sentinel is translated at the port.
+  model TEXT NOT NULL DEFAULT '',
+  access TEXT NOT NULL,
+  trains_on_prompts INTEGER,
+  tos_summary TEXT,
+  tos_source TEXT,
+  last_verified TEXT,
+  source TEXT NOT NULL,
+  verified_by TEXT,
+  PRIMARY KEY (provider, model)
+) STRICT;
+CREATE UNIQUE INDEX overlay_provider_unique ON overlay(provider) WHERE model = '';
+CREATE TABLE catalogue_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+) STRICT;
 `;
 
 /**
@@ -259,6 +289,25 @@ interface LimitPauseDbRow {
   account_id: string;
   paused_until: number;
   reset_source: string;
+}
+
+interface CatalogueSnapshotDbRow {
+  provider: string;
+  model: string;
+  entry_json: string;
+  snapshot_at: number;
+}
+
+interface OverlayDbRow {
+  provider: string;
+  model: string;
+  access: string;
+  trains_on_prompts: number | null;
+  tos_summary: string | null;
+  tos_source: string | null;
+  last_verified: string | null;
+  source: string;
+  verified_by: string | null;
 }
 
 interface AttemptDbRow {
@@ -397,6 +446,24 @@ export interface Store {
   appendEvent(input: AppendEventInput): number;
   /** Events in id order, optionally project-filtered and `afterId`-resumed. */
   listEvents(input?: ListEventsInput): StoredEvent[];
+  /**
+   * Atomically replace the whole `catalogue_snapshot` set (M2-01, migration 4):
+   * all rows are deleted and re-inserted with `snapshotAt` in one transaction,
+   * so readers never see a partial snapshot. Derived data; not fenced.
+   */
+  replaceCatalogueSnapshot(rows: readonly CatalogueSnapshotInput[], snapshotAt: number): void;
+  /** Snapshot rows in (provider, model) order; `[]` when no snapshot is loaded. */
+  listCatalogueSnapshot(): CatalogueSnapshotRow[];
+  /** The snapshot timestamp, or `null` when no snapshot exists. */
+  catalogueSnapshotAt(): number | null;
+  /** Atomically replace the whole `overlay` set (M2-01, migration 4). */
+  replaceOverlayRows(rows: readonly OverlayRowInput[]): void;
+  /** Overlay rows in (provider, model) order, provider-wide rows first per provider. */
+  listOverlayRows(): OverlayRow[];
+  /** One `catalogue_meta` value, or `null` when unset. */
+  catalogueMeta(key: string): string | null;
+  /** Set one `catalogue_meta` value (upsert). */
+  setCatalogueMeta(key: string, value: string): void;
   close(): void;
 }
 
@@ -459,6 +526,20 @@ function toEvent(row: EventDbRow): StoredEvent {
     payload: row.payload_json === null ? null : (JSON.parse(row.payload_json) as unknown),
     createdAt: row.created_at,
   };
+}
+
+function toCatalogueSnapshot(row: CatalogueSnapshotDbRow): CatalogueSnapshotRow {
+  return { provider: row.provider, model: row.model, entry: JSON.parse(row.entry_json) as Record<string, unknown> };
+}
+
+function toOverlayRow(row: OverlayDbRow): OverlayRow {
+  const out: OverlayRow = { provider: row.provider, model: row.model === '' ? null : row.model, access: row.access, source: row.source };
+  if (row.trains_on_prompts !== null) out.trainsOnPrompts = row.trains_on_prompts !== 0;
+  if (row.tos_summary !== null) out.tosSummary = row.tos_summary;
+  if (row.tos_source !== null) out.tosSource = row.tos_source;
+  if (row.last_verified !== null) out.lastVerified = row.last_verified;
+  if (row.verified_by !== null) out.verifiedBy = row.verified_by;
+  return out;
 }
 
 function toAttempt(row: AttemptDbRow): StoredAttempt {
@@ -1165,6 +1246,81 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const limit = input.limit !== undefined ? ` LIMIT ${Math.max(0, Math.floor(input.limit))}` : '';
       const rows = db.prepare(`SELECT * FROM events${where} ORDER BY id${limit}`).all(...params) as unknown as EventDbRow[];
       return rows.map(toEvent);
+    },
+
+    replaceCatalogueSnapshot(rows: readonly CatalogueSnapshotInput[], snapshotAt: number): void {
+      assertOpen();
+      const replace = (): void => {
+        db.exec('DELETE FROM catalogue_snapshot');
+        const insert = db.prepare('INSERT INTO catalogue_snapshot(provider, model, entry_json, snapshot_at) VALUES (?, ?, ?, ?)');
+        for (const row of rows) {
+          insert.run(row.provider, row.model, JSON.stringify(row.entry ?? {}), snapshotAt);
+        }
+      };
+      if (db.isTransaction) { replace(); return; }
+      withTransaction(replace);
+    },
+
+    listCatalogueSnapshot(): CatalogueSnapshotRow[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM catalogue_snapshot ORDER BY provider, model')
+        .all() as unknown as CatalogueSnapshotDbRow[];
+      return rows.map(toCatalogueSnapshot);
+    },
+
+    catalogueSnapshotAt(): number | null {
+      assertOpen();
+      const row = db.prepare('SELECT MAX(snapshot_at) at FROM catalogue_snapshot').get() as { at: number | null } | undefined;
+      return row?.at ?? null;
+    },
+
+    replaceOverlayRows(rows: readonly OverlayRowInput[]): void {
+      assertOpen();
+      const replace = (): void => {
+        db.exec('DELETE FROM overlay');
+        const insert = db.prepare(
+          'INSERT INTO overlay(provider, model, access, trains_on_prompts, tos_summary, tos_source, last_verified, source, verified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        );
+        for (const row of rows) {
+          insert.run(
+            row.provider,
+            row.model ?? '',
+            row.access,
+            row.trainsOnPrompts === undefined ? null : row.trainsOnPrompts ? 1 : 0,
+            row.tosSummary ?? null,
+            row.tosSource ?? null,
+            row.lastVerified ?? null,
+            row.source,
+            row.verifiedBy ?? null,
+          );
+        }
+      };
+      if (db.isTransaction) { replace(); return; }
+      withTransaction(replace);
+    },
+
+    listOverlayRows(): OverlayRow[] {
+      assertOpen();
+      const rows = db
+        .prepare("SELECT * FROM overlay ORDER BY provider, model <> '', model")
+        .all() as unknown as OverlayDbRow[];
+      return rows.map(toOverlayRow);
+    },
+
+    catalogueMeta(key: string): string | null {
+      assertOpen();
+      const row = db.prepare('SELECT value FROM catalogue_meta WHERE key = ?').get(key) as { value: string } | undefined;
+      return row?.value ?? null;
+    },
+
+    setCatalogueMeta(key: string, value: string): void {
+      assertOpen();
+      const set = (): void => {
+        db.prepare('INSERT INTO catalogue_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+      };
+      if (db.isTransaction) { set(); return; }
+      withTransaction(set);
     },
 
     close(): void {

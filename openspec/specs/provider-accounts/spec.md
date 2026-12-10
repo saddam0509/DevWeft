@@ -89,3 +89,18 @@ Account writes via `devweft account` SHALL require a human principal with `local
 #### Scenario: Human principal records sign-in state
 - **WHEN** a human at the local CLI records `devweft account sign-in --id <account-id>`
 - **THEN** `signedIn` becomes true with a sign-in timestamp, and no credential is stored
+
+### Requirement: Gateway route evidence is read-only and fails closed on unknown topology
+The `Gateway` port SHALL resolve one alias to route evidence by read-only GET requests to a loopback gateway, registering the destination with the platform; unknown, partial or unreachable topology SHALL yield unknown members, never an empty or guessed list (ADR-015; ADR-038; ADR-021; DW-011).
+
+#### Scenario: OmniRoute combo members become route evidence
+- **WHEN** the gateway lists a combo whose authored steps each name a provider and model
+- **THEN** `resolveRoute` returns those members in order, with the canonical provider only where the step states one explicitly
+
+#### Scenario: Unknown or partial topology stays unknown
+- **WHEN** the alias is absent, dynamic, nested or wildcarded, or the gateway is unreachable, times out or answers malformed data
+- **THEN** `resolveRoute` returns members undefined and the resolver treats the route as unknown topology
+
+#### Scenario: Non-loopback gateway is refused
+- **WHEN** the configured gateway base URL is not a loopback host
+- **THEN** no request is made and the route resolves as unknown topology

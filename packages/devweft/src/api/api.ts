@@ -11,6 +11,7 @@ import { VERSION } from '../index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
 import type { Store, StoredAccount, StoredEvent } from '../store/index.ts';
+import { catalogueStatus } from '../catalogue/index.ts';
 import { admit } from './admit.ts';
 import { requireBearerToken } from './token.ts';
 import { ApiError } from './types.ts';
@@ -32,7 +33,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'events' | 'command';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh';
 }
 
 const ROUTES: readonly Route[] = [
@@ -40,6 +41,13 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'tasks'], scope: 'read', kind: 'task-list' },
   { method: 'GET', segments: ['v1', 'tasks', ':id'], scope: 'read', kind: 'task-get' },
   { method: 'GET', segments: ['v1', 'events'], scope: 'read', kind: 'events' },
+  // Read-only catalogue views (ADR-021, M2-01): no mutation, no credentials.
+  { method: 'GET', segments: ['v1', 'catalogue'], scope: 'read', kind: 'catalogue' },
+  { method: 'GET', segments: ['v1', 'overlay'], scope: 'read', kind: 'overlay' },
+  { method: 'GET', segments: ['v1', 'models'], scope: 'read', kind: 'models' },
+  // Opt-in catalogue refresh (ADR-017 single writer, M2-01 correction): a
+  // write, so `local` scope; delegated to the handler serve supplies.
+  { method: 'POST', segments: ['v1', 'catalogue', 'refresh'], scope: 'local', kind: 'catalogue-refresh' },
   { method: 'POST', segments: ['v1', 'tasks'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-merge'], scope: 'approve', kind: 'command' },
@@ -131,6 +139,7 @@ function errorMessageFor(code: string): string {
     case 'not-found': return 'not found';
     case 'method-not-allowed': return 'method not allowed';
     case 'not-implemented': return 'write handler not wired';
+    case 'catalogue_missing': return 'catalogue missing';
     case 'bootstrap-token-reused': return 'bootstrap token already used';
     case 'internal': return 'internal error';
     default: return 'request failed';
@@ -427,6 +436,36 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
           }
           case 'events': {
             handleEvents(req, res);
+            return;
+          }
+          case 'catalogue': {
+            const status = catalogueStatus(internals.store);
+            if (status.status === 'catalogue_missing') {
+              writeEnvelope(res, 404, 'catalogue_missing', errorMessageFor('catalogue_missing'), redactor);
+              return;
+            }
+            writeJson(res, 200, {
+              status: status.status,
+              snapshotAt: status.snapshotAt,
+              providers: status.providers,
+              models: status.models,
+            }, redactor);
+            return;
+          }
+          case 'overlay': {
+            writeJson(res, 200, { overlay: internals.store.listOverlayRows() }, redactor);
+            return;
+          }
+          case 'models': {
+            const provider = url.searchParams.get('provider');
+            const rows = internals.store.listCatalogueSnapshot()
+              .filter((r) => provider === null || r.provider === provider)
+              .map((r) => ({ provider: r.provider, model: r.model, entry: r.entry }));
+            writeJson(res, 200, { models: rows }, redactor);
+            return;
+          }
+          case 'catalogue-refresh': {
+            await handleCommand(req, res, url.pathname, principal, scopes);
             return;
           }
           case 'command': {

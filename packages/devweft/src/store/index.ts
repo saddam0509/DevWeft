@@ -14,6 +14,8 @@ export { MigrationError, StaleTokenError, StoreError } from './types.ts';
 export type {
   AcquireLeaseInput,
   AppendEventInput,
+  CatalogueSnapshotInput,
+  CatalogueSnapshotRow,
   ExpiredLeasesFilter,
   InsertReviewInput,
   InterruptAttemptInput,
@@ -21,6 +23,8 @@ export type {
   ListEventsInput,
   Migration,
   OpenStoreOptions,
+  OverlayRow,
+  OverlayRowInput,
   RecordAttemptInput,
   SaveCheckpointInput,
   SetLimitPauseInput,

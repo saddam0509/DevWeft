@@ -71,6 +71,11 @@ function isWider(key: ConfigKey, userValue: ConfigValue, projectValue: ConfigVal
   if (t.kind === 'max-number') {
     return (projectValue as number) > (userValue as number);
   }
+  if (t.kind === 'user-only') {
+    // A project value may be present but never applies: any project value
+    // that differs counts as widening that is ignored and reported.
+    return String(projectValue) !== String(userValue);
+  }
   // order: wider = earlier in the declared order (index 0 is widest)
   const ui = t.order.indexOf(String(userValue));
   const pi = t.order.indexOf(String(projectValue));

@@ -13,7 +13,6 @@ export {
   catalogueCandidates,
   catalogueStatus,
   catalogueDoctorCheck,
-  readCatalogueRefreshEnabled,
   refreshCatalogue,
 } from './catalogue.ts';
 export type {

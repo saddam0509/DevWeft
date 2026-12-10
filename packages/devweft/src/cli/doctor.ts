@@ -12,7 +12,7 @@ import type { DataRoots } from '../platform/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import { createRedactor } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
-import { loadReviewedOverlay } from '../models/index.ts';
+import { checkOwnerOnlyFile, loadReviewedOverlay } from '../models/index.ts';
 import { sanitize, jsonLine } from './render.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
@@ -72,6 +72,60 @@ export function overlayDoctorInfo(configRoot: string): OverlayDoctorInfo {
   return { status: 'ok', detail: `loaded ${result.entries.length} reviewed overlay entr${result.entries.length === 1 ? 'y' : 'ies'}`, entries, unmatched };
 }
 
+interface GatewayTokenDoctorInfo {
+  status: 'ok' | 'warn' | 'fail';
+  detail: string;
+  configured: boolean;
+  present: boolean;
+  refusedReason?: string;
+  fallbackWarning?: string;
+}
+
+/**
+ * Gateway token status for doctor (M2-08a task 1.4, ADR-021 §4): reports
+ * whether a `gateway-token` file exists, whether it was refused, and the
+ * fallback warning. The token value itself is never read here and never
+ * printed; on Windows the owner-only check is skipped, so doctor warns
+ * that the file is unprotected there.
+ */
+export function gatewayTokenDoctorInfo(configRoot: string): GatewayTokenDoctorInfo {
+  const path = join(configRoot, 'gateway-token');
+  if (!existsSync(path)) {
+    return { status: 'ok', detail: 'no gateway token file (no gateway configured)', configured: false, present: false };
+  }
+  const check = checkOwnerOnlyFile(path);
+  if ('absent' in check) {
+    return { status: 'ok', detail: 'no gateway token file (no gateway configured)', configured: false, present: false };
+  }
+  const fallbackWarning = 'gateway token is a file fallback; OS keychain storage is future work';
+  if (!check.ok) {
+    return {
+      status: 'warn',
+      detail: `gateway token refused: ${check.reason} (${check.detail})`,
+      configured: true,
+      present: true,
+      refusedReason: check.reason,
+      ...(fallbackWarning ? { fallbackWarning } : {}),
+    };
+  }
+  if (process.platform === 'win32') {
+    return {
+      status: 'warn',
+      detail: 'gateway token present; owner-only checks are skipped on Windows (file is unprotected there)',
+      configured: true,
+      present: true,
+      fallbackWarning,
+    };
+  }
+  return {
+    status: 'ok',
+    detail: 'gateway token present (owner-only file)',
+    configured: true,
+    present: true,
+    fallbackWarning,
+  };
+}
+
 function repositoryPath(cwd: string): string | undefined {
   // The platform doctor warns about WSL2/network paths for repositories;
   // the CLI passes the invocation directory when it looks like a repo root.
@@ -98,6 +152,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
 
   let exitCode = EXIT_OK;
   const overlay = overlayDoctorInfo(options.roots.config);
+  const gatewayToken = gatewayTokenDoctorInfo(options.roots.config);
   const hasFail = report.checks.some((c) => c.status === 'fail') || overlay.status === 'fail';
   if (hasFail) exitCode = EXIT_FAILURE;
 
@@ -115,6 +170,13 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
         ...(overlay.entries ? { entries: overlay.entries } : {}),
         ...(overlay.unmatched ? { unmatched: overlay.unmatched } : {}),
         ...(overlay.refusedReason ? { refused: { reason: overlay.refusedReason } } : {}),
+      },
+      gatewayToken: {
+        status: gatewayToken.status,
+        detail: gatewayToken.detail,
+        configured: gatewayToken.configured,
+        ...(gatewayToken.refusedReason ? { refused: { reason: gatewayToken.refusedReason } } : {}),
+        ...(gatewayToken.fallbackWarning ? { fallbackWarning: gatewayToken.fallbackWarning } : {}),
       },
     }) + '\n');
   } else {
@@ -137,6 +199,9 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
     io.stdout(`  reviewed-overlay: ${overlay.status} — ${sanitize(overlay.detail)}\n`);
     for (const line of overlay.entries ?? []) io.stdout(`  entry: ${sanitize(line)}\n`);
     for (const key of overlay.unmatched ?? []) io.stdout(`  unmatched: ${sanitize(key)}\n`);
+    io.stdout('\nGateway:\n');
+    io.stdout(`  gateway-token: ${gatewayToken.status} — ${sanitize(gatewayToken.detail)}\n`);
+    if (gatewayToken.fallbackWarning) io.stdout(`  warning: ${sanitize(gatewayToken.fallbackWarning)}\n`);
     io.stdout('\nSandbox levels:\n');
     for (const level of levels) {
       const state = level.available ? 'available' : `unavailable${level.reason ? `: ${level.reason}` : ''}`;

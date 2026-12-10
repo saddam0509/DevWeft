@@ -14,7 +14,6 @@ import {
   catalogueStatus,
   catalogueDoctorCheck,
   refreshCatalogue,
-  readCatalogueRefreshEnabled,
   SNAPSHOT_FILENAME,
 } from './index.ts';
 import type { LiveListing } from './index.ts';
@@ -189,17 +188,12 @@ test('failed refresh preserves the previous snapshot and reports refresh_failure
   store.close();
 });
 
-test('refresh flag parses leniently from raw user config; absent means off (scenario: No refresh by default)', () => {
-  const { dir, configRoot } = tmp();
-  try {
-    assert.equal(readCatalogueRefreshEnabled(join(configRoot, 'config.json')), false);
-    writeFileSync(join(configRoot, 'config.json'), JSON.stringify({ catalogueRefresh: true }));
-    assert.equal(readCatalogueRefreshEnabled(join(configRoot, 'config.json')), true);
-    writeFileSync(join(configRoot, 'config.json'), JSON.stringify({ catalogueRefresh: 'yes' }));
-    assert.equal(readCatalogueRefreshEnabled(join(configRoot, 'config.json')), false);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test('raw refresh-flag reader is deleted; the validated config key drives opt-in (M2-08a decision 5)', async () => {
+  // `readCatalogueRefreshEnabled` must not return: opt-in is the validated
+  // `catalogueRefresh` config key enforced by the controller (see
+  // config/resolve.test.ts and cli/serve-gateway.test.ts).
+  const catalogueModule = (await import('./index.ts')) as unknown as Record<string, unknown>;
+  assert.equal(catalogueModule['readCatalogueRefreshEnabled'], undefined);
 });
 
 test('doctor check is ok with a loaded snapshot (scenario: Bundled snapshot always present in a release)', () => {

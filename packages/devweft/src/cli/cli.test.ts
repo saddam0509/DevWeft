@@ -617,7 +617,9 @@ test('logs --events without -f prints stored events and exits 0 (scenario: logs 
     // event) lands within a second. Poll the one-shot until it prints
     // something — each poll is itself a one-shot that must exit 0.
     let oneShot = await runCli(['logs', '--events', '--json'], { env, timeoutMs: 10000 });
-    for (let i = 0; i < 20 && oneShot.stdout.trim() === ''; i++) {
+    // Poll for the transition itself: on a loaded host a scheduler
+    // `concurrency-changed` event can be the first (and only) stored event.
+    for (let i = 0; i < 40 && !/transition/.test(oneShot.stdout); i++) {
       await new Promise((r) => setTimeout(r, 250));
       oneShot = await runCli(['logs', '--events', '--json'], { env, timeoutMs: 10000 });
     }

@@ -722,8 +722,15 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       const sandboxExecPath = which('sandbox-exec');
       if (!sandboxExecPath) return unavailableHandle(level, info.label, 'sandbox-exec not found at an absolute system path');
       // Seatbelt matches resolved paths (/var is /private/var on macOS).
+      // Absolute against the LAUNCH cwd first, then resolved: Seatbelt only
+      // matches absolute, resolved paths (a relative spelling resolved later
+      // would keep the unresolved /var prefix and never match).
+      const launchBase = spec.cwd !== undefined && spec.cwd !== '' ? resolve(spec.cwd) : process.cwd();
       const real = (paths: readonly string[] | undefined): string[] =>
-        (paths ?? []).map((p) => (existsSync(p) ? realpathSync(p) : p));
+        (paths ?? []).map((p) => {
+          const abs = isAbsolute(p) ? p : resolve(launchBase, p);
+          return existsSync(abs) ? realpathSync(abs) : abs;
+        });
       const resolved = { ...spec, readOnlyPaths: real(spec.readOnlyPaths), writablePaths: real(spec.writablePaths) };
       // L2 sealed: note any home-covering mounts the profile excluded
       // (compared after the same resolution the profile applies).

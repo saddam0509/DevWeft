@@ -61,6 +61,10 @@ import { DEFAULT_REFRESH_DESTINATION, refreshCatalogue, reloadCatalogueFromFiles
 import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
 import { SkillsError, approveSkill, overrideSkill, rejectSkill } from '../skills/index.ts';
+import { createOnboardingService, OnboardingError } from '../onboarding/index.ts';
+import type { ImportSource, ManualDef, OnboardingChoice, OnboardingService } from '../onboarding/index.ts';
+import { createKnowledgeIndex } from '../knowledge/index.ts';
+import type { KnowledgeIndex } from '../knowledge/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -700,6 +704,14 @@ export class ServeHandler implements TaskCommandHandler {
   private readonly gateway?: Gateway;
   /** M2-08a: network snapshot fetch for the opt-in refresh (injected in tests). */
   private readonly fetchSnapshot?: (destination: string) => Promise<unknown>;
+  /**
+   * M4-02 project onboarding (DW-015): projectId → source root, mirroring the
+   * dispatch repositories map. Onboarding (analyse/spec import) resolves
+   * roots only from here; unknown projects are refused, never guessed.
+   */
+  private readonly repositories: Record<string, string>;
+  /** M4-02: lazily built knowledge index over `repositories` (see `knowledgeIndex()`). */
+  private knowledgeIdx: KnowledgeIndex | undefined;
 
   constructor(
     store: Store,
@@ -711,6 +723,7 @@ export class ServeHandler implements TaskCommandHandler {
       listing?: ListingSource;
       gateway?: Gateway;
       fetchSnapshot?: (destination: string) => Promise<unknown>;
+      repositories?: Record<string, string>;
     },
   ) {
     this.store = store;
@@ -721,6 +734,7 @@ export class ServeHandler implements TaskCommandHandler {
     this.listing = options?.listing;
     this.gateway = options?.gateway;
     this.fetchSnapshot = options?.fetchSnapshot;
+    this.repositories = options?.repositories ?? {};
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
@@ -852,6 +866,9 @@ export class ServeHandler implements TaskCommandHandler {
         /^\/v1\/projects\/[^/]+\/(push|github)$/.test(request.path))
     ) {
       return this.handleRemoteCommand(request, body);
+    }
+    if (request.method === 'POST' && /^\/v1\/projects\/[^/]+\/onboarding$/.test(request.path)) {
+      return this.handleOnboardingCommand(request, body);
     }
     try {
       if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
@@ -1287,6 +1304,115 @@ export class ServeHandler implements TaskCommandHandler {
   /** The controller's remote service over its own store (ADR-017 single writer). */
   private remoteService(): RemoteService {
     return createRemoteService({ store: this.store });
+  }
+
+  /**
+   * Onboarding writes (M4-02, DW-015, ADR-017/018): the controller is the
+   * single store writer. Every run passes the human-principal gate with the
+   * admitted Principal before any work; a refusal writes nothing. Only the
+   * named body fields (`choice`, `source`, `path`, `manual`) are read —
+   * credential-shaped keys are never read, stored or echoed (ADR-021).
+   * Nothing runs without an explicit choice (DW-015).
+   */
+  private async handleOnboardingCommand(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
+    try {
+      requireHumanPrincipal(request.principal);
+
+      const match = /^\/v1\/projects\/([^/]+)\/onboarding$/.exec(request.path);
+      const projectId = match ? decodeURIComponent(match[1] as string) : '';
+      if (projectId.trim() === '') {
+        return envelope(400, 'bad-request', 'project id is required');
+      }
+
+      const choiceRaw = body.choice;
+      const choice: OnboardingChoice | null =
+        choiceRaw === 'analyse' || choiceRaw === 'import' || choiceRaw === 'manual' || choiceRaw === 'skip' || choiceRaw === 'defer'
+          ? choiceRaw
+          : null;
+      if (choice === null) {
+        return envelope(400, 'bad-request', 'choice is required and must be one of analyse, import, manual, skip, defer');
+      }
+
+      let manual: ManualDef | undefined;
+      if (choice === 'manual') {
+        const raw = (body.manual ?? {}) as Record<string, unknown>;
+        const objective = typeof raw.objective === 'string' ? raw.objective : '';
+        const acceptanceCriteria = typeof raw.acceptanceCriteria === 'string' ? raw.acceptanceCriteria : '';
+        if (objective.trim() === '' || acceptanceCriteria.trim() === '') {
+          return envelope(400, 'bad-request', 'manual choice requires manual.objective and manual.acceptanceCriteria');
+        }
+        manual = {
+          objective,
+          acceptanceCriteria,
+          ...(typeof raw.title === 'string' && raw.title.trim() !== '' ? { title: raw.title } : {}),
+          ...(typeof raw.id === 'string' && raw.id.trim() !== '' ? { id: raw.id } : {}),
+        };
+      }
+
+      const sourceRaw = body.source;
+      const source: ImportSource | undefined =
+        sourceRaw === 'openspec' || sourceRaw === 'markdown' || sourceRaw === 'issues' ? sourceRaw : undefined;
+      if (sourceRaw !== undefined && source === undefined) {
+        return envelope(400, 'bad-request', 'source must be one of openspec, markdown, issues');
+      }
+
+      const service: OnboardingService = createOnboardingService({
+        store: this.store,
+        knowledgeIndex: this.knowledgeIndex(),
+        remoteService: this.remoteService(),
+        projectRoot: (id) => this.repositories[id],
+      });
+      const outcome = await service.onboard({
+        projectId,
+        choice,
+        actor: request.principal?.id ?? this.actor,
+        ...(source !== undefined ? { source } : {}),
+        ...(typeof body.path === 'string' && body.path.trim() !== '' ? { path: body.path } : {}),
+        ...(manual !== undefined ? { manual } : {}),
+      });
+
+      this.ensureProject(projectId);
+      const responseBody: Record<string, unknown> = {
+        choice: outcome.choice,
+        projectId: outcome.projectId,
+        imported: outcome.imported,
+        tasks: outcome.tasks,
+        ...(outcome.sync ? { sync: outcome.sync } : {}),
+      };
+      if (outcome.refused) {
+        return { status: 403, body: { ...responseBody, refused: outcome.refused, error: { code: outcome.refused.reason, message: `issue import refused: ${outcome.refused.reason} (read-issues scope required, ADR-028)` } } };
+      }
+      return { status: 200, body: responseBody };
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        const refusal = /may not change account or policy state|a human principal is required/.test(err.message);
+        return refusal
+          ? envelope(403, 'insufficient-scope', err.message)
+          : envelope(400, 'bad-request', err.message);
+      }
+      if (err instanceof OnboardingError) {
+        if (err.code === 'unknown-project' || err.code === 'bad-request') return envelope(400, err.code, err.message);
+        return envelope(400, err.code, err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
+   * The controller's knowledge index (M4-02, ADR-017/025): built lazily over
+   * the data root, resolving project roots from the dispatch repositories.
+   * Deliberately a small private factory: the architect unifies this with
+   * M3-02's knowledge wiring at integration.
+   */
+  private knowledgeIndex(): KnowledgeIndex {
+    if (this.knowledgeIdx === undefined) {
+      const repositories = this.repositories;
+      this.knowledgeIdx = createKnowledgeIndex({
+        dataRoot: this.dataRootPath,
+        projectRoot: (projectId) => repositories[projectId],
+      });
+    }
+    return this.knowledgeIdx;
   }
 }
 

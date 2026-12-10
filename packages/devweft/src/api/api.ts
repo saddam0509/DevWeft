@@ -85,6 +85,10 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'skills'], scope: 'read', kind: 'skill-list' },
   { method: 'GET', segments: ['v1', 'skills', ':id'], scope: 'read', kind: 'skill-get' },
   { method: 'POST', segments: ['v1', 'skills', ':id', 'commands'], scope: 'local', kind: 'command' },
+  // Project onboarding (DW-015; M4-02): a write, so `local` scope; delegated
+  // to the handler, which additionally gates it with the human-principal
+  // check (ADR-017). Nothing runs without an explicit choice in the body.
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'onboarding'], scope: 'local', kind: 'command' },
 ];
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {

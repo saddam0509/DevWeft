@@ -90,7 +90,7 @@ Option C: maximum practical source/component reuse with a DevWeft-owned modular 
 **M2, 2026-12-10.** The owner approved M2 (OA-13), and the watchdog is active.
 - Wave 1 is integrated: M2-01 to M2-06, baseline `6a9acea`, 602 tests and 35 strict specs pass.
 - M2-08 (serve wiring) is integrated and archived; release 0.2 acceptance is owner-run (OA-15).
-- Release 0.3: M3-01, M3-03, M3-04, M3-06 and M4-01 are integrated. Baseline `181807c`: 849 tests, 35 strict specs. M3-02, M3-05, M3-07 and M4-02 are in flight; IDs in ARCHITECT-HANDOVER.
+- Release 0.3: M3-01 to M3-07, M4-01 and M4-02 are integrated. Baseline `4da2faf`: 974 tests, 36 strict specs. M3-08 (release 0.3 wiring, #49) is in flight; then owner acceptance (OA-17). Remaining milestones wait on OA-3, OA-14, OA-16, OA-2/OA-9.
 - M2-07 waits on OA-3.
 - The owner runs release 0.1 scenarios 8, 9 and 10 (OA-11). M1-02 CI waits on OA-2.
 

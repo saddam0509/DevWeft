@@ -4,7 +4,7 @@
 // unavailable level never falls back silently — the handle exits `sandbox-unavailable`.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export type SandboxLevel = 'L0' | 'L1' | 'L2';

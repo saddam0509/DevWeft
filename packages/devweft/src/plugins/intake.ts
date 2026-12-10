@@ -57,7 +57,7 @@ const PLUGIN_EVENT_PREFIX = 'plugin.';
 const MANIFEST_FILE = 'devweft-plugin.json';
 const APPROVAL_KIND = 'plugin';
 const PLUGIN_STATUS_REVOKED = 'revoked';
-const SPDX_LICENCE_RE = /^[A-Za-z0-9][A-Za-z0-9.+\-]*$/;
+const SPDX_LICENCE_RE = /^[A-Za-z0-9][A-Za-z0-9.+-]*$/;
 
 /** Input for `landPlugin`. */
 export interface LandPluginInput {

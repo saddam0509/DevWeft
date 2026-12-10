@@ -94,7 +94,6 @@ function copyIntoQuarantine(sourceDir: string, destDir: string, limits: { maxEnt
   let totalBytes = 0;
   const copyDir = (relDir: string): void => {
     const srcDir = relDir === '' ? sourceDir : join(sourceDir, relDir);
-    const dstDir = relDir === '' ? destDir : join(destDir, relDir);
     for (const name of readdirSync(srcDir)) {
       entries += 1;
       if (entries > limits.maxEntries) throw new SkillsError(`landSkill: source exceeds the entry cap (${limits.maxEntries})`);

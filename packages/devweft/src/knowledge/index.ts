@@ -5,7 +5,6 @@
 // M3-02; here only the port's search/sync/rebuild are exposed.
 
 import { readFileSync } from 'node:fs';
-import type { DatabaseSync } from 'node:sqlite';
 import { createRedactor } from '../log/index.ts';
 import type { KnowledgeIndex as KnowledgeIndexPort, KnowledgeIndexOptions, SyncCounts } from './types.ts';
 import { KnowledgeError } from './types.ts';
@@ -111,7 +110,7 @@ export function createKnowledgeIndex(options: KnowledgeIndexOptions): KnowledgeI
       return results;
     },
 
-    sync(projectId, syncOptions) {
+    sync(projectId, _syncOptions) {
       assertOpen();
       const handle = openForSync(projectId);
       return runSync(projectId, handle);

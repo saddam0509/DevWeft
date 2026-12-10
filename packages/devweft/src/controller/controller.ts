@@ -569,7 +569,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
 
     // Collect every task across known projects. (No list-all read exists on
     // the port; tests inject every project they create. M1-04b D5.)
-    const projectIds = new Set<string>([...projects.keys()]);
+    const projectIds = new Set<string>(projects.keys());
     const allRows: TaskRow[] = [];
     for (const pid of projectIds) allRows.push(...store.listTasks(pid));
     allRows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

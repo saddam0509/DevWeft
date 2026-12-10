@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { LoopbackClient, EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_NOT_ADMITTED, EXPECTED_API_MAJOR } from './client.ts';
+import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXIT_NOT_ADMITTED, EXPECTED_API_MAJOR } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import { runServe, parseServeRemoteHosts } from './serve.ts';
 import { runDoctor } from './doctor.ts';
@@ -115,7 +115,6 @@ interface Parsed {
 }
 
 const GLOBAL_STRING_FLAGS = new Set(['--home', '--host', '--port']);
-const GLOBAL_BOOL_FLAGS = new Set(['--json', '--help', '--version', '-h']);
 const GLOBAL_VALUE_FLAGS = new Set(['--home', '--host', '--port']);
 
 /**
@@ -692,7 +691,6 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
       return existing.exitCode;
     }
     if (sub === 'checkout') {
-      const path = join(roots.data, 'checkouts', existing.value.projectId, id);
       // The task-get route does not carry the branch, so ask the server's
       // checkout command for the full record (branch + deterministic path).
       const info = await client.request<{ taskId: string; projectId: string; branch: string | null; checkoutPath: string }>(

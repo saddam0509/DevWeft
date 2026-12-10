@@ -56,7 +56,6 @@ import type {
   UpsertRemoteInput,
   // --- M3-05 skill registry (migration 10) ---
   SetSkillAgentPathInput,
-  SkillFindingSeverity,
   SkillRegistryStatus,
   StoredSkillAgentPath,
   StoredSkillRegistryEntry,

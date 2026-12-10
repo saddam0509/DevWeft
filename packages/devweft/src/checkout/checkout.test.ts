@@ -209,7 +209,7 @@ test('create reuses an existing checkout and keeps worker commits (resume)', asy
 test('create refuses invalid task id, project id or slug before any git command runs', async () => {
   const fx = makeFixture();
   const calls: string[][] = [];
-  const runner: GitRunner = (args, opts2) => {
+  const runner: GitRunner = (args, _opts) => {
     calls.push(args);
     return { status: 0, stdout: '', stderr: '' } satisfies GitRunResult;
   };

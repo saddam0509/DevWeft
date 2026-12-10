@@ -46,7 +46,7 @@ function request(
   return new Promise((resolve, reject) => {
     const headers: Record<string, string> = {
       host: options.hostHeader ?? `127.0.0.1:${port}`,
-      ...(options.headers ?? {}),
+      ...options.headers,
     };
     const req = http.request(
       { host: options.address ?? '127.0.0.1', port, method, path, headers },

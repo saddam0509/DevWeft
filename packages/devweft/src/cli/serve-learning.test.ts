@@ -59,9 +59,9 @@ function setup(opts: { preset?: string; model?: boolean } = {}): Fixture {
       return 'Adds helper().';
     },
   };
-  const handler = new ServeHandler(store, config, 'cli', roots.data, roots.config, {
-    ...(opts.model === false ? {} : { explanationModel: model }),
-  }).withCandidates([freeCandidate]);
+  const handler = new ServeHandler(store, config, 'cli', roots.data, roots.config,
+    opts.model === false ? {} : { explanationModel: model },
+  ).withCandidates([freeCandidate]);
   handler.registerProject('p1');
   return { home, roots, store, handler, calls };
 }

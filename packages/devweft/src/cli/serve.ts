@@ -60,6 +60,7 @@ import type { AccountStatus } from '../accounts/index.ts';
 import { DEFAULT_REFRESH_DESTINATION, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
+import { SkillsError, approveSkill, overrideSkill, rejectSkill } from '../skills/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -838,6 +839,9 @@ export class ServeHandler implements TaskCommandHandler {
     if (request.method === 'POST' && (request.path === '/v1/accounts' || /^\/v1\/accounts\/[^/]+\/commands$/.test(request.path))) {
       return this.handleAccountCommand(request, body);
     }
+    if (request.method === 'POST' && /^\/v1\/skills\/[^/]+\/commands$/.test(request.path)) {
+      return this.handleSkillCommand(request, body);
+    }
     if (request.method === 'POST' && /^\/v1\/projects\/[^/]+\/leadership$/.test(request.path)) {
       return this.handleLeadershipCommand(request, body);
     }
@@ -1047,6 +1051,47 @@ export class ServeHandler implements TaskCommandHandler {
         return refusal
           ? envelope(403, 'insufficient-scope', err.message)
           : envelope(400, 'bad-request', err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
+   * Skill intake decisions (ADR-024, DW-012/DW-022; M3-04): approve / override
+   * / reject for one intake. Admission (`local` scope) already ran in api.ts;
+   * the human-principal check runs here with the admitted Principal before
+   * any write, and again inside the decisions module (defence in depth).
+   * Refusals write nothing: no approval row, status unchanged.
+   */
+  private handleSkillCommand(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+      const match = /^\/v1\/skills\/([^/]+)\/commands$/.exec(request.path);
+      const intakeId = match ? decodeURIComponent(match[1] as string) : '';
+      const command = typeof body.command === 'string' ? body.command : '';
+      switch (command) {
+        case 'approve': {
+          const result = approveSkill(this.store, { intakeId, principal: request.principal });
+          return { status: 200, body: { skill: result } };
+        }
+        case 'override': {
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const result = overrideSkill(this.store, { intakeId, principal: request.principal, reason });
+          return { status: 200, body: { skill: result } };
+        }
+        case 'reject': {
+          const result = rejectSkill(this.store, { intakeId, principal: request.principal });
+          return { status: 200, body: { skill: result } };
+        }
+        default:
+          return envelope(400, 'bad-request', `unknown skill command "${command}"`);
+      }
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        return envelope(403, 'insufficient-scope', err.message);
+      }
+      if (err instanceof SkillsError) {
+        return envelope(400, 'bad-request', err.message);
       }
       return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
     }

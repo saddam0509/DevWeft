@@ -17,6 +17,7 @@ export type {
   Principal,
   RouteDecl,
   Scope,
+  SupervisionSeam,
   TaskCommandHandler,
   TaskCommandRequest,
   TaskCommandResult,

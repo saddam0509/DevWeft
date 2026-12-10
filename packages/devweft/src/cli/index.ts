@@ -20,6 +20,7 @@ import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runLeaderCommand } from './leader.ts';
 import { runKnowledgeCommand } from './knowledge.ts';
+import { runSuperviseCommand } from './supervise.ts';
 import { runRemoteCommand } from './remote.ts';
 import { runSkillCommand } from './skill.ts';
 import { runOnboardCommand } from './onboard.ts';
@@ -69,6 +70,7 @@ Commands:
   quota [--json]               read-only provider quota view
   leader show|set|auto --project <id> [candidates…]
   knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
+  supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
   device                     device profile and worker recommendation (M6-01)
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
   skill list|show|approve|override|reject <args>
@@ -405,6 +407,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // controller owns the knowledge index; knowledge commands go
       // through its API (read scope, ADR-018/025).
       const code = await runKnowledgeCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'supervise': {
+      // Loopback client only (ADR-017/018; M3-09): the running controller
+      // owns the store and the dispatcher's activity map; the supervision
+      // view is a read-scope API read that changes nothing.
+      const code = await runSuperviseCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'device': {

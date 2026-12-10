@@ -127,7 +127,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - M1-15 `m1-15-typecheck-zero`: 3239c6e7 / 35136db1 / 8f1881c9 (#60); type-only fixes, then blocking CI typecheck and `web:test` in CI
   - M7-02 `m7-02-plugin-intake`: 8cbba23e / 27618f41 / 6420bf91 (#61); must disclose that any declared origin means full network
   - M5-02 `m5-02-web-ui-views`: 85f59c47 / afcbad63 / d4b28943 (#62); no CSP weakening for Mermaid
-  - M7-03 `m7-03-remote-access`: e9f5430f / 06990731 / a03cde17 (#63). The first session (4d58dd39) started on local Ollama Qwen3 4B despite `--model omniroute/coding-free-fallback`; it changed and claimed nothing, was killed and archived, and the respawn runs on the approved route. Check the model line of every new worker.
+  - M7-03 `m7-03-remote-access`: e9f5430f / 06990731 / a03cde17 (#63). a03cde17 ran out of context after writing the OpenSpec change; continuation session 20a9bdc8 (no claim) reports by message; then ask a03cde17 to finish only, or delete and recreate the REVIEW per ADR-039 §2. The first session (4d58dd39) started on local Ollama Qwen3 4B despite `--model omniroute/coding-free-fallback`; it changed and claimed nothing, was killed and archived, and the respawn runs on the approved route. Check the model line of every new worker.
   - M6-04 `m6-04-learning-support`: 8a4761d3 / 21b40486 / eb4e3d59 (#64)
   - Queued: M5-03 `m5-03-tui`: IMPL 18a42d1f (depends on REVIEW M1-15 35136db1) / REVIEW 131db27c (#65). When M1-15 is merged: create the worktree from docs/foundation, spawn the worker with body /tmp scratch `body-m5-03-tui.txt` (also in the IMPL task body) and confirm the model line.
   - After these: specialist integrations, release gates 0.4+.

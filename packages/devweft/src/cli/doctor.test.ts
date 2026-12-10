@@ -141,7 +141,16 @@ test('doctor sandbox levels name the agent paths L1 will expose (text)', { skip:
     for (const f of ['.config/opencode', '.local/share/opencode', '.local/state/opencode', '.cache/opencode']) mkdirSync(join(home, f), { recursive: true });
     let out = '';
     const io = { stdout: (s: string) => { out += s; }, stderr: (_s: string) => {} } as never;
-    const code = await runDoctor({ roots, home, bundle: false, json: false, cwd: dir }, io);
+    // Hosts such as GitHub's Ubuntu runners set XDG_*; clear them so only the scratch home counts.
+    const xdg = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'];
+    const saved = xdg.map((k) => [k, process.env[k]] as const);
+    for (const k of xdg) delete process.env[k];
+    let code: number;
+    try {
+      code = await runDoctor({ roots, home, bundle: false, json: false, cwd: dir }, io);
+    } finally {
+      for (const [k, v] of saved) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
     assert.equal(code, 0, out);
     assert.match(out, /agent paths \(L1\)/, out);
     assert.match(out, /opencode/, out);
@@ -167,7 +176,16 @@ test('doctor JSON reports the L1 agent paths', { skip: process.platform === 'win
     for (const f of ['.config/opencode', '.local/share/opencode', '.local/state/opencode', '.cache/opencode']) mkdirSync(join(home, f), { recursive: true });
     let out = '';
     const io = { stdout: (s: string) => { out += s; }, stderr: (_s: string) => {} } as never;
-    const code = await runDoctor({ roots, home, bundle: false, json: true, cwd: dir }, io);
+    // Hosts such as GitHub's Ubuntu runners set XDG_*; clear them so only the scratch home counts.
+    const xdg = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'];
+    const saved = xdg.map((k) => [k, process.env[k]] as const);
+    for (const k of xdg) delete process.env[k];
+    let code: number;
+    try {
+      code = await runDoctor({ roots, home, bundle: false, json: true, cwd: dir }, io);
+    } finally {
+      for (const [k, v] of saved) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
     assert.equal(code, 0, out);
     const parsed = JSON.parse(out.trim().split('\n').pop() ?? '{}') as {
       agentPathsL1?: Array<{ definitionId: string; readOnly: string[]; writable: string[] }>;

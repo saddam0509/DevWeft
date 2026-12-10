@@ -28,7 +28,7 @@ import { createController, createLinuxProcessIdentityProbe, reconcileStartup } f
 import type { Controller, ProjectSettings, ReconcileOptions } from '../controller/index.ts';
 import { createCheckoutProvider } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
-import { createProcessExecutionBackend } from '../execution/index.ts';
+import { createAgentManagerExecutionBackend, createProcessExecutionBackend } from '../execution/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionHandle } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -143,6 +143,9 @@ export interface ServeDispatcherOptions {
   skillRegistry?: SkillRegistry;
   /** Injectable execution backend (tests); default is the process backend. */
   backend?: ExecutionBackend;
+  // [m2-07] Opt-in execution substrate: 'agent-manager' runs visible
+  // runner-native sessions instead of the default process backend.
+  executionBackend?: 'process' | 'agent-manager';
   /**
    * Controller-owned browser manager + evidence (M3-08, ADR-026/017):
    * handed to each attempt's socket server so `browser.check` runs
@@ -234,14 +237,20 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
   // One SkillRegistry per serve process over the controller data root
   // (M3-08, ADR-024; design decision 1). Tests may inject one.
   const skillRegistry = options.skillRegistry ?? (options.dataRoot ? new SkillRegistry(store, options.dataRoot) : undefined);
-  const backend: ExecutionBackend = options.backend ?? createProcessExecutionBackend({
-    sandbox,
-    controller,
-    logger,
-    ...(options.definitions !== undefined ? { definitions: options.definitions } : {}),
-    ...(options.defaultDefinitionId !== undefined ? { defaultDefinitionId: options.defaultDefinitionId } : {}),
-    parentEnv: options.parentEnv ?? process.env,
-  });
+  // [m2-07] Backend selection (ADR-038): injected backend wins (tests);
+  // `executionBackend: 'agent-manager'` opts into visible runner-native
+  // sessions; anything else is the default process backend. An absent
+  // `agent-manager` CLI refuses starts cleanly — serve never crashes on it.
+  const backend: ExecutionBackend = options.backend ?? (options.executionBackend === 'agent-manager'
+    ? createAgentManagerExecutionBackend({ controller, logger })
+    : createProcessExecutionBackend({
+        sandbox,
+        controller,
+        logger,
+        ...(options.definitions !== undefined ? { definitions: options.definitions } : {}),
+        ...(options.defaultDefinitionId !== undefined ? { defaultDefinitionId: options.defaultDefinitionId } : {}),
+        parentEnv: options.parentEnv ?? process.env,
+      }));
   const live = new Map<string, LiveAttempt>();
   // Startup snapshot: reconciliation covers attempts that predate this
   // dispatcher instance. Attempts leased by this process afterwards are
@@ -1940,6 +1949,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       ...(dispatchOpts.level !== undefined ? { level: dispatchOpts.level } : {}),
       ...(dispatchOpts.mcpServerPath !== undefined ? { mcpServerPath: dispatchOpts.mcpServerPath } : {}),
       ...(dispatchOpts.reconcile !== undefined ? { reconcile: dispatchOpts.reconcile } : {}),
+      // [m2-07] Execution substrate from config (default 'process').
+      executionBackend: (config.get('executionBackend') as 'process' | 'agent-manager') ?? 'process',
       // M3-02: per-attempt `knowledge.search` runs controller-side.
       knowledge: activeHandler.knowledgeSearchSeam(),
       // M3-08: one SkillRegistry over the controller data root, and the

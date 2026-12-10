@@ -37,7 +37,7 @@ Agent Manager 0.50.0, Linux. Tool: `scripts/ops/devweft_watchdog.py`.
 - **Live, disposable sessions only (no prompts, no tokens):**
   - Hooks loaded without restarting the manager. `session_start`, `session_state` (with `spawned_by`), `session_kill` (`reason: kill`) and `session_archive` were captured.
   - A native kill was recognised as intentional; nothing was sent.
-  - SIGKILL of a pane shell gave `dead` without a kill request. The watchdog messaged the lease holder about 20 s later (message 59, sent from the managed terminal).
+  - SIGKILL of a pane shell gave `dead` without a kill request. The watchdog messaged the lease holder about 20 s later (message 59, sent from the managed terminal). It was delivered into the architect's conversation at the end of that turn. Its second line counted the earlier intentional kill as a startup failure and used up a recovery attempt; both were fixed before activation.
   - SIGKILL of the OpenCode agent left the pane at a shell, and the manager reported `finished`, not `dead`. The watchdog therefore also checks the pane's process tree for the agent.
   - A native `kill` stopped the whole process tree, including `serve --stdio` and `opencode-pty`. `archive` from the CLI left the pane running; the watchdog's native kill then stopped all 81 processes of that tree and kept the row.
   - A reparented, SIGTERM-ignoring fake stdio server attributed to a dead session was killed with its child. An unattributed one was left alone, and so were OpenCode's shared `serve --service`, both architects and the watchdog.

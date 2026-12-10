@@ -7,18 +7,25 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   getLicences,
+  getPlugin,
   getTask,
   getTaskDiff,
+  listPlugins,
   listReviewSkills,
   listTasks,
   postApproval,
+  postPluginCommand,
   postSkillDecision,
   sessionScopes,
   type LicenceEntryView,
+  type PluginDetailView,
+  type PluginIntakeView,
   type SkillIntakeView,
   type StoredEventView,
   type TaskSummary,
 } from './api.ts';
+import { pluginCommandBody, sendPluginDecisionOnce, type PluginCommand } from './plugins.ts';
+import { PluginsView } from './plugins-view.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
 import { classifyFailure, type FailureState } from './failure.ts';
 import { nextScrollTopAfterAppend, visibleRange } from './logwindow.ts';
@@ -27,7 +34,7 @@ import { diagramSourceView } from './mermaid.ts';
 import { canApprove } from './scope.ts';
 import './styles.css';
 
-type View = 'tasks' | 'logs' | 'approvals' | 'skills' | 'about';
+type View = 'tasks' | 'logs' | 'approvals' | 'skills' | 'plugins' | 'about';
 
 function FailureView({ failure, onRetry }: { failure: FailureState; onRetry?: () => void }) {
   return (
@@ -255,8 +262,12 @@ function MermaidDiagram({ source }: { source: string }) {
   );
 }
 
-/** Markdown with Mermaid blocks routed to the sandboxed renderer (M5-02). */
-function MarkdownWithDiagrams({ source }: { source: string }) {
+/** Markdown with Mermaid blocks routed to the sandboxed renderer (M5-02).
+ * Retained for real evidence content: no production view currently
+ * renders Markdown (the hardcoded demo panel that was its only caller
+ * was removed in M8-03); keep it exported-ready rather than deleted so
+ * evidence surfaces can reuse the inert pipeline. */
+export function MarkdownWithDiagrams({ source }: { source: string }) {
   return (
     <>
       {splitMermaidBlocks(source).map((part, i) => part.kind === 'mermaid'
@@ -396,8 +407,91 @@ function SkillsView() {
           ))}
         </ul>
       )}
-      <p className="note">Plugin approvals arrive with M7-02 (#61); there is no plugin approval control in this UI yet.</p>
+      <p className="note">Plugin approvals live in the Plugins view.</p>
     </section>
+  );
+}
+
+function PluginsContainer() {
+  const [plugins, setPlugins] = useState<PluginIntakeView[] | null>(null);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [details, setDetails] = useState<Record<string, PluginDetailView>>({});
+  const [detailFailures, setDetailFailures] = useState<Record<string, FailureState>>({});
+  const [confirming, setConfirming] = useState<{ id: string; command: PluginCommand } | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const inFlightRef = useRef<Set<string>>(new Set());
+
+  const reload = useCallback(async () => {
+    const result = await listPlugins();
+    if (result.ok) { setPlugins(result.value); setFailure(null); }
+    else if (result.failure.kind === 'empty') { setPlugins([]); setFailure(null); }
+    else setFailure(result.failure);
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+
+  const onSelect = useCallback(async (id: string) => {
+    const result = await getPlugin(id);
+    if (result.ok) {
+      setDetails((prev) => ({ ...prev, [id]: result.value }));
+      setDetailFailures((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    } else {
+      setDetailFailures((prev) => ({ ...prev, [id]: result.failure }));
+    }
+  }, []);
+
+  const beginConfirm = useCallback((id: string, command: PluginCommand) => {
+    setConfirming({ id, command });
+    setAcknowledged(false);
+  }, []);
+
+  const onConfirm = useCallback(async (id: string, command: PluginCommand) => {
+    const detail = details[id];
+    if (!detail) return;
+    // Single-flight (M8-03 final review): repeat Confirm clicks while
+    // the POST is pending must not send a second request — the spec
+    // promises exactly one command POST.
+    await sendPluginDecisionOnce(inFlightRef.current, id, command, async () => {
+      setSending(true);
+      try {
+        const result = await postPluginCommand(id, pluginCommandBody(command, detail, acknowledged));
+        setConfirming(null);
+        setAcknowledged(false);
+        setNotice(result.ok ? `Plugin ${id} ${command}d.` : result.failure.message);
+        if (result.ok) void reload();
+      } finally {
+        setSending(false);
+      }
+    });
+  }, [details, acknowledged, reload]);
+
+  return (
+    <PluginsView
+      plugins={plugins}
+      failure={failure}
+      scopes={scopes}
+      details={details}
+      detailFailures={detailFailures}
+      confirming={confirming}
+      acknowledged={acknowledged}
+      sending={sending}
+      notice={notice}
+      onRetry={() => void reload()}
+      onSelect={(id) => void onSelect(id)}
+      onApprove={(id) => beginConfirm(id, 'approve')}
+      onReject={(id) => beginConfirm(id, 'reject')}
+      onRevoke={(id) => beginConfirm(id, 'revoke')}
+      onConfirm={(id, command) => void onConfirm(id, command)}
+      onCancel={() => { setConfirming(null); setAcknowledged(false); }}
+      onAcknowledge={setAcknowledged}
+    />
   );
 }
 
@@ -466,26 +560,6 @@ function TasksView({ projectId }: { projectId: string }) {
   );
 }
 
-const EVIDENCE_SAMPLE = [
-  '# Evidence renders inertly',
-  '',
-  'Raw HTML like `<script>` stays text, and diagrams render sandboxed:',
-  '',
-  '```mermaid',
-  'graph TD',
-  '  A[Start] --> B[Review]',
-  '```',
-].join('\n');
-
-function EvidenceNote() {
-  return (
-    <section className="panel" aria-labelledby="evidence-heading">
-      <h2 id="evidence-heading">Evidence rendering</h2>
-      <MarkdownWithDiagrams source={EVIDENCE_SAMPLE} />
-    </section>
-  );
-}
-
 function App() {
   const [view, setView] = useState<View>('tasks');
   const [projectId, setProjectId] = useState('default');
@@ -514,6 +588,7 @@ function App() {
         <button type="button" aria-current={view === 'logs' ? 'page' : undefined} onClick={() => setView('logs')}>Logs</button>
         <button type="button" aria-current={view === 'approvals' ? 'page' : undefined} onClick={() => setView('approvals')}>Approvals</button>
         <button type="button" aria-current={view === 'skills' ? 'page' : undefined} onClick={() => setView('skills')}>Skills</button>
+        <button type="button" aria-current={view === 'plugins' ? 'page' : undefined} onClick={() => setView('plugins')}>Plugins</button>
         <button type="button" aria-current={view === 'about' ? 'page' : undefined} onClick={() => setView('about')}>About</button>
       </nav>
       <main>
@@ -521,8 +596,8 @@ function App() {
         {view === 'logs' ? <LogsView onSummary={stableSummary} /> : null}
         {view === 'approvals' ? <ApprovalsView projectId={projectId} /> : null}
         {view === 'skills' ? <SkillsView /> : null}
+        {view === 'plugins' ? <PluginsContainer /> : null}
         {view === 'about' ? <AboutView /> : null}
-        <EvidenceNote />
         <p className="sr-only" role="status" aria-live="polite">{summary}</p>
       </main>
     </>

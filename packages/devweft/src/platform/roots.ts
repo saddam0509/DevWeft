@@ -4,7 +4,8 @@
 import { mkdirSync } from 'node:fs';
 import { posix, win32, isAbsolute as isAbsPosix } from 'node:path';
 import { platform as hostPlatform, homedir } from 'node:os';
-import type { DataRoots, PathInput } from './types.ts';
+import { applyOwnerOnlyAcl } from './acl.ts';
+import type { CommandRunner, DataRoots, PathInput } from './types.ts';
 
 const SUBDIRS = ['config', 'data', 'logs', 'cache'] as const;
 
@@ -88,14 +89,33 @@ export function resolvePaths(input: PathInput = {}): DataRoots {
   };
 }
 
+/** Injectable seams for `ensureRoots` (Windows ACL application, tests). */
+export interface EnsureRootsOptions {
+  /** Command runner for icacls/whoami; defaults to spawnSync (no shell). */
+  runner?: CommandRunner | undefined;
+  /** Environment for SystemRoot/USERDOMAIN/USERNAME. Defaults to process.env. */
+  env?: Readonly<Record<string, string | undefined>> | undefined;
+  /** Reports a failed ACL application per root. Defaults to console.error. */
+  onAclFailure?: ((problem: string) => void) | undefined;
+}
+
 /**
- * Create the four root folders user-only (0700 on POSIX; OS-default ACLs on
- * Windows pending the design-D3 mechanism). Idempotent: existing folders and
- * their contents are left untouched. `<cache>` is always recreatable empty.
+ * Create the four root folders user-only (0700 on POSIX; an owner-only ACL
+ * via absolute-path icacls on Windows, ADR-032). Idempotent: existing
+ * folders and their contents are left untouched. `<cache>` is always
+ * recreatable empty. A failed Windows ACL is reported (never silent) and
+ * creation continues so `doctor` can diagnose it.
  */
-export function ensureRoots(roots: DataRoots, platform: string = hostPlatform()): void {
+export function ensureRoots(roots: DataRoots, platform: string = hostPlatform(), options?: EnsureRootsOptions): void {
   const mode = platform === 'win32' ? undefined : 0o700;
   for (const dir of SUBDIRS.map((k) => roots[k])) {
     mkdirSync(dir, { recursive: true, ...(mode === undefined ? {} : { mode }) });
+    if (platform === 'win32') {
+      const result = applyOwnerOnlyAcl(dir, { runner: options?.runner, env: options?.env });
+      if (!result.ok) {
+        const report = options?.onAclFailure ?? ((problem: string) => console.error(problem));
+        report(result.detail);
+      }
+    }
   }
 }

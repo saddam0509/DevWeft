@@ -72,3 +72,28 @@ export interface DoctorReport {
 }
 
 export type Unregister = () => void;
+
+/** Result of one injected command run (argv array, never a shell string). */
+export interface CommandResult {
+  status: number;
+  stdout: string;
+  stderr: string;
+}
+
+/**
+ * Injectable command runner for the Windows ACL mechanism: receives the
+ * absolute binary path and the argument array; no shell is involved.
+ */
+export type CommandRunner = (file: string, args: readonly string[]) => CommandResult;
+
+/** Outcome of applying the owner-only ACL to one directory. */
+export type AclApplyResult = { ok: true } | { ok: false; detail: string };
+
+/** Verdict of reading a directory ACL back: ok, or every precise problem. */
+export interface AclCheckResult {
+  ok: boolean;
+  problems: string[];
+}
+
+/** Owner-only verdict for one path (directory root or guarded file). */
+export type OwnerOnlyDirCheck = (target: string) => { ok: boolean; problems: string[] };

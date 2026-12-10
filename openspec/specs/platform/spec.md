@@ -82,6 +82,22 @@ The four root folders SHALL be created user-only (0700 on POSIX, owner-only ACL 
 - **WHEN** the four roots already exist with content and folder creation runs again
 - **THEN** the folders and their contents are unchanged
 
+#### Scenario: Windows ACL application is narrow and verified
+- **WHEN** DevWeft creates the four roots on Windows
+- **THEN** each root is set by absolute-path `icacls` with inheritance removed and only the current user granted full control, verified by reading the ACL back
+
+#### Scenario: Windows ACL failure is reported, never silent
+- **WHEN** applying the owner-only ACL fails on Windows (missing binary, non-zero exit, undeterminable user)
+- **THEN** the failure is reported with the root and precise cause, and no other principal is silently granted
+
+#### Scenario: Doctor reports the real Windows ACL verdict
+- **WHEN** `doctor` runs on Windows
+- **THEN** the overlay and gateway-token lines pass when the file and its containing root are owner-only and warn naming the precise problem otherwise, with no deferral warning
+
+#### Scenario: Guarded Windows files verify their own ACL
+- **WHEN** the overlay or gateway-token file is consumed on Windows
+- **THEN** its regular-file status, effective ACL and containing root ACL are all owner-only before any content is read, so an independently permissive child ACE is refused
+
 ### Requirement: Doctor command reports paths, warnings and checks
 `devweft doctor` SHALL print every resolved path, report registered checks with ok/warn/fail status, and warn when roots or repositories sit on WSL2 `/mnt/<drive>` mounts or network filesystems; `Platform.doctor()` SHALL return that report — paths, warnings, checks and outbound destinations — without modifying settings or files. (ADR-032; ADR-023; PRD DW-002)
 

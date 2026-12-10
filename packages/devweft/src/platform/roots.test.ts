@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, statSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Platform } from './index.ts';
+import type { CommandRunner } from './index.ts';
 
 const HOME = '/home/tester';
 
@@ -170,7 +171,7 @@ test('Empty override values are treated as unset', () => {
   assert.equal(roots.config, '/xdg/config/devweft');
 });
 
-test('Roots are created with user-only permissions (0700)', () => {
+test('Roots are created with user-only permissions (0700)', { skip: process.platform === 'win32' ? 'POSIX mode bits only' : false }, () => {
   const base = mkdtempSync(join(tmpdir(), 'devweft-platform-'));
   try {
     const roots = Platform.paths({ platform: 'linux', homeDir: HOME, env: { DEVWEFT_HOME: base } });
@@ -221,6 +222,124 @@ test('Cache content is rebuilt on demand (missing artefact path recreatable)', (
     mkdirSync(join(roots.cache, 'catalogue'), { recursive: true });
     writeFileSync(artefact, '{"models":[]}');
     assert.ok(existsSync(artefact));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('win32 ensureRoots applies the owner-only ACL per root via the injected runner', () => {
+  const base = mkdtempSync(join(tmpdir(), 'devweft-platform-'));
+  try {
+    // Real host paths so mkdir works on any CI host; platform 'win32' is
+    // injected so the ACL branch runs and the runner is fully fake.
+    const roots = {
+      config: join(base, 'config'),
+      data: join(base, 'data'),
+      logs: join(base, 'logs'),
+      cache: join(base, 'cache'),
+    };
+    const calls: Array<{ file: string; args: string[] }> = [];
+    const runner: CommandRunner = (file, args) => {
+      calls.push({ file, args: [...args] });
+      if (file.endsWith('whoami.exe')) return { status: 0, stdout: 'PC\\tester\r\n', stderr: '' };
+      if (args.length === 1) {
+        return {
+          status: 0,
+          stdout: `${args[0]} PC\\tester:(OI)(CI)(F)\r\nSuccessfully processed 1 files; Failed processing 0 files`,
+          stderr: '',
+        };
+      }
+      return { status: 0, stdout: '', stderr: '' };
+    };
+    Platform.ensureRoots(roots, 'win32', { runner, env: { SystemRoot: 'C:\\Windows' } });
+    const icacls = calls.filter((c) => c.file.endsWith('icacls.exe'));
+    assert.equal(icacls.length, 8, 'one ACL application and one read-back per root');
+    for (const dir of [roots.config, roots.data, roots.logs, roots.cache]) {
+      const applyAt = icacls.findIndex((c) => c.args[0] === dir && c.args[1] === '/inheritance:r' && c.args[2] === '/grant:r' && c.args[3] === 'PC\\tester:(OI)(CI)F');
+      const verifyAt = icacls.findIndex((c, i) => i > applyAt && c.args.length === 1 && c.args[0] === dir);
+      assert.ok(applyAt >= 0, dir);
+      assert.ok(verifyAt > applyAt, `read-back follows apply for ${dir}`);
+      assert.ok(existsSync(dir), dir);
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('win32 ensureRoots reports ACL failures per root and does not throw', () => {
+  const base = mkdtempSync(join(tmpdir(), 'devweft-platform-'));
+  try {
+    const roots = {
+      config: join(base, 'config'),
+      data: join(base, 'data'),
+      logs: join(base, 'logs'),
+      cache: join(base, 'cache'),
+    };
+    const failures: string[] = [];
+    const runner: CommandRunner = (file) =>
+      file.endsWith('whoami.exe')
+        ? { status: 0, stdout: 'PC\\tester\r\n', stderr: '' }
+        : { status: 5, stdout: '', stderr: 'Access is denied.' };
+    Platform.ensureRoots(roots, 'win32', {
+      runner,
+      env: { SystemRoot: 'C:\\Windows' },
+      onAclFailure: (problem) => failures.push(problem),
+    });
+    assert.equal(failures.length, 4, 'every root failure is reported');
+    assert.ok(failures.every((f) => f.includes('Access is denied')), failures.join('; '));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('win32 ensureRoots reports a surviving explicit ACE after read-back and does not throw', () => {
+  const base = mkdtempSync(join(tmpdir(), 'devweft-platform-'));
+  try {
+    const roots = {
+      config: join(base, 'config'),
+      data: join(base, 'data'),
+      logs: join(base, 'logs'),
+      cache: join(base, 'cache'),
+    };
+    const calls: Array<{ file: string; args: string[] }> = [];
+    const failures: string[] = [];
+    const runner: CommandRunner = (file, args) => {
+      calls.push({ file, args: [...args] });
+      if (file.endsWith('whoami.exe')) return { status: 0, stdout: 'PC\\tester\r\n', stderr: '' };
+      if (args.length === 1) {
+        return {
+          status: 0,
+          stdout: `${args[0]} PC\\tester:(OI)(CI)(F)\r\nBUILTIN\\Users:(RX)\r\nSuccessfully processed 1 files; Failed processing 0 files`,
+          stderr: '',
+        };
+      }
+      return { status: 0, stdout: '', stderr: '' };
+    };
+    Platform.ensureRoots(roots, 'win32', {
+      runner,
+      env: { SystemRoot: 'C:\\Windows' },
+      onAclFailure: (problem) => failures.push(problem),
+    });
+    assert.equal(failures.length, 4, 'each surviving explicit ACE is reported');
+    assert.ok(failures.every((f) => f.includes('BUILTIN\\Users')), failures.join('; '));
+    assert.ok(!calls.some((c) => c.args.some((a) => a.startsWith('/remove'))), 'no unrelated ACL entry is rewritten');
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('POSIX ensureRoots never invokes the command runner', { skip: process.platform === 'win32' ? 'POSIX mode bits only' : false }, () => {
+  const base = mkdtempSync(join(tmpdir(), 'devweft-platform-'));
+  try {
+    const roots = Platform.paths({ platform: 'linux', homeDir: HOME, env: { DEVWEFT_HOME: base } });
+    let ran = false;
+    const runner: CommandRunner = () => {
+      ran = true;
+      return { status: 0, stdout: '', stderr: '' };
+    };
+    Platform.ensureRoots(roots, 'linux', { runner, env: {} });
+    assert.equal(ran, false);
+    for (const dir of Object.values(roots)) assert.equal(statSync(dir).mode & 0o777, 0o700, dir);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

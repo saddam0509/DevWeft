@@ -7,7 +7,7 @@
 // mapping.  See packages/devweft/src/models/overlay.ts.
 
 import { checkOwnerOnlyFile, loadReviewedOverlay, overlayCandidates } from './overlay.ts';
-import type { OwnerOnlyCheck, ReviewedOverlayEntry, ReviewedOverlayResult } from './overlay.ts';
+import type { OwnerOnlyCheck, OwnerOnlyFileOptions, ReviewedOverlayEntry, ReviewedOverlayResult } from './overlay.ts';
 
 /**
  * Why a candidate is not eligible. Closed set, declared in canonical order:
@@ -176,7 +176,7 @@ export function recoveryCandidates(
 }
 
 /** Reviewed local overlay entry (M1-14).  See packages/devweft/src/models/overlay.ts. */
-export type { OwnerOnlyCheck, ReviewedOverlayEntry, ReviewedOverlayResult };
+export type { OwnerOnlyCheck, OwnerOnlyFileOptions, ReviewedOverlayEntry, ReviewedOverlayResult };
 export { checkOwnerOnlyFile, loadReviewedOverlay, overlayCandidates };
 
 /**

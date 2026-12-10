@@ -12,7 +12,7 @@ M1-08 implements deterministic eligibility over supplied facts. M2 needs the dat
 - PRD DW-005, DW-006, DW-011 and DW-023.
 - ADR-015 as amended by ADR-038, ADR-021 and ADR-035.
 - OpenSpec `provider-catalogue`, `provider-eligibility` and `provider-accounts`.
-- EXECUTION.md scenarios 2 and 4. GitHub issue pending architect triage.
+- EXECUTION.md scenarios 2 and 4. GitHub issue #33.
 - Technical dependency M1-08. Production input needs the M2 catalogue and gateway adapter; this fixture-backed contract can be planned without them.
 
 ## Out of scope and approval

@@ -1,6 +1,6 @@
 ## Approval and dependencies
 
-- [ ] Architect reviews and approves the fixture-backed scope and opens its GitHub issue. Record M1-08 as the implementation prerequisite. Separate the M2 catalogue and gateway adapter as dependencies for runtime wiring.
+- [x] Architect reviews and approves the fixture-backed scope and opens its GitHub issue. Record M1-08 as the implementation prerequisite. Separate the M2 catalogue and gateway adapter as dependencies for runtime wiring.
 - Required worker skills: API and interface design, test-driven development, security and hardening, OpenSpec apply. The worker uses the approved free model and a dedicated task checkout. Start with Graphify queries for `priceClass()`, ADR-021, and the provider catalogue OpenSpec design.
 
 ## Implementation and evidence

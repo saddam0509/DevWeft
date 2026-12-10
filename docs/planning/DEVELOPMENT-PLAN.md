@@ -50,6 +50,21 @@ Reviewed work is merged into `ai/integration`. Only the owner merges to `main`.
 
 M1-03 runs as three queue tasks, M1-03a platform, M1-03b configuration and M1-03c logging, in disjoint module folders. Waves show dependency order only. There is no fixed worker count: every task whose dependencies have passed review is ready, and workers are started dynamically (ADR-039 §4). Tasks running at the same time touch disjoint module folders.
 
+## M2 tasks
+
+Opened 2026-12-10 after the owner approved M2 (OA-13). Store migration versions are reserved per task so parallel branches stay predictable.
+
+| Id | Task | Capabilities | Depends on | Wave | Issue |
+|---|---|---|---|---|---|
+| M2-01 | Three-layer catalogue (bundled snapshot, live listing, reviewed overlay table), opt-in refresh, explicit missing-catalogue state, read-only `catalogue` CLI and API. Migration 4 | `provider-catalogue` | M1 | 1 | #32 |
+| M2-02 | Evidence-backed candidate resolution and gateway route-member checks (fixture-backed; change `m2-priced-candidate-resolution`) | `provider-eligibility` | M1-08 | 1 | #33 |
+| M2-03 | Accounts: identity reference and sign-in state only, limit pauses, no same-provider failover, human-only policy changes. Migration 5 | `provider-accounts` | M1 | 1 | #34 |
+| M2-04 | Deterministic, explainable merit ranking over the eligible set | `merit-ranking` | M1-08 | 1 | #35 |
+| M2-05 | OmniRoute gateway route-evidence adapter (read-only) | `provider-accounts` (gateway), `provider-eligibility` | M2-02 | 2 | #36 |
+| M2-06 | Per-project architect leadership lease: fenced single leader, handover, vacancy, anti-flap, events, expiry. Migration 6 | `architect-leadership` | M1-10, M1-12 | 1 | #37 |
+| M2-07 | `agent-manager` ExecutionBackend adapter | `worker-execution` | M1-10, OA-3 (blocked) | — | #38 |
+| M2-08 | Serve wiring: candidates from catalogue, accounts and ranking; release 0.2 gate for scenarios 1–4 | all M2 | M2-01 to M2-06 | 3 | — |
+
 ## Owner items
 
 The stage transition was granted on 2026-12-09. The remaining reserved items (former E2–E5) are OA-1 to OA-4 in [OWNER-ACTIONS](../operations/OWNER-ACTIONS.md). `@ordewell/core` (former E4) is deferred by ADR-038.

@@ -42,3 +42,31 @@ export type {
   RejectSkillInput,
   SkillVerdict,
 } from './decisions.ts';
+// Skill registry (M3-05, ADR-024; DW-012/DW-013/DW-022/DW-023): promotion
+// after approval, pinned storage, re-verification before sync/activation,
+// per-task activation, revocation, rollback, unverified agent paths.
+export {
+  SkillRegistry,
+  markSkillPathVerified,
+  pinnedSkillPath,
+  promoteSkill,
+  revokeSkill,
+  rollbackSkill,
+  skillPathsFor,
+  syncSkill,
+  verifySkill,
+} from './registry.ts';
+export type {
+  ActivateInput,
+  ActivatedSkill,
+  ActivationResult,
+  AgentSkillPath,
+  MarkSkillPathVerifiedInput,
+  PromoteSkillInput,
+  RefusedSkill,
+  RevokeSkillInput,
+  RollbackSkillInput,
+  SkillPathPlatform,
+  VerifySkillInput,
+  VerifySkillResult,
+} from './registry.ts';

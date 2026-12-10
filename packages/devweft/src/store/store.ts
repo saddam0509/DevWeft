@@ -53,6 +53,13 @@ import type {
   UpsertAccountInput,
   StoredRemote,
   UpsertRemoteInput,
+  // --- M3-05 skill registry (migration 10) ---
+  SetSkillAgentPathInput,
+  SkillFindingSeverity,
+  SkillRegistryStatus,
+  StoredSkillAgentPath,
+  StoredSkillRegistryEntry,
+  UpsertSkillRegistryEntryInput,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -348,6 +355,55 @@ CREATE TABLE remotes (
 ) STRICT;
 `;
 
+// ---------------------------------------------------------------------------
+// M3-05 skill registry (migration 10, ADR-024; DW-012/DW-022/DW-023)
+// ---------------------------------------------------------------------------
+
+/**
+ * Schema version 10 (M3-05, ADR-024): the approved-skill registry.
+ * `skill_registry` holds one row per approved skill version (name + digest):
+ * origin, licence, digest, scanner names/versions and findings snapshot,
+ * approver, approval time, pinned path, active/revoked status. Files live
+ * pinned under `<data>/skills/<name>@<digest>/`. `skill_revoked_digests`
+ * remembers revocations forever so a revoked digest can never be
+ * re-promoted. `skill_agent_paths` records which agent skill paths have
+ * passed their platform test (unverified until tested, DW-013).
+ */
+const MIGRATION_10_SQL = `
+CREATE TABLE skill_registry (
+  name TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  origin TEXT,
+  licence TEXT,
+  scanner_versions_json TEXT NOT NULL,
+  findings_json TEXT NOT NULL,
+  approver TEXT NOT NULL,
+  approved_at INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+  is_active INTEGER NOT NULL CHECK (is_active IN (0, 1)),
+  pinned_path TEXT NOT NULL,
+  intake_id TEXT NOT NULL REFERENCES skill_intakes(id),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (name, digest)
+) STRICT;
+CREATE INDEX skill_registry_name_idx ON skill_registry(name, is_active);
+CREATE TABLE skill_revoked_digests (
+  name TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (name, digest)
+) STRICT;
+CREATE TABLE skill_agent_paths (
+  agent_id TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  path TEXT NOT NULL,
+  verified INTEGER NOT NULL CHECK (verified IN (0, 1)),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, platform)
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -359,6 +415,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 7, sql: MIGRATION_7_SQL },
   { version: 8, sql: MIGRATION_8_SQL },
   { version: 9, sql: MIGRATION_9_SQL },
+  // M3-05 skill registry (migration 10).
+  { version: 10, sql: MIGRATION_10_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -554,6 +612,33 @@ interface RemoteDbRow {
   auth: string;
   keychain_ref: string | null;
   created_at: number;
+  updated_at: number;
+}
+
+// --- M3-05 skill registry (migration 10) ---
+
+interface SkillRegistryDbRow {
+  name: string;
+  digest: string;
+  origin: string | null;
+  licence: string | null;
+  scanner_versions_json: string;
+  findings_json: string;
+  approver: string;
+  approved_at: number;
+  status: string;
+  is_active: number;
+  pinned_path: string;
+  intake_id: string;
+  created_at: number;
+  updated_at: number;
+}
+
+interface SkillAgentPathDbRow {
+  agent_id: string;
+  platform: string;
+  path: string;
+  verified: number;
   updated_at: number;
 }
 
@@ -799,6 +884,41 @@ export interface Store {
   recordSkillApproval(input: RecordSkillApprovalInput): number;
   /** Approvals for one intake in id order. */
   listSkillApprovals(intakeId: string): StoredSkillApproval[];
+  // --- M3-05 skill registry (migration 10, ADR-024) ---
+  /**
+   * Insert or replace the registry row for one approved digest (promotion).
+   * The new row becomes the active version for its skill name. A revoked
+   * digest is refused (`StoreError`) — the registry never resurrects it.
+   */
+  upsertSkillRegistryEntry(input: UpsertSkillRegistryEntryInput): StoredSkillRegistryEntry;
+  /** One registry entry by name + digest, or `null`. */
+  getSkillRegistryEntry(name: string, digest: string): StoredSkillRegistryEntry | null;
+  /** The active pinned entry for a skill name, or `null`. */
+  getActiveSkillRegistryEntry(name: string): StoredSkillRegistryEntry | null;
+  /** All registry entries for a skill name, newest first. */
+  listSkillRegistryEntries(name: string): StoredSkillRegistryEntry[];
+  /** Every registry entry, in name order. */
+  listAllSkillRegistryEntries(): StoredSkillRegistryEntry[];
+  /**
+   * Mark a digest revoked: status → `revoked`, no longer active, and the
+   * revocation is remembered permanently. Throws `StoreError` on unknown
+   * (name, digest).
+   */
+  revokeSkillRegistryEntry(name: string, digest: string): StoredSkillRegistryEntry;
+  /**
+   * Make a previously approved digest the active pinned version for a name
+   * (rollback). The target must exist, be non-revoked and have an approval
+   * row for its digest; otherwise `StoreError` and nothing changes.
+   */
+  rollbackSkillRegistryEntry(name: string, digest: string): StoredSkillRegistryEntry;
+  /** Whether a (name, digest) pair has ever been revoked (migration 10). */
+  isSkillDigestRevoked(name: string, digest: string): boolean;
+  /** One agent skill path row, or `null` when never recorded. */
+  getSkillAgentPath(agentId: string, platform: string): StoredSkillAgentPath | null;
+  /** Record/update one agent skill path + verification state (upsert). */
+  setSkillAgentPath(input: SetSkillAgentPathInput): StoredSkillAgentPath;
+  /** Every recorded agent skill path row. */
+  listSkillAgentPaths(): StoredSkillAgentPath[];
   close(): void;
 }
 
@@ -1018,6 +1138,45 @@ function toSkillApproval(row: SkillApprovalDbRow): StoredSkillApproval {
     kind: row.kind,
     reason: row.reason,
     createdAt: row.created_at,
+  };
+}
+
+// --- M3-05 skill registry (migration 10) ---
+
+function toSkillRegistryEntry(row: SkillRegistryDbRow): StoredSkillRegistryEntry {
+  return {
+    name: row.name,
+    digest: row.digest,
+    origin: row.origin,
+    licence: row.licence,
+    scannerVersions: JSON.parse(row.scanner_versions_json) as StoredSkillRegistryEntry['scannerVersions'],
+    findings: JSON.parse(row.findings_json) as StoredSkillRegistryEntry['findings'],
+    approver: row.approver,
+    approvedAt: row.approved_at,
+    status: row.status as SkillRegistryStatus,
+    isActive: row.is_active === 1,
+    pinnedPath: row.pinned_path,
+    intakeId: row.intake_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Whether a (name, digest) pair is in the permanent revoked table (migration 10). */
+function digestRevokedInDb(db: DatabaseSync, name: string, digest: string): boolean {
+  const row = db
+    .prepare('SELECT 1 AS ok FROM skill_revoked_digests WHERE name = ? AND digest = ?')
+    .get(name, digest) as { ok: number } | undefined;
+  return row !== undefined;
+}
+
+function toSkillAgentPath(row: SkillAgentPathDbRow): StoredSkillAgentPath {
+  return {
+    agentId: row.agent_id,
+    platform: row.platform,
+    path: row.path,
+    verified: row.verified === 1,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -2279,6 +2438,189 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         .prepare('SELECT * FROM skill_approvals WHERE intake_id = ? ORDER BY id')
         .all(intakeId) as unknown as SkillApprovalDbRow[];
       return rows.map(toSkillApproval);
+    },
+
+    // --- M3-05 skill registry (migration 10, ADR-024) ---
+
+    upsertSkillRegistryEntry(input: UpsertSkillRegistryEntryInput): StoredSkillRegistryEntry {
+      assertOpen();
+      if (!input.name || !input.name.trim()) throw new StoreError('upsertSkillRegistryEntry: name is required');
+      if (!input.digest || !input.digest.trim()) throw new StoreError('upsertSkillRegistryEntry: digest is required');
+      if (!input.approver || !input.approver.trim()) throw new StoreError('upsertSkillRegistryEntry: approver is required');
+      if (!input.pinnedPath || !input.pinnedPath.trim()) throw new StoreError('upsertSkillRegistryEntry: pinned_path is required');
+      if (!input.intakeId || !input.intakeId.trim()) throw new StoreError('upsertSkillRegistryEntry: intake_id is required');
+      const apply = (): StoredSkillRegistryEntry => {
+        if (digestRevokedInDb(db, input.name, input.digest)) {
+          throw new StoreError(`upsertSkillRegistryEntry: ${input.name}@${input.digest} was revoked and cannot be re-registered`);
+        }
+        const ts = now();
+        db.prepare('UPDATE skill_registry SET is_active = 0, updated_at = ? WHERE name = ?')
+          .run(ts, input.name);
+        db.prepare(
+          `INSERT INTO skill_registry(name, digest, origin, licence, scanner_versions_json,
+             findings_json, approver, approved_at, status, is_active, pinned_path, intake_id,
+             created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, ?)
+           ON CONFLICT(name, digest) DO UPDATE SET
+             origin = excluded.origin, licence = excluded.licence,
+             scanner_versions_json = excluded.scanner_versions_json,
+             findings_json = excluded.findings_json, approver = excluded.approver,
+             approved_at = excluded.approved_at, status = 'active', is_active = 1,
+             pinned_path = excluded.pinned_path, intake_id = excluded.intake_id,
+             updated_at = excluded.updated_at`,
+        ).run(
+          input.name,
+          input.digest,
+          input.origin ?? null,
+          input.licence ?? null,
+          JSON.stringify(input.scannerVersions ?? []),
+          JSON.stringify(input.findings ?? []),
+          input.approver,
+          input.approvedAt,
+          input.pinnedPath,
+          input.intakeId,
+          ts,
+          ts,
+        );
+        const row = db
+          .prepare('SELECT * FROM skill_registry WHERE name = ? AND digest = ?')
+          .get(input.name, input.digest) as SkillRegistryDbRow | undefined;
+        if (!row) throw new StoreError(`upsertSkillRegistryEntry: ${input.name}@${input.digest} not stored`);
+        return toSkillRegistryEntry(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getSkillRegistryEntry(name: string, digest: string): StoredSkillRegistryEntry | null {
+      assertOpen();
+      const row = db
+        .prepare('SELECT * FROM skill_registry WHERE name = ? AND digest = ?')
+        .get(name, digest) as SkillRegistryDbRow | undefined;
+      return row ? toSkillRegistryEntry(row) : null;
+    },
+
+    getActiveSkillRegistryEntry(name: string): StoredSkillRegistryEntry | null {
+      assertOpen();
+      const row = db
+        .prepare("SELECT * FROM skill_registry WHERE name = ? AND is_active = 1 AND status = 'active'")
+        .get(name) as SkillRegistryDbRow | undefined;
+      return row ? toSkillRegistryEntry(row) : null;
+    },
+
+    listSkillRegistryEntries(name: string): StoredSkillRegistryEntry[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM skill_registry WHERE name = ? ORDER BY approved_at DESC, digest')
+        .all(name) as unknown as SkillRegistryDbRow[];
+      return rows.map(toSkillRegistryEntry);
+    },
+
+    listAllSkillRegistryEntries(): StoredSkillRegistryEntry[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM skill_registry ORDER BY name, approved_at DESC, digest')
+        .all() as unknown as SkillRegistryDbRow[];
+      return rows.map(toSkillRegistryEntry);
+    },
+
+    revokeSkillRegistryEntry(name: string, digest: string): StoredSkillRegistryEntry {
+      assertOpen();
+      const apply = (): StoredSkillRegistryEntry => {
+        const ts = now();
+        const info = db
+          .prepare(
+            "UPDATE skill_registry SET status = 'revoked', is_active = 0, updated_at = ? WHERE name = ? AND digest = ?",
+          )
+          .run(ts, name, digest);
+        if (info.changes === 0) {
+          throw new StoreError(`revokeSkillRegistryEntry: unknown skill ${name}@${digest}`);
+        }
+        db.prepare(
+          'INSERT INTO skill_revoked_digests(name, digest, created_at) VALUES (?, ?, ?) ON CONFLICT(name, digest) DO NOTHING',
+        ).run(name, digest, ts);
+        const row = db
+          .prepare('SELECT * FROM skill_registry WHERE name = ? AND digest = ?')
+          .get(name, digest) as SkillRegistryDbRow | undefined;
+        return toSkillRegistryEntry(row as SkillRegistryDbRow);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    rollbackSkillRegistryEntry(name: string, digest: string): StoredSkillRegistryEntry {
+      assertOpen();
+      const apply = (): StoredSkillRegistryEntry => {
+        const row = db
+          .prepare('SELECT * FROM skill_registry WHERE name = ? AND digest = ?')
+          .get(name, digest) as SkillRegistryDbRow | undefined;
+        if (!row) throw new StoreError(`rollbackSkillRegistryEntry: unknown skill ${name}@${digest}`);
+        if (row.status === 'revoked' || digestRevokedInDb(db, name, digest)) {
+          throw new StoreError(`rollbackSkillRegistryEntry: ${name}@${digest} was revoked`);
+        }
+        const approval = db
+          .prepare(
+            'SELECT 1 AS ok FROM skill_approvals WHERE intake_id = ? AND tree_digest = ? LIMIT 1',
+          )
+          .get(row.intake_id, digest) as { ok: number } | undefined;
+        if (!approval) {
+          throw new StoreError(`rollbackSkillRegistryEntry: no recorded approval for ${name}@${digest}`);
+        }
+        const ts = now();
+        db.prepare('UPDATE skill_registry SET is_active = 0, updated_at = ? WHERE name = ?')
+          .run(ts, name);
+        db.prepare('UPDATE skill_registry SET is_active = 1, updated_at = ? WHERE name = ? AND digest = ?')
+          .run(ts, name, digest);
+        const updated = db
+          .prepare('SELECT * FROM skill_registry WHERE name = ? AND digest = ?')
+          .get(name, digest) as SkillRegistryDbRow | undefined;
+        return toSkillRegistryEntry(updated as SkillRegistryDbRow);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    isSkillDigestRevoked(name: string, digest: string): boolean {
+      assertOpen();
+      return digestRevokedInDb(db, name, digest);
+    },
+
+    getSkillAgentPath(agentId: string, platform: string): StoredSkillAgentPath | null {
+      assertOpen();
+      const row = db
+        .prepare('SELECT * FROM skill_agent_paths WHERE agent_id = ? AND platform = ?')
+        .get(agentId, platform) as SkillAgentPathDbRow | undefined;
+      return row ? toSkillAgentPath(row) : null;
+    },
+
+    setSkillAgentPath(input: SetSkillAgentPathInput): StoredSkillAgentPath {
+      assertOpen();
+      if (!input.agentId || !input.agentId.trim()) throw new StoreError('setSkillAgentPath: agent_id is required');
+      if (!input.platform || !input.platform.trim()) throw new StoreError('setSkillAgentPath: platform is required');
+      if (!input.path || !input.path.trim()) throw new StoreError('setSkillAgentPath: path is required');
+      const apply = (): StoredSkillAgentPath => {
+        const ts = now();
+        db.prepare(
+          `INSERT INTO skill_agent_paths(agent_id, platform, path, verified, updated_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(agent_id, platform) DO UPDATE SET
+             path = excluded.path, verified = excluded.verified, updated_at = excluded.updated_at`,
+        ).run(input.agentId, input.platform, input.path, input.verified ? 1 : 0, ts);
+        const row = db
+          .prepare('SELECT * FROM skill_agent_paths WHERE agent_id = ? AND platform = ?')
+          .get(input.agentId, input.platform) as SkillAgentPathDbRow | undefined;
+        return toSkillAgentPath(row as SkillAgentPathDbRow);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    listSkillAgentPaths(): StoredSkillAgentPath[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM skill_agent_paths ORDER BY agent_id, platform')
+        .all() as unknown as SkillAgentPathDbRow[];
+      return rows.map(toSkillAgentPath);
     },
 
     close(): void {

@@ -51,6 +51,12 @@ export type {
   StoredSkillFinding,
   StoredSkillIntake,
   StoredSkillScanRun,
+  // --- M3-05 skill registry (migration 10) ---
+  SetSkillAgentPathInput,
+  SkillRegistryStatus,
+  StoredSkillAgentPath,
+  StoredSkillRegistryEntry,
+  UpsertSkillRegistryEntryInput,
   TaskRow,
   TransferLeadershipInput,
   UpdateSkillInspectionInput,

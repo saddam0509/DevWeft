@@ -458,6 +458,72 @@ export interface UpsertRemoteInput {
   keychainRef?: string | null;
 }
 
+// ---------------------------------------------------------------------------
+// M3-05 skill registry (migration 10, ADR-024; DW-012/DW-022)
+// ---------------------------------------------------------------------------
+
+/** Status of one registered skill version (migration 10, M3-05). */
+export type SkillRegistryStatus = 'active' | 'revoked';
+
+/**
+ * One `skill_registry` row (migration 10, M3-05): an approved skill version
+ * pinned under `<data>/skills/<name>@<digest>/`. Keyed by name + digest;
+ * `isActive` marks the current pinned version per name (rollback target).
+ * Findings/scanner versions are the promotion-time snapshot of the intake's
+ * records (the intake rows remain the retrieval path).
+ */
+export interface StoredSkillRegistryEntry {
+  name: string;
+  digest: string;
+  origin: string | null;
+  licence: string | null;
+  scannerVersions: Array<{ scanner: string; version: string | null }>;
+  findings: SkillFindingInput[];
+  approver: string;
+  approvedAt: number;
+  status: SkillRegistryStatus;
+  isActive: boolean;
+  pinnedPath: string;
+  intakeId: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `upsertSkillRegistryEntry` (M3-05). */
+export interface UpsertSkillRegistryEntryInput {
+  name: string;
+  digest: string;
+  origin?: string | null;
+  licence?: string | null;
+  scannerVersions?: Array<{ scanner: string; version: string | null }>;
+  findings?: SkillFindingInput[];
+  approver: string;
+  approvedAt: number;
+  pinnedPath: string;
+  intakeId: string;
+}
+
+/**
+ * One `skill_agent_paths` row (migration 10, M3-05): an agent-specific skill
+ * path and whether it has passed its platform test. Unverified until tested
+ * (DW-012/DW-013); the module default table is the seed.
+ */
+export interface StoredSkillAgentPath {
+  agentId: string;
+  platform: string;
+  path: string;
+  verified: boolean;
+  updatedAt: number;
+}
+
+/** Input for `setSkillAgentPath`. */
+export interface SetSkillAgentPathInput {
+  agentId: string;
+  platform: string;
+  path: string;
+  verified: boolean;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

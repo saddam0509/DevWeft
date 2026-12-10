@@ -4,6 +4,28 @@
 import type { StoredCheckpoint, TaskRow } from '../store/index.ts';
 import type { Candidate, SpendPolicy } from '../models/index.ts';
 
+/**
+ * Leadership wiring for the controller (M2-06): when present, construction and
+ * every `tick()` reconcile per-project architect leadership, and review
+ * recording is refused while a project is vacant. Candidates/eligibility are
+ * re-read each pass via the accessors so tests (and later catalogue/account
+ * wiring) can change inputs without recreating the controller.
+ */
+export interface ControllerLeadershipOptions {
+  /** Injectable clock returning epoch milliseconds. Default `Date.now`. */
+  now?: () => number;
+  /** Current architect candidates evaluated by `eligible()`. */
+  candidates?: readonly Candidate[] | (() => readonly Candidate[]);
+  /** Per-project eligibility overrides (architect role context). */
+  eligibilityFor?: (projectId: string) => Partial<import('../models/index.ts').EligibilityContext>;
+  /** Default leadership lease TTL when a project configures none. Default 60000 ms. */
+  leaseTtlMs?: number;
+  /** Default anti-flap hold when a project configures none. Default 300000 ms. */
+  minHoldMs?: number;
+  /** Automatic-mode successor order over the eligible set (M2-04 ranking seam). */
+  successorOrder?: (eligibleCandidates: Candidate[]) => Candidate[];
+}
+
 /** Every task status in the lifecycle (living `task-lifecycle` spec). */
 export type TaskStatus =
   | 'draft'
@@ -74,6 +96,8 @@ export interface ControllerOptions {
   maxAttempts?: number;
   /** Lease TTL applied on acquire. Default 60000 ms. */
   leaseTtlMs?: number;
+  /** Architect-leadership wiring (M2-06). Absent: no leadership reconciliation. */
+  leadership?: ControllerLeadershipOptions;
 }
 
 /** Options for the transition chokepoint. */
@@ -148,6 +172,11 @@ export interface ReconcileOptions {
   probe?: ProcessIdentityProbe;
   /** Stops a verified-live process tree by pid; default: SIGTERM group then SIGKILL. */
   stopProcessTree?: (pid: number) => Promise<void> | void;
+  /**
+   * Architect-leadership wiring (M2-06): when supplied, startup also reconciles
+   * every configured/leased project's leadership lease from stored rows.
+   */
+  leadership?: ControllerLeadershipOptions;
 }
 
 /** One interrupted attempt in a reconciliation outcome. */
@@ -170,6 +199,16 @@ export interface AmbiguousAttempt {
 export interface ReconcileOutcome {
   interrupted: InterruptedAttempt[];
   ambiguous: AmbiguousAttempt[];
+  /** Leadership outcomes when leadership wiring was supplied (M2-06). */
+  leadership?: LeadershipReconcileEntry[];
+}
+
+/** One project's leadership outcome inside a `reconcileStartup` pass (M2-06). */
+export interface LeadershipReconcileEntry {
+  projectId: string;
+  action: 'acquired' | 'kept' | 'transferred' | 'vacant';
+  holder: string | null;
+  token: number | null;
 }
 
 /** A status change not declared by the transition requirements was refused. */

@@ -237,6 +237,57 @@ export interface InterruptAttemptInput {
   outcome?: string;
 }
 
+/** Per-project leadership configuration row (migration 6, M2-06). */
+export interface LeadershipConfig {
+  projectId: string;
+  /**
+   * Ordered named architect candidates (owner ids); `null` means automatic
+   * selection from the eligible set. A deputy is optional.
+   */
+  candidateIds: string[] | null;
+  /** Anti-flap minimum hold time in ms (DW-010). */
+  minHoldMs: number;
+  /** Leadership lease TTL in ms applied on acquire/transfer. */
+  leaseTtlMs: number;
+  updatedAt: number;
+}
+
+/** Input for `setLeadershipConfig` (partial upsert). */
+export interface SetLeadershipConfigInput {
+  projectId: string;
+  /** Ordered named candidates; omit to keep, `null` to switch to automatic. */
+  candidateIds?: string[] | null;
+  minHoldMs?: number;
+  leaseTtlMs?: number;
+}
+
+/** The project's leadership lease row (migration 6, M2-06). `holder` null means vacant. */
+export interface LeadershipLease {
+  projectId: string;
+  holder: string | null;
+  token: number;
+  expiry: number;
+  acquiredAt: number;
+  renewedAt: number;
+  updatedAt: number;
+}
+
+/** Input for `acquireLeadershipLease` (compare-and-set). */
+export interface AcquireLeadershipInput {
+  projectId: string;
+  holder: string;
+  ttlMs: number;
+}
+
+/** Input for `transferLeadershipLease` (compare-and-set on the current holder/token). */
+export interface TransferLeadershipInput {
+  projectId: string;
+  fromHolder: string;
+  fromToken: number;
+  toHolder: string;
+  ttlMs: number;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {
@@ -261,7 +312,14 @@ export class StaleTokenError extends StoreError {
    * discarded), and `withTransaction` re-appends the `stale-writer` event in a
    * fresh transaction before rethrowing. Not part of the wire contract.
    */
-  refusal?: { taskId: string; owner: string; token: number; currentToken: number | null };
+  refusal?: {
+    taskId: string;
+    owner: string;
+    token: number;
+    currentToken: number | null;
+    scope?: 'leadership';
+    projectId?: string;
+  };
   constructor(message: string) {
     super(message);
     this.name = 'StaleTokenError';

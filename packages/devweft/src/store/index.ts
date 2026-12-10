@@ -10,8 +10,10 @@ import { openStore as openStoreImpl } from './store.ts';
 import type { Store as StoreImpl } from './store.ts';
 
 export { LATEST_SCHEMA_VERSION } from './store.ts';
+export { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from './store.ts';
 export { MigrationError, StaleTokenError, StoreError } from './types.ts';
 export type {
+  AcquireLeadershipInput,
   AcquireLeaseInput,
   AppendEventInput,
   CatalogueSnapshotInput,
@@ -19,6 +21,8 @@ export type {
   ExpiredLeasesFilter,
   InsertReviewInput,
   InterruptAttemptInput,
+  LeadershipConfig,
+  LeadershipLease,
   Lease,
   ListEventsInput,
   Migration,
@@ -27,6 +31,7 @@ export type {
   OverlayRowInput,
   RecordAttemptInput,
   SaveCheckpointInput,
+  SetLeadershipConfigInput,
   SetLimitPauseInput,
   StoredAccount,
   StoredAttempt,
@@ -35,6 +40,7 @@ export type {
   StoredLimitPause,
   StoredReview,
   TaskRow,
+  TransferLeadershipInput,
   UpsertAccountInput,
 } from './types.ts';
 

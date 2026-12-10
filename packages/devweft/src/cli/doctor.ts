@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
-import type { DataRoots } from '../platform/index.ts';
+import type { DataRoots, OwnerOnlyDirCheck } from '../platform/index.ts';
 import { createSandboxBackend, platformTier } from '../sandbox/index.ts';
 import { createRedactor } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
@@ -92,8 +92,16 @@ interface OverlayDoctorInfo {
   refusedReason?: string;
 }
 
+/** Injectable seams for the doctor owner-only verdicts (Windows ACL, M8-02). */
+export interface DoctorAclOptions {
+  /** Containing-directory ACL check; defaults to the platform check. */
+  aclCheck?: OwnerOnlyDirCheck | undefined;
+  /** Node platform string; defaults to process.platform. */
+  platform?: string | undefined;
+}
+
 /** M1-14: user-level reviewed overlay file status for doctor. Read-only. */
-export function overlayDoctorInfo(configRoot: string): OverlayDoctorInfo {
+export function overlayDoctorInfo(configRoot: string, options?: DoctorAclOptions): OverlayDoctorInfo {
   const path = join(configRoot, 'reviewed-overlay.json');
   if (!existsSync(path)) {
     return { status: 'ok', detail: 'no overlay file (no reviewed candidates)' };
@@ -120,13 +128,26 @@ export function overlayDoctorInfo(configRoot: string): OverlayDoctorInfo {
     entries.push(`${key} (${entry.reviewedBy}, ${entry.reviewedAt})`);
     if (!allowedSet.has(key)) unmatched.push(key);
   }
-  if (process.platform === 'win32') {
-    return {
-      status: 'warn',
-      detail: 'overlay owner-only ACLs are deferred to M6',
-      entries,
-      unmatched,
-    };
+  if ((options?.platform ?? process.platform) === 'win32') {
+    const check = options?.aclCheck;
+    const fileAcl = (check ?? Platform.ownerOnlyPathCheck)(path);
+    if (!fileAcl.ok) {
+      return {
+        status: 'warn',
+        detail: `overlay file ${path} is not owner-only: ${fileAcl.problems.join('; ')}`,
+        entries,
+        unmatched,
+      };
+    }
+    const acl = (options?.aclCheck ?? Platform.ownerOnlyDirCheck)(configRoot);
+    if (!acl.ok) {
+      return {
+        status: 'warn',
+        detail: `overlay loaded but ${configRoot} is not owner-only: ${acl.problems.join('; ')}`,
+        entries,
+        unmatched,
+      };
+    }
   }
   return { status: 'ok', detail: `loaded ${result.entries.length} reviewed overlay entr${result.entries.length === 1 ? 'y' : 'ies'}`, entries, unmatched };
 }
@@ -144,15 +165,16 @@ interface GatewayTokenDoctorInfo {
  * Gateway token status for doctor (M2-08a task 1.4, ADR-021 §4): reports
  * whether a `gateway-token` file exists, whether it was refused, and the
  * fallback warning. The token value itself is never read here and never
- * printed; on Windows the owner-only check is skipped, so doctor warns
- * that the file is unprotected there.
+ * printed; on Windows the verdict comes from the file's own ACL and its
+ * containing root's ACL (both owner-only ⇒ protected, otherwise doctor
+ * warns precisely).
  */
-export function gatewayTokenDoctorInfo(configRoot: string): GatewayTokenDoctorInfo {
+export function gatewayTokenDoctorInfo(configRoot: string, options?: DoctorAclOptions): GatewayTokenDoctorInfo {
   const path = join(configRoot, 'gateway-token');
   if (!existsSync(path)) {
     return { status: 'ok', detail: 'no gateway token file (no gateway configured)', configured: false, present: false };
   }
-  const check = checkOwnerOnlyFile(path);
+  const check = checkOwnerOnlyFile(path, undefined, { aclCheck: options?.aclCheck, platform: options?.platform });
   if ('absent' in check) {
     return { status: 'ok', detail: 'no gateway token file (no gateway configured)', configured: false, present: false };
   }
@@ -167,10 +189,10 @@ export function gatewayTokenDoctorInfo(configRoot: string): GatewayTokenDoctorIn
       ...(fallbackWarning ? { fallbackWarning } : {}),
     };
   }
-  if (process.platform === 'win32') {
+  if ((options?.platform ?? process.platform) === 'win32') {
     return {
-      status: 'warn',
-      detail: 'gateway token present; owner-only checks are skipped on Windows (file is unprotected there)',
+      status: 'ok',
+      detail: 'gateway token present (owner-only file and directory)',
       configured: true,
       present: true,
       fallbackWarning,

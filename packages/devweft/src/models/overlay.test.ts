@@ -245,6 +245,121 @@ test('correction: ENOENT read gives no candidates and no error', () => {
   assert.equal(result.refused, undefined);
 });
 
+test('win32: overlay loads when both the file and directory ACLs are owner-only (injected checks)', () => {
+  // The platform seams are injected, so this runs on every host: win32
+  // behaviour is selected by injecting the checks, not by host OS.
+  const checked: string[] = [];
+  const result = loadReviewedOverlay('C:\\cfg\\reviewed-overlay.json', {
+    stat: (() => statOk()) as never,
+    read: (() => overlayText([validEntry()])) as never,
+    aclCheck: ((target: string) => {
+      checked.push(target);
+      return { ok: true, problems: [] };
+    }) as never,
+    platform: 'win32',
+  } as never);
+  assert.deepEqual(checked, ['C:\\cfg\\reviewed-overlay.json', 'C:\\cfg']);
+  assert.equal(result.refused, undefined);
+  assert.equal(result.entries.length, 1);
+});
+
+test('win32: overlay in an owner-only directory with a permissive file ACL is refused before reading', () => {
+  let readCalled = false;
+  const checked: string[] = [];
+  const result = loadReviewedOverlay('C:\\cfg\\reviewed-overlay.json', {
+    stat: (() => statOk()) as never,
+    read: (() => {
+      readCalled = true;
+      return overlayText([validEntry()]);
+    }) as never,
+    aclCheck: ((target: string) => {
+      checked.push(target);
+      return target.endsWith('.json')
+        ? { ok: false, problems: ['extra principal on C:\\cfg\\reviewed-overlay.json: BUILTIN\\Users'] }
+        : { ok: true, problems: [] };
+    }) as never,
+    platform: 'win32',
+  } as never);
+  assert.deepEqual(checked, ['C:\\cfg\\reviewed-overlay.json']);
+  assert.equal(result.entries.length, 0);
+  assert.equal(result.refused?.reason, 'overlay-file-not-owner-only');
+  assert.match(result.refused?.detail ?? '', /BUILTIN\\Users/);
+  assert.equal(readCalled, false, 'refusal precedes any content read');
+});
+
+test('win32: overlay under a non-owner-only directory is refused before reading', () => {
+  let readCalled = false;
+  const result = loadReviewedOverlay('C:\\cfg\\reviewed-overlay.json', {
+    stat: (() => statOk()) as never,
+    read: (() => {
+      readCalled = true;
+      return overlayText([validEntry()]);
+    }) as never,
+    aclCheck: ((target: string) => target.endsWith('.json')
+      ? { ok: true, problems: [] }
+      : { ok: false, problems: ['extra principal on C:\\cfg: BUILTIN\\Users'] }) as never,
+    platform: 'win32',
+  } as never);
+  assert.equal(result.entries.length, 0);
+  assert.equal(result.refused?.reason, 'overlay-dir-not-owner-only');
+  assert.equal(readCalled, false, 'refusal precedes any content read');
+});
+
+test('win32: a directory ACL failure refuses after the file ACL passes', () => {
+  const checked: string[] = [];
+  const result = loadReviewedOverlay('C:\\cfg\\reviewed-overlay.json', {
+    stat: (() => statOk()) as never,
+    read: (() => overlayText([validEntry()])) as never,
+    aclCheck: ((target: string) => {
+      checked.push(target);
+      return target.endsWith('.json')
+        ? { ok: true, problems: [] }
+        : { ok: false, problems: ['extra principal on C:\\cfg: BUILTIN\\Users'] };
+    }) as never,
+    platform: 'win32',
+  } as never);
+  assert.deepEqual(checked, ['C:\\cfg\\reviewed-overlay.json', 'C:\\cfg']);
+  assert.equal(result.refused?.reason, 'overlay-dir-not-owner-only');
+});
+
+test('win32: a non-regular file target is refused before any ACL or content read', () => {
+  let aclCalled = false;
+  let readCalled = false;
+  const result = loadReviewedOverlay('C:\\cfg\\reviewed-overlay.json', {
+    stat: (() => ({ ...statOk(), isFile: () => false })) as never,
+    read: (() => {
+      readCalled = true;
+      return overlayText([validEntry()]);
+    }) as never,
+    aclCheck: (() => {
+      aclCalled = true;
+      return { ok: true, problems: [] };
+    }) as never,
+    platform: 'win32',
+  } as never);
+  assert.equal(result.refused?.reason, 'overlay-file-not-regular');
+  assert.equal(aclCalled, false);
+  assert.equal(readCalled, false);
+});
+
+test('win32: a missing overlay file is still simply absent (no ACL consulted)', () => {
+  let aclCalled = false;
+  const result = loadReviewedOverlay('C:\\cfg\\reviewed-overlay.json', {
+    stat: (() => {
+      throw Object.assign(new Error('no such file'), { code: 'ENOENT' });
+    }) as never,
+    read: (() => overlayText([validEntry()])) as never,
+    aclCheck: (() => {
+      aclCalled = true;
+      return { ok: true, problems: [] };
+    }) as never,
+    platform: 'win32',
+  } as never);
+  assert.deepEqual(result.entries, []);
+  assert.equal(result.refused, undefined);
+  assert.equal(aclCalled, false);
+});
+
 test('correction: ownership is checked before reading (bad mode, read throws)', () => {
   let readCalled = false;
   const result = loadReviewedOverlay('/reviewed-overlay.json', {

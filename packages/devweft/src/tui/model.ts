@@ -231,8 +231,13 @@ export function appendEvents(state: TuiModelState, events: readonly Record<strin
   const merged = [...state.lines, ...formatted];
   const lines = merged.length > windowSize ? merged.slice(merged.length - windowSize) : merged;
   const last = formatted[formatted.length - 1] as TuiLine;
+  // M8-04 (DW-024): delivered events prove the stream is live, so a
+  // `connecting` model becomes `connected` — explicit reconnecting/
+  // unreachable states are left to `setConnection` (the client owns them).
+  const connection = state.connection === 'connecting' ? 'connected' : state.connection;
   return {
     ...state,
+    connection,
     lines,
     totalReceived: state.totalReceived + formatted.length,
     lastEventId: Math.max(state.lastEventId, last.id),

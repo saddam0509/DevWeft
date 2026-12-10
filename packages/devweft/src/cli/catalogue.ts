@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
 import type { OverlayRow } from '../store/index.ts';
 import { loadConfig } from '../config/index.ts';
+import { SNAPSHOT_FILENAME } from '../catalogue/index.ts';
 import { sanitize } from './render.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientConfig, ClientOutcome } from './client.ts';
@@ -45,6 +46,15 @@ async function connectCatalogue(options: CatalogueCliOptions): Promise<ClientOut
   return connect({ roots: options.roots, host: options.host, port: options.port });
 }
 
+/** How to obtain a catalogue (M8-04): the refresh steps plus the exact
+ * snapshot path the loader reads (`<config root>/SNAPSHOT_FILENAME`). */
+function printCatalogueMissingGuidance(options: CatalogueCliOptions, io: CliIo): void {
+  const snapshotPath = join(options.roots.config, SNAPSHOT_FILENAME);
+  io.stderr('To get a catalogue: enable the opt-in refresh and run `devweft catalogue refresh`\n');
+  io.stderr(`  (set "catalogueRefresh": true in ${join(options.roots.config, 'config.json')})\n`);
+  io.stderr(`or place a models.dev-shaped snapshot at: ${snapshotPath}\n`);
+}
+
 /** `devweft provider list|show [provider]`, `devweft model list [--provider p]`. */
 export async function runCatalogueCommand(
   options: CatalogueCliOptions & { subject: 'provider' | 'model'; action: string; provider?: string | undefined },
@@ -60,6 +70,9 @@ export async function runCatalogueCommand(
   const statusRes = await client.request<CatalogueStatusBody>('GET', '/v1/catalogue');
   if (!statusRes.ok) {
     io.stderr(`devweft ${options.subject}: ${statusRes.message}\n`);
+    // M8-04 (DW-011): keep exit 1, but say how to get a catalogue — the
+    // envelope text for `catalogue_missing` is "catalogue missing".
+    if (/catalogue missing/i.test(statusRes.message)) printCatalogueMissingGuidance(options, io);
     return statusRes.exitCode;
   }
   const status = statusRes.value;

@@ -72,6 +72,82 @@ test('postSkillDecision sends exactly one command POST (scenario: Scoped skill a
   });
 });
 
+test('listPlugins queries all plugin intakes (scenario: Plugin detail shows declared capabilities and findings)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { plugins: [{ id: 'p1', sourceName: 'x', origin: 'local', licence: 'MIT', treeDigest: 'd1', provisionalRisk: 'low', status: 'review', createdAt: 1, updatedAt: 2 }] } }), async (calls) => {
+    const result = await mod.listPlugins();
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.value.length, 1);
+      assert.equal(result.value[0]?.id, 'p1');
+      assert.equal(result.value[0]?.treeDigest, 'd1');
+    }
+    assert.equal(calls[0]?.url, '/v1/plugins');
+  });
+});
+
+test('getPlugin queries the plugin detail route (scenario: Plugin detail shows declared capabilities and findings)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { plugin: { id: 'p1', name: 'demo', port: 'KnowledgeIndex', fullNetwork: true, origins: ['https://example.com'], findings: [] } } }), async (calls) => {
+    const result = await mod.getPlugin('p1');
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.value.fullNetwork, true);
+      assert.deepEqual(result.value.origins, ['https://example.com']);
+    }
+    assert.equal(calls[0]?.url, '/v1/plugins/p1');
+  });
+});
+
+test('postPluginCommand approve sends exactly one POST and carries the ack flag only when acknowledged (scenario: Acknowledged approval carries the flag)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { plugin: { intakeId: 'p1', status: 'approved' } } }), async (calls) => {
+    const acked = await mod.postPluginCommand('p1', { command: 'approve', acknowledgeFullNetwork: true });
+    assert.equal(acked.ok, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, '/v1/plugins/p1/commands');
+    assert.equal(calls[0]?.init?.method, 'POST');
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { command: 'approve', acknowledgeFullNetwork: true });
+  });
+  await withFetch(() => ({ status: 200, body: { plugin: { intakeId: 'p1', status: 'approved' } } }), async (calls) => {
+    const plain = await mod.postPluginCommand('p1', { command: 'approve', acknowledgeFullNetwork: false });
+    assert.equal(plain.ok, true);
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { command: 'approve', acknowledgeFullNetwork: false });
+  });
+});
+
+test('postPluginCommand reject/revoke carry no ack flag (scenario: Scoped plugin approval confirms before mutating)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { plugin: { intakeId: 'p1', status: 'inspected' } } }), async (calls) => {
+    const result = await mod.postPluginCommand('p1', { command: 'reject' });
+    assert.equal(result.ok, true);
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { command: 'reject' });
+  });
+  await withFetch(() => ({ status: 200, body: { revocation: { intakeId: 'p1', status: 'revoked' } } }), async (calls) => {
+    const result = await mod.postPluginCommand('p1', { command: 'revoke' });
+    assert.equal(result.ok, true);
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { command: 'revoke' });
+  });
+});
+
+test('postPluginCommand surfaces the server full-network refusal via the envelope (scenario: No acknowledgement, no approve request)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 400, body: { error: { code: 'FULL_NETWORK_NOT_ACKNOWLEDGED', message: 'this plugin gets full network access; approval requires acknowledgeFullNetwork: true' } } }), async () => {
+    const result = await mod.postPluginCommand('p1', { command: 'approve', acknowledgeFullNetwork: false });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.failure.kind, 'error');
+  });
+});
+
+test('listPlugins surfaces an API failure via the classified failure state (scenario: Plugin list failure is explicit, not blank)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 500, body: { error: { code: 'internal', message: 'boom' } } }), async () => {
+    const result = await mod.listPlugins();
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.failure.kind, 'error');
+  });
+});
+
 test('postSkillDecision surfaces a server refusal via the envelope (scenario: Unscoped skill approval sends nothing)', async () => {
   const mod = await import('../src/api.ts');
   await withFetch(() => ({ status: 403, body: { error: { code: 'insufficient-scope', message: 'principal lacks the required scope' } } }), async () => {

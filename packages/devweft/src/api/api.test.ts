@@ -265,6 +265,50 @@ test('SSE streams deliver stored events after Last-Event-ID and redact secrets (
   }
 });
 
+// M8-05 correction (#79): the server writes one named `replay-complete`
+// marker right after the synchronous replay — no `id:` line, so it never
+// moves a client's Last-Event-ID — and then continues live streaming. The
+// marker is sent exactly once per connection, also when nothing replayed,
+// and carries the last replayed id (or the resume id when none).
+test('SSE sends one id-less replay-complete marker after replay (scenario: replay-complete marker ends the replay)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-sse-marker-'));
+  const dbFile = join(dir, 'devweft.db');
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(dbFile);
+  const id1 = store.appendEvent({ projectId: 'p1', kind: 'task.created', actor: 'tester' });
+  const id2 = store.appendEvent({ projectId: 'p1', kind: 'task.created', actor: 'tester' });
+  const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+  const { port } = await server.listen();
+  const auth = { authorization: `Bearer ${token}` };
+  try {
+    const all = await readEvents(port, auth);
+    const markers = all.data.split('\n\n').filter((b) => b.includes('event: replay-complete'));
+    assert.equal(markers.length, 1, `exactly one marker: ${all.data}`);
+    assert.doesNotMatch(markers[0] ?? '', /^id:/m, 'marker carries no id line');
+    assert.match(markers[0] ?? '', new RegExp(`"lastId":${id2}\\b`), 'marker carries last replayed id');
+    // The marker comes after every replayed event frame.
+    assert.ok(all.data.indexOf('event: replay-complete') > all.data.lastIndexOf(`id: ${id2}`), 'marker after replay');
+
+    // Empty replay (resume at the tail): marker still sent, with the
+    // resume id, and exactly once.
+    const empty = await readEvents(port, { ...auth, 'last-event-id': String(id2) });
+    assert.deepEqual(empty.ids, []);
+    const emptyMarkers = empty.data.split('\n\n').filter((b) => b.includes('event: replay-complete'));
+    assert.equal(emptyMarkers.length, 1, `marker on empty replay: ${empty.data}`);
+    assert.match(emptyMarkers[0] ?? '', new RegExp(`"lastId":${id2}\\b`), 'marker carries resume id on empty replay');
+    assert.doesNotMatch(emptyMarkers[0] ?? '', /^id:/m, 'no id line on empty-replay marker');
+
+    const zero = await readEvents(port, { ...auth, 'last-event-id': '0' });
+    assert.deepEqual(zero.ids, [id1, id2]);
+    assert.match(zero.data, /event: replay-complete/, 'marker also with explicit 0 resume');
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('SSE live events arrive after headers flush (gate live-stream shape)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-api-sse3-'));
   const dbFile = join(dir, 'devweft.db');
@@ -303,13 +347,18 @@ test('UI bootstrap exchanges a one-time token for an HttpOnly SameSite=Strict co
     const sid = /dw_session=([^;]+)/.exec(setCookie)?.[1];
     assert.ok(sid);
 
+    // M8-04 (DW-003): spent/invalid tokens get the small HTML guidance page
+    // ("run devweft ui again"), not the JSON envelope.
     const reuse = await request(port, 'GET', `/ui?t=${oneTime}`);
     assert.equal(reuse.status, 401);
-    assert.equal((JSON.parse(reuse.body) as { error: { code: string } }).error.code, 'bootstrap-token-reused');
+    assert.match(String(reuse.headers['content-type'] ?? ''), /text\/html/);
+    assert.match(reuse.body, /devweft ui/);
+    assert.equal(reuse.body.includes('bootstrap-token-reused'), false, 'no JSON envelope on the guidance page');
 
     const wrongToken = await request(port, 'GET', '/ui?t=not-the-token');
     assert.equal(wrongToken.status, 401);
-    assert.equal((JSON.parse(wrongToken.body) as { error: { code: string } }).error.code, 'unauthenticated');
+    assert.match(String(wrongToken.headers['content-type'] ?? ''), /text\/html/);
+    assert.match(wrongToken.body, /devweft ui/);
 
     const badHostBoot = await request(port, 'GET', `/ui?t=${oneTime}`, { hostHeader: 'evil.example:9' });
     assert.equal(badHostBoot.status, 421);
@@ -327,6 +376,43 @@ test('UI bootstrap exchanges a one-time token for an HttpOnly SameSite=Strict co
 
     void auth;
   });
+});
+
+test('POST /v1/ui/bootstrap mints a fresh one-time link each call (scenario: Fresh bootstrap token per ui invocation)', async () => {
+  // The delegation seam mirrors serve's handleUiBootstrap gate: the route
+  // requires the handler; the minted token replaces any unused one.
+  const handler: TaskCommandHandler = {
+    async handleCommand(request) {
+      assert.equal(request.path, '/v1/ui/bootstrap');
+      return { status: 200, body: {} };
+    },
+  };
+  await withServer(async ({ port, auth, token }) => {
+    const first = await request(port, 'POST', '/v1/ui/bootstrap', { headers: auth, body: '{}' });
+    assert.equal(first.status, 200);
+    const firstUrl = (JSON.parse(first.body) as { url: string }).url;
+    const firstToken = /t=([^&\s]+)/.exec(firstUrl)?.[1];
+    assert.ok(firstToken, `fresh url returned: ${first.body}`);
+
+    const second = await request(port, 'POST', '/v1/ui/bootstrap', { headers: auth, body: '{}' });
+    assert.equal(second.status, 200);
+    const secondUrl = (JSON.parse(second.body) as { url: string }).url;
+    const secondToken = /t=([^&\s]+)/.exec(secondUrl)?.[1];
+    assert.ok(secondToken);
+    assert.notEqual(secondToken, firstToken, 'each call mints a new token');
+
+    // The newest link works; the superseded one is spent.
+    const newest = await request(port, 'GET', `/ui?t=${secondToken}`);
+    assert.equal(newest.status, 303);
+    const spent = await request(port, 'GET', `/ui?t=${firstToken}`);
+    assert.equal(spent.status, 401);
+    assert.match(spent.body, /devweft ui/, 'spent token gets the guidance page');
+
+    // Unauthenticated bootstrap mint is refused at admission.
+    const noauth = await request(port, 'POST', '/v1/ui/bootstrap', { body: '{}' });
+    assert.equal(noauth.status, 401, `unauthenticated mint refused (${noauth.body})`);
+    void token;
+  }, { handlers: handler });
 });
 
 test('UI session stored hashed survives a server restart on the same store file (scenario: UI session survives controller restart)', async () => {

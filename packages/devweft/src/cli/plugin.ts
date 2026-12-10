@@ -183,6 +183,8 @@ export async function runPluginCommand(options: PluginCommandOptions, io: CliIo)
       const res = await client.request<{ plugins: PluginSummary[] }>('GET', `/v1/plugins${query}`);
       if (!res.ok) return fail(io, sub, res);
       for (const plugin of res.value.plugins) printSummary(io, plugin, options.json);
+      // M8-04 (DW-012): an empty list is printed, never silence (human only).
+      if (!options.json && res.value.plugins.length === 0) io.stdout('(no plugins)\n');
       return EXIT_OK;
     }
     case 'show': {

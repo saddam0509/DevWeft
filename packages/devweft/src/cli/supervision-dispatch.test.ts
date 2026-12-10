@@ -34,12 +34,17 @@ function freeCandidate(): Candidate {
 interface FakeHandle extends ExecutionHandle {
   emit(stream: 'stdout' | 'stderr', line: string): void;
   finish(code: number | null, reason: 'completed' | 'crashed' | 'killed'): void;
+  completeViaMcp(): void;
 }
 
 function fakeHandle(taskId: string, attempt: number): FakeHandle {
   const listeners: Array<(stream: 'stdout' | 'stderr', line: string) => void> = [];
   let resolveExit: ((v: { code: number | null; signal: string | null; reason: 'completed' | 'crashed' | 'killed'; stopReason?: StopReason; level: 'L0' }) => void) | undefined;
   const exit = new Promise<{ code: number | null; signal: string | null; reason: 'completed' | 'crashed' | 'killed'; stopReason?: StopReason; level: 'L0' }>((res) => { resolveExit = res; });
+  let resolveTaskComplete: ((v: boolean) => void) | undefined;
+  const taskComplete = new Promise<boolean>((r) => { resolveTaskComplete = r; });
+  let resolveCheckpoints: ((v: number) => void) | undefined;
+  const checkpoints = new Promise<number>((r) => { resolveCheckpoints = r; });
   return {
     pid: 4242,
     level: 'L0',
@@ -48,10 +53,18 @@ function fakeHandle(taskId: string, attempt: number): FakeHandle {
     attempt,
     exit,
     onOutput(cb) { listeners.push(cb); },
-    taskComplete: Promise.resolve(false),
-    checkpoints: Promise.resolve(0),
+    taskComplete,
+    checkpoints,
     emit(stream, line) { for (const cb of listeners) cb(stream, line); },
-    finish(code, reason) { resolveExit?.({ code, signal: null, reason, level: 'L0' }); },
+    finish(code, reason) {
+      resolveTaskComplete?.(false);
+      resolveCheckpoints?.(0);
+      resolveExit?.({ code, signal: null, reason, level: 'L0' });
+    },
+    // Mirror the process adapter: the worker invoked MCP `task_complete`,
+    // the controller already applied running -> awaiting-review, and the
+    // adapter then observed it. The dispatcher must not move the task again.
+    completeViaMcp() { resolveTaskComplete?.(true); },
   };
 }
 
@@ -230,6 +243,135 @@ test('checkpoint activity refreshes lastActivityAt so the worker is not stalled'
     const handle = s.handles[0];
     handle?.finish(0, 'completed');
     await pending.catch(() => {});
+    await s.dispatcher.shutdown();
+  } finally { s.store.close(); }
+});
+
+// M8-05 correction 2 (#79): a worker that exits 0 without calling
+// task_complete must give exactly one launch per attempt: the exit moves
+// running -> retryable and releases the lease, so the next launch is a NEW
+// lease (attempt 2, new token) — never a same-token relaunch loop. When
+// the retry budget is spent the task fails terminally (one escalation).
+test('clean exit without a completion report is worker loss: one launch per attempt, new token next attempt (scenario: Clean exit without completion report is worker loss)', async () => {
+  const s = setup({ maxAttempts: 2 });
+  try {
+    s.controller.createTask({ id: 't1', projectId: 'p1', objective: 'Build', acceptanceCriteria: 'Pass' });
+    s.controller.tick();
+    const firstLease = s.store.currentLease('t1');
+    assert.ok(firstLease, 'attempt 1 leased');
+
+    // Attempt 1: launches, exits cleanly with NO MCP report.
+    const p1 = s.dispatcher.dispatchLeased();
+    p1.catch(() => {});
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    const h1 = s.handles[0];
+    assert.ok(h1, 'attempt 1 worker launched');
+    assert.equal(s.store.getTask('t1')?.status, 'running');
+    h1.finish(0, 'completed');
+    await p1.catch(() => {});
+    // The exit handler applies the fenced transition synchronously enough
+    // that a following tick reads retryable, never a live dead attempt.
+    assert.equal(s.store.getTask('t1')?.status, 'retryable', 'silent clean exit is worker loss, not a relaunch');
+    assert.equal(s.store.currentLease('t1'), null, 'lease released at exit');
+    const loss = s.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'transition' && e.taskId === 't1' && (e.payload as { to?: string }).to === 'retryable');
+    assert.equal(loss.length, 1);
+    assert.equal((loss[0]?.payload as { reason?: string } | undefined)?.reason, 'exited-without-report');
+
+    // Next ticks: the exit hold gives one tick of spacing (the existing
+    // backoff, same as the expiry sweep), then a NEW lease (attempt 2,
+    // strictly higher token) and exactly one more launch — bounded by
+    // the retry budget, never a loop.
+    s.controller.tick();
+    assert.equal(s.store.getTask('t1')?.status, 'retryable', 'one tick of spacing before re-lease (existing backoff)');
+    s.controller.tick();
+    assert.equal(s.store.getTask('t1')?.status, 'leased');
+    const secondLease = s.store.currentLease('t1');
+    assert.ok(secondLease, 'attempt 2 leased');
+    assert.ok(secondLease.token > firstLease.token, `new attempt carries a new token (${secondLease.token} > ${firstLease.token})`);
+    assert.equal(s.store.getTask('t1')?.attempt, 2);
+
+    const p2 = s.dispatcher.dispatchLeased();
+    p2.catch(() => {});
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    const h2 = s.handles[1];
+    assert.ok(h2, 'attempt 2 worker launched');
+    assert.equal(s.handles.length, 2, 'exactly one launch per attempt');
+    h2.finish(0, 'completed');
+    await p2.catch(() => {});
+    assert.equal(s.store.getTask('t1')?.status, 'retryable');
+
+    // Budget spent: the next tick fails the task terminally, once.
+    s.controller.tick();
+    assert.equal(s.store.getTask('t1')?.status, 'failed', 'retryable -> failed when retries are exhausted');
+    s.controller.tick();
+    s.controller.tick();
+    assert.equal(s.handles.length, 2, 'no further launches after the budget is spent (no loop)');
+    const launched = s.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-launched' && e.taskId === 't1');
+    assert.equal(launched.length, 2, 'exactly one attempt-launched per attempt');
+    const escalated = s.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'supervision.escalated' && e.taskId === 't1');
+    assert.equal(escalated.length, 1, 'one escalation for the exhausted task');
+    await s.dispatcher.shutdown();
+  } finally { s.store.close(); }
+});
+
+test('completed exit after an MCP task_complete reaches awaiting-review with no relaunch (scenario: Clean task_complete exit queues review)', async () => {
+  const s = setup({});
+  try {
+    s.controller.createTask({ id: 't1', projectId: 'p1', objective: 'Build', acceptanceCriteria: 'Pass' });
+    s.controller.tick();
+    const lease = s.store.currentLease('t1');
+    assert.ok(lease);
+
+    const pending = s.dispatcher.dispatchLeased();
+    pending.catch(() => {});
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    const handle = s.handles[0];
+    assert.ok(handle, 'worker launched');
+    // The worker invoked MCP task_complete: the controller applied the
+    // transition at call time; the adapter observed it (taskComplete true).
+    s.controller.completeTask('t1', lease.owner, lease.token);
+    handle.completeViaMcp();
+    handle.finish(0, 'completed');
+    await pending.catch(() => {});
+
+    assert.equal(s.store.getTask('t1')?.status, 'awaiting-review', 'task_complete state stands');
+    const retryableMoves = s.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'transition' && e.taskId === 't1' && (e.payload as { to?: string }).to === 'retryable');
+    assert.equal(retryableMoves.length, 0, 'exit handler adds no second transition');
+    // No relaunch: subsequent ticks dispatch nothing for this task.
+    s.controller.tick();
+    const again = await s.dispatcher.dispatchLeased();
+    assert.equal(again.length, 0, 'nothing re-dispatched');
+    assert.equal(s.handles.length, 1, 'exactly one launch');
+    await s.dispatcher.shutdown();
+  } finally { s.store.close(); }
+});
+
+test('crashed exit moves running to retryable and releases the lease (scenario: Unexpected crash is worker loss)', async () => {
+  const s = setup({});
+  try {
+    s.controller.createTask({ id: 't1', projectId: 'p1', objective: 'Build', acceptanceCriteria: 'Pass' });
+    s.controller.tick();
+
+    const pending = s.dispatcher.dispatchLeased();
+    pending.catch(() => {});
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    const handle = s.handles[0];
+    assert.ok(handle, 'worker launched');
+    handle.finish(1, 'crashed');
+    await pending.catch(() => {});
+
+    assert.equal(s.store.getTask('t1')?.status, 'retryable');
+    assert.equal(s.store.currentLease('t1'), null, 'lease released at exit');
+    const exited = s.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-exited' && e.taskId === 't1');
+    assert.equal(exited.length, 1, 'existing attempt-exited evidence kept');
+    assert.equal((exited[0]?.payload as { reason?: string } | undefined)?.reason, 'crashed');
+    const loss = s.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'transition' && e.taskId === 't1' && (e.payload as { to?: string }).to === 'retryable');
+    assert.equal(loss.length, 1);
+    assert.equal((loss[0]?.payload as { reason?: string } | undefined)?.reason, 'worker-loss');
     await s.dispatcher.shutdown();
   } finally { s.store.close(); }
 });

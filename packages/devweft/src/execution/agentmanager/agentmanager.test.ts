@@ -283,7 +283,7 @@ test('leased task starts as a visible runner-native session', async () => {
 test('process adapter MCP registration is written into the checkout before spawn', async () => {
   const w = makeWorld();
   try {
-    const handle = await leasedStart(w, { mcpServerPath: '/fake/devweft-mcp' });
+    const handle = await leasedStart(w, { mcpServerPath: ['/fake/devweft-mcp'] });
     const cfg = join(w.checkout.path, 'opencode.json');
     assert.ok(existsSync(cfg), 'opencode.json written into the checkout');
     const parsed = JSON.parse(readFileSync(cfg, 'utf8')) as { mcp: { devweft: { command: string[]; environment: Record<string, string> } } };

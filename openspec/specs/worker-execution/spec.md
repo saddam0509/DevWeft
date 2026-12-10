@@ -147,6 +147,13 @@ The system SHALL map every worker exit to exactly one reason — `completed`, `c
 - **WHEN** stop is requested with a reason and the handle exits
 - **THEN** the exit reason is `killed` and it carries that stop reason
 
+### Requirement: Exit transitions are fenced and silent exits are worker loss
+The controller SHALL fence each exit transition by the attempt's lease token (a task already moved for that token, or a stale token, transitions nothing). A `completed` exit with no applied completion SHALL be worker loss (`running→retryable`, reason `exited-without-report`, checkout kept, retry budget counted), with the lease released at exit, so silent exits end in `failed`, never a relaunch loop. (ADR-014; PRD DW-009; PRD DW-010)
+
+#### Scenario: Clean exit without completion report is worker loss
+- **WHEN** the worker exits with reason `completed` under a lease token that never called `task_complete` or saved a checkpoint for this attempt
+- **THEN** the controller applies task-lifecycle's `running→retryable` transition with reason `exited-without-report`, the lease is released, exactly one `attempt-launched` exists per attempt, and repeated silent exits exhaust the retry budget into `failed` with no relaunch under the same token
+
 ### Requirement: Sandbox-unavailable releases the lease and offers L0
 The system SHALL, when the requested sandbox level cannot start so no worker process starts, release the lease (`leased→ready`), record an event naming the unavailable level and reason, and offer L0 with its "reduced isolation" label; the task SHALL NOT be marked completed. `SandboxBackend` reports it as handle exit reason `sandbox-unavailable` with the reason in its detail. (ADR-022; ADR-023; DW-002; DW-009)
 
@@ -200,7 +207,7 @@ The process backend SHALL forward worker task-tool calls to the controller throu
 - **THEN** the controller refuses the call without changing task state or checkpoint contents and records the refusal
 
 ### Requirement: Serve supervises the process adapter
-`devweft serve` SHALL dispatch eligible leased work through the process backend after restart reconciliation. The controller SHALL record launch and exit outcomes against the matching attempt and preserve the checkout and latest checkpoint on interruption. (DW-009, DW-010, DW-023; ADR-021, ADR-038)
+`devweft serve` SHALL always build its dispatcher in the real path (seeded from the stored project registry, updated live on project add/remove), dispatch eligible leased work through the process backend after restart reconciliation, use the strongest available sandbox level (L1, else L0) labelled honestly, and record launch and exit outcomes against the matching attempt while preserving the checkout and latest checkpoint on interruption. (DW-009, DW-010, DW-023; ADR-017, ADR-021, ADR-038)
 
 #### Scenario: Eligible process backend run reaches independent review
 - **WHEN** the controller dispatches an eligible leased task and its worker reports completion
@@ -209,6 +216,14 @@ The process backend SHALL forward worker task-tool calls to the controller throu
 #### Scenario: Ineligible candidate never launches
 - **WHEN** the configured candidate is unpriced or otherwise fails the approved eligibility policy
 - **THEN** its task stays unleased and no worker is started
+
+#### Scenario: Real serve launches work end to end
+- **WHEN** an eligible task is planned against a registered project while real `devweft serve` runs
+- **THEN** an attempt launches on the task branch without any test-injected dispatcher, and the target branch is unchanged
+
+#### Scenario: Project added after startup dispatches without restart
+- **WHEN** a project is registered while real `devweft serve` is already running and an eligible task is planned for it
+- **THEN** the task launches using the newly registered repository, with no serve restart
 
 ### Requirement: Agent-manager adapter starts visible sessions through the CLI
 The system SHALL start each leased attempt through the `agent-manager` adapter by calling only the `agent-manager` CLI with `--json` (`spawn --tool`, `--model`, `--directory`, `--name`, `--prompt`), and SHALL return a handle labelled `runner-native` that emits `exit`. (ADR-038; ADR-014; PRD DW-009)

@@ -6,6 +6,8 @@
 // only; no packages; the only process spawns go through SandboxBackend.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isSea } from 'node:sea';
 import { eligible } from '../models/index.ts';
 import type { Candidate } from '../models/index.ts';
 import type { Lease } from '../store/index.ts';
@@ -59,8 +61,13 @@ export interface StartInput {
   prompt?: string;
   /** Agent-CLI definition to use; defaults to the factory's default. */
   definitionId?: string;
-  /** Absolute path of the DevWeft MCP server entrypoint; writes opencode.json when set. */
-  mcpServerPath?: string;
+  /**
+   * MCP launch argv written to the per-checkout opencode.json when set
+   * (see `mcpLaunchCommand`: `[execPath, entrypoint]` in source mode,
+   * `[execPath, 'mcp-stdio']` under SEA — never a bare script path, which
+   * a real agent CLI cannot spawn).
+   */
+  mcpServerPath?: readonly string[];
   /**
    * Per-attempt controller socket + capability (M1-12). The worker reaches
    * the controller only here: the socket is bind-mounted read-only into the
@@ -176,6 +183,43 @@ export function opencodeDefinition(): AgentCliDefinition {
 }
 
 // ---------------------------------------------------------------------------
+// MCP launch command (M8-04 correction)
+// ---------------------------------------------------------------------------
+
+/**
+ * Hidden CLI subcommand that serves the MCP stdio frontend under a SEA
+ * build (`devweft mcp-stdio`). Deliberately absent from help text.
+ */
+export const MCP_STDIO_SUBCOMMAND = 'mcp-stdio';
+
+/** Default source-mode MCP entrypoint, resolved from this module's URL. */
+const DEFAULT_MCP_ENTRYPOINT = fileURLToPath(new URL('../mcp/main.ts', import.meta.url));
+
+export interface McpLaunchOptions {
+  /** Override SEA detection (tests). Default: the real `node:sea` probe. */
+  isSea?: boolean;
+  /** Override the running executable. Default: `process.execPath`. */
+  execPath?: string;
+  /** Override the source-mode entrypoint path. */
+  entrypointPath?: string;
+}
+
+/**
+ * The single derivation site for the MCP launch argv written to
+ * opencode.json. First element is always the running executable — a bare
+ * script path is not executable and a real agent CLI would fail to spawn
+ * it. Source mode: `[execPath, <abs mcp/main.ts>]`. SEA mode (where no
+ * on-disk entrypoint exists): `[execPath, 'mcp-stdio']`, served by the
+ * hidden subcommand in the CLI.
+ */
+export function mcpLaunchCommand(options: McpLaunchOptions = {}): readonly string[] {
+  const execPath = options.execPath ?? process.execPath;
+  const sea = options.isSea ?? isSea();
+  if (sea) return [execPath, MCP_STDIO_SUBCOMMAND];
+  return [execPath, options.entrypointPath ?? DEFAULT_MCP_ENTRYPOINT];
+}
+
+// ---------------------------------------------------------------------------
 // Environment
 // ---------------------------------------------------------------------------
 
@@ -195,7 +239,9 @@ export interface BuildWorkerEnvInput {
    */
   secretEnv?: Record<string, Record<string, string>> | undefined;
   mcp?: {
-    taskId: string; owner: string; token: number; checkoutPath: string; serverPath: string;
+    taskId: string; owner: string; token: number; checkoutPath: string;
+    /** MCP launch argv (`mcpLaunchCommand`); exposed space-joined as DEVWEFT_MCP_SERVER. */
+    serverPath: readonly string[];
     /** Per-attempt controller socket (M1-12); replaces any database path. */
     socketPath?: string | undefined;
     /** 32-byte per-attempt capability; environment of the MCP child only. */
@@ -229,7 +275,7 @@ export function buildWorkerEnv(input: BuildWorkerEnvInput): Record<string, strin
     env.DEVWEFT_OWNER = input.mcp.owner;
     env.DEVWEFT_FENCING_TOKEN = String(input.mcp.token);
     env.DEVWEFT_CHECKOUT_PATH = input.mcp.checkoutPath;
-    env.DEVWEFT_MCP_SERVER = input.mcp.serverPath;
+    env.DEVWEFT_MCP_SERVER = input.mcp.serverPath.join(' ');
     // M1-12 single-writer: the MCP child forwards over the per-attempt
     // socket with its capability. It never receives a database path.
     if (input.mcp.socketPath) env.DEVWEFT_ATTEMPT_SOCKET = input.mcp.socketPath;
@@ -443,7 +489,9 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
         mcp: {
           devweft: {
             type: 'local',
-            command: [input.mcpServerPath],
+            // The launch argv (execPath first) — a real agent CLI spawns
+            // command[0] with the rest as arguments, no shell.
+            command: [...input.mcpServerPath],
             enabled: true,
             environment,
           },

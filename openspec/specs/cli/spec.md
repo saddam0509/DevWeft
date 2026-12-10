@@ -6,7 +6,7 @@ Plain-Node `devweft` subcommands (`status`, `tasks`, `logs -f`, `approve`, `ui`,
 ## Requirements
 
 ### Requirement: CLI subcommands
-The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`, `tasks`, `task`, `logs`, `approve`, `ui`, `doctor`, `config`, `tui` and `serve`. Client subcommands SHALL use only the `client-api` contracts, never the store; `serve` SHALL open the store, start the loopback API and the scheduler tick. (DW-003, DW-024; ADR-020 as amended by ADR-038; ADR-018)
+The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`, `tasks`, `task`, `project`, `logs`, `approve`, `ui`, `doctor`, `config`, `tui` and `serve`. Client subcommands SHALL use only the `client-api` contracts, never the store; `serve` SHALL open the store, start the loopback API and the scheduler tick. (DW-003, DW-024; ADR-020 as amended by ADR-038; ADR-018)
 
 #### Scenario: Happy-path subcommands succeed
 - **WHEN** a user runs `devweft status`, `tasks`, `doctor`, or `config` while admitted and the controller is reachable
@@ -14,7 +14,7 @@ The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`,
 
 #### Scenario: `ui` opens the local web UI
 - **WHEN** a user runs `devweft ui` while admitted
-- **THEN** the CLI prints the one-time bootstrap URL minted by `serve` (recorded in `<data>/ui-url.txt`) and exits `0` after handover
+- **THEN** the CLI prints a fresh one-time bootstrap URL minted by the controller for this call and exits `0` after handover
 
 #### Scenario: Task commands delegate to the task capability
 - **WHEN** a user runs task-listing or task-status through the CLI
@@ -58,8 +58,16 @@ With `--json`, every command SHALL emit exactly one JSON object per line to stdo
 - **WHEN** a `--json` command fails
 - **THEN** stdout carries no partial JSON and stderr carries the error envelope message
 
+#### Scenario: `version` reads the package version
+- **WHEN** a user runs `devweft version` (with or without `--json`)
+- **THEN** the reported devweft version is the package `VERSION`, the same value the API and MCP report
+
+#### Scenario: `config set` accepts a JSON array for an array key
+- **WHEN** a user runs `devweft config set allowedRunners '["local/fake-runner"]'`
+- **THEN** the stored `allowedRunners` value is the one-element array `["local/fake-runner"]`, `config get` shows it, and doctor reports no `unmatched` entry for it
+
 ### Requirement: Line streaming and `logs -f` full history
-`logs -f` SHALL stream the full log history as lines in order, then follow live events, resuming after disconnect or controller restart by `Last-Event-ID` so no event is skipped or duplicated (EXECUTION scenario 9). (DW-003, DW-024; ADR-018, ADR-020)
+`logs -f` SHALL stream the full log history as lines in order, then follow live events, resuming after disconnect or controller restart by `Last-Event-ID` so no event is skipped or duplicated (EXECUTION scenario 9). Without `-f`/`--follow`, `logs` (including `--events` and `--task <id>`, with or without `--events`) SHALL print what exists and exit `0`; only `-f`/`--follow` follows. (DW-003, DW-024; ADR-018, ADR-020)
 
 #### Scenario: `logs -f` prints full history then follows
 - **WHEN** a user runs `devweft logs -f`
@@ -72,6 +80,14 @@ With `--json`, every command SHALL emit exactly one JSON object per line to stdo
 #### Scenario: Stream interruption is reported, not silent
 - **WHEN** the SSE stream drops and cannot be resumed within the retry window
 - **THEN** the CLI reports the interruption on stderr and exits non-zero
+
+#### Scenario: `logs --events` without `-f` prints stored events and exits
+- **WHEN** a user runs `devweft logs --events` against a reachable controller
+- **THEN** the stored events print in id order and the command exits `0` without following
+
+#### Scenario: `logs --task` without `-f` prints existing lines and exits
+- **WHEN** a user runs `devweft logs --task <id>` (with or without `--events`) and no `-f` is given
+- **THEN** the task's existing log lines print and the command exits `0`; with `-f` it keeps following appended lines
 
 ### Requirement: Non-TTY degradation
 When stdout is not a TTY (pipe, redirect, or CI), the CLI SHALL emit plain line output identical in content to the interactive form and SHALL NOT start the TUI or emit ANSI control sequences. (DW-003, DW-022; ADR-020)
@@ -120,3 +136,18 @@ On connect, the CLI SHALL call `GET /v1/version` and refuse to proceed on a cont
 #### Scenario: Version match proceeds
 - **WHEN** `GET /v1/version` returns the expected contract version
 - **THEN** the requested subcommand proceeds normally
+
+### Requirement: Project commands
+`devweft project add <id> <path> [--target-branch <b>]`, `project list` and `project remove <id>` SHALL register, list and remove projects through the loopback API only; after a successful add the CLI SHALL print the onboarding choices (`skip|analyse|import|manual` via `devweft onboard`) and SHALL run none of them. (DW-015; ADR-017, ADR-018)
+
+#### Scenario: Add prints onboarding choices and runs none
+- **WHEN** a user runs `devweft project add <id> <path>` against a git work tree
+- **THEN** the project line prints, the four onboarding choices are printed naming `devweft onboard --project <id>`, and no onboarding command runs
+
+#### Scenario: Invalid project refused
+- **WHEN** the path is not an existing git work tree, the id is not a valid slug, or the id already exists
+- **THEN** the CLI prints the envelope message and exits `1` with nothing registered
+
+#### Scenario: Remove refuses non-terminal tasks
+- **WHEN** a user removes a project that still has a non-terminal task
+- **THEN** the CLI prints the refusal and exits `1`, and the project remains listed

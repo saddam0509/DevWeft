@@ -11,6 +11,7 @@ export type { Candidate, SpendPolicy } from '../models/index.ts';
 export { IllegalTransitionError, ValidationError } from './types.ts';
 export type {
   AmbiguousAttempt,
+  AttemptExitInput,
   CheckpointCallInput,
   Controller,
   ControllerLeadershipOptions,

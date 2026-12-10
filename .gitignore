@@ -9,3 +9,4 @@ graphify-out/*.tmp
 graphify-out/.graphify_*
 __pycache__/
 *.pyc
+node_modules/

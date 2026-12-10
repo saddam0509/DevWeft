@@ -179,3 +179,7 @@ record written before them do not.
 None blocking. The web UI About view and the serve/api acceptance route are
 later slices named above; the Lightpanda AGPL decision remains the owner's
 (ADR-026).
+
+## Architect review (2026-12-10)
+
+Correction requested and verified: (1) NOTICE text is now carried from NOTICE files of installed packages (realpath-contained), and the check refuses a partial install instead of producing different notices; (2) web workspace components count as bundled only when the Vite build manifest lists them, so argparse@3.0.4 (PSF-2.0, markdown-it CLI only) is excluded without an exception. CI builds the web UI before the licence gate. EXCEPTIONS.json stays empty: only the owner records exceptions. Architect reran: npm run check 1238/0 (4 opt-in skips), web build + release check ok (11 components).

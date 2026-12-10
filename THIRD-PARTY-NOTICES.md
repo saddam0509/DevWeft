@@ -4,7 +4,6 @@ Every bundled component appears exactly once with its name, version, licence, so
 
 | Name | Version | Licence | Source | Bundled |
 | --- | --- | --- | --- | --- |
-| argparse | 3.0.4 | PSF-2.0 | https://registry.npmjs.org/argparse/-/argparse-3.0.4.tgz | true |
 | entities | 8.1.0 | BSD-2-Clause | https://registry.npmjs.org/entities/-/entities-8.1.0.tgz | true |
 | linkify-it | 6.1.0 | MIT | https://registry.npmjs.org/linkify-it/-/linkify-it-6.1.0.tgz | true |
 | markdown-it | 15.0.3 | MIT | https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz | true |
@@ -16,4 +15,22 @@ Every bundled component appears exactly once with its name, version, licence, so
 | react | 19.3.1 | MIT | https://registry.npmjs.org/react/-/react-19.3.1.tgz | true |
 | scheduler | 0.28.0 | MIT | https://registry.npmjs.org/scheduler/-/scheduler-0.28.0.tgz | true |
 | uc.micro | 3.0.0 | MIT | https://registry.npmjs.org/uc.micro/-/uc.micro-3.0.0.tgz | true |
+
+## playwright-core
+
+Playwright
+Copyright (c) Microsoft Corporation
+
+This software contains code derived from the Puppeteer project (https://github.com/puppeteer/puppeteer),
+available under the Apache 2.0 license (https://github.com/puppeteer/puppeteer/blob/master/LICENSE).
+
+
+## playwright
+
+Playwright
+Copyright (c) Microsoft Corporation
+
+This software contains code derived from the Puppeteer project (https://github.com/puppeteer/puppeteer),
+available under the Apache 2.0 license (https://github.com/puppeteer/puppeteer/blob/master/LICENSE).
+
 

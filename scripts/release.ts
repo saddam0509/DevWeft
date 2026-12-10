@@ -6,7 +6,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSbom, renderSbom } from './sbom.ts';
@@ -28,30 +28,64 @@ interface LockPackage {
   license?: string;
   resolved?: string;
   dev?: boolean;
-  /** Relative path of the package's own NOTICE file, when it carries one (ADR-030). */
-  noticeFile?: string;
   link?: boolean;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
 interface Lockfile {
   packages?: Record<string, LockPackage>;
 }
 
-/** Reader for a component's NOTICE file; injected so tests need no real packages. */
-export type NoticeReader = (componentPath: string, noticeFile: string) => string | undefined;
+/**
+ * Reader for a component's own NOTICE text, given its lockfile path
+ * (`node_modules/<name>`); injected so tests need no real packages. The
+ * default reader detects NOTICE files in the installed package directory
+ * (ADR-030; ADR-019): npm lockfiles never name one, so detection is by
+ * directory contents, confined to the workspace root.
+ */
+export type NoticeReader = (componentPath: string) => string | undefined;
+
+/** NOTICE file basenames (case-insensitive) a package may carry at its root. */
+const NOTICE_BASENAMES = new Set(['notice', 'notice.md', 'notice.txt']);
 
 /**
- * Default NOTICE reader: reads `<root>/<componentPath>/<noticeFile>` when it
- * exists. A `noticeFile` escaping the workspace root is refused (returns
- * `undefined`) — the path comes from the lockfile, which is untrusted input.
+ * Default NOTICE reader: lists `<root>/<componentPath>` for a NOTICE,
+ * NOTICE.md or NOTICE.txt file (case-insensitive) and returns its text
+ * verbatim. Containment is by realpath: both the package directory and the
+ * NOTICE file must resolve inside the workspace root, so a lockfile path or
+ * symlink escaping the tree is refused.
  */
 function defaultNoticeReader(root: string): NoticeReader {
-  return (componentPath, noticeFile) => {
-    const target = resolve(root, componentPath, noticeFile);
-    const rootResolved = resolve(root);
-    if (target !== rootResolved && !target.startsWith(`${rootResolved}/`)) return undefined;
-    if (!existsSync(target)) return undefined;
-    return readFileSync(target, 'utf8');
+  const rootReal = realpathSync(root);
+  return (componentPath) => {
+    const dir = resolve(root, componentPath);
+    if (dir !== rootReal && !dir.startsWith(`${rootReal}/`)) return undefined;
+    let realDir: string;
+    try {
+      realDir = realpathSync(dir);
+    } catch {
+      return undefined;
+    }
+    if (realDir !== rootReal && !realDir.startsWith(`${rootReal}/`)) return undefined;
+    const entries = readdirSync(realDir);
+    // Deterministic choice when several variants exist: plain NOTICE first.
+    const found = entries
+      .filter((e) => NOTICE_BASENAMES.has(e.toLowerCase()))
+      .sort((a, b) => a.localeCompare(b))
+      .at(0);
+    if (!found) return undefined;
+    const target = resolve(realDir, found);
+    let realTarget: string;
+    try {
+      realTarget = realpathSync(target);
+    } catch {
+      return undefined;
+    }
+    if (realTarget !== rootReal && !realTarget.startsWith(`${rootReal}/`)) return undefined;
+    if (!statSync(realTarget).isFile()) return undefined;
+    return readFileSync(realTarget, 'utf8');
   };
 }
 
@@ -66,14 +100,61 @@ interface Manifest {
 
 const SIMPLE_SPDX = /^[A-Za-z0-9.+-]+$/;
 
+/** Workspace whose components ship via the Vite build (ADR-019): bundled only as listed by the build. */
+export const WEB_WORKSPACE_REL_PATH = 'packages/web';
+
+/** The Vite bundled-packages manifest, written by `packages/web/vite.config.ts` at build. */
+export const WEB_BUNDLED_PACKAGES_REL_PATH = 'packages/web/dist/.vite/bundled-packages.json';
+
+export interface BundledPackageEntry {
+  name: string;
+  version: string;
+}
+
+/** Parse and validate a Vite bundled-packages manifest; throws naming the problem (fail-closed). */
+export function parseBundledPackagesManifest(text: string): BundledPackageEntry[] {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text) as unknown;
+  } catch {
+    throw new Error(`${WEB_BUNDLED_PACKAGES_REL_PATH} is not valid JSON`);
+  }
+  if (typeof doc !== 'object' || doc === null || !Array.isArray((doc as { packages?: unknown }).packages)) {
+    throw new Error(`${WEB_BUNDLED_PACKAGES_REL_PATH} must hold a "packages" array`);
+  }
+  const entries: BundledPackageEntry[] = [];
+  const raw = (doc as { packages: unknown[] }).packages;
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i] as Record<string, unknown>;
+    const label = `packages[${i}]`;
+    if (typeof entry !== 'object' || entry === null) {
+      throw new Error(`${label} in ${WEB_BUNDLED_PACKAGES_REL_PATH} is not an object`);
+    }
+    const fields = ['name', 'version'] as const;
+    for (const field of fields) {
+      const value = entry[field];
+      if (typeof value !== 'string' || value.trim() === '') {
+        throw new Error(`${label} in ${WEB_BUNDLED_PACKAGES_REL_PATH}: "${field}" must be a non-empty string`);
+      }
+    }
+    entries.push({ name: entry.name as string, version: entry.version as string });
+  }
+  return entries;
+}
+
+interface LabeledPackage {
+  path: string;
+  pkg: LockPackage;
+  pkgName: string;
+}
+
 /**
- * Bundled components from a lockfile: `node_modules/*` entries that are not
- * dev-only. When a lockfile entry names its own NOTICE file (`noticeFile`),
- * the reader supplies that text verbatim (ADR-030; ADR-019); components
- * without one carry no notice.
+ * Every non-dev, non-link lockfile package under `node_modules/`, labeled
+ * with its bare package name (nested paths name the inner package). Dev-only
+ * and workspace-link entries are not third-party components.
  */
-export function collectFromLockfile(lock: Lockfile, readNotice?: NoticeReader): Component[] {
-  const out: Component[] = [];
+function labeledLockPackages(lock: Lockfile): Array<LabeledPackage & { nameAt: string }> {
+  const out: Array<LabeledPackage & { nameAt: string }> = [];
   for (const [path, pkg] of Object.entries(lock.packages ?? {})) {
     // `link` entries are workspace symlinks to first-party packages, never bundled third-party code.
     if (!path.startsWith('node_modules/') || pkg.dev === true || pkg.link === true) continue;
@@ -81,6 +162,107 @@ export function collectFromLockfile(lock: Lockfile, readNotice?: NoticeReader): 
     // Nested node_modules paths (a/node_modules/b) name the inner package.
     const inner = name.lastIndexOf('node_modules/');
     const pkgName = inner >= 0 ? name.slice(inner + 'node_modules/'.length) : name;
+    out.push({ path, pkg, pkgName, nameAt: `${pkgName}@${pkg.version ?? ''}` });
+  }
+  out.sort((a, b) => a.nameAt.localeCompare(b.nameAt));
+  return out;
+}
+
+/**
+ * Read the `packages/web` Vite bundled-packages manifest under `root`. A
+ * missing manifest fails clearly: the web build has not run, so which web
+ * components ship is undetectable.
+ */
+function loadBundledPackagesManifest(root: string): BundledPackageEntry[] {
+  const path = join(root, WEB_BUNDLED_PACKAGES_REL_PATH);
+  if (!existsSync(path)) {
+    throw new Error(
+      `${WEB_BUNDLED_PACKAGES_REL_PATH} is missing — run \`npm run web:build\` first so the web components that ship are detectable`,
+    );
+  }
+  return parseBundledPackagesManifest(readFileSync(path, 'utf8'));
+}
+
+/**
+ * Fail when any non-dev lockfile package is absent from `node_modules`:
+ * collecting without the installed tree would silently produce different
+ * notices (no NOTICE text), so the gate refuses instead. `root` is the
+ * workspace root; `componentPath` is the lockfile path.
+ */
+function assertInstalled(root: string, labeled: Array<LabeledPackage & { nameAt: string }>): void {
+  const missing: string[] = [];
+  for (const { path, nameAt } of labeled) {
+    if (!existsSync(join(root, path))) missing.push(nameAt);
+  }
+  if (missing.length > 0) {
+    missing.sort();
+    throw new Error(
+      `install dependencies first: npm ci (${missing.length} non-dev lockfile package(s) missing from node_modules: ${missing.join(', ')})`,
+    );
+  }
+}
+
+/**
+ * The `packages/web` workspace membership test over a lockfile: the
+ * workspace's direct `dependencies` plus their in-lockfile transitive
+ * closure (dependencies/optionalDependencies/peerDependencies edges, both
+ * top-level and nested installs). Packages of `packages/devweft` (e.g.
+ * playwright) are outside this set and keep the lockfile rule.
+ */
+export function webWorkspacePackageNames(lock: Lockfile): Set<string> {
+  const packages = lock.packages ?? {};
+  const web = packages[WEB_WORKSPACE_REL_PATH];
+  if (!web) return new Set();
+  const depsOf = (pkg: LockPackage): string[] => [
+    ...Object.keys(pkg.dependencies ?? {}),
+    ...Object.keys(pkg.optionalDependencies ?? {}),
+    ...Object.keys(pkg.peerDependencies ?? {}),
+  ];
+  const installed = new Map<string, LockPackage>();
+  for (const [path, pkg] of Object.entries(packages)) {
+    if (!path.startsWith('node_modules/')) continue;
+    const name = path.slice('node_modules/'.length);
+    const inner = name.lastIndexOf('node_modules/');
+    const pkgName = inner >= 0 ? name.slice(inner + 'node_modules/'.length) : name;
+    installed.set(pkgName, pkg);
+  }
+  const seen = new Set<string>();
+  const queue: string[] = Object.keys(web.dependencies ?? {});
+  while (queue.length > 0) {
+    const name = queue.shift() as string;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const pkg = installed.get(name);
+    if (!pkg) continue;
+    for (const dep of depsOf(pkg)) {
+      if (!seen.has(dep)) queue.push(dep);
+    }
+  }
+  return seen;
+}
+
+/**
+ * Bundled components from a lockfile: `node_modules/*` entries that are not
+ * dev-only. The injected reader supplies each component's NOTICE text
+ * verbatim from its installed directory when it carries one (ADR-030;
+ * ADR-019); components without one carry no notice. When `webBundled` is
+ * given it is the Vite build's bundled-packages list: `packages/web`
+ * workspace components (see `webWorkspacePackageNames`) count as bundled
+ * only when listed there — installed but not shipped is not bundled.
+ */
+export function collectFromLockfile(
+  lock: Lockfile,
+  readNotice?: NoticeReader,
+  webBundled?: readonly BundledPackageEntry[],
+): Component[] {
+  const labeled = labeledLockPackages(lock);
+  const webNames = webBundled !== undefined ? webWorkspacePackageNames(lock) : new Set<string>();
+  const webKeys = new Set((webBundled ?? []).map((e) => `${e.name}@${e.version}`));
+  const out: Component[] = [];
+  for (const { path, pkg, pkgName } of labeled) {
+    if (webBundled !== undefined && webNames.has(pkgName)) {
+      if (!webKeys.has(`${pkgName}@${pkg.version ?? ''}`)) continue;
+    }
     const component: Component = {
       name: pkgName,
       version: pkg.version ?? '',
@@ -88,8 +270,8 @@ export function collectFromLockfile(lock: Lockfile, readNotice?: NoticeReader): 
       source: pkg.resolved ?? '',
       bundled: true,
     };
-    if (pkg.noticeFile && readNotice) {
-      const notice = readNotice(path, pkg.noticeFile);
+    if (readNotice) {
+      const notice = readNotice(path);
       if (notice !== undefined) component.notice = notice;
     }
     out.push(component);
@@ -104,20 +286,26 @@ function readJson<T>(path: string): T {
 
 /**
  * The bundled component tree for a workspace root. With a lockfile the
- * components are its non-dev `node_modules/*` entries. Without one, a
- * workspace declaring external dependencies fails the gate (an
- * undetectable tree); a workspace with none bundles nothing.
+ * components are its non-dev `node_modules/*` entries, filtered by the
+ * `packages/web` Vite bundled-packages manifest when that workspace is in
+ * the lockfile. Every non-dev lockfile package must be installed first
+ * (`npm ci`): a partial install refuses rather than producing different
+ * notices. Without a lockfile, a workspace declaring external dependencies
+ * fails the gate (an undetectable tree); a workspace with none bundles
+ * nothing.
  */
 export function collect(root: string): Component[] {
   const lockPath = join(root, 'package-lock.json');
   if (existsSync(lockPath)) {
-    return collectFromLockfile(readJson<Lockfile>(lockPath), defaultNoticeReader(root));
+    const lock = readJson<Lockfile>(lockPath);
+    const labeled = labeledLockPackages(lock);
+    assertInstalled(root, labeled);
+    const webBundled = lock.packages?.[WEB_WORKSPACE_REL_PATH]
+      ? loadBundledPackagesManifest(root)
+      : undefined;
+    return collectFromLockfile(lock, defaultNoticeReader(root), webBundled);
   }
   const manifests = [join(root, 'package.json')];
-  const rootManifest = readJson<Manifest>(join(root, 'package.json'));
-  const patterns = Array.isArray(rootManifest.workspaces)
-    ? rootManifest.workspaces
-    : rootManifest.workspaces?.packages ?? [];
   const packagesDir = join(root, 'packages');
   if (existsSync(packagesDir)) {
     for (const name of readdirSync(packagesDir)) {
@@ -125,7 +313,6 @@ export function collect(root: string): Component[] {
       if (existsSync(manifest)) manifests.push(manifest);
     }
   }
-  void patterns;
   const external: string[] = [];
   for (const path of manifests) {
     const manifest = readJson<Manifest>(path);

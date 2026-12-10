@@ -55,3 +55,7 @@ C. Required human approvals on `main` now. Rejected while there is one maintaine
 ## Reversal
 
 Milestone contents and thresholds can be re-cut per release; the ruleset can be edited without code changes.
+
+## Amendment 2026-12-10: licence expressions
+
+Owner decision: the licence check reads SPDX expressions as SPDX defines them. An `OR` expression passes when at least one option is on the allowlist (the dependency is used under that licence); an `AND` expression passes only when every part is allowed; brackets group. Unknown ids, `WITH` clauses and malformed expressions fail as undetectable, and expressions with no allowed option still need an owner exception. Notices keep the full expression. OpenSpec change `licence-or-expressions`; prompted by `type-fest@5.10.0` `(MIT OR CC0-1.0)` (M5-03, #65).

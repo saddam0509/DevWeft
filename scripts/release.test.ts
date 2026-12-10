@@ -499,10 +499,32 @@ test('allowed licences pass the check (scenario: An allowed licence passes the c
   for (const license of allowed) {
     assert.deepEqual(checkLicences([component({ name: 'ok', license })]), [], `licence ${license} should pass`);
   }
-  // A complex expression containing a disallowed atom fails.
-  const bad = checkLicences([component({ name: 'bad', license: 'MIT OR GPL-3.0-only' })]);
+});
+
+test('a dual licence with one allowed option passes (scenario: A dual licence with one allowed option passes)', () => {
+  for (const license of ['(MIT OR CC0-1.0)', '(MPL-2.0 OR Apache-2.0)', 'MIT OR GPL-3.0-only', '((MIT) OR CC0-1.0)']) {
+    assert.deepEqual(checkLicences([component({ name: 'dual', license })]), [], `licence ${license} should pass`);
+  }
+});
+
+test('a dual licence with no allowed option fails (scenario: A dual licence with no allowed option fails)', () => {
+  const bad = checkLicences([component({ name: 'elk', license: 'EPL-2.0 OR GPL-3.0-or-later' })]);
   assert.equal(bad.length, 1);
-  assert.match(bad[0]!, /MIT OR GPL-3\.0-only/);
+  assert.match(bad[0]!, /elk@.*EPL-2\.0 OR GPL-3\.0-or-later.*not on the ADR-028 allowlist/);
+});
+
+test('a conjunction needs every part allowed (scenario: A conjunction needs every part allowed)', () => {
+  assert.equal(checkLicences([component({ name: 'both', license: 'MIT AND GPL-3.0-only' })]).length, 1);
+  assert.deepEqual(checkLicences([component({ name: 'both', license: 'MIT AND (Apache-2.0 OR GPL-3.0-only)' })]), []);
+  assert.equal(checkLicences([component({ name: 'both', license: '(MIT AND GPL-3.0-only) OR EPL-2.0' })]).length, 1);
+});
+
+test('malformed or WITH expressions are undetectable (fail closed)', () => {
+  for (const license of ['(MIT OR', 'MIT OR', 'OR MIT', 'MIT)', 'GPL-2.0-only WITH Classpath-exception-2.0', 'MIT OR (']) {
+    const p = checkLicences([component({ name: 'm', license })]);
+    assert.equal(p.length, 1, license);
+    assert.match(p[0]!, /undetectable/, license);
+  }
 });
 
 test('a recorded owner exception passes for exactly that package and version (scenario: A recorded owner exception passes for exactly that package and version)', () => {

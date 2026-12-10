@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -159,7 +159,11 @@ test('about --licences against the real package notices file exits 0', async () 
   // repository root file when the package copy is absent.
   const res = await runMain(['about', '--licences'], REPO_ROOT);
   assert.equal(res.code, 0, res.stderr);
-  assert.match(res.stdout, /No third-party components are bundled\.|alpha/);
+  // every component row of the real notices file is listed (or the file states none are bundled)
+  const names = [...readFileSync(join(REPO_ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8').matchAll(/^\| (?!Name |--- )([^ |]+) \|/gm)]
+    .map((m) => m[1] as string);
+  if (names.length === 0) assert.match(res.stdout, /No third-party components are bundled\./);
+  for (const name of names) assert.ok(res.stdout.includes(name), `${name} listed`);
   void existsSync;
   void mkdirSync;
 });

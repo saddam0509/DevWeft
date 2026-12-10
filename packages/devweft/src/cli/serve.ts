@@ -24,11 +24,11 @@ import { createOmniRouteGateway } from '../gateway/index.ts';
 import type { Gateway } from '../gateway/index.ts';
 import { buildCandidates } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
-import { createController, createLinuxProcessIdentityProbe, reconcileStartup } from '../controller/index.ts';
-import type { Controller, ProjectSettings, ReconcileOptions } from '../controller/index.ts';
+import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, reconcileStartup } from '../controller/index.ts';
+import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
 import { createCheckoutProvider } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
-import { createProcessExecutionBackend } from '../execution/index.ts';
+import { createAgentManagerExecutionBackend, createProcessExecutionBackend } from '../execution/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionHandle } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -47,9 +47,23 @@ import { createBrowserManager, createBrowserRegistry, loadPlaywrightEngine } fro
 import type { BrowserManager } from '../browser/index.ts';
 import { createEvidenceStore } from '../evidence/index.ts';
 import type { EvidenceStore } from '../evidence/index.ts';
+
+// --- M6-01 adaptive concurrency (ADR-023, DW-016/021): live device probe
+// feeding the controller capacity() and the GET /v1/device seam. Marked
+// block: parallel workers — keep edits inside this and the matching
+// deviceSnapshot()/buildController additions.
+import {
+  clampWorkerOverride,
+  createLiveProbe,
+  detectDeviceProfile,
+  recommendSandboxLevel,
+  recommendWorkers,
+} from '../device/index.ts';
+import type { DeviceProbe, DeviceProfile, SandboxRecommendation, WorkerRecommendation } from '../device/index.ts';
 import {
   AccountsError,
   addAccount,
+  buildQuotaView,
   recordSignIn,
   recordSignOut,
   recordLimitPause,
@@ -58,6 +72,7 @@ import {
   accountStateFor,
   requireHumanPrincipal,
 } from '../accounts/index.ts';
+import type { QuotaReader, QuotaViewRow } from '../accounts/index.ts';
 import { rank } from '../ranking/index.ts';
 import type { RankContext } from '../ranking/index.ts';
 import { StoreError } from '../store/index.ts';
@@ -143,12 +158,29 @@ export interface ServeDispatcherOptions {
   skillRegistry?: SkillRegistry;
   /** Injectable execution backend (tests); default is the process backend. */
   backend?: ExecutionBackend;
+  // [m2-07] Opt-in execution substrate: 'agent-manager' runs visible
+  // runner-native sessions instead of the default process backend.
+  executionBackend?: 'process' | 'agent-manager';
   /**
    * Controller-owned browser manager + evidence (M3-08, ADR-026/017):
    * handed to each attempt's socket server so `browser.check` runs
    * controller-side. The stdio child never holds it. Absent ⇒ the tool refuses.
    */
   browser?: { manager: BrowserManager; evidence: EvidenceStore };
+  // --- M3-09 worker supervision (design 1/2): activity + stall stop ---
+  /**
+   * Injectable clock returning epoch milliseconds. Default `Date.now`.
+   * The same clock drives `lastActivityAt` and the stall check.
+   */
+  now?: () => number;
+  /**
+   * Stall threshold in minutes (`stallMinutes` config key; default 15).
+   * `serve` passes the resolved config value (repository may only raise
+   * it). An attempt idle longer than this is stopped on the next tick.
+   */
+  stallMinutes?: number;
+  /** Injectable backend stop reason for a stall (tests assert the whole-tree stop). */
+  stallStopReason?: 'operator-stop';
 }
 
 export interface ServeDispatcher {
@@ -158,6 +190,13 @@ export interface ServeDispatcher {
   dispatchLeased(): Promise<DispatchResult[]>;
   /** Stop live attempts and close their attempt sockets. */
   shutdown(): Promise<void>;
+  // --- M3-09 worker supervision (design 1/2/4) ---
+  /** Snapshot of the in-memory activity map for running attempts. */
+  activitySnapshot(): SupervisionActivity[];
+  /** Build the read-only supervision view over the live activity map. */
+  supervisionView(): ReturnType<typeof buildSupervisionView>;
+  /** Record activity for a running attempt (output/checkpoint/MCP call). */
+  noteActivity(taskId: string, token: number): void;
 }
 
 /**
@@ -203,6 +242,10 @@ interface LiveAttempt {
   handle: ExecutionHandle;
   socketServer?: AttemptSocketServerHandle;
   capability: string;
+  // --- M3-09 (design 1): last activity (epoch ms, in memory only) ---
+  lastActivityAt: number;
+  /** True once a stall stop has been issued for this attempt (test seam). */
+  stalled?: boolean;
 }
 
 const MCP_ENTRYPOINT = fileURLToPath(new URL('../mcp/main.ts', import.meta.url));
@@ -253,21 +296,76 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
   // One SkillRegistry per serve process over the controller data root
   // (M3-08, ADR-024; design decision 1). Tests may inject one.
   const skillRegistry = options.skillRegistry ?? (options.dataRoot ? new SkillRegistry(store, options.dataRoot) : undefined);
-  const backend: ExecutionBackend = options.backend ?? createProcessExecutionBackend({
-    sandbox,
-    controller,
-    logger,
-    ...(options.definitions !== undefined ? { definitions: options.definitions } : {}),
-    ...(options.defaultDefinitionId !== undefined ? { defaultDefinitionId: options.defaultDefinitionId } : {}),
-    parentEnv: options.parentEnv ?? process.env,
-  });
+  // [m2-07] Backend selection (ADR-038): injected backend wins (tests);
+  // `executionBackend: 'agent-manager'` opts into visible runner-native
+  // sessions; anything else is the default process backend. An absent
+  // `agent-manager` CLI refuses starts cleanly — serve never crashes on it.
+  const backend: ExecutionBackend = options.backend ?? (options.executionBackend === 'agent-manager'
+    ? createAgentManagerExecutionBackend({ controller, logger })
+    : createProcessExecutionBackend({
+        sandbox,
+        controller,
+        logger,
+        ...(options.definitions !== undefined ? { definitions: options.definitions } : {}),
+        ...(options.defaultDefinitionId !== undefined ? { defaultDefinitionId: options.defaultDefinitionId } : {}),
+        parentEnv: options.parentEnv ?? process.env,
+      }));
   const live = new Map<string, LiveAttempt>();
+  // --- M3-09 (design 1/2): injectable clock + stall threshold ---
+  const now = options.now ?? Date.now;
+  const stallMs = Math.max(1, Math.floor((options.stallMinutes ?? 15) * 60_000));
   // Startup snapshot: reconciliation covers attempts that predate this
   // dispatcher instance. Attempts leased by this process afterwards are
   // owned here and must never be reconciled against themselves.
   const startupAttempts = new Map(store.listOpenAttempts().map((a) => [`${a.taskId}:${a.token}`, a]));
   let reconciled = false;
   let dispatchChain: Promise<DispatchResult[]> = Promise.resolve([]);
+
+  // --- M3-09 (design 2): stall check on each dispatcher tick. An attempt
+  // idle beyond stallMs is stopped through the backend's existing stop
+  // (whole process tree); the event is recorded before the stop so the
+  // exit mapping and the escalation reasons see it. The task leaves
+  // `running` via the controller: -> retryable, or the tick's phase 3
+  // fails it when the budget is used (which emits supervision.escalated).
+  async function checkStalled(): Promise<void> {
+    const at = now();
+    for (const rec of [...live.values()]) {
+      if (rec.stalled) continue;
+      // Only judge attempts the store still shows running: a leased task
+      // whose worker has not started yet (or already completed) is not a
+      // stall.
+      const row = store.getTask(rec.taskId);
+      if (!row || row.status !== 'running') continue;
+      const idleMs = at - rec.lastActivityAt;
+      if (idleMs <= stallMs) continue;
+      rec.stalled = true;
+      try {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId: rec.taskId,
+          kind: 'attempt-stalled',
+          actor: 'scheduler',
+          payload: { token: rec.token, attempt: rec.attempt, idleMs, reason: 'stalled' },
+        });
+      } catch { /* store closing during shutdown */ }
+      logger.log('warn', 'serve', 'attempt stalled', { task: rec.taskId, attempt: rec.attempt, token: rec.token, idleMs });
+      try {
+        await backend.stop(rec.handle, options.stallStopReason ?? 'operator-stop');
+        // Wait for the exit evidence (recorded by the exit handler above)
+        // so the transition below and any escalation read a complete row.
+        await rec.handle.exit.catch(() => undefined);
+      } catch { /* already exited */ }
+      // Map the stalled exit: running -> retryable (consuming the attempt).
+      // When the budget is already used the scheduler tick's phase 3 moves
+      // retryable -> failed and emits supervision.escalated exactly once.
+      try {
+        const current = store.getTask(rec.taskId);
+        if (current?.status === 'running') {
+          controller.transition(rec.taskId, 'retryable', { actor: 'scheduler', reason: 'stalled' });
+        }
+      } catch { /* task moved under us (completed/parked): its state stands */ }
+    }
+  }
 
   async function ensureReconciled(): Promise<void> {
     if (reconciled) return;
@@ -290,6 +388,14 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       ...(options.reconcile ?? {}),
       probe: baseProbe,
     });
+    // M3-09 design 1: after a restart, the reconciliation start time counts
+    // as activity for any attempt it left running — an attempt is never
+    // judged stalled on stale pre-restart silence.
+    const restartAt = now();
+    for (const att of store.listOpenAttempts()) {
+      const rec = live.get(`${att.taskId}:${att.token}`);
+      if (rec) rec.lastActivityAt = restartAt;
+    }
     // Reconciliation may have returned gone attempts to `ready`; the tick
     // leases them so this pass can dispatch recovered work.
     controller.tick();
@@ -425,6 +531,24 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     const socketPath = attemptSocketPath(options.runtimeRoot, attemptId);
     let socketServer: AttemptSocketServerHandle | undefined;
     if (process.platform !== 'win32') {
+      // --- M3-09 (design 1): a checkpoint or MCP tool call is activity.
+      // The socket server applies calls through the controller's fenced
+      // methods; wrap them so a successful checkpoint refreshes this
+      // attempt's lastActivityAt without touching the mcp module.
+      const activityController: Controller = new Proxy(controller, {
+        get(target, prop) {
+          if (prop === 'checkpoint') {
+            return (...args: Parameters<Controller['checkpoint']>) => {
+              const saved = target.checkpoint(...args);
+              const rec = live.get(`${taskId}:${lease.token}`);
+              if (rec) rec.lastActivityAt = now();
+              return saved;
+            };
+          }
+          const value = Reflect.get(target, prop, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
       socketServer = createAttemptSocketServer({
         runtimeRoot: options.runtimeRoot,
         attemptId,
@@ -432,7 +556,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         owner: lease.owner,
         token: lease.token,
         capability,
-        controller,
+        controller: activityController,
         store,
         ...(options.knowledge ? { knowledge: options.knowledge } : {}),
         ...(options.browser ? { browser: options.browser } : {}),
@@ -510,8 +634,14 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     logger.log('info', 'serve', 'attempt launched', { task: taskId, attempt: attemptNo, token: lease.token });
 
     const liveKey = `${taskId}:${lease.token}`;
-    const rec: LiveAttempt = { taskId, token: lease.token, attempt: attemptNo, handle, socketServer, capability };
+    const rec: LiveAttempt = {
+      taskId, token: lease.token, attempt: attemptNo, handle, socketServer, capability,
+      lastActivityAt: now(),
+    };
     live.set(liveKey, rec);
+    // --- M3-09 (design 1): worker output is activity. onOutput replays
+    // buffered lines immediately; every chunk refreshes lastActivityAt.
+    handle.onOutput(() => { rec.lastActivityAt = now(); });
     void handle.exit.then((exit) => {
       live.delete(liveKey);
       // Record the exit outcome against the attempt first, then end it:
@@ -540,7 +670,37 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
   return {
     async reconcileAndTick(): Promise<void> {
       await ensureReconciled();
+      // --- M3-09 (design 2): stall check runs on every dispatcher tick,
+      // before the scheduler tick, so a stalled attempt's exit is mapped
+      // through the controller in the same pass.
+      await checkStalled();
       controller.tick();
+    },
+
+    // --- M3-09 (design 1/4): activity snapshot + read-only supervision view ---
+    activitySnapshot(): SupervisionActivity[] {
+      const out: SupervisionActivity[] = [];
+      for (const rec of live.values()) {
+        const row = store.getTask(rec.taskId);
+        out.push({
+          taskId: rec.taskId,
+          attempt: rec.attempt,
+          owner: row ? (store.currentLease(rec.taskId)?.owner ?? '') : '',
+          projectId: row?.projectId ?? null,
+          lastActivityAt: rec.lastActivityAt,
+        });
+      }
+      out.sort((x, y) => (x.taskId < y.taskId ? -1 : x.taskId > y.taskId ? 1 : x.attempt - y.attempt));
+      return out;
+    },
+
+    supervisionView() {
+      return buildSupervisionView(store, this.activitySnapshot(), now());
+    },
+
+    noteActivity(taskId: string, token: number): void {
+      const rec = live.get(`${taskId}:${token}`);
+      if (rec) rec.lastActivityAt = now();
     },
 
     dispatchLeased(): Promise<DispatchResult[]> {
@@ -551,6 +711,10 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       const launched: LiveAttempt[] = [];
       const launchPhase = dispatchChain.then(async () => {
         await ensureReconciled();
+        // --- M3-09 (design 2): stall check also runs on the dispatch tick,
+        // before launching new work, so a silent attempt is stopped even
+        // when no other tick calls reconcileAndTick.
+        await checkStalled();
         const taskIds = new Set<string>();
         for (const att of store.listOpenAttempts()) taskIds.add(att.taskId);
         const results: DispatchResult[] = [];
@@ -852,6 +1016,10 @@ export class ServeHandler implements TaskCommandHandler {
    * always runs; no sealed scanner is ever constructed here.
    */
   private readonly skillScanners: readonly SkillScannerPort[];
+  /** M6-01 (ADR-023): live device probe factory; see constructor options. */
+  private readonly deviceProbeFn: () => DeviceProbe;
+  /** M2-09: configured quota readers (design decision 3 — none by default). */
+  private quotaReaders: readonly QuotaReader[] = [];
 
   constructor(
     store: Store,
@@ -871,6 +1039,12 @@ export class ServeHandler implements TaskCommandHandler {
        * a fake through this seam; serve never constructs one itself.
        */
       skillScanners?: readonly SkillScannerPort[];
+      /**
+       * M6-01 (ADR-023): live device probe factory for the controller
+       * `capacity()` and `GET /v1/device`. Default: `createLiveProbe` over
+       * the handler's data root. Tests inject fixture readings here.
+       */
+      deviceProbe?: () => DeviceProbe;
     },
   ) {
     this.store = store;
@@ -883,6 +1057,7 @@ export class ServeHandler implements TaskCommandHandler {
     this.fetchSnapshot = options?.fetchSnapshot;
     this.repositories = options?.repositories ?? {};
     this.skillScanners = options?.skillScanners ?? [];
+    this.deviceProbeFn = options?.deviceProbe ?? (() => createLiveProbe(dataRootPath));
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
@@ -946,10 +1121,29 @@ export class ServeHandler implements TaskCommandHandler {
     // successor order ride on the same store and config the scheduler
     // uses. `successorOrder` receives only the already-eligible set, so
     // ranking re-filters there and never promotes an ineligible deputy.
+    //
+    // --- M6-01 adaptive concurrency (ADR-023; design decision 3) ---
+    // capacity(): probes the device live on every tick and recommends
+    // workers within the effective `maxWorkers` config cap. The tick
+    // leases only while live attempts are below it and never stops a
+    // running worker when it shrinks.
+    const capacity = (): { workers: number; reasons: string[] } => {
+      const probe = this.deviceProbeFn();
+      const maxWorkers = this.config.get('maxWorkers') as number;
+      const rec = recommendWorkers({
+        maxWorkers,
+        freeRamMb: probe.freeRamMb,
+        cpus: probe.cpus,
+        load1: probe.load1,
+        running: this.liveAttemptCount(),
+      });
+      return { workers: rec.workers, reasons: rec.reasons };
+    };
     return createController(this.store, {
       policy,
       candidates,
       projects: [...this.projects.values()],
+      capacity,
       leadership: {
         candidates: () => architectCandidates(this.store, candidates),
         successorOrder: (eligibleCandidates: Candidate[]): Candidate[] => {
@@ -980,6 +1174,60 @@ export class ServeHandler implements TaskCommandHandler {
   /** Run one scheduler tick over the current controller. */
   tick(): void {
     this.controller.tick();
+  }
+
+  // --- M6-01 adaptive concurrency (ADR-023; design decisions 3, 5) -----------
+
+  /** Live attempts across handler projects (leased/running with a current lease). */
+  private liveAttemptCount(): number {
+    let count = 0;
+    for (const projectId of this.projects.keys()) {
+      for (const row of this.store.listTasks(projectId)) {
+        if (row.status !== 'leased' && row.status !== 'running') continue;
+        if (this.store.currentLease(row.id)) count += 1;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Device snapshot for `GET /v1/device` (design decision 5): the live
+   * profile plus the current recommendation within the effective
+   * `maxWorkers` cap and the sandbox recommendation. Read-only; the
+   * user override clamp is applied with no override (effective =
+   * recommended, capped).
+   */
+  async deviceSnapshot(): Promise<{
+    profile: DeviceProfile;
+    maxWorkers: number;
+    recommendation: WorkerRecommendation;
+    sandbox: SandboxRecommendation;
+    running: number;
+  }> {
+    const probe = this.deviceProbeFn();
+    const profile = await detectDeviceProfile(probe);
+    const maxWorkers = this.config.get('maxWorkers') as number;
+    const running = this.liveAttemptCount();
+    const base = recommendWorkers({
+      maxWorkers,
+      freeRamMb: profile.freeRamMb.value,
+      cpus: profile.cpus.value,
+      load1: profile.load1.value,
+      running,
+    });
+    const effective = clampWorkerOverride(base.workers, maxWorkers, base.workers, base.reasons);
+    return {
+      profile,
+      maxWorkers,
+      recommendation: { workers: effective.workers, reasons: effective.reasons },
+      sandbox: recommendSandboxLevel(profile),
+      running,
+    };
+  }
+
+  /** Stable device seam for the API route (M6-01): delegates on every call. */
+  deviceSeam(): { snapshot(): Promise<Awaited<ReturnType<ServeHandler['deviceSnapshot']>>> } {
+    return { snapshot: () => this.deviceSnapshot() };
   }
 
   /**
@@ -1037,6 +1285,31 @@ export class ServeHandler implements TaskCommandHandler {
   closeKnowledgeIndex(): void {
     this.knowledgeIdx?.close();
     this.knowledgeIdx = undefined;
+  }
+
+  // --- M2-09 provider quota view (DW-006/DW-008; ADR-017/021) ---
+
+  /**
+   * Configure the handler's quota readers (M2-09, design decision 3):
+   * readers exist only when serve (or a test) supplies them — no default
+   * reader is ever constructed, so nothing contacts the network. The
+   * OmniRoute gateway reader waits until its quota endpoint is confirmed.
+   */
+  withQuotaReaders(readers: readonly QuotaReader[]): ServeHandler {
+    this.quotaReaders = [...readers];
+    return this;
+  }
+
+  /** The handler's current quota view over its own store (read-only). */
+  async quotaView(): Promise<QuotaViewRow[]> {
+    return buildQuotaView(this.store, this.quotaReaders, Date.now());
+  }
+
+  /** Stable quota seam for the API route (M2-09): delegates per call. */
+  quotaSeam(): { quota(): Promise<Array<Record<string, unknown>>> } {
+    return {
+      quota: async () => (await this.quotaView()) as unknown as Array<Record<string, unknown>>,
+    };
   }
 
   async handleCommand(request: TaskCommandRequest): Promise<TaskCommandResult> {
@@ -1959,6 +2232,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       ...(dispatchOpts.level !== undefined ? { level: dispatchOpts.level } : {}),
       ...(dispatchOpts.mcpServerPath !== undefined ? { mcpServerPath: dispatchOpts.mcpServerPath } : {}),
       ...(dispatchOpts.reconcile !== undefined ? { reconcile: dispatchOpts.reconcile } : {}),
+      // [m2-07] Execution substrate from config (default 'process').
+      executionBackend: (config.get('executionBackend') as 'process' | 'agent-manager') ?? 'process',
       // M3-02: per-attempt `knowledge.search` runs controller-side.
       knowledge: activeHandler.knowledgeSearchSeam(),
       // M3-08: one SkillRegistry over the controller data root, and the
@@ -1967,6 +2242,11 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // adapter registers only when the optional package loads.
       dataRoot: roots.data,
       browser: await createServeBrowser(store, roots.data),
+      // M3-09: stall threshold from the resolved config. The user file is
+      // the only layer serve loads, so a repository can never lower it
+      // below the user value (design 5); project config resolution for
+      // raising applies when a project layer is loaded for the task.
+      stallMinutes: config.get('stallMinutes') as number,
     });
     await dispatcher.reconcileAndTick();
   } else {
@@ -1982,6 +2262,17 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       handlers: activeHandler,
       // M3-02: read-scope knowledge search over the handler's index.
       knowledge: activeHandler.knowledgeSearchSeam(),
+      // M3-09: read-scope supervision view over the store + the
+      // dispatcher's live activity map (read-only; absent dispatcher ⇒
+      // empty running list over the store's recent events).
+      supervision: () => (dispatcher
+        ? dispatcher.supervisionView()
+        : buildSupervisionView(store, [], Date.now())),
+      // M6-01: read-scope device profile + recommendation over the live probe.
+      device: activeHandler.deviceSeam(),
+      // M2-09: read-scope quota view over the handler's readers (none by
+      // default — serviced as unknown until an official reader is wired).
+      quota: activeHandler.quotaSeam(),
       port: options.port ?? 0,
     });
   } catch (err) {

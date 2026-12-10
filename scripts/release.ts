@@ -30,6 +30,7 @@ interface LockPackage {
   license?: string;
   resolved?: string;
   dev?: boolean;
+  link?: boolean;
 }
 
 interface Lockfile {
@@ -56,7 +57,8 @@ function licenseId(license: string): string {
 export function collectFromLockfile(lock: Lockfile): Component[] {
   const out: Component[] = [];
   for (const [path, pkg] of Object.entries(lock.packages ?? {})) {
-    if (!path.startsWith('node_modules/') || pkg.dev === true) continue;
+    // `link` entries are workspace symlinks to first-party packages, never bundled third-party code.
+    if (!path.startsWith('node_modules/') || pkg.dev === true || pkg.link === true) continue;
     const name = path.slice('node_modules/'.length);
     // Nested node_modules paths (a/node_modules/b) name the inner package.
     const inner = name.lastIndexOf('node_modules/');

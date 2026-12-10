@@ -31,11 +31,26 @@ import type {
 const DEFAULT_API_VERSION = '1.0.0';
 const COOKIE_NAME = 'dw_session';
 
+/**
+ * Injected knowledge search (M3-02, ADR-025): the api module never imports
+ * the knowledge module — serve passes the controller-owned `KnowledgeIndex`
+ * (structurally identical) through `createApiServer` options. Absent ⇒ the
+ * route answers 501 like other unwired handlers.
+ */
+export interface KnowledgeSearchSeam {
+  search(input: { projectId: string; query: string; limit?: number }): Array<{
+    path: string;
+    kind: string;
+    snippet: string;
+    score: number;
+  }>;
+}
+
 interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search';
 }
 
 const ROUTES: readonly Route[] = [
@@ -66,6 +81,10 @@ const ROUTES: readonly Route[] = [
   // handler, which gates it with the human-principal check — scope
   // admission alone never authorises a leadership change.
   { method: 'GET', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'read', kind: 'leadership-get' },
+  // Project knowledge search (DW-013, M3-02, ADR-025/018): read scope,
+  // served from the injected controller-owned KnowledgeIndex seam — the
+  // api module opens no index file. Results are labelled data.
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'knowledge', 'search'], scope: 'read', kind: 'knowledge-search' },
   { method: 'POST', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'local', kind: 'command' },
   // Git remotes (ADR-028; M4-01): reads are read-scope and served from the
   // store; writes (connect, scope changes, push, GitHub ops) are local-scope
@@ -192,11 +211,16 @@ interface ApiInternals {
   apiVersion: string;
   devweftVersion: string;
   handlers?: ApiServerOptions['handlers'];
+  /** Injected knowledge search seam (M3-02); absent ⇒ route answers 501. */
+  knowledge?: KnowledgeSearchSeam;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
   subscribers: Set<(event: StoredEvent) => void>;
 }
+
+const KNOWLEDGE_KINDS = new Set(['doc', 'spec', 'adr', 'task', 'code']);
+const KNOWLEDGE_PORT_MAX = 100;
 
 function errorMessageFor(code: string): string {
   switch (code) {
@@ -265,7 +289,7 @@ function sseFrame(event: StoredEvent, redactor: Redactor): string {
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -279,6 +303,7 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
     apiVersion: options.apiVersion ?? DEFAULT_API_VERSION,
     devweftVersion: options.devweftVersion ?? VERSION,
     handlers: options.handlers,
+    knowledge: options.knowledge,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -552,6 +577,55 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
               return;
             }
             writeJson(res, 200, { remote: serializeRemote(row) }, redactor);
+            return;
+          }
+          case 'knowledge-search': {
+            // Read-scope admission already ran (ADR-018). The seam is the
+            // controller-owned KnowledgeIndex (ADR-017/025); the api module
+            // opens no index file. Results are labelled data (DW-023) and
+            // fail safe: unwired → 501, failing seam → 503, no match → [].
+            if (!internals.knowledge) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const q = url.searchParams.get('q');
+            if (q === null) {
+              writeEnvelope(res, 400, 'bad-request', 'q query parameter is required', redactor);
+              return;
+            }
+            const kind = url.searchParams.get('kind');
+            if (kind !== null && !KNOWLEDGE_KINDS.has(kind)) {
+              writeEnvelope(res, 400, 'bad-request', `invalid kind "${kind}" (one of doc, spec, adr, task, code)`, redactor);
+              return;
+            }
+            const limitRaw = url.searchParams.get('limit');
+            let limit: number | undefined;
+            if (limitRaw !== null && limitRaw !== '') {
+              const parsed = Number(limitRaw);
+              if (!Number.isFinite(parsed)) {
+                writeEnvelope(res, 400, 'bad-request', `invalid limit "${limitRaw}"`, redactor);
+                return;
+              }
+              limit = parsed;
+            }
+            const projectId = decodeURIComponent(params.id as string);
+            try {
+              // The port has no kind parameter: fetch its maximum, filter,
+              // then slice to the normalised bound (design.md).
+              const wanted = kind === null ? limit : KNOWLEDGE_PORT_MAX;
+              const rows = internals.knowledge.search({ projectId, query: q, limit: wanted });
+              const filtered = kind === null ? rows : rows.filter((r) => r.kind === kind);
+              const bounded = limit === undefined
+                ? filtered.slice(0, 10)
+                : filtered.slice(0, Math.min(Math.max(Math.floor(limit), 0), KNOWLEDGE_PORT_MAX));
+              writeJson(res, 200, {
+                projectId,
+                source: 'data',
+                results: bounded.map((r) => ({ path: r.path, kind: r.kind, snippet: r.snippet, score: r.score })),
+              }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'knowledge-unavailable', 'knowledge index unavailable; a rebuild may be needed', redactor);
+            }
             return;
           }
           case 'events': {

@@ -34,6 +34,8 @@ import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
 import { attemptSocketPath, createAttemptSocketServer } from '../mcp/index.ts';
 import type { AttemptSocketServerHandle } from '../mcp/index.ts';
+import { createKnowledgeIndex } from '../knowledge/index.ts';
+import type { KnowledgeIndex } from '../knowledge/index.ts';
 
 export { reconcileStartup };
 export type { ReconcileOptions };
@@ -63,8 +65,6 @@ import type { RemoteService } from '../remote/index.ts';
 import { SkillsError, approveSkill, overrideSkill, rejectSkill } from '../skills/index.ts';
 import { createOnboardingService, OnboardingError } from '../onboarding/index.ts';
 import type { ImportSource, ManualDef, OnboardingChoice, OnboardingService } from '../onboarding/index.ts';
-import { createKnowledgeIndex } from '../knowledge/index.ts';
-import type { KnowledgeIndex } from '../knowledge/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -122,6 +122,12 @@ export interface ServeDispatcherOptions {
   mcpServerPath?: string;
   /** Startup reconciliation options (probe/stopper injection). */
   reconcile?: ReconcileOptions;
+  /**
+   * Controller-side knowledge search (M3-02, ADR-025/017): handed to each
+   * attempt's socket server so `knowledge.search` runs in this process.
+   * The stdio child never holds it. Absent ⇒ the tool refuses.
+   */
+  knowledge?: { search(input: { projectId: string; query: string; limit?: number }): Array<{ path: string; kind: string; snippet: string; score: number }> };
 }
 
 export interface ServeDispatcher {
@@ -305,6 +311,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         capability,
         controller,
         store,
+        ...(options.knowledge ? { knowledge: options.knowledge } : {}),
       });
       try {
         await socketServer.listen();
@@ -705,12 +712,13 @@ export class ServeHandler implements TaskCommandHandler {
   /** M2-08a: network snapshot fetch for the opt-in refresh (injected in tests). */
   private readonly fetchSnapshot?: (destination: string) => Promise<unknown>;
   /**
-   * M4-02 project onboarding (DW-015): projectId → source root, mirroring the
-   * dispatch repositories map. Onboarding (analyse/spec import) resolves
-   * roots only from here; unknown projects are refused, never guessed.
+   * M3-02 (ADR-025/017): registered project repository roots
+   * (projectId → absolute path), the same map the dispatcher launches
+   * from. The knowledge index resolves a project's source root here;
+   * an unregistered project is unknown and searches empty.
    */
   private readonly repositories: Record<string, string>;
-  /** M4-02: lazily built knowledge index over `repositories` (see `knowledgeIndex()`). */
+  /** M3-02: the controller-owned knowledge index, constructed lazily. */
   private knowledgeIdx: KnowledgeIndex | undefined;
 
   constructor(
@@ -723,6 +731,7 @@ export class ServeHandler implements TaskCommandHandler {
       listing?: ListingSource;
       gateway?: Gateway;
       fetchSnapshot?: (destination: string) => Promise<unknown>;
+      /** Registered project repository roots (projectId → absolute path). */
       repositories?: Record<string, string>;
     },
   ) {
@@ -846,6 +855,49 @@ export class ServeHandler implements TaskCommandHandler {
   /** Register a project discovered at startup (seeding) without a task row. */
   registerProject(projectId: string): void {
     this.ensureProject(projectId);
+  }
+
+  /**
+   * The controller-owned knowledge index (M3-02, ADR-025/017): constructed
+   * lazily, once, from the handler's data root and the registered project
+   * repository roots, and reused by the API read route and the MCP
+   * dispatcher. Only this process opens the index files. A corrupt index
+   * is rebuilt by the port from source and recorded as a store event.
+   */
+  knowledgeIndex(): KnowledgeIndex {
+    if (!this.knowledgeIdx) {
+      const repositories = this.repositories;
+      this.knowledgeIdx = createKnowledgeIndex({
+        dataRoot: this.dataRootPath,
+        projectRoot: (projectId) => repositories[projectId],
+        onCorrupt: (projectId, message) => {
+          this.store.appendEvent({
+            projectId,
+            kind: 'knowledge.index-rebuilt',
+            actor: 'serve',
+            payload: { detail: message },
+          });
+        },
+      });
+    }
+    return this.knowledgeIdx;
+  }
+
+  /**
+   * Stable search seam for the API route and the MCP dispatcher (M3-02):
+   * delegates to the handler's current index on every call, so closing
+   * and reopening the index never leaves a consumer holding a dead port.
+   */
+  knowledgeSearchSeam(): { search(input: { projectId: string; query: string; limit?: number }): Array<{ path: string; kind: string; snippet: string; score: number }> } {
+    return {
+      search: (input) => this.knowledgeIndex().search(input),
+    };
+  }
+
+  /** Close the knowledge index (idempotent; a fresh one is built on demand). */
+  closeKnowledgeIndex(): void {
+    this.knowledgeIdx?.close();
+    this.knowledgeIdx = undefined;
   }
 
   async handleCommand(request: TaskCommandRequest): Promise<TaskCommandResult> {
@@ -1398,22 +1450,6 @@ export class ServeHandler implements TaskCommandHandler {
     }
   }
 
-  /**
-   * The controller's knowledge index (M4-02, ADR-017/025): built lazily over
-   * the data root, resolving project roots from the dispatch repositories.
-   * Deliberately a small private factory: the architect unifies this with
-   * M3-02's knowledge wiring at integration.
-   */
-  private knowledgeIndex(): KnowledgeIndex {
-    if (this.knowledgeIdx === undefined) {
-      const repositories = this.repositories;
-      this.knowledgeIdx = createKnowledgeIndex({
-        dataRoot: this.dataRootPath,
-        projectRoot: (projectId) => repositories[projectId],
-      });
-    }
-    return this.knowledgeIdx;
-  }
 }
 
 /**
@@ -1541,6 +1577,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   const activeHandler = new ServeHandler(store, config, 'cli', roots.data, roots.config, {
     listing,
     ...(gateway ? { gateway } : {}),
+    // M3-02: the handler's knowledge index resolves project roots from
+    // the same repository map the dispatcher launches from.
+    repositories: options.dispatch?.repositories ?? {},
   });
   for (const projectId of seedProjects(store)) {
     activeHandler.registerProject(projectId);
@@ -1585,6 +1624,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       ...(dispatchOpts.level !== undefined ? { level: dispatchOpts.level } : {}),
       ...(dispatchOpts.mcpServerPath !== undefined ? { mcpServerPath: dispatchOpts.mcpServerPath } : {}),
       ...(dispatchOpts.reconcile !== undefined ? { reconcile: dispatchOpts.reconcile } : {}),
+      // M3-02: per-attempt `knowledge.search` runs controller-side.
+      knowledge: activeHandler.knowledgeSearchSeam(),
     });
     await dispatcher.reconcileAndTick();
   } else {
@@ -1598,6 +1639,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       store,
       tokenFile: join(roots.config, 'api-token'),
       handlers: activeHandler,
+      // M3-02: read-scope knowledge search over the handler's index.
+      knowledge: activeHandler.knowledgeSearchSeam(),
       port: options.port ?? 0,
     });
   } catch (err) {
@@ -1649,6 +1692,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
 
   clearInterval(timer);
   if (dispatcher) await dispatcher.shutdown().catch(() => {});
+  activeHandler.closeKnowledgeIndex();
   gateway?.close();
   await server.close();
   // Remove this instance's discovery files, so a client starting after the

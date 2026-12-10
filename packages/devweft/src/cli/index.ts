@@ -19,6 +19,7 @@ import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runLeaderCommand } from './leader.ts';
+import { runKnowledgeCommand } from './knowledge.ts';
 import { runRemoteCommand } from './remote.ts';
 import { runSkillCommand } from './skill.ts';
 import { runOnboardCommand } from './onboard.ts';
@@ -64,6 +65,7 @@ Commands:
   config get|set|unset|explain <key> [value] [--project] [--all]
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
   leader show|set|auto --project <id> [candidates…]
+  knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
   skill list|show|approve|override|reject <args>
   onboard --project <id> analyse|import|manual|skip|defer
@@ -392,6 +394,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017 single writer): the running
       // controller owns the store; leader commands go through its API.
       const code = await runLeaderCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'knowledge': {
+      // Loopback client only (ADR-017 single writer): the running
+      // controller owns the knowledge index; knowledge commands go
+      // through its API (read scope, ADR-018/025).
+      const code = await runKnowledgeCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'remote': {

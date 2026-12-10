@@ -7,7 +7,7 @@ Provides operating presets and an optional learning layer for students and profe
 
 ### Requirement: Presets set ordinary, overridable defaults only
 
-Applying preset `student` or `standard` SHALL write ordinary configuration values only; every value a preset sets SHALL remain individually changeable, and no preset SHALL hide a feature or view. (DW-021, DW-022; ADR-031; VISION.md principle 11)
+Applying preset `student` or `standard` SHALL set ordinary, preset-derived configuration values only; every preset-derived value SHALL remain individually changeable, and no preset SHALL hide a feature or view. (DW-021, DW-022; ADR-031; VISION.md principle 11)
 
 #### Scenario: Student preset sets free-only spend and learning on
 
@@ -31,7 +31,7 @@ Applying preset `student` or `standard` SHALL write ordinary configuration value
 
 ### Requirement: Learning layer is off by default except under the student preset
 
-The learning layer SHALL be off by default, SHALL be on when preset `student` is applied, and SHALL be changeable independently of any preset. (DW-021, DW-022; VISION.md principle 11)
+The learning layer SHALL be off by default, SHALL be on through the preset-derived effective default when preset `student` is applied, and SHALL be changeable independently of any preset. (DW-021, DW-022; VISION.md principle 11)
 
 #### Scenario: Default is off outside the student preset
 
@@ -50,7 +50,7 @@ The learning layer SHALL be off by default, SHALL be on when preset `student` is
 
 ### Requirement: Project files cannot widen spend through a preset
 
-A preset applied or set from a project file SHALL obey the tighten-only rule of capability `configuration`: it SHALL only tighten, never widen, the spend policy or any trust setting. (DW-021, DW-023; ADR-031, ADR-021)
+A preset applied or set from a project file SHALL derive its values only through the tighten-only rule of capability `configuration`: preset-derived values SHALL only tighten, never widen, the spend policy or any trust setting. (DW-021, DW-023; ADR-031, ADR-021)
 
 #### Scenario: Project preset attempting to widen spend is ignored
 

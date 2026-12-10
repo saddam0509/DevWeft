@@ -6,7 +6,7 @@ Defines the three-layer provider catalogue (models.dev snapshot, live listing, r
 ## Requirements
 
 ### Requirement: Three-layer catalogue
-The system SHALL maintain a read-only `catalogue_snapshot` table populated from a models.dev-shaped snapshot (bundled per release or loaded from the owner-supplied file under the user config root; this change bundles no third-party data), a live listing via a `LiveListing` port (`candidate.listed`), and a reviewed `overlay` table from the M1-14 loader only; it SHALL never write the overlay file (ADR-021, ADR-038; DW-005, DW-006).
+The system SHALL maintain a read-only `catalogue_snapshot` table populated from a models.dev-shaped snapshot (bundled per release or loaded from the owner-supplied file under the user config root; this change bundles no third-party data), a live listing via a `LiveListing` port (`candidate.listed`), and a reviewed `overlay` table from the M1-14 loader only, plus the startup-loaded reviewed overlay file as the fourth evidence input the controller rebuild reads (gaps only, stored evidence wins); it SHALL never write the overlay file (ADR-021, ADR-038; DW-005, DW-006).
 
 #### Scenario: Snapshot bundled with release
 - **WHEN** a new DevWeft release is built
@@ -23,6 +23,10 @@ The system SHALL maintain a read-only `catalogue_snapshot` table populated from 
 #### Scenario: Until the overlay is verified only local and explicitly approved models are eligible
 - **WHEN** no verified upstream overlay entry exists for a provider
 - **THEN** only `local` models and models with a human-reviewed local overlay entry are eligible
+
+#### Scenario: Startup rebuild reads reviewed file evidence when stored layers are empty
+- **WHEN** `devweft serve` starts with no stored snapshot or overlay rows AND the owner-only reviewed file lists an `allowedRunners` runner
+- **THEN** the rebuilt candidate carries the file's access, price, limit and tool-call evidence, and no `catalogue refresh` is needed for the documented owner path
 
 ### Requirement: Overlay table stores per-provider access and training metadata
 The system SHALL store in `overlay` per provider (and per model where they differ): `access` (one of `local`, `api-key`, `free-tier`, `subscription-cli`), `trainsOnPrompts` (boolean or absent), `tos_summary`, `tos_source` (URL) and `last_verified` (date), populated only from the reviewed overlay loader. The overlay is the only place where the training statement is defined; the `catalogue_snapshot` provides base model data (ADR-021; DW-005, DW-023).

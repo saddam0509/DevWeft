@@ -10,14 +10,14 @@ test('migration 4 creates catalogue tables on a fresh database (scenario: Snapsh
   const dir = mkdtempSync(join(tmpdir(), 'devweft-store-cat-'));
   try {
     const file = join(dir, 'devweft.db');
-    assert.equal(LATEST_SCHEMA_VERSION, 4);
+    assert.ok(LATEST_SCHEMA_VERSION >= 4);
     const store = openStore(file);
-    assert.equal(store.schemaVersion(), 4);
+    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
     store.close();
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
-      assert.deepEqual(versions, [1, 2, 3, 4]);
+      assert.deepEqual(versions, Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1));
       const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r) => r.name);
       for (const t of ['catalogue_snapshot', 'overlay', 'catalogue_meta']) {
         assert.ok(tables.includes(t), `missing table ${t}`);
@@ -90,12 +90,12 @@ test('a version-3 database upgrades in place to 4 on open', () => {
     });
     v3.close();
     const v4 = openStore(file);
-    assert.equal(v4.schemaVersion(), 4);
+    assert.equal(v4.schemaVersion(), LATEST_SCHEMA_VERSION);
     v4.close();
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
-      assert.deepEqual(versions, [1, 2, 3, 4]);
+      assert.deepEqual(versions, Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1));
     } finally {
       raw.close();
     }

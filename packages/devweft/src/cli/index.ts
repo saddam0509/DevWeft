@@ -17,6 +17,7 @@ import { runDoctor } from './doctor.ts';
 import { runLogs } from './logs.ts';
 import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
+import { runAccountCommand } from './accounts.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
@@ -57,6 +58,7 @@ Commands:
   logs [-f] [--task <id>] [--events]
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
+  account add|status|list|sign-in|sign-out|pause|clear-pause <args>
   approve <gate-id>
   ui
   about --licences           third-party notices (name, version, licence)
@@ -365,6 +367,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'config': {
       return { code: await runConfigDispatch(io, roots, args, json) };
+    }
+    case 'account': {
+      // Loopback client only (ADR-017 single writer): the running
+      // controller owns the store; account commands go through its API.
+      const code = await runAccountCommand({ roots, args, json, host, port }, io);
+      return { code };
     }
     case 'provider': {
       const sub = args[0] ?? '';

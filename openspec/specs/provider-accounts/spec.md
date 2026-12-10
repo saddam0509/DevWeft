@@ -79,6 +79,17 @@ The system SHALL allow changes to `project_settings.spend_policy`, `training_con
 - **WHEN** no verified upstream overlay entry exists, AND a human has reviewed and added a local overlay entry giving an authorised access class
 - **THEN** the model is explicitly approved and `access-unverified` does not appear (see `provider-eligibility`)
 
+### Requirement: Account mutations require a human principal at the CLI boundary
+Account writes via `devweft account` SHALL require a human principal with `local` scope (ADR-018 admission `Principal`); a non-human principal SHALL be refused before any write, and no account command SHALL accept credential material (ADR-021, ADR-018; DW-006, DW-011).
+
+#### Scenario: Non-human principal cannot mutate accounts
+- **WHEN** an agent principal without `local` scope attempts `devweft account sign-in` or `pause`
+- **THEN** the command is refused and no account or pause row changes
+
+#### Scenario: Human principal records sign-in state
+- **WHEN** a human at the local CLI records `devweft account sign-in --id <account-id>`
+- **THEN** `signedIn` becomes true with a sign-in timestamp, and no credential is stored
+
 ### Requirement: Gateway route evidence is read-only and fails closed on unknown topology
 The `Gateway` port SHALL resolve one alias to route evidence by read-only GET requests to a loopback gateway, registering the destination with the platform; unknown, partial or unreachable topology SHALL yield unknown members, never an empty or guessed list (ADR-015; ADR-038; ADR-021; DW-011).
 

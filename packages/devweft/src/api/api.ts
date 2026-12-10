@@ -10,7 +10,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { VERSION } from '../index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
-import type { Store, StoredEvent } from '../store/index.ts';
+import type { Store, StoredAccount, StoredEvent } from '../store/index.ts';
 import { catalogueStatus } from '../catalogue/index.ts';
 import { admit } from './admit.ts';
 import { requireBearerToken } from './token.ts';
@@ -33,7 +33,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh';
 }
 
 const ROUTES: readonly Route[] = [
@@ -52,6 +52,13 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-merge'], scope: 'approve', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-reject'], scope: 'approve', kind: 'command' },
+  // Provider accounts (ADR-021; M2-03): reads are read-scope and served
+  // from the store like task reads; writes delegate to the handler, which
+  // gates them with the human-principal check (ADR-017 single writer).
+  { method: 'GET', segments: ['v1', 'accounts'], scope: 'read', kind: 'account-list' },
+  { method: 'GET', segments: ['v1', 'accounts', ':id'], scope: 'read', kind: 'account-get' },
+  { method: 'POST', segments: ['v1', 'accounts'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'accounts', ':id', 'commands'], scope: 'local', kind: 'command' },
 ];
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
@@ -74,6 +81,19 @@ function matchRoute(method: string, segments: string[]): { route: Route; params:
     pathMatched = true;
   }
   return pathMatched ? { methodNotAllowed: true } : null;
+}
+
+/** Identity + sign-in state + current pause: the account read shape (ADR-021). */
+function serializeAccount(store: Store, row: StoredAccount): Record<string, unknown> {
+  const pause = store.getLimitPause(row.id);
+  return {
+    id: row.id,
+    provider: row.provider,
+    signedIn: row.signedIn,
+    signedInAt: row.signedInAt,
+    pausedUntil: pause ? pause.pausedUntil : null,
+    resetSource: pause ? pause.resetSource : null,
+  };
 }
 
 function hashId(value: string): string {
@@ -394,6 +414,24 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
               expiry: lease?.expiry ?? null,
               attempt: task.attempt ?? 0,
             }, redactor);
+            return;
+          }
+          case 'account-list': {
+            const provider = url.searchParams.get('provider');
+            const accounts = internals.store
+              .listAccounts(provider === null || provider === '' ? undefined : provider)
+              .map((row) => serializeAccount(internals.store, row));
+            writeJson(res, 200, { accounts }, redactor);
+            return;
+          }
+          case 'account-get': {
+            const id = decodeURIComponent(params.id as string);
+            const row = internals.store.getAccount(id);
+            if (row === null) {
+              writeEnvelope(res, 404, 'not-found', `unknown account "${id}"`, redactor);
+              return;
+            }
+            writeJson(res, 200, { account: serializeAccount(internals.store, row) }, redactor);
             return;
           }
           case 'events': {

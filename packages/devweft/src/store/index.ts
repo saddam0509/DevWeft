@@ -27,11 +27,15 @@ export type {
   OverlayRowInput,
   RecordAttemptInput,
   SaveCheckpointInput,
+  SetLimitPauseInput,
+  StoredAccount,
   StoredAttempt,
   StoredCheckpoint,
   StoredEvent,
+  StoredLimitPause,
   StoredReview,
   TaskRow,
+  UpsertAccountInput,
 } from './types.ts';
 
 /** The durable store port (ADR-017). */

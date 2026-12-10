@@ -226,6 +226,35 @@ export interface OverlayRow {
 /** Input row for `replaceOverlayRows` (same shape as the stored row). */
 export type OverlayRowInput = OverlayRow;
 
+/**
+ * One `evidence` row (migration 8, M3-06): a content-addressed artefact
+ * recorded for a task attempt. `sha256` names the stored file under
+ * `<data>/evidence/<sha256>`; `size` is the stored byte length. The matching
+ * `evidence-recorded` event is the audit linkage (capability `task-lifecycle`).
+ */
+export interface StoredEvidence {
+  id: number;
+  taskId: string;
+  projectId: string;
+  attempt: number;
+  kind: string;
+  sha256: string;
+  size: number;
+  engine: string | null;
+  recordedAt: number;
+}
+
+/** Input for `insertEvidence` (migration 8, M3-06). `projectId` comes from the task row. */
+export interface InsertEvidenceInput {
+  taskId: string;
+  attempt: number;
+  kind: string;
+  /** Lowercase SHA-256 hex of the stored bytes (64 chars). */
+  sha256: string;
+  size: number;
+  engine?: string | null;
+}
+
 /** Input for `interruptAttempt` (atomic interruption + release, M1-12). */
 export interface InterruptAttemptInput {
   taskId: string;

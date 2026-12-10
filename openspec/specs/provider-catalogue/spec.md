@@ -80,6 +80,10 @@ The system SHALL expose read-only CLI commands `devweft provider list`, `devweft
 - **WHEN** an opted-in refresh has failed and a previous snapshot exists
 - **THEN** the GET catalogue endpoint returns 200 with the previous snapshot and a `refresh_failure` status field, not HTTP 500
 
+#### Scenario: Missing catalogue CLI failure explains how to obtain one
+- **WHEN** a user runs `devweft provider list` or `devweft model list` on a fresh install with no catalogue snapshot loaded
+- **THEN** the command still exits `1` and explains how to obtain a catalogue: enable `catalogueRefresh` and run `devweft catalogue refresh`, or place a snapshot at the exact path the loader reads
+
 ### Requirement: Catalogue reads and refresh go through the running controller
 Catalogue reads and the opt-in refresh SHALL go through the running controller (`devweft serve`); the CLI SHALL NOT open the store (ADR-017 single writer). `POST /v1/catalogue/refresh` (scope `local`) reloads the owner files on the controller store only when opted in.
 

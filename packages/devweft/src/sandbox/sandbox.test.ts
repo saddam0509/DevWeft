@@ -1,15 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createSandboxBackend, seatbeltProfile } from './index.ts';
+import { createSandboxBackend } from './index.ts';
 
 const linuxOnly = process.platform !== 'linux';
 const darwinOnly = process.platform !== 'darwin' ? 'macOS only' : false;
 const win32Only = process.platform !== 'win32' ? 'Windows only' : false;
+
+/** Skip reason for real-OS sandbox runs when the host mechanism is unusable. */
+async function hostSandboxSkip(level: 'L1' | 'L2'): Promise<string | false> {
+  const backend = createSandboxBackend();
+  const info = (await backend.levels()).find((l) => l.level === level);
+  return info?.available ? false : `sandbox ${level} unavailable on this host: ${info?.reason ?? 'unknown'}`;
+}
 
 async function collect(stream: NodeJS.ReadableStream | null): Promise<string> {
   assert.ok(stream, 'expected a piped stream');
@@ -92,7 +99,7 @@ test('run at unavailable level exits sandbox-unavailable and starts no process',
 
 // ---------- macOS levels (injected platform, runs anywhere) ----------
 
-test('darwin: L0 available, L1 probed via Seatbelt, L2 unavailable with reason', async () => {
+test('darwin: L0 available, L1 probed via Seatbelt, L2 sealed available when the trial passes', async () => {
   const backend = createSandboxBackend({
     platform: 'darwin',
     release: '23.5.0',
@@ -107,11 +114,11 @@ test('darwin: L0 available, L1 probed via Seatbelt, L2 unavailable with reason',
   assert.equal(l0?.available, true, 'macOS L0 must be available');
   assert.match(l0?.label ?? '', /reduced isolation/);
   assert.equal(l1?.available, true, 'Seatbelt trial ok must report L1 available');
-  assert.equal(l2?.available, false);
-  assert.match(l2?.reason ?? '', /later task/);
+  assert.equal(l2?.available, true, 'L2 sealed must follow the passing Seatbelt trial');
+  assert.match(l2?.label ?? '', /sealed/);
 });
 
-test('darwin: missing sandbox-exec is reported with its reason', async () => {
+test('darwin: missing sandbox-exec is reported with its reason (L2 with the same reason)', async () => {
   const backend = createSandboxBackend({
     platform: 'darwin',
     release: '23.5.0',
@@ -121,14 +128,17 @@ test('darwin: missing sandbox-exec is reported with its reason', async () => {
   });
   const levels = await backend.levels();
   const l1 = levels.find((l) => l.level === 'L1');
+  const l2 = levels.find((l) => l.level === 'L2');
   const l0 = levels.find((l) => l.level === 'L0');
   assert.equal(l1?.available, false);
   assert.match(l1?.reason ?? '', /sandbox-exec/);
+  assert.equal(l2?.available, false, 'L2 must follow the missing sandbox-exec');
+  assert.equal(l2?.reason, l1?.reason, 'L2 unavailable reason must be the L1 reason');
   assert.equal(l0?.available, true);
   assert.match(l0?.label ?? '', /reduced isolation/);
 });
 
-test('darwin: failed Seatbelt trial is unavailable with the trial reason', async () => {
+test('darwin: failed Seatbelt trial is unavailable with the trial reason (L2 with the same reason)', async () => {
   const backend = createSandboxBackend({
     platform: 'darwin',
     release: '23.5.0',
@@ -136,9 +146,13 @@ test('darwin: failed Seatbelt trial is unavailable with the trial reason', async
     which: () => '/usr/bin/sandbox-exec',
     seatbeltTrial: () => ({ ok: false, detail: 'sandbox-exec: profile parse error' }),
   });
-  const l1 = (await backend.levels()).find((l) => l.level === 'L1');
+  const levels = await backend.levels();
+  const l1 = levels.find((l) => l.level === 'L1');
+  const l2 = levels.find((l) => l.level === 'L2');
   assert.equal(l1?.available, false);
   assert.match(l1?.reason ?? '', /profile parse error/);
+  assert.equal(l2?.available, false, 'L2 must follow the failed Seatbelt trial');
+  assert.equal(l2?.reason, l1?.reason);
 });
 
 test('darwin: run at unavailable L1 exits sandbox-unavailable and starts no process', async () => {
@@ -173,8 +187,8 @@ test('win32: L0 only, labelled reduced isolation, L1/L2 unavailable with reasons
   assert.equal(l1?.available, false);
   assert.match(l1?.reason ?? '', /L0 only/);
   assert.match(l1?.reason ?? '', /WSL2/);
-  assert.equal(l2?.available, false);
-  assert.match(l2?.reason ?? '', /later task/);
+  assert.equal(l2?.available, false, 'Windows L2 must stay unavailable (native Windows is L0 only)');
+  assert.match(l2?.reason ?? '', /L0 only/);
 });
 
 test('win32: missing taskkill makes L0 unavailable with its reason', async () => {
@@ -260,11 +274,142 @@ test('unsupported 32-bit arch reports every level unavailable', async () => {
   }
 });
 
-test('L2 is reported unavailable in this task (sealed runs are a later task)', async () => {
+// ---------- L2 levels (injected probes, runs anywhere) ----------
+
+test('levels: L2 sealed available on Linux when the bwrap trial passes', async () => {
   const backend = createSandboxBackend({ platform: 'linux', which: () => '/usr/bin/bwrap', bwrapTrial: () => ({ ok: true }) });
   const l2 = (await backend.levels()).find((l) => l.level === 'L2');
+  assert.equal(l2?.available, true, 'L2 sealed must follow the passing bwrap trial');
+  assert.match(l2?.label ?? '', /sealed/);
+});
+
+test('levels: L2 unavailable with the L1 reason when the bwrap trial fails', async () => {
+  const backend = createSandboxBackend({
+    platform: 'linux',
+    which: () => '/usr/bin/bwrap',
+    bwrapTrial: () => ({ ok: false, detail: 'bwrap: setting up uid map: Permission denied' }),
+  });
+  const levels = await backend.levels();
+  const l1 = levels.find((l) => l.level === 'L1');
+  const l2 = levels.find((l) => l.level === 'L2');
   assert.equal(l2?.available, false);
-  assert.match(l2?.reason ?? '', /later task/);
+  assert.equal(l2?.reason, l1?.reason, 'L2 unavailable reason must be the L1 reason');
+  assert.match(l2?.reason ?? '', /Permission denied/);
+});
+
+test('levels: missing bwrap makes L2 unavailable with the missing-binary reason', async () => {
+  const backend = createSandboxBackend({ platform: 'linux', which: () => null });
+  const l2 = (await backend.levels()).find((l) => l.level === 'L2');
+  assert.equal(l2?.available, false);
+  assert.match(l2?.reason ?? '', /bwrap/);
+});
+
+test('run at unavailable L2 exits sandbox-unavailable and starts no process', async () => {
+  const backend = createSandboxBackend({ platform: 'linux', which: () => null });
+  const handle = await backend.run({ command: '/bin/true', env: {} }, 'L2');
+  assert.equal(handle.pid, undefined);
+  assert.equal((await handle.exit).reason, 'sandbox-unavailable');
+  assert.match(handle.detail, /bwrap/);
+});
+
+test('win32: run at L2 starts no process and names the L0-only reason', async () => {
+  const backend = createSandboxBackend({
+    platform: 'win32',
+    release: '10.0.22631',
+    arch: 'x64',
+    which: () => 'C:\\Windows\\System32\\taskkill.exe',
+  });
+  const handle = await backend.run({ command: 'x.exe', env: {} }, 'L2');
+  assert.equal(handle.pid, undefined);
+  assert.equal((await handle.exit).reason, 'sandbox-unavailable');
+  assert.match(handle.detail, /L0 only/);
+});
+
+// ---------- L2 on Linux (real bubblewrap) ----------
+
+test('L2 sealed: loopback connect is blocked even when the spec allows network', { skip: linuxOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  const { createServer } = await import('node:net');
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  try {
+    const probe = `require('net').connect(${port},'127.0.0.1').on('connect',()=>{console.log('CONNECTED');process.exit(0)}).on('error',()=>{console.log('BLOCKED');process.exit(0)}).setTimeout(5000,()=>{console.log('BLOCKED');process.exit(0)})`;
+    const handle = await createSandboxBackend().run(
+      {
+        command: process.execPath,
+        args: ['-e', probe],
+        network: true,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.equal(handle.level, 'L2');
+    assert.match(handle.label, /sealed/);
+    assert.match(handle.detail, /L2 sealed/);
+    assert.ok(out.includes('BLOCKED'), `L2 did not block the loopback connect: ${out} ${handle.detail}`);
+    assert.ok(!out.includes('CONNECTED'), out);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('L2 sealed: a write into the workspace is refused and creates no file', { skip: linuxOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-l2-'));
+  const ws = join(root, 'ws');
+  try {
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, 'seed.txt'), 'seed');
+    const script = [
+      `cat ${ws}/seed.txt`,
+      `echo x > ${ws}/f.txt 2>/dev/null && echo WROTE || echo refused`,
+      `echo x > /tmp/dw-l2-escape.txt 2>/dev/null && echo TMPWROTE || echo tmp-refused`,
+    ].join('; ');
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: ws,
+        writablePaths: [ws],
+        readOnlyPaths: [ws],
+        network: true,
+        env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('seed'), `listed path must stay readable at L2: ${out}`);
+    assert.ok(out.includes('refused'), out);
+    assert.equal(existsSync(join(ws, 'f.txt')), false, 'L2 created a file inside the workspace');
+    // /tmp inside the sandbox is a private tmpfs: nothing escapes to the host.
+    assert.equal(existsSync('/tmp/dw-l2-escape.txt'), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('L2 sealed: $HOME contents are not readable', { skip: linuxOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  // Read-only probe: the real home has entries outside; inside L2 it must list nothing.
+  const home = homedir();
+  if (readdirSync(home).length === 0) return t.skip('real home is empty on this host; nothing to hide');
+  const handle = await createSandboxBackend().run(
+    { command: '/bin/sh', args: ['-c', `ls -A '${home}' 2>/dev/null | wc -l`], network: false, env: { PATH: '/usr/bin:/bin' } },
+    'L2',
+  );
+  const out = (await collect(handle.stdout)).trim();
+  const exit = await handle.exit;
+  assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+  assert.equal(out, '0', `real home entries were listable inside L2 (${out})`);
 });
 
 // ---------- L0 on Linux (real) ----------
@@ -654,6 +799,92 @@ test('levels: real macOS probe agrees with an independent Seatbelt trial', { ski
   assert.equal(l1?.available, expected);
 });
 
+// ---------- L2 on macOS (real, guarded) ----------
+
+test('macOS L2 sealed: loopback connect is blocked even when the spec allows network', { skip: darwinOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  const { createServer } = await import('node:net');
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  try {
+    const probe = `require('net').connect(${port},'127.0.0.1').on('connect',()=>{console.log('CONNECTED');process.exit(0)}).on('error',()=>{console.log('BLOCKED');process.exit(0)}).setTimeout(5000,()=>{console.log('BLOCKED');process.exit(0)})`;
+    const handle = await createSandboxBackend().run(
+      {
+        command: process.execPath,
+        args: ['-e', probe],
+        cwd: tmpdir(),
+        readOnlyPaths: [dirname(dirname(process.execPath))],
+        network: true,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.equal(handle.level, 'L2');
+    assert.match(handle.label, /sealed/);
+    assert.match(handle.detail, /L2 sealed/);
+    assert.ok(out.includes('BLOCKED'), `macOS L2 did not block the loopback connect: ${out} ${handle.detail}`);
+    assert.ok(!out.includes('CONNECTED'), out);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('macOS L2 sealed: a write into the workspace is refused and creates no file', { skip: darwinOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-mac-l2-'));
+  const ws = join(root, 'ws');
+  try {
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, 'seed.txt'), 'seed');
+    const script = [
+      `cat ${ws}/seed.txt`,
+      `echo x > ${ws}/f.txt 2>/dev/null && echo WROTE || echo refused`,
+    ].join('; ');
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: ws,
+        writablePaths: [ws],
+        readOnlyPaths: [ws],
+        network: true,
+        env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+      },
+      'L2',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('seed'), `listed path must stay readable at macOS L2: ${out}`);
+    assert.ok(out.includes('refused'), out);
+    assert.equal(existsSync(join(ws, 'f.txt')), false, 'macOS L2 created a file inside the workspace');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('macOS L2 sealed: $HOME contents are not readable', { skip: darwinOnly, timeout: 30000 }, async (t) => {
+  const skip = await hostSandboxSkip('L2');
+  if (skip) return t.skip(skip);
+  // Read-only probe: the real home has entries outside; inside L2 it must list nothing.
+  const home = homedir();
+  if (readdirSync(home).length === 0) return t.skip('real home is empty on this host; nothing to hide');
+  const handle = await createSandboxBackend().run(
+    { command: '/bin/sh', args: ['-c', `ls -A '${home}' 2>/dev/null | wc -l`], network: false, env: { PATH: '/usr/bin:/bin' } },
+    'L2',
+  );
+  const out = (await collect(handle.stdout)).trim();
+  const exit = await handle.exit;
+  assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+  assert.equal(out, '0', `real home entries were listable inside L2 (${out})`);
+});
+
 // ---------- Windows (real, guarded) ----------
 
 test('win32 L0 clears the environment to the spec map', { skip: win32Only }, async () => {
@@ -725,7 +956,8 @@ test('macOS and Windows report requested limits as unenforced in detail', async 
   assert.match(macHandle.detail, /unenforced/);
 });
 
-test('seatbeltProfile is exported for text tests (deny default, allowed paths only)', () => {
+test('seatbeltProfile is exported for text tests (deny default, allowed paths only)', async () => {
+  const { seatbeltProfile } = await import('./index.ts');
   const profile = seatbeltProfile({ command: '/bin/true', writablePaths: ['/Users/x/ws'], network: false, env: {} });
   assert.match(profile, /^\(version 1\)\n\(deny default\)/);
   assert.match(profile, /\(allow file-write\* \(subpath "\/Users\/x\/ws"\)\)/);

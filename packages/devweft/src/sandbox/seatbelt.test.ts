@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { homedir } from 'node:os';
 import { seatbeltProfile, seatbeltEscape } from './index.ts';
 
 test('seatbelt profile: deny default is the first policy line', () => {
@@ -105,6 +106,78 @@ test('seatbelt profile: paths with quotes and backslashes cannot break out', () 
 
 test('seatbeltEscape escapes backslash then quote', () => {
   assert.equal(seatbeltEscape('a"b\\c'), 'a\\"b\\\\c');
+});
+
+// ---------- L2 sealed profile (M8-01) ----------
+
+test('seatbelt L2 profile: no file-write* to listed paths, only /dev/null writable', () => {
+  const profile = seatbeltProfile(
+    {
+      command: '/bin/true',
+      writablePaths: ['/tmp/ws-a', '/tmp/ws-b'],
+      readOnlyPaths: ['/tmp/ro'],
+      network: false,
+      env: {},
+    },
+    true,
+  );
+  const lines = profile.split('\n').filter((l) => l.trim() !== '');
+  assert.equal(lines[0], '(version 1)');
+  assert.equal(lines[1], '(deny default)');
+  // Listed paths stay readable (sealed runs inspect, they cannot write).
+  assert.match(profile, /\(allow file-read\* \(subpath "\/tmp\/ro"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/tmp\/ws-a"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/tmp\/ws-b"\)\)/);
+  // No write allowance for any listed path.
+  assert.doesNotMatch(profile, /file-write\* \(subpath "\/tmp\/ws-a"\)/);
+  assert.doesNotMatch(profile, /file-write\* \(subpath "\/tmp\/ws-b"\)/);
+  assert.doesNotMatch(profile, /file-write\* \(subpath "\/tmp\/ro"\)/);
+  assert.doesNotMatch(profile, /\(allow file-write\*\)/);
+  // The only writable target is /dev/null (process start-up writes).
+  const writeLines = profile.split('\n').filter((l) => l.includes('file-write'));
+  assert.deepEqual(writeLines, ['(allow file-write* (literal "/dev/null"))']);
+});
+
+test('seatbelt L2 profile: network never allowed, even when the spec allows it', () => {
+  for (const network of [true, false, undefined]) {
+    const profile = seatbeltProfile({ command: '/bin/true', writablePaths: ['/tmp/ws'], network, env: {} }, true);
+    assert.doesNotMatch(profile, /\(allow network/, `network must never be allowed at L2 (spec.network=${String(network)})`);
+  }
+  // The L1 profile still honours the spec (alias back-compat).
+  const l1 = seatbeltProfile({ command: '/bin/true', writablePaths: ['/tmp/ws'], network: true, env: {} });
+  assert.match(l1, /\(allow network\*\)/);
+});
+
+test('seatbelt L2 profile: home is never readable', () => {
+  const profile = seatbeltProfile(
+    { command: '/bin/true', writablePaths: ['/tmp/ws'], readOnlyPaths: ['/tmp/ro'], network: true, env: {} },
+    true,
+  );
+  const home = seatbeltEscape(homedir());
+  assert.doesNotMatch(profile, new RegExp(`\\(allow file-(read|write)\\* \\(subpath "${home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\)\\)`));
+  assert.doesNotMatch(profile, /\(allow file-read\*\)/);
+  assert.doesNotMatch(profile, /\(allow file-write\* \(subpath "\/Users\//);
+});
+
+test('seatbelt L2 profile keeps the L1 start-up rules (proven on macos-latest CI)', () => {
+  const profile = seatbeltProfile({ command: '/bin/true', writablePaths: ['/tmp/ws'], readOnlyPaths: ['/tmp/ro'], env: {} }, true);
+  for (const sys of ['/usr', '/bin', '/sbin', '/System', '/Library']) {
+    assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${sys}"\\)\\)`), `missing read for ${sys}`);
+    assert.match(profile, new RegExp(`\\(allow process-exec\\* \\(subpath "${sys}"\\)\\)`), `missing exec for ${sys}`);
+  }
+  assert.match(profile, /\(allow file-read\* \(literal "\/"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/private\/etc"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/private\/var\/db"\)\)/);
+  assert.match(profile, /\(allow file-read\* \(subpath "\/dev"\)\)/);
+  assert.match(profile, /\(allow process-exec\* \(subpath "\/tmp\/ro"\)\)/, 'command under a listed path must still exec');
+  assert.match(profile, /\(allow process-fork\)/);
+  assert.match(profile, /\(allow file-read-metadata\)/);
+  assert.match(profile, /\(allow sysctl-read\)/);
+  assert.match(profile, /\(allow mach-lookup\)/);
+  assert.match(profile, /\(allow iokit-open\)/);
+  assert.match(profile, /\(allow ipc-posix-shm-read\*\)/);
+  assert.match(profile, /\(allow signal \(target same-sandbox\)\)/);
+  assert.match(profile, /\(allow file-map-executable \(subpath "\/usr"\)\)/);
 });
 
 test('Seatbelt profile uses only operation names sandbox-exec accepts (CI on macos-latest rejected posix-shm-read*)', () => {

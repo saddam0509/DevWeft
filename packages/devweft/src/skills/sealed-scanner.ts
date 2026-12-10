@@ -2,9 +2,10 @@
 // `scan --no-llm --format json --fail-on-incomplete` inside the L2 sealed
 // sandbox via `SandboxBackend.run(spec, 'L2')` — network disabled, empty
 // environment (no provider credentials), no LLM stage, no model call. The
-// real L2 backend is unavailable today, so production runs resolve
-// `sandbox-unavailable` and are recorded incomplete — never clean. Tests
-// stub the backend; no real scanner process is ever executed here.
+// L2 backend is implemented (M8-01); when it is unavailable on the host
+// the run resolves `sandbox-unavailable` and is recorded incomplete —
+// never clean. Most tests stub the backend; one runs the real backend
+// with a fake scanner command.
 import type { SandboxBackend } from '../sandbox/index.ts';
 import { SkillsError } from './types.ts';
 import type { ScanOutcome, SkillScannerPort } from './types.ts';

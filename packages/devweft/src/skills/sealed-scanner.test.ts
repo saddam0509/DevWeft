@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
+import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxExit, SandboxHandle, SandboxLevel, SandboxSpec } from '../sandbox/index.ts';
 import { createSkillSpectorScanner, normaliseJsonFindings } from './index.ts';
 
@@ -108,6 +112,29 @@ test('scanner network attempt is refused: an unavailable or crashed run is incom
   const scannerC = createSkillSpectorScanner(garbage.backend, { command: '/usr/bin/skillspector' });
   const outcomeC = await scannerC.scan('/data/quarantine/intake-3');
   assert.equal(outcomeC.completed, false);
+});
+
+test('real backend: sealed scanner requests L2 and completes on Linux', { skip: process.platform !== 'linux' }, async (t) => {
+  const backend = createSandboxBackend();
+  const l2 = (await backend.levels()).find((l) => l.level === 'L2');
+  if (!l2?.available) {
+    return t.skip(`L2 sealed unavailable on this host: ${l2?.reason ?? 'unknown'}`);
+  }
+  const root = mkdtempSync(join(tmpdir(), 'dw-sealed-scan-'));
+  const fake = join(root, 'fake-skillspector');
+  try {
+    writeFileSync(fake, '#!/bin/sh\necho \'[{"severity":"low","code":"style","message":"nit"}]\'\n');
+    chmodSync(fake, 0o755);
+    const scanner = createSkillSpectorScanner(backend, { command: fake });
+    const outcome = await scanner.scan(root);
+    assert.equal(outcome.completed, true, 'real L2 sealed run must complete through the sandbox backend');
+    assert.deepEqual(
+      outcome.findings.map((f) => f.code),
+      ['style'],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('sealed scanner output normalises through the shared JSON normaliser', async () => {

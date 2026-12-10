@@ -1,8 +1,8 @@
 // SandboxBackend port (ADR-022, ADR-023, ADR-038). This module is the only place in
 // M1-05 that spawns processes. Levels: L0 (reduced isolation, all OSes), L1 (bubblewrap
-// on Linux, Seatbelt on macOS), L2 (sealed, later task). Level detection is probed
-// honestly; an unavailable level never falls back silently — the handle exits
-// `sandbox-unavailable`.
+// on Linux, Seatbelt on macOS), L2 (sealed: offline and read-only). Level detection
+// is probed honestly; an unavailable level never falls back silently — the handle
+// exits `sandbox-unavailable`.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { arch as hostArch, homedir, release as hostRelease } from 'node:os';
@@ -101,14 +101,19 @@ export function seatbeltEscape(path: string): string {
 }
 
 /**
- * Generated deny-default Seatbelt (SBPL) profile for a macOS L1 run.
- * Writes are allowed only inside `spec.writablePaths`; reads are allowed
- * everywhere the system needs them plus each `spec.readOnlyPaths`;
- * network is allowed unless `spec.network === false` (ADR-022: L1 network
- * is allowed by default). Pure and exported so the profile is unit-testable
- * as text on any host.
+ * Generated deny-default Seatbelt (SBPL) profile for a macOS run.
+ * L1 (`sealed` false): writes are allowed only inside `spec.writablePaths`;
+ * reads are allowed everywhere the system needs them plus each
+ * `spec.readOnlyPaths`; network is allowed unless `spec.network === false`
+ * (ADR-022: L1 network is allowed by default).
+ * L2 sealed (`sealed` true, M8-01): listed paths (read-only and writable
+ * alike) are readable only — the sole `file-write*` allowance is
+ * `/dev/null` (process start-up writes); network is never allowed,
+ * regardless of `spec.network`; home is never granted (deny-default
+ * refuses it, as at L1). The L1 start-up rules are kept unchanged.
+ * Pure and exported so the profile is unit-testable as text on any host.
  */
-export function seatbeltProfile(spec: SandboxSpec): string {
+export function seatbeltProfile(spec: SandboxSpec, sealed = false): string {
   const lines: string[] = ['(version 1)', '(deny default)'];
   // System subpaths every process needs to start and exec (architect
   // correction M6-05): reads and execs are granted here and only here,
@@ -133,12 +138,21 @@ export function seatbeltProfile(spec: SandboxSpec): string {
   for (const r of spec.readOnlyPaths ?? []) {
     lines.push(`(allow file-read* (subpath "${seatbeltEscape(r)}"))`);
   }
-  // Writes: ONLY inside listed writable paths (which are also readable, so
-  // the worker can read its own worktree). Read-only paths and home get no
+  // Writes. L2 sealed: listed paths are read-only and nothing is writable
+  // except /dev/null (process start-up writes there). L1: ONLY inside
+  // listed writable paths (which are also readable, so the worker can
+  // read its own worktree). Either way read-only paths and home get no
   // write allowance — the deny default refuses them.
-  for (const w of spec.writablePaths ?? []) {
-    lines.push(`(allow file-read* (subpath "${seatbeltEscape(w)}"))`);
-    lines.push(`(allow file-write* (subpath "${seatbeltEscape(w)}"))`);
+  if (sealed) {
+    for (const w of spec.writablePaths ?? []) {
+      lines.push(`(allow file-read* (subpath "${seatbeltEscape(w)}"))`);
+    }
+    lines.push('(allow file-write* (literal "/dev/null"))');
+  } else {
+    for (const w of spec.writablePaths ?? []) {
+      lines.push(`(allow file-read* (subpath "${seatbeltEscape(w)}"))`);
+      lines.push(`(allow file-write* (subpath "${seatbeltEscape(w)}"))`);
+    }
   }
   // Exec: the sandboxed command itself (node, git, a shell) must be
   // allowed, otherwise deny-default refuses it. Granted for the system
@@ -170,7 +184,8 @@ export function seatbeltProfile(spec: SandboxSpec): string {
   // Signals only inside the sandbox: an unrestricted (allow signal) would
   // let the worker signal any of the user's processes.
   lines.push('(allow signal (target same-sandbox))');
-  if (spec.network !== false) lines.push('(allow network*)');
+  // L2 sealed is always offline, whatever the spec requests.
+  if (!sealed && spec.network !== false) lines.push('(allow network*)');
   return lines.join('\n');
 }
 
@@ -420,10 +435,18 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
   const prlimitAvailable = options.prlimitAvailable ?? (() => which('prlimit') !== null);
   let levelsCache: LevelInfo[] | undefined;
 
-  const l2Unavailable: LevelInfo = {
+  // L2 sealed (M8-01) is available exactly when the platform's L1 trial
+  // passes; when it does not, L2 reports the same reason as L1 — one
+  // probe, two levels, never a false L2.
+  const l2For = (l1: LevelInfo): LevelInfo =>
+    l1.available
+      ? { level: 'L2', available: true, label: 'L2 (sealed)' }
+      : { level: 'L2', available: false, reason: l1.reason ?? 'level unavailable', label: 'L2' };
+
+  const l2Win32: LevelInfo = {
     level: 'L2',
     available: false,
-    reason: 'L2 sealed runs land in a later task',
+    reason: 'native Windows offers L0 only (reduced isolation); L2 sealed runs require Linux or macOS',
     label: 'L2',
   };
 
@@ -457,7 +480,7 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
           reason: 'native Windows offers L0 only (reduced isolation); L1 requires the opt-in disclosed WSL2 setup',
           label: 'L1',
         },
-        l2Unavailable,
+        l2Win32,
       ];
       return levelsCache;
     }
@@ -480,7 +503,7 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       levelsCache = [
         { level: 'L0', available: true, label: `L0 (${REDUCED_ISOLATION_LABEL})` },
         l1,
-        l2Unavailable,
+        l2For(l1),
       ];
       return levelsCache;
     }
@@ -511,7 +534,7 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
     levelsCache = [
       { level: 'L0', available: true, label: `L0 (${REDUCED_ISOLATION_LABEL})` },
       l1,
-      l2Unavailable,
+      l2For(l1),
     ];
     return levelsCache;
   }
@@ -542,21 +565,26 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
     return { file: command, argv: args, applied: [], unenforced: names };
   }
 
-  function bwrapArgv(spec: SandboxSpec, bwrapPath: string): string[] {
+  function bwrapArgv(spec: SandboxSpec, bwrapPath: string, sealed = false): string[] {
     const argv: string[] = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc'];
     // /run/user holds the session D-Bus and systemd user-manager sockets; reachable sockets
     // would let the worker run commands outside the sandbox, so hide them.
+    // Home is an empty tmpfs at L1 and L2 alike (no home in a sealed run).
     argv.push('--tmpfs', homedir(), '--tmpfs', '/tmp', '--tmpfs', '/run/user');
     // Bind only the command file itself: binding its folder could re-expose the hidden home
     // (e.g. a command directly in ~). Anything else the command needs goes in readOnlyPaths.
     if (spec.command.includes('/')) argv.push('--ro-bind', spec.command, spec.command);
     for (const r of spec.readOnlyPaths ?? []) argv.push('--ro-bind', r, r);
-    for (const w of spec.writablePaths ?? []) argv.push('--bind', w, w);
+    // L2 sealed: every listed path is read-only, writablePaths included —
+    // a sealed run inspects, it never writes.
+    for (const w of spec.writablePaths ?? []) argv.push(sealed ? '--ro-bind' : '--bind', w, w);
     argv.push('--clearenv');
     for (const [k, v] of Object.entries(spec.env ?? {})) argv.push('--setenv', k, v);
     argv.push('--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-cgroup-try', '--new-session');
     argv.push('--die-with-parent');
-    if (spec.network === false) argv.push('--unshare-net');
+    // Sealed runs are always offline: `--unshare-net` drops even loopback,
+    // whatever the spec requests.
+    if (sealed || spec.network === false) argv.push('--unshare-net');
     if (spec.cwd) argv.push('--chdir', spec.cwd);
     argv.push(spec.command, ...(spec.args ?? []));
     void bwrapPath;
@@ -570,9 +598,6 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       return unavailableHandle(level, info?.label ?? level, info?.reason ?? 'level unavailable');
     }
     const env = spec.env ?? {};
-    if (level === 'L2') {
-      return unavailableHandle(level, info.label, info.reason ?? 'L2 sealed runs land in a later task');
-    }
     const limitNames = Object.keys(spec.limits ?? {});
 
     if (platform === 'win32') {
@@ -622,14 +647,15 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
           null,
         );
       }
-      // L1 on macOS: Seatbelt whole-process confinement.
+      // L1/L2 on macOS: Seatbelt whole-process confinement (sealed at L2).
+      const sealed = level === 'L2';
       const sandboxExecPath = which('sandbox-exec');
-      if (!sandboxExecPath) return unavailableHandle('L1', info.label, 'sandbox-exec not found at an absolute system path');
+      if (!sandboxExecPath) return unavailableHandle(level, info.label, 'sandbox-exec not found at an absolute system path');
       // Seatbelt matches resolved paths (/var is /private/var on macOS).
       const real = (paths: readonly string[] | undefined): string[] =>
         (paths ?? []).map((p) => (existsSync(p) ? realpathSync(p) : p));
       const resolved = { ...spec, readOnlyPaths: real(spec.readOnlyPaths), writablePaths: real(spec.writablePaths) };
-      const child = spawn(sandboxExecPath, ['-p', seatbeltProfile(resolved), spec.command, ...(spec.args ?? [])], {
+      const child = spawn(sandboxExecPath, ['-p', seatbeltProfile(resolved, sealed), spec.command, ...(spec.args ?? [])], {
         cwd: spec.cwd,
         env,
         detached: true,
@@ -637,9 +663,11 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       });
       return handleFor(
         child,
-        'L1',
-        'L1',
-        'L1 Seatbelt: deny-default profile, writes only in listed writable paths, network per spec',
+        sealed ? 'L2' : 'L1',
+        info.label,
+        sealed
+          ? 'L2 sealed Seatbelt: deny-default profile, no writes except /dev/null, no network, home hidden'
+          : 'L1 Seatbelt: deny-default profile, writes only in listed writable paths, network per spec',
         [],
         limitNames,
         null,
@@ -669,10 +697,11 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
         cpuLimit,
       );
     }
-    // L1 on Linux.
+    // L1/L2 on Linux: bubblewrap confinement (sealed at L2).
+    const sealed = level === 'L2';
     const bwrapPath = which('bwrap');
-    if (!bwrapPath) return unavailableHandle('L1', info.label, 'bwrap not found at an absolute system path');
-    const wrapped = wrapWithLimits(bwrapPath, bwrapArgv(spec, bwrapPath), spec.limits, true);
+    if (!bwrapPath) return unavailableHandle(level, info.label, 'bwrap not found at an absolute system path');
+    const wrapped = wrapWithLimits(bwrapPath, bwrapArgv(spec, bwrapPath, sealed), spec.limits, true);
     // Only the wrapper sees XDG_RUNTIME_DIR (systemd-run needs it); bwrap --clearenv strips it for the worker.
     const runtimeDir = process.env['XDG_RUNTIME_DIR'];
     const wrapperEnv = wrapped.file !== bwrapPath && runtimeDir !== undefined ? { ...env, XDG_RUNTIME_DIR: runtimeDir } : env;
@@ -684,9 +713,11 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
     });
     return handleFor(
       child,
-      'L1',
-      'L1',
-      'L1 bubblewrap: read-only root, home hidden, only listed paths writable, die-with-parent',
+      sealed ? 'L2' : 'L1',
+      info.label,
+      sealed
+        ? 'L2 sealed bubblewrap: no network, every listed path read-only, home hidden, private /tmp, die-with-parent'
+        : 'L1 bubblewrap: read-only root, home hidden, only listed paths writable, die-with-parent',
       wrapped.applied,
       wrapped.unenforced,
       spec.limits?.cpuSeconds !== undefined ? ('SIGXCPU' as NodeJS.Signals) : null,

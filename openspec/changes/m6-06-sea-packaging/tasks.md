@@ -22,4 +22,4 @@
 - [x] Local SEA build on Linux with Node v26.15.0 recorded in `design.md` (commands and outputs, checksum verified, smoke commands exit 0 from an empty directory)
 - [x] `openspec validate m6-06-sea-packaging --strict` passes
 - [x] `npm run check` passes (also with `CI=true`); `npx tsc --noEmit -p .` 0 errors
-- [ ] Lead architect reviews, archives and updates status
+- [x] Lead architect reviews, archives and updates status

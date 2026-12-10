@@ -150,3 +150,7 @@ took ~4.9 s). Without Vite or Node 26 it skips with a reason, keeping
 - None blocking. Windows/macOS-arm64 SEA builds in CI, SEA signing (OA-9)
   and embedding web UI assets remain later, owner-gated work (ADR-023,
   ADR-019); the operations doc records them as such.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff. No new dependency: Node 26's built-in `--build-sea` with the already-approved Vite bundle; postject is not used. The build calls processes with argument arrays only and uploads nothing; artefacts are unsigned (signing stays owner-held, OA-9) and written to `dist/`, which the worker added to `.gitignore` (outside its file list, accepted: it keeps the 154 MB artefact out of Git). npm stays the fallback. The CI `sea` job uses the already-pinned action SHAs. Reran: `tsc` 0 errors; `npm run check` (CI=true) 1427 pass / 0 fail / 5 skipped; `openspec validate --strict` valid; local `npm run sea` on Node v26.15.0 built a 154,502,672-byte binary; `devweft version` printed `devweft 0.1.0`; `doctor --json` exited 0; `sha256sum -c SHA256SUMS` passed.

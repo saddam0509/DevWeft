@@ -7,6 +7,11 @@ the allowlist only when an entry here names exactly that package, version and
 licence, with a reason and an ISO date. A new version of the same package
 fails again until it is re-reviewed and a new entry recorded.
 
+Dual licences (ADR-028 amendment, 2026-12-10): an SPDX `OR` expression passes
+when at least one option is on the allowlist, so `(MIT OR CC0-1.0)` needs no
+exception. `AND` needs every part allowed. Unknown ids, `WITH` clauses and
+malformed expressions fail as undetectable.
+
 **Only the local owner records an exception. No agent ever records one.**
 This file ships empty. Entries are added by the owner alone, by hand, after
 reviewing the licence text for that exact version.

@@ -6,7 +6,7 @@ Plain-Node `devweft` subcommands (`status`, `tasks`, `logs -f`, `approve`, `ui`,
 ## Requirements
 
 ### Requirement: CLI subcommands
-The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`, `tasks`, `task`, `logs`, `approve`, `ui`, `doctor`, `config` and `serve`. Client subcommands SHALL use only the `client-api` contracts, never the store; `serve` SHALL open the store, start the loopback API and the scheduler tick. (DW-003, DW-024; ADR-020 as amended by ADR-038; ADR-018)
+The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`, `tasks`, `task`, `logs`, `approve`, `ui`, `doctor`, `config`, `tui` and `serve`. Client subcommands SHALL use only the `client-api` contracts, never the store; `serve` SHALL open the store, start the loopback API and the scheduler tick. (DW-003, DW-024; ADR-020 as amended by ADR-038; ADR-018)
 
 #### Scenario: Happy-path subcommands succeed
 - **WHEN** a user runs `devweft status`, `tasks`, `doctor`, or `config` while admitted and the controller is reachable

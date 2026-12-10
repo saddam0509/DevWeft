@@ -53,3 +53,7 @@ Deferred by design:
 
 - Root `npm run check` must stay green with installed packages: the boundary checker requires every bare import in `packages/devweft/src/**` to be a declared dependency of that package — `ink`/`react` are declared in `packages/devweft/package.json`; tests inject fake streams/clients, no network beyond loopback fixtures.
 - `npm run typecheck` (blocking since M1-15) must stay at 0 errors: the root tsconfig includes `packages/*/src/**/*.ts`; the Ink app uses `createElement` in `.ts` so it is typechecked, and Ink's shipped `.d.ts` types are used through its exports.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff. Ink 8.0.0 and React 19.3.1 (same pin as packages/web), both MIT. Ink is loaded lazily only for the interactive TUI and falls back to plain lines without it. The TUI is a loopback API client and never opens the store. Event lines are sanitised of terminal control sequences, including before JSON encoding; panes hold a bounded window of recent lines, never `<Static>`. The licence gate refused `type-fest@5.10.0` `(MIT OR CC0-1.0)` (types-only, not loaded at runtime); the owner decided to read SPDX `OR` as a choice (ADR-028 amendment, change licence-or-expressions, 2e220ae), and the gate now passes. Merged docs/foundation (M6-04, M7-03, the gate change), resolving `cli/index.ts` to keep the tui, learn and remote commands. Reran: `tsc` 0 errors; `npm run check` 1406 pass / 0 fail; `release.ts check` ok (51 bundled components); `openspec validate --strict` valid.

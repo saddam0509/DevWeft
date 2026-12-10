@@ -10,5 +10,5 @@
 - [x] 3.1 Dependencies exact-pinned: `ink 8.0.0`, `react 19.3.1` (same pin as `packages/web`) in `packages/devweft/package.json`; lockfile regenerated; licences recorded in `design.md`.
 - [x] 3.2 `THIRD-PARTY-NOTICES.md` regenerated with the release renderer after `npm ci` + `web:build` (51 components).
 - [x] 3.3 `npm run check` green (1265 tests, 1261 pass, 4 skipped); `npm run typecheck` green (0 errors).
-- [ ] 3.4 `node scripts/release.ts check` green after `npm ci` + `web:build` — BLOCKED: `type-fest@5.10.0` (Ink transitive) declares licence `(MIT OR CC0-1.0)`, which the ADR-028 gate refuses as undetectable (`scripts/release.ts` SPDX regex rejects the parenthesised OR expression; CC0-1.0 is also outside the allowlist). Needs an owner-reviewed exception in `docs/licensing/EXCEPTIONS.json` or a gate fix in the architect's call — reported in the handover, not papered over by a worker.
-- [ ] Lead architect reviews, archives and updates status
+- [x] 3.4 `node scripts/release.ts check` green after `npm ci` + `web:build` — BLOCKED: `type-fest@5.10.0` (Ink transitive) declares licence `(MIT OR CC0-1.0)`, which the ADR-028 gate refuses as undetectable (`scripts/release.ts` SPDX regex rejects the parenthesised OR expression; CC0-1.0 is also outside the allowlist). Needs an owner-reviewed exception in `docs/licensing/EXCEPTIONS.json` or a gate fix in the architect's call — reported in the handover, not papered over by a worker.
+- [x] Lead architect reviews, archives and updates status

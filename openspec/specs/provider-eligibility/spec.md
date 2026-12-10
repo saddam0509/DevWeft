@@ -137,6 +137,10 @@ The system SHALL report `signed-out` when the candidate's account is present and
 - **WHEN** `candidate.account` is undefined and every other check passes
 - **THEN** neither `signed-out` nor `limit-paused` appears
 
+#### Scenario: Stored pause joins into the candidate unchanged
+- **WHEN** an account has a `limit_pauses` row and is otherwise eligible
+- **THEN** the joined `pausedUntil` is the stored value, and eligibility reports `limit-paused` exactly while it is after `ctx.now`
+
 ### Requirement: Project allow and deny lists filter eligibility, deny wins
 The system SHALL report `denied` when the `provider/model` key is in `ctx.project.deny`; SHALL report `not-allowed` when `ctx.project.allow` is non-empty, the key is not in it, and the key is not denied. Deny SHALL win over allow (ADR-021; DW-007).
 

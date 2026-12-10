@@ -162,6 +162,37 @@ export interface StoredAttempt {
   recordedAt: number;
 }
 
+/** One `accounts` row (migration 5, M2-03): identity reference + sign-in state only — never credentials (ADR-021). */
+export interface StoredAccount {
+  id: string;
+  provider: string;
+  signedIn: boolean;
+  /** Epoch-ms sign-in time; `null` while signed out. */
+  signedInAt: number | null;
+}
+
+/** Input for `upsertAccount`: identity reference only. */
+export interface UpsertAccountInput {
+  id: string;
+  provider: string;
+}
+
+/** One `limit_pauses` row (migration 5, M2-03): the single store of pause/reset (ADR-021). */
+export interface StoredLimitPause {
+  accountId: string;
+  /** Epoch-ms instant the pause ends. */
+  pausedUntil: number;
+  /** Where the pause/reset was sourced (official store or documented endpoint). */
+  resetSource: string;
+}
+
+/** Input for `setLimitPause`. */
+export interface SetLimitPauseInput {
+  accountId: string;
+  pausedUntil: number;
+  resetSource: string;
+}
+
 /** Input for `interruptAttempt` (atomic interruption + release, M1-12). */
 export interface InterruptAttemptInput {
   taskId: string;

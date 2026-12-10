@@ -226,6 +226,35 @@ export interface OverlayRow {
 /** Input row for `replaceOverlayRows` (same shape as the stored row). */
 export type OverlayRowInput = OverlayRow;
 
+/**
+ * One `evidence` row (migration 8, M3-06): a content-addressed artefact
+ * recorded for a task attempt. `sha256` names the stored file under
+ * `<data>/evidence/<sha256>`; `size` is the stored byte length. The matching
+ * `evidence-recorded` event is the audit linkage (capability `task-lifecycle`).
+ */
+export interface StoredEvidence {
+  id: number;
+  taskId: string;
+  projectId: string;
+  attempt: number;
+  kind: string;
+  sha256: string;
+  size: number;
+  engine: string | null;
+  recordedAt: number;
+}
+
+/** Input for `insertEvidence` (migration 8, M3-06). `projectId` comes from the task row. */
+export interface InsertEvidenceInput {
+  taskId: string;
+  attempt: number;
+  kind: string;
+  /** Lowercase SHA-256 hex of the stored bytes (64 chars). */
+  sha256: string;
+  size: number;
+  engine?: string | null;
+}
+
 /** Input for `interruptAttempt` (atomic interruption + release, M1-12). */
 export interface InterruptAttemptInput {
   taskId: string;
@@ -392,6 +421,41 @@ export interface RecordSkillApprovalInput {
   approver: string;
   kind: string;
   reason?: string | null;
+}
+
+/**
+ * Approved remote mutation scopes (migration 9, M4-01; ADR-028). The store
+ * validates against this set: unknown scopes are refused and never stored.
+ */
+export const REMOTE_SCOPES = ['push-task', 'push-ai', 'open-pr', 'read-issues', 'comment-issues'] as const;
+
+/** One approved remote scope (ship-shape text; the wire type is `string`). */
+export type RemoteScope = (typeof REMOTE_SCOPES)[number];
+
+/**
+ * One `remotes` row (migration 9, M4-01): project id, remote URL, the exact
+ * user-approved scopes, the auth *method name* and — for `keychain-token` —
+ * the keychain *reference*. There is deliberately no credential column
+ * anywhere (ADR-021).
+ */
+export interface StoredRemote {
+  projectId: string;
+  url: string;
+  scopes: readonly string[];
+  auth: string;
+  /** Keychain reference (name only); `null` unless auth is `keychain-token`. */
+  keychainRef: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `upsertRemote`: the exact approved scopes and method name only. */
+export interface UpsertRemoteInput {
+  projectId: string;
+  url: string;
+  scopes: readonly string[];
+  auth: string;
+  keychainRef?: string | null;
 }
 
 /** Base error for store failures (open, migration, closed). */

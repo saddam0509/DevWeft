@@ -32,7 +32,7 @@ The system SHALL store in `overlay` per provider (and per model where they diffe
 - **THEN** eligibility treats the provider as may-train (see `provider-eligibility`)
 
 ### Requirement: Catalogue snapshot refresh is opt-in only
-The system SHALL refresh the snapshot only when the user opts in via an explicit command and config flag; there SHALL be no automatic background refresh, no scheduled fetch in M2-01, and no telemetry of any kind. The refresh destination SHALL be registered through `Platform.registerOutboundDestination` (ADR-021, ADR-035; DW-005, DW-023).
+The system SHALL refresh the snapshot only when the user runs the explicit refresh command and the validated config key `catalogueRefresh` is true; the running controller SHALL enforce the key, with no background refresh, no scheduled fetch and no telemetry. The refresh destination SHALL be registered through `Platform.registerOutboundDestination` (ADR-021, ADR-035; DW-005, DW-023).
 
 #### Scenario: No refresh by default
 - **WHEN** a fresh install starts with defaults
@@ -45,6 +45,10 @@ The system SHALL refresh the snapshot only when the user opts in via an explicit
 #### Scenario: Refresh failure preserves the previous snapshot
 - **WHEN** a refresh fails (for example no network)
 - **THEN** the previous snapshot remains in use and the failure is reported, without any eligibility change
+
+#### Scenario: Controller refuses refresh when not opted in
+- **WHEN** a local principal posts to `/v1/catalogue/refresh` while `catalogueRefresh` is false
+- **THEN** the controller refuses with `refresh-not-enabled`, makes no network request and leaves the snapshot unchanged
 
 ### Requirement: Missing catalogue is an explicit failure state, not silent ineligibility
 The system SHALL report catalogue missing as a distinct failure state; when `catalogue_snapshot` is absent or unreadable, catalogue operations SHALL surface `catalogue_missing` (doctor failure, CLI error, API 404) rather than silently marking every model ineligible (ADR-021; DW-005).

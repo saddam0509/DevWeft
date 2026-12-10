@@ -17,6 +17,7 @@ import type {
   CatalogueSnapshotInput,
   CatalogueSnapshotRow,
   ExpiredLeasesFilter,
+  InsertEvidenceInput,
   InsertReviewInput,
   InterruptAttemptInput,
   LeadershipConfig,
@@ -35,6 +36,7 @@ import type {
   StoredAttempt,
   StoredCheckpoint,
   StoredEvent,
+  StoredEvidence,
   StoredLimitPause,
   StoredReview,
   TaskRow,
@@ -49,7 +51,10 @@ import type {
   UpdateSkillInspectionInput,
   TransferLeadershipInput,
   UpsertAccountInput,
+  StoredRemote,
+  UpsertRemoteInput,
 } from './types.ts';
+import { REMOTE_SCOPES } from './types.ts';
 
 /** Schema version 1: every designed table (archived task-lifecycle design, ADR-017). */
 const MIGRATION_1_SQL = `
@@ -299,6 +304,50 @@ CREATE TABLE skill_approvals (
 CREATE INDEX skill_approvals_intake_idx ON skill_approvals(intake_id, id);
 `;
 
+/**
+ * Schema version 8 (M3-06, ADR-026): test-evidence registry. One row per
+ * recorded artefact: task + attempt linkage, kind, SHA-256 of the stored
+ * bytes (changed by redaction for textual kinds — the hash always names the
+ * stored file), byte size, optional engine, recording time. Files live
+ * content-addressed under <data>/evidence/<sha256>. The matching
+ * `evidence-recorded` event is appended in the same transaction by the
+ * `evidence` module (capability `task-lifecycle`).
+ */
+const MIGRATION_8_SQL = `
+CREATE TABLE evidence (
+  id INTEGER PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  attempt INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  engine TEXT,
+  recorded_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX evidence_task_attempt_idx ON evidence(task_id, attempt);
+CREATE INDEX evidence_sha256_idx ON evidence(sha256);
+`;
+
+/**
+ * Schema version 9 (M4-01, ADR-028): one optional Git remote per project —
+ * project id, remote URL, the exact user-approved scopes, the auth *method
+ * name* and the keychain *reference* for `keychain-token`. There is
+ * deliberately no credential column of any kind (ADR-021): credentials are
+ * held by git's own credential helper, the SSH agent, or the OS keychain.
+ */
+const MIGRATION_9_SQL = `
+CREATE TABLE remotes (
+  project_id TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  scopes_json TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  keychain_ref TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -308,6 +357,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 5, sql: MIGRATION_5_SQL },
   { version: 6, sql: MIGRATION_6_SQL },
   { version: 7, sql: MIGRATION_7_SQL },
+  { version: 8, sql: MIGRATION_8_SQL },
+  { version: 9, sql: MIGRATION_9_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -421,6 +472,18 @@ interface AttemptDbRow {
   recorded_at: number;
 }
 
+interface EvidenceDbRow {
+  id: number;
+  project_id: string;
+  task_id: string;
+  attempt: number;
+  kind: string;
+  sha256: string;
+  size: number;
+  engine: string | null;
+  recorded_at: number;
+}
+
 interface LeadershipLeaseDbRow {
   project_id: string;
   holder: string | null;
@@ -482,6 +545,16 @@ interface SkillApprovalDbRow {
   kind: string;
   reason: string | null;
   created_at: number;
+}
+
+interface RemoteDbRow {
+  project_id: string;
+  url: string;
+  scopes_json: string;
+  auth: string;
+  keychain_ref: string | null;
+  created_at: number;
+  updated_at: number;
 }
 
 /** The durable store port (ADR-017). Open with `openStore`. */
@@ -640,6 +713,35 @@ export interface Store {
   getLimitPause(accountId: string): StoredLimitPause | null;
   /** Delete the account's pause row; `true` when one existed. */
   clearLimitPause(accountId: string): boolean;
+  /**
+   * One project's remote record (migration 9, M4-01): URL + approved scopes +
+   * auth method name/reference only — never a credential value (ADR-021).
+   */
+  getRemote(projectId: string): StoredRemote | null;
+  /**
+   * Insert or replace a project's remote record with exactly the given
+   * approved scopes. Validates blank project/url and unknown scopes; a
+   * refusal leaves any stored record unchanged.
+   */
+  upsertRemote(input: UpsertRemoteInput): void;
+  /** Every remote record, in project-id order. */
+  listRemotes(): StoredRemote[];
+  /** Delete a project's remote record; `true` when one existed. */
+  deleteRemote(projectId: string): boolean;
+  /**
+   * Insert one `evidence` row (migration 8, M3-06): a content-addressed
+   * artefact recorded for a task attempt. `projectId` is taken from the task
+   * row (throws `StoreError` on a missing task before the FK fires); joins a
+   * caller transaction when one is open so the row and its
+   * `evidence-recorded` event commit together.
+   */
+  insertEvidence(input: InsertEvidenceInput): StoredEvidence;
+  /** Evidence rows for one task attempt, in insertion order. */
+  listEvidenceForAttempt(taskId: string, attempt: number): StoredEvidence[];
+  /** One evidence row by id, or `null`. */
+  getEvidence(id: number): StoredEvidence | null;
+  /** Every evidence row naming `sha256` (identical content, several attempts). */
+  evidenceByHash(sha256: string): StoredEvidence[];
   /** Append an event; returns its AUTOINCREMENT id (the future SSE id). */
   appendEvent(input: AppendEventInput): number;
   /** Events in id order, optionally project-filtered and `afterId`-resumed. */
@@ -826,6 +928,20 @@ export const DEFAULT_LEADERSHIP_MIN_HOLD_MS = 300_000;
 /** Default leadership lease TTL when a leadership config is first stored. */
 export const DEFAULT_LEADERSHIP_TTL_MS = 60_000;
 
+function toEvidence(row: EvidenceDbRow): StoredEvidence {
+  return {
+    id: row.id,
+    taskId: row.task_id,
+    projectId: row.project_id,
+    attempt: row.attempt,
+    kind: row.kind,
+    sha256: row.sha256,
+    size: row.size,
+    engine: row.engine,
+    recordedAt: row.recorded_at,
+  };
+}
+
 function toLeadershipLease(row: LeadershipLeaseDbRow): LeadershipLease {
   return {
     projectId: row.project_id,
@@ -905,8 +1021,26 @@ function toSkillApproval(row: SkillApprovalDbRow): StoredSkillApproval {
   };
 }
 
+function toRemote(row: RemoteDbRow): StoredRemote {
+  return {
+    projectId: row.project_id,
+    url: row.url,
+    scopes: JSON.parse(row.scopes_json) as string[],
+    auth: row.auth,
+    keychainRef: row.keychain_ref,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Every scope value the remotes port accepts (ADR-028; migration 9). */
+const KNOWN_REMOTE_SCOPES: ReadonlySet<string> = new Set(REMOTE_SCOPES);
+
 /** A stored UI-session key must be a lowercase SHA-256 hex hash (ADR-018). */
 const UI_SESSION_HASH_RE = /^[0-9a-f]{64}$/;
+
+/** A stored evidence hash must be a lowercase SHA-256 hex hash (ADR-026). */
+const EVIDENCE_HASH_RE = /^[0-9a-f]{64}$/;
 
 function jsonOrNull(value: unknown): string | null {
   return value === undefined || value === null ? null : JSON.stringify(value);
@@ -1584,6 +1718,105 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       assertOpen();
       if (db.isTransaction) return appendEventInternal(input);
       return withTransaction(() => appendEventInternal(input));
+    },
+
+    insertEvidence(input: InsertEvidenceInput): StoredEvidence {
+      assertOpen();
+      if (!EVIDENCE_HASH_RE.test(input.sha256)) {
+        throw new StoreError('insertEvidence: sha256 must be a 64-character lowercase hex SHA-256 hash');
+      }
+      if (!input.kind || !input.kind.trim()) throw new StoreError('insertEvidence: kind is required');
+      if (!Number.isFinite(input.size) || input.size < 0) {
+        throw new StoreError('insertEvidence: size must be a non-negative number');
+      }
+      const insert = (): StoredEvidence => {
+        // Missing task: the empty project scope lets the evidence.task_id FK
+        // report it precisely (mirrors acquireLease), inside the transaction.
+        const projectId = taskProjectId(input.taskId) ?? '';
+        const info = db
+          .prepare('INSERT INTO evidence(project_id, task_id, attempt, kind, sha256, size, engine, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(projectId, input.taskId, input.attempt, input.kind, input.sha256, input.size, input.engine ?? null, now());
+        const row = db.prepare('SELECT * FROM evidence WHERE id = ?').get(Number(info.lastInsertRowid)) as EvidenceDbRow | undefined;
+        if (!row) throw new StoreError('insertEvidence: inserted row not found');
+        return toEvidence(row);
+      };
+      // Join a caller transaction when one is open so the evidence row and
+      // its `evidence-recorded` event commit (or roll back) together (M3-06).
+      if (db.isTransaction) return insert();
+      return withTransaction(insert);
+    },
+
+    listEvidenceForAttempt(taskId: string, attempt: number): StoredEvidence[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM evidence WHERE task_id = ? AND attempt = ? ORDER BY id')
+        .all(taskId, attempt) as unknown as EvidenceDbRow[];
+      return rows.map(toEvidence);
+    },
+
+    getEvidence(id: number): StoredEvidence | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM evidence WHERE id = ?').get(id) as EvidenceDbRow | undefined;
+      return row ? toEvidence(row) : null;
+    },
+
+    evidenceByHash(sha256: string): StoredEvidence[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM evidence WHERE sha256 = ? ORDER BY id')
+        .all(sha256) as unknown as EvidenceDbRow[];
+      return rows.map(toEvidence);
+    },
+
+    getRemote(projectId: string): StoredRemote | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM remotes WHERE project_id = ?').get(projectId) as RemoteDbRow | undefined;
+      return row ? toRemote(row) : null;
+    },
+
+    upsertRemote(input: UpsertRemoteInput): void {
+      assertOpen();
+      const projectId = input.projectId.trim();
+      if (projectId === '') throw new StoreError('upsertRemote: project_id is required (NOT NULL)');
+      const url = input.url.trim();
+      if (url === '') throw new StoreError('upsertRemote: url is required');
+      const auth = input.auth.trim();
+      if (auth === '') throw new StoreError('upsertRemote: auth method is required');
+      const scopes: string[] = [];
+      for (const scope of input.scopes) {
+        if (!KNOWN_REMOTE_SCOPES.has(scope)) throw new StoreError(`upsertRemote: unknown remote scope "${scope}"`);
+        if (!scopes.includes(scope)) scopes.push(scope);
+      }
+      const keychainRef = input.keychainRef === undefined || input.keychainRef === null || input.keychainRef.trim() === ''
+        ? null
+        : input.keychainRef.trim();
+      const apply = (): void => {
+        const ts = now();
+        db.prepare(
+          `INSERT INTO remotes(project_id, url, scopes_json, auth, keychain_ref, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(project_id) DO UPDATE SET url = excluded.url, scopes_json = excluded.scopes_json,
+             auth = excluded.auth, keychain_ref = excluded.keychain_ref, updated_at = excluded.updated_at`,
+        ).run(projectId, url, JSON.stringify(scopes), auth, keychainRef, ts, ts);
+      };
+      if (db.isTransaction) apply();
+      else withTransaction(apply);
+    },
+
+    listRemotes(): StoredRemote[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM remotes ORDER BY project_id').all() as RemoteDbRow[];
+      return rows.map(toRemote);
+    },
+
+    deleteRemote(projectId: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        const info = db.prepare('DELETE FROM remotes WHERE project_id = ?').run(projectId);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
     },
 
     getLeadershipConfig(projectId: string): LeadershipConfig | null {

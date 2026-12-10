@@ -25,3 +25,10 @@ In automatic mode the controller SHALL choose the next leader as the top of `ran
 #### Scenario: No eligible architect records vacancy
 - **WHEN** every architect candidate is ineligible
 - **THEN** the project's leadership becomes vacant, ready tasks continue, and finished work waits in the review queue
+
+### Requirement: Leadership is opt-in per project
+A project with no stored leadership configuration SHALL have no architect gate: the controller SHALL NOT reconcile, elect or record vacancy for it, and reviews proceed as without leadership (DW-007; ADR-021).
+
+#### Scenario: Unconfigured project keeps M1 behaviour
+- **WHEN** a project has no leadership configuration and the controller ticks
+- **THEN** no leadership lease or leadership event exists for it, and a review is not refused for lack of a leader

@@ -12,12 +12,15 @@ export type ConfigKey =
   | 'spendPolicy'
   | 'preset'
   | 'learning'
-  | 'testCommand';
+  | 'testCommand'
+  | 'catalogueRefresh'
+  | 'gatewayBaseUrl';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
   | { kind: 'max-number' }
-  | { kind: 'order'; order: readonly string[] };
+  | { kind: 'order'; order: readonly string[] }
+  | { kind: 'user-only' };
 
 export interface KeySpec {
   readonly key: ConfigKey;
@@ -37,6 +40,12 @@ export const KEY_SPECS: readonly KeySpec[] = [
   { key: 'preset', kind: 'string-enum', enumValues: ['standard', 'student'], default: 'standard', trust: { kind: 'order', order: ['standard', 'student'] } },
   { key: 'learning', kind: 'boolean', default: false },
   { key: 'testCommand', kind: 'string', default: '' },
+  // M2-08a: catalogue refresh is boolean with wider direction `true`
+  // (false is tighter), so `false` is declared second in the order.
+  { key: 'catalogueRefresh', kind: 'boolean', default: false, trust: { kind: 'order', order: ['true', 'false'] } },
+  // M2-08a: gateway connection target. user-only: it names the loop stack's
+  // own adapter, holds no credential, and a project file can never set it.
+  { key: 'gatewayBaseUrl', kind: 'string', default: '', trust: { kind: 'user-only' } },
 ];
 
 export const KEY_SPEC_MAP: ReadonlyMap<string, KeySpec> = new Map(KEY_SPECS.map((s) => [s.key, s]));
@@ -58,9 +67,30 @@ function jsonSchemaFor(spec: KeySpec): Record<string, unknown> {
   if (spec.trust) {
     if (spec.trust.kind === 'set-subset') base['x-devweft-wider'] = 'superset';
     else if (spec.trust.kind === 'max-number') base['x-devweft-wider'] = 'higher';
+    else if (spec.trust.kind === 'user-only') base['x-devweft-wider'] = 'user-only';
     else base['x-devweft-wider'] = [...spec.trust.order];
   }
   return base;
+}
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+
+function isLoopbackBaseUrl(value: string): boolean {
+  if (value === '') return true;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return LOOPBACK_HOSTS.has(host);
+}
+
+/** Loopback check for `gatewayBaseUrl` values (empty = no gateway). */
+export function isValidGatewayBaseUrl(value: string): boolean {
+  return isLoopbackBaseUrl(value);
 }
 
 /** The JSON Schema document published with DevWeft, generated from KEY_SPECS. */

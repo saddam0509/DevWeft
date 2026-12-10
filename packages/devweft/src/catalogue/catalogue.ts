@@ -265,22 +265,6 @@ export function catalogueDoctorCheck(input: { configRoot: string; store: Store }
   return { status: 'ok', detail: `catalogue loaded: ${status.models} model(s) across ${status.providers.length} provider(s)` };
 }
 
-/**
- * Read the opt-in refresh flag leniently from the raw user config JSON.
- * The published config schema is closed and registering `catalogueRefresh`
- * in `KEY_SPECS` is outside this task's allowed files (recorded follow-up);
- * anything other than exactly `true` — including a missing/unreadable file —
- * means refresh is off.
- */
-export function readCatalogueRefreshEnabled(userConfigPath: string): boolean {
-  try {
-    const parsed = JSON.parse(readFileSync(userConfigPath, 'utf8')) as unknown;
-    return isPlainObject(parsed) && parsed['catalogueRefresh'] === true;
-  } catch {
-    return false;
-  }
-}
-
 /** Injected snapshot fetch behind the refresh port; never called in tests by default. */
 export type SnapshotFetch = (destination: string) => Promise<unknown>;
 

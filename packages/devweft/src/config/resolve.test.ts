@@ -220,6 +220,45 @@ test('get/explain reject unknown keys at runtime', () => {
   assert.throws(() => cfg.explain(bad), /unknown-key/);
 });
 
+test('Defaults keep refresh and gateway off (scenario: Defaults keep refresh and gateway off)', () => {
+  const cfg = loadConfig(fixture());
+  assert.equal(cfg.get('catalogueRefresh'), false);
+  assert.equal(cfg.explain('catalogueRefresh').source, 'default');
+  assert.equal(cfg.get('gatewayBaseUrl'), '');
+  assert.equal(cfg.explain('gatewayBaseUrl').source, 'default');
+});
+
+test('Project file cannot widen catalogue refresh (scenario: Project file cannot widen catalogue refresh)', () => {
+  const cfg = loadConfig(fixture(
+    withSchema({ catalogueRefresh: false }),
+    withSchema({ catalogueRefresh: true }),
+  ));
+  assert.equal(cfg.get('catalogueRefresh'), false);
+  assert.equal(cfg.widenings[0]?.key, 'catalogueRefresh');
+  assert.equal(cfg.explain('catalogueRefresh').ignoredWidening?.projectValue, true);
+});
+
+test('Project file cannot set the gateway (scenario: Project file cannot set the gateway)', () => {
+  const cfg = loadConfig(fixture(
+    withSchema({ gatewayBaseUrl: 'http://127.0.0.1:20128' }),
+    withSchema({ gatewayBaseUrl: 'http://127.0.0.1:9999' }),
+  ));
+  assert.equal(cfg.get('gatewayBaseUrl'), 'http://127.0.0.1:20128');
+  assert.equal(cfg.widenings[0]?.key, 'gatewayBaseUrl');
+  assert.equal(cfg.explain('gatewayBaseUrl').ignoredWidening?.projectValue, 'http://127.0.0.1:9999');
+
+  const unset = loadConfig(fixture(undefined, withSchema({ gatewayBaseUrl: 'http://127.0.0.1:9999' })));
+  assert.equal(unset.get('gatewayBaseUrl'), '');
+  assert.equal(unset.explain('gatewayBaseUrl').ignoredWidening?.projectValue, 'http://127.0.0.1:9999');
+});
+
+test('Non-loopback gateway URL is rejected (scenario: Non-loopback gateway URL is rejected)', () => {
+  assert.throws(
+    () => loadConfig(fixture(withSchema({ gatewayBaseUrl: 'https://example.com' }))),
+    /gatewayBaseUrl/,
+  );
+});
+
 test('array values returned by get are copies, not the stored layer', () => {
   const cfg = loadConfig(fixture(withSchema({ allowedRunners: ['claude'] })));
   (cfg.get('allowedRunners') as string[]).push('evil');

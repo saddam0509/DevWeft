@@ -21,6 +21,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Build web UI (records the bundled-packages manifest for the licence gate)
+        run: npm run web:build
       - name: Licence gate
         run: node scripts/release.ts check
       - name: Secret scan

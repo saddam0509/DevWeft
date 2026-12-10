@@ -83,11 +83,11 @@ Option C: maximum practical source/component reuse with a DevWeft-owned modular 
 ## 8. Exact next conversation task
 
 **M1 checkpoint, 2026-12-09.** Start with [the architect handover](docs/operations/ARCHITECT-HANDOVER.md), and verify the live lease and the queue.
-- Baseline: `92d8522`. M1-01 and M1-03 to M1-12 are integrated.
-- Checks: 389 tests and 35 strict specs pass.
+- Baseline: `fc9dba6` (2026-12-10). M1-01 and M1-03 to M1-14 are integrated.
+- Checks: 443 tests and 35 strict specs pass.
 - Lease: held by the Claude session 92f67aac. Codex is on standby after the quota handback.
 
-In flight: M1-13 (#29), with worker impl-m1-13-release-gate, IMPL e5e3d273 and REVIEW 697006d9. The owner runs scenarios 8, 9 and 10 (OA-11) after it is integrated.
+Nothing in flight. The owner runs release 0.1 scenarios 8, 9 and 10 (OA-11); M1-02 CI waits on OA-2; M2 next (priced-candidate draft 4efcddd; agent-manager adapter needs OA-3).
 
 **OpenSpec is mandatory (2026-12-09, [ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md)).** OpenSpec 1.16.1 is initialised (`openspec/`, schema `spec-driven`, Claude Code `/opsx:*` and OpenCode `/opsx-*` integrations). Every feature, behaviour or architectural change: propose → approve → apply in its own worktree → `openspec validate --strict` → lead-architect review → archive. Point 4 is complete; Point 3 specs are written as OpenSpec changes, not `docs/specs/`. Roles: Claude lead architect and reviewer; Agent Manager delegation with one worktree per change; OpenCode workers on the owner's OmniRoute/DSH free routing (configuration untouched, no paid fallback); GitHub for history and issues. Branches: `docs/spec-<change>` for specs, `task/<id>-<slug>` for code (ADR-028). First two Point 3 changes archived 2026-12-09 (task-lifecycle-controller, provider-catalogue-eligibility): 5 living specs in `openspec/specs/`, merged locally into `docs/foundation`, not pushed. Continue Point 3 with the next changes listed in PROJECT-STATUS.md.
 

@@ -30,13 +30,11 @@ The single durable record an incoming architect (Claude Code primary, Codex stan
   - A later milestone needs an authentication-bound approval before re-enabling it.
 - M1-12 (#28) and M1-13 (#29, code) are integrated. Baseline 7cef225: 409 tests, release check ok, 35 specs.
   - #29 stays open, labelled awaiting-owner, until the owner runs scenarios 8, 9 and 10 (OA-11) and tags the release.
-- Paused on OA-12: worker sessions cannot start. The orphaned `opencode serve --stdio` processes are recorded in OWNER-ACTIONS. After the owner clears them, start one worker on IMPL b647a0d0 with the standard prompt.
-- In flight: M1-14 (#31), a reviewed local overlay file.
-  - Without it no runner can be eligible, so `serve` cannot launch any worker.
-  - Worktree `../DevWeft-worktrees/m1-14-reviewed-overlay`, base be84b28.
-  - Worker impl-m1-14-reviewed-overlay cc27220b, IMPL b647a0d0, REVIEW ba0fd0d5.
+- M1-14 (#31) is integrated (fc9dba6): the reviewed local overlay file. Baseline fc9dba6: 443 tests, 35 specs.
+  - The owner writes `<config root>/reviewed-overlay.json` (runbook prerequisite section); `serve` then launches the reviewed runner.
+- OA-12 resolved 2026-12-10: the owner asked the architect to kill the 22 orphaned `opencode serve --stdio` processes (21 killed; one fresh process tied to the running worker kept). The next worker started normally. About 32 archived, finished OpenCode sessions still have live processes; closing them is the owner's call.
 - Drafted, not queued: the M2 priced-candidate resolution spec, on branch `docs/spec-m2-priced-candidate-resolution` (4efcddd). It is acceptable as written and is queued with M2.
-- Next: after M1-14, the owner runs the release 0.1 scenarios. Then M2 starts, with the priced-candidate resolution draft and the agent-manager adapter (OA-3).
+- Next: the owner runs the release 0.1 scenarios. Then M2 starts, with the priced-candidate resolution draft and the agent-manager adapter (OA-3).
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
 - Next ready after review:

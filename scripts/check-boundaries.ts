@@ -48,7 +48,7 @@ export function checkRepo(root: string): Violation[] {
   return readdirSync(pkgsDir).flatMap((name) => {
     const pkgDir = join(pkgsDir, name);
     const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
-    const deps = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]);
+    const deps = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {}), ...Object.keys(pkg.optionalDependencies ?? {})]);
     const srcRoot = join(pkgDir, 'src');
     return tsFiles(srcRoot).flatMap((f) => checkFile(f, readFileSync(f, 'utf8'), srcRoot, deps));
   });

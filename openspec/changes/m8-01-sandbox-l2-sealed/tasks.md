@@ -70,4 +70,4 @@ is unusable (repository-build rule).
   Result: focused suites 65 pass / 0 fail / 15 skipped; `tsc` 0
   errors; lint clean; openspec strict valid. Full `npm run check`
   not re-run for this targeted follow-up per instructions.
-- [ ] 7. Lead architect reviews, archives and updates status.
+- [x] 7. Lead architect reviews, archives and updates status.

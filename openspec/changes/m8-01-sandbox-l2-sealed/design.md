@@ -177,3 +177,7 @@ with a tiny absolute-path JSON-emitting command and asserts completion.
 2. macOS sealed writes: `/dev/null` only (start-up writes), no listed
    path writable, no `/tmp` allowance.
 3. Labels: `L2 (sealed)` available, `L2` unavailable — mirroring L0.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff and the epoch-2 backup hardening. Linux L2: bwrap with every listed path read-only, `--unshare-net`, home as empty tmpfs, private /tmp; macOS L2: Seatbelt deny-default with writes only to /dev/null and no network; Windows: unavailable with an honest reason. L2 drops listed mounts that cover the home directory, and listed paths are made absolute against the launch cwd before macOS resolution (the real-Mac run found a /var vs /private/var mismatch for relative mounts; fixed). Home tests are read-only probes, never writing or deleting in the real home. POSIX path tests skip on Windows. Proven on CI: sandbox-os macos-latest and windows-latest green at f9f19d5 (macOS needed retries for GitHub runner capacity). Merged docs/foundation. Reran: lint clean; `tsc` 0; `npm run check` (CI=true) 1596 pass / 0 fail / 22 skipped; `openspec validate --all --strict` clean.

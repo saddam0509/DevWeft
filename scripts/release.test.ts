@@ -21,7 +21,6 @@ import {
   loadExceptions,
   parseBundledPackagesManifest,
   WEB_BUNDLED_PACKAGES_REL_PATH,
-  WEB_WORKSPACE_REL_PATH,
   type Component,
   type LicenceException,
 } from './release.ts';

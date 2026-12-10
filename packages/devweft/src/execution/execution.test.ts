@@ -21,7 +21,6 @@ import {
   versionInRange,
   buildWorkerEnv,
   type ExecutionBackend,
-  type ExecutionHandle,
 } from './index.ts';
 
 const linuxOnly = process.platform !== 'linux';
@@ -155,7 +154,7 @@ function makeWorld(opts: {
     defaultDefinitionId: definition.id,
     accountEnv: opts.accountEnv ?? {},
     secretEnv: opts.secretEnv ?? { 'acct-a': { DW_ACCT_SECRET: SECRET_A } },
-    parentEnv: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C.UTF-8', DW_FOREIGN: 'must-not-leak', ...(opts.extraEnv ?? {}) },
+    parentEnv: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C.UTF-8', DW_FOREIGN: 'must-not-leak', ...opts.extraEnv },
     ...(opts.fakeVersion !== undefined ? { fakeVersion: opts.fakeVersion } : {}),
   });
   return {
@@ -181,15 +180,6 @@ function leasedStart(w: World, over: Partial<Parameters<ExecutionBackend['start'
     level: 'L0',
     prompt: 'Do the task',
     ...over,
-  });
-}
-
-async function collectLines(handle: ExecutionHandle): Promise<string[]> {
-  const lines: string[] = [];
-  return await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timed out collecting output')), 20000);
-    handle.onOutput((_stream, line) => { lines.push(line); void timer; });
-    handle.exit.then(() => { clearTimeout(timer); resolve(lines); }).catch(reject);
   });
 }
 

@@ -10,7 +10,7 @@ import { eligible, priceClass, type Candidate, type EligibilityContext } from '.
 import type { Config } from '../config/index.ts';
 import type { KnowledgeIndex } from '../knowledge/index.ts';
 import { gitAidsFor, debugChecklistFor, type GitAid, type DebugChecklist } from './aids.ts';
-import { presentExplanation, presentAids, type PresentationSink } from './present.ts';
+import { presentExplanation, type PresentationSink } from './present.ts';
 
 export { gitAidsFor, debugChecklistFor } from './aids.ts';
 export type { GitAid, GitAction, DebugChecklist, ChecklistStep } from './aids.ts';

@@ -11,7 +11,7 @@ import type { ApiServer, Principal, TaskCommandRequest } from '../api/index.ts';
 import { loadConfig } from '../config/index.ts';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { decideIntake, inspectIntake, landSkill } from '../skills/index.ts';
+import { inspectIntake, landSkill } from '../skills/index.ts';
 import { landPlugin, verifyBeforeStart } from '../plugins/index.ts';
 import type { PluginHost } from '../plugins/index.ts';
 import { ServeHandler } from './serve.ts';

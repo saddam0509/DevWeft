@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eligible, loadReviewedOverlay, overlayCandidates } from './index.ts';
-import type { EligibilityContext, ReviewedOverlayEntry } from './index.ts';
+import type { EligibilityContext } from './index.ts';
 
 // M1-14 (#31): reviewed local overlay file. Tests use temporary directories
 // and an injected stat for the ownership case, per tasks.md 1.1.

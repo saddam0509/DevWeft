@@ -154,7 +154,7 @@ test('corrupt index is rebuilt before search (scenario: Corrupt index file is de
 });
 
 test('unknown project sync throws KnowledgeError', () => {
-  const { base, index, cleanup } = fixture();
+  const { index, cleanup } = fixture();
   try {
     assert.throws(() => index.sync('nope'), /unknown project/);
     assert.throws(() => index.rebuild('nope'), /unknown project/);

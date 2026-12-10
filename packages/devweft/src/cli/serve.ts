@@ -381,7 +381,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
   // fails it when the budget is used (which emits supervision.escalated).
   async function checkStalled(): Promise<void> {
     const at = now();
-    for (const rec of [...live.values()]) {
+    for (const rec of live.values()) {
       if (rec.stalled) continue;
       // Only judge attempts the store still shows running: a leased task
       // whose worker has not started yet (or already completed) is not a
@@ -437,7 +437,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       },
     }) as Store;
     await reconcileStartup(scopedStore, controller, {
-      ...(options.reconcile ?? {}),
+      ...options.reconcile,
       probe: baseProbe,
     });
     // M3-09 design 1: after a restart, the reconciliation start time counts
@@ -792,7 +792,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     },
 
     async shutdown(): Promise<void> {
-      for (const rec of [...live.values()]) {
+      for (const rec of live.values()) {
         try {
           await backend.stop(rec.handle, 'controller-shutdown');
         } catch { /* already exited */ }
@@ -906,14 +906,12 @@ export async function rebuildServeCandidates(
   gateway?: Gateway,
 ): Promise<{ candidates: BuiltCandidate[]; ranked: BuiltCandidate[] }> {
   const built = await buildCandidates(store, config, listing, gateway);
-  if (built.events.length > 0) {
-    for (const event of built.events) {
-      store.appendEvent({
-        kind: event.kind,
-        actor: 'serve',
-        payload: { source: event.source, detail: event.error },
-      });
-    }
+  for (const event of built.events) {
+    store.appendEvent({
+      kind: event.kind,
+      actor: 'serve',
+      payload: { source: event.source, detail: event.error },
+    });
   }
   return { candidates: built.candidates, ranked: built.ranked };
 }

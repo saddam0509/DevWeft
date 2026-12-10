@@ -2,6 +2,9 @@
 // Every failure is classified into an explicit UI state (failure.ts);
 // the session cookie is HttpOnly — this code never reads it.
 import { classifyFailure, type FailureInput, type FailureState } from './failure.ts';
+import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
+
+export type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
 
 export interface TaskSummary {
   id: string;
@@ -128,6 +131,50 @@ export async function postSkillDecision(
     return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
   }
   return { ok: true, value: body };
+}
+
+/** Plugin intakes (M8-03): every state — approve/reject need decidable rows, revoke needs approved ones. */
+export async function listPlugins(): Promise<ApiResult<PluginIntakeView[]>> {
+  const result = await getJson('/v1/plugins');
+  if (!result.ok) return result;
+  const body = result.value as { plugins?: PluginIntakeView[] };
+  const plugins = body.plugins ?? [];
+  if (plugins.length === 0) return { ok: false, failure: classifyFailure(EMPTY_TASKS) };
+  return { ok: true, value: plugins };
+}
+
+/** One plugin's approval detail (M8-03): declared capabilities + findings. */
+export async function getPlugin(id: string): Promise<ApiResult<PluginDetailView>> {
+  const result = await getJson(`/v1/plugins/${encodeURIComponent(id)}`);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { plugin: PluginDetailView }).plugin };
+}
+
+/** POST one plugin decision; the server envelope is authoritative. */
+export async function postPluginCommand(id: string, body: PluginCommandBody): Promise<ApiResult<unknown>> {
+  let res: Response;
+  try {
+    res = await fetch(`/v1/plugins/${encodeURIComponent(id)}/commands`, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
+  }
+  let parsed: unknown = null;
+  try {
+    parsed = await res.json();
+  } catch {
+    parsed = null;
+  }
+  const envelope = parsed as { error?: { code?: string; message?: string } } | null;
+  if (!res.ok || envelope?.error) {
+    const code = envelope?.error?.code ?? 'unknown';
+    const message = envelope?.error?.message ?? `request failed (${res.status})`;
+    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
+  }
+  return { ok: true, value: parsed };
 }
 
 export interface LicenceEntryView {

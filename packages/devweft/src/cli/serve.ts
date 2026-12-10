@@ -689,6 +689,10 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         store,
         ...(options.knowledge ? { knowledge: options.knowledge } : {}),
         ...(options.browser ? { browser: options.browser } : {}),
+        // M7-04b (DW-025): the dispatcher's activator, so this attempt's
+        // worker lists this task's active specialist tools and calls them
+        // through the fenced path. Absent ⇒ no specialist tool is exposed.
+        ...(specialists ? { specialists } : {}),
       });
       try {
         await socketServer.listen();

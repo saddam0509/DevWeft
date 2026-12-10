@@ -11,4 +11,5 @@ export type {
   SpecialistActivatorOptions,
   SpecialistActivation,
   SpecialistErrorCode,
+  SpecialistToolDescriptor,
 } from './activate.ts';

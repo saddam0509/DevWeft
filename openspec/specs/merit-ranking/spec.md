@@ -7,7 +7,7 @@ Defines DW-008 merit ranking of already-eligible candidates: its declared inputs
 
 ### Requirement: Ranking runs only on the eligible set
 
-The system SHALL rank only candidates already judged eligible by `eligible()` in `provider-eligibility`; ranking SHALL NOT make an ineligible candidate eligible (DW-008; ADR-021).
+`rank()` SHALL filter its input through `eligible()` in `provider-eligibility` before scoring; an ineligible candidate SHALL NOT appear in the result or become assignable (DW-008; ADR-021).
 
 #### Scenario: Ineligible high-merit candidate is excluded
 
@@ -21,7 +21,7 @@ The system SHALL rank only candidates already judged eligible by `eligible()` in
 
 ### Requirement: Ranking order is deterministic with stable ties
 
-The system SHALL return a stable ordering for identical inputs, breaking score ties by the deterministic tie-break in design; repeated calls on the same inputs SHALL return the same order (DW-008).
+The system SHALL return a stable ordering for identical inputs; score ties SHALL break by preference index ascending, then `provider/model` key ascending, then candidate id ascending (DW-008).
 
 #### Scenario: Equal scores resolve deterministically
 
@@ -54,7 +54,7 @@ The system SHALL compute each score only from: task required capabilities, catal
 
 ### Requirement: Ranking is explainable
 
-The system SHALL return, for each ranked candidate, per-input numeric contributions so `explain` shows each input's contribution to the total score (DW-008).
+The system SHALL return, for each ranked candidate, per-input numeric contributions, and `explain()` SHALL report the tie-break comparisons that decided its position, from stored inputs only (DW-008).
 
 #### Scenario: Contributions sum to the score
 

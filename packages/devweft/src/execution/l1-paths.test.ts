@@ -9,7 +9,6 @@ import { createController } from '../controller/index.ts';
 import type { Controller } from '../controller/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import { createLogger } from '../log/index.ts';
-import type { Logger } from '../log/index.ts';
 import type { Checkout } from '../checkout/index.ts';
 import type { Candidate } from '../models/index.ts';
 import {

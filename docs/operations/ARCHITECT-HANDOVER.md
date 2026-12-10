@@ -72,7 +72,13 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - Store migration versions reserved: 4 catalogue, 5 accounts, 6 leadership. Expect small merge conflicts in `store/store.ts` and CLI registration; resolve them at integration.
   - M2-05 waits for M2-02; M2-07 waits for OA-3; M2-08 (serve wiring, release 0.2 gate) waits for M2-01 to M2-06.
   - Model check: one M2-01 worker came up on a local Ollama model instead of `omniroute/coding-free-fallback`; it was stopped before doing any work and replaced. Check each new worker's footer model line after spawning.
-- Next: the owner runs the release 0.1 scenarios. Then M2 starts, with the priced-candidate resolution draft and the agent-manager adapter (OA-3).
+- 2026-12-10: M2 wave 1 integrated, baseline `6a9acea`.
+  - Merge order followed the migration order: M2-02 33a926a, M2-04 fd58f7e, M2-05 3aefe85, M2-01 f64792f, M2-03 a173b36, M2-06 6a9acea. The REVIEW tasks are finished, issues #32–#37 are closed, and all workers are stopped and archived. The worktrees are kept.
+  - Review lessons:
+    - Workers twice wrote CLIs that opened the store directly (M2-01, M2-03). Every store write goes through `serve` (ADR-017); state this in each task.
+    - Workers twice put new requirements under MODIFIED (M2-03, M2-05). `openspec validate` passes, but the archive aborts. Run the scratchpad `check-delta.py` (MODIFIED must exist; ADDED must not; scenario counts are kept) before archiving.
+    - Schema-version tests follow `LATEST_SCHEMA_VERSION`; never pin a number.
+- Next: write the M2-08 OpenSpec change (connect `serve` to the M2 modules; release 0.2 gate for scenarios 1 to 4). M2-07 waits on OA-3.
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
 - Next ready after review:

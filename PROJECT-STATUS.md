@@ -37,7 +37,19 @@ M1 checkpoint `92d8522` (2026-12-09): M1-01 and M1-03 to M1-12 are integrated on
 - M1-11: the CLI integrated after the independent review's corrections. Protected-merge approval is disabled in M1, because no human-bound authentication exists (ADR-028).
 - M1-12: restart reconciliation, the fence check inside the store transaction, worker MCP over a per-attempt Unix socket, and `serve` dispatch through the process backend.
 
-M1-13 (#29, release 0.1 gate) and M1-14 (#31, reviewed local overlay file) are integrated; baseline `fc9dba6`, 443 tests pass (+1 skip), 35 specs strict. A deterministic development watchdog (Agent Manager lifecycle hooks plus `scripts/ops/devweft_watchdog.py`) supervises workers, cleans up verified orphaned processes and protects memory; M2 is paused until owner approval (OA-13). Release 0.1 now waits only on the owner: scenarios 8, 9 and 10 (OA-11), using the overlay steps in the runbook. M1-02 CI waits on OA-2.
+M1-13 (#29, release 0.1 gate) and M1-14 (#31, reviewed local overlay file) are integrated; baseline `fc9dba6`, 443 tests pass (+1 skip), 35 specs strict. A deterministic development watchdog (Agent Manager lifecycle hooks plus `scripts/ops/devweft_watchdog.py`) supervises workers, cleans up verified orphaned processes and protects memory; M2 was approved on 2026-12-10 (OA-13).
+
+**M2 wave 1 integrated (2026-12-10), baseline `6a9acea`: 602 tests pass, 35 specs strict.**
+- M2-01 catalogue (#32, migration 4)
+- M2-02 priced-candidate resolution (#33)
+- M2-03 accounts (#34, migration 5)
+- M2-04 merit ranking (#35)
+- M2-05 read-only OmniRoute route-evidence adapter (#36)
+- M2-06 per-project leadership lease (#37, migration 6)
+
+Every store write goes through the running controller (ADR-017). The account and catalogue CLIs talk to `serve` over the loopback API. Next: M2-08 connects these modules to `serve` and adds the release 0.2 gate (scenarios 1 to 4). M2-07 waits on OA-3.
+
+Release 0.1 now waits only on the owner: scenarios 8, 9 and 10 (OA-11), using the overlay steps in the runbook. M1-02 CI waits on OA-2.
 
 **Workflow (2026-12-09, [ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md)):** every feature, behaviour or architectural change goes through OpenSpec: propose, approve, apply, validate (`openspec validate --strict`), review, archive. Claude is lead architect and reviewer; Agent Manager runs OpenCode workers (owner's OmniRoute/DSH free routing) in separate worktrees on `docs/spec-<change>` or `task/<id>-<slug>` branches. Rules: [AGENTS.md](AGENTS.md), [openspec/config.yaml](openspec/config.yaml).
 

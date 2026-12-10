@@ -35,6 +35,12 @@ Roles: Claude is lead architect, planner, coordinator and reviewer. Agent Manage
   - When a worker nears context exhaustion, keep its saved files, record what remains, and continue in the same or a fresh session without repeating analysis.
   - A provider quota stop: pause safely and resume later, with no retry loops and no paid fallback.
   - A configuration or permission error is escalated.
+- **Supervision and cleanup ([watchdog](docs/operations/ARCHITECT-HANDOVER.md#development-watchdog)):**
+  - A deterministic watchdog (`scripts/ops/devweft_watchdog.py`, zero tokens) watches workers, the queue, memory and orphaned processes, and messages the lease holder only when a decision is needed.
+  - On a watchdog message, follow [WORKER-PROCEDURE § Recovery](docs/operations/WORKER-PROCEDURE.md#recovery-architect): revive, resume or replace the worker, at most twice per task, then escalate.
+  - After a worker's change is reviewed and integrated, `kill` its session, then `archive` it. Archive alone leaves the process running.
+  - Before launching workers, run `devweft_watchdog.py status` and respect its memory launch policy.
+  - Pause the watchdog (`pause "<reason>"`) whenever development is intentionally paused; `resume` when approved work restarts.
 - **Git:**
   - Local integration branch: `docs/foundation` (M0 and M1; reviewed product code also merges here until `ai/integration` is created).
   - Commit reviewed work in meaningful groups that name the task and OpenSpec change.

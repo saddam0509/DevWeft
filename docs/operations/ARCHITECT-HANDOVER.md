@@ -10,6 +10,38 @@ The single durable record an incoming architect (Claude Code primary, Codex stan
 4. `git status`, `git worktree list`, `openspec list`; review every IMPL task in state `done` whose REVIEW task is pending.
 5. Continue the cycle in AGENTS.md.
 
+## Development watchdog
+
+Deterministic supervision outside any model and usage limit: `scripts/ops/devweft_watchdog.py` (Python standard library). It costs zero tokens and messages the lease holder only for a recovery or coordination decision.
+
+- **Lifecycle hooks:** `~/.config/agent-manager/hooks.toml` (machine-local, mode 0600, not in Git) runs `devweft_watchdog.py hook` on `session_state`, `session_start`, `session_kill` and `session_archive`. The handler appends one line to the event file and exits in about 50 ms (limit 5 s). Check with `agent-manager hooks`.
+- **Loop:** runs in the un-nested managed terminal `devweft-watchdog`, because `agent-manager task list` needs a caller. It checks every 120 s, and 15 s after any hook event. A lock file allows one instance.
+- **State and logs:** `~/.local/state/devweft-watchdog/` (mode 0700): `watchdog.log` (JSON lines, rotated at 2 MB), `events.jsonl`, `state.json`, `config.json` (mode and thresholds), `paused.json`.
+- **Commands** (`S=scripts/ops/devweft_watchdog.py`):
+  - `python3 $S status`: running pid, mode, pause, architect, queue, open findings, memory and launch policy.
+  - `python3 $S start`: types the run command into the `devweft-watchdog` terminal. If that terminal is gone, create it un-nested first (MCP `create_terminal {name: devweft-watchdog, nest: false}`).
+  - `python3 $S stop` · `pause "<reason>"` · `resume` · `mode observe|active` · `logs [-n N] [-f]` · `check --dry-run`.
+- **What it does automatically (mode `active`, verified 2026-12-10):**
+  - Terminates verified abandoned `opencode serve --stdio` servers and their same-session children. Verified means: same uid, exact argv, parent not OpenCode, Agent Manager attribution in the environment, the starting agent process gone, and at least 120 s old. It uses SIGTERM, then SIGKILL after 10 s, through a pidfd with the identity re-checked before each signal.
+  - Stops DevWeft sessions that are archived but still running, with the native `agent-manager kill`. The row and history are kept.
+- **What it only reports:**
+  - Worker failures: dead, errored, or agent process gone.
+  - Workers waiting, idle while holding a claim, or apparently stalled. A stall needs both screen and CPU time unchanged for 5 minutes.
+  - Stale claims, a blocked queue, repeated startup failures, blank starts.
+  - Ready or review tasks left untouched while the architect is not working.
+  - Memory below 6, 3 or 1.5 GiB available, and process accumulation.
+  - Orphans without attribution: observation only.
+- **Memory launch policy:** advisory. The watchdog cannot block a launch; architects and workers must respect `status`.
+- **Architect:** read from the `LEASE architect` owner on every pass, never assumed. If the holder is gone, it records a blocker and sends nothing. It never releases or transfers the lease.
+- **Pause:** maintenance mode keeps observing and cleaning up but sends no messages. It is on now: "owner pause before M2".
+- **Rollback:** `python3 $S stop`, delete `~/.config/agent-manager/hooks.toml`, then delete `~/.local/state/devweft-watchdog/`. Nothing else was changed.
+- **Limits:**
+  - It does not survive a reboot or the end of the tmux server; run `start` again.
+  - It does not restart workers itself.
+  - Automatic architect failover is not provided.
+  - Orphans without attribution are never killed. The 2026-12-09 orphans could not be inspected for attribution before they were cleared, so whether the watchdog would have cleaned them is unproven. If they recur, the process-accumulation alert fires.
+  - Evidence: [validation](../research/evidence/agent-manager-architect-failover.md#watchdog-validation-2026-12-10).
+
 ## Current state (update at each checkpoint)
 
 - Leader: Claude Code session `architect` (Agent Manager id 92f67aac).
@@ -34,6 +66,7 @@ The single durable record an incoming architect (Claude Code primary, Codex stan
   - The owner writes `<config root>/reviewed-overlay.json` (runbook prerequisite section); `serve` then launches the reviewed runner.
 - OA-12 resolved 2026-12-10: the owner asked the architect to kill the 22 orphaned `opencode serve --stdio` processes (21 killed; one fresh process tied to the running worker kept). The next worker started normally. About 32 archived, finished OpenCode sessions still have live processes; closing them is the owner's call.
 - Drafted, not queued: the M2 priced-candidate resolution spec, on branch `docs/spec-m2-priced-candidate-resolution` (4efcddd). It is acceptable as written and is queued with M2.
+- 2026-12-10: the development watchdog is installed and validated (section above). M2 is paused until the owner approves it (OA-13); the watchdog is in maintenance pause.
 - Next: the owner runs the release 0.1 scenarios. Then M2 starts, with the priced-candidate resolution draft and the agent-manager adapter (OA-3).
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.

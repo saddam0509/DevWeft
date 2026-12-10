@@ -21,4 +21,27 @@ File reservations expire, but their documented role is advisory edit coordinatio
 
 The existing optional owner action OA-6 covers a lifecycle observation hook. A generic status hook can expose that a session entered `errored`, but does not provide reliable quota classification, claim transfer, or handback. Native unattended failover needs a supported way to reclaim ownership without removing the preserved session, with separate checks for backup readiness and primary recovery.
 
+## Watchdog validation, 2026-12-10
+
+Agent Manager 0.50.0, Linux. Tool: `scripts/ops/devweft_watchdog.py`.
+
+- **Unit and mutation tests:** 25 deterministic tests (`python3 -m unittest scripts/ops/test_devweft_watchdog.py`) cover:
+  - hook append and duplicate suppression; intentional kill vs crash;
+  - failed, waiting, idle-holding, stalled and blank-start workers;
+  - architect identification and blockers;
+  - the de-duplication and two-attempt recovery cap; pause; memory thresholds;
+  - orphan verdicts, with real disposable processes for PID identity and SIGTERM→SIGKILL;
+  - single instance, stop and restart.
+
+  All 10 mutants of the safety checks were caught.
+- **Live, disposable sessions only (no prompts, no tokens):**
+  - Hooks loaded without restarting the manager. `session_start`, `session_state` (with `spawned_by`), `session_kill` (`reason: kill`) and `session_archive` were captured.
+  - A native kill was recognised as intentional; nothing was sent.
+  - SIGKILL of a pane shell gave `dead` without a kill request. The watchdog messaged the lease holder about 20 s later (message 59, sent from the managed terminal).
+  - SIGKILL of the OpenCode agent left the pane at a shell, and the manager reported `finished`, not `dead`. The watchdog therefore also checks the pane's process tree for the agent.
+  - A native `kill` stopped the whole process tree, including `serve --stdio` and `opencode-pty`. `archive` from the CLI left the pane running; the watchdog's native kill then stopped all 81 processes of that tree and kept the row.
+  - A reparented, SIGTERM-ignoring fake stdio server attributed to a dead session was killed with its child. An unattributed one was left alone, and so were OpenCode's shared `serve --service`, both architects and the watchdog.
+  - Running `task list` inside a managed terminal works. Terminals carry no `AGENT_MANAGER_SESSION_ID`; the manager identifies them by their tmux pane.
+- **Not verified:** whether the 2026-12-09 orphans were attributed; behaviour after a reboot; real memory pressure (thresholds tested with injected values).
+
 Sources: [Agent Manager 0.50.0 queues and sessions](https://github.com/wainmann/agent-manager/blob/v0.50.0/docs/usage.md#waiting-and-the-shared-task-list), [lifecycle hook payload](https://github.com/wainmann/agent-manager/blob/v0.50.0/docs/configuration.md#lifecycle-hooks), [ADR-039](../../decisions/ADR-039-DEVELOPMENT-OPERATIONS.md).

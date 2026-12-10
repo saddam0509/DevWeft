@@ -40,6 +40,18 @@ Open questions settled: <q → answer, one per line>
 Deviations or unknowns: <list or none>
 ```
 
+## Recovery (architect)
+
+The watchdog messages the `LEASE architect` holder when a worker needs a decision. Each message names the session, the task and the recovery attempt (`[recovery n/2]`). It never repeats the same problem.
+
+1. Read the worker's screen (`read_session`) and the worktree (`git status`). Five minutes without progress is an investigation threshold, not proof of failure. Never kill a session only because its screen is unchanged.
+2. Worker `dead`, `errored`, or its agent process gone while the manager shows `finished` (seen on 0.50.0 after a crash): `revive_session` on the same conversation; if it cannot resume, start a fresh worker in the same worktree with the saved files and the remaining items from `tasks.md`.
+3. Worker `waiting`: answer it with `send_session`, or redirect it.
+4. Worker `idle`/`finished` still holding its IMPL claim: read its report. Review it, or send a correction, or have it release the task.
+5. Stale claim (holder gone or archived): only the holder can release. Revive the holder to release it, or record the blocker; do not delete the session.
+6. At `ESCALATE` (the third failure of one task): stop retrying, add an [OWNER-ACTIONS](OWNER-ACTIONS.md) row, and continue other independent tasks.
+7. Completed workers: after review and integration, `kill` the session, then `archive` it. The watchdog stops any DevWeft session that is archived but still running.
+
 ## Rules
 
 - Do not run `graphify update`. It rewrites tracked files in `graphify-out/`; use `graphify query` only.

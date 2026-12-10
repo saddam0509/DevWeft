@@ -4,6 +4,7 @@ Every bundled component appears exactly once with its name, version, licence, so
 
 | Name | Version | Licence | Source | Bundled |
 | --- | --- | --- | --- | --- |
-
-No third-party components are bundled.
+| devweft |  | NOASSERTION | packages/devweft | true |
+| playwright-core | 1.65.2 | Apache-2.0 | https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.2.tgz | true |
+| playwright | 1.65.2 | Apache-2.0 | https://registry.npmjs.org/playwright/-/playwright-1.65.2.tgz | true |
 

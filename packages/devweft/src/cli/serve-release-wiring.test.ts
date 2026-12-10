@@ -252,14 +252,20 @@ test('Revoked selected skill blocks launch and backend.start is never called (sc
   } finally { w.cleanup(); }
 });
 
-test('serve builds one controller browser manager with an empty engine registry', () => {
+test('serve builds one controller browser manager with an empty engine registry when Playwright is absent', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dw-m308-browser-'));
   const dataRoot = join(dir, 'data');
   mkdirSync(dataRoot, { recursive: true });
   const store = openStore(join(dir, 'store.db'));
   try {
-    const built = createServeBrowser(store, dataRoot);
-    assert.equal(built.manager.engines().length, 0, 'empty engine registry until OA-14');
+    const absent = async (): Promise<never> => {
+      const err = new Error("Cannot find package 'playwright'") as Error & { code?: string };
+      err.code = 'ERR_MODULE_NOT_FOUND';
+      throw err;
+    };
+    void absent;
+    const built = await createServeBrowser(store, dataRoot, absent as never);
+    assert.equal(built.manager.engines().length, 0, 'empty engine registry when the optional package is absent');
     const leaseholder = createController(store, {
       candidates: [freeCandidate()],
       projects: [{ id: 'p1', trainingConsent: true }],
@@ -271,6 +277,42 @@ test('serve builds one controller browser manager with an empty engine registry'
     store.recordAttempt({ taskId: 't1', owner: lease.owner, token: lease.token, attempt: 1 });
     const result = built.evidence.checkResult({ check: 'visual', status: 'unsupported', reason: 'no engine' });
     assert.equal(result.status, 'unsupported');
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('serve registers the Playwright adapter only when it loads (M3-10)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-m310-browser-'));
+  const dataRoot = join(dir, 'data');
+  mkdirSync(dataRoot, { recursive: true });
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    const fakePw = {
+      chromium: {
+        launch: async () => ({
+          newContext: async () => ({
+            newPage: async () => ({
+              goto: async () => null,
+              route: async () => {},
+              screenshot: async () => Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+              evaluate: async () => null,
+              title: async () => 'fixture',
+              close: async () => {},
+            }),
+            addCookies: async () => {},
+            cookies: async () => [],
+            close: async () => {},
+          }),
+          close: async () => {},
+        }),
+      },
+    };
+    const built = await createServeBrowser(store, dataRoot, (async () => fakePw) as never);
+    assert.equal(built.manager.engines().length, 1, 'adapter registered when the package loads');
+    assert.equal(built.manager.engines()[0]?.id, 'playwright-chromium');
+    assert.equal(built.manager.engines()[0]?.fidelity, 'full');
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });

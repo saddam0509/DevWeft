@@ -43,7 +43,7 @@ import { createApiServer } from '../api/index.ts';
 import type { ApiServer } from '../api/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
-import { createBrowserManager, createBrowserRegistry } from '../browser/index.ts';
+import { createBrowserManager, createBrowserRegistry, loadPlaywrightEngine } from '../browser/index.ts';
 import type { BrowserManager } from '../browser/index.ts';
 import { createEvidenceStore } from '../evidence/index.ts';
 import type { EvidenceStore } from '../evidence/index.ts';
@@ -162,18 +162,37 @@ export interface ServeDispatcher {
 
 /**
  * Controller-owned browser seam for `devweft serve` (M3-08, ADR-026/017;
- * design decision 5): one browser manager over an empty engine registry
- * (OA-14 pending) plus the evidence store over the same store and data
- * root. Passed to the dispatcher so each attempt's socket server can run
- * `browser.check` controller-side; the stdio child never holds it.
+ * design decision 5): one browser manager plus the evidence store over the
+ * same store and data root. Passed to the dispatcher so each attempt's
+ * socket server can run `browser.check` controller-side; the stdio child
+ * never holds it.
+ *
+ * M3-10 registration block (marked): the Playwright Chromium adapter is
+ * registered only when the optional package loads. Without it the registry
+ * stays empty and every check remains `unsupported` with the install offer
+ * — today's behaviour, preserved exactly. Screenshots recorded by the
+ * engine become evidence through the controller-owned store (ADR-017).
+ * Async because the load is a dynamic import; callers await it once at
+ * startup. `importer` is a test seam.
  */
-export function createServeBrowser(
+export async function createServeBrowser(
   store: Store,
   dataRoot: string,
-): { manager: BrowserManager; evidence: EvidenceStore } {
+  importer?: () => Promise<import('../browser/index.ts').PwModule>,
+): Promise<{ manager: BrowserManager; evidence: EvidenceStore }> {
+  const evidence = createEvidenceStore({ store, dataRoot });
+  const loaded = await loadPlaywrightEngine(importer, {
+    evidence: {
+      recordScreenshot: (taskId, attempt, png) => {
+        const row = evidence.record({ taskId, attempt, kind: 'screenshot', content: png, engine: 'playwright-chromium' });
+        return { sha256: row.sha256 };
+      },
+    },
+  });
+  const engines = loaded.status === 'ready' ? [loaded.engine] : [];
   return {
-    manager: createBrowserManager({ registry: createBrowserRegistry([]) }),
-    evidence: createEvidenceStore({ store, dataRoot }),
+    manager: createBrowserManager({ registry: createBrowserRegistry(engines) }),
+    evidence,
   };
 }
 
@@ -1943,10 +1962,11 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M3-02: per-attempt `knowledge.search` runs controller-side.
       knowledge: activeHandler.knowledgeSearchSeam(),
       // M3-08: one SkillRegistry over the controller data root, and the
-      // controller-owned browser manager (empty engine registry, OA-14)
-      // plus evidence store for `browser.check` on each attempt socket.
+      // controller-owned browser manager plus evidence store for
+      // `browser.check` on each attempt socket. M3-10: the Playwright
+      // adapter registers only when the optional package loads.
       dataRoot: roots.data,
-      browser: createServeBrowser(store, roots.data),
+      browser: await createServeBrowser(store, roots.data),
     });
     await dispatcher.reconcileAndTick();
   } else {

@@ -16,5 +16,8 @@
   "files": [
     "src",
     "THIRD-PARTY-NOTICES.md"
-  ]
+  ],
+  "optionalDependencies": {
+    "playwright": "1.65.2"
+  }
 }

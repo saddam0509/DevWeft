@@ -105,7 +105,7 @@ The system SHALL, on stop or crash, kill the whole worker process tree — the p
 - **THEN** no error is raised and no process is started again
 
 ### Requirement: Exit reasons map to task-lifecycle events
-The system SHALL map every worker exit to exactly one reason — `completed`, `crashed`, `killed`, `limit` or `sandbox-unavailable` — and surface it to the controller, which applies exactly one matching task-lifecycle transition by name. A `killed` exit SHALL map by the stop reason passed to `stop(handle, reason)`. The controller applies the exit transition fenced by the attempt's lease token: a task that already left `running` for this token (for example `task_complete` applied `awaiting-review`, or a checkpoint applied `checkpointed`) is a no-op apart from the `attempt-exited` evidence, and a stale token never transitions anything. A `completed` exit whose completion the controller never applied is worker loss — `running→retryable` with reason `exited-without-report`, the checkout kept and counted against the retry budget — so repeated silent exits end in the terminal `failed` state, never a relaunch loop under one lease. The lease is released at exit so a later tick can grant a new lease (new attempt, new token). (ADR-014; ADR-022; PRD DW-009; PRD DW-010)
+The system SHALL map every worker exit to exactly one reason — `completed`, `crashed`, `killed`, `limit` or `sandbox-unavailable` — and surface it to the controller, which applies exactly one matching task-lifecycle transition by name. A `killed` exit SHALL map by the stop reason passed to `stop(handle, reason)`. (ADR-014; ADR-022; PRD DW-009; PRD DW-010)
 
 #### Scenario: Clean task_complete exit queues review
 - **WHEN** the worker exits with reason `completed` after `task_complete` with the current token
@@ -146,6 +146,9 @@ The system SHALL map every worker exit to exactly one reason — `completed`, `c
 #### Scenario: Killed exits carry the stop reason
 - **WHEN** stop is requested with a reason and the handle exits
 - **THEN** the exit reason is `killed` and it carries that stop reason
+
+### Requirement: Exit transitions are fenced and silent exits are worker loss
+The controller SHALL fence each exit transition by the attempt's lease token (a task already moved for that token, or a stale token, transitions nothing). A `completed` exit with no applied completion SHALL be worker loss (`running→retryable`, reason `exited-without-report`, checkout kept, retry budget counted), with the lease released at exit, so silent exits end in `failed`, never a relaunch loop. (ADR-014; PRD DW-009; PRD DW-010)
 
 #### Scenario: Clean exit without completion report is worker loss
 - **WHEN** the worker exits with reason `completed` under a lease token that never called `task_complete` or saved a checkpoint for this attempt

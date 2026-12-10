@@ -28,5 +28,5 @@
 
 ## 3. Architect
 
-- [ ] 3.1 Lead architect reviews both diffs, resolves the `serve.ts`, `api.ts` and `cli/index.ts` merge, reruns `npm run check` and `openspec validate --all --strict`, and archives the change.
-- [ ] 3.2 Update PROJECT-STATUS.md, SESSION-HANDOVER.md, OWNER-ACTIONS (release 0.2 scenarios) and the DEVELOPMENT-PLAN M2-08 row.
+- [x] 3.1 Lead architect reviews both diffs, resolves the `serve.ts`, `api.ts` and `cli/index.ts` merge, reruns `npm run check` and `openspec validate --all --strict`, and archives the change.
+- [x] 3.2 Update PROJECT-STATUS.md, SESSION-HANDOVER.md, OWNER-ACTIONS (release 0.2 scenarios) and the DEVELOPMENT-PLAN M2-08 row.

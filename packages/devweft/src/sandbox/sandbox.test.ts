@@ -314,7 +314,7 @@ test('run at unavailable L2 exits sandbox-unavailable and starts no process', as
 
 // ---------- L2 home-covering mounts (pure helper, runs anywhere) ----------
 
-test('excludeHomeCoveringMounts: home itself and ancestors dropped, scoped subpaths kept', () => {
+test('excludeHomeCoveringMounts: home itself and ancestors dropped, scoped subpaths kept', { skip: process.platform === 'win32' ? 'POSIX home paths; L2 and Seatbelt are not offered on Windows' : false }, () => {
   const home = homedir();
   const names = (paths: string[]) => excludeHomeCoveringMounts(paths).map((p) => p.replaceAll('\\', '/'));
   const resolved = (p: string) => names([p]);

@@ -181,7 +181,7 @@ test('seatbelt L2 profile keeps the L1 start-up rules (proven on macos-latest CI
   assert.match(profile, /\(allow file-map-executable \(subpath "\/usr"\)\)/);
 });
 
-test('seatbelt L2 profile: home-covering listed mounts are excluded after resolution', () => {
+test('seatbelt L2 profile: home-covering listed mounts are excluded after resolution', { skip: process.platform === 'win32' ? 'POSIX home paths; L2 and Seatbelt are not offered on Windows' : false }, () => {
   const home = seatbeltEscape(homedir());
   const sub = `${homedir()}/.dw-scoped`;
   const profile = seatbeltProfile(
@@ -203,14 +203,14 @@ test('seatbelt L2 profile: home-covering listed mounts are excluded after resolu
   assert.match(profile, new RegExp(`\\(allow process-exec\\* \\(subpath "${seatbeltEscape(sub)}"\\)\\)`));
 });
 
-test('seatbelt L1 profile: listed home mount is still granted (L1 unchanged)', () => {
+test('seatbelt L1 profile: listed home mount is still granted (L1 unchanged)', { skip: process.platform === 'win32' ? 'POSIX home paths; L2 and Seatbelt are not offered on Windows' : false }, () => {
   const home = seatbeltEscape(homedir());
   const profile = seatbeltProfile({ command: '/bin/true', writablePaths: [homedir()], network: false, env: {} });
   assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${home}"\\)\\)`));
   assert.match(profile, new RegExp(`\\(allow file-write\\* \\(subpath "${home}"\\)\\)`));
 });
 
-test('seatbelt L2 profile: relative mounts resolve against the launch cwd and cannot cover home', () => {
+test('seatbelt L2 profile: relative mounts resolve against the launch cwd and cannot cover home', { skip: process.platform === 'win32' ? 'POSIX home paths; L2 and Seatbelt are not offered on Windows' : false }, () => {
   // Launch cwd is a scoped dir under home; a relative '..' mount would
   // land on home itself. The profile must normalise it away entirely,
   // and a kept relative mount must appear as its launch-cwd absolute.
@@ -227,7 +227,7 @@ test('seatbelt L2 profile: relative mounts resolve against the launch cwd and ca
   assert.doesNotMatch(profile, /\(subpath "\.\.\)\)/, 'relative spelling must not reach the policy');
 });
 
-test('seatbelt L2 profile: without a launch cwd, relative mounts resolve against process.cwd()', () => {
+test('seatbelt L2 profile: without a launch cwd, relative mounts resolve against process.cwd()', { skip: process.platform === 'win32' ? 'POSIX home paths; L2 and Seatbelt are not offered on Windows' : false }, () => {
   const profile = seatbeltProfile({ command: '/bin/true', readOnlyPaths: ['repo'], env: {} }, true);
   const expected = seatbeltEscape(join(process.cwd(), 'repo'));
   assert.match(profile, new RegExp(`\\(allow file-read\\* \\(subpath "${expected}"\\)\\)`));

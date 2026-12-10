@@ -509,6 +509,45 @@ function exceptionMatches(exceptions: readonly LicenceException[], c: Component)
   );
 }
 
+type SpdxVerdict = 'allowed' | 'disallowed' | 'undetectable';
+
+/**
+ * Evaluate an SPDX licence expression against the ADR-028 allowlist
+ * (owner decision 2026-12-10): `OR` passes when any option is allowed,
+ * `AND` only when every part is, brackets group. Unknown ids, `WITH` and
+ * malformed expressions are undetectable (fail closed).
+ */
+export function evaluateSpdx(expression: string): SpdxVerdict {
+  const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
+  let i = 0;
+  const atom = (): SpdxVerdict => {
+    const t = tokens[i++];
+    if (t === '(') {
+      const v = or();
+      if (tokens[i++] !== ')') return 'undetectable';
+      return v;
+    }
+    if (t === undefined || t === ')' || t === 'OR' || t === 'AND' || t === 'WITH') return 'undetectable';
+    if (ALLOWED_LICENCES.has(t)) return 'allowed';
+    return SIMPLE_SPDX.test(t) ? 'disallowed' : 'undetectable';
+  };
+  const and = (): SpdxVerdict => {
+    const parts = [atom()];
+    while (tokens[i] === 'AND') { i++; parts.push(atom()); }
+    if (parts.includes('undetectable')) return 'undetectable';
+    return parts.every((p) => p === 'allowed') ? 'allowed' : 'disallowed';
+  };
+  const or = (): SpdxVerdict => {
+    const parts = [and()];
+    while (tokens[i] === 'OR') { i++; parts.push(and()); }
+    if (parts.includes('allowed')) return 'allowed';
+    return parts.includes('undetectable') ? 'undetectable' : 'disallowed';
+  };
+  if (tokens.length === 0) return 'undetectable';
+  const v = or();
+  return i === tokens.length ? v : 'undetectable';
+}
+
 /**
  * The ADR-028 licence gate over a bundled tree: a component passes when every
  * atom of its licence expression is on the allowlist, or a recorded owner
@@ -526,14 +565,9 @@ export function checkLicences(components: Component[], exceptions: readonly Lice
       continue;
     }
     if (exceptionMatches(exceptions, c)) continue;
-    const atoms = license.split(/\s+(?:OR|AND)\s+/).map((s) => s.trim()).filter(Boolean);
-    if (atoms.length === 0) {
-      problems.push(`${key}: licence is undetectable ("${license}") — the ADR-028 licence check refuses it`);
-      continue;
-    }
-    const disallowed = atoms.filter((a) => !ALLOWED_LICENCES.has(a));
-    if (disallowed.length === 0) continue;
-    if (atoms.some((a) => !SIMPLE_SPDX.test(a))) {
+    const verdict = evaluateSpdx(license);
+    if (verdict === 'allowed') continue;
+    if (verdict === 'undetectable') {
       problems.push(`${key}: licence "${license}" is undetectable (not a recognised SPDX id) — the ADR-028 licence check refuses it`);
       continue;
     }

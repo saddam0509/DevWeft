@@ -76,5 +76,12 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - name: TEMPORARY Seatbelt diagnostics (M6-05b)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          node scripts/seatbelt-diag.ts
+          sleep 2
+          log show --last 2m --style compact --predicate 'sender == "Sandbox"' | grep -i deny | head -60
       - name: Sandbox tests (real-OS guards run here)
         run: node --test "packages/devweft/src/sandbox/*.test.ts"

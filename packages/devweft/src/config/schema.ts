@@ -15,7 +15,8 @@ export type ConfigKey =
   | 'testCommand'
   | 'catalogueRefresh'
   | 'gatewayBaseUrl'
-  | 'stallMinutes';
+  | 'stallMinutes'
+  | 'maxWorkers';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
@@ -59,6 +60,9 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // workers early. minimum 1 keeps zero/negative out; the integer rule is
   // enforced in validate.ts.
   { key: 'stallMinutes', kind: 'number', minimum: 1, default: 15, trust: { kind: 'min-number' } },
+  // M6-01: parallel-worker hard cap (DW-021, ADR-031). Positive integer,
+  // default 2; a repository file may only lower it (max-number).
+  { key: 'maxWorkers', kind: 'number', minimum: 1, default: 2, trust: { kind: 'max-number' } },
 ];
 
 export const KEY_SPEC_MAP: ReadonlyMap<string, KeySpec> = new Map(KEY_SPECS.map((s) => [s.key, s]));

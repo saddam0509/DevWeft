@@ -47,9 +47,23 @@ import { createBrowserManager, createBrowserRegistry } from '../browser/index.ts
 import type { BrowserManager } from '../browser/index.ts';
 import { createEvidenceStore } from '../evidence/index.ts';
 import type { EvidenceStore } from '../evidence/index.ts';
+
+// --- M6-01 adaptive concurrency (ADR-023, DW-016/021): live device probe
+// feeding the controller capacity() and the GET /v1/device seam. Marked
+// block: parallel workers — keep edits inside this and the matching
+// deviceSnapshot()/buildController additions.
+import {
+  clampWorkerOverride,
+  createLiveProbe,
+  detectDeviceProfile,
+  recommendSandboxLevel,
+  recommendWorkers,
+} from '../device/index.ts';
+import type { DeviceProbe, DeviceProfile, SandboxRecommendation, WorkerRecommendation } from '../device/index.ts';
 import {
   AccountsError,
   addAccount,
+  buildQuotaView,
   recordSignIn,
   recordSignOut,
   recordLimitPause,
@@ -58,6 +72,7 @@ import {
   accountStateFor,
   requireHumanPrincipal,
 } from '../accounts/index.ts';
+import type { QuotaReader, QuotaViewRow } from '../accounts/index.ts';
 import { rank } from '../ranking/index.ts';
 import type { RankContext } from '../ranking/index.ts';
 import { StoreError } from '../store/index.ts';
@@ -973,6 +988,10 @@ export class ServeHandler implements TaskCommandHandler {
    * always runs; no sealed scanner is ever constructed here.
    */
   private readonly skillScanners: readonly SkillScannerPort[];
+  /** M6-01 (ADR-023): live device probe factory; see constructor options. */
+  private readonly deviceProbeFn: () => DeviceProbe;
+  /** M2-09: configured quota readers (design decision 3 — none by default). */
+  private quotaReaders: readonly QuotaReader[] = [];
 
   constructor(
     store: Store,
@@ -992,6 +1011,12 @@ export class ServeHandler implements TaskCommandHandler {
        * a fake through this seam; serve never constructs one itself.
        */
       skillScanners?: readonly SkillScannerPort[];
+      /**
+       * M6-01 (ADR-023): live device probe factory for the controller
+       * `capacity()` and `GET /v1/device`. Default: `createLiveProbe` over
+       * the handler's data root. Tests inject fixture readings here.
+       */
+      deviceProbe?: () => DeviceProbe;
     },
   ) {
     this.store = store;
@@ -1004,6 +1029,7 @@ export class ServeHandler implements TaskCommandHandler {
     this.fetchSnapshot = options?.fetchSnapshot;
     this.repositories = options?.repositories ?? {};
     this.skillScanners = options?.skillScanners ?? [];
+    this.deviceProbeFn = options?.deviceProbe ?? (() => createLiveProbe(dataRootPath));
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
@@ -1067,10 +1093,29 @@ export class ServeHandler implements TaskCommandHandler {
     // successor order ride on the same store and config the scheduler
     // uses. `successorOrder` receives only the already-eligible set, so
     // ranking re-filters there and never promotes an ineligible deputy.
+    //
+    // --- M6-01 adaptive concurrency (ADR-023; design decision 3) ---
+    // capacity(): probes the device live on every tick and recommends
+    // workers within the effective `maxWorkers` config cap. The tick
+    // leases only while live attempts are below it and never stops a
+    // running worker when it shrinks.
+    const capacity = (): { workers: number; reasons: string[] } => {
+      const probe = this.deviceProbeFn();
+      const maxWorkers = this.config.get('maxWorkers') as number;
+      const rec = recommendWorkers({
+        maxWorkers,
+        freeRamMb: probe.freeRamMb,
+        cpus: probe.cpus,
+        load1: probe.load1,
+        running: this.liveAttemptCount(),
+      });
+      return { workers: rec.workers, reasons: rec.reasons };
+    };
     return createController(this.store, {
       policy,
       candidates,
       projects: [...this.projects.values()],
+      capacity,
       leadership: {
         candidates: () => architectCandidates(this.store, candidates),
         successorOrder: (eligibleCandidates: Candidate[]): Candidate[] => {
@@ -1101,6 +1146,60 @@ export class ServeHandler implements TaskCommandHandler {
   /** Run one scheduler tick over the current controller. */
   tick(): void {
     this.controller.tick();
+  }
+
+  // --- M6-01 adaptive concurrency (ADR-023; design decisions 3, 5) -----------
+
+  /** Live attempts across handler projects (leased/running with a current lease). */
+  private liveAttemptCount(): number {
+    let count = 0;
+    for (const projectId of this.projects.keys()) {
+      for (const row of this.store.listTasks(projectId)) {
+        if (row.status !== 'leased' && row.status !== 'running') continue;
+        if (this.store.currentLease(row.id)) count += 1;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Device snapshot for `GET /v1/device` (design decision 5): the live
+   * profile plus the current recommendation within the effective
+   * `maxWorkers` cap and the sandbox recommendation. Read-only; the
+   * user override clamp is applied with no override (effective =
+   * recommended, capped).
+   */
+  async deviceSnapshot(): Promise<{
+    profile: DeviceProfile;
+    maxWorkers: number;
+    recommendation: WorkerRecommendation;
+    sandbox: SandboxRecommendation;
+    running: number;
+  }> {
+    const probe = this.deviceProbeFn();
+    const profile = await detectDeviceProfile(probe);
+    const maxWorkers = this.config.get('maxWorkers') as number;
+    const running = this.liveAttemptCount();
+    const base = recommendWorkers({
+      maxWorkers,
+      freeRamMb: profile.freeRamMb.value,
+      cpus: profile.cpus.value,
+      load1: profile.load1.value,
+      running,
+    });
+    const effective = clampWorkerOverride(base.workers, maxWorkers, base.workers, base.reasons);
+    return {
+      profile,
+      maxWorkers,
+      recommendation: { workers: effective.workers, reasons: effective.reasons },
+      sandbox: recommendSandboxLevel(profile),
+      running,
+    };
+  }
+
+  /** Stable device seam for the API route (M6-01): delegates on every call. */
+  deviceSeam(): { snapshot(): Promise<Awaited<ReturnType<ServeHandler['deviceSnapshot']>>> } {
+    return { snapshot: () => this.deviceSnapshot() };
   }
 
   /**
@@ -1158,6 +1257,31 @@ export class ServeHandler implements TaskCommandHandler {
   closeKnowledgeIndex(): void {
     this.knowledgeIdx?.close();
     this.knowledgeIdx = undefined;
+  }
+
+  // --- M2-09 provider quota view (DW-006/DW-008; ADR-017/021) ---
+
+  /**
+   * Configure the handler's quota readers (M2-09, design decision 3):
+   * readers exist only when serve (or a test) supplies them — no default
+   * reader is ever constructed, so nothing contacts the network. The
+   * OmniRoute gateway reader waits until its quota endpoint is confirmed.
+   */
+  withQuotaReaders(readers: readonly QuotaReader[]): ServeHandler {
+    this.quotaReaders = [...readers];
+    return this;
+  }
+
+  /** The handler's current quota view over its own store (read-only). */
+  async quotaView(): Promise<QuotaViewRow[]> {
+    return buildQuotaView(this.store, this.quotaReaders, Date.now());
+  }
+
+  /** Stable quota seam for the API route (M2-09): delegates per call. */
+  quotaSeam(): { quota(): Promise<Array<Record<string, unknown>>> } {
+    return {
+      quota: async () => (await this.quotaView()) as unknown as Array<Record<string, unknown>>,
+    };
   }
 
   async handleCommand(request: TaskCommandRequest): Promise<TaskCommandResult> {
@@ -2113,6 +2237,11 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       supervision: () => (dispatcher
         ? dispatcher.supervisionView()
         : buildSupervisionView(store, [], Date.now())),
+      // M6-01: read-scope device profile + recommendation over the live probe.
+      device: activeHandler.deviceSeam(),
+      // M2-09: read-scope quota view over the handler's readers (none by
+      // default — serviced as unknown until an official reader is wired).
+      quota: activeHandler.quotaSeam(),
       port: options.port ?? 0,
     });
   } catch (err) {

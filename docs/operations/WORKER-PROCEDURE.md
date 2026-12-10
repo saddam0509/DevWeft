@@ -40,9 +40,13 @@ Open questions settled: <q → answer, one per line>
 Deviations or unknowns: <list or none>
 ```
 
+## Architect lease (ADR-040)
+
+The architect is the holder of the watchdog's lease file (`scripts/ops/devweft_watchdog.py lease …`), not the retired `LEASE architect` queue task. Before assigning tasks, claiming a REVIEW task, approving or integrating — and again after any interruption — run `python3 scripts/ops/devweft_watchdog.py lease check`; it exits 0 and prints the epoch only for the holder (exit 3 otherwise, naming the holder). After a failover activation also run `lease ack`. If the holder is unavailable (dead, quota, context, or sustained unexplained errors, confirmed over 3–15 minutes) the watchdog transfers the lease to the first eligible backup (Codex `architect-backup`, then Cursor `architect-backup-cursor`), revives it if stopped, and sends one activation message; the old holder gets a standby notice and must not act until `lease check` succeeds for it again. When the primary is available for 10 minutes the lease enters `handback-pending`; the backup reaches a safe checkpoint (no merge in progress, clean integration worktree, own REVIEW claims finished) and runs `lease handback-ready`, then leadership returns to the primary at a new epoch. Machine-local git hooks refuse commits/merges/pushes from any roster architect that is not the holder. Workers are unaffected and keep running under their own claims.
+
 ## Recovery (architect)
 
-The watchdog messages the `LEASE architect` holder when a worker needs a decision. Each message names the session, the task and the recovery attempt (`[recovery n/2]`). It never repeats the same problem.
+The watchdog messages the lease holder when a worker needs a decision. Each message names the session, the task and the recovery attempt (`[recovery n/2]`). It never repeats the same problem.
 
 1. Read the worker's screen (`read_session`) and the worktree (`git status`). Five minutes without progress is an investigation threshold, not proof of failure. Never kill a session only because its screen is unchanged.
 2. Worker `dead`, `errored`, or its agent process gone while the manager shows `finished` (seen on 0.50.0 after a crash): `revive_session` on the same conversation; if it cannot resume, start a fresh worker in the same worktree with the saved files and the remaining items from `tasks.md`.

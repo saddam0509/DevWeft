@@ -39,9 +39,22 @@ def task(tid, owner=None, state="in_progress", title=None, blocked=False):
     return {"id": tid, "title": title or f"IMPL {tid}", "state": state, "owner": owner, "blocked": blocked}
 
 
-def assess(sessions, tasks, state=None, now=1000.0, avail=20.0, stdio=(), **kw):
+_LEASE_DEFAULT = object()
+
+
+def arch_lease(holder="arch", name=None, **over):
+    lease = {"epoch": 1, "holder": holder, "holder_name": name or holder, "role": "primary",
+             "state": "active", "since": "2026-12-10T00:00:00+0000", "reason": "init",
+             "hold_until": None, "acked_epoch": 1, "history": []}
+    lease.update(over)
+    return lease
+
+
+def assess(sessions, tasks, state=None, now=1000.0, avail=20.0, stdio=(), lease=_LEASE_DEFAULT, **kw):
     state = {} if state is None else state
-    r = w.assess({"sessions": sessions}, tasks, state, cfg(), now, avail, list(stdio), **kw)
+    if lease is _LEASE_DEFAULT:
+        lease = arch_lease()
+    r = w.assess({"sessions": sessions}, tasks, state, cfg(), now, avail, list(stdio), lease=lease, **kw)
     return r, state
 
 
@@ -172,17 +185,35 @@ class Supervision(unittest.TestCase):
 
 
 class Architect(unittest.TestCase):
-    def test_lease_owner_is_read_not_assumed(self):
+    def test_lease_holder_comes_from_the_lease_file(self):
         for owner in ("arch", "codex1"):
-            r, _ = assess([sess(owner, tool="codex")], [{**LEASE, "owner": owner}])
+            r, _ = assess([sess(owner, tool="codex")], [], lease=arch_lease(owner))
             self.assertEqual(r["architect"], owner)
             self.assertEqual(r["blockers"], [])
 
     def test_missing_or_dead_architect_is_a_blocker(self):
-        r, _ = assess([], [])
-        self.assertEqual(r["blockers"], ["no-architect-lease-holder"])
+        r, _ = assess([], [], lease=None)
+        self.assertEqual(r["blockers"], ["no-lease-file"])
         r, _ = assess([sess("arch", "dead", running=False, tool="claude")], [LEASE])
         self.assertEqual(r["blockers"], ["architect-unavailable:arch"])
+        r, _ = assess([sess("arch", tool="claude")], [], lease=arch_lease(state="no-architect"))
+        self.assertEqual(r["blockers"], ["no-architect"])
+
+    def test_non_holder_review_claim_is_reported(self):
+        # a roster architect who is not the lease holder must not hold a REVIEW claim
+        sessions = [sess("arch1", tool="claude", name="architect"), sess("bak1", tool="codex", name="architect-backup")]
+        lease = arch_lease("arch1", "architect")
+        rv = task("R1", "bak1", title="REVIEW M9")
+        r, _ = assess(sessions, [rv], lease=lease)
+        self.assertIn("non-holder-review-claim", kinds(r))
+        r, _ = assess(sessions, [task("R1", "arch1", title="REVIEW M9")], lease=lease)
+        self.assertNotIn("non-holder-review-claim", kinds(r))
+        r, _ = assess(sessions, [task("T1", "bak1")], lease=lease)  # worker-style claim: not REVIEW, no finding
+        self.assertNotIn("non-holder-review-claim", kinds(r))
+        # a session outside the roster (e.g. a drill or worker session) holding a REVIEW claim is reported too
+        others = sessions + [sess("drl1", tool="opencode", name="drill-primary")]
+        r, _ = assess(others, [task("R2", "drl1", title="REVIEW M6-01")], lease=lease)
+        self.assertIn("non-holder-review-claim", kinds(r))
 
 
 class Notifications(unittest.TestCase):
@@ -290,6 +321,10 @@ class EndToEnd(unittest.TestCase):
     """check() and run() against fixture documents: no Agent Manager calls, nothing real is signalled."""
 
     def setUp(self):
+        # never read the real repository's git state: handback depends on it
+        orig = w._git_state_for_integration
+        w._git_state_for_integration = lambda _cfg: {"merge_in_progress": False, "clean": True}
+        self.addCleanup(setattr, w, "_git_state_for_integration", orig)
         self.tmp = tempfile.TemporaryDirectory()
         self.fx = Path(self.tmp.name) / "fx"
         self.fx.mkdir()
@@ -299,6 +334,7 @@ class EndToEnd(unittest.TestCase):
         now = time.time()
         w.ensure_home()
         w.save_json(w.home() / "state.json", {"sessions": {"w1": {"last_start": 1, "last_fail": now, "fails": [now], "starts": [1]}}})
+        w.save_lease(arch_lease(since=w.iso_ts(now)))
         snap = {"sessions": [sess("arch", "idle", tool="claude"), sess("w1", "dead", running=False),
                              sess("old", "finished", archived=True)], "terminals": []}
         (self.fx / "snapshot.json").write_text(json.dumps(snap))
@@ -353,6 +389,63 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(json.loads((self.fx / "killed.jsonl").read_text())["id"], "old")
         self.assertEqual(r["abandoned"], [])  # real processes are invisible to fixture runs
 
+    def _failover_fixture(self):
+        """arch (errored, quota text) + bak (idle codex) + cur (idle cursor) in the fixture."""
+        snap = {"sessions": [sess("arch1", "errored", running=True, tool="claude", name="architect"),
+                             sess("bak1", "idle", running=True, tool="codex", name="architect-backup"),
+                             sess("cur1", "idle", running=True, tool="cursor", name="architect-backup-cursor")],
+                "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text("You've hit your 5-hour limit · resets 3:10pm (Asia/Dhaka)\n")
+        w.save_lease(arch_lease("arch1", "architect", since=w.iso_ts(time.time() - 1000)))
+        state = w.load_json(w.home() / "state.json", {})
+        state["lease_class_history"] = {"architect": [[time.time() - 1000, "quota"]]}
+        w.save_json(w.home() / "state.json", state)
+
+    def test_sustained_quota_transfer_messages_once(self):
+        self._failover_fixture()
+        w.check()
+        w.check()
+        w.check()
+        sent = self.sent()
+        activations = [m for m in sent if "You are now the DevWeft architect" in m["text"]]
+        standbys = [m for m in sent if "Leadership moved" in m["text"]]
+        self.assertEqual(len(activations), 1, sent)
+        self.assertEqual(len(standbys), 1, sent)
+        self.assertEqual(activations[0]["to"], "bak1")
+        lease = w.load_lease()
+        self.assertEqual((lease["epoch"], lease["holder"]), (2, "bak1"))
+        self.assertIn("(epoch 2)", activations[0]["text"])
+        self.assertIn("quota", activations[0]["text"])
+
+    def test_handback_after_primary_available(self):
+        self._failover_fixture()
+        w.check()
+        lease = w.load_lease()
+        self.assertEqual(lease["holder"], "bak1")
+        # primary recovers: working agent, available for 10 minutes
+        snap = json.loads((self.fx / "snapshot.json").read_text())
+        for s in snap["sessions"]:
+            if s["id"] == "arch1":
+                s["status"] = "working"
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text("working...\n")
+        state = w.load_json(w.home() / "state.json", {})
+        state["lease_class_history"] = {"architect": [[time.time() - 700, "available"]]}
+        w.save_json(w.home() / "state.json", state)
+        # ack as the backup holder so handback can proceed
+        lease = w.load_lease()
+        lease["acked_epoch"] = lease["epoch"]
+        w.save_lease(lease)
+        w.check()  # -> handback-pending, asks the backup
+        w.check()  # backup idle + clean tree + no REVIEW claims -> handback
+        lease = w.load_lease()
+        self.assertEqual((lease["epoch"], lease["holder"]), (3, "arch1"))
+        w.check()  # repeated pass: no duplicate handback messages
+        texts = [m["text"] for m in self.sent()]
+        self.assertEqual(sum("You are now the DevWeft architect (epoch 3)" in t for t in texts), 1, texts)
+        self.assertEqual(sum("Leadership moved to architect at epoch 3" in t for t in texts), 1, texts)
+
     def test_dry_run_changes_nothing(self):
         r = w.check(dry_run=True)
         self.assertEqual(self.sent(), [])
@@ -395,6 +488,442 @@ class EndToEnd(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k not in ("DEVWEFT_WATCHDOG_FIXTURE", "TMUX")}
         r = subprocess.run([sys.executable, SCRIPT, "run"], env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(r.returncode, 2)
+
+
+NOW = 1_800_000_000.0  # fixed clock for the lease tests
+
+
+def roster(entries):
+    return {sid: {**e, "id": sid} for sid, e in entries.items()}
+
+
+def live_entries(**over):
+    base = {
+        "arch1": {"name": "architect", "tool": "claude", "status": "working", "running": True,
+                  "archived": False, "alive": True},
+        "bak1": {"name": "architect-backup", "tool": "codex", "status": "idle", "running": True,
+                 "archived": False, "alive": True},
+        "cur1": {"name": "architect-backup-cursor", "tool": "cursor", "status": "idle", "running": True,
+                 "archived": False, "alive": True},
+    }
+    base.update(over)
+    return base
+
+
+def classes(**over):
+    c = {"arch1": "quota", "bak1": "available", "cur1": "available"}
+    c.update(over)
+    return c
+
+
+def hist_since(since, cls="quota", name="architect"):
+    return {name: [(since, cls)]}
+
+
+def plan(lease=None, hist=None, entries=None, cls=None, paused=False, now=NOW, git=None, review=None, cfgd=None):
+    return w.plan_lease(lease or arch_lease("arch1", "architect"), roster(entries or live_entries()),
+                        cls or classes(), hist or hist_since(now - 200, "quota", "architect"),
+                        paused, now, git or {}, review or [], cfgd or cfg())
+
+
+def kinds_of(actions):
+    return [a.get("kind") or a.get("action") for a in actions]
+
+
+class LeaseClassify(unittest.TestCase):
+    C = cfg()
+
+    def test_real_claude_limit_text_is_quota(self):
+        s = sess("arch1", "errored", running=True, tool="claude")
+        text = "You've hit your 5-hour limit · resets 3:10pm (Asia/Dhaka)"
+        self.assertEqual(w.classify(s, text, True, self.C), "quota")
+
+    def test_codex_usage_limit_text_is_quota(self):
+        s = sess("bak1", "errored", running=True, tool="codex")
+        self.assertEqual(w.classify(s, "You have reached your usage limit. Try again later.", True, self.C), "quota")
+        self.assertEqual(w.classify(s, "rate limit exceeded", True, self.C), "quota")
+
+    def test_context_text_is_context(self):
+        s = sess("arch1", "idle", running=True, tool="claude")
+        for text in ("Error: Prompt is too long: 213456 tokens > 200000 maximum",
+                     "This conversation is too long. Compact it first.",
+                     "You exceeded the context window"):
+            st = "errored" if "window" in text else "idle"
+            self.assertEqual(w.classify(sess("arch1", st, running=True, tool="claude"), text, True, self.C),
+                             "context", text)
+
+    def test_idle_architect_discussing_limits_is_available(self):
+        # an idle architect's own conversation quotes limit phrases; only an errored tail counts
+        s = sess("arch1", "idle", running=True, tool="claude")
+        text = "\n".join(["Today's stop showed: You've hit your 5-hour limit · resets 3:10pm",
+                          "usage limit and rate limit handling, context window notes"] + ["x"] * 3)
+        self.assertEqual(w.classify(s, text, True, self.C), "available")
+        self.assertEqual(w.classify(sess("a", "errored"), "You've hit your 5-hour limit\n" + "ok\n" * 20,
+                                    True, self.C), "errored-sustained-candidate")
+
+    def test_dead_missing_or_agent_gone(self):
+        self.assertEqual(w.classify(None, "", None, self.C), "dead")
+        self.assertEqual(w.classify(sess("a", running=False), "", True, self.C), "dead")
+        self.assertEqual(w.classify(sess("a", archived=True), "", True, self.C), "dead")
+        self.assertEqual(w.classify(sess("a", "finished"), "", False, self.C), "dead")
+
+    def test_working_always_available_even_with_limit_text(self):
+        s = sess("arch1", "working", tool="claude")
+        self.assertEqual(w.classify(s, "You've hit your 5-hour limit", True, self.C), "available")
+
+    def test_idle_without_text_is_available_and_errored_is_candidate(self):
+        self.assertEqual(w.classify(sess("a", "idle"), "", True, self.C), "available")
+        self.assertEqual(w.classify(sess("a", "errored"), "some unexplained failure", True, self.C),
+                         "errored-sustained-candidate")
+        self.assertEqual(w.classify(sess("a", "idle", running=False), "", False, self.C), "dead")
+
+
+class LeaseProbe(unittest.TestCase):
+    def backup_lease(self, **extra):
+        lease = arch_lease("bak1", "architect-backup")
+        lease.update({"role": "backup", "epoch": 2, "acked_epoch": 2}, **extra)
+        return lease
+
+    def test_quota_primary_is_probed_then_bounded_by_interval_and_count(self):
+        bak_hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=self.backup_lease(), hist=bak_hist, cls=classes(arch1="quota", bak1="available"))
+        self.assertEqual(kinds_of(a), ["probe-primary"])
+        self.assertEqual(a[0]["to_id"], "arch1")
+        recent = self.backup_lease(probe={"epoch": 2, "n": 1, "t": w.iso_ts(NOW - 60)})
+        self.assertEqual(kinds_of(plan(lease=recent, hist=bak_hist)), ["nothing"])
+        spent = self.backup_lease(probe={"epoch": 2, "n": 12, "t": w.iso_ts(NOW - 99999)})
+        self.assertEqual(kinds_of(plan(lease=spent, hist=bak_hist)), ["nothing"])
+
+    def test_available_primary_is_not_probed(self):
+        bak_hist = {"architect": [(NOW - 100, "available")], "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=self.backup_lease(), hist=bak_hist, cls=classes(arch1="available", bak1="available"))
+        self.assertNotIn("probe-primary", kinds_of(a))
+
+
+class LeaseHolderName(unittest.TestCase):
+    def test_failover_uses_roster_name_even_if_lease_stored_the_id(self):
+        lease = arch_lease("arch1", "architect")
+        lease["holder_name"] = "arch1"  # what the first `lease init` stored
+        a = plan(lease=lease, hist=hist_since(NOW - 400, "dead", "architect"), cls=classes(arch1="dead"))
+        self.assertEqual(kinds_of(a), ["transfer"])
+
+
+class LeasePlan(unittest.TestCase):
+    def test_brief_quota_below_window_no_failover(self):
+        actions = plan(hist=hist_since(NOW - 60))
+        self.assertNotIn("transfer", kinds_of(actions))
+
+    def test_paused_and_hold_suppress_failover(self):
+        actions = plan(paused=True)
+        self.assertNotIn("transfer", kinds_of(actions))
+        held = arch_lease("arch1", "architect", hold_until=w.iso_ts(NOW + 600))
+        actions = plan(lease=held)
+        self.assertNotIn("transfer", kinds_of(actions))
+        expired = arch_lease("arch1", "architect", hold_until=w.iso_ts(NOW - 600))
+        self.assertIn("transfer", kinds_of(plan(lease=expired)))
+
+    def test_sustained_quota_transfers_to_codex_backup(self):
+        actions = plan()
+        kinds_ = kinds_of(actions)
+        self.assertIn("transfer", kinds_)
+        tr = next(a for a in actions if (a.get("kind") or a.get("action")) == "transfer")
+        self.assertEqual(tr.get("to") or tr.get("to_id"), "bak1")
+        self.assertEqual(tr.get("to_name") or tr.get("name"), "architect-backup")
+
+    def test_errored_sustained_needs_longer_window(self):
+        lease = arch_lease("arch1", "architect")
+        cls = classes(arch1="errored-sustained-candidate")
+        brief = plan(lease=lease, cls=cls, hist=hist_since(NOW - 200, "errored-sustained-candidate", "architect"))
+        self.assertNotIn("transfer", kinds_of(brief))
+        long_ = plan(lease=lease, cls=cls, hist=hist_since(NOW - 1000, "errored-sustained-candidate", "architect"))
+        self.assertIn("transfer", kinds_of(long_))
+
+    def test_ineligible_backups_are_skipped(self):
+        entries = live_entries(bak1={"name": "architect-backup", "tool": "codex", "status": "errored",
+                                     "running": True, "archived": False, "alive": True})
+        cls = classes(bak1="quota")
+        actions = plan(entries=entries, cls=cls)
+        tr = next(a for a in actions if (a.get("kind") or a.get("action")) == "transfer")
+        self.assertEqual(tr.get("to_id") or tr.get("to"), "cur1")
+        entries2 = live_entries(bak1={"name": "architect-backup", "tool": "codex", "status": "idle",
+                                      "running": True, "archived": False, "alive": False})
+        actions = plan(entries=entries2, cls=classes(bak1="dead"))
+        tr = next(a for a in actions if (a.get("kind") or a.get("action")) == "transfer")
+        self.assertEqual(tr.get("to_id") or tr.get("to"), "cur1")
+
+    def test_ack_timeout_tries_next_backup_once(self):
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=2, acked_epoch=0,
+                           since=w.iso_ts(NOW - 700), reason="quota", history=[
+                               {"t": w.iso_ts(NOW - 700), "epoch": 2, "event": "transfer",
+                                "from": "arch1", "to": "bak1", "class": "quota", "tried": ["architect-backup"]}])
+        actions = plan(lease=lease, cls=classes(bak1="available", arch1="quota"))
+        trs = [a for a in actions if (a.get("kind") or a.get("action")) == "transfer"]
+        self.assertEqual(len(trs), 1)
+        self.assertEqual(trs[0].get("to_id") or trs[0].get("to"), "cur1")
+
+    def test_no_eligible_backup_records_no_architect(self):
+        entries = live_entries(
+            bak1={"name": "architect-backup", "tool": "codex", "status": "dead", "running": False,
+                  "archived": False, "alive": False},
+            cur1={"name": "architect-backup-cursor", "tool": "cursor", "status": "dead", "running": False,
+                  "archived": False, "alive": False})
+        cls = classes(bak1="dead", cur1="dead")
+        actions = plan(entries=entries, cls=cls)
+        self.assertIn("no-architect", kinds_of(actions))
+        self.assertNotIn("transfer", kinds_of(actions))
+
+    def test_none_acking_records_no_architect_and_stops(self):
+        lease = arch_lease(holder="cur1", holder_name="architect-backup-cursor", role="backup", epoch=2, acked_epoch=0,
+                           since=w.iso_ts(NOW - 700), reason="quota", history=[
+                               {"t": w.iso_ts(NOW - 700), "epoch": 2, "event": "transfer", "from": "arch1",
+                                "to": "cur1", "class": "quota",
+                                "tried": ["architect-backup", "architect-backup-cursor"]}])
+        actions = plan(lease=lease, cls=classes(cur1="available", arch1="quota", bak1="available"))
+        self.assertIn("no-architect", kinds_of(actions))
+        self.assertNotIn("transfer", kinds_of(actions))
+
+    def test_freeze_after_three_transfers_in_two_hours(self):
+        hist = [{"t": w.iso_ts(NOW - 6000), "epoch": 2, "event": "transfer"},
+                {"t": w.iso_ts(NOW - 5000), "epoch": 3, "event": "transfer"},
+                {"t": w.iso_ts(NOW - 4000), "epoch": 4, "event": "transfer"}]
+        lease = arch_lease("arch1", "architect", history=hist)
+        actions = plan(lease=lease, cls=classes(arch1="quota", bak1="available"))
+        self.assertIn("freeze", kinds_of(actions))
+        self.assertNotIn("transfer", kinds_of(actions))
+        frozen = arch_lease("arch1", "architect", state="frozen", history=hist)
+        actions = plan(lease=frozen, cls=classes(arch1="quota"))
+        self.assertNotIn("transfer", kinds_of(actions))
+
+    def test_handback_after_primary_available_600s(self):
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                           acked_epoch=3, history=[])
+        entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "working",
+                                      "running": True, "archived": False, "alive": True},
+                               bak1={"name": "architect-backup", "tool": "codex", "status": "idle",
+                                     "running": True, "archived": False, "alive": True})
+        cls = classes(arch1="available", bak1="available")
+        actions = plan(lease=lease, entries=entries, cls=cls,
+                       hist=hist_since(NOW - 601, "available", "architect"), git={"merge_in_progress": False, "clean": True})
+        self.assertIn("handback-pending", kinds_of(actions))
+        pend = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                          state="handback-pending", acked_epoch=3, handback_ready=True, history=[])
+        actions = plan(lease=pend, entries=entries, cls=cls, hist=hist_since(NOW - 601, "available", "architect"),
+                       git={"merge_in_progress": False, "clean": True})
+        self.assertIn("handback", kinds_of(actions))
+
+    def test_handback_waits_during_merge(self):
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                           state="handback-pending", acked_epoch=3, handback_ready=True, history=[])
+        entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "idle",
+                                      "running": True, "archived": False, "alive": True},
+                               bak1={"name": "architect-backup", "tool": "codex", "status": "idle",
+                                     "running": True, "archived": False, "alive": True})
+        actions = plan(lease=lease, entries=entries, cls=classes(arch1="available", bak1="available"),
+                       hist=hist_since(NOW - 601, "available", "architect"),
+                       git={"merge_in_progress": True, "clean": True})
+        self.assertNotIn("handback", kinds_of(actions))
+
+
+class LeaseFileAndCli(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = {k: os.environ.get(k) for k in ("DEVWEFT_WATCHDOG_HOME", "AGENT_MANAGER_SESSION_ID")}
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = self.tmp.name
+        os.environ.pop("AGENT_MANAGER_SESSION_ID", None)
+        w.ensure_home()
+        w.save_json(w.home() / "state.json", {"roster": {"arch1": {"name": "architect"}, "bak1": {"name": "architect-backup"}, "cur1": {"name": "architect-backup-cursor"}}})
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def cli(self, *argv, env=None):
+        old = dict(os.environ)
+        if env is not None:
+            os.environ.update(env)
+        out, err = [], []
+        import io, contextlib
+        so, se = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
+                rc = w.main(list(argv))
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        return rc, so.getvalue(), se.getvalue()
+
+    def test_config_defaults(self):
+        c = w.load_config()
+        self.assertTrue(c["failover"])
+        self.assertEqual(c["architects"], {"primary": "architect",
+                                           "backups": ["architect-backup", "architect-backup-cursor"]})
+        self.assertEqual(c["backup_tools"], {"architect-backup": "codex", "architect-backup-cursor": "cursor"})
+        self.assertEqual(c["failover_confirm_s"], {"dead": 180, "quota": 180, "context": 180,
+                                                   "errored-sustained": 900})
+        self.assertEqual(c["handback_stable_s"], 600)
+        self.assertEqual(c["ack_timeout_s"], 600)
+        self.assertEqual(c["max_transfers"], 3)
+        self.assertEqual(c["transfer_window_s"], 7200)
+        pats = "\n".join(c["limit_patterns"]).lower()
+        for needle in ("hit your", "usage limit", "rate limit", "limit reached"):
+            self.assertIn(needle, pats)
+        ctx = "\n".join(c["context_patterns"]).lower()
+        for needle in ("context window", "prompt is too long", "conversation is too long", "context limit"):
+            self.assertIn(needle, ctx)
+
+    def test_init_check_ack_and_permissions(self):
+        rc, out, err = self.cli("lease", "init", "--session", "arch1")
+        self.assertEqual(rc, 0, err)
+        lease = w.load_lease()
+        self.assertEqual((lease["epoch"], lease["holder"], lease["state"]), (1, "arch1", "active"))
+        self.assertEqual((lease["holder_name"], lease["role"]), ("architect", "primary"))
+        self.assertEqual(lease["acked_epoch"], 1)
+        self.assertEqual(os.stat(w.lease_path()).st_mode & 0o777, 0o600)
+        rc, out, _ = self.cli("lease", "check", "--session", "arch1")
+        self.assertEqual(rc, 0)
+        self.assertIn(str(lease["epoch"]), out)
+        rc, out, err = self.cli("lease", "check", "--session", "bak1")
+        self.assertEqual(rc, 3)
+        self.assertIn("arch1", err + out)
+        self.cli("lease", "ack", "--session", "bak1")
+        self.assertEqual(w.load_lease()["acked_epoch"], 1)  # non-holder ack is refused
+        rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "bak1")
+        self.assertEqual(rc, 3, err + _)
+        rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "arch1")
+        self.assertEqual(rc, 0, err)
+        lease = w.load_lease()
+        self.assertEqual((lease["epoch"], lease["holder_name"]), (2, "architect-backup"))
+        rc, _, _ = self.cli("lease", "check", "--session", "arch1")
+        self.assertEqual(rc, 3)
+
+    def test_init_twice_refused_for_non_holder(self):
+        self.cli("lease", "init", "--session", "arch1")
+        rc, _, err = self.cli("lease", "init", "--session", "bak1")
+        self.assertEqual(rc, 3)
+
+    def test_hold_release_and_handback_ready_rules(self):
+        self.cli("lease", "init", "--session", "arch1")
+        rc, _, err = self.cli("lease", "hold", "--reason", "quota", "--until", w.iso_ts(NOW + 3600),
+                              "--session", "bak1")
+        self.assertEqual(rc, 3)
+        rc, _, err = self.cli("lease", "hold", "--reason", "quota", "--until", "2099-01-01T00:00:00+0000",
+                              "--session", "arch1")
+        self.assertEqual(rc, 0, err)
+        self.assertIsNotNone(w.load_lease()["hold_until"])
+        rc, _, _ = self.cli("lease", "release-hold", "--session", "arch1")
+        self.assertEqual(rc, 0)
+        self.assertIsNone(w.load_lease()["hold_until"])
+        rc, _, _ = self.cli("lease", "handback-ready", "--session", "arch1")
+        self.assertEqual(rc, 3)  # not handback-pending yet
+        # simulate the pending state, then a backup holder may mark ready
+        w.save_lease(arch_lease("bak1", "architect-backup", role="backup", state="handback-pending"))
+        rc, _, _ = self.cli("lease", "handback-ready", "--session", "arch1")
+        self.assertEqual(rc, 3)
+        rc, _, _ = self.cli("lease", "handback-ready", "--session", "bak1")
+        self.assertEqual(rc, 0)
+        self.assertTrue(w.load_lease()["handback_ready"])
+
+    def test_reset_freeze_permissions(self):
+        w.save_lease(arch_lease(state="frozen"))
+        rc, _, _ = self.cli("lease", "reset-freeze", "--session", "bak1")
+        self.assertEqual(rc, 3)
+        rc, _, _ = self.cli("lease", "reset-freeze")  # no session env: the owner's shell
+        self.assertEqual(rc, 0)
+        self.assertEqual(w.load_lease()["state"], "active")
+
+    def test_git_guard_matrix(self):
+        w.save_lease(arch_lease("arch1", "architect"))
+        w.save_json(w.home() / "state.json", {"roster": {"arch1": {"name": "architect"},
+                                                        "bak1": {"name": "architect-backup"},
+                                                        "work1": {"name": "impl-x"}}})
+        cases = [
+            (None, 0),          # owner shell: allowed
+            ({"AGENT_MANAGER_SESSION_ID": "bak1"}, 1),   # roster architect, not holder: refused
+            ({"AGENT_MANAGER_SESSION_ID": "arch1"}, 0),  # holder: allowed
+            ({"AGENT_MANAGER_SESSION_ID": "work1"}, 0),  # worker: allowed
+        ]
+        for env, expect in cases:
+            rc, out, err = self.cli("lease", "git-guard", env=env or {})
+            if env is None:
+                os.environ.pop("AGENT_MANAGER_SESSION_ID", None)
+            self.assertEqual(rc, expect, (env, out, err))
+            if expect == 1:
+                self.assertIn("architect", err + out)
+                self.assertIn("1", err + out)
+
+    def test_history_capped_at_50(self):
+        lease = arch_lease(history=[{"event": "x", "t": str(i)} for i in range(60)])
+        w.save_lease(lease)
+        self.assertLessEqual(len(w.load_lease()["history"]), 50)
+
+
+class LeaseHooks(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@t"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "t"], check=True)
+        (self.repo / "f.txt").write_text("x\n")
+        subprocess.run(["git", "-C", str(self.repo), "add", "f.txt"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-qm", "init"], check=True)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.old = {k: os.environ.get(k) for k in ("DEVWEFT_WATCHDOG_HOME", "AGENT_MANAGER_SESSION_ID")}
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(self.home)
+        os.environ.pop("AGENT_MANAGER_SESSION_ID", None)
+        w.ensure_home()
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def common_hooks(self):
+        r = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "--git-common-dir"],
+                           capture_output=True, text=True, check=True)
+        p = Path(r.stdout.strip())
+        return p if p.is_absolute() else self.repo / p
+
+    def cli(self, *argv):
+        import io, contextlib
+        so, se = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
+            rc = w.main(list(argv))
+        return rc, so.getvalue(), se.getvalue()
+
+    def test_install_chains_existing_hook_and_is_idempotent(self):
+        hooks = self.common_hooks() / "hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+        (hooks / "pre-commit").write_text("#!/bin/sh\necho user-hook\n")
+        os.chmod(hooks / "pre-commit", 0o755)
+        rc, out, err = self.cli("lease", "install-git-hooks", "--repo", str(self.repo))
+        self.assertEqual(rc, 0, err)
+        for name in ("pre-commit", "pre-merge-commit", "pre-push"):
+            body = (hooks / name).read_text()
+            self.assertIn("lease git-guard", body, name)
+            self.assertIn("devweft_watchdog.py", body, name)
+        self.assertIn("pre-commit.devweft-prev", (hooks / "pre-commit").read_text())  # chained by path
+        self.assertIn("user-hook", (hooks / "pre-commit.devweft-prev").read_text())  # original body kept
+        first = {n: (hooks / n).read_text() for n in ("pre-commit", "pre-merge-commit", "pre-push")}
+        rc, _, err = self.cli("lease", "install-git-hooks", "--repo", str(self.repo))
+        self.assertEqual(rc, 0, err)
+        second = {n: (hooks / n).read_text() for n in ("pre-commit", "pre-merge-commit", "pre-push")}
+        self.assertEqual(first, second)  # idempotent
+        rc, _, err = self.cli("lease", "uninstall-git-hooks", "--repo", str(self.repo))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("user-hook", (hooks / "pre-commit").read_text())
+        self.assertNotIn("lease git-guard", (hooks / "pre-commit").read_text())
+        self.assertFalse((hooks / "pre-push").exists())
 
 
 if __name__ == "__main__":

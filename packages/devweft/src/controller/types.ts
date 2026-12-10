@@ -96,6 +96,14 @@ export interface ControllerOptions {
   maxAttempts?: number;
   /** Lease TTL applied on acquire. Default 60000 ms. */
   leaseTtlMs?: number;
+  /**
+   * Live device capacity (M6-01, ADR-023; design decision 3): recomputed
+   * on every tick; the tick leases only while live attempts are below
+   * `workers`. Shrinking never stops a running worker. Serve passes a
+   * function that probes the device live and calls `recommendWorkers`.
+   * Absent: no device bound (existing caps only).
+   */
+  capacity?: () => { workers: number; reasons: string[] };
   /** Architect-leadership wiring (M2-06). Absent: no leadership reconciliation. */
   leadership?: ControllerLeadershipOptions;
 }

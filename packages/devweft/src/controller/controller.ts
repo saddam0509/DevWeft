@@ -161,6 +161,29 @@ export function createController(store: Store, options: ControllerOptions = {}):
   // Restart reconciliation for leadership runs at construction (M2-06).
   reconcileLeadershipPass();
 
+  // --- Adaptive concurrency (M6-01, ADR-023; design decision 3) ---------------
+  // The last device capacity announced on a tick, for change detection.
+  // `concurrency-changed {from,to,reasons}` is recorded only when the
+  // value changes; the first tick with a capacity function establishes
+  // the baseline silently. Shrinking never stops a running worker: the
+  // capacity only gates new leases in phase 4.
+  let lastCapacity: number | undefined;
+
+  function announceCapacity(workers: number, reasons: string[]): void {
+    if (lastCapacity === undefined) {
+      lastCapacity = workers;
+      return;
+    }
+    if (workers === lastCapacity) return;
+    const from = lastCapacity;
+    lastCapacity = workers;
+    store.appendEvent({
+      kind: 'concurrency-changed',
+      actor: 'scheduler',
+      payload: { from, to: workers, reasons },
+    });
+  }
+
   /**
    * Reasons of a task's last attempts, for the M3-09 escalation event: the
    * attempt-ending evidence (`attempt-exited`, `attempt-stalled`) plus the
@@ -603,6 +626,15 @@ export function createController(store: Store, options: ControllerOptions = {}):
     }
 
     // Phase 4: leasing (ready and retryable), id order, caps checked first.
+    // Adaptive capacity (M6-01): recomputed from the live probe; leases
+    // proceed only while live attempts are below it. A shrink stops no
+    // running worker — it only withholds new leases.
+    let deviceCapacity: number | undefined;
+    if (options.capacity) {
+      const cap = options.capacity();
+      deviceCapacity = Math.max(0, Math.floor(cap.workers));
+      announceCapacity(deviceCapacity, cap.reasons ?? []);
+    }
     for (const row of allRows) {
       const current = store.getTask(row.id);
       if (!current) continue;
@@ -617,6 +649,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
       ) {
         continue;
       }
+      if (deviceCapacity !== undefined && liveLeaseCount() >= deviceCapacity) continue;
       if (leaseTask(current)) result.leased.push(current.id);
       else result.noEligible.push(current.id);
     }

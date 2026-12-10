@@ -9,3 +9,7 @@ graphify-out/*.tmp
 graphify-out/.graphify_*
 __pycache__/
 *.pyc
+# Web UI build output and installs (M5-01)
+packages/web/dist/
+packages/web/node_modules/
+node_modules/

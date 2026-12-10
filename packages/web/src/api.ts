@@ -1,0 +1,102 @@
+// Same-origin client for the consumed /v1 contract (M5-01, ADR-018).
+// Every failure is classified into an explicit UI state (failure.ts);
+// the session cookie is HttpOnly — this code never reads it.
+import { classifyFailure, type FailureInput, type FailureState } from './failure.ts';
+
+export interface TaskSummary {
+  id: string;
+  projectId: string;
+  status: string;
+  title?: string | null;
+  objective?: string | null;
+  attempt?: number;
+}
+
+export interface TaskDetail extends TaskSummary {
+  leaseToken?: number | null;
+  expiry?: number | null;
+}
+
+export interface StoredEventView {
+  id: number;
+  projectId: string | null;
+  taskId: string | null;
+  kind: string;
+  actor: string;
+  payload: unknown;
+  createdAt: number;
+}
+
+export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: FailureState };
+
+const EMPTY_TASKS: FailureInput = { kind: 'empty' };
+
+async function getJson(path: string): Promise<ApiResult<unknown>> {
+  let res: Response;
+  try {
+    res = await fetch(path, { headers: { accept: 'application/json' } });
+  } catch {
+    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  const envelope = body as { error?: { code?: string; message?: string } } | null;
+  if (!res.ok || envelope?.error) {
+    const code = envelope?.error?.code ?? 'unknown';
+    const message = envelope?.error?.message ?? `request failed (${res.status})`;
+    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
+  }
+  return { ok: true, value: body };
+}
+
+export async function listTasks(projectId: string): Promise<ApiResult<TaskSummary[]>> {
+  const result = await getJson(`/v1/tasks?project=${encodeURIComponent(projectId)}`);
+  if (!result.ok) return result;
+  const body = result.value as { tasks?: TaskSummary[] };
+  const tasks = body.tasks ?? [];
+  if (tasks.length === 0) return { ok: false, failure: classifyFailure(EMPTY_TASKS) };
+  return { ok: true, value: tasks };
+}
+
+export async function getTask(id: string): Promise<ApiResult<TaskDetail>> {
+  const result = await getJson(`/v1/tasks/${encodeURIComponent(id)}`);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as TaskDetail };
+}
+
+/** The session's granted scopes. Cookie sessions are local today (admit.ts). */
+export async function sessionScopes(): Promise<readonly string[]> {
+  const result = await getJson('/v1/version');
+  return result.ok ? ['local'] : [];
+}
+
+/** POST an approval decision; the server envelope is authoritative. */
+export async function postApproval(taskId: string, decision: 'merge' | 'reject'): Promise<ApiResult<unknown>> {
+  let res: Response;
+  try {
+    res = await fetch(`/v1/tasks/${encodeURIComponent(taskId)}/approve-${decision}`, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+  } catch {
+    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  const envelope = body as { error?: { code?: string; message?: string } } | null;
+  if (!res.ok || envelope?.error) {
+    const code = envelope?.error?.code ?? 'unknown';
+    const message = envelope?.error?.message ?? `request failed (${res.status})`;
+    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
+  }
+  return { ok: true, value: body };
+}

@@ -50,7 +50,7 @@ Tool and model facts:
    - One OpenCode session handles one IMPL task in that task's worktree. A session is bound to its directory, and widening it would need an OpenCode permission change, which is not made.
    - The architect starts a session for each newly ready task.
    - While the architect is away, running workers finish their tasks; the REVIEW gates hold dependent work anyway.
-5. **Architect lease, a single leader.**
+5. **Architect lease, a single leader.** *Amended 2026-12-10 by [ADR-040](ADR-040-ARCHITECT-FAILOVER.md): the lease is a watchdog-managed lease file with deterministic failover and handback; the queue-task lease below is retired once ADR-040 is live.*
    - A queue task `LEASE architect` is claimed by the active architect session. A second claim is refused and names the holder.
    - Handover means: update [ARCHITECT-HANDOVER](../operations/ARCHITECT-HANDOVER.md), then `release` the lease.
    - The standby architect (Codex CLI 0.174.0 through Agent Manager) is activated **manually**: the owner starts it, or tells the active architect to hand over. It claims the lease and resumes from the handover record.

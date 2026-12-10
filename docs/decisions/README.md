@@ -41,5 +41,6 @@
 | DW-ADR-037 | Confirmed | [Graphify (local deterministic graph, project-level Claude Code and OpenCode integration) and a reviewed development skill inventory](ADR-037-GRAPHIFY-AND-SKILLS.md) |
 | DW-ADR-038 | Confirmed | [Integration-first: DevWeft is the governance layer with one authoritative task store; Agent Manager is the execution substrate behind `ExecutionBackend`; Ordewell deferred; amends ADR-013/014/015/020/022/025/029](ADR-038-INTEGRATION-FIRST.md) |
 | DW-ADR-039 | Confirmed | [Development operations: Agent Manager queue with IMPL/REVIEW task pairs, dynamic worker pool, manual architect lease and Codex standby, model allocation; amends ADR-036 concurrency](ADR-039-DEVELOPMENT-OPERATIONS.md) |
+| DW-ADR-040 | Confirmed | [Architect lease file with deterministic failover and handback (Codex, then Cursor backups), fencing by epoch and git hooks; amends ADR-039 §5](ADR-040-ARCHITECT-FAILOVER.md) |
 
 New decisions must state context, alternatives, decision owner, status, evidence, consequences and reversal plan. No technology is selected merely by appearing in the register.

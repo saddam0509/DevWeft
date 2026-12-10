@@ -14,3 +14,12 @@ export {
   requireHumanPrincipal,
 } from './accounts.ts';
 export type { AccountStatus, AccountState } from './accounts.ts';
+export { buildQuotaView } from './quota.ts';
+export type {
+  QuotaReader,
+  QuotaReaderFigure,
+  QuotaRemaining,
+  QuotaAvailability,
+  QuotaViewRow,
+  BuildQuotaViewOptions,
+} from './quota.ts';

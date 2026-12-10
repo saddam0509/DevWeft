@@ -30,6 +30,7 @@ interface LockPackage {
   dev?: boolean;
   /** Relative path of the package's own NOTICE file, when it carries one (ADR-030). */
   noticeFile?: string;
+  link?: boolean;
 }
 
 interface Lockfile {
@@ -74,7 +75,8 @@ const SIMPLE_SPDX = /^[A-Za-z0-9.+-]+$/;
 export function collectFromLockfile(lock: Lockfile, readNotice?: NoticeReader): Component[] {
   const out: Component[] = [];
   for (const [path, pkg] of Object.entries(lock.packages ?? {})) {
-    if (!path.startsWith('node_modules/') || pkg.dev === true) continue;
+    // `link` entries are workspace symlinks to first-party packages, never bundled third-party code.
+    if (!path.startsWith('node_modules/') || pkg.dev === true || pkg.link === true) continue;
     const name = path.slice('node_modules/'.length);
     // Nested node_modules paths (a/node_modules/b) name the inner package.
     const inner = name.lastIndexOf('node_modules/');

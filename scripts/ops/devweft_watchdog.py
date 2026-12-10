@@ -22,6 +22,7 @@ Machine-local state lives in $DEVWEFT_WATCHDOG_HOME or $XDG_STATE_HOME/devweft-w
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -32,6 +33,7 @@ import signal
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 GIB = 1024 ** 3
@@ -50,8 +52,21 @@ DEFAULTS = {
     "orphan_min_age_s": 120,
     "term_wait_s": 10,
     "accumulation_slack": 3,      # stdio servers allowed beyond live OpenCode sessions
-    "lease_title": "LEASE architect",
+    "lease_title": "LEASE architect",  # retired by ADR-040; the lease file is the only authority
     "roots": ["~/Projects/DevWeft", "~/Projects/DevWeft-worktrees"],
+    # Architect failover (ADR-040). Defaults:
+    "failover": True,
+    "architects": {"primary": "architect", "backups": ["architect-backup", "architect-backup-cursor"]},
+    "backup_tools": {"architect-backup": "codex", "architect-backup-cursor": "cursor"},
+    "failover_confirm_s": {"dead": 180, "quota": 180, "context": 180, "errored-sustained": 900},
+    "handback_stable_s": 600,
+    "ack_timeout_s": 600,
+    "max_transfers": 3,
+    "transfer_window_s": 7200,
+    "limit_patterns": [r"hit your .*limit", r"usage limit", r"rate limit", r"limit reached",
+                       r"quota (exceeded|exhausted)", r"hit your .*limit"],
+    "context_patterns": [r"context window", r"prompt is too long", r"conversation is too long",
+                         r"context limit"],
 }
 
 FAIL_STATES = {"dead", "errored"}
@@ -94,6 +109,377 @@ def load_config() -> dict:
     cfg.update(load_json(home() / "config.json", {}))
     cfg["roots"] = [os.path.realpath(os.path.expanduser(r)) for r in cfg["roots"]]
     return cfg
+
+
+# ----------------------------------------------------------------------------- architect lease file (ADR-040)
+
+LEASE_FILE = "architect-lease.json"
+
+
+def iso_ts(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def parse_ts(value) -> float | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def lease_path() -> Path:
+    return home() / LEASE_FILE
+
+
+def _lease_fresh(holder: str, holder_name: str, role: str, epoch: int = 1) -> dict:
+    now = time.time()
+    return {"epoch": epoch, "holder": holder, "holder_name": holder_name, "role": role,
+            "state": "active", "since": iso_ts(now), "reason": "init", "hold_until": None,
+            "acked_epoch": epoch, "history": [{"t": iso_ts(now), "epoch": epoch, "event": "init",
+                                               "from": None, "to": holder, "to_name": holder_name,
+                                               "class": None, "reason": "init"}]}
+
+
+def _lease_record(lease: dict, event: str, **kw) -> dict:
+    kw.pop("event", None)
+    kw.pop("t", None)
+    rec = {"t": iso_ts(time.time()), "epoch": lease.get("epoch", 1), "event": event}
+    rec.update(kw)
+    lease["history"] = (list(lease.get("history") or []) + [rec])[-50:]
+    return lease
+
+
+@contextlib.contextmanager
+def _lease_lock():
+    ensure_home()
+    lock_path = home() / "architect-lease.lock"
+    fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
+def load_lease() -> dict | None:
+    """Read the lease file (no lock held); None when it does not exist or is unreadable."""
+    return load_json(lease_path(), None)
+
+
+def _save_lease_unlocked(lease: dict) -> None:
+    lease["history"] = (list(lease.get("history") or []))[-50:]
+    save_json(lease_path(), lease)
+
+
+def save_lease(lease: dict) -> None:
+    """Persist the lease under the exclusive lock (atomic temp+rename via save_json, mode 0600)."""
+    with _lease_lock():
+        _save_lease_unlocked(lease)
+
+
+def _load_lease_locked():
+    return load_json(lease_path(), None)
+
+
+def _mutate_lease(fn):
+    """Run fn(lease) -> (new_lease_or_None, message) under the lock; None means no write."""
+    with _lease_lock():
+        lease = _load_lease_locked()
+        new_lease, message = fn(lease)
+        if new_lease is not None:
+            _save_lease_unlocked(new_lease)
+        return new_lease, message
+
+
+def _lease_names(cfg: dict) -> tuple[str, list[str]]:
+    arch = dict(DEFAULTS["architects"])
+    arch.update(cfg.get("architects") or {})
+    return arch.get("primary") or "architect", list(arch.get("backups")
+                                                    or ["architect-backup", "architect-backup-cursor"])
+
+
+def _roster_names(cfg: dict) -> list[str]:
+    primary, backups = _lease_names(cfg)
+    return [primary] + backups
+
+
+def classify(session, pane_text: str, agent_alive, cfg: dict) -> str:
+    """Unavailable class of one session: dead|quota|context|errored-sustained-candidate|available|unknown.
+
+    Working is always available; idleness is never unavailability. Pane patterns are case-insensitive.
+    """
+    if session is None:
+        return "dead"
+    if session.get("archived") or not session.get("running"):
+        return "dead"
+    if agent_alive is False:
+        return "dead"
+    status = session.get("status")
+    if status == "working":
+        return "available"
+    # Only an errored agent's own status tail counts: an idle architect's scrollback routinely
+    # quotes phrases like "usage limit", and a quota stop leaves Agent Manager in `errored`.
+    tail = [ln for ln in (pane_text or "").splitlines() if ln.strip()][-12:]
+    text = "\n".join(tail).lower()
+    if status in ("idle", "finished") and re.search(r"(prompt|conversation) is too long", text, re.I):
+        return "context"  # the agent's own context-exhaustion error, which can leave it idle
+    if status == "errored":
+        for pat in cfg.get("context_patterns") or DEFAULTS["context_patterns"]:
+            if re.search(pat, text, re.I):
+                return "context"
+        for pat in cfg.get("limit_patterns") or DEFAULTS["limit_patterns"]:
+            if re.search(pat, text, re.I):
+                return "quota"
+    if status == "errored":
+        return "errored-sustained-candidate"
+    if status in ("idle", "finished", "waiting", "starting"):
+        return "available"
+    return "unknown"
+
+
+def _window_for(cls_name: str, cfg: dict) -> int:
+    conf = dict(DEFAULTS["failover_confirm_s"])
+    conf.update(cfg.get("failover_confirm_s") or {})
+    return int(conf.get(cls_name, 180))
+
+
+def _since_of(history_of_classes: dict, name: str) -> float | None:
+    entries = (history_of_classes or {}).get(name) or []
+    if not entries:
+        return None
+    last = entries[-1]
+    return last[0] if isinstance(last, (list, tuple)) else None
+
+
+def _confirm_class(cls_name: str, since: float | None, now: float, cfg: dict) -> bool:
+    if cls_name not in ("dead", "quota", "context", "errored-sustained-candidate"):
+        return False
+    if since is None:
+        return False
+    key = "errored-sustained" if cls_name == "errored-sustained-candidate" else cls_name
+    return (now - since) >= _window_for(key, cfg)
+
+
+def _confirm_class_name(cls_name: str) -> str:
+    # the confirm-map key for a candidate class
+    return "errored-sustained" if cls_name == "errored-sustained-candidate" else cls_name
+
+
+def _eligible_backup(name: str, roster_view: dict, classifications: dict) -> dict | None:
+    for sid, s in (roster_view or {}).items():
+        if s.get("name") != name:
+            continue
+        cls_name = (classifications or {}).get(sid)
+        if cls_name in ("available", "unknown") and s.get("running") is not False and s.get("alive") is not False:
+            # eligible: its session exists (or can be revived), process alive, not unavailable
+            return s
+        if cls_name == "dead" and s.get("alive") is not False:
+            # a stopped but revivable session is still eligible
+            return s
+    return None
+
+
+def _tried_names(lease: dict) -> list[str]:
+    epoch = lease.get("epoch", 1)
+    tried: list[str] = []
+    for rec in lease.get("history") or []:
+        if rec.get("epoch") == epoch and rec.get("event") == "transfer":
+            for n in rec.get("tried") or []:
+                if n not in tried:
+                    tried.append(n)
+            if rec.get("to_name") and rec["to_name"] not in tried:
+                tried.append(rec["to_name"])
+    # the current holder was offered the lease this epoch and did not ack: tried
+    holder_name = lease.get("holder_name")
+    if holder_name and lease.get("acked_epoch", epoch) != epoch and holder_name not in tried:
+        tried.append(holder_name)
+    return tried
+
+
+def _transfers_in_window(lease: dict, now: float, cfg: dict) -> int:
+    window = int(cfg.get("transfer_window_s", DEFAULTS["transfer_window_s"]))
+    count = 0
+    for rec in lease.get("history") or []:
+        if rec.get("event") == "transfer":
+            t = parse_ts(rec.get("t"))
+            if t is not None and now - t <= window:
+                count += 1
+    return count
+
+
+def _hold_active(lease: dict, now: float) -> bool:
+    until = parse_ts(lease.get("hold_until"))
+    return until is not None and until > now
+
+
+def _ack_pending(lease: dict, now: float, cfg: dict) -> bool:
+    if lease.get("acked_epoch", lease.get("epoch")) == lease.get("epoch"):
+        return False
+    since = parse_ts(lease.get("since"))
+    if since is None:
+        return False
+    return (now - since) >= int(cfg.get("ack_timeout_s", DEFAULTS["ack_timeout_s"]))
+
+
+def plan_lease(lease, roster_view, classifications, history_of_classes, paused, now, git_state, review_claims, cfg=None) -> list[dict]:
+    """Pure failover/handback planner. Returns actions for check() to perform.
+
+    roster_view: {session_id: session dict} (may include name/status/running/archived/alive).
+    classifications: {session_id: class}. history_of_classes: {name: [(ts, class), ...]}.
+    Actions: {kind: transfer|activate-message|standby-message|handback-request|handback|freeze|
+    no-architect|handback-pending|nothing, ...}.
+    """
+    cfg = cfg or dict(DEFAULTS)
+    if not cfg.get("failover", True):
+        return [{"kind": "nothing", "reason": "failover-disabled"}]
+    if lease is None:
+        return [{"kind": "nothing", "reason": "no-lease-file"}]
+    if paused:
+        return [{"kind": "nothing", "reason": "paused"}]
+    state = lease.get("state", "active")
+    if state == "frozen":
+        return [{"kind": "nothing", "reason": "frozen"}]
+    if state == "no-architect":
+        return [{"kind": "nothing", "reason": "no-architect"}]
+
+    _primary, backups = _lease_names(cfg)
+    holder = lease.get("holder")
+    holder_name = lease.get("holder_name")
+    holder_entry = (roster_view or {}).get(holder) if holder else None
+    holder_class = (classifications or {}).get(holder) if holder else None
+    if holder_class is None and holder_entry is not None:
+        holder_class = holder_entry.get("class") or "unknown"
+    handback_requested = lease.pop("handback_requested", False) if False else bool(lease.get("handback_requested"))
+
+    # -- handback path: only when the holder is a backup and the primary is available again --
+    if lease.get("role") == "backup" and state in ("active", "handback-pending"):
+        primary_id = _find_by_name(roster_view, _lease_names(cfg)[0])
+        if primary_id:
+            p_class = (classifications or {}).get(primary_id)
+            p_since = _since_of(history_of_classes, _lease_names(cfg)[0])
+            stable = int(cfg.get("handback_stable_s", DEFAULTS["handback_stable_s"]))
+            primary_stable = p_class == "available" and p_since is not None and (now - p_since) >= stable
+            git = git_state or {}
+            merge = bool(git.get("merge_in_progress"))
+            clean = git.get("clean", True)
+            backup_idle = (classifications or {}).get(holder) == "available"
+            review_held = any((r.get("owner") == holder) for r in (review_claims or []))
+            if state == "active" and primary_stable:
+                return [{"kind": "handback-pending", "to_id": primary_id, "to_name": _lease_names(cfg)[0]}]
+            if state == "handback-pending":
+                if merge:
+                    return [{"kind": "nothing", "reason": "merge-in-progress"}]
+                if review_held:
+                    return [{"kind": "handback-request", "to_id": holder, "to_name": holder_name}]
+                if not clean:
+                    return [{"kind": "nothing", "reason": "dirty-tree"}]
+                if handback_requested or (backup_idle and clean and not review_held):
+                    return [{"kind": "handback", "to_id": primary_id, "to_name": _lease_names(cfg)[0],
+                             "from_id": holder, "from_name": holder_name}]
+                return [{"kind": "handback-request", "to_id": holder, "to_name": holder_name}]
+
+    # -- a quota-stopped primary stays `errored` until a message wakes it: probe it, bounded --
+    probe = None
+    if lease.get("role") == "backup" and state == "active":
+        primary_name = _lease_names(cfg)[0]
+        primary_id = _find_by_name(roster_view, primary_name)
+        p_class = (classifications or {}).get(primary_id) if primary_id else None
+        if p_class in ("quota", "context", "errored-sustained-candidate"):
+            pr = lease.get("probe") or {}
+            n = pr.get("n", 0) if pr.get("epoch") == lease.get("epoch") else 0
+            last = parse_ts(pr.get("t")) if pr.get("epoch") == lease.get("epoch") else None
+            interval = int(cfg.get("probe_interval_s", DEFAULTS.get("probe_interval_s", 1800)))
+            if n < int(cfg.get("max_probes", DEFAULTS.get("max_probes", 12))) and \
+                    (last is None or now - last >= interval):
+                probe = {"kind": "probe-primary", "to_id": primary_id, "to_name": primary_name, "n": n + 1}
+
+    # -- ack pending: the current holder never confirmed; try the next backup once --
+    if lease.get("acked_epoch", lease.get("epoch")) != lease.get("epoch"):
+        if not _ack_pending(lease, now, cfg):
+            return [{"kind": "nothing", "reason": "ack-pending"}]
+        tried = _tried_names(lease)
+        if _transfers_in_window(lease, now, cfg) >= int(cfg.get("max_transfers", DEFAULTS["max_transfers"])):
+            return [{"kind": "freeze", "reason": "transfer-limit"}]
+        for name in backups:
+            if name == holder_name or name in tried:
+                continue
+            entry = _eligible_backup(name, roster_view, classifications)
+            if entry is None:
+                continue
+            cls_name = "ack-timeout"
+            return [{"kind": "transfer", "to_id": entry["id"], "to_name": name, "tool": entry.get("tool"),
+                     "from_id": holder, "from_name": holder_name, "class": cls_name,
+                     "reason": cls_name, "tried": tried + [name]}]
+        return [{"kind": "no-architect", "reason": "ack-timeout", "class": "ack-timeout"}]
+
+    # -- holder availability: fail over only after the confirmation window --
+    if _hold_active(lease, now):
+        return [{"kind": "nothing", "reason": "hold"}]
+    if not holder:
+        return [{"kind": "nothing", "reason": "no-holder"}]
+    # class history is keyed by session name: trust the live roster name over the stored one
+    holder_hist_name = (holder_entry or {}).get("name") or holder_name
+    if not _confirm_class(holder_class, _since_of(history_of_classes, holder_hist_name), now, cfg):
+        return [probe] if probe else [{"kind": "nothing", "reason": "holder-available-or-brief"}]
+    if _transfers_in_window(lease, now, cfg) >= int(cfg.get("max_transfers", DEFAULTS["max_transfers"])):
+        return [{"kind": "freeze", "reason": "transfer-limit"}]
+    tried = _tried_names(lease)
+    for name in backups:
+        if name == holder_name or name in tried:
+            continue
+        entry = _eligible_backup(name, roster_view, classifications)
+        if entry is None:
+            continue
+        return [{"kind": "transfer", "to_id": entry["id"], "to_name": name, "tool": entry.get("tool"),
+                 "from_id": holder, "from_name": holder_name, "class": holder_class,
+                 "reason": holder_class, "tried": tried + [name]}]
+    return [{"kind": "no-architect", "reason": holder_class, "class": holder_class}]
+
+
+def _find_by_name(roster_view: dict, name: str) -> str | None:
+    for sid, s in (roster_view or {}).items():
+        if s.get("name") == name:
+            return sid
+    return None
+
+
+def activation_text(epoch: int, holder_name: str, cls_name: str, failover_class=None) -> str:
+    script = os.path.realpath(__file__)
+    why = failover_class or cls_name or "unavailable"
+    return (f"[devweft-watchdog] You are now the DevWeft architect (epoch {epoch}), because "
+            f"{holder_name} is unavailable ({why}). "
+            f"1) Run: python3 {script} lease check  "
+            f"2) Run: python3 {script} lease ack  "
+            f"3) Read docs/operations/ARCHITECT-HANDOVER.md and continue the queue "
+            f"(review, integrate, delegate). Workers keep running. "
+            f"When asked for handback, reach a safe checkpoint and run "
+            f"python3 {script} lease handback-ready.")
+
+
+def standby_text(epoch: int, new_holder_name: str, cls_name=None) -> str:
+    script = os.path.realpath(__file__)
+    return (f"[devweft-watchdog] Leadership moved to {new_holder_name} at epoch {epoch}. "
+            f"Do not assign, approve or integrate until `lease check` succeeds for you "
+            f"(python3 {script} lease check).")
+
+
+def probe_text(lease: dict) -> str:
+    script = os.path.realpath(__file__)
+    return (f"[devweft-watchdog] Availability probe. Leadership is with {lease.get('holder_name')} at epoch "
+            f"{lease.get('epoch')}; you are NOT the architect. Do not assign, approve or integrate. "
+            f"Run only: python3 {script} lease check  and then end your turn. "
+            f"Handback is automatic once you stay available.")
+
+
+def handback_request_text(lease: dict) -> str:
+    script = os.path.realpath(__file__)
+    primary = _lease_names(load_config())[0]
+    return (f"[devweft-watchdog] The primary architect ({primary}) is available again. "
+            f"Reach a safe checkpoint (no merge in progress, clean integration worktree, "
+            f"finish or release your REVIEW claims), then run: python3 {script} lease handback-ready")
 
 
 def log(event: str, **fields) -> None:
@@ -448,8 +834,12 @@ def ready_kind(t: dict) -> str:
 
 def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float,
            avail_gib: float, stdio: list[dict], tree_cpu=lambda sid: None, digest=lambda sid: None,
-           agent_alive=lambda sid, tool: None) -> dict:
-    """Pure decision step. Returns findings (keyed for de-duplication), lease and cleanup proposals."""
+           agent_alive=lambda sid, tool: None, lease=None) -> dict:
+    """Pure decision step. Returns findings (keyed for de-duplication), lease and cleanup proposals.
+
+    The architect is the holder of the lease file (ADR-040); the queue task `LEASE architect`
+    is ignored. `lease=None` means no lease file exists yet (blocker 'no-lease-file').
+    """
     sessions = {s["id"]: s for s in snapshot.get("sessions", [])}
     hist = state.setdefault("sessions", {})
     first = state.setdefault("first_seen", {})
@@ -461,15 +851,34 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
         first.setdefault(key, now)
         return now - first[key]
 
-    lease = next((t for t in tasks if t.get("title") == cfg["lease_title"]), None)
-    architect = lease.get("owner") if lease and lease.get("state") == "in_progress" else None
+    architect = lease.get("holder") if lease else None
     arch = sessions.get(architect) if architect else None
     blockers = []
-    if not architect:
-        blockers.append("no-architect-lease-holder")
+    if lease is None:
+        blockers.append("no-lease-file")
+    elif lease.get("state") == "no-architect":
+        blockers.append("no-architect")
+    elif not architect:
+        blockers.append("no-lease-file")
     elif not arch or not arch.get("running") or arch.get("status") in FAIL_STATES \
             or agent_alive(architect, arch.get("tool")) is False:
         blockers.append(f"architect-unavailable:{architect}")
+
+    # only the lease holder may hold a REVIEW claim (ADR-039 §2, ADR-040 fencing); any other
+    # session (a stale architect, a worker, a drill session) holding one is reported
+    for t in tasks:
+        if t.get("state") != "in_progress" or not t.get("owner"):
+            continue
+        if not t.get("title", "").startswith("REVIEW"):
+            continue
+        owner = sessions.get(t["owner"])
+        if architect and t["owner"] != architect:
+            findings.append({"key": f"non-holder-review-claim:{t['id']}:{t['owner']}", "kind": "non-holder-review-claim",
+                             "task": t["id"], "session": t["owner"],
+                             "text": (f"{t['title'][:60]} ({t['id']}) is claimed by "
+                                      f"{(owner or {}).get('name', 'unknown session')} ({t['owner']}) who is not the lease holder ({architect}"
+                                      f"{', epoch ' + str(lease.get('epoch')) if lease else ''}); it must not review, "
+                                      f"approve or integrate until `lease check` succeeds.")})
 
     work = [t for t in tasks if t.get("title") != cfg["lease_title"]]
     held = {t["owner"]: t for t in work if t.get("state") == "in_progress" and t.get("owner")}
@@ -522,7 +931,7 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
         if sid in held or sid == architect or s.get("archived") or not relevant(s, cfg):
             continue
         h = hist.get(sid, {})
-        if s.get("status") in FAIL_STATES and h.get("last_fail", 0) > h.get("last_start", -1) \
+        if s.get("status") in FAIL_STATES and "last_fail" in h and h.get("last_start", -1) < h["last_fail"] \
                 and now - h["last_fail"] < 1800 and not intentionally_stopped(h, cfg["event_grace_s"]):
             findings.append({"key": f"worker-failed:{sid}:{h['last_fail']}", "kind": "worker-failed", "session": sid,
                              "text": f"session {s.get('name')} ({sid}) became {s.get('status')} without a kill request."})
@@ -579,6 +988,9 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
 
     return {"architect": architect, "architect_status": arch.get("status") if arch else None,
             "blockers": blockers, "findings": findings,
+            "lease": ({"epoch": lease.get("epoch"), "holder": lease.get("holder"),
+                       "holder_name": lease.get("holder_name"), "role": lease.get("role"),
+                       "state": lease.get("state")} if lease else None),
             "memory": {"available_gib": round(avail_gib, 2), "level": level, "policy": LAUNCH_POLICY[level]},
             "archived_running": archived_running,
             "abandoned": [c for c in stdio if c["verdict"] == "abandoned"],
@@ -654,6 +1066,275 @@ def agent_alive_fn(procs: dict, panes: dict[str, int]):
     return alive
 
 
+def _am_revive(session_id: str) -> None:
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        with open(Path(fixture) / "revived.jsonl", "a") as f:
+            f.write(json.dumps({"id": session_id}) + "\n")
+        return
+    out = subprocess.run(["agent-manager", "revive", session_id, "--json"],
+                         capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        raise AmError(f"revive exit {out.returncode}: {out.stderr.strip()[:300]}")
+
+
+def _am_spawn_cursor(name: str, directory: str) -> None:
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        with open(Path(fixture) / "spawned.jsonl", "a") as f:
+            f.write(json.dumps({"name": name, "tool": "cursor", "directory": directory}) + "\n")
+        return
+    out = subprocess.run(["agent-manager", "spawn", "--name", name, "--tool", "cursor",
+                          "--directory", directory, "--json"],
+                         capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        raise AmError(f"spawn exit {out.returncode}: {out.stderr.strip()[:300]}")
+
+
+def _cursor_ready(roster_view: dict, name: str) -> bool:
+    """Cursor backup may be spawned only when configured, `cursor-agent status` exits 0,
+    and no session with that name exists. In fixture runs nothing is spawned."""
+    if os.environ.get("DEVWEFT_WATCHDOG_FIXTURE"):
+        return False
+    if _find_by_name(roster_view, name):
+        return False
+    try:
+        out = subprocess.run(["cursor-agent", "status"], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return out.returncode == 0
+
+
+def _git_state_for_integration(cfg: dict) -> dict:
+    """merge_in_progress / clean for the integration worktree (never the cwd of the watchdog)."""
+    roots = cfg.get("roots") or []
+    repo = os.path.realpath(os.path.expanduser(roots[0])) if roots else os.getcwd()
+    git = {}
+    try:
+        merge_head = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "-q", "MERGE_HEAD"],
+                                    capture_output=True, text=True, timeout=10)
+        git["merge_in_progress"] = merge_head.returncode == 0
+        st = subprocess.run(["git", "-C", repo, "status", "--porcelain"], capture_output=True, text=True, timeout=10)
+        git["clean"] = st.returncode == 0 and not st.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        git = {"merge_in_progress": False, "clean": True}
+    return git
+
+
+def _roster_view(sessions: list[dict], agent_alive_fn_) -> dict:
+    view = {}
+    for s in sessions:
+        entry = dict(s)
+        entry["alive"] = agent_alive_fn_(s["id"], s.get("tool"))
+        view[s["id"]] = entry
+    return view
+
+
+def _pane_text(session_id: str) -> str:
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        p = Path(fixture) / f"pane-{session_id}.txt"
+        return p.read_text() if p.exists() else ""
+    try:
+        out = subprocess.run(["agent-manager", "read", session_id], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return out.stdout if out.returncode == 0 else ""
+
+
+def _record_classifications(state: dict, roster_view: dict, classifications: dict, now: float) -> dict:
+    """Persist per-architect class history ({name: [(ts, class), ...]}) and return it."""
+    hist = state.setdefault("lease_class_history", {})
+    by_name = {}
+    for sid, entry in (roster_view or {}).items():
+        by_name.setdefault(entry.get("name"), sid)
+    for name, sid in by_name.items():
+        if not name:
+            continue
+        cls_name = classifications.get(sid)
+        if cls_name is None:
+            continue
+        series = hist.setdefault(name, [])
+        if series and series[-1][1] == cls_name:
+            continue
+        series.append([now, cls_name])
+        del series[:-50]
+    return hist
+
+
+def _review_claims(tasks: list[dict]) -> list[dict]:
+    return [t for t in tasks if t.get("title", "").startswith("REVIEW") and t.get("state") == "in_progress"]
+
+
+def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_run: bool) -> None:
+    """Perform one plan_lease action: mutate the lease file and message via am_send.
+
+    Messages are de-duplicated per (epoch, kind): sent_lease_messages in state records them.
+    """
+    kind = action.get("kind")
+    epoch = lease.get("epoch", 1)
+    if kind == "transfer":
+        new_epoch = epoch + 1
+        old_holder, old_name = lease.get("holder"), lease.get("holder_name")
+        entry = {"t": iso_ts(time.time()), "epoch": new_epoch, "event": "transfer", "from": old_holder,
+                 "from_name": old_name, "to": action.get("to_id"), "to_name": action.get("to_name"),
+                 "class": action.get("class"), "reason": action.get("reason") or action.get("class"),
+                 "tried": action.get("tried") or []}
+        new_lease = {**lease, "epoch": new_epoch, "holder": action.get("to_id"),
+                     "holder_name": action.get("to_name"), "role": "backup", "state": "active",
+                     "since": iso_ts(time.time()), "reason": action.get("reason") or action.get("class"),
+                     "acked_epoch": lease.get("acked_epoch", epoch), "hold_until": lease.get("hold_until")}
+        _lease_record(new_lease, entry["event"], **{k: v for k, v in entry.items() if k not in ("event", "t")})
+        if not dry_run:
+            save_lease(new_lease)
+            done.append(("lease-transfer", action.get("to_id"), new_epoch))
+            log("lease-transfer", **{k: v for k, v in entry.items() if k not in ("event", "t")})
+        key_act = f"{new_epoch}:activate:{action.get('to_name')}"
+        key_std = f"{new_epoch}:standby:{old_name}"
+        return key_act, key_std, new_lease, entry
+    if kind == "handback":
+        new_epoch = epoch + 1
+        old_holder, old_name = lease.get("holder"), lease.get("holder_name")
+        entry = {"t": iso_ts(time.time()), "epoch": new_epoch, "event": "handback", "from": old_holder,
+                 "from_name": old_name, "to": action.get("to_id"), "to_name": action.get("to_name"),
+                 "class": "handback", "reason": "handback"}
+        new_lease = {**lease, "epoch": new_epoch, "holder": action.get("to_id"),
+                     "holder_name": action.get("to_name"), "role": "primary", "state": "active",
+                     "since": iso_ts(time.time()), "reason": "handback",
+                     "acked_epoch": lease.get("acked_epoch", epoch), "handback_ready": False}
+        _lease_record(new_lease, entry["event"], **{k: v for k, v in entry.items() if k not in ("event", "t")})
+        if not dry_run:
+            save_lease(new_lease)
+            done.append(("lease-handback", action.get("to_id"), new_epoch))
+            log("lease-handback", **{k: v for k, v in entry.items() if k not in ("event", "t")})
+        key_act = f"{new_epoch}:activate:{action.get('to_name')}"
+        key_std = f"{new_epoch}:standby:{old_name}"
+        return key_act, key_std, new_lease, entry
+    if kind == "handback-pending":
+        new_lease = {**lease, "state": "handback-pending", "handback_ready": False,
+                     "since": iso_ts(time.time())}
+        _lease_record(new_lease, "handback-pending", **{"from": lease.get("holder"),
+                                                        "from_name": lease.get("holder_name"),
+                                                        "to": action.get("to_id"),
+                                                        "to_name": action.get("to_name")})
+        if not dry_run:
+            save_lease(new_lease)
+            done.append(("lease-handback-pending", action.get("to_id"), epoch))
+            log("lease-handback-pending", epoch=epoch, to_name=action.get("to_name"))
+        key_req = f"{epoch}:handback-request:{lease.get('holder_name')}"
+        return key_req, None, new_lease, {"event": "handback-pending"}
+    if kind == "handback-request":
+        key_req = f"{epoch}:handback-request:{lease.get('holder_name')}"
+        return key_req, None, lease, {"event": "handback-request"}
+    if kind == "freeze":
+        new_lease = {**lease, "state": "frozen", "reason": action.get("reason", "transfer-limit")}
+        _lease_record(new_lease, "freeze", reason=action.get("reason", "transfer-limit"))
+        if not dry_run:
+            save_lease(new_lease)
+            done.append(("lease-freeze", lease.get("holder"), epoch))
+            log("lease-freeze", epoch=epoch, reason=action.get("reason"))
+        return None, None, new_lease, {"event": "freeze"}
+    if kind == "no-architect":
+        new_lease = {**lease, "state": "no-architect", "reason": action.get("reason") or action.get("class")}
+        _lease_record(new_lease, "no-architect", reason=action.get("reason") or action.get("class"))
+        if not dry_run:
+            save_lease(new_lease)
+            done.append(("lease-no-architect", lease.get("holder"), epoch))
+            log("lease-no-architect", epoch=epoch, reason=action.get("reason") or action.get("class"))
+        return None, None, new_lease, {"event": "no-architect"}
+    return None, None, lease, {"event": kind or "nothing"}
+
+
+def _send_lease_message(state: dict, key: str | None, session_id, text: str, done: list, dry_run: bool) -> bool:
+    if not key or not session_id:
+        return False
+    sent_msgs = state.setdefault("sent_lease_messages", {})
+    if key in sent_msgs:
+        return False
+    if dry_run:
+        return False
+    try:
+        am_send(session_id, text)
+    except AmError as exc:
+        log("lease-message-failed", key=key, error=str(exc))
+        return False
+    sent_msgs[key] = iso_ts(time.time())
+    done.append(("lease-message", key, session_id))
+    log("lease-message-sent", key=key, to=session_id)
+    return True
+
+
+def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, roster_view: dict,
+                      cfg: dict, dry_run: bool, done: list) -> dict | None:
+    """Perform plan_lease actions: revive/spawn, transfer the lease, de-duplicated messages."""
+    if lease is None or not actions:
+        return lease
+    for action in actions:
+        kind = action.get("kind")
+        if kind == "nothing":
+            continue
+        if kind in ("transfer", "handback", "handback-pending"):
+            if kind == "transfer":
+                entry = roster_view.get(action.get("to_id")) or {}
+                if entry.get("running") is False and not dry_run:
+                    try:
+                        _am_revive(action["to_id"])
+                        done.append(("revived", action["to_id"]))
+                    except AmError as exc:
+                        log("lease-revive-failed", session=action.get("to_id"), error=str(exc))
+                if (entry.get("tool") == "cursor" or action.get("to_name") == "architect-backup-cursor") \
+                        and not _find_by_name(roster_view, action["to_name"]):
+                    pass  # covered below by the spawn attempt
+                if not _find_by_name(roster_view, action["to_name"]) and not dry_run:
+                    # a configured Cursor backup that does not exist yet: spawn it once
+                    tools = cfg.get("backup_tools") or DEFAULTS["backup_tools"]
+                    if tools.get(action["to_name"]) == "cursor":
+                        directory = (roster_view.get(lease.get("holder")) or {}).get("directory") or os.getcwd()
+                        try:
+                            _am_spawn_cursor(action["to_name"], directory)
+                            done.append(("spawned-cursor", action["to_name"]))
+                        except AmError as exc:
+                            log("lease-spawn-failed", name=action["to_name"], error=str(exc))
+            key1, key2, new_lease, entry = _apply_lease_action(action, lease, done, [], dry_run)
+            lease = new_lease
+            if kind == "transfer":
+                new_epoch = lease.get("epoch", 1)
+                backup_cfg = cfg.get("backup_tools") or {}
+                if action.get("to_name") == "architect-backup-cursor" and backup_cfg.get(action["to_name"]) == "cursor" \
+                        and entry.get("to") and not _find_by_name(roster_view, action["to_name"]):
+                    # session may now exist because we spawned it; nothing more to do here
+                    pass
+                _send_lease_message(state, key1, action.get("to_id"),
+                                    activation_text(new_epoch, entry.get("from_name") or action.get("from_name"),
+                                                    action.get("class"), entry.get("class")), done, dry_run)
+                _send_lease_message(state, key2, entry.get("from") or action.get("from_id"),
+                                    standby_text(new_epoch, action.get("to_name"),
+                                                 entry.get("class")), done, dry_run)
+            elif kind == "handback":
+                new_epoch = lease.get("epoch", 1)
+                _send_lease_message(state, key1, action.get("to_id"),
+                                    activation_text(new_epoch, entry.get("from_name") or action.get("from_name"),
+                                                    "handback", "handback"), done, dry_run)
+                _send_lease_message(state, key2, entry.get("from") or action.get("from_id"),
+                                    standby_text(new_epoch, action.get("to_name"),
+                                                 entry.get("class")), done, dry_run)
+            elif kind == "handback-pending":
+                _send_lease_message(state, key1, lease.get("holder"),
+                                    handback_request_text(lease), done, dry_run)
+        elif kind == "handback-request":
+            key_req, _, _, _ = _apply_lease_action(action, lease, done, [], dry_run)
+            _send_lease_message(state, key_req, action.get("to_id"), handback_request_text(lease), done, dry_run)
+        elif kind in ("freeze", "no-architect"):
+            _, _, lease, _ = _apply_lease_action(action, lease, done, [], dry_run)
+        elif kind == "probe-primary":
+            key = f"{lease.get('epoch', 1)}:probe:{action['n']}"
+            if _send_lease_message(state, key, action.get("to_id"), probe_text(lease), done, dry_run):
+                lease = {**lease, "probe": {"epoch": lease.get("epoch", 1), "n": action["n"],
+                                            "t": iso_ts(time.time())}}
+                save_lease(lease)
+    return lease
+
+
 def check(dry_run: bool = False) -> dict:
     ensure_home()
     cfg = load_config()
@@ -675,9 +1356,11 @@ def check(dry_run: bool = False) -> dict:
     me = os.getuid()
     stdio = classify_stdio(procs, me, uptime_ticks(), cfg)
     panes = {} if fixture else pane_pids()
+    lease = load_lease()
+    alive_fn = agent_alive_fn(procs, panes)
     result = assess(snapshot, tasks, state, cfg, now, mem_available_gib(), stdio,
                     tree_cpu=tree_cpu_fn(procs, panes), digest=am_screen_digest,
-                    agent_alive=agent_alive_fn(procs, panes))
+                    agent_alive=alive_fn, lease=lease)
     active = cfg["mode"] == "active" and not dry_run
     paused = load_json(home() / "paused.json", None)  # own file: the loop never overwrites it
     actions = []
@@ -722,6 +1405,34 @@ def check(dry_run: bool = False) -> dict:
         except AmError as exc:
             log("archived-running-kill-failed", session=s["id"], error=str(exc))
 
+    # -- architect lease failover (ADR-040): classify the roster, plan, then perform --
+    lease_actions: list[dict] = []
+    lease_before = lease
+    if lease is None:
+        if "no-lease-file" not in [str(b) for b in result["blockers"]]:
+            pass
+        log("lease-blocker", blocker="no-lease-file")
+    else:
+        roster_view = _roster_view(snapshot.get("sessions", []), alive_fn)
+        roster_names = _roster_names(cfg)
+        classifications: dict[str, str] = {}
+        for sid, entry in roster_view.items():
+            if entry.get("name") not in roster_names:
+                continue
+            pane = _pane_text(sid) if entry.get("status") in ("errored", "idle", "finished") else ""
+            classifications[sid] = classify(entry, pane, entry.get("alive"), cfg)
+        hist_classes = _record_classifications(state, roster_view, classifications, now)
+        review_claims = _review_claims(tasks)
+        git_state = _git_state_for_integration(cfg)
+        planned = plan_lease(lease, roster_view, classifications, hist_classes, bool(paused), now,
+                             git_state, review_claims, cfg)
+        lease_actions = planned
+        if not dry_run:
+            lease = _apply_lease_plan(planned, lease, state, roster_view, cfg, dry_run, actions)
+        else:
+            # dry-run: report what would happen without writing the lease or sending messages
+            lease = lease_before
+
     lines, escalations = plan_notifications(result, state, cfg)
     for b in result["blockers"]:
         if b not in state.get("blockers", []):
@@ -750,17 +1461,366 @@ def check(dry_run: bool = False) -> dict:
 
     if state.get("memory_level") != result["memory"]["level"]:
         log("memory-level", **result["memory"])
+    # the roster cache lets `lease git-guard` resolve names without calling the manager
+    state["roster"] = {sid: {"name": e.get("name")} for sid, e in _roster_view(snapshot.get("sessions", []), alive_fn).items()}
     state.update({"memory_level": result["memory"]["level"], "last_check": now, "last_error": None,
                   "architect": result["architect"], "architect_status": result["architect_status"],
                   "blockers": result["blockers"], "queue": result["queue"],
-                  "open_findings": [f["key"] for f in result["findings"]], "resource": result["memory"]})
+                  "open_findings": [f["key"] for f in result["findings"]], "resource": result["memory"],
+                  "lease": ({"epoch": (lease or {}).get("epoch"), "holder": (lease or {}).get("holder"),
+                             "holder_name": (lease or {}).get("holder_name"), "state": (lease or {}).get("state")}
+                            if lease else None),
+                  "lease_actions": lease_actions})
     if not dry_run:
         save_json(home() / "state.json", state)
     return {k: v for k, v in result.items() if k not in ("archived_running", "abandoned", "unattributed")} | {
         "actions": actions, "notify_lines": lines, "sent": sent, "paused": bool(paused),
+        "lease_actions": lease_actions,
         "archived_running": [s["id"] for s in result["archived_running"]],
         "abandoned": [c["proc"]["pid"] for c in result["abandoned"]],
         "unattributed": [c["proc"]["pid"] for c in result["unattributed"]]}
+
+
+# ----------------------------------------------------------------------------- lease CLI (ADR-040)
+
+def _current_session(args) -> str | None:
+    sid = getattr(args, "session", None) or os.environ.get("AGENT_MANAGER_SESSION_ID")
+    return sid or None
+
+
+def _require_holder(lease: dict | None, sid: str | None) -> str | None:
+    """Error text when sid is not the lease holder, else None."""
+    if lease is None:
+        return "no lease file: run `lease init --session <id>` first"
+    if not sid or lease.get("holder") != sid:
+        return (f"refused: the DevWeft architect is {lease.get('holder_name')} ({lease.get('holder')}) "
+                f"at epoch {lease.get('epoch')}; you are not the holder")
+
+
+def _git_common_dir(repo: str) -> Path:
+    out = subprocess.run(["git", "-C", repo, "rev-parse", "--git-common-dir"],
+                         capture_output=True, text=True, timeout=15)
+    if out.returncode != 0:
+        raise AmError(f"git rev-parse --git-common-dir in {repo}: {out.stderr.strip()[:200]}")
+    p = Path(out.stdout.strip())
+    if not p.is_absolute():
+        p = Path(repo) / p
+    return Path(os.path.realpath(p))
+
+
+def _hook_body(script: str, chained: str | None) -> str:
+    lines = ["#!/bin/sh", "# devweft-watchdog lease guard (ADR-040)"]
+    if chained:
+        lines.append(f'"{chained}" "$@" || exit $?')
+    lines.append(f'exec python3 "{script}" lease git-guard')
+    return "\n".join(lines) + "\n"
+
+
+def _install_one_hook(hooks_dir: Path, name: str, script: str) -> str:
+    path = hooks_dir / name
+    existing = path.read_text() if path.exists() else ""
+    if "lease git-guard" in existing and script in existing:
+        return "already-installed"
+    if existing.strip():
+        hooks_dir.mkdir(parents=True, exist_ok=True)
+        chained = path.with_name(name + ".devweft-prev")
+        if not chained.exists():
+            chained.write_text(existing)
+            os.chmod(chained, 0o755)
+        path.write_text(_hook_body(script, str(chained)))
+        os.chmod(path, 0o755)
+        return "chained"
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    path.write_text(_hook_body(script, None))
+    os.chmod(path, 0o755)
+    return "installed"
+
+
+def _parse_hook_body(body: str) -> tuple[str | None, list[str]]:
+    """Return (previous_hook_path_or_None, other_lines) for a guard hook body."""
+    chained = None
+    others = []
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#!") or stripped.startswith("# devweft-watchdog"):
+            continue
+        m = re.match(r'"([^"]+)"\s+"\$@"', stripped)
+        if m:
+            chained = m.group(1)
+            continue
+        if "lease git-guard" in stripped:
+            continue
+        others.append(line)
+    return chained, others
+
+
+def _uninstall_one_hook(hooks_dir: Path, name: str) -> str:
+    path = hooks_dir / name
+    if not path.exists():
+        return "absent"
+    body = path.read_text()
+    if "lease git-guard" not in body:
+        return "untouched"
+    chained, others = _parse_hook_body(body)
+    prev = path.with_name(name + ".devweft-prev")
+    if chained and Path(chained).exists():
+        os.replace(chained, path)
+        os.chmod(path, 0o755)
+        return "restored"
+    if prev.exists():
+        os.replace(prev, path)
+        os.chmod(path, 0o755)
+        return "restored"
+    if others:
+        # unexpected extra lines: keep the file, drop only our guard line
+        kept = [ln for ln in body.splitlines() if "lease git-guard" not in ln]
+        path.write_text("\n".join(kept) + "\n")
+        os.chmod(path, 0o755)
+        return "guard-removed"
+    path.unlink()
+    return "removed"
+
+
+def _resolve_session_name(sid: str, roster_cache: dict, cfg: dict) -> str | None:
+    entry = (roster_cache or {}).get(sid) or {}
+    if entry.get("name"):
+        return entry["name"]
+    # fall back to the manager (read-only)
+    try:
+        sessions = am_json("sessions")
+    except (AmError, ValueError):
+        return None
+    for s in sessions if isinstance(sessions, list) else []:
+        if s.get("id") == sid:
+            return s.get("name")
+    return None
+
+
+def cmd_lease(args) -> int:
+    cfg = load_config()
+    sub = args.lease_cmd
+    script = os.path.realpath(__file__)
+
+    if sub == "init":
+        sid = args.session or os.environ.get("AGENT_MANAGER_SESSION_ID")
+        if not sid:
+            print("lease init: --session ID (or AGENT_MANAGER_SESSION_ID) is required", file=sys.stderr)
+            return 2
+
+        name = _resolve_session_name(sid, load_json(home() / "state.json", {}).get("roster") or {}, cfg)
+        if name not in _roster_names(cfg):
+            print(f"lease init: session {sid} ({name}) is not a roster architect {_roster_names(cfg)}", file=sys.stderr)
+            return 2
+        role = "primary" if name == _lease_names(cfg)[0] else "backup"
+
+        def _init(lease):
+            if lease is None:
+                return _lease_fresh(sid, name, role), f"lease initialised: holder {name} ({sid}, {role}, epoch 1)"
+            if lease.get("holder") == sid:
+                return lease, f"lease already held by {sid} (epoch {lease.get('epoch')})"
+            return None, (f"refused: a lease file already exists (holder {lease.get('holder_name')}, "
+                          f"epoch {lease.get('epoch')}); only the holder may re-initialise")
+
+        new_lease, message = _mutate_lease(_init)
+        if new_lease is None:
+            print(message, file=sys.stderr)
+            return 3
+        print(message)
+        log("lease-init", holder=sid, epoch=new_lease.get("epoch"))
+        return 0
+
+    if sub == "show":
+        lease = load_lease()
+        if lease is None:
+            print("no lease file", file=sys.stderr)
+            return 1
+        print(json.dumps(lease, indent=1, default=str))
+        return 0
+
+    if sub == "check":
+        sid = _current_session(args)
+        lease = load_lease()
+        if lease is None:
+            print("lease check: no lease file exists", file=sys.stderr)
+            return 3
+        if sid and lease.get("holder") == sid:
+            print(lease.get("epoch"))
+            return 0
+        print(f"lease check: you are not the DevWeft architect; the holder is "
+              f"{lease.get('holder_name')} ({lease.get('holder')}) at epoch {lease.get('epoch')}",
+              file=sys.stderr)
+        return 3
+
+    if sub == "ack":
+        sid = _current_session(args)
+        lease = load_lease()
+        err = _require_holder(lease, sid)
+        if err:
+            print(err, file=sys.stderr)
+            return 3
+
+        def _ack(current):
+            current = dict(current)
+            current["acked_epoch"] = current.get("epoch")
+            _lease_record(current, "ack")
+            return current, f"acked epoch {current.get('epoch')}"
+
+        _, message = _mutate_lease(_ack)
+        print(message)
+        log("lease-ack", session=sid, epoch=lease.get("epoch"))
+        return 0
+
+    if sub in ("hold", "release-hold"):
+        sid = _current_session(args)
+        lease = load_lease()
+        err = _require_holder(lease, sid)
+        if err:
+            print(err, file=sys.stderr)
+            return 3
+        if sub == "hold":
+            until = args.until
+            if parse_ts(until) is None:
+                print(f"lease hold: --until must be an ISO timestamp, got {until!r}", file=sys.stderr)
+                return 2
+
+            def _hold(current):
+                current = dict(current)
+                current["hold_until"] = until
+                current["reason"] = args.reason
+                _lease_record(current, "hold", reason=args.reason, hold_until=until)
+                return current, f"hold until {until} ({args.reason})"
+
+            _, message = _mutate_lease(_hold)
+            print(message)
+            log("lease-hold", session=sid, until=until, reason=args.reason)
+            return 0
+
+        def _release(current):
+            current = dict(current)
+            current["hold_until"] = None
+            _lease_record(current, "release-hold")
+            return current, "hold released"
+
+        _, message = _mutate_lease(_release)
+        print(message)
+        log("lease-release-hold", session=sid)
+        return 0
+
+    if sub == "handover":
+        sid = _current_session(args)
+        lease = load_lease()
+        err = _require_holder(lease, sid)
+        if err:
+            print(err, file=sys.stderr)
+            return 3
+        target_name = args.to
+        primary, backups = _lease_names(cfg)
+        role = "primary" if target_name == primary else "backup"
+
+        def _handover(current):
+            current = dict(current)
+            old = current.get("holder")
+            current["epoch"] = int(current.get("epoch", 1)) + 1
+            current["holder"] = None
+            current["holder_name"] = target_name
+            current["role"] = role
+            current["state"] = "active"
+            current["since"] = iso_ts(time.time())
+            current["reason"] = "handover"
+            current["acked_epoch"] = current["epoch"] - 1
+            _lease_record(current, "handover", **{"from": old, "to_name": target_name, "to": None})
+            return current, (f"handover complete: {target_name} is the architect at "
+                             f"epoch {current['epoch']} (acked_epoch {current['acked_epoch']})")
+
+        new_lease, message = _mutate_lease(_handover)
+        print(message)
+        log("lease-handover", **{"from": sid, "to_name": target_name, "epoch": new_lease.get("epoch")})
+        return 0
+
+    if sub == "handback-ready":
+        sid = _current_session(args)
+        lease = load_lease()
+        err = _require_holder(lease, sid)
+        if err:
+            print(err, file=sys.stderr)
+            return 3
+        if lease.get("role") != "backup" or lease.get("state") != "handback-pending":
+            print("lease handback-ready: only a backup holder in handback-pending may signal ready",
+                  file=sys.stderr)
+            return 3
+
+        def _ready(current):
+            current = dict(current)
+            current["handback_ready"] = True
+            current["handback_requested"] = True
+            _lease_record(current, "handback-ready")
+            return current, "handback ready signalled"
+
+        _, message = _mutate_lease(_ready)
+        print(message)
+        log("lease-handback-ready", session=sid, epoch=lease.get("epoch"))
+        return 0
+
+    if sub == "reset-freeze":
+        sid = _current_session(args)
+        lease = load_lease()
+        if lease is None:
+            print("lease reset-freeze: no lease file", file=sys.stderr)
+            return 1
+        if sid and lease.get("holder") != sid:
+            print(f"refused: only the holder ({lease.get('holder_name')}) or the owner's shell "
+                  f"(no AGENT_MANAGER_SESSION_ID) may reset a freeze", file=sys.stderr)
+            return 3
+
+        def _reset(current):
+            current = dict(current)
+            current["state"] = "active"
+            _lease_record(current, "reset-freeze")
+            return current, "freeze reset; state active"
+
+        _, message = _mutate_lease(_reset)
+        print(message)
+        log("lease-reset-freeze", session=sid)
+        return 0
+
+    if sub == "git-guard":
+        sid = os.environ.get("AGENT_MANAGER_SESSION_ID")
+        if not sid:
+            return 0  # the owner's own shell
+        state = load_json(home() / "state.json", {})
+        name = _resolve_session_name(sid, state.get("roster") or {}, cfg)
+        if name is None or name not in _roster_names(cfg):
+            return 0  # a worker (or unknown session): unaffected
+        lease = load_lease()
+        if lease is None:
+            return 0  # no lease file yet: nothing to fence against
+        if lease.get("holder") == sid:
+            return 0
+        print(f"devweft-watchdog: refused: roster architect '{name}' ({sid}) is not the lease holder; "
+              f"the holder is {lease.get('holder_name')} ({lease.get('holder')}) at epoch {lease.get('epoch')}. "
+              f"Run `python3 {script} lease check` to confirm.", file=sys.stderr)
+        return 1
+
+    if sub in ("install-git-hooks", "uninstall-git-hooks"):
+        repo = os.path.realpath(os.path.expanduser(args.repo)) if getattr(args, "repo", None) else os.getcwd()
+        try:
+            common = _git_common_dir(repo)
+        except AmError as exc:
+            print(f"lease {sub}: {exc}", file=sys.stderr)
+            return 2
+        hooks_dir = common / "hooks"
+        results = {}
+        for name in ("pre-commit", "pre-merge-commit", "pre-push"):
+            if sub.startswith("install"):
+                results[name] = _install_one_hook(hooks_dir, name, script)
+            else:
+                results[name] = _uninstall_one_hook(hooks_dir, name)
+        print(json.dumps({"repo": repo, "hooks_dir": str(hooks_dir), "results": results}, indent=1))
+        log(f"lease-{sub}", repo=repo, results=results)
+        return 0
+
+    print(f"lease {sub}: unknown subcommand", file=sys.stderr)
+    return 2
 
 
 # ----------------------------------------------------------------------------- loop and control
@@ -904,11 +1964,15 @@ def cmd_status(_args) -> int:
     avail = mem_available_gib()
     level = memory_level(avail, cfg)
     last = state.get("last_check")
+    lease = load_lease()
     print(json.dumps({"running_pid": running_pid(), "mode": cfg["mode"], "paused": load_json(home() / "paused.json", None),
                       "last_check": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last)) if last else None,
                       "last_error": state.get("last_error"), "architect": state.get("architect"),
                       "architect_status": state.get("architect_status"), "blockers": state.get("blockers"),
                       "queue": state.get("queue"), "open_findings": state.get("open_findings"),
+                      "lease": ({"epoch": lease.get("epoch"), "holder": lease.get("holder"),
+                                 "holder_name": lease.get("holder_name"), "role": lease.get("role"),
+                                 "state": lease.get("state"), "acked_epoch": lease.get("acked_epoch")} if lease else None),
                       "memory": {"available_gib": round(avail, 2), "level": level, "launch_policy": LAUNCH_POLICY[level]},
                       "home": str(home())}, indent=1))
     return 0
@@ -943,10 +2007,35 @@ def main(argv=None) -> int:
     lg = sub.add_parser("logs")
     lg.add_argument("-n", type=int, default=40)
     lg.add_argument("-f", "--follow", action="store_true")
+    lease_p = sub.add_parser("lease", help="architect lease file (ADR-040)")
+    lease_sub = lease_p.add_subparsers(dest="lease_cmd", required=True)
+    p_init = lease_sub.add_parser("init")
+    p_init.add_argument("--session", required=False)
+    p_check = lease_sub.add_parser("check")
+    p_check.add_argument("--session", required=False)
+    lease_sub.add_parser("show")
+    for _n in ("ack", "handback-ready", "reset-freeze"):
+        lease_sub.add_parser(_n).add_argument("--session", required=False)
+    p_rel = lease_sub.add_parser("release-hold")
+    p_rel.add_argument("--session", required=False)
+    p_hold = lease_sub.add_parser("hold")
+    p_hold.add_argument("--reason", required=True)
+    p_hold.add_argument("--until", required=True)
+    p_hold.add_argument("--session", required=False)
+    p_hand = lease_sub.add_parser("handover")
+    p_hand.add_argument("--to", required=True)
+    p_hand.add_argument("--session", required=False)
+    lease_sub.add_parser("git-guard")
+    p_inst = lease_sub.add_parser("install-git-hooks")
+    p_inst.add_argument("--repo", required=False)
+    p_uninst = lease_sub.add_parser("uninstall-git-hooks")
+    p_uninst.add_argument("--repo", required=False)
     args = ap.parse_args(argv)
     if args.cmd == "check":
         print(json.dumps(check(dry_run=args.dry_run), indent=1, default=str))
         return 0
+    if args.cmd == "lease":
+        return cmd_lease(args)
     return {"hook": cmd_hook, "run": cmd_run, "start": cmd_start, "stop": cmd_stop, "pause": cmd_pause,
             "resume": cmd_pause, "mode": cmd_mode, "status": cmd_status, "logs": cmd_logs}[args.cmd](args)
 

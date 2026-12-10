@@ -1,14 +1,18 @@
 # Architect handover record
 
-The single durable record an incoming architect (Claude Code primary, Codex standby) reads before acting. Rules: [ADR-039](../decisions/ADR-039-DEVELOPMENT-OPERATIONS.md) §5. Only the holder of the queue task `LEASE architect` writes here.
+The single durable record an incoming architect (Claude Code primary; Codex, then Cursor CLI standby) reads before acting. Rules: [ADR-040](../decisions/ADR-040-ARCHITECT-FAILOVER.md), amending [ADR-039](../decisions/ADR-039-DEVELOPMENT-OPERATIONS.md) §5. Only the holder of the watchdog lease file writes here.
 
-## Activation procedure (manual; automatic failover is not demonstrated)
+## Activation procedure (automatic failover, ADR-040)
 
-1. `agent-manager task list --json`: find `LEASE architect`. If held by a live session, stop: there is already a leader.
-2. If the holder is dead (`agent-manager sessions --json`, status `dead`), the owner confirms takeover. Then `agent-manager task release <lease-id>` from a shell, and `claim` it from the new architect session.
+`W=python3 scripts/ops/devweft_watchdog.py`. The lease is the file `~/.local/state/devweft-watchdog/architect-lease.json`; the `LEASE architect` queue task is retired (finished 2026-12-10).
+
+1. `$W lease check`: exit 0 prints your epoch; exit 3 names the holder. Run it before assigning tasks, claiming a REVIEW task, approving or integrating, and after any interruption (quota, crash, compaction). If it fails, do none of those: you are on standby.
+2. If the watchdog activated you, run `$W lease ack` within 10 minutes, or the next backup is tried.
 3. Read this file, then PROJECT-STATUS.md, SESSION-HANDOVER.md, AGENTS.md, [OWNER-ACTIONS](OWNER-ACTIONS.md).
 4. `git status`, `git worktree list`, `openspec list`; review every IMPL task in state `done` whose REVIEW task is pending.
-5. Continue the cycle in AGENTS.md.
+5. Continue the cycle in AGENTS.md. Commits, merges and pushes by a roster architect that is not the holder are refused by the git guard.
+6. Handback is automatic: when the primary has been available for 10 minutes, the watchdog asks the backup holder to reach a safe checkpoint (no merge in progress, clean tree, own REVIEW claims finished or released) and run `$W lease handback-ready`; an idle backup with a clean tree and no REVIEW claims counts as that checkpoint.
+7. Planned absence: `$W lease hold --reason TEXT --until ISO-TIME` stops failover until then; `$W lease handover --to NAME` transfers cooperatively. Development pause: `$W pause "reason"` (no failover while paused).
 
 ## Development watchdog
 
@@ -21,6 +25,8 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - `python3 $S status`: running pid, mode, pause, architect, queue, open findings, memory and launch policy.
   - `python3 $S start`: types the run command into the `devweft-watchdog` terminal. If that terminal is gone, create it un-nested first (MCP `create_terminal {name: devweft-watchdog, nest: false}`).
   - `python3 $S stop` · `pause "<reason>"` · `resume` · `mode observe|active` · `logs [-n N] [-f]` · `check --dry-run`.
+  - Architect lease ([ADR-040](../decisions/ADR-040-ARCHITECT-FAILOVER.md)): `python3 $S lease check` (exit 0 + epoch only for the holder; exit 3 otherwise, naming the holder), `lease ack`, `lease show`, `lease hold --reason TEXT --until ISO` / `lease release-hold`, `lease handover --to NAME`, `lease handback-ready`, `lease reset-freeze`, `lease install-git-hooks [--repo PATH]` / `lease uninstall-git-hooks`. Every architect runs `lease check` before assigning tasks, claiming REVIEW tasks, approving or integrating, and again after any interruption; after a failover activation it also runs `lease ack`.
+  - Machine-local git hooks (`pre-commit`, `pre-merge-commit`, `pre-push` in the repo's common git dir) refuse commits/merges/pushes from a roster architect that is not the lease holder. Workers and the owner's shell are unaffected. Install with `lease install-git-hooks`; a pre-existing non-DevWeft hook is chained (kept as `<hook>.devweft-prev` and called first), never overwritten.
 - **What it does automatically (mode `active`, verified 2026-12-10):**
   - Terminates verified abandoned `opencode serve --stdio` servers and their same-session children. Verified means: same uid, exact argv, parent not OpenCode, Agent Manager attribution in the environment, the starting agent process gone, and at least 120 s old. It uses SIGTERM, then SIGKILL after 10 s, through a pidfd with the identity re-checked before each signal.
   - Stops DevWeft sessions that are archived but still running, with the native `agent-manager kill`. The row and history are kept.
@@ -32,13 +38,13 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - Memory below 6, 3 or 1.5 GiB available, and process accumulation.
   - Orphans without attribution: observation only.
 - **Memory launch policy:** advisory. The watchdog cannot block a launch; architects and workers must respect `status`.
-- **Architect:** read from the `LEASE architect` owner on every pass, never assumed. If the holder is gone, it records a blocker and sends nothing. It never releases or transfers the lease.
+- **Architect lease and failover ([ADR-040](../decisions/ADR-040-ARCHITECT-FAILOVER.md)):** the architect is the holder of `$DEVWEFT_WATCHDOG_HOME/architect-lease.json` (mode 0600, atomic temp+rename under an `fcntl` exclusive lock). The `LEASE architect` queue task is retired and ignored; if no lease file exists the watchdog records blocker `no-lease-file` and creates nothing silently — the documented migration step is `lease init --session <id>` from the current holder. The roster is resolved by session name each pass (`architect` primary, then `architect-backup` Codex, then `architect-backup-cursor` Cursor CLI; Cursor is spawned only when configured, `cursor-agent status` exits 0, and no session with that name exists). For the holder only the watchdog classifies `dead` / `quota` / `context` / `errored-sustained-candidate` / `available` and fails over only after the same class persists for the confirmation window (180 s for dead/quota/context, 900 s for errored-sustained); `working` is always available and idleness is never unavailability. Nothing fails over while paused or while the holder's `lease hold` is active. A transfer increments the epoch, revives the backup if stopped, sends it one activation message (it must run `lease check` + `lease ack` within 10 minutes, else the next backup is tried once), and queues one standby notice for the old holder. Messages are de-duplicated per (epoch, kind); each backup is tried at most once per epoch; at most three transfers per two hours, then failover freezes until `lease reset-freeze`. The watchdog never kills, deletes or archives an architect session and never writes Agent Manager's database. While a backup holds the lease the primary is checked for handback: after the primary has been available 10 consecutive minutes (and past any reset time it showed) the lease enters `handback-pending` and the backup is asked to reach a safe checkpoint (no merge in progress, clean integration worktree, own REVIEW claims finished); it then runs `lease handback-ready` — or, if it is idle with a clean tree and holds no REVIEW claims on two passes, the watchdog treats that as the checkpoint and hands back with a new epoch, an activation message to the primary and a standby message to the backup. A roster architect claiming a REVIEW task while not the holder is reported as a finding.
 - **Pause:** maintenance mode keeps observing and cleaning up but sends no messages. It is on now: "owner pause before M2".
 - **Rollback:** `python3 $S stop`, delete `~/.config/agent-manager/hooks.toml`, then delete `~/.local/state/devweft-watchdog/`. Nothing else was changed.
 - **Limits:**
   - It does not survive a reboot or the end of the tmux server; run `start` again.
   - It does not restart workers itself.
-  - Automatic architect failover is not provided.
+  - Automatic architect failover is provided by the lease file above (ADR-040); set `failover: false` in `config.json` to disable it, and `lease uninstall-git-hooks` removes the fencing hooks.
   - Orphans without attribution are never killed. The 2026-12-09 orphans could not be inspected for attribution before they were cleared, so whether the watchdog would have cleaned them is unproven. If they recur, the process-accumulation alert fires.
   - Evidence: [validation](../research/evidence/agent-manager-architect-failover.md#watchdog-validation-2026-12-10).
 

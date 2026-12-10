@@ -16,7 +16,11 @@ import {
   compare,
   checksums,
   checkRelease,
+  checkLicences,
+  parseExceptions,
+  loadExceptions,
   type Component,
+  type LicenceException,
 } from './release.ts';
 
 // Fixture lockfile (lockfileVersion 3 shape): three bundled components, one
@@ -218,6 +222,230 @@ test('checkRelease reports a missing notices file', () => {
     assert.ok(!existsSync(join(root, 'THIRD-PARTY-NOTICES.md')));
     const problems = checkRelease(root);
     assert.ok(problems.some((p) => /THIRD-PARTY-NOTICES\.md is missing/.test(p)), problems.join('\n'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// --- M6-03: ADR-028 allowlist gate, owner exceptions, NOTICE carrying ---
+
+function component(over: Partial<Component> & { name: string }): Component {
+  return {
+    version: '1.0.0',
+    license: 'MIT',
+    source: 'https://example.test/x.tgz',
+    bundled: true,
+    ...over,
+  };
+}
+
+test('a disallowed licence fails the check naming the dependency and its licence (scenario: A disallowed licence fails the check)', () => {
+  const problems = checkLicences([component({ name: 'pkg-x', version: '1.0.0', license: 'GPL-3.0-only' })]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /pkg-x@1\.0\.0/);
+  assert.match(problems[0]!, /GPL-3\.0-only/);
+});
+
+test('an undetectable licence fails the check naming that dependency (scenario: An undetectable licence fails the check)', () => {
+  for (const license of ['', 'NOASSERTION', 'UNLICENSED']) {
+    const problems = checkLicences([component({ name: 'pkg-y', version: '2.0.0', license })]);
+    assert.equal(problems.length, 1, `licence "${license}"`);
+    assert.match(problems[0]!, /pkg-y@2\.0\.0/);
+    assert.match(problems[0]!, /undetectable/);
+  }
+});
+
+test('an unknown licence id fails the check as undetectable (scenario: An undetectable licence fails the check)', () => {
+  const problems = checkLicences([
+    component({ name: 'pkg-z', version: '0.1.0', license: 'LicenseRef-Proprietary' }),
+  ]);
+  // LicenseRef ids are well-formed SPDX-shaped but not on any allowlist and
+  // not recognisable: they must refuse, naming the dependency.
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /pkg-z@0\.1\.0/);
+});
+
+test('allowed licences pass the check (scenario: An allowed licence passes the check)', () => {
+  const allowed = ['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'BSD', 'ISC', 'MPL-2.0', 'MIT OR Apache-2.0'];
+  for (const license of allowed) {
+    assert.deepEqual(checkLicences([component({ name: 'ok', license })]), [], `licence ${license} should pass`);
+  }
+  // A complex expression containing a disallowed atom fails.
+  const bad = checkLicences([component({ name: 'bad', license: 'MIT OR GPL-3.0-only' })]);
+  assert.equal(bad.length, 1);
+  assert.match(bad[0]!, /MIT OR GPL-3\.0-only/);
+});
+
+test('a recorded owner exception passes for exactly that package and version (scenario: A recorded owner exception passes for exactly that package and version)', () => {
+  const good: LicenceException = {
+    package: 'pkg-x',
+    version: '1.0.0',
+    licence: 'GPL-3.0-only',
+    reason: 'Owner-reviewed fixture for the gate test',
+    date: '2026-12-10',
+  };
+  const dep = component({ name: 'pkg-x', version: '1.0.0', license: 'GPL-3.0-only' });
+  assert.deepEqual(checkLicences([dep], [good]), []);
+  // A different licence than the recorded one does not pass on it.
+  assert.equal(
+    checkLicences([component({ name: 'pkg-x', version: '1.0.0', license: 'LGPL-3.0-only' })], [good]).length,
+    1,
+  );
+});
+
+test('the same package at a new version fails again until re-reviewed (scenario: The same package at a new version fails again until re-reviewed)', () => {
+  const recorded: LicenceException = {
+    package: 'pkg-x',
+    version: '1.0.0',
+    licence: 'GPL-3.0-only',
+    reason: 'Owner-reviewed fixture for the gate test',
+    date: '2026-12-10',
+  };
+  const problems = checkLicences(
+    [component({ name: 'pkg-x', version: '2.0.0', license: 'GPL-3.0-only' })],
+    [recorded],
+  );
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /pkg-x@2\.0\.0/);
+});
+
+test('parseExceptions validates the owner exception shape and fails closed on malformed entries', () => {
+  assert.deepEqual(parseExceptions('{"exceptions":[]}'), []);
+  const good = parseExceptions(
+    JSON.stringify({
+      exceptions: [
+        { package: 'pkg-x', version: '1.0.0', licence: 'GPL-3.0-only', reason: 'fixture', date: '2026-12-10' },
+      ],
+    }),
+  );
+  assert.deepEqual(good, [
+    { package: 'pkg-x', version: '1.0.0', licence: 'GPL-3.0-only', reason: 'fixture', date: '2026-12-10' },
+  ]);
+  assert.throws(() => parseExceptions('not json'), /not valid JSON/);
+  assert.throws(() => parseExceptions('{}'), /"exceptions" array/);
+  assert.throws(
+    () => parseExceptions(JSON.stringify({ exceptions: [{ package: 'a' }] })),
+    /"version" must be a non-empty string/,
+  );
+  assert.throws(
+    () =>
+      parseExceptions(
+        JSON.stringify({
+          exceptions: [{ package: 'a', version: '1', licence: 'MIT', reason: 'r', date: 'soon' }],
+        }),
+      ),
+    /"date" must be an ISO date/,
+  );
+});
+
+test('loadExceptions reads docs/licensing/EXCEPTIONS.json and treats a missing file as no exceptions', () => {
+  const root = tempRoot();
+  try {
+    assert.deepEqual(loadExceptions(root), []);
+    const dir = join(root, 'docs', 'licensing');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'EXCEPTIONS.json'),
+      JSON.stringify({
+        exceptions: [
+          { package: 'pkg-x', version: '1.0.0', licence: 'GPL-3.0-only', reason: 'fixture', date: '2026-12-10' },
+        ],
+      }),
+    );
+    assert.equal(loadExceptions(root).length, 1);
+    assert.equal(loadExceptions(root)[0]?.package, 'pkg-x');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('checkRelease refuses a disallowed bundled licence end to end', () => {
+  const root = tempRoot();
+  try {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0' }));
+    const lock = {
+      ...LOCK,
+      packages: {
+        ...LOCK.packages,
+        'node_modules/ordewell': { version: '1.0.0', license: 'GPL-3.0-only', resolved: 'https://example.test/o.tgz' },
+      },
+    };
+    writeFileSync(join(root, 'package-lock.json'), JSON.stringify(lock));
+    writeFileSync(join(root, 'THIRD-PARTY-NOTICES.md'), renderNotices(collect(root)));
+    const problems = checkRelease(root);
+    assert.ok(problems.some((p) => p.includes('ordewell@1.0.0')), problems.join('\n'));
+    assert.ok(problems.some((p) => p.includes('GPL-3.0-only')), problems.join('\n'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('collectFromLockfile reads NOTICE text from the component NOTICE file (scenario: NOTICE text present for an Apache-2.0 component that carries one)', () => {
+  const notice = 'Ordewell\nCopyright the Ordewell authors\n\nLicensed under the Apache License, Version 2.0';
+  const lock = {
+    packages: {
+      '': { name: 'fixture' },
+      'node_modules/alpha': { version: '1.0.0', license: 'Apache-2.0', resolved: 'https://example.test/a.tgz', noticeFile: 'NOTICE' },
+    },
+  };
+  const seen: string[] = [];
+  const components = collectFromLockfile(lock, (componentPath, noticeFile) => {
+    seen.push(`${componentPath}/${noticeFile}`);
+    return notice;
+  });
+  assert.deepEqual(seen, ['node_modules/alpha/NOTICE']);
+  assert.equal(components.length, 1);
+  assert.equal(components[0]?.notice, notice);
+  // And it renders verbatim into the notices entry.
+  assert.ok(renderNotices(components).includes(notice));
+});
+
+test('a component without a NOTICE obligation carries no notice section (scenario: No NOTICE text where none is required)', () => {
+  const lock = {
+    packages: {
+      'node_modules/alpha': { version: '1.0.0', license: 'MIT', resolved: 'https://example.test/a.tgz' },
+    },
+  };
+  const components = collectFromLockfile(lock, () => 'should not be read');
+  assert.equal(components[0]?.notice, undefined);
+  const text = renderNotices(components);
+  assert.ok(text.includes('| alpha | 1.0.0 | MIT |'));
+  assert.ok(!text.includes('## alpha'), text);
+});
+
+test('parseNotices round-trips NOTICE sections verbatim', () => {
+  const withNotice: Component[] = [
+    { name: 'alpha', version: '1.0.0', license: 'Apache-2.0', source: 'https://example.test/a.tgz', bundled: true, notice: 'Alpha NOTICE\nline two' },
+    { name: 'beta', version: '2.0.0', license: 'MIT', source: 'https://example.test/b.tgz', bundled: true },
+  ];
+  assert.deepEqual(parseNotices(renderNotices(withNotice)), withNotice);
+});
+
+test('a stale NOTICE text fails the gate naming its component', () => {
+  const root = tempRoot();
+  try {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0' }));
+    const lock = {
+      packages: {
+        '': { name: 'fixture' },
+        'node_modules/alpha': { version: '1.0.0', license: 'Apache-2.0', resolved: 'https://example.test/a.tgz', noticeFile: 'NOTICE' },
+      },
+    };
+    writeFileSync(join(root, 'package-lock.json'), JSON.stringify(lock));
+    // The component's own NOTICE file inside the fixture tree.
+    const pkgDir = join(root, 'node_modules', 'alpha');
+    mkdirSync(pkgDir, { recursive: true });
+    writeFileSync(join(pkgDir, 'NOTICE'), 'Alpha NOTICE v1');
+    const fresh = renderNotices(collect(root));
+    assert.ok(fresh.includes('Alpha NOTICE v1'), fresh);
+    writeFileSync(join(root, 'THIRD-PARTY-NOTICES.md'), fresh);
+    assert.deepEqual(checkRelease(root), []);
+
+    // Upstream NOTICE changes; the committed file is now stale.
+    writeFileSync(join(pkgDir, 'NOTICE'), 'Alpha NOTICE v2');
+    const problems = checkRelease(root);
+    assert.ok(problems.some((p) => p.includes('alpha@1.0.0')), problems.join('\n'));
+    assert.ok(problems.some((p) => /NOTICE/.test(p)), problems.join('\n'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

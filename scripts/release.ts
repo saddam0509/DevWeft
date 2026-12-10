@@ -9,6 +9,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseSbom, renderSbom } from './sbom.ts';
+
+export { parseSbom, renderSbom } from './sbom.ts';
+export type { SbomComponent } from './sbom.ts';
 
 export interface Component {
   name: string;
@@ -19,21 +23,35 @@ export interface Component {
   notice?: string;
 }
 
-export interface SbomComponent {
-  name: string;
-  version: string;
-  license: string;
-}
-
 interface LockPackage {
   version?: string;
   license?: string;
   resolved?: string;
   dev?: boolean;
+  /** Relative path of the package's own NOTICE file, when it carries one (ADR-030). */
+  noticeFile?: string;
 }
 
 interface Lockfile {
   packages?: Record<string, LockPackage>;
+}
+
+/** Reader for a component's NOTICE file; injected so tests need no real packages. */
+export type NoticeReader = (componentPath: string, noticeFile: string) => string | undefined;
+
+/**
+ * Default NOTICE reader: reads `<root>/<componentPath>/<noticeFile>` when it
+ * exists. A `noticeFile` escaping the workspace root is refused (returns
+ * `undefined`) — the path comes from the lockfile, which is untrusted input.
+ */
+function defaultNoticeReader(root: string): NoticeReader {
+  return (componentPath, noticeFile) => {
+    const target = resolve(root, componentPath, noticeFile);
+    const rootResolved = resolve(root);
+    if (target !== rootResolved && !target.startsWith(`${rootResolved}/`)) return undefined;
+    if (!existsSync(target)) return undefined;
+    return readFileSync(target, 'utf8');
+  };
 }
 
 interface Manifest {
@@ -47,13 +65,13 @@ interface Manifest {
 
 const SIMPLE_SPDX = /^[A-Za-z0-9.+-]+$/;
 
-function licenseId(license: string): string {
-  const ids = license.split(/\s+(?:OR|AND)\s+/).map((s) => s.trim()).filter(Boolean);
-  return ids.length === 1 && SIMPLE_SPDX.test(ids[0] as string) ? (ids[0] as string) : license;
-}
-
-/** Bundled components from a lockfile: `node_modules/*` entries that are not dev-only. */
-export function collectFromLockfile(lock: Lockfile): Component[] {
+/**
+ * Bundled components from a lockfile: `node_modules/*` entries that are not
+ * dev-only. When a lockfile entry names its own NOTICE file (`noticeFile`),
+ * the reader supplies that text verbatim (ADR-030; ADR-019); components
+ * without one carry no notice.
+ */
+export function collectFromLockfile(lock: Lockfile, readNotice?: NoticeReader): Component[] {
   const out: Component[] = [];
   for (const [path, pkg] of Object.entries(lock.packages ?? {})) {
     if (!path.startsWith('node_modules/') || pkg.dev === true) continue;
@@ -61,13 +79,18 @@ export function collectFromLockfile(lock: Lockfile): Component[] {
     // Nested node_modules paths (a/node_modules/b) name the inner package.
     const inner = name.lastIndexOf('node_modules/');
     const pkgName = inner >= 0 ? name.slice(inner + 'node_modules/'.length) : name;
-    out.push({
+    const component: Component = {
       name: pkgName,
       version: pkg.version ?? '',
       license: pkg.license ?? 'NOASSERTION',
       source: pkg.resolved ?? '',
       bundled: true,
-    });
+    };
+    if (pkg.noticeFile && readNotice) {
+      const notice = readNotice(path, pkg.noticeFile);
+      if (notice !== undefined) component.notice = notice;
+    }
+    out.push(component);
   }
   out.sort((a, b) => `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`));
   return out;
@@ -86,7 +109,7 @@ function readJson<T>(path: string): T {
 export function collect(root: string): Component[] {
   const lockPath = join(root, 'package-lock.json');
   if (existsSync(lockPath)) {
-    return collectFromLockfile(readJson<Lockfile>(lockPath));
+    return collectFromLockfile(readJson<Lockfile>(lockPath), defaultNoticeReader(root));
   }
   const manifests = [join(root, 'package.json')];
   const rootManifest = readJson<Manifest>(join(root, 'package.json'));
@@ -145,60 +168,52 @@ export function renderNotices(components: Component[]): string {
   return `${lines.join('\n')}\n`;
 }
 
-export function renderSbom(components: Component[], rootComponent: { name: string; version: string }): string {
-  const sorted = [...components].sort((a, b) => `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`));
-  const sbom = {
-    bomFormat: 'CycloneDX',
-    specVersion: '1.6',
-    metadata: {
-      component: {
-        type: 'application',
-        name: rootComponent.name,
-        version: rootComponent.version,
-      },
-    },
-    components: sorted.map((c) => ({
-      type: 'library',
-      name: c.name,
-      version: c.version,
-      licenses: [{ license: SIMPLE_SPDX.test(c.license) ? { id: c.license } : { expression: c.license } }],
-      purl: `pkg:npm/${purlName(c.name)}@${c.version}`,
-    })),
-  };
-  return `${JSON.stringify(sbom, null, 2)}\n`;
-}
-
-function purlName(name: string): string {
-  return name.startsWith('@') ? `%40${name.slice(1)}` : name;
-}
-
 export function parseNotices(text: string): Component[] {
   const out: Component[] = [];
+  const byKey = new Map<string, Component>();
+  let current: Component | undefined;
+  let noticeLines: string[] | undefined;
+  const flushNotice = (): void => {
+    if (current && noticeLines) {
+      // Verbatim NOTICE text: the section body between its heading and the
+      // next heading; the blank line after the heading and the trailing
+      // blank line renderNotices adds are framing, not body.
+      const body = noticeLines.join('\n').replace(/^\n+/, '').replace(/\n+$/, '');
+      if (body !== '') current.notice = body;
+    }
+    noticeLines = undefined;
+  };
   for (const line of text.split('\n')) {
     const m = line.match(/^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|\s*(true|false)\s*\|$/);
-    if (!m) continue;
-    const name = (m[1] as string).trim();
-    if (name === 'Name' || /^---/.test(name)) continue;
-    out.push({
-      name,
-      version: (m[2] as string).trim(),
-      license: (m[3] as string).trim(),
-      source: (m[4] as string).trim(),
-      bundled: m[5] === 'true',
-    });
+    if (m) {
+      flushNotice();
+      const name = (m[1] as string).trim();
+      if (name === 'Name' || /^---/.test(name)) { current = undefined; continue; }
+      current = {
+        name,
+        version: (m[2] as string).trim(),
+        license: (m[3] as string).trim(),
+        source: (m[4] as string).trim(),
+        bundled: m[5] === 'true',
+      };
+      out.push(current);
+      byKey.set(`${current.name}@${current.version}`, current);
+      continue;
+    }
+    const heading = line.match(/^##\s+(.+?)\s*$/);
+    if (heading && byKey.size > 0) {
+      flushNotice();
+      const headingName = (heading[1] as string).trim();
+      // The heading names the component; its table-bearing entry receives
+      // the NOTICE body that follows (renderNotices emits one per entry).
+      current = [...byKey.values()].filter((c) => c.name === headingName).pop();
+      noticeLines = [];
+      continue;
+    }
+    if (noticeLines) noticeLines.push(line);
   }
+  flushNotice();
   return out;
-}
-
-export function parseSbom(text: string): SbomComponent[] {
-  const sbom = JSON.parse(text) as {
-    components?: Array<{ name?: string; version?: string; licenses?: Array<{ license?: { id?: string; expression?: string } }> }>;
-  };
-  return (sbom.components ?? []).map((c) => ({
-    name: c.name ?? '',
-    version: c.version ?? '',
-    license: c.licenses?.[0]?.license?.id ?? c.licenses?.[0]?.license?.expression ?? '',
-  }));
 }
 
 /** Differences between the notices entries and the SBOM entries, as `name@version`. */
@@ -222,35 +237,168 @@ export function checksums(files: Array<{ name: string; content: string | Buffer 
   return lines.length > 0 ? `${lines.join('\n')}\n` : '';
 }
 
+/** ADR-028 allowlist: MIT, Apache-2.0, BSD, ISC, MPL-2.0 pass; anything else needs owner review. */
+export const ALLOWED_LICENCES: ReadonlySet<string> = new Set([
+  'MIT',
+  'Apache-2.0',
+  'BSD',
+  'BSD-2-Clause',
+  'BSD-3-Clause',
+  'ISC',
+  'MPL-2.0',
+]);
+
+/**
+ * A recorded owner-reviewed licence exception (living spec, "Owner-reviewed
+ * licence exception"): `docs/licensing/EXCEPTIONS.json`. Only the local
+ * owner records one; no agent does. An exception passes exactly the named
+ * package, version and licence — a new version fails again until
+ * re-reviewed.
+ */
+export interface LicenceException {
+  package: string;
+  version: string;
+  licence: string;
+  reason: string;
+  date: string;
+}
+
+const UNDetectable = new Set(['', 'NOASSERTION', 'UNLICENSED']);
+
+/** Parse and validate an exceptions document; throws naming the problem (fail-closed). */
+export function parseExceptions(text: string): LicenceException[] {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text) as unknown;
+  } catch {
+    throw new Error('docs/licensing/EXCEPTIONS.json is not valid JSON');
+  }
+  if (typeof doc !== 'object' || doc === null || !Array.isArray((doc as { exceptions?: unknown }).exceptions)) {
+    throw new Error('docs/licensing/EXCEPTIONS.json must hold an "exceptions" array');
+  }
+  const exceptions: LicenceException[] = [];
+  const entries = (doc as { exceptions: unknown[] }).exceptions;
+  for (let i = 0; i < entries.length; i += 1) {
+    const raw = entries[i] as Record<string, unknown>;
+    const label = `exceptions[${i}]`;
+    if (typeof raw !== 'object' || raw === null) throw new Error(`${label} in EXCEPTIONS.json is not an object`);
+    const fields = ['package', 'version', 'licence', 'reason', 'date'] as const;
+    for (const field of fields) {
+      const value = raw[field];
+      if (typeof value !== 'string' || value.trim() === '') {
+        throw new Error(`${label} in EXCEPTIONS.json: "${field}" must be a non-empty string`);
+      }
+    }
+    const date = raw.date as string;
+    if (!/^\d{4}-\d{2}-\d{2}/.test(date) || Number.isNaN(Date.parse(date))) {
+      throw new Error(`${label} in EXCEPTIONS.json: "date" must be an ISO date, got "${date}"`);
+    }
+    exceptions.push({
+      package: raw.package as string,
+      version: raw.version as string,
+      licence: raw.licence as string,
+      reason: raw.reason as string,
+      date,
+    });
+  }
+  return exceptions;
+}
+
+/** Read the owner exceptions under `root` (`docs/licensing/EXCEPTIONS.json`); absent means none recorded. */
+export function loadExceptions(root: string): LicenceException[] {
+  const path = join(root, 'docs', 'licensing', 'EXCEPTIONS.json');
+  if (!existsSync(path)) return [];
+  return parseExceptions(readFileSync(path, 'utf8'));
+}
+
+function exceptionMatches(exceptions: readonly LicenceException[], c: Component): boolean {
+  return exceptions.some(
+    (e) => e.package === c.name && e.version === c.version && e.licence === c.license,
+  );
+}
+
+/**
+ * The ADR-028 licence gate over a bundled tree: a component passes when every
+ * atom of its licence expression is on the allowlist, or a recorded owner
+ * exception names exactly that package, version and licence. Undetectable
+ * licences (empty, `NOASSERTION`, `UNLICENSED`) and unknown ids fail. Returns
+ * problem strings naming each refusing component; empty when green.
+ */
+export function checkLicences(components: Component[], exceptions: readonly LicenceException[] = []): string[] {
+  const problems: string[] = [];
+  for (const c of components) {
+    const key = `${c.name}@${c.version}`;
+    const license = (c.license ?? '').trim();
+    if (UNDetectable.has(license)) {
+      problems.push(`${key}: licence is undetectable ("${license || 'missing'}") — the ADR-028 licence check refuses it`);
+      continue;
+    }
+    if (exceptionMatches(exceptions, c)) continue;
+    const atoms = license.split(/\s+(?:OR|AND)\s+/).map((s) => s.trim()).filter(Boolean);
+    if (atoms.length === 0) {
+      problems.push(`${key}: licence is undetectable ("${license}") — the ADR-028 licence check refuses it`);
+      continue;
+    }
+    const disallowed = atoms.filter((a) => !ALLOWED_LICENCES.has(a));
+    if (disallowed.length === 0) continue;
+    if (atoms.some((a) => !SIMPLE_SPDX.test(a))) {
+      problems.push(`${key}: licence "${license}" is undetectable (not a recognised SPDX id) — the ADR-028 licence check refuses it`);
+      continue;
+    }
+    problems.push(`${key}: licence "${license}" is not on the ADR-028 allowlist (MIT, Apache-2.0, BSD, ISC, MPL-2.0); record an owner exception in docs/licensing/EXCEPTIONS.json to pass`);
+  }
+  return problems;
+}
+
 /**
  * Gate check for a repository root: the committed notices file must match
- * the generated one and the SBOM must agree with it. Returns problem
- * strings naming each unmatched component; empty when green.
+ * the generated one, the SBOM must agree with it, and every bundled licence
+ * must pass the ADR-028 allowlist (or a recorded owner exception). Returns
+ * problem strings naming each unmatched or refused component; empty when
+ * green. `exceptions` defaults to `docs/licensing/EXCEPTIONS.json` under
+ * `root`; a malformed exceptions file fails closed.
  */
-export function checkRelease(root: string): string[] {
+export function checkRelease(root: string, exceptions?: readonly LicenceException[]): string[] {
   let components: Component[];
   try {
     components = collect(root);
   } catch (err) {
     return [err instanceof Error ? err.message : String(err)];
   }
+  let recorded: readonly LicenceException[];
+  try {
+    recorded = exceptions ?? loadExceptions(root);
+  } catch (err) {
+    return [err instanceof Error ? err.message : String(err)];
+  }
+  const problems: string[] = [...checkLicences(components, recorded)];
   const noticesPath = join(root, 'THIRD-PARTY-NOTICES.md');
   if (!existsSync(noticesPath)) {
     return [
+      ...problems,
       `THIRD-PARTY-NOTICES.md is missing; run \`node scripts/release.ts build <out>\` or generate it with the release gate`,
     ];
   }
   const committed = readFileSync(noticesPath, 'utf8');
   const expected = renderNotices(components);
-  const problems: string[] = [];
   if (committed !== expected) {
-    const committedKeys = new Set(parseNotices(committed).map((c) => `${c.name}@${c.version}`));
+    const committedComponents = parseNotices(committed);
+    const committedKeys = new Set(committedComponents.map((c) => `${c.name}@${c.version}`));
     const expectedKeys = new Set(components.map((c) => `${c.name}@${c.version}`));
     for (const k of [...expectedKeys].sort()) {
       if (!committedKeys.has(k)) problems.push(`component ${k} is missing from THIRD-PARTY-NOTICES.md (stale notices file)`);
     }
     for (const k of [...committedKeys].sort()) {
       if (!expectedKeys.has(k)) problems.push(`component ${k} is in THIRD-PARTY-NOTICES.md but is not bundled (stale notices file)`);
+    }
+    // A stale NOTICE section names its component (ADR-030; ADR-019).
+    const committedByKey = new Map(committedComponents.map((c) => [`${c.name}@${c.version}`, c]));
+    for (const c of components) {
+      const key = `${c.name}@${c.version}`;
+      const committedEntry = committedByKey.get(key);
+      if (committedEntry && (c.notice ?? '') !== (committedEntry.notice ?? '')) {
+        problems.push(`component ${key} NOTICE text is stale in THIRD-PARTY-NOTICES.md (regenerate it with the release gate)`);
+      }
     }
     if (problems.length === 0) {
       problems.push('THIRD-PARTY-NOTICES.md is stale (regenerate it with the release gate)');
@@ -307,6 +455,10 @@ function packPackage(root: string, outDir: string): string {
 }
 
 export function buildRelease(root: string, outDir: string): { files: string[]; sha256sums: string } {
+  const problems = checkRelease(root);
+  if (problems.length > 0) {
+    throw new Error(`release gate failed:\n${problems.join('\n')}`);
+  }
   mkdirSync(outDir, { recursive: true });
   const components = collect(root);
   const sbom = renderSbom(components, rootComponentFor(root));

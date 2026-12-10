@@ -163,3 +163,42 @@ test('about --licences against the real package notices file exits 0', async () 
   void existsSync;
   void mkdirSync;
 });
+
+test('about --licences lists a NOTICE-carrying entry and ignores the NOTICE section body', async () => {
+  // M6-03: NOTICE sections (## <name> followed by verbatim text) are carried
+  // below the table; the licence view lists the table entry once and does
+  // not leak the NOTICE body into the name/version/licence line.
+  const withNotice = [
+    '# Third-party notices',
+    '',
+    'Every bundled component appears exactly once with its name, version, licence, source and bundled flag.',
+    '',
+    '| Name | Version | Licence | Source | Bundled |',
+    '| --- | --- | --- | --- | --- |',
+    '| alpha | 1.2.3 | Apache-2.0 | https://example.test/alpha-1.2.3.tgz | true |',
+    '',
+    '## alpha',
+    '',
+    'Alpha NOTICE text that must not appear as a licence line',
+    '',
+  ].join('\n');
+  const scratch = scratchPackage(withNotice);
+  try {
+    const res = await runScratch(scratch, ['about', '--licences']);
+    assert.equal(res.code, 0, res.stderr);
+    const lines = res.stdout.trim().split('\n').filter(Boolean);
+    assert.equal(lines.length, 1, res.stdout);
+    assert.ok(lines[0]!.includes('alpha'), res.stdout);
+    assert.ok(lines[0]!.includes('Apache-2.0'), res.stdout);
+    assert.ok(!res.stdout.includes('must not appear'), res.stdout);
+
+    const jsonRes = await runScratch(scratch, ['about', '--licences', '--json']);
+    assert.equal(jsonRes.code, 0, jsonRes.stderr);
+    const parsed = JSON.parse(jsonRes.stdout.trim()) as Array<{ name: string; notice?: string }>;
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0]?.name, 'alpha');
+    assert.equal(parsed[0]?.notice, undefined);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});

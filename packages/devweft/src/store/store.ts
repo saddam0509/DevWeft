@@ -779,6 +779,12 @@ export interface Store {
    */
   updateSkillInspection(id: string, input: UpdateSkillInspectionInput): void;
   /**
+   * Set only an intake's status (M3-04 decisions: blocked/review/approved).
+   * Licence/digest/risk are left untouched. Throws `StoreError` on a blank
+   * status or an unknown intake id. No migration: `status` is free text.
+   */
+  updateSkillStatus(id: string, status: string): void;
+  /**
    * Atomically replace one intake's findings (M3-03): delete then insert in
    * one transaction, so re-inspection never duplicates rows.
    */
@@ -2171,6 +2177,19 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
           )
           .run(input.licence, input.treeDigest, input.provisionalRisk, input.status, now(), id);
         if (info.changes === 0) throw new StoreError(`updateSkillInspection: skill intake ${id} not found`);
+      };
+      if (db.isTransaction) { apply(); return; }
+      withTransaction(apply);
+    },
+
+    updateSkillStatus(id: string, status: string): void {
+      assertOpen();
+      if (!status || !status.trim()) throw new StoreError('updateSkillStatus: status is required');
+      const apply = (): void => {
+        const info = db
+          .prepare('UPDATE skill_intakes SET status = ?, updated_at = ? WHERE id = ?')
+          .run(status, now(), id);
+        if (info.changes === 0) throw new StoreError(`updateSkillStatus: skill intake ${id} not found`);
       };
       if (db.isTransaction) { apply(); return; }
       withTransaction(apply);

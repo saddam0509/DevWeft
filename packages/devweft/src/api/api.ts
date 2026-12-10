@@ -11,8 +11,9 @@ import { VERSION } from '../index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
 import { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from '../store/index.ts';
-import type { Store, StoredAccount, StoredEvent } from '../store/index.ts';
+import type { Store, StoredAccount, StoredEvent, StoredSkillIntake } from '../store/index.ts';
 import { catalogueStatus } from '../catalogue/index.ts';
+import { verdictFor } from '../skills/index.ts';
 import { admit } from './admit.ts';
 import { requireBearerToken } from './token.ts';
 import { ApiError } from './types.ts';
@@ -49,7 +50,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'knowledge-search';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search';
 }
 
 const ROUTES: readonly Route[] = [
@@ -96,6 +97,17 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'remotes', ':projectId', 'commands'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':projectId', 'push'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':projectId', 'github'], scope: 'local', kind: 'command' },
+  // Skill intake (ADR-024, DW-012/DW-022; M3-04): reads are read-scope and
+  // served from the store (intake + findings + scan runs + approvals +
+  // verdict); decisions are local-scope writes delegated to the serve
+  // handler, which gates them with the human-principal check.
+  { method: 'GET', segments: ['v1', 'skills'], scope: 'read', kind: 'skill-list' },
+  { method: 'GET', segments: ['v1', 'skills', ':id'], scope: 'read', kind: 'skill-get' },
+  { method: 'POST', segments: ['v1', 'skills', ':id', 'commands'], scope: 'local', kind: 'command' },
+  // Project onboarding (DW-015; M4-02): a write, so `local` scope; delegated
+  // to the handler, which additionally gates it with the human-principal
+  // check (ADR-017). Nothing runs without an explicit choice in the body.
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'onboarding'], scope: 'local', kind: 'command' },
 ];
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
@@ -134,6 +146,34 @@ function serializeRemote(row: import('../store/index.ts').StoredRemote): Record<
 }
 
 /** Identity + sign-in state + current pause: the account read shape (ADR-021). */
+function serializeSkillIntake(row: StoredSkillIntake): Record<string, unknown> {
+  return {
+    id: row.id,
+    sourceName: row.sourceName,
+    origin: row.origin,
+    licence: row.licence,
+    treeDigest: row.treeDigest,
+    provisionalRisk: row.provisionalRisk,
+    status: row.status,
+    quarantinePath: row.quarantinePath,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function serializeSkillDetail(store: Store, row: StoredSkillIntake): Record<string, unknown> {
+  const verdict = verdictFor(store, row.id);
+  return {
+    ...serializeSkillIntake(row),
+    findings: store.listSkillFindings(row.id),
+    scanRuns: store.listSkillScanRuns(row.id),
+    approvals: store.listSkillApprovals(row.id),
+    risk: verdict.risk,
+    verdict: verdict.label,
+    incompleteScanners: verdict.incompleteScanners,
+  };
+}
+
 function serializeAccount(store: Store, row: StoredAccount): Record<string, unknown> {
   const pause = store.getLimitPause(row.id);
   return {
@@ -488,6 +528,24 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             writeJson(res, 200, { account: serializeAccount(internals.store, row) }, redactor);
+            return;
+          }
+          case 'skill-list': {
+            const status = url.searchParams.get('status');
+            const intakes = internals.store
+              .listSkillIntakes(status === null || status === '' ? undefined : status)
+              .map((row) => serializeSkillIntake(row));
+            writeJson(res, 200, { skills: intakes }, redactor);
+            return;
+          }
+          case 'skill-get': {
+            const id = decodeURIComponent(params.id as string);
+            const row = internals.store.getSkillIntake(id);
+            if (row === null) {
+              writeEnvelope(res, 404, 'not-found', `unknown skill intake "${id}"`, redactor);
+              return;
+            }
+            writeJson(res, 200, { skill: serializeSkillDetail(internals.store, row) }, redactor);
             return;
           }
           case 'leadership-get': {

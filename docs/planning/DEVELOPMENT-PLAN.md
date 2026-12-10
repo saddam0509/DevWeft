@@ -100,7 +100,7 @@ Each epic is broken into tasks when its milestone opens, from its living spec an
 | M3 | Skill intake and registry | BUILD | M1-05 | SkillSpector optional (OA-9) |
 | M3 | Browser and test evidence with Playwright | INTEGRATE | M1-05 | Playwright dependency approval |
 | M4 | Git remote checks, project onboarding (OpenSpec import) | INTEGRATE + BUILD | M3 | — |
-| M5 | Web UI (`packages/web`) | BUILD | M1-07 | Vite/Preact dependency approval |
+| M5 | Web UI (`packages/web`) | BUILD | M1-07 | React 19 + Vite dependency approval (ADR-019, OA-16) |
 | M6 | SEA packaging, OS-matrix CI, macOS and Windows sandbox, device profile, local models, student preset | INTEGRATE + BUILD | M5 | OA-2, signing (OA-9) |
 | M7 | Remote access, plugins, specialist integrations, transparency, hardening | INTEGRATE + BUILD | M6 | remote transport, signing (OA-9) |
 

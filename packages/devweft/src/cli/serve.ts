@@ -62,6 +62,9 @@ import type { AccountStatus } from '../accounts/index.ts';
 import { DEFAULT_REFRESH_DESTINATION, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
+import { SkillsError, approveSkill, overrideSkill, rejectSkill } from '../skills/index.ts';
+import { createOnboardingService, OnboardingError } from '../onboarding/index.ts';
+import type { ImportSource, ManualDef, OnboardingChoice, OnboardingService } from '../onboarding/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -902,6 +905,9 @@ export class ServeHandler implements TaskCommandHandler {
     if (request.method === 'POST' && (request.path === '/v1/accounts' || /^\/v1\/accounts\/[^/]+\/commands$/.test(request.path))) {
       return this.handleAccountCommand(request, body);
     }
+    if (request.method === 'POST' && /^\/v1\/skills\/[^/]+\/commands$/.test(request.path)) {
+      return this.handleSkillCommand(request, body);
+    }
     if (request.method === 'POST' && /^\/v1\/projects\/[^/]+\/leadership$/.test(request.path)) {
       return this.handleLeadershipCommand(request, body);
     }
@@ -912,6 +918,9 @@ export class ServeHandler implements TaskCommandHandler {
         /^\/v1\/projects\/[^/]+\/(push|github)$/.test(request.path))
     ) {
       return this.handleRemoteCommand(request, body);
+    }
+    if (request.method === 'POST' && /^\/v1\/projects\/[^/]+\/onboarding$/.test(request.path)) {
+      return this.handleOnboardingCommand(request, body);
     }
     try {
       if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
@@ -1117,6 +1126,47 @@ export class ServeHandler implements TaskCommandHandler {
   }
 
   /**
+   * Skill intake decisions (ADR-024, DW-012/DW-022; M3-04): approve / override
+   * / reject for one intake. Admission (`local` scope) already ran in api.ts;
+   * the human-principal check runs here with the admitted Principal before
+   * any write, and again inside the decisions module (defence in depth).
+   * Refusals write nothing: no approval row, status unchanged.
+   */
+  private handleSkillCommand(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+      const match = /^\/v1\/skills\/([^/]+)\/commands$/.exec(request.path);
+      const intakeId = match ? decodeURIComponent(match[1] as string) : '';
+      const command = typeof body.command === 'string' ? body.command : '';
+      switch (command) {
+        case 'approve': {
+          const result = approveSkill(this.store, { intakeId, principal: request.principal });
+          return { status: 200, body: { skill: result } };
+        }
+        case 'override': {
+          const reason = typeof body.reason === 'string' ? body.reason : '';
+          const result = overrideSkill(this.store, { intakeId, principal: request.principal, reason });
+          return { status: 200, body: { skill: result } };
+        }
+        case 'reject': {
+          const result = rejectSkill(this.store, { intakeId, principal: request.principal });
+          return { status: 200, body: { skill: result } };
+        }
+        default:
+          return envelope(400, 'bad-request', `unknown skill command "${command}"`);
+      }
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        return envelope(403, 'insufficient-scope', err.message);
+      }
+      if (err instanceof SkillsError) {
+        return envelope(400, 'bad-request', err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
    * Leadership writes (M2-08b, DW-007, ADR-017 single writer): the
    * controller is the only store writer. Every mutation passes the
    * human-principal gate with the admitted Principal before any write; a
@@ -1307,6 +1357,99 @@ export class ServeHandler implements TaskCommandHandler {
   private remoteService(): RemoteService {
     return createRemoteService({ store: this.store });
   }
+
+  /**
+   * Onboarding writes (M4-02, DW-015, ADR-017/018): the controller is the
+   * single store writer. Every run passes the human-principal gate with the
+   * admitted Principal before any work; a refusal writes nothing. Only the
+   * named body fields (`choice`, `source`, `path`, `manual`) are read —
+   * credential-shaped keys are never read, stored or echoed (ADR-021).
+   * Nothing runs without an explicit choice (DW-015).
+   */
+  private async handleOnboardingCommand(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
+    try {
+      requireHumanPrincipal(request.principal);
+
+      const match = /^\/v1\/projects\/([^/]+)\/onboarding$/.exec(request.path);
+      const projectId = match ? decodeURIComponent(match[1] as string) : '';
+      if (projectId.trim() === '') {
+        return envelope(400, 'bad-request', 'project id is required');
+      }
+
+      const choiceRaw = body.choice;
+      const choice: OnboardingChoice | null =
+        choiceRaw === 'analyse' || choiceRaw === 'import' || choiceRaw === 'manual' || choiceRaw === 'skip' || choiceRaw === 'defer'
+          ? choiceRaw
+          : null;
+      if (choice === null) {
+        return envelope(400, 'bad-request', 'choice is required and must be one of analyse, import, manual, skip, defer');
+      }
+
+      let manual: ManualDef | undefined;
+      if (choice === 'manual') {
+        const raw = (body.manual ?? {}) as Record<string, unknown>;
+        const objective = typeof raw.objective === 'string' ? raw.objective : '';
+        const acceptanceCriteria = typeof raw.acceptanceCriteria === 'string' ? raw.acceptanceCriteria : '';
+        if (objective.trim() === '' || acceptanceCriteria.trim() === '') {
+          return envelope(400, 'bad-request', 'manual choice requires manual.objective and manual.acceptanceCriteria');
+        }
+        manual = {
+          objective,
+          acceptanceCriteria,
+          ...(typeof raw.title === 'string' && raw.title.trim() !== '' ? { title: raw.title } : {}),
+          ...(typeof raw.id === 'string' && raw.id.trim() !== '' ? { id: raw.id } : {}),
+        };
+      }
+
+      const sourceRaw = body.source;
+      const source: ImportSource | undefined =
+        sourceRaw === 'openspec' || sourceRaw === 'markdown' || sourceRaw === 'issues' ? sourceRaw : undefined;
+      if (sourceRaw !== undefined && source === undefined) {
+        return envelope(400, 'bad-request', 'source must be one of openspec, markdown, issues');
+      }
+
+      const service: OnboardingService = createOnboardingService({
+        store: this.store,
+        knowledgeIndex: this.knowledgeIndex(),
+        remoteService: this.remoteService(),
+        projectRoot: (id) => this.repositories[id],
+      });
+      const outcome = await service.onboard({
+        projectId,
+        choice,
+        actor: request.principal?.id ?? this.actor,
+        ...(source !== undefined ? { source } : {}),
+        ...(typeof body.path === 'string' && body.path.trim() !== '' ? { path: body.path } : {}),
+        ...(manual !== undefined ? { manual } : {}),
+      });
+
+      this.ensureProject(projectId);
+      const responseBody: Record<string, unknown> = {
+        choice: outcome.choice,
+        projectId: outcome.projectId,
+        imported: outcome.imported,
+        tasks: outcome.tasks,
+        ...(outcome.sync ? { sync: outcome.sync } : {}),
+      };
+      if (outcome.refused) {
+        return { status: 403, body: { ...responseBody, refused: outcome.refused, error: { code: outcome.refused.reason, message: `issue import refused: ${outcome.refused.reason} (read-issues scope required, ADR-028)` } } };
+      }
+      return { status: 200, body: responseBody };
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        const refusal = /may not change account or policy state|a human principal is required/.test(err.message);
+        return refusal
+          ? envelope(403, 'insufficient-scope', err.message)
+          : envelope(400, 'bad-request', err.message);
+      }
+      if (err instanceof OnboardingError) {
+        if (err.code === 'unknown-project' || err.code === 'bad-request') return envelope(400, err.code, err.message);
+        return envelope(400, err.code, err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
 }
 
 /**

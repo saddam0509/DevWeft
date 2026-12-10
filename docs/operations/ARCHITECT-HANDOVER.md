@@ -99,6 +99,11 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
     - M3-05 `m3-05-skill-registry`: d5b3acf2 / b5b8bbb0 (#48), base 181807c, migration 10
   - Merge conflicts recur in `api/api.ts` (kind union, route list, switch cases), `cli/index.ts` and `cli/serve.ts`: concatenate both sides and restore the shared closing lines that git attributes to one side.
   - Release 0.2 acceptance (EXECUTION scenarios 1–4) is owner-run per RELEASE-0.2-RUNBOOK (OA-15).
+- 2026-12-10: release 0.3 module wave complete, baseline `4da2faf`: 974 tests, 36 strict specs.
+  - Merged: M3-07 365b963 (#46), M4-02 c55c318 (#47), M3-02 3f29c30 (#45), M3-05 5fdc689 (#48). Workers stopped and archived.
+  - Architect fixes: M3-07 origin allowlist fails closed on unparseable and opaque URLs; M4-02 imports read only regular files inside the project root; M3-05 activation refuses symlinked components inside the worker-controlled checkout. M3-02 accepted as written; its `knowledgeIndex()` replaced M4-02's private factory at merge.
+  - M3-08 (release 0.3 wiring: skill activation at dispatch, `browser.check` with evidence, RELEASE-0.3 runbook): spec merged (4da2faf), worker `m3-08-release-0-3-wiring` IMPL 8ed9b34f / REVIEW 07814c8b (#49).
+  - After M3-08: release 0.3 acceptance is owner-run (OA-17); scenario 7's real-engine steps wait on OA-14. Remaining milestones are blocked on owner items: M2-07 (OA-3), browser engine adapters (OA-14), M5 web UI (OA-16), M6 (OA-2, OA-9).
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.
 - Next ready after review:

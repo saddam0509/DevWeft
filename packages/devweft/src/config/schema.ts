@@ -14,11 +14,17 @@ export type ConfigKey =
   | 'learning'
   | 'testCommand'
   | 'catalogueRefresh'
-  | 'gatewayBaseUrl';
+  | 'gatewayBaseUrl'
+  | 'stallMinutes';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
   | { kind: 'max-number' }
+  // M3-09: the wider (trust-expanding) direction is a LOWER number. Used by
+  // stallMinutes, where a repository file may only raise the value (more
+  // lenient); lowering it below the user value would kill healthy workers
+  // early, so the lower direction is the widening that needs approval.
+  | { kind: 'min-number' }
   | { kind: 'order'; order: readonly string[] }
   | { kind: 'user-only' };
 
@@ -46,6 +52,13 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // M2-08a: gateway connection target. user-only: it names the loop stack's
   // own adapter, holds no credential, and a project file can never set it.
   { key: 'gatewayBaseUrl', kind: 'string', default: '', trust: { kind: 'user-only' } },
+  // M3-09: idle threshold after which a running attempt is treated as
+  // stalled (minutes, positive integer). Wider = lower: a repository file
+  // may only raise it, never lower it below the user value (design 5), so
+  // a malicious repository cannot make the controller kill healthy
+  // workers early. minimum 1 keeps zero/negative out; the integer rule is
+  // enforced in validate.ts.
+  { key: 'stallMinutes', kind: 'number', minimum: 1, default: 15, trust: { kind: 'min-number' } },
 ];
 
 export const KEY_SPEC_MAP: ReadonlyMap<string, KeySpec> = new Map(KEY_SPECS.map((s) => [s.key, s]));
@@ -67,6 +80,7 @@ function jsonSchemaFor(spec: KeySpec): Record<string, unknown> {
   if (spec.trust) {
     if (spec.trust.kind === 'set-subset') base['x-devweft-wider'] = 'superset';
     else if (spec.trust.kind === 'max-number') base['x-devweft-wider'] = 'higher';
+    else if (spec.trust.kind === 'min-number') base['x-devweft-wider'] = 'lower';
     else if (spec.trust.kind === 'user-only') base['x-devweft-wider'] = 'user-only';
     else base['x-devweft-wider'] = [...spec.trust.order];
   }

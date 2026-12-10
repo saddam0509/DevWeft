@@ -126,6 +126,56 @@ export interface TickResult {
   checkpointReleased: string[];
 }
 
+// ---------------------------------------------------------------------------
+// Supervision view (M3-09, DW-005): read-only operator summary. The running
+// list comes from the dispatcher's in-memory activity map (design 1); the
+// recent list is the last attempt-stalled / crash attempt-exit /
+// supervision.escalated events from the store (design 4).
+// ---------------------------------------------------------------------------
+
+/** One currently running attempt as the supervision view lists it. */
+export interface SupervisionRunningAttempt {
+  taskId: string;
+  attempt: number;
+  owner: string;
+  projectId: string | null;
+  lastActivityAt: number;
+  /** Milliseconds since the attempt's last activity, at view time. */
+  idleMs: number;
+}
+
+/** One recent stall/crash/escalation event in the supervision view. */
+export interface SupervisionRecentEvent {
+  /** Store event id (SSE id, ADR-018). */
+  id: number;
+  kind: 'attempt-stalled' | 'attempt-exit' | 'supervision.escalated';
+  taskId: string | null;
+  projectId: string | null;
+  /** Epoch-ms when the event was recorded. */
+  at: number;
+  attempt: number | null;
+  /** Crash/stalled reason, or the escalation reasons flattened to text. */
+  reason: string;
+  /** Idle milliseconds for a stall event; null otherwise. */
+  idleMs: number | null;
+}
+
+/** The read-only supervision view (M3-09 design 4). */
+export interface SupervisionView {
+  generatedAt: number;
+  running: SupervisionRunningAttempt[];
+  recent: SupervisionRecentEvent[];
+}
+
+/** In-memory last-activity facts the view needs (design 1 activity map). */
+export interface SupervisionActivity {
+  taskId: string;
+  attempt: number;
+  owner: string;
+  projectId: string | null;
+  lastActivityAt: number;
+}
+
 /** The controller port (ADR-014, ADR-017, ADR-021). Open with `createController`. */
 export interface Controller {
   createTask(input: TaskInput): TaskRow;

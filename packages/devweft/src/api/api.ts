@@ -51,11 +51,15 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision';
 }
 
 const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'version'], scope: 'read', kind: 'version' },
+  // Supervision view (M3-09, DW-005; ADR-018): read scope, read-only. The
+  // view is built from the injected seam (serve binds the controller's
+  // buildSupervisionView to the dispatcher's activity map); absent ⇒ 501.
+  { method: 'GET', segments: ['v1', 'supervision'], scope: 'read', kind: 'supervision' },
   { method: 'GET', segments: ['v1', 'tasks'], scope: 'read', kind: 'task-list' },
   { method: 'GET', segments: ['v1', 'tasks', ':id'], scope: 'read', kind: 'task-get' },
   { method: 'GET', segments: ['v1', 'events'], scope: 'read', kind: 'events' },
@@ -251,6 +255,8 @@ interface ApiInternals {
   handlers?: ApiServerOptions['handlers'];
   /** Injected knowledge search seam (M3-02); absent ⇒ route answers 501. */
   knowledge?: KnowledgeSearchSeam;
+  /** Injected supervision view builder (M3-09); absent ⇒ route answers 501. */
+  supervision?: import('./types.ts').SupervisionSeam;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -327,7 +333,7 @@ function sseFrame(event: StoredEvent, redactor: Redactor): string {
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam; supervision?: import('./types.ts').SupervisionSeam }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -342,6 +348,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     devweftVersion: options.devweftVersion ?? VERSION,
     handlers: options.handlers,
     knowledge: options.knowledge,
+    supervision: options.supervision,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -689,6 +696,21 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               }, redactor);
             } catch {
               writeEnvelope(res, 503, 'knowledge-unavailable', 'knowledge index unavailable; a rebuild may be needed', redactor);
+            }
+            return;
+          }
+          case 'supervision': {
+            // Read-only (M3-09, DW-005; ADR-018): read-scope admission has
+            // run. The seam builds the view from the store + activity map;
+            // this route writes nothing. Absent ⇒ 501 like other seams.
+            if (!internals.supervision) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, internals.supervision(), redactor);
+            } catch {
+              writeEnvelope(res, 503, 'supervision-unavailable', 'supervision view unavailable', redactor);
             }
             return;
           }

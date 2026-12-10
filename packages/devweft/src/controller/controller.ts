@@ -18,6 +18,10 @@ import type {
   Controller,
   ControllerOptions,
   ProjectSettings,
+  SupervisionActivity,
+  SupervisionRecentEvent,
+  SupervisionRunningAttempt,
+  SupervisionView,
   TaskInput,
   TaskStatus,
   TickResult,
@@ -158,9 +162,37 @@ export function createController(store: Store, options: ControllerOptions = {}):
   reconcileLeadershipPass();
 
   /**
+   * Reasons of a task's last attempts, for the M3-09 escalation event: the
+   * attempt-ending evidence (`attempt-exited`, `attempt-stalled`) plus the
+   * retry/exhaust transitions, newest last, capped at the last 10. Read from
+   * the task's own events only; no state is invented here.
+   */
+  function escalationReasons(taskId: string, projectId: string): Array<{ attempt: number | null; kind: string; reason: string }> {
+    const reasons: Array<{ attempt: number | null; kind: string; reason: string }> = [];
+    for (const event of store.listEvents({ projectId })) {
+      if (event.taskId !== taskId) continue;
+      const p = (event.payload ?? {}) as { attempt?: unknown; reason?: unknown; to?: unknown };
+      const attempt = typeof p.attempt === 'number' ? p.attempt : null;
+      if (event.kind === 'attempt-exited') {
+        reasons.push({ attempt, kind: event.kind, reason: typeof p.reason === 'string' && p.reason !== '' ? p.reason : 'exited' });
+      } else if (event.kind === 'attempt-stalled') {
+        reasons.push({ attempt, kind: event.kind, reason: 'stalled' });
+      } else if (event.kind === 'transition' && (p.to === 'retryable' || p.to === 'failed') && typeof p.reason === 'string' && p.reason !== '') {
+        reasons.push({ attempt, kind: event.kind, reason: p.reason });
+      }
+    }
+    return reasons.slice(-10);
+  }
+
+  /**
    * The transition write itself — status + `transition` event, no transaction
    * management. Callers that need extra writes in the same transaction
    * (review row, attempt bump) wrap this in `store.withTransaction`.
+   *
+   * M3-09 design 3: a transition to `failed` also appends exactly one
+   * `supervision.escalated { reasons }` event (in the caller's transaction).
+   * `failed` has no outgoing edges, so the transition happens once; the
+   * existing-event guard keeps that true even if a caller retries a write.
    */
   function applyTransition(
     taskId: string,
@@ -176,6 +208,23 @@ export function createController(store: Store, options: ControllerOptions = {}):
     if (reason !== undefined) payload.reason = reason;
     if (to === 'leased') payload.attempt = row.attempt ?? 0;
     store.appendEvent({ projectId: row.projectId, taskId, kind: 'transition', actor, payload });
+    if (to === 'failed') {
+      const projectEvents = store.listEvents({ projectId: row.projectId });
+      const already = projectEvents.some((e) => e.taskId === taskId && e.kind === 'supervision.escalated');
+      if (!already) {
+        const reasons = escalationReasons(taskId, row.projectId);
+        if (reason !== undefined && !reasons.some((r) => r.reason === reason)) {
+          reasons.push({ attempt: row.attempt ?? null, kind: 'transition', reason });
+        }
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'supervision.escalated',
+          actor,
+          payload: { reasons, attempts: row.attempt ?? 0 },
+        });
+      }
+    }
     return row;
   }
 
@@ -591,4 +640,72 @@ export function createController(store: Store, options: ControllerOptions = {}):
     getTask: (taskId: string) => store.getTask(taskId),
     listTasks: (projectId: string) => store.listTasks(projectId),
   };
+}
+
+/**
+ * Build the read-only supervision view (M3-09 design 4): the running
+ * attempts (from the dispatcher's in-memory activity map) with idle time,
+ * plus the last 50 `attempt-stalled`, crash `attempt-exit` and
+ * `supervision.escalated` events. Pure read — no writes, no state change.
+ * `attempt-exited` events are the dispatcher record (M1-12); an exited
+ * event whose payload reason marks the stop (`killed`/`stalled`) is listed
+ * as `attempt-exit`, as is a plain crash.
+ */
+export function buildSupervisionView(
+  store: Store,
+  activity: readonly SupervisionActivity[],
+  nowMs: number,
+): SupervisionView {
+  const running: SupervisionRunningAttempt[] = activity.map((a) => ({
+    taskId: a.taskId,
+    attempt: a.attempt,
+    owner: a.owner,
+    projectId: a.projectId,
+    lastActivityAt: a.lastActivityAt,
+    idleMs: Math.max(0, nowMs - a.lastActivityAt),
+  }));
+  running.sort((x, y) => (x.taskId < y.taskId ? -1 : x.taskId > y.taskId ? 1 : x.attempt - y.attempt));
+
+  const recent: SupervisionRecentEvent[] = [];
+  for (const event of store.listEvents()) {
+    const p = (event.payload ?? {}) as {
+      attempt?: unknown; reason?: unknown; exitCode?: unknown; idleMs?: unknown;
+      reasons?: unknown; code?: unknown;
+    };
+    const attempt = typeof p.attempt === 'number' ? p.attempt : null;
+    let kind: SupervisionRecentEvent['kind'] | null = null;
+    let reason = '';
+    let idleMs: number | null = null;
+    if (event.kind === 'attempt-stalled') {
+      kind = 'attempt-stalled';
+      reason = typeof p.reason === 'string' && p.reason !== '' ? p.reason : 'stalled';
+      idleMs = typeof p.idleMs === 'number' ? Math.floor(p.idleMs) : null;
+    } else if (event.kind === 'attempt-exited') {
+      kind = 'attempt-exit';
+      const code = typeof p.exitCode === 'number' ? p.exitCode : typeof p.code === 'number' ? p.code : null;
+      reason = typeof p.reason === 'string' && p.reason !== ''
+        ? p.reason
+        : code !== null && code !== 0 ? `exit-code-${code}` : 'exited';
+    } else if (event.kind === 'supervision.escalated') {
+      kind = 'supervision.escalated';
+      const rs = Array.isArray(p.reasons) ? p.reasons : [];
+      const texts = rs
+        .map((r) => (r !== null && typeof r === 'object' ? (r as { reason?: unknown }).reason : r))
+        .filter((v): v is string => typeof v === 'string' && v !== '');
+      reason = texts.length > 0 ? texts.join(', ') : 'attempts-exhausted';
+    }
+    if (kind === null) continue;
+    recent.push({
+      id: event.id,
+      kind,
+      taskId: event.taskId,
+      projectId: event.projectId,
+      at: event.createdAt,
+      attempt,
+      reason,
+      idleMs,
+    });
+  }
+  recent.sort((x, y) => y.id - x.id);
+  return { generatedAt: nowMs, running, recent: recent.slice(0, 50) };
 }

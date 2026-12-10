@@ -317,6 +317,112 @@ export interface TransferLeadershipInput {
   ttlMs: number;
 }
 
+/** Severity of a skill finding (migration 7, M3-03). */
+export type SkillFindingSeverity = 'high' | 'medium' | 'low';
+
+/**
+ * One `skill_intakes` row (migration 7, M3-03, ADR-024). `licence` NULL means
+ * unknown (never treated as known); `treeDigest`/`provisionalRisk` stay NULL
+ * until the built-in inspection runs. `provisionalRisk` is the built-in-only
+ * value; the final classification is M3-04.
+ */
+export interface StoredSkillIntake {
+  id: string;
+  quarantinePath: string;
+  sourceName: string;
+  origin: string | null;
+  licence: string | null;
+  treeDigest: string | null;
+  provisionalRisk: SkillFindingSeverity | null;
+  status: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `insertSkillIntake`. */
+export interface InsertSkillIntakeInput {
+  id: string;
+  quarantinePath: string;
+  sourceName: string;
+  origin?: string | null;
+}
+
+/** Input for `updateSkillInspection`: the outcome of one built-in inspection. */
+export interface UpdateSkillInspectionInput {
+  licence: string | null;
+  treeDigest: string;
+  provisionalRisk: SkillFindingSeverity;
+  status: string;
+}
+
+/**
+ * One `skill_findings` row (migration 7, M3-03). All findings — built-in and
+ * external-scanner alike — share this shape (ADR-024); external rows carry
+ * their scanner name/version (M3-04 normalisation).
+ */
+export interface StoredSkillFinding {
+  id: number;
+  intakeId: string;
+  scanner: string;
+  scannerVersion: string | null;
+  severity: SkillFindingSeverity;
+  code: string;
+  filePath: string | null;
+  line: number | null;
+  message: string;
+}
+
+/** Input row for `replaceSkillFindings` (builtin scanner by default). */
+export interface SkillFindingInput {
+  scanner?: string;
+  scannerVersion?: string | null;
+  severity: SkillFindingSeverity;
+  code: string;
+  filePath?: string | null;
+  line?: number | null;
+  message: string;
+}
+
+/** One `skill_scan_runs` row (migration 7, M3-03): recorded by M3-04. */
+export interface StoredSkillScanRun {
+  id: number;
+  intakeId: string;
+  scanner: string;
+  scannerVersion: string | null;
+  completed: boolean;
+  findingCount: number;
+  createdAt: number;
+}
+
+/** Input for `recordSkillScanRun`. */
+export interface RecordSkillScanRunInput {
+  intakeId: string;
+  scanner: string;
+  scannerVersion?: string | null;
+  completed: boolean;
+  findingCount: number;
+}
+
+/** One `skill_approvals` row (migration 7, M3-03): written by M3-04 policy. */
+export interface StoredSkillApproval {
+  id: number;
+  intakeId: string;
+  treeDigest: string;
+  approver: string;
+  kind: string;
+  reason: string | null;
+  createdAt: number;
+}
+
+/** Input for `recordSkillApproval`. */
+export interface RecordSkillApprovalInput {
+  intakeId: string;
+  treeDigest: string;
+  approver: string;
+  kind: string;
+  reason?: string | null;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

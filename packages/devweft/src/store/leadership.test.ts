@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openStore } from './index.ts';
+import { openStore, LATEST_SCHEMA_VERSION } from './index.ts';
 import type { Store } from './index.ts';
 
 const NOW0 = 1_700_000_000_000;
@@ -29,13 +29,13 @@ test('migration 6 creates the leadership tables (scenario: Migration 6 creates t
   const { dir, file } = tmpFile();
   try {
     const store = openStore(file);
-    assert.equal(store.schemaVersion(), 6);
+    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
     store.close();
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
-      assert.deepEqual(versions, [1, 2, 3, 4, 5, 6]);
-      assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, 6);
+      assert.deepEqual(versions, Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1));
+      assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
       const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
       assert.ok(tables.includes('leadership_leases'), 'missing table leadership_leases');
       assert.ok(tables.includes('leadership_configs'), 'missing table leadership_configs');
@@ -219,7 +219,7 @@ test('a version-3 database upgrades in place to 6 with leadership tables', () =>
     assert.equal(v3.schemaVersion(), 3);
     v3.close();
     const store = openStore(file);
-    assert.equal(store.schemaVersion(), 6);
+    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
     assert.equal(store.currentLeadershipLease('p-absent'), null);
     assert.equal(store.getLeadershipConfig('p-absent'), null);
     store.close();

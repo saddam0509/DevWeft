@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStore } from './index.ts';
+import { openStore, LATEST_SCHEMA_VERSION } from './index.ts';
 
 // M1-12: fenced mutations check the lease inside the write transaction
 // (BEGIN IMMEDIATE; check; write), attempts carry durable process identity,
@@ -155,7 +155,7 @@ test('migration 3 upgrades a v2-shaped database and backfills attempt identity c
     `);
     raw.close();
     const store = openStore(file);
-    assert.equal(store.schemaVersion(), 6);
+    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
     // Legacy lease row has NULL identity: openAttempt reports it unreadably.
     const att = store.openAttempt('t1');
     assert.ok(att, 'legacy lease without attempt row still surfaces for reconciliation');

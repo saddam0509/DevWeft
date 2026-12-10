@@ -162,6 +162,70 @@ export interface StoredAttempt {
   recordedAt: number;
 }
 
+/** One `accounts` row (migration 5, M2-03): identity reference + sign-in state only — never credentials (ADR-021). */
+export interface StoredAccount {
+  id: string;
+  provider: string;
+  signedIn: boolean;
+  /** Epoch-ms sign-in time; `null` while signed out. */
+  signedInAt: number | null;
+}
+
+/** Input for `upsertAccount`: identity reference only. */
+export interface UpsertAccountInput {
+  id: string;
+  provider: string;
+}
+
+/** One `limit_pauses` row (migration 5, M2-03): the single store of pause/reset (ADR-021). */
+export interface StoredLimitPause {
+  accountId: string;
+  /** Epoch-ms instant the pause ends. */
+  pausedUntil: number;
+  /** Where the pause/reset was sourced (official store or documented endpoint). */
+  resetSource: string;
+}
+
+/** Input for `setLimitPause`. */
+export interface SetLimitPauseInput {
+  accountId: string;
+  pausedUntil: number;
+  resetSource: string;
+}
+
+/**
+ * One stored catalogue snapshot row (migration 4, M2-01): a models.dev-shaped
+ * entry for one provider/model. `entry` is the parsed JSON entry object.
+ */
+export interface CatalogueSnapshotRow {
+  provider: string;
+  model: string;
+  entry: Record<string, unknown>;
+}
+
+/** Input row for `replaceCatalogueSnapshot` (same shape as the stored row). */
+export type CatalogueSnapshotInput = CatalogueSnapshotRow;
+
+/**
+ * One stored overlay row (migration 4, M2-01): per-provider (model null) or
+ * per-model access/training metadata, populated only from the reviewed
+ * overlay loader. `trainsOnPrompts` undefined means not stated.
+ */
+export interface OverlayRow {
+  provider: string;
+  model: string | null;
+  access: string;
+  trainsOnPrompts?: boolean;
+  tosSummary?: string;
+  tosSource?: string;
+  lastVerified?: string;
+  source: string;
+  verifiedBy?: string;
+}
+
+/** Input row for `replaceOverlayRows` (same shape as the stored row). */
+export type OverlayRowInput = OverlayRow;
+
 /** Input for `interruptAttempt` (atomic interruption + release, M1-12). */
 export interface InterruptAttemptInput {
   taskId: string;

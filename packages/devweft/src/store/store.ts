@@ -14,6 +14,8 @@ import type {
   AcquireLeadershipInput,
   AcquireLeaseInput,
   AppendEventInput,
+  CatalogueSnapshotInput,
+  CatalogueSnapshotRow,
   ExpiredLeasesFilter,
   InsertReviewInput,
   InterruptAttemptInput,
@@ -23,15 +25,21 @@ import type {
   ListEventsInput,
   Migration,
   OpenStoreOptions,
+  OverlayRow,
+  OverlayRowInput,
   RecordAttemptInput,
   SaveCheckpointInput,
   SetLeadershipConfigInput,
+  SetLimitPauseInput,
+  StoredAccount,
   StoredAttempt,
   StoredCheckpoint,
   StoredEvent,
+  StoredLimitPause,
   StoredReview,
   TaskRow,
   TransferLeadershipInput,
+  UpsertAccountInput,
 } from './types.ts';
 
 /** Schema version 1: every designed table (archived task-lifecycle design, ADR-017). */
@@ -143,19 +151,61 @@ CREATE TABLE attempts (
 `;
 
 /**
- * Placeholder migrations 4 and 5 (reserved by the development plan for the
- * parallel M2-01 catalogue and M2-03 accounts tasks). They create no tables
- * here so this branch stays conflict-free; integration replaces them with the
- * owning tasks' SQL, keeping versions 4 and 5 in place.
+ * Schema version 4 (M2-01, ADR-021): provider catalogue persistence.
+ * `catalogue_snapshot` holds the models.dev-shaped snapshot (entry JSON);
+ * `overlay` holds per-provider/model access + training metadata populated only
+ * from the reviewed overlay loader; `catalogue_meta` persists the last refresh
+ * outcome so a `refresh_failure` survives restart. Booleans are 0/1/NULL,
+ * dates ISO text (STRICT tables have no boolean/date types).
  */
 const MIGRATION_4_SQL = `
-CREATE TABLE migration_placeholders (
-  version INTEGER PRIMARY KEY
+CREATE TABLE catalogue_snapshot (
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  entry_json TEXT NOT NULL,
+  snapshot_at INTEGER NOT NULL,
+  PRIMARY KEY (provider, model)
+) STRICT;
+CREATE INDEX catalogue_snapshot_at_idx ON catalogue_snapshot(snapshot_at);
+CREATE TABLE overlay (
+  provider TEXT NOT NULL,
+  -- '' marks a provider-wide row (model NULL in the port shape): a STRICT
+  -- table's PK column cannot be NULL, so the sentinel is translated at the port.
+  model TEXT NOT NULL DEFAULT '',
+  access TEXT NOT NULL,
+  trains_on_prompts INTEGER,
+  tos_summary TEXT,
+  tos_source TEXT,
+  last_verified TEXT,
+  source TEXT NOT NULL,
+  verified_by TEXT,
+  PRIMARY KEY (provider, model)
+) STRICT;
+CREATE UNIQUE INDEX overlay_provider_unique ON overlay(provider) WHERE model = '';
+CREATE TABLE catalogue_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 ) STRICT;
 `;
 
+/**
+ * Schema version 5 (M2-03, ADR-021): provider account identity references
+ * and sign-in state, plus the single store of limit pauses. No credential
+ * columns anywhere; `paused_until` lives only in `limit_pauses`.
+ */
 const MIGRATION_5_SQL = `
-INSERT INTO migration_placeholders(version) VALUES (5);
+CREATE TABLE accounts (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  signed_in INTEGER NOT NULL DEFAULT 0 CHECK (signed_in IN (0, 1)),
+  signed_in_at INTEGER
+) STRICT;
+CREATE INDEX accounts_provider_idx ON accounts(provider);
+CREATE TABLE limit_pauses (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+  paused_until INTEGER NOT NULL,
+  reset_source TEXT NOT NULL
+) STRICT;
 `;
 
 /**
@@ -258,6 +308,38 @@ interface ReviewDbRow {
   verdict: string | null;
   notes: string | null;
   created_at: number;
+}
+
+interface AccountDbRow {
+  id: string;
+  provider: string;
+  signed_in: number;
+  signed_in_at: number | null;
+}
+
+interface LimitPauseDbRow {
+  account_id: string;
+  paused_until: number;
+  reset_source: string;
+}
+
+interface CatalogueSnapshotDbRow {
+  provider: string;
+  model: string;
+  entry_json: string;
+  snapshot_at: number;
+}
+
+interface OverlayDbRow {
+  provider: string;
+  model: string;
+  access: string;
+  trains_on_prompts: number | null;
+  tos_summary: string | null;
+  tos_source: string | null;
+  last_verified: string | null;
+  source: string;
+  verified_by: string | null;
 }
 
 interface AttemptDbRow {
@@ -421,10 +503,54 @@ export interface Store {
   addUiSession(idHash: string, createdAt?: number): void;
   /** Whether a stored hashed UI session matches `idHash`. */
   hasUiSession(idHash: string): boolean;
+  /**
+   * Insert or update an account's identity reference (id + provider).
+   * Never touches sign-in state or pauses; stores no credential material
+   * (ADR-021, migration 5). Throws `StoreError` on a blank id/provider.
+   */
+  upsertAccount(input: UpsertAccountInput): void;
+  /** One account by id (identity + sign-in state only), or `null`. */
+  getAccount(id: string): StoredAccount | null;
+  /** Accounts in id order; provider-filtered when `provider` is given. */
+  listAccounts(provider?: string): StoredAccount[];
+  /**
+   * Record sign-in state. `at` sets `signed_in_at` when signing in and is
+   * ignored (stored NULL) when signing out. Throws `StoreError` when the
+   * account does not exist — never creates one implicitly.
+   */
+  setSignedIn(id: string, signedIn: boolean, at?: number): void;
+  /**
+   * Record (or replace) the account's single limit pause: upsert into
+   * `limit_pauses`, the only place pause state is stored (ADR-021).
+   * Throws on an unknown account (FK) or a blank `resetSource`.
+   */
+  setLimitPause(input: SetLimitPauseInput): void;
+  /** The account's stored pause, or `null` when not paused. */
+  getLimitPause(accountId: string): StoredLimitPause | null;
+  /** Delete the account's pause row; `true` when one existed. */
+  clearLimitPause(accountId: string): boolean;
   /** Append an event; returns its AUTOINCREMENT id (the future SSE id). */
   appendEvent(input: AppendEventInput): number;
   /** Events in id order, optionally project-filtered and `afterId`-resumed. */
   listEvents(input?: ListEventsInput): StoredEvent[];
+  /**
+   * Atomically replace the whole `catalogue_snapshot` set (M2-01, migration 4):
+   * all rows are deleted and re-inserted with `snapshotAt` in one transaction,
+   * so readers never see a partial snapshot. Derived data; not fenced.
+   */
+  replaceCatalogueSnapshot(rows: readonly CatalogueSnapshotInput[], snapshotAt: number): void;
+  /** Snapshot rows in (provider, model) order; `[]` when no snapshot is loaded. */
+  listCatalogueSnapshot(): CatalogueSnapshotRow[];
+  /** The snapshot timestamp, or `null` when no snapshot exists. */
+  catalogueSnapshotAt(): number | null;
+  /** Atomically replace the whole `overlay` set (M2-01, migration 4). */
+  replaceOverlayRows(rows: readonly OverlayRowInput[]): void;
+  /** Overlay rows in (provider, model) order, provider-wide rows first per provider. */
+  listOverlayRows(): OverlayRow[];
+  /** One `catalogue_meta` value, or `null` when unset. */
+  catalogueMeta(key: string): string | null;
+  /** Set one `catalogue_meta` value (upsert). */
+  setCatalogueMeta(key: string, value: string): void;
   close(): void;
 }
 
@@ -489,6 +615,20 @@ function toEvent(row: EventDbRow): StoredEvent {
   };
 }
 
+function toCatalogueSnapshot(row: CatalogueSnapshotDbRow): CatalogueSnapshotRow {
+  return { provider: row.provider, model: row.model, entry: JSON.parse(row.entry_json) as Record<string, unknown> };
+}
+
+function toOverlayRow(row: OverlayDbRow): OverlayRow {
+  const out: OverlayRow = { provider: row.provider, model: row.model === '' ? null : row.model, access: row.access, source: row.source };
+  if (row.trains_on_prompts !== null) out.trainsOnPrompts = row.trains_on_prompts !== 0;
+  if (row.tos_summary !== null) out.tosSummary = row.tos_summary;
+  if (row.tos_source !== null) out.tosSource = row.tos_source;
+  if (row.last_verified !== null) out.lastVerified = row.last_verified;
+  if (row.verified_by !== null) out.verifiedBy = row.verified_by;
+  return out;
+}
+
 function toAttempt(row: AttemptDbRow): StoredAttempt {
   return {
     id: row.id,
@@ -503,6 +643,23 @@ function toAttempt(row: AttemptDbRow): StoredAttempt {
     startTicks: row.start_ticks === null ? null : BigInt(row.start_ticks),
     bootId: row.boot_id,
     recordedAt: row.recorded_at,
+  };
+}
+
+function toAccount(row: AccountDbRow): StoredAccount {
+  return {
+    id: row.id,
+    provider: row.provider,
+    signedIn: row.signed_in === 1,
+    signedInAt: row.signed_in_at,
+  };
+}
+
+function toLimitPause(row: LimitPauseDbRow): StoredLimitPause {
+  return {
+    accountId: row.account_id,
+    pausedUntil: row.paused_until,
+    resetSource: row.reset_source,
   };
 }
 
@@ -1151,6 +1308,78 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       return row !== undefined;
     },
 
+    upsertAccount(input: UpsertAccountInput): void {
+      assertOpen();
+      if (!input.id || !input.id.trim()) throw new StoreError('upsertAccount: id is required');
+      if (!input.provider || !input.provider.trim()) throw new StoreError('upsertAccount: provider is required');
+      const upsert = (): void => {
+        db.prepare(
+          `INSERT INTO accounts(id, provider, signed_in, signed_in_at) VALUES (?, ?, 0, NULL)
+           ON CONFLICT(id) DO UPDATE SET provider = excluded.provider`,
+        ).run(input.id, input.provider);
+      };
+      if (db.isTransaction) { upsert(); return; }
+      withTransaction(upsert);
+    },
+
+    getAccount(id: string): StoredAccount | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM accounts WHERE id = ?').get(id) as AccountDbRow | undefined;
+      return row ? toAccount(row) : null;
+    },
+
+    listAccounts(provider?: string): StoredAccount[] {
+      assertOpen();
+      const rows = (
+        provider === undefined
+          ? db.prepare('SELECT * FROM accounts ORDER BY id').all()
+          : db.prepare('SELECT * FROM accounts WHERE provider = ? ORDER BY id').all(provider)
+      ) as unknown as AccountDbRow[];
+      return rows.map(toAccount);
+    },
+
+    setSignedIn(id: string, signedIn: boolean, at?: number): void {
+      assertOpen();
+      const apply = (): void => {
+        const info = db
+          .prepare('UPDATE accounts SET signed_in = ?, signed_in_at = ? WHERE id = ?')
+          .run(signedIn ? 1 : 0, signedIn ? (at ?? now()) : null, id);
+        if (info.changes === 0) throw new StoreError(`setSignedIn: account ${id} not found`);
+      };
+      if (db.isTransaction) { apply(); return; }
+      withTransaction(apply);
+    },
+
+    setLimitPause(input: SetLimitPauseInput): void {
+      assertOpen();
+      if (!input.resetSource || !input.resetSource.trim()) throw new StoreError('setLimitPause: reset_source is required');
+      if (!Number.isFinite(input.pausedUntil)) throw new StoreError('setLimitPause: paused_until must be a finite epoch-ms number');
+      const apply = (): void => {
+        db.prepare(
+          `INSERT INTO limit_pauses(account_id, paused_until, reset_source) VALUES (?, ?, ?)
+           ON CONFLICT(account_id) DO UPDATE SET paused_until = excluded.paused_until, reset_source = excluded.reset_source`,
+        ).run(input.accountId, input.pausedUntil, input.resetSource);
+      };
+      if (db.isTransaction) { apply(); return; }
+      withTransaction(apply);
+    },
+
+    getLimitPause(accountId: string): StoredLimitPause | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM limit_pauses WHERE account_id = ?').get(accountId) as LimitPauseDbRow | undefined;
+      return row ? toLimitPause(row) : null;
+    },
+
+    clearLimitPause(accountId: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        const info = db.prepare('DELETE FROM limit_pauses WHERE account_id = ?').run(accountId);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
     appendEvent(input: AppendEventInput): number {
       assertOpen();
       if (db.isTransaction) return appendEventInternal(input);
@@ -1394,6 +1623,81 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const limit = input.limit !== undefined ? ` LIMIT ${Math.max(0, Math.floor(input.limit))}` : '';
       const rows = db.prepare(`SELECT * FROM events${where} ORDER BY id${limit}`).all(...params) as unknown as EventDbRow[];
       return rows.map(toEvent);
+    },
+
+    replaceCatalogueSnapshot(rows: readonly CatalogueSnapshotInput[], snapshotAt: number): void {
+      assertOpen();
+      const replace = (): void => {
+        db.exec('DELETE FROM catalogue_snapshot');
+        const insert = db.prepare('INSERT INTO catalogue_snapshot(provider, model, entry_json, snapshot_at) VALUES (?, ?, ?, ?)');
+        for (const row of rows) {
+          insert.run(row.provider, row.model, JSON.stringify(row.entry ?? {}), snapshotAt);
+        }
+      };
+      if (db.isTransaction) { replace(); return; }
+      withTransaction(replace);
+    },
+
+    listCatalogueSnapshot(): CatalogueSnapshotRow[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM catalogue_snapshot ORDER BY provider, model')
+        .all() as unknown as CatalogueSnapshotDbRow[];
+      return rows.map(toCatalogueSnapshot);
+    },
+
+    catalogueSnapshotAt(): number | null {
+      assertOpen();
+      const row = db.prepare('SELECT MAX(snapshot_at) at FROM catalogue_snapshot').get() as { at: number | null } | undefined;
+      return row?.at ?? null;
+    },
+
+    replaceOverlayRows(rows: readonly OverlayRowInput[]): void {
+      assertOpen();
+      const replace = (): void => {
+        db.exec('DELETE FROM overlay');
+        const insert = db.prepare(
+          'INSERT INTO overlay(provider, model, access, trains_on_prompts, tos_summary, tos_source, last_verified, source, verified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        );
+        for (const row of rows) {
+          insert.run(
+            row.provider,
+            row.model ?? '',
+            row.access,
+            row.trainsOnPrompts === undefined ? null : row.trainsOnPrompts ? 1 : 0,
+            row.tosSummary ?? null,
+            row.tosSource ?? null,
+            row.lastVerified ?? null,
+            row.source,
+            row.verifiedBy ?? null,
+          );
+        }
+      };
+      if (db.isTransaction) { replace(); return; }
+      withTransaction(replace);
+    },
+
+    listOverlayRows(): OverlayRow[] {
+      assertOpen();
+      const rows = db
+        .prepare("SELECT * FROM overlay ORDER BY provider, model <> '', model")
+        .all() as unknown as OverlayDbRow[];
+      return rows.map(toOverlayRow);
+    },
+
+    catalogueMeta(key: string): string | null {
+      assertOpen();
+      const row = db.prepare('SELECT value FROM catalogue_meta WHERE key = ?').get(key) as { value: string } | undefined;
+      return row?.value ?? null;
+    },
+
+    setCatalogueMeta(key: string, value: string): void {
+      assertOpen();
+      const set = (): void => {
+        db.prepare('INSERT INTO catalogue_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+      };
+      if (db.isTransaction) { set(); return; }
+      withTransaction(set);
     },
 
     close(): void {

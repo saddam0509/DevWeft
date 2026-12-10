@@ -35,6 +35,18 @@ import { createApiServer } from '../api/index.ts';
 import type { ApiServer } from '../api/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, SpendPolicy } from '../models/index.ts';
+import {
+  AccountsError,
+  addAccount,
+  recordSignIn,
+  recordSignOut,
+  recordLimitPause,
+  clearLimitPause,
+  accountStatus,
+  requireHumanPrincipal,
+} from '../accounts/index.ts';
+import type { AccountStatus } from '../accounts/index.ts';
+import { reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -499,7 +511,7 @@ function controllerOptionsFor(config: Config, projects: ProjectSettings[], candi
   return { policy, candidates: candidates ?? candidatesFromConfig(config), projects };
 }
 
-class ServeHandler implements TaskCommandHandler {
+export class ServeHandler implements TaskCommandHandler {
   private controller: Controller;
   private readonly store: Store;
   private readonly projects = new Map<string, ProjectSettings>();
@@ -507,12 +519,18 @@ class ServeHandler implements TaskCommandHandler {
   private readonly actor: string;
   private readonly dataRootPath: string;
   private fixedCandidates: readonly Candidate[] | undefined;
+  /**
+   * User config root for the opt-in catalogue refresh (M2-01 correction,
+   * ADR-017 single writer): `devweft serve` always supplies its config root.
+   */
+  private readonly configRootPath: string | undefined;
 
-  constructor(store: Store, config: Config, actor: string, dataRootPath: string) {
+  constructor(store: Store, config: Config, actor: string, dataRootPath: string, configRootPath?: string) {
     this.store = store;
     this.config = config;
     this.actor = actor;
     this.dataRootPath = dataRootPath;
+    this.configRootPath = configRootPath;
     this.fixedCandidates = undefined;
     this.controller = this.buildController();
   }
@@ -561,7 +579,34 @@ class ServeHandler implements TaskCommandHandler {
 
   async handleCommand(request: TaskCommandRequest): Promise<TaskCommandResult> {
     const body = (request.body ?? {}) as Record<string, unknown>;
+    if (request.method === 'POST' && (request.path === '/v1/accounts' || /^\/v1\/accounts\/[^/]+\/commands$/.test(request.path))) {
+      return this.handleAccountCommand(request, body);
+    }
     try {
+      if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
+        // Opt-in catalogue refresh (M2-01 correction, ADR-017 single
+        // writer): the controller reloads the owner-supplied files on its
+        // own store. Admission (`local` scope) already ran in api.ts; the
+        // optional `catalogueRefresh` config flag is enforced client-side by
+        // `devweft catalogue refresh` before this POST. Network refresh is
+        // deferred to M2-08; nothing here dials out.
+        if (this.configRootPath === undefined) {
+          return envelope(501, 'not-implemented', 'catalogue refresh is not wired on this controller');
+        }
+        reloadCatalogueFromFiles(this.store, this.configRootPath);
+        const status = catalogueStatus(this.store);
+        return {
+          status: 200,
+          body: {
+            refreshed: status.status !== 'catalogue_missing',
+            status: status.status,
+            snapshotAt: status.snapshotAt,
+            models: status.models,
+            providers: status.providers,
+          },
+        };
+      }
+
       if (request.method === 'POST' && request.path === '/v1/tasks') {
         const projectId = typeof body.projectId === 'string' ? body.projectId : '';
         const id = typeof body.id === 'string' ? body.id : '';
@@ -651,6 +696,7 @@ class ServeHandler implements TaskCommandHandler {
 
       return envelope(404, 'not-found', 'unknown command path');
     } catch (err) {
+      if (err instanceof AccountsError) return envelope(400, 'bad-request', err.message);
       const message = err instanceof Error ? err.message : String(err);
       const name = err instanceof Error ? err.name : '';
       if (name === 'IllegalTransitionError') return envelope(409, 'illegal-transition', message);
@@ -660,6 +706,71 @@ class ServeHandler implements TaskCommandHandler {
     }
   }
 
+  /**
+   * Account writes (M2-03, ADR-017/021): the controller is the single
+   * store writer. Every mutation passes the human-principal gate with the
+   * admitted Principal before any write; a refusal changes nothing.
+   * Body fields beyond the named ones (e.g. credential-shaped keys) are
+   * never read, stored or echoed.
+   */
+  private handleAccountCommand(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+      if (request.path === '/v1/accounts') {
+        const id = typeof body.id === 'string' ? body.id : '';
+        const provider = typeof body.provider === 'string' ? body.provider : '';
+        if (id.trim() === '' || provider.trim() === '') {
+          return envelope(400, 'bad-request', 'account id and provider are required');
+        }
+        const status = addAccount(this.store, { id, provider });
+        return { status: 201, body: { account: serializeAccount(status) } };
+      }
+      const match = /^\/v1\/accounts\/([^/]+)\/commands$/.exec(request.path);
+      const accountId = match ? decodeURIComponent(match[1] as string) : '';
+      const command = typeof body.command === 'string' ? body.command : '';
+      switch (command) {
+        case 'sign-in': {
+          const at = typeof body.at === 'number' && Number.isFinite(body.at) ? body.at : Date.now();
+          return { status: 200, body: { account: serializeAccount(recordSignIn(this.store, accountId, at)) } };
+        }
+        case 'sign-out':
+          return { status: 200, body: { account: serializeAccount(recordSignOut(this.store, accountId)) } };
+        case 'pause': {
+          const pausedUntil = body.pausedUntil;
+          const resetSource = typeof body.resetSource === 'string' ? body.resetSource : '';
+          if (typeof pausedUntil !== 'number' || !Number.isFinite(pausedUntil)) {
+            return envelope(400, 'bad-request', 'pausedUntil must be an epoch-ms number');
+          }
+          return { status: 200, body: { account: serializeAccount(recordLimitPause(this.store, accountId, pausedUntil, resetSource)) } };
+        }
+        case 'clear-pause':
+          clearLimitPause(this.store, accountId);
+          return { status: 200, body: { account: serializeAccount(accountStatus(this.store, accountId)) } };
+        default:
+          return envelope(400, 'bad-request', `unknown account command "${command}"`);
+      }
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        const refusal = /may not change account or policy state|a human principal is required/.test(err.message);
+        return refusal
+          ? envelope(403, 'insufficient-scope', err.message)
+          : envelope(400, 'bad-request', err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+}
+
+function serializeAccount(status: AccountStatus): Record<string, unknown> {
+  return {
+    id: status.id,
+    provider: status.provider,
+    signedIn: status.signedIn,
+    signedInAt: status.signedInAt,
+    pausedUntil: status.pausedUntil,
+    resetSource: status.resetSource,
+  };
 }
 
 function envelope(status: number, code: string, message: string): TaskCommandResult {
@@ -715,7 +826,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   const overlayEntries = overlayResult.refused ? [] : overlayResult.entries;
   const allCandidates = mergeOverlayCandidates(bare, [...overlayEntries], config.get('allowedRunners') as string[]);
 
-  const activeHandler = new ServeHandler(store, config, 'cli', roots.data).withCandidates(allCandidates);
+  const activeHandler = new ServeHandler(store, config, 'cli', roots.data, roots.config).withCandidates(allCandidates);
   for (const projectId of seedProjects(store)) {
     activeHandler.registerProject(projectId);
   }

@@ -1,10 +1,11 @@
 // SandboxBackend port (ADR-022, ADR-023, ADR-038). This module is the only place in
-// M1-05 that spawns processes. Levels: L0 (reduced isolation), L1 (bubblewrap on Linux,
-// Seatbelt later), L2 (sealed, later task). Level detection is probed honestly; an
-// unavailable level never falls back silently — the handle exits `sandbox-unavailable`.
+// M1-05 that spawns processes. Levels: L0 (reduced isolation, all OSes), L1 (bubblewrap
+// on Linux, Seatbelt on macOS), L2 (sealed, later task). Level detection is probed
+// honestly; an unavailable level never falls back silently — the handle exits
+// `sandbox-unavailable`.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { arch as hostArch, homedir, release as hostRelease } from 'node:os';
 import { join } from 'node:path';
 
 export type SandboxLevel = 'L0' | 'L1' | 'L2';
@@ -67,10 +68,22 @@ export interface SandboxProbeResult {
 
 export interface SandboxFactoryOptions {
   platform?: NodeJS.Platform;
+  /** OS release string (os.release()); default: host release. */
+  release?: string;
+  /** Host arch string (os.arch()); default: host arch. */
+  arch?: string;
   /** Resolve an absolute path for `name`; default: fixed system paths. */
   which?: (name: string) => string | null;
   /** Run the bwrap liveness trial; default: real `bwrap … true` spawn. */
   bwrapTrial?: (bwrapPath: string) => SandboxProbeResult;
+  /** Run the Seatbelt liveness trial; default: real `sandbox-exec … true` spawn. */
+  seatbeltTrial?: (sandboxExecPath: string) => SandboxProbeResult;
+  /**
+   * Whole-tree kill on Windows (M6-05): runs `taskkill /PID <pid> /T /F` via
+   * node:child_process. Default: real taskkill spawn. Return true when the
+   * tree was signalled.
+   */
+  treeKill?: (file: string, args: string[]) => boolean;
   /** Whether `systemd-run --user --scope` is usable without root; default: probed. */
   systemdScope?: () => boolean;
   /** Whether `prlimit` exists on this host; default: probed. */
@@ -78,6 +91,106 @@ export interface SandboxFactoryOptions {
 }
 
 export const REDUCED_ISOLATION_LABEL = 'reduced isolation';
+
+/** Absolute Seatbelt launcher path; never resolved via PATH (mirrors the bwrap rule). */
+export const SANDBOX_EXEC_PATH = '/usr/bin/sandbox-exec';
+
+/** Escape a path for an SBPL string literal: backslash first, then quote. */
+export function seatbeltEscape(path: string): string {
+  return path.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+/**
+ * Generated deny-default Seatbelt (SBPL) profile for a macOS L1 run.
+ * Writes are allowed only inside `spec.writablePaths`; reads are allowed
+ * everywhere the system needs them plus each `spec.readOnlyPaths`;
+ * network is allowed unless `spec.network === false` (ADR-022: L1 network
+ * is allowed by default). Pure and exported so the profile is unit-testable
+ * as text on any host.
+ */
+export function seatbeltProfile(spec: SandboxSpec): string {
+  const lines: string[] = ['(version 1)', '(deny default)'];
+  // System subpaths every process needs to start and exec (architect
+  // correction M6-05): reads and execs are granted here and only here,
+  // plus the spec's own read-only/writable paths.
+  const systemSubpaths = ['/usr', '/bin', '/sbin', '/System', '/Library'];
+  // Reads needed for any process to start (system libraries, binaries,
+  // devices). Home and other projects are NOT granted: with deny-default,
+  // reads outside these system paths and the listed read-only/writable
+  // paths are refused, matching the Linux L1 scenario (home hidden).
+  for (const sys of systemSubpaths) {
+    lines.push(`(allow file-read* (subpath "${sys}"))`);
+  }
+  lines.push('(allow file-read* (literal "/dev/null"))');
+  lines.push('(allow file-read* (literal "/dev/urandom"))');
+  lines.push('(allow file-read* (literal "/dev/random"))');
+  for (const r of spec.readOnlyPaths ?? []) {
+    lines.push(`(allow file-read* (subpath "${seatbeltEscape(r)}"))`);
+  }
+  // Writes: ONLY inside listed writable paths (which are also readable, so
+  // the worker can read its own worktree). Read-only paths and home get no
+  // write allowance — the deny default refuses them.
+  for (const w of spec.writablePaths ?? []) {
+    lines.push(`(allow file-read* (subpath "${seatbeltEscape(w)}"))`);
+    lines.push(`(allow file-write* (subpath "${seatbeltEscape(w)}"))`);
+  }
+  // Exec: the sandboxed command itself (node, git, a shell) must be
+  // allowed, otherwise deny-default refuses it. Granted for the system
+  // subpaths and each listed path — nothing else.
+  for (const sys of systemSubpaths) {
+    lines.push(`(allow process-exec* (subpath "${sys}"))`);
+  }
+  for (const r of spec.readOnlyPaths ?? []) {
+    lines.push(`(allow process-exec* (subpath "${seatbeltEscape(r)}"))`);
+  }
+  for (const w of spec.writablePaths ?? []) {
+    lines.push(`(allow process-exec* (subpath "${seatbeltEscape(w)}"))`);
+  }
+  lines.push('(allow process-fork)');
+  lines.push('(allow sysctl-read)');
+  lines.push('(allow mach-lookup)');
+  lines.push('(allow iokit-open)');
+  lines.push('(allow posix-shm-read*)');
+  // Signals only inside the sandbox: an unrestricted (allow signal) would
+  // let the worker signal any of the user's processes.
+  lines.push('(allow signal (target same-sandbox))');
+  if (spec.network !== false) lines.push('(allow network*)');
+  return lines.join('\n');
+}
+
+/**
+ * ADR-023 support gate, mirroring `platform/doctor.ts` (which is not
+ * exported through the platform port). Returns a refusal reason naming the
+ * platform, or undefined when supported. Kept in agreement with the
+ * platform gate by the doctor tests.
+ */
+export function sandboxUnsupportedReason(platform: string, arch: string, release: string): string | undefined {
+  if (['ia32', 'arm', 'ppc64', 's390', 's390x'].includes(arch)) {
+    return `unsupported platform: ${platform}/${arch} (32-bit and legacy architectures are not supported, ADR-023)`;
+  }
+  if (platform === 'win32') {
+    const major = Number.parseInt(release.split('.')[0] ?? '', 10);
+    if (!Number.isNaN(major) && major < 10) {
+      return `unsupported platform: Windows release ${release} is below Windows 10 (ADR-023)`;
+    }
+  }
+  if (platform === 'darwin') {
+    const [majorRaw, minorRaw] = release.split('.');
+    const major = Number.parseInt(majorRaw ?? '', 10);
+    const minor = Number.parseInt(minorRaw ?? '', 10);
+    if ((!Number.isNaN(major) && major < 22) || (major === 22 && !Number.isNaN(minor) && minor < 6)) {
+      return `unsupported platform: macOS (Darwin ${release}) is below macOS 13.5 (ADR-023)`;
+    }
+  }
+  return undefined;
+}
+
+/** ADR-023 tier label for a platform (doctor). */
+export function platformTier(platform: string): string {
+  if (platform === 'linux' || platform === 'darwin') return 'Tier 1';
+  if (platform === 'win32') return 'Tier 2';
+  return 'Tier 3';
+}
 
 const SYSTEM_PATHS = ['/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 
@@ -99,6 +212,28 @@ function defaultBwrapTrial(bwrapPath: string): SandboxProbeResult {
     return { ok: false, detail: (r.stderr ?? '').trim().split('\n')[0] ?? `bwrap exited ${String(r.status)}` };
   } catch (err) {
     return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+function defaultSeatbeltTrial(sandboxExecPath: string): SandboxProbeResult {
+  try {
+    const r = spawnSync(sandboxExecPath, ['-p', '(version 1) (allow default)', '/usr/bin/true'], {
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    if (r.status === 0) return { ok: true };
+    return { ok: false, detail: (r.stderr ?? '').trim().split('\n')[0] ?? `sandbox-exec exited ${String(r.status)}` };
+  } catch (err) {
+    return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+function defaultTreeKill(file: string, args: string[]): boolean {
+  try {
+    const r = spawnSync(file, args, { encoding: 'utf8', timeout: 10000 });
+    return r.status === 0;
+  } catch {
+    return false;
   }
 }
 
@@ -149,6 +284,7 @@ function handleFor(
   limitsApplied: string[],
   limitsUnenforced: string[],
   limitSignal: NodeJS.Signals | null,
+  killTree?: (pid: number) => boolean,
 ): SandboxHandle {
   let resolveExit: (exit: SandboxExit) => void = () => {};
   const exit = new Promise<SandboxExit>((resolve) => {
@@ -167,19 +303,27 @@ function handleFor(
     if (!stopRequested) {
       stopRequested = true;
       const pid = child.pid;
-      const groupKill = (signal: NodeJS.Signals) => {
-        if (pid !== undefined) {
+      // Windows has no process groups: whole-tree kill goes through
+      // `taskkill /T` (injected runner); Node's kill is the fallback.
+      if (pid !== undefined && killTree?.(pid)) {
+        graceTimer = setTimeout(() => {
+          try { child.kill('SIGKILL'); } catch { /* already gone */ }
+        }, 3000);
+      } else {
+        const groupKill = (signal: NodeJS.Signals) => {
+          if (pid !== undefined) {
+            try {
+              process.kill(-pid, signal);
+              return;
+            } catch { /* group already gone; fall through to the child */ }
+          }
           try {
-            process.kill(-pid, signal);
-            return;
-          } catch { /* group already gone; fall through to the child */ }
-        }
-        try {
-          child.kill(signal);
-        } catch { /* already gone */ }
-      };
-      groupKill('SIGTERM');
-      graceTimer = setTimeout(() => groupKill('SIGKILL'), 3000);
+            child.kill(signal);
+          } catch { /* already gone */ }
+        };
+        groupKill('SIGTERM');
+        graceTimer = setTimeout(() => groupKill('SIGKILL'), 3000);
+      }
     }
     await exit;
     if (graceTimer) clearTimeout(graceTimer);
@@ -188,7 +332,11 @@ function handleFor(
   child.once('error', (err) => {
     if (graceTimer) clearTimeout(graceTimer);
     resolveExit({ code: null, signal: null, reason: 'crashed' });
-    handle.detail = `${detailBase}; spawn error: ${err instanceof Error ? err.message : String(err)}`;
+    const parts = [detailBase];
+    if (limitsApplied.length > 0) parts.push(`limits applied: ${limitsApplied.join(', ')}`);
+    if (limitsUnenforced.length > 0) parts.push(`limits unenforced: ${limitsUnenforced.join(', ')}`);
+    parts.push(`spawn error: ${err instanceof Error ? err.message : String(err)}`);
+    handle.detail = parts.join('; ');
   });
   child.once('close', (code, signal) => {
     if (graceTimer) clearTimeout(graceTimer);
@@ -240,20 +388,86 @@ function scopeProps(limits: SandboxLimits): string[] {
 
 export function createSandboxBackend(options: SandboxFactoryOptions = {}): SandboxBackend {
   const platform = options.platform ?? process.platform;
+  const release = options.release ?? hostRelease();
+  const arch = options.arch ?? hostArch();
   const which = options.which ?? defaultWhich;
   const bwrapTrial = options.bwrapTrial ?? defaultBwrapTrial;
+  const seatbeltTrial = options.seatbeltTrial ?? defaultSeatbeltTrial;
+  const treeKillRunner = options.treeKill ?? defaultTreeKill;
   const systemdScope = options.systemdScope ?? (() => probeSystemdScope().ok);
   const prlimitAvailable = options.prlimitAvailable ?? (() => which('prlimit') !== null);
   let levelsCache: LevelInfo[] | undefined;
 
+  const l2Unavailable: LevelInfo = {
+    level: 'L2',
+    available: false,
+    reason: 'L2 sealed runs land in a later task',
+    label: 'L2',
+  };
+
   async function levels(): Promise<LevelInfo[]> {
     if (levelsCache) return levelsCache;
+    const refusal = sandboxUnsupportedReason(platform, arch, release);
+    if (refusal !== undefined) {
+      levelsCache = (['L0', 'L1', 'L2'] as SandboxLevel[]).map((level) => ({
+        level,
+        available: false,
+        reason: refusal,
+        label: level,
+      }));
+      return levelsCache;
+    }
+    if (platform === 'win32') {
+      const taskkillPath = which('taskkill');
+      const l0: LevelInfo = taskkillPath
+        ? { level: 'L0', available: true, label: `L0 (${REDUCED_ISOLATION_LABEL})` }
+        : {
+            level: 'L0',
+            available: false,
+            reason: 'taskkill not found at an absolute system path (needed for whole-tree kill on Windows)',
+            label: `L0 (${REDUCED_ISOLATION_LABEL})`,
+          };
+      levelsCache = [
+        l0,
+        {
+          level: 'L1',
+          available: false,
+          reason: 'native Windows offers L0 only (reduced isolation); L1 requires the opt-in disclosed WSL2 setup',
+          label: 'L1',
+        },
+        l2Unavailable,
+      ];
+      return levelsCache;
+    }
+    if (platform === 'darwin') {
+      const sandboxExecPath = which('sandbox-exec');
+      let l1: LevelInfo;
+      if (!sandboxExecPath) {
+        l1 = { level: 'L1', available: false, reason: 'sandbox-exec not found at an absolute system path', label: 'L1' };
+      } else {
+        const trial = seatbeltTrial(sandboxExecPath);
+        l1 = trial.ok
+          ? { level: 'L1', available: true, label: 'L1' }
+          : {
+              level: 'L1',
+              available: false,
+              reason: `Seatbelt trial sandbox failed to start: ${trial.detail ?? 'unknown error'}`,
+              label: 'L1',
+            };
+      }
+      levelsCache = [
+        { level: 'L0', available: true, label: `L0 (${REDUCED_ISOLATION_LABEL})` },
+        l1,
+        l2Unavailable,
+      ];
+      return levelsCache;
+    }
     if (platform !== 'linux') {
       levelsCache = (['L0', 'L1', 'L2'] as SandboxLevel[]).map((level) => ({
         level,
         available: false,
-        reason: `${platform} is not supported by this task (Linux only); L0/L1 arrive in later tasks`,
-        label: level === 'L0' ? 'L0' : level,
+        reason: `unsupported platform: ${platform} is not a supported DevWeft platform (ADR-023)`,
+        label: level,
       }));
       return levelsCache;
     }
@@ -275,12 +489,7 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
     levelsCache = [
       { level: 'L0', available: true, label: `L0 (${REDUCED_ISOLATION_LABEL})` },
       l1,
-      {
-        level: 'L2',
-        available: false,
-        reason: 'L2 sealed runs land in a later task',
-        label: 'L2',
-      },
+      l2Unavailable,
     ];
     return levelsCache;
   }
@@ -339,11 +548,80 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       return unavailableHandle(level, info?.label ?? level, info?.reason ?? 'level unavailable');
     }
     const env = spec.env ?? {};
-    if (platform !== 'linux') {
-      return unavailableHandle(level, info.label, `${platform} is not supported by this task`);
-    }
     if (level === 'L2') {
       return unavailableHandle(level, info.label, info.reason ?? 'L2 sealed runs land in a later task');
+    }
+    const limitNames = Object.keys(spec.limits ?? {});
+
+    if (platform === 'win32') {
+      // Windows L0 only (ADR-022): cleared env, whole-tree kill via
+      // `taskkill /T`. Limits are reported unenforced — never silent.
+      const taskkillPath = which('taskkill');
+      if (!taskkillPath) {
+        return unavailableHandle(level, info.label, 'taskkill not found at an absolute system path');
+      }
+      if (level !== 'L0') {
+        return unavailableHandle(level, info.label, info.reason ?? 'native Windows offers L0 only (reduced isolation)');
+      }
+      const child = spawn(spec.command, spec.args ?? [], {
+        cwd: spec.cwd,
+        env,
+        detached: false,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+      return handleFor(
+        child,
+        'L0',
+        info.label,
+        'L0 reduced isolation: environment cleared to the spec map, whole-tree kill via taskkill /T; writable/read-only paths are advisory at L0 (no mount confinement)',
+        [],
+        limitNames,
+        null,
+        (pid) => treeKillRunner(taskkillPath, ['/PID', String(pid), '/T', '/F']),
+      );
+    }
+
+    if (platform === 'darwin') {
+      if (level === 'L0') {
+        const child = spawn(spec.command, spec.args ?? [], {
+          cwd: spec.cwd,
+          env,
+          detached: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
+        return handleFor(
+          child,
+          'L0',
+          info.label,
+          'L0 reduced isolation: environment cleared to the spec map, own process group, whole-group kill; writable/read-only paths are advisory at L0 (no mount confinement)',
+          [],
+          limitNames,
+          null,
+        );
+      }
+      // L1 on macOS: Seatbelt whole-process confinement.
+      const sandboxExecPath = which('sandbox-exec');
+      if (!sandboxExecPath) return unavailableHandle('L1', info.label, 'sandbox-exec not found at an absolute system path');
+      const child = spawn(sandboxExecPath, ['-p', seatbeltProfile(spec), spec.command, ...(spec.args ?? [])], {
+        cwd: spec.cwd,
+        env,
+        detached: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      return handleFor(
+        child,
+        'L1',
+        'L1',
+        'L1 Seatbelt: deny-default profile, writes only in listed writable paths, network per spec',
+        [],
+        limitNames,
+        null,
+      );
+    }
+
+    if (platform !== 'linux') {
+      return unavailableHandle(level, info.label, `unsupported platform: ${platform} (ADR-023)`);
     }
     if (level === 'L0') {
       // prlimit only at L0: systemd-run needs XDG_RUNTIME_DIR and would pass it to the worker.

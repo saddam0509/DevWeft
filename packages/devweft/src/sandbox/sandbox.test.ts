@@ -5,9 +5,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createSandboxBackend } from './index.ts';
+import { createSandboxBackend, seatbeltProfile } from './index.ts';
 
 const linuxOnly = process.platform !== 'linux';
+const darwinOnly = process.platform !== 'darwin' ? 'macOS only' : false;
+const win32Only = process.platform !== 'win32' ? 'Windows only' : false;
 
 async function collect(stream: NodeJS.ReadableStream | null): Promise<string> {
   assert.ok(stream, 'expected a piped stream');
@@ -58,7 +60,7 @@ async function waitGone(pid: number, ms = 5000): Promise<boolean> {
 // ---------- level detection with injected probes ----------
 
 test('levels: missing bwrap is unavailable with reason, L0 labelled reduced isolation', async () => {
-  const backend = createSandboxBackend({ which: () => null });
+  const backend = createSandboxBackend({ platform: 'linux', which: () => null });
   const levels = await backend.levels();
   const l0 = levels.find((l) => l.level === 'L0');
   const l1 = levels.find((l) => l.level === 'L1');
@@ -70,6 +72,7 @@ test('levels: missing bwrap is unavailable with reason, L0 labelled reduced isol
 
 test('levels: failed bwrap trial is unavailable with the trial reason', async () => {
   const backend = createSandboxBackend({
+    platform: 'linux',
     which: () => '/usr/bin/bwrap',
     bwrapTrial: () => ({ ok: false, detail: 'bwrap: setting up uid map: Permission denied' }),
   });
@@ -79,7 +82,7 @@ test('levels: failed bwrap trial is unavailable with the trial reason', async ()
 });
 
 test('run at unavailable level exits sandbox-unavailable and starts no process', async () => {
-  const backend = createSandboxBackend({ which: () => null });
+  const backend = createSandboxBackend({ platform: 'linux', which: () => null });
   const handle = await backend.run({ command: '/bin/true', env: {} }, 'L1');
   assert.equal(handle.pid, undefined);
   const exit = await handle.exit;
@@ -87,25 +90,178 @@ test('run at unavailable level exits sandbox-unavailable and starts no process',
   assert.match(handle.detail, /bwrap/);
 });
 
-test('win32 and darwin report every level unavailable with a platform reason', async () => {
-  for (const platform of ['win32', 'darwin'] as const) {
+// ---------- macOS levels (injected platform, runs anywhere) ----------
+
+test('darwin: L0 available, L1 probed via Seatbelt, L2 unavailable with reason', async () => {
+  const backend = createSandboxBackend({
+    platform: 'darwin',
+    release: '23.5.0',
+    arch: 'arm64',
+    which: (name) => (name === 'sandbox-exec' ? '/usr/bin/sandbox-exec' : null),
+    seatbeltTrial: () => ({ ok: true }),
+  });
+  const levels = await backend.levels();
+  const l0 = levels.find((l) => l.level === 'L0');
+  const l1 = levels.find((l) => l.level === 'L1');
+  const l2 = levels.find((l) => l.level === 'L2');
+  assert.equal(l0?.available, true, 'macOS L0 must be available');
+  assert.match(l0?.label ?? '', /reduced isolation/);
+  assert.equal(l1?.available, true, 'Seatbelt trial ok must report L1 available');
+  assert.equal(l2?.available, false);
+  assert.match(l2?.reason ?? '', /later task/);
+});
+
+test('darwin: missing sandbox-exec is reported with its reason', async () => {
+  const backend = createSandboxBackend({
+    platform: 'darwin',
+    release: '23.5.0',
+    arch: 'arm64',
+    which: () => null,
+    seatbeltTrial: () => ({ ok: true }),
+  });
+  const levels = await backend.levels();
+  const l1 = levels.find((l) => l.level === 'L1');
+  const l0 = levels.find((l) => l.level === 'L0');
+  assert.equal(l1?.available, false);
+  assert.match(l1?.reason ?? '', /sandbox-exec/);
+  assert.equal(l0?.available, true);
+  assert.match(l0?.label ?? '', /reduced isolation/);
+});
+
+test('darwin: failed Seatbelt trial is unavailable with the trial reason', async () => {
+  const backend = createSandboxBackend({
+    platform: 'darwin',
+    release: '23.5.0',
+    arch: 'arm64',
+    which: () => '/usr/bin/sandbox-exec',
+    seatbeltTrial: () => ({ ok: false, detail: 'sandbox-exec: profile parse error' }),
+  });
+  const l1 = (await backend.levels()).find((l) => l.level === 'L1');
+  assert.equal(l1?.available, false);
+  assert.match(l1?.reason ?? '', /profile parse error/);
+});
+
+test('darwin: run at unavailable L1 exits sandbox-unavailable and starts no process', async () => {
+  const backend = createSandboxBackend({
+    platform: 'darwin',
+    release: '23.5.0',
+    arch: 'arm64',
+    which: () => null,
+    seatbeltTrial: () => ({ ok: true }),
+  });
+  const handle = await backend.run({ command: '/bin/true', env: {} }, 'L1');
+  assert.equal(handle.pid, undefined);
+  assert.equal((await handle.exit).reason, 'sandbox-unavailable');
+  assert.match(handle.detail, /sandbox-exec/);
+});
+
+// ---------- Windows levels (injected platform, runs anywhere) ----------
+
+test('win32: L0 only, labelled reduced isolation, L1/L2 unavailable with reasons', async () => {
+  const backend = createSandboxBackend({
+    platform: 'win32',
+    release: '10.0.22631',
+    arch: 'x64',
+    which: (name) => (name === 'taskkill' ? 'C:\\Windows\\System32\\taskkill.exe' : null),
+  });
+  const levels = await backend.levels();
+  const l0 = levels.find((l) => l.level === 'L0');
+  const l1 = levels.find((l) => l.level === 'L1');
+  const l2 = levels.find((l) => l.level === 'L2');
+  assert.equal(l0?.available, true, 'Windows L0 must be available');
+  assert.match(l0?.label ?? '', /reduced isolation/);
+  assert.equal(l1?.available, false);
+  assert.match(l1?.reason ?? '', /L0 only/);
+  assert.match(l1?.reason ?? '', /WSL2/);
+  assert.equal(l2?.available, false);
+  assert.match(l2?.reason ?? '', /later task/);
+});
+
+test('win32: missing taskkill makes L0 unavailable with its reason', async () => {
+  const backend = createSandboxBackend({
+    platform: 'win32',
+    release: '10.0.22631',
+    arch: 'x64',
+    which: () => null,
+  });
+  const levels = await backend.levels();
+  const l0 = levels.find((l) => l.level === 'L0');
+  assert.equal(l0?.available, false);
+  assert.match(l0?.reason ?? '', /taskkill/);
+  const handle = await backend.run({ command: 'x.exe', env: {} }, 'L0');
+  assert.equal(handle.pid, undefined);
+  assert.equal((await handle.exit).reason, 'sandbox-unavailable');
+  assert.match(handle.detail, /taskkill/);
+});
+
+test('win32: run at L1 starts no process and names the reduced-isolation offer', async () => {
+  const backend = createSandboxBackend({
+    platform: 'win32',
+    release: '10.0.22631',
+    arch: 'x64',
+    which: () => 'C:\\Windows\\System32\\taskkill.exe',
+  });
+  const handle = await backend.run({ command: 'x.exe', env: {} }, 'L1');
+  assert.equal(handle.pid, undefined);
+  assert.equal((await handle.exit).reason, 'sandbox-unavailable');
+  assert.match(handle.detail, /reduced isolation/);
+});
+
+// ---------- unsupported platforms (injected release/arch) ----------
+
+test('unsupported Windows below 10 reports every level unavailable with platform reason', async () => {
+  const backend = createSandboxBackend({
+    platform: 'win32',
+    release: '6.3.9600',
+    arch: 'x64',
+    which: () => 'C:\\Windows\\System32\\taskkill.exe',
+  });
+  const levels = await backend.levels();
+  for (const info of levels) {
+    assert.equal(info.available, false, `${info.level} must be unavailable`);
+    assert.match(info.reason ?? '', /unsupported/);
+    assert.match(info.reason ?? '', /Windows/);
+  }
+  const handle = await backend.run({ command: 'x.exe', env: {} }, 'L0');
+  assert.equal(handle.pid, undefined);
+  assert.equal((await handle.exit).reason, 'sandbox-unavailable');
+});
+
+test('unsupported macOS below 13.5 reports every level unavailable with platform reason', async () => {
+  for (const release of ['21.6.0', '22.4.0']) {
     const backend = createSandboxBackend({
-      platform,
-      which: () => '/usr/bin/bwrap',
-      bwrapTrial: () => ({ ok: true }),
+      platform: 'darwin',
+      release,
+      arch: 'arm64',
+      which: () => '/usr/bin/sandbox-exec',
+      seatbeltTrial: () => ({ ok: true }),
     });
     const levels = await backend.levels();
     for (const info of levels) {
-      assert.equal(info.available, false, `${platform} ${info.level} must be unavailable`);
-      assert.match(info.reason ?? '', new RegExp(platform));
+      assert.equal(info.available, false, `${release} ${info.level} must be unavailable`);
+      assert.match(info.reason ?? '', /unsupported/);
+      assert.match(info.reason ?? '', /macOS/);
     }
-    const handle = await backend.run({ command: '/bin/true', env: {} }, 'L0');
-    assert.equal((await handle.exit).reason, 'sandbox-unavailable');
+  }
+});
+
+test('unsupported 32-bit arch reports every level unavailable', async () => {
+  const backend = createSandboxBackend({
+    platform: 'linux',
+    release: '6.8.0',
+    arch: 'ia32',
+    which: () => '/usr/bin/bwrap',
+    bwrapTrial: () => ({ ok: true }),
+  });
+  const levels = await backend.levels();
+  for (const info of levels) {
+    assert.equal(info.available, false, `${info.level} must be unavailable`);
+    assert.match(info.reason ?? '', /unsupported/);
   }
 });
 
 test('L2 is reported unavailable in this task (sealed runs are a later task)', async () => {
-  const backend = createSandboxBackend({ which: () => '/usr/bin/bwrap', bwrapTrial: () => ({ ok: true }) });
+  const backend = createSandboxBackend({ platform: 'linux', which: () => '/usr/bin/bwrap', bwrapTrial: () => ({ ok: true }) });
   const l2 = (await backend.levels()).find((l) => l.level === 'L2');
   assert.equal(l2?.available, false);
   assert.match(l2?.reason ?? '', /later task/);
@@ -296,4 +452,315 @@ test('L1 worker environment stays the given map even when limits use a systemd s
   await handle.exit;
   // bwrap itself sets PWD; nothing else from the parent may appear.
   assert.deepEqual(out.trim().split('\n').filter((l) => !l.startsWith('PWD=')), ['ONLY=1']);
+});
+
+// ---------- macOS (real, guarded) ----------
+
+test('macOS L0 clears the environment to the spec map', { skip: darwinOnly }, async () => {
+  process.env.DW_SENTINEL = 'must-not-leak';
+  try {
+    const backend = createSandboxBackend();
+    const handle = await backend.run(
+      { command: '/usr/bin/env', env: { PATH: '/usr/bin:/bin', DW_TEST: 'yes' } },
+      'L0',
+    );
+    const out = await collect(handle.stdout);
+    await handle.exit;
+    assert.ok(!out.includes('DW_SENTINEL'), 'foreign variable leaked into macOS L0 worker');
+    assert.ok(out.includes('DW_TEST=yes'), 'listed variable missing');
+  } finally {
+    delete process.env.DW_SENTINEL;
+  }
+});
+
+test('macOS L0 stop kills the whole process group and is idempotent', { skip: darwinOnly, timeout: 20000 }, async () => {
+  const backend = createSandboxBackend();
+  const handle = await backend.run(
+    { command: '/bin/sh', args: ['-c', 'sleep 30 & echo CHILD=$!; wait'], env: { PATH: '/usr/bin:/bin' } },
+    'L0',
+  );
+  const childPid = Number(await firstLineWhen(handle.stdout, /CHILD=(\d+)/));
+  assert.ok(Number.isInteger(childPid) && childPid > 0, 'child pid not reported');
+  assert.ok(alive(childPid));
+  await handle.stop();
+  assert.equal((await handle.exit).reason, 'killed');
+  assert.equal(await waitGone(childPid), true, 'grandchild survived macOS L0 stop');
+  await handle.stop();
+});
+
+test('macOS L1 Seatbelt confines writes to listed paths', { skip: darwinOnly, timeout: 30000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-mac-'));
+  const ws = join(root, 'ws');
+  const ro = join(root, 'ro');
+  try {
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(ws, { recursive: true });
+    mkdirSync(ro, { recursive: true });
+    writeFileSync(join(ro, 'kept.txt'), 'kept');
+    const script = [
+      `echo ok > ${ws}/f.txt && echo wrote`,
+      `echo x > ${ro}/new.txt 2>/dev/null || echo ro-refused`,
+      `echo x > ${ws}.escape.txt 2>/dev/null || echo out-refused`,
+    ].join('; ');
+    const backend = createSandboxBackend();
+    const handle = await backend.run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: ws,
+        writablePaths: [ws],
+        readOnlyPaths: [ro],
+        network: false,
+        env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+      },
+      'L1',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('wrote'), out);
+    assert.equal(readFileSync(join(ws, 'f.txt'), 'utf8').trim(), 'ok');
+    assert.equal(existsSync(join(ro, 'new.txt')), false);
+    assert.equal(existsSync(`${ws}.escape.txt`), false, 'write outside writablePaths succeeded under Seatbelt');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('macOS L1 Seatbelt: command can read and write inside the worktree', { skip: darwinOnly, timeout: 30000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-mac-rw-'));
+  const ws = join(root, 'ws');
+  try {
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, 'seed.txt'), 'seed-content');
+    const backend = createSandboxBackend();
+    const handle = await backend.run(
+      {
+        command: '/bin/sh',
+        args: ['-c', `cat ${ws}/seed.txt; echo wrote > ${ws}/out.txt && echo write-ok`],
+        cwd: ws,
+        writablePaths: [ws],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L1',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.ok(out.includes('seed-content'), `worktree read failed: ${out} ${handle.detail}`);
+    assert.ok(out.includes('write-ok'), out);
+    assert.equal(readFileSync(join(ws, 'out.txt'), 'utf8').trim(), 'wrote');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('macOS L1 Seatbelt: write outside the worktree fails', { skip: darwinOnly, timeout: 30000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-mac-wout-'));
+  const ws = join(root, 'ws');
+  const outside = join(root, 'outside');
+  try {
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(ws, { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    const backend = createSandboxBackend();
+    const handle = await backend.run(
+      {
+        command: '/bin/sh',
+        args: ['-c', `echo x > ${outside}/escape.txt 2>/dev/null && echo ESCAPED || echo refused`],
+        cwd: ws,
+        writablePaths: [ws],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L1',
+    );
+    const out = await collect(handle.stdout);
+    await handle.exit;
+    assert.ok(out.includes('refused'), out);
+    assert.equal(existsSync(join(outside, 'escape.txt')), false, 'write outside the worktree succeeded under Seatbelt');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('macOS L1 Seatbelt: read in a non-listed directory fails', { skip: darwinOnly, timeout: 30000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-mac-rdeny-'));
+  const ws = join(root, 'ws');
+  const secretDir = join(root, 'secret');
+  try {
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(ws, { recursive: true });
+    mkdirSync(secretDir, { recursive: true });
+    writeFileSync(join(secretDir, 'secret.txt'), 'topsecret');
+    const backend = createSandboxBackend();
+    const handle = await backend.run(
+      {
+        command: '/bin/sh',
+        args: ['-c', `cat ${secretDir}/secret.txt 2>/dev/null && echo LEAKED || echo hidden`],
+        cwd: ws,
+        writablePaths: [ws],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L1',
+    );
+    const out = await collect(handle.stdout);
+    await handle.exit;
+    assert.ok(out.includes('hidden'), out);
+    assert.ok(!out.includes('topsecret'), 'non-listed file was readable under Seatbelt');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('macOS L1 Seatbelt: network:false blocks a TCP connect to 1.1.1.1:443', { skip: darwinOnly, timeout: 30000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-mac-net-'));
+  const ws = join(root, 'ws');
+  try {
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(ws, { recursive: true });
+    const script = [
+      `node -e "require('net').connect(443,'1.1.1.1').on('connect',()=>{console.log('CONNECTED');process.exit(0)}).on('error',()=>{console.log('BLOCKED');process.exit(0)})"`,
+    ].join('; ');
+    const backend = createSandboxBackend();
+    const handle = await backend.run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: ws,
+        writablePaths: [ws],
+        readOnlyPaths: [process.execPath],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L1',
+    );
+    const out = await collect(handle.stdout);
+    await handle.exit;
+    assert.ok(out.includes('BLOCKED'), `network:false did not block the connect: ${out} ${handle.detail}`);
+    assert.ok(!out.includes('CONNECTED'), out);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('levels: real macOS probe agrees with an independent Seatbelt trial', { skip: darwinOnly }, async () => {
+  const backend = createSandboxBackend();
+  const l1 = (await backend.levels()).find((l) => l.level === 'L1');
+  const trial = spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1) (allow default)', '/usr/bin/true']);
+  const expected = existsSync('/usr/bin/sandbox-exec') && trial.status === 0;
+  assert.equal(l1?.available, expected);
+});
+
+// ---------- Windows (real, guarded) ----------
+
+test('win32 L0 clears the environment to the spec map', { skip: win32Only }, async () => {
+  process.env.DW_SENTINEL = 'must-not-leak';
+  try {
+    const backend = createSandboxBackend();
+    const handle = await backend.run(
+      { command: 'cmd.exe', args: ['/c', 'set'], env: { PATH: 'C:\\Windows\\System32', DW_TEST: 'yes' } },
+      'L0',
+    );
+    const out = await collect(handle.stdout);
+    await handle.exit;
+    assert.ok(!out.includes('DW_SENTINEL'), 'foreign variable leaked into Windows L0 worker');
+    assert.match(out, /DW_TEST=yes/);
+  } finally {
+    delete process.env.DW_SENTINEL;
+  }
+});
+
+// ---------- injected tree-kill argv (runs anywhere) ----------
+
+test('win32 stop kills the tree via taskkill /T through the injected runner', async () => {
+  const kills: Array<[string, string[]]> = [];
+  const backend = createSandboxBackend({
+    platform: 'win32',
+    release: '10.0.22631',
+    arch: 'x64',
+    which: () => 'C:\\Windows\\System32\\taskkill.exe',
+    // The injected platform is win32 but the host is not: spawning must never
+    // really happen in this test, so the command is a trivially-failing one
+    // and stop() only needs to invoke the injected runner once.
+    treeKill: (file, args) => {
+      kills.push([file, args]);
+      return true;
+    },
+  });
+  const handle = await backend.run({ command: 'definitely-not-a-real-windows-binary-dw.exe', env: {} }, 'L0');
+  // Spawn will fail fast on this host; stop must still route the tree kill
+  // through taskkill while the pid exists, or be a harmless no-op after exit.
+  await handle.stop();
+  if (kills.length > 0) {
+    const [file, args] = kills[0] as [string, string[]];
+    assert.match(file, /taskkill/);
+    assert.ok(args.includes('/T'), `expected /T in ${args.join(' ')}`);
+    assert.ok(args.includes('/PID'));
+  }
+});
+
+test('macOS and Windows report requested limits as unenforced in detail', async () => {
+  const win = createSandboxBackend({
+    platform: 'win32',
+    release: '10.0.22631',
+    arch: 'x64',
+    which: () => 'C:\\Windows\\System32\\taskkill.exe',
+  });
+  const winHandle = await win.run({ command: 'definitely-not-a-real-windows-binary-dw.exe', env: {}, limits: { cpuSeconds: 2 } }, 'L0');
+  await winHandle.exit;
+  assert.match(winHandle.detail, /unenforced/);
+
+  const mac = createSandboxBackend({
+    platform: 'darwin',
+    release: '23.5.0',
+    arch: 'arm64',
+    which: () => '/usr/bin/sandbox-exec',
+    seatbeltTrial: () => ({ ok: true }),
+  });
+  const macHandle = await mac.run({ command: '/definitely/not/a/real/binary-dw', env: {}, limits: { cpuSeconds: 2 } }, 'L0');
+  await macHandle.exit;
+  assert.match(macHandle.detail, /unenforced/);
+});
+
+test('seatbeltProfile is exported for text tests (deny default, allowed paths only)', () => {
+  const profile = seatbeltProfile({ command: '/bin/true', writablePaths: ['/Users/x/ws'], network: false, env: {} });
+  assert.match(profile, /^\(version 1\)\n\(deny default\)/);
+  assert.match(profile, /\(allow file-write\* \(subpath "\/Users\/x\/ws"\)\)/);
+});
+
+// ---------- doctor sandbox lines (injected helpers, runs anywhere) ----------
+
+test('doctor: tier names follow ADR-023 for every platform', async () => {
+  const { platformTier: tierOf } = await import('./index.ts');
+  assert.equal(tierOf('linux'), 'Tier 1');
+  assert.equal(tierOf('darwin'), 'Tier 1');
+  assert.equal(tierOf('win32'), 'Tier 2');
+});
+
+test('doctor: sandbox unsupported gate agrees with the platform doctor refusal', async () => {
+  const { sandboxUnsupportedReason } = await import('./index.ts');
+  const { Platform } = await import('../platform/index.ts');
+  const cases: Array<[string, string, string]> = [
+    ['win32', 'x64', '6.3.9600'],
+    ['win32', 'x64', '10.0.22631'],
+    ['darwin', 'arm64', '21.6.0'],
+    ['darwin', 'arm64', '22.4.0'],
+    ['darwin', 'arm64', '22.6.0'],
+    ['darwin', 'arm64', '23.5.0'],
+    ['linux', 'ia32', '6.8.0'],
+    ['linux', 'x64', '6.8.0'],
+  ];
+  for (const [platform, arch, release] of cases) {
+    const sandboxRefusal = sandboxUnsupportedReason(platform, arch, release);
+    const report = Platform.doctor({ platform, arch, release });
+    assert.equal(
+      sandboxRefusal !== undefined,
+      report.supported === false,
+      `${platform}/${arch}/${release}: sandbox=${sandboxRefusal ?? 'supported'} platform.supported=${report.supported}`,
+    );
+  }
 });

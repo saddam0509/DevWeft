@@ -129,6 +129,8 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - M5-02 `m5-02-web-ui-views`: 85f59c47 / afcbad63 / d4b28943 (#62); no CSP weakening for Mermaid
   - M7-03 `m7-03-remote-access`: e9f5430f / 06990731 / a03cde17 (#63). The first session (4d58dd39) started on local Ollama Qwen3 4B despite `--model omniroute/coding-free-fallback`; it changed and claimed nothing, was killed and archived, and the respawn runs on the approved route. Check the model line of every new worker.
   - M6-04 `m6-04-learning-support`: 8a4761d3 / 21b40486 / eb4e3d59 (#64)
-  - After these: TUI (tui spec, ADR-020; after M1-15 because both touch cli/), specialist integrations, release gates 0.4+.
+  - Queued: M5-03 `m5-03-tui`: IMPL 18a42d1f (depends on REVIEW M1-15 35136db1) / REVIEW 131db27c (#65). When M1-15 is merged: create the worktree from docs/foundation, spawn the worker with body /tmp scratch `body-m5-03-tui.txt` (also in the IMPL task body) and confirm the model line.
+  - After these: specialist integrations, release gates 0.4+.
+- **Cursor backup state flapping:** Agent Manager flips `architect-backup-cursor` between working and finished every ~18 s while it sits idle (0.01 CPU-s per 20 s, empty prompt): a status-detection quirk for Cursor CLI, not work or spend. Its default model is Grok 4.6 High Fast.
 - **Merge hot spots:** `cli/serve.ts`, `api/api.ts`, `cli/index.ts`, `config/schema.ts`, `package.json`, `package-lock.json` (take foundation's, then `npm install --package-lock-only --ignore-scripts`), THIRD-PARTY-NOTICES.md (regenerate with `renderNotices(collect(root))`).
 - **Next:** typecheck baseline fixes (make the CI typecheck job blocking); CI runs `web:build`/`web:test`; plugin intake (M7, show or refuse full-network plugins: the sandbox has no per-origin filter); web UI slices (Mermaid, diff viewer, approvals UX); learning support; specialist integrations; remote access (ADR-027); release gates 0.4+.

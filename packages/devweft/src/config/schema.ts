@@ -15,6 +15,7 @@ export type ConfigKey =
   | 'testCommand'
   | 'catalogueRefresh'
   | 'gatewayBaseUrl'
+  | 'executionBackend'
   | 'stallMinutes'
   | 'maxWorkers';
 
@@ -53,6 +54,10 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // M2-08a: gateway connection target. user-only: it names the loop stack's
   // own adapter, holds no credential, and a project file can never set it.
   { key: 'gatewayBaseUrl', kind: 'string', default: '', trust: { kind: 'user-only' } },
+  // M2-07 (ADR-038): execution substrate. `process` (default) is the narrower
+  // direction; `agent-manager` opt-in runs visible runner-native sessions, so
+  // it is user-only — a project file can never select it silently.
+  { key: 'executionBackend', kind: 'string-enum', enumValues: ['process', 'agent-manager'], default: 'process', trust: { kind: 'order', order: ['agent-manager', 'process'] } },
   // M3-09: idle threshold after which a running attempt is treated as
   // stalled (minutes, positive integer). Wider = lower: a repository file
   // may only raise it, never lower it below the user value (design 5), so

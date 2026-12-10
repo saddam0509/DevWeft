@@ -60,6 +60,10 @@ import type {
   StoredSkillAgentPath,
   StoredSkillRegistryEntry,
   UpsertSkillRegistryEntryInput,
+  // --- M7-03 remote access (migration 11) ---
+  AddRemoteSessionInput,
+  StoredPairingCode,
+  StoredRemoteSession,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -404,6 +408,27 @@ CREATE TABLE skill_agent_paths (
 ) STRICT;
 `;
 
+/**
+ * Schema version 11 (M7-03, ADR-027): remote access pairing and sessions.
+ * `pairing_codes` holds SHA-256 hashes of single-use, locally issued pairing
+ * codes (5-minute validity); `remote_sessions` holds SHA-256 hashes of
+ * remote session ids with their (read/approve) scopes and 12 h expiry.
+ * Plaintext codes and session ids are never stored (ADR-018).
+ */
+const MIGRATION_11_SQL = `
+CREATE TABLE pairing_codes (
+  code_hash TEXT PRIMARY KEY,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE remote_sessions (
+  id_hash TEXT PRIMARY KEY,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  scopes_json TEXT NOT NULL
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -417,6 +442,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 9, sql: MIGRATION_9_SQL },
   // M3-05 skill registry (migration 10).
   { version: 10, sql: MIGRATION_10_SQL },
+  // M7-03 remote access (migration 11).
+  { version: 11, sql: MIGRATION_11_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -615,6 +642,19 @@ interface RemoteDbRow {
   updated_at: number;
 }
 
+interface PairingCodeDbRow {
+  code_hash: string;
+  created_at: number;
+  expires_at: number;
+}
+
+interface RemoteSessionDbRow {
+  id_hash: string;
+  created_at: number;
+  expires_at: number;
+  scopes_json: string;
+}
+
 // --- M3-05 skill registry (migration 10) ---
 
 interface SkillRegistryDbRow {
@@ -772,6 +812,34 @@ export interface Store {
   addUiSession(idHash: string, createdAt?: number): void;
   /** Whether a stored hashed UI session matches `idHash`. */
   hasUiSession(idHash: string): boolean;
+  /**
+   * Store one hashed pairing code (SHA-256 hex of the code, 64 chars;
+   * migration 11, M7-03). Throws `StoreError` on a non-hash key — the
+   * plaintext code is never stored.
+   */
+  addPairingCode(codeHash: string, expiresAt: number, createdAt?: number): void;
+  /** The stored pairing code for `codeHash`, or `null`. Never consumes. */
+  getPairingCode(codeHash: string): StoredPairingCode | null;
+  /**
+   * Atomically consume a pairing code: delete its row and return it, or
+   * `null` when no row matched. Single-use is a schema fact (M7-03):
+   * a second consume of the same hash always returns `null`.
+   */
+  consumePairingCode(codeHash: string): StoredPairingCode | null;
+  /**
+   * Store one hashed remote session (migration 11, M7-03). Throws
+   * `StoreError` on a non-hash key — the plaintext session id is never
+   * stored. Scopes are stored verbatim as JSON.
+   */
+  addRemoteSession(idHash: string, input: AddRemoteSessionInput): void;
+  /** The stored remote session for `idHash`, or `null`. */
+  getRemoteSession(idHash: string): StoredRemoteSession | null;
+  /** Every remote session row, in creation order. */
+  listRemoteSessions(): StoredRemoteSession[];
+  /** Delete one remote session; `true` when a row existed. */
+  deleteRemoteSession(idHash: string): boolean;
+  /** Delete every remote session; returns how many rows were removed. */
+  deleteAllRemoteSessions(): number;
   /**
    * Insert or update an account's identity reference (id + provider).
    * Never touches sign-in state or pauses; stores no credential material
@@ -1177,6 +1245,23 @@ function toSkillAgentPath(row: SkillAgentPathDbRow): StoredSkillAgentPath {
     path: row.path,
     verified: row.verified === 1,
     updatedAt: row.updated_at,
+  };
+}
+
+function toPairingCode(row: PairingCodeDbRow): StoredPairingCode {
+  return {
+    codeHash: row.code_hash,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+  };
+}
+
+function toRemoteSession(row: RemoteSessionDbRow): StoredRemoteSession {
+  return {
+    idHash: row.id_hash,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    scopes: JSON.parse(row.scopes_json) as string[],
   };
 }
 
@@ -1799,6 +1884,91 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       assertOpen();
       const row = db.prepare('SELECT 1 FROM ui_sessions WHERE id_hash = ?').get(idHash);
       return row !== undefined;
+    },
+
+    addPairingCode(codeHash: string, expiresAt: number, createdAt?: number): void {
+      assertOpen();
+      if (!UI_SESSION_HASH_RE.test(codeHash)) {
+        throw new StoreError('addPairingCode: code_hash must be a 64-character lowercase hex SHA-256 hash');
+      }
+      if (!Number.isFinite(expiresAt)) throw new StoreError('addPairingCode: expires_at must be a finite epoch-ms number');
+      const apply = (): void => {
+        db.prepare('INSERT OR IGNORE INTO pairing_codes(code_hash, created_at, expires_at) VALUES (?, ?, ?)').run(codeHash, createdAt ?? now(), expiresAt);
+      };
+      if (db.isTransaction) apply();
+      else withTransaction(apply);
+    },
+
+    getPairingCode(codeHash: string): StoredPairingCode | null {
+      assertOpen();
+      if (!UI_SESSION_HASH_RE.test(codeHash)) return null;
+      const row = db.prepare('SELECT * FROM pairing_codes WHERE code_hash = ?').get(codeHash) as PairingCodeDbRow | undefined;
+      return row ? toPairingCode(row) : null;
+    },
+
+    consumePairingCode(codeHash: string): StoredPairingCode | null {
+      assertOpen();
+      if (!UI_SESSION_HASH_RE.test(codeHash)) return null;
+      const apply = (): StoredPairingCode | null => {
+        const row = db.prepare('SELECT * FROM pairing_codes WHERE code_hash = ?').get(codeHash) as PairingCodeDbRow | undefined;
+        if (!row) return null;
+        db.prepare('DELETE FROM pairing_codes WHERE code_hash = ?').run(codeHash);
+        return toPairingCode(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    addRemoteSession(idHash: string, input: AddRemoteSessionInput): void {
+      assertOpen();
+      if (!UI_SESSION_HASH_RE.test(idHash)) {
+        throw new StoreError('addRemoteSession: id_hash must be a 64-character lowercase hex SHA-256 hash');
+      }
+      if (!Number.isFinite(input.expiresAt)) throw new StoreError('addRemoteSession: expires_at must be a finite epoch-ms number');
+      const apply = (): void => {
+        db.prepare('INSERT OR REPLACE INTO remote_sessions(id_hash, created_at, expires_at, scopes_json) VALUES (?, ?, ?, ?)').run(
+          idHash,
+          input.createdAt ?? now(),
+          input.expiresAt,
+          JSON.stringify([...input.scopes]),
+        );
+      };
+      if (db.isTransaction) apply();
+      else withTransaction(apply);
+    },
+
+    getRemoteSession(idHash: string): StoredRemoteSession | null {
+      assertOpen();
+      if (!UI_SESSION_HASH_RE.test(idHash)) return null;
+      const row = db.prepare('SELECT * FROM remote_sessions WHERE id_hash = ?').get(idHash) as RemoteSessionDbRow | undefined;
+      return row ? toRemoteSession(row) : null;
+    },
+
+    listRemoteSessions(): StoredRemoteSession[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM remote_sessions ORDER BY created_at, id_hash').all() as unknown as RemoteSessionDbRow[];
+      return rows.map(toRemoteSession);
+    },
+
+    deleteRemoteSession(idHash: string): boolean {
+      assertOpen();
+      if (!UI_SESSION_HASH_RE.test(idHash)) return false;
+      const apply = (): boolean => {
+        const info = db.prepare('DELETE FROM remote_sessions WHERE id_hash = ?').run(idHash);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    deleteAllRemoteSessions(): number {
+      assertOpen();
+      const apply = (): number => {
+        const info = db.prepare('DELETE FROM remote_sessions').run();
+        return Number(info.changes);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
     },
 
     upsertAccount(input: UpsertAccountInput): void {

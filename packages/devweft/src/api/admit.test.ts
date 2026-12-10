@@ -16,9 +16,29 @@ function admitWith(overrides: Partial<AdmitInput>, routeScope?: 'read' | 'approv
     origins: new Set([OWN_ORIGIN]),
     bearerToken: TOKEN,
     hasUiSession: () => false,
+    remoteHosts: new Set(),
+    resolveRemoteSession: () => null,
     ...overrides,
   };
   return admit(input, routeScope === undefined ? {} : { scope: routeScope });
+}
+
+const REMOTE_HOST = 'dw-phone.tailnet.example.test';
+const REMOTE_ORIGIN = `https://${REMOTE_HOST}`;
+const REMOTE_SID = 'remote-session-id-value-0123456789abcdef';
+
+function remoteInput(overrides: Partial<AdmitInput> = {}): AdmitInput {
+  return {
+    method: 'GET',
+    headers: { host: REMOTE_HOST },
+    authorities: new Set([HOST]),
+    origins: new Set([OWN_ORIGIN]),
+    bearerToken: TOKEN,
+    hasUiSession: () => false,
+    remoteHosts: new Set([REMOTE_HOST]),
+    resolveRemoteSession: (sid) => (sid === REMOTE_SID ? { id: `hash-${sid}`, scopes: ['read', 'approve'] } : null),
+    ...overrides,
+  };
 }
 
 test('foreign Host is refused 421 bad-host (scenario: Foreign Host refused)', () => {
@@ -128,6 +148,142 @@ test('remote principal never receives local scope (scenario: Remote principal ne
     { scope: 'local' },
   );
   assert.deepEqual(res, { ok: false, status: 403, code: 'insufficient-scope' });
+});
+
+test('unlisted host is refused 403 remote-host while remote mode is on (scenario: Unlisted host refused)', () => {
+  const res = admit(
+    remoteInput({ headers: { host: 'unlisted.example.test', authorization: `Bearer ${TOKEN}` } }),
+    { scope: 'read' },
+  );
+  assert.deepEqual(res, { ok: false, status: 403, code: 'remote-host' });
+});
+
+test('remote-looking host is refused 421 bad-host while remote mode is off (scenario: Remote request refused while remote mode is off)', () => {
+  const res = admitWith(
+    { headers: { host: REMOTE_HOST, authorization: `Bearer ${TOKEN}` } },
+    'read',
+  );
+  assert.deepEqual(res, { ok: false, status: 421, code: 'bad-host' });
+});
+
+test('correct bearer token via a remote host is refused 403 and grants no principal (scenario: Bearer token via remote host refused)', () => {
+  const res = admit(
+    remoteInput({ headers: { host: REMOTE_HOST, authorization: `Bearer ${TOKEN}` } }),
+    { scope: 'read' },
+  );
+  assert.deepEqual(res, { ok: false, status: 403, code: 'bearer-remote-refused' });
+});
+
+test('remote session cookie admits a read route on the allowed host (scenario: Remote read and gate approval admitted)', () => {
+  const res = admit(
+    remoteInput({ headers: { host: REMOTE_HOST, cookie: `__Host-dw_remote=${REMOTE_SID}` } }),
+    { scope: 'read' },
+  );
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal(res.principal.kind, 'remote');
+    assert.deepEqual(res.principal.scopes, ['read', 'approve']);
+  }
+});
+
+test('remote session cookie admits an approve route with https Origin (scenario: Remote read and gate approval admitted)', () => {
+  const res = admit(
+    remoteInput({
+      method: 'POST',
+      headers: { host: REMOTE_HOST, origin: REMOTE_ORIGIN, cookie: `__Host-dw_remote=${REMOTE_SID}` },
+    }),
+    { scope: 'approve' },
+  );
+  assert.equal(res.ok, true);
+  if (res.ok) assert.equal(res.principal.kind, 'remote');
+});
+
+test('remote mutation without https Origin is refused 403 (scenario: Remote change without https Origin refused)', () => {
+  const res = admit(
+    remoteInput({
+      method: 'POST',
+      headers: { host: REMOTE_HOST, cookie: `__Host-dw_remote=${REMOTE_SID}` },
+    }),
+    { scope: 'approve' },
+  );
+  assert.deepEqual(res, { ok: false, status: 403, code: 'remote-origin-required' });
+});
+
+test('remote mutation with http Origin is refused (scenario: Remote change without https Origin refused)', () => {
+  const res = admit(
+    remoteInput({
+      method: 'POST',
+      headers: { host: REMOTE_HOST, origin: `http://${REMOTE_HOST}`, cookie: `__Host-dw_remote=${REMOTE_SID}` },
+    }),
+    { scope: 'approve' },
+  );
+  assert.deepEqual(res, { ok: false, status: 403, code: 'bad-origin' });
+});
+
+test('remote mutation with a foreign https Origin is refused 403 bad-origin', () => {
+  const res = admit(
+    remoteInput({
+      method: 'POST',
+      headers: { host: REMOTE_HOST, origin: 'https://evil.example.test', cookie: `__Host-dw_remote=${REMOTE_SID}` },
+    }),
+    { scope: 'approve' },
+  );
+  assert.deepEqual(res, { ok: false, status: 403, code: 'bad-origin' });
+});
+
+test('remote principal on a local-scope route is refused 403 insufficient-scope (scenario: Remote terminal input refused / Remote principal never receives local scope)', () => {
+  const res = admit(
+    remoteInput({
+      method: 'POST',
+      headers: { host: REMOTE_HOST, origin: REMOTE_ORIGIN, cookie: `__Host-dw_remote=${REMOTE_SID}` },
+    }),
+    { scope: 'local' },
+  );
+  assert.deepEqual(res, { ok: false, status: 403, code: 'insufficient-scope' });
+});
+
+test('resolver scopes have local stripped defensively for remote principals', () => {
+  const res = admit(
+    remoteInput({
+      resolveRemoteSession: () => ({ id: 'hash-x', scopes: ['read', 'approve', 'local'] }),
+      headers: { host: REMOTE_HOST, cookie: '__Host-dw_remote=whatever' },
+    }),
+    { scope: 'local' },
+  );
+  assert.deepEqual(res, { ok: false, status: 403, code: 'insufficient-scope' });
+});
+
+test('expired or revoked remote session (resolver null) is refused 401 (scenario: Expired remote session refused / Revoked remote session refused)', () => {
+  const res = admit(
+    remoteInput({
+      resolveRemoteSession: () => null,
+      headers: { host: REMOTE_HOST, cookie: `__Host-dw_remote=${REMOTE_SID}` },
+    }),
+    { scope: 'read' },
+  );
+  assert.deepEqual(res, { ok: false, status: 401, code: 'unauthenticated' });
+});
+
+test('remote cookie presented with a loopback Host is ignored and refused 401 (scenario: Remote cookie useless on loopback host)', () => {
+  let resolved = false;
+  const res = admitWith(
+    {
+      headers: { host: HOST, cookie: `__Host-dw_remote=${REMOTE_SID}` },
+      resolveRemoteSession: () => { resolved = true; return { id: 'hash-x', scopes: ['read'] }; },
+      remoteHosts: new Set([REMOTE_HOST]),
+    },
+    'read',
+  );
+  assert.deepEqual(res, { ok: false, status: 401, code: 'unauthenticated' });
+  assert.equal(resolved, false, 'the remote resolver must not run on the loopback path');
+});
+
+test('remote cookie does not rescue a wrong bearer token on the loopback host', () => {
+  const res = admitWith(
+    { headers: { host: HOST, authorization: 'Bearer wrong-token-value', cookie: `__Host-dw_remote=${REMOTE_SID}` } },
+    'read',
+  );
+  assert.deepEqual(res, { ok: false, status: 401, code: 'unauthenticated' });
 });
 
 test('admitted principal lacking the route scope is refused 403 insufficient-scope (scenario: Missing scope refused)', () => {

@@ -52,7 +52,7 @@ test('secret and token keys are rejected as forbidden', () => {
 });
 
 test('remote-access and pairing keys are rejected as forbidden', () => {
-  for (const [key, value] of [['remoteAccess', true], ['pairing', 'abc']] as const) {
+  for (const [key, value] of [['remoteAccess', true], ['pairing', 'abc'], ['remote', { allowedHosts: ['phone.example.test'] }]] as const) {
     const issues = validateConfigObject(FILE, {
       $schema: 'urn:devweft:schema:config:v1',
       [key]: value,

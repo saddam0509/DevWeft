@@ -33,6 +33,11 @@ import type {
 
 const DEFAULT_API_VERSION = '1.0.0';
 const COOKIE_NAME = 'dw_session';
+// M7-03 remote access (ADR-027): pairing codes live 5 minutes, remote
+// sessions 12 h; the session cookie is a `__Host-` cookie.
+const REMOTE_COOKIE_NAME = '__Host-dw_remote';
+const PAIRING_TTL_MS = 5 * 60_000;
+const REMOTE_SESSION_TTL_MS = 12 * 3_600_000;
 
 /**
  * Injected knowledge search (M3-02, ADR-025): the api module never imports
@@ -93,7 +98,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access';
 }
 
 const ROUTES: readonly Route[] = [
@@ -175,6 +180,14 @@ const ROUTES: readonly Route[] = [
   // to the handler, which additionally gates it with the human-principal
   // check (ADR-017). Nothing runs without an explicit choice in the body.
   { method: 'POST', segments: ['v1', 'projects', ':id', 'onboarding'], scope: 'local', kind: 'command' },
+  // --- M7-03 remote access (ADR-027, DW-019): pairing codes are issued
+  // locally only (`local` scope, loopback Host); redemption happens on an
+  // allowed remote Host (read scope via the pairing credential); revoke and
+  // status are local-only. All pass the same admit() gate.
+  { method: 'POST', segments: ['v1', 'remote', 'pairing'], scope: 'local', kind: 'pairing-issue' },
+  { method: 'POST', segments: ['v1', 'remote', 'pair'], scope: 'read', kind: 'pair-redeem' },
+  { method: 'POST', segments: ['v1', 'remote', 'revoke'], scope: 'local', kind: 'remote-revoke' },
+  { method: 'GET', segments: ['v1', 'remote', 'access'], scope: 'local', kind: 'remote-access' },
 ];
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
@@ -318,6 +331,10 @@ interface ApiInternals {
   subscribers: Set<(event: StoredEvent) => void>;
   /** Built web UI dir (M5-01); null ⇒ static serving disabled. */
   uiDistDir: string | null;
+  /** Exact remote Host allowlist, lower-cased (M7-03); empty ⇒ remote mode off. */
+  remoteHosts: ReadonlySet<string>;
+  /** Live SSE responses per remote session hash (M7-03 revocation). */
+  remoteStreams: Map<string, Set<http.ServerResponse>>;
 }
 
 const KNOWLEDGE_KINDS = new Set(['doc', 'spec', 'adr', 'task', 'code']);
@@ -328,6 +345,10 @@ function errorMessageFor(code: string): string {
     case 'bad-host': return 'Host is not DevWeft loopback authority';
     case 'bad-origin': return 'Origin is not DevWeft origin';
     case 'ui-origin-required': return 'cookie-authenticated mutation requires DevWeft Origin';
+    case 'remote-host': return 'host is not in the remote allowlist';
+    case 'bearer-remote-refused': return 'bearer token is never accepted through a remote host';
+    case 'remote-origin-required': return 'remote mutation requires the https Origin of the exact host';
+    case 'pairing-expired': return 'pairing code expired';
     case 'unauthenticated': return 'missing or invalid credentials';
     case 'insufficient-scope': return 'principal lacks the required scope';
     case 'no-scope-declared': return 'route declares no scope';
@@ -512,6 +533,12 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     ssePollMs: options.ssePollMs ?? 50,
     subscribers: new Set(),
     uiDistDir: options.uiDistDir !== undefined && existsSync(join(options.uiDistDir, 'index.html')) ? resolve(options.uiDistDir) : null,
+    // M7-03 (ADR-027): serve-time allowlist only (flag/env), never a config
+    // file (ADR-031). Entries are exact Host values, matched lower-cased.
+    remoteHosts: new Set((options.remoteAccess?.allowedHosts ?? [])
+      .map((h) => h.trim().toLowerCase())
+      .filter((h) => h !== '')),
+    remoteStreams: new Map(),
   };
 
   const host = options.host ?? '127.0.0.1';
@@ -561,7 +588,37 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     }
   }
 
-  function handleEvents(req: http.IncomingMessage, res: http.ServerResponse): void {
+  /**
+   * Resolve a plaintext remote session id to its live hashed session
+   * (M7-03): `{ id: <hash>, scopes }` for a live, unexpired row, else
+   * `null`; an expired row is pruned lazily on read (single writer).
+   * Hashing stays here, storage is the store port's (as with UI sessions).
+   */
+  function resolveRemoteSession(sid: string): { id: string; scopes: readonly Scope[] } | null {
+    const idHash = hashId(sid);
+    const row = internals.store.getRemoteSession(idHash);
+    if (row === null) return null;
+    if (row.expiresAt <= now()) {
+      internals.store.deleteRemoteSession(idHash);
+      return null;
+    }
+    const scopes = row.scopes.filter(
+      (s): s is Scope => s === 'read' || s === 'approve' || s === 'local',
+    );
+    return { id: idHash, scopes };
+  }
+
+  /** End every live SSE stream of one remote session hash, at once (M7-03). */
+  function closeRemoteStreams(idHash: string): void {
+    const streams = internals.remoteStreams.get(idHash);
+    if (streams === undefined) return;
+    internals.remoteStreams.delete(idHash);
+    for (const res of streams) {
+      try { res.end(); } catch { /* stream already gone */ }
+    }
+  }
+
+  function handleEvents(req: http.IncomingMessage, res: http.ServerResponse, principal?: Principal): void {
     let afterId: number;
     try {
       afterId = parseLastEventId(req.headers['last-event-id']);
@@ -601,9 +658,27 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
       }
     }, internals.ssePollMs);
     poll.unref?.();
+    // M7-03: a remote principal's streams are tracked by session hash so
+    // local revocation can close them immediately.
+    if (principal !== undefined && principal.kind === 'remote') {
+      const idHash = principal.id;
+      let set = internals.remoteStreams.get(idHash);
+      if (set === undefined) {
+        set = new Set();
+        internals.remoteStreams.set(idHash, set);
+      }
+      set.add(res);
+    }
     req.on('close', () => {
       clearInterval(poll);
       internals.subscribers.delete(send);
+      if (principal !== undefined && principal.kind === 'remote') {
+        const set = internals.remoteStreams.get(principal.id);
+        if (set !== undefined) {
+          set.delete(res);
+          if (set.size === 0) internals.remoteStreams.delete(principal.id);
+        }
+      }
     });
   }
 
@@ -696,6 +771,51 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         const { route, params } = matched;
         const routeDecl: RouteDecl = { scope: route.scope };
         const { authorities, origins } = authoritiesAndOrigins();
+
+        // --- M7-03 pairing redemption (ADR-027): the pairing code is the
+        // credential, and it travels in the body, which admit() never reads.
+        // Resolve it here exactly as the other credential resolvers are
+        // resolved: peek (never consume) a live code and, only when the
+        // request Host is in the remote allowlist, supply the override
+        // principal admit() then subjects to the full Host/Origin/bearer/
+        // scope gauntlet. An expired code is consumed on presentation and
+        // its 401 is remapped to `pairing-expired` below. The handler
+        // consumes a live code atomically after admission passes, so a
+        // refusal (bad Origin, bearer, ...) never burns the code.
+        let pairBody: unknown = null;
+        let pairExpired = false;
+        let pairOverride: Principal | undefined;
+        if (route.kind === 'pair-redeem') {
+          let raw = '';
+          try {
+            raw = await readBody(req);
+          } catch {
+            raw = '';
+          }
+          if (raw.trim() !== '') {
+            try {
+              pairBody = JSON.parse(raw) as unknown;
+            } catch {
+              pairBody = null;
+            }
+          }
+          const presentedCode = pairBody !== null && typeof pairBody === 'object' && !Array.isArray(pairBody)
+            ? (pairBody as { code?: unknown }).code
+            : undefined;
+          if (typeof presentedCode === 'string' && presentedCode !== '') {
+            const codeHash = hashId(presentedCode);
+            const row = internals.store.getPairingCode(codeHash);
+            if (row !== null && secretEqual(codeHash, row.codeHash)) {
+              if (row.expiresAt <= now()) {
+                internals.store.consumePairingCode(codeHash);
+                pairExpired = true;
+              } else if (internals.remoteHosts.has((req.headers.host ?? '').toLowerCase())) {
+                pairOverride = { kind: 'remote', id: `pairing:${codeHash.slice(0, 12)}`, scopes: ['read'] };
+              }
+            }
+          }
+        }
+
         const admitInput: AdmitInput = {
           method,
           headers: {
@@ -708,10 +828,17 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           origins,
           bearerToken: token,
           hasUiSession: (id) => options.store.hasUiSession(hashId(id)),
+          remoteHosts: internals.remoteHosts,
+          resolveRemoteSession: (sid) => resolveRemoteSession(sid),
+          ...(pairOverride !== undefined ? { principalOverride: pairOverride } : {}),
         };
         const result = admit(admitInput, routeDecl);
         if (!result.ok) {
-          writeAdmitRefusal(res, result.status, result.code, redactor);
+          if (route.kind === 'pair-redeem' && pairExpired && result.status === 401) {
+            writeAdmitRefusal(res, 401, 'pairing-expired', redactor);
+          } else {
+            writeAdmitRefusal(res, result.status, result.code, redactor);
+          }
           return;
         }
         const { principal, scopes } = result;
@@ -947,8 +1074,133 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             }
             return;
           }
+          case 'pairing-issue': {
+            // M7-03 (ADR-027): local-scope admission already ran; issuance
+            // is loopback-only by scope. The plaintext code exists only in
+            // this response; the store keeps its SHA-256 hash, and the
+            // event carries expiry only — never the code or its hash.
+            const code = randomBytes(12).toString('base64url');
+            const codeHash = hashId(code);
+            const createdAt = now();
+            const expiresAt = createdAt + PAIRING_TTL_MS;
+            internals.store.addPairingCode(codeHash, expiresAt, createdAt);
+            internals.store.appendEvent({
+              kind: 'remote.pairing-issued',
+              actor: principal.kind,
+              payload: { expiresAt },
+            });
+            writeJson(res, 201, { code, expiresAt }, redactor);
+            redactor.registerSecret(code);
+            return;
+          }
+          case 'pair-redeem': {
+            // Admission passed via the pairing override (allowed remote
+            // Host, https Origin, read scope). Consume atomically now:
+            // single-use is a schema fact. Mint a 32-byte session id;
+            // store only its hash; set the __Host- cookie. The event
+            // carries the session hash prefix only — never plaintext.
+            const presentedCode = pairBody !== null && typeof pairBody === 'object' && !Array.isArray(pairBody)
+              ? (pairBody as { code?: unknown }).code
+              : undefined;
+            if (typeof presentedCode !== 'string' || presentedCode === '') {
+              writeEnvelope(res, 400, 'bad-request', 'code is required', redactor);
+              return;
+            }
+            const codeHash = hashId(presentedCode);
+            const row = internals.store.consumePairingCode(codeHash);
+            if (row === null || !secretEqual(codeHash, row.codeHash)) {
+              writeAdmitRefusal(res, 401, 'unauthenticated', redactor);
+              return;
+            }
+            const createdAt = now();
+            if (row.expiresAt <= createdAt) {
+              writeAdmitRefusal(res, 401, 'pairing-expired', redactor);
+              return;
+            }
+            const sid = randomId();
+            const idHash = hashId(sid);
+            const expiresAt = createdAt + REMOTE_SESSION_TTL_MS;
+            internals.store.addRemoteSession(idHash, {
+              expiresAt,
+              scopes: ['read', 'approve'],
+              createdAt,
+            });
+            internals.store.appendEvent({
+              kind: 'remote.session-created',
+              actor: 'remote',
+              payload: { sessionId: idHash.slice(0, 12), expiresAt },
+            });
+            const body = JSON.stringify({ session: { expiresAt } });
+            res.writeHead(200, {
+              'content-type': 'application/json',
+              'cache-control': 'no-store',
+              'set-cookie': `${REMOTE_COOKIE_NAME}=${sid}; Secure; HttpOnly; SameSite=Strict; Path=/`,
+            });
+            res.end(redactor.redact(body));
+            redactor.registerSecret(presentedCode);
+            redactor.registerSecret(sid);
+            return;
+          }
+          case 'remote-revoke': {
+            // M7-03 (ADR-027): local scope only. Deleting the row refuses
+            // the cookie everywhere; tracked SSE streams end at once.
+            const raw = await readBody(req);
+            let body: unknown = null;
+            if (raw.trim() !== '') {
+              try {
+                body = JSON.parse(raw) as unknown;
+              } catch {
+                writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                return;
+              }
+            }
+            const obj = body !== null && typeof body === 'object' && !Array.isArray(body)
+              ? (body as Record<string, unknown>)
+              : null;
+            if (obj !== null && obj.all === true) {
+              const hashes = internals.store.listRemoteSessions().map((r) => r.idHash);
+              const count = internals.store.deleteAllRemoteSessions();
+              for (const idHash of hashes) closeRemoteStreams(idHash);
+              internals.store.appendEvent({
+                kind: 'remote.sessions-revoked',
+                actor: principal.kind,
+                payload: { count },
+              });
+              writeJson(res, 200, { revoked: count }, redactor);
+              return;
+            }
+            const idHash = obj !== null && typeof obj.idHash === 'string' ? obj.idHash : null;
+            if (idHash === null) {
+              writeEnvelope(res, 400, 'bad-request', 'idHash or all is required', redactor);
+              return;
+            }
+            const revoked = internals.store.deleteRemoteSession(idHash);
+            closeRemoteStreams(idHash);
+            internals.store.appendEvent({
+              kind: 'remote.session-revoked',
+              actor: principal.kind,
+              payload: { sessionId: idHash.slice(0, 12), revoked },
+            });
+            writeJson(res, 200, { revoked: revoked ? 1 : 0 }, redactor);
+            return;
+          }
+          case 'remote-access': {
+            // M7-03 (ADR-027): local scope only; hashes only, active
+            // sessions only. Expired rows are pruned lazily by the
+            // resolver on use; listing filters them out here.
+            const t = now();
+            const sessions = internals.store.listRemoteSessions()
+              .filter((r) => r.expiresAt > t)
+              .map((r) => ({ idHash: r.idHash, createdAt: r.createdAt, expiresAt: r.expiresAt }));
+            writeJson(res, 200, {
+              enabled: internals.remoteHosts.size > 0,
+              allowedHosts: [...internals.remoteHosts],
+              sessions,
+            }, redactor);
+            return;
+          }
           case 'events': {
-            handleEvents(req, res);
+            handleEvents(req, res, principal);
             return;
           }
           case 'catalogue': {

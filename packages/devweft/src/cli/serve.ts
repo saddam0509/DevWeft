@@ -102,6 +102,13 @@ export interface ServeOptions {
    */
   /** M5-01 (ADR-019): built web UI dir to serve; null disables; default auto-detects packages/web/dist. */
   uiDistDir?: string | null;
+  /**
+   * M7-03 remote access (ADR-027): exact remote Host values allowed while
+   * remote mode is on. Supplied at serve invocation (`--remote-host` /
+   * `DEVWEFT_REMOTE_HOSTS`) only — never a config file (ADR-031). Absent ⇒
+   * remote mode off (the default). The listener still binds loopback only.
+   */
+  remoteHosts?: readonly string[];
   dispatch?: {
     repositories?: Record<string, string>;
     runtimeRoot?: string;
@@ -111,6 +118,44 @@ export interface ServeOptions {
     mcpServerPath?: string;
     reconcile?: ReconcileOptions;
   };
+}
+
+/**
+ * Parse the serve-time remote host allowlist (M7-03, ADR-027): repeatable
+ * `--remote-host <host>` / `--remote-host=<host>` flags (each value may be
+ * comma-separated) plus the `DEVWEFT_REMOTE_HOSTS` env list. Entries are
+ * exact Host values; a scheme prefix (`https://`) is stripped defensively,
+ * values are trimmed and de-duplicated case-insensitively, order kept.
+ * Never read from a config file (ADR-031).
+ */
+export function parseServeRemoteHosts(args: readonly string[], env: Record<string, string | undefined>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (value: string): void => {
+    const trimmed = value.trim().replace(/^https?:\/\//i, '').trim();
+    if (trimmed === '') return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(trimmed);
+  };
+  const fromEnv = env.DEVWEFT_REMOTE_HOSTS;
+  if (typeof fromEnv === 'string') {
+    for (const part of fromEnv.split(',')) push(part);
+  }
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg === '--remote-host') {
+      const next = args[i + 1];
+      if (typeof next === 'string' && !next.startsWith('--')) {
+        for (const part of next.split(',')) push(part);
+        i++;
+      }
+    } else if (arg.startsWith('--remote-host=')) {
+      for (const part of arg.slice('--remote-host='.length).split(',')) push(part);
+    }
+  }
+  return out;
 }
 
 /** Outcome of one dispatched attempt (M1-12 serve dispatch). */
@@ -2283,6 +2328,11 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       quota: activeHandler.quotaSeam(),
       port: options.port ?? 0,
       ...(uiDistDir !== undefined ? { uiDistDir } : {}),
+      // M7-03 (ADR-027): serve-time remote allowlist only (flag/env,
+      // ADR-031); absent/empty ⇒ remote mode off; listener stays loopback.
+      ...(options.remoteHosts !== undefined && options.remoteHosts.length > 0
+        ? { remoteAccess: { allowedHosts: options.remoteHosts } }
+        : {}),
     });
   } catch (err) {
     io.stderr(`devweft serve: failed to create API server: ${err instanceof Error ? err.message : String(err)}\n`);
@@ -2303,6 +2353,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   const uiToken = server.mintUiBootstrapToken();
   writeFileSync(join(roots.data, 'ui-url.txt'), `http://127.0.0.1:${bound.port}/ui?t=${uiToken}\n`, { mode: 0o600 });
   io.stdout(`devweft serve listening on http://127.0.0.1:${bound.port}\n`);
+  if (options.remoteHosts !== undefined && options.remoteHosts.length > 0) {
+    io.stdout(`devweft serve: remote mode on (allowed hosts: ${options.remoteHosts.join(', ')})\n`);
+  }
 
   logger.log('info', 'serve', 'controller started', { port: bound.port });
 

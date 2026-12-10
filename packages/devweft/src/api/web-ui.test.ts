@@ -43,7 +43,7 @@ function makeFixtureDist(): { dir: string; dist: string } {
 }
 
 async function withServer(
-  fn: (ctx: { token: string; server: ApiServer; port: number; auth: Record<string, string>; dist?: string }) => Promise<void>,
+  fn: (ctx: { token: string; server: ApiServer; port: number; auth: Record<string, string>; dist?: string | undefined }) => Promise<void>,
   options: { dist?: string } = {},
 ): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-ui-api-'));
@@ -73,15 +73,16 @@ test('admitted GET / serves index.html with strict CSP (scenario: Built UI loads
       const res = await request(port, 'GET', '/', auth);
       assert.equal(res.status, 200);
       assert.equal(res.body, INDEX_HTML);
-      assert.match(res.headers['content-type'] ?? '', /text\/html/);
-      const csp = res.headers['content-security-policy'] ?? '';
+      const h = res.headers;
+      assert.match(h['content-type'] as string, /text\/html/);
+      const csp = h['content-security-policy'] as string;
       assert.match(csp, /default-src 'self'/);
       assert.match(csp, /script-src 'self'/);
       assert.match(csp, /connect-src 'self'/);
       assert.match(csp, /frame-ancestors 'none'/);
       assert.doesNotMatch(csp, /unsafe-inline/);
       assert.doesNotMatch(csp, /unsafe-eval/);
-      assert.equal(res.headers['x-content-type-options'], 'nosniff');
+      assert.equal(res.headers['x-content-type-options'] as string, 'nosniff');
     }, { dist: fx.dist });
   } finally { rmSync(fx.dir, { recursive: true, force: true }); }
 });
@@ -107,7 +108,7 @@ test('hashed asset serves with CSP; unknown asset is the 404 envelope (scenario:
       const js = await request(port, 'GET', '/assets/app.js', auth);
       assert.equal(js.status, 200);
       assert.equal(js.body, ASSET_JS);
-      assert.match(js.headers['content-security-policy'] ?? '', /default-src 'self'/);
+      assert.match(js.headers['content-security-policy'] as string, /default-src 'self'/);
       const missing = await request(port, 'GET', '/assets/nope.js', auth);
       assert.equal(missing.status, 404);
       const body = JSON.parse(missing.body) as { error?: { code?: string } };

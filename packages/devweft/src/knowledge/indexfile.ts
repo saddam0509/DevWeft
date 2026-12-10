@@ -22,7 +22,7 @@ export interface OpenIndexFileOptions {
   dataRoot: string;
   projectId: string;
   trigram: boolean;
-  onCorrupt?: (projectId: string, message: string) => void;
+  onCorrupt?: ((projectId: string, message: string) => void) | undefined;
 }
 
 export interface IndexFileHandle {

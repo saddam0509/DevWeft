@@ -236,7 +236,7 @@ test('create refuses invalid task id, project id or slug before any git command 
 
 test('git is spawned with an argument array and no shell (runner receives argv)', async () => {
   const fx = makeFixture();
-  const seen: Array<{ args: string[]; cwd?: string }> = [];
+  const seen: Array<{ args: string[]; cwd?: string | undefined }> = [];
   const realRunner: GitRunner = (args, opts2) => {
     seen.push({ args, cwd: opts2?.cwd });
     const r = spawnSync('git', args, { cwd: opts2?.cwd, encoding: 'utf8', env: gitEnv });

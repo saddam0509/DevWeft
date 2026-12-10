@@ -121,7 +121,7 @@ test('the same tree gives byte-identical notices and SBOM regardless of input or
 
 test('a complex licence expression is rendered as a CycloneDX expression, not a bare id', () => {
   const sbom = JSON.parse(renderSbom(
-    [{ name: 'alpha', version: '1.0.0', license: 'MIT OR Apache-2.0', source: 'https://example.test/a.tgz', bundled: true }],
+    [{ name: 'alpha', version: '1.0.0', license: 'MIT OR Apache-2.0' }],
     { name: 'devweft', version: '0.0.0' },
   )) as { components: Array<{ licenses: Array<{ license: { id?: string; expression?: string } }> }> };
   assert.equal(sbom.components[0]?.licenses[0]?.license.expression, 'MIT OR Apache-2.0');

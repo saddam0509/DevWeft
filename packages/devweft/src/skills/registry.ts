@@ -11,6 +11,7 @@
 // caller. Other modules import only `index.ts`; Node built-ins only; no
 // network calls; nothing from a skill is ever executed.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import type { Stats } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import type { Store, StoredSkillRegistryEntry } from '../store/index.ts';
 import { requireHumanPrincipal } from '../accounts/index.ts';
@@ -158,9 +159,9 @@ function copyTreeAsFiles(sourceDir: string, destDir: string): void {
         throw new SkillsError(`copyTreeAsFiles: unsupported symlink target at ${srcPath}`);
       }
     };
-    const copyFile = (srcPath: string, dstPath: string, st: ReturnType<typeof statSync>): void => {
+    const copyFile = (srcPath: string, dstPath: string, st: Stats): void => {
       writeFileSync(dstPath, readFileSync(srcPath), process.platform === 'win32' ? {} : { mode: 0o600 });
-      if (process.platform !== 'win32' && (st.mode & 0o111) !== 0) {
+      if (process.platform !== 'win32' && (Number(st.mode) & 0o111) !== 0) {
         try { chmodSync(dstPath, 0o700); } catch { /* best effort: exec bit */ }
       }
     };

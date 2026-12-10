@@ -105,7 +105,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
   }
 
   // Eligibility inputs held in memory (no store column yet — see types.ts).
-  const taskCtx = new Map<string, { role: 'worker' | 'architect' | 'reviewer'; minContext?: number; requireReasoning?: boolean }>();
+  const taskCtx = new Map<string, { role: 'worker' | 'architect' | 'reviewer'; minContext?: number | undefined; requireReasoning?: boolean | undefined }>();
 
   const projectSettings = (projectId: string): ProjectSettings =>
     projects.get(projectId) ?? { id: projectId, trainingConsent: false };

@@ -103,6 +103,7 @@ test('recommendation reads the profile through the injected probe', async () => 
   });
   const probe = { freeRamMb: () => 16384, freeVramMb: () => 16384 };
   const [recs] = await recommendLocalModels([view], { probe, role: 'worker' });
+  assert.ok(recs);
   assert.equal(recs.fit.fit, 'fits-gpu');
   assert.equal(probeCalls(probe), 2);
 });
@@ -118,5 +119,6 @@ function gpuProfile(): DeviceProfile {
 async function recommendLocalCandidate(view: LocalCandidateView, profile: DeviceProfile, role: 'worker' | 'architect' | 'reviewer') {
   const probe = { freeRamMb: () => profile.freeRamMb, freeVramMb: () => profile.freeVramMb ?? undefined };
   const [recs] = await recommendLocalModels([view], { probe, role });
+  assert.ok(recs);
   return recs;
 }

@@ -454,6 +454,10 @@ export function createOnboardingService(options: OnboardingServiceOptions): Onbo
         return { choice, projectId, imported: [], tasks: [], refused: { reason: outcome.reason } };
       }
       const imported: ImportedItem[] = [];
+      if (outcome.op !== 'read-issues') {
+        appendChoice(projectId, actor, { choice, outcome: 'issue-import-refused', reason: 'unexpected-op' });
+        return { choice, projectId, imported: [], tasks: [], refused: { reason: 'unexpected-op' } };
+      }
       for (const raw of outcome.issues) {
         const issue = toGhIssue(raw);
         if (issue === null) continue;

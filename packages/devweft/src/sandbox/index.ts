@@ -18,12 +18,12 @@ export interface SandboxLimits {
 export interface SandboxSpec {
   command: string;
   args?: string[];
-  cwd?: string;
-  writablePaths?: string[];
-  readOnlyPaths?: string[];
-  network?: boolean;
-  env?: Record<string, string>;
-  limits?: SandboxLimits;
+  cwd?: string | undefined;
+  writablePaths?: string[] | undefined;
+  readOnlyPaths?: string[] | undefined;
+  network?: boolean | undefined;
+  env?: Record<string, string> | undefined;
+  limits?: SandboxLimits | undefined;
 }
 
 export type SandboxExitReason = 'completed' | 'crashed' | 'killed' | 'limit' | 'sandbox-unavailable';
@@ -43,7 +43,7 @@ export interface LevelInfo {
 
 export interface SandboxHandle {
   /** Spawned process id; undefined when no process started (`sandbox-unavailable`). */
-  pid?: number;
+  pid?: number | undefined;
   level: SandboxLevel;
   label: string;
   stdout: NodeJS.ReadableStream | null;

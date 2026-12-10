@@ -41,7 +41,7 @@ const COOKIE_NAME = 'dw_session';
  * route answers 501 like other unwired handlers.
  */
 export interface KnowledgeSearchSeam {
-  search(input: { projectId: string; query: string; limit?: number }): Array<{
+  search(input: { projectId: string; query: string; limit?: number | undefined }): Array<{
     path: string;
     kind: string;
     snippet: string;
@@ -107,11 +107,29 @@ export interface LicencesSeam {
   licences(): LicenceEntry[] | null;
 }
 
+/**
+ * Injected learning aids view (M6-04, DW-021; ADR-017/018/025): serve passes
+ * the controller-owned learning module's aids (structure view, Git command
+ * equivalents, checklist entry point) through `createApiServer` options. The
+ * api module never imports the learning module. Absent ⇒ 501 like other
+ * seams; failing seam ⇒ 503.
+ */
+export interface LearningSeam {
+  aids(projectId: string): {
+    projectId: string;
+    learningOn: boolean;
+    state: 'indexed' | 'not-indexed';
+    entries: Array<{ path: string; kind: string }>;
+    git: Array<{ action: string; command: string; effect: string }>;
+    checklistEntryPoint: { id: string; label: string } | null;
+  };
+}
+
 interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'task-diff' | 'licences' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'task-diff' | 'licences';
 }
 
 const ROUTES: readonly Route[] = [
@@ -166,6 +184,14 @@ const ROUTES: readonly Route[] = [
   // scope, served from the injected live-probe seam — the api module
   // probes nothing itself.
   { method: 'GET', segments: ['v1', 'device'], scope: 'read', kind: 'device' },
+  // Learning aids (M6-04, DW-021; ADR-017/018/025): reads are read-scope and
+  // served from the injected controller-owned learning seam — the api module
+  // opens no index and imports no learning module. The explain write is
+  // local-scope and delegates to the handler, which gates it with the
+  // privileged-principal check and stores the labelled record as an event.
+  { method: 'GET', segments: ['v1', 'learning', 'project', ':projectId', 'aids'], scope: 'read', kind: 'learning-aids' },
+  { method: 'GET', segments: ['v1', 'learning', 'explanations'], scope: 'read', kind: 'learning-explanations' },
+  { method: 'POST', segments: ['v1', 'learning', 'tasks', ':taskId', 'explain'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'local', kind: 'command' },
   // Git remotes (ADR-028; M4-01): reads are read-scope and served from the
   // store; writes (connect, scope changes, push, GitHub ops) are local-scope
@@ -328,17 +354,19 @@ interface ApiInternals {
   now: () => number;
   apiVersion: string;
   devweftVersion: string;
-  handlers?: ApiServerOptions['handlers'];
+  handlers?: ApiServerOptions['handlers'] | undefined;
   /** Injected knowledge search seam (M3-02); absent ⇒ route answers 501. */
-  knowledge?: KnowledgeSearchSeam;
+  knowledge?: KnowledgeSearchSeam | undefined;
   /** Injected supervision view builder (M3-09); absent ⇒ route answers 501. */
-  supervision?: import('./types.ts').SupervisionSeam;
+  supervision?: import('./types.ts').SupervisionSeam | undefined;
   /** Injected device seam (M6-01); absent ⇒ route answers 501. */
-  device?: DeviceSeam;
+  device?: DeviceSeam | undefined;
   /** Injected quota view seam (M2-09); absent ⇒ route answers 501. */
-  quota?: QuotaSeam;
+  quota?: QuotaSeam | undefined;
+  /** Injected learning aids seam (M6-04); absent ⇒ route answers 501. */
+  learning?: LearningSeam | undefined;
   /** Injected licences seam (M5-02); absent ⇒ route answers 501. */
-  licences?: LicencesSeam;
+  licences?: LicencesSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -516,7 +544,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam; device?: DeviceSeam; quota?: QuotaSeam; licences?: LicencesSeam; supervision?: import('./types.ts').SupervisionSeam }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -534,6 +562,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     supervision: options.supervision,
     device: options.device,
     quota: options.quota,
+    learning: options.learning,
     licences: options.licences,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
@@ -1002,6 +1031,37 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             } catch {
               writeEnvelope(res, 503, 'device-unavailable', 'device profile unavailable', redactor);
             }
+            return;
+          }
+          case 'learning-aids': {
+            // Read-scope admission already ran (ADR-018). The seam is the
+            // controller-owned learning module (ADR-017/025); the api module
+            // opens no index file. Unwired -> 501, failing seam -> 503.
+            if (!internals.learning) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const projectId = decodeURIComponent(params.projectId as string);
+            try {
+              writeJson(res, 200, internals.learning.aids(projectId), redactor);
+            } catch {
+              writeEnvelope(res, 503, 'learning-unavailable', 'learning aids unavailable', redactor);
+            }
+            return;
+          }
+          case 'learning-explanations': {
+            // Read-scope admission already ran (ADR-018). Stored explanation
+            // records are labelled events in the store (M6-04); reads never
+            // change task state and never call a model.
+            const taskId = url.searchParams.get('taskId');
+            if (taskId === null || taskId === '') {
+              writeEnvelope(res, 400, 'bad-request', 'taskId query parameter is required', redactor);
+              return;
+            }
+            const rows = internals.store.listEvents({ limit: 10000 })
+              .filter((e) => e.kind === 'learning.explanation' && e.payload !== null && typeof e.payload === 'object' && (e.payload as Record<string, unknown>).taskId === taskId)
+              .map((e) => e.payload as Record<string, unknown>);
+            writeJson(res, 200, { taskId, label: 'generated', source: 'data', explanations: rows }, redactor);
             return;
           }
           case 'events': {

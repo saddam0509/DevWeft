@@ -36,7 +36,7 @@ export interface ExecutionExit {
 
 export interface ExecutionHandle {
   /** Sandbox pid; undefined when no process started (`sandbox-unavailable`). */
-  pid?: number;
+  pid?: number | undefined;
   level: SandboxLevel;
   label: string;
   taskId: string;
@@ -97,7 +97,7 @@ export interface AgentCliDefinition {
 
 /** Refused start: no current lease, ineligible candidate, or CLI out of range. */
 export class StartRefusedError extends Error {
-  readonly foundVersion?: string;
+  readonly foundVersion?: string | undefined;
   constructor(message: string, foundVersion?: string) {
     super(message);
     this.name = 'StartRefusedError';
@@ -185,22 +185,22 @@ export const ENV_ALLOWLIST = ['PATH', 'LANG', 'LC_ALL', 'TERM', 'TZ'] as const;
 export interface BuildWorkerEnvInput {
   parentEnv: Record<string, string | undefined>;
   /** Selected candidate's account id; only its entry is merged. */
-  accountId?: string;
+  accountId?: string | undefined;
   /** Ordinary account variables keyed by account id (e.g. a fake CLI's steering vars). */
-  accountEnv?: Record<string, Record<string, string>>;
+  accountEnv?: Record<string, Record<string, string>> | undefined;
   /**
    * Secret account variables keyed by account id (e.g. API keys from the
    * keychain). Merged into the worker env like ordinary vars, but only these
    * values are ever registered with the shared redactor.
    */
-  secretEnv?: Record<string, Record<string, string>>;
+  secretEnv?: Record<string, Record<string, string>> | undefined;
   mcp?: {
     taskId: string; owner: string; token: number; checkoutPath: string; serverPath: string;
     /** Per-attempt controller socket (M1-12); replaces any database path. */
-    socketPath?: string;
+    socketPath?: string | undefined;
     /** 32-byte per-attempt capability; environment of the MCP child only. */
-    capability?: string;
-  };
+    capability?: string | undefined;
+  } | undefined;
 }
 
 /**
@@ -302,11 +302,12 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
   const defs = options.definitions ?? [opencodeDefinition()];
   const defaultDef = defs.find((d) => d.id === options.defaultDefinitionId) ?? defs[0];
   if (!defaultDef) throw new Error('at least one agent-CLI definition is required');
+  const resolvedDefaultDef: AgentCliDefinition = defaultDef;
   const parentEnv = options.parentEnv ?? process.env;
   const live = new Map<ExecutionHandle, LiveHandle>();
 
   function definitionFor(id?: string): AgentCliDefinition {
-    if (id === undefined) return defaultDef;
+    if (id === undefined) return resolvedDefaultDef;
     const found = defs.find((d) => d.id === id);
     if (!found) throw new StartRefusedError(`unknown agent-CLI definition: ${id}`);
     return found;

@@ -94,6 +94,10 @@ The system SHALL also allow: ready→blocked, running→blocked, blocked→ready
 - **WHEN** the architect integrates a `reviewed` task into `ai/integration`, then a human approves the merge to a protected branch
 - **THEN** the tasks row status becomes `integrated` and then `approved-merge`; `main` is unchanged (ADR-028)
 
+#### Scenario: Clean exit without completion report is worker loss
+- **WHEN** a worker exits cleanly while `running` under a lease token that never called `task_complete` or saved a checkpoint for this attempt, and the controller is alive
+- **THEN** the tasks row status becomes `retryable` with reason `exited-without-report`, the lease is released at exit, the checkout and checkpoints are kept, exactly one launch exists per attempt, and repeated silent exits exhaust the retry budget into `failed` — never a relaunch under the same token
+
 ### Requirement: Eligibility-gated leasing
 The scheduler SHALL build ctx from the task (role, minContext, requireReasoning) and project settings, and lease a task only to an eligible candidate (`eligible` is true exactly when reasons is empty); when none is eligible, controller-recovery's no-eligible-model behaviour applies (task stays `ready`, reasons recorded as an event). (ADR-021; PRD DW-008, DW-023)
 

@@ -63,7 +63,7 @@ The scheduler tick SHALL promote complete drafts with satisfied dependencies to 
 
 #### Scenario: No eligible candidate leaves the task ready with reasons recorded
 - **WHEN** the scheduler evaluates a task and finds no candidate with `eligible()` returning empty reasons
-- **THEN** the task stays `ready`, an events row records the reasons, and no model call is made
+- **THEN** the task stays `ready`, an events row records the reasons, and no model call is made; the event is emitted when the blocked state starts or its reasons change, never once per tick with an identical payload
 
 #### Scenario: Global cap reached in another project
 - **WHEN** the global cap is reached by tasks of project A
@@ -88,6 +88,14 @@ The scheduler tick SHALL promote complete drafts with satisfied dependencies to 
 #### Scenario: Restarted controller sweeps expired leases from the store
 - **WHEN** a controller restarts over the same store file after a lease expired
 - **THEN** its next tick returns the expired `leased` task to `ready` (or moves the expired `running` task to `retryable`) without any in-memory lease record
+
+#### Scenario: Repeated ticks with unchanged reasons emit one event
+- **WHEN** the scheduler ticks many times and the no-eligible reasons for a ready task do not change
+- **THEN** exactly one `no-eligible-candidate` event exists for that blocked state
+
+#### Scenario: Changed reasons and re-blocking emit fresh events
+- **WHEN** the reasons change while the task stays blocked, or the task becomes schedulable and later blocks again
+- **THEN** a new `no-eligible-candidate` event is emitted for the new blocked state
 
 ### Requirement: Review queue recording and human approval gate
 The controller SHALL queue `task_complete` work for review in a store `reviews` row, record pass/fail verdicts on that row, integrate `reviewed` work, and refuse `approveMerge` for any non-human actor; failed and rejected work stays traceable. (PRD DW-009; ADR-014, ADR-017, ADR-028)

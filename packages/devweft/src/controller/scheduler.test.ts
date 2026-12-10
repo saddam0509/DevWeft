@@ -39,6 +39,143 @@ test('no eligible candidate leaves task ready with reasons recorded (scenario: N
   h.cleanup();
 });
 
+// M8-05 correction 2 (#79): the dispatcher's exit handler applies exactly
+// one fenced lifecycle transition per worker exit. A clean exit with NO
+// MCP report (no task_complete, no checkpoint+stop) is worker loss:
+// running -> retryable, lease released, one transition event; a stale
+// token or an already-moved task is a no-op (attempt-exited stands).
+test('clean exit without a completion report is worker loss (scenario: Clean exit without completion report is worker loss)', () => {
+  const h = harness();
+  h.controller.createTask(completeTaskInput('t1'));
+  h.controller.tick();
+  const lease = h.store.currentLease('t1');
+  assert.ok(lease);
+  h.controller.markRunning('t1', lease.owner, lease.token);
+
+  const row = h.controller.applyAttemptExit({ taskId: 't1', owner: lease.owner, token: lease.token, reason: 'completed', reported: false });
+  assert.equal(row.status, 'retryable');
+  assert.equal(h.store.currentLease('t1'), null, 'lease released at exit so a later tick can re-lease');
+
+  const transitions = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'transition' && e.taskId === 't1');
+  const loss = transitions.filter((e) => (e.payload as { to?: string }).to === 'retryable');
+  assert.equal(loss.length, 1, 'exactly one retryable transition');
+  assert.equal((loss[0]?.payload as { reason?: string } | undefined)?.reason, 'exited-without-report');
+
+  // The exit is fenced and idempotent: a second application under the same
+  // token (now released) moves nothing, and a stale token never does.
+  const again = h.controller.applyAttemptExit({ taskId: 't1', owner: lease.owner, token: lease.token, reason: 'crashed', reported: false });
+  assert.equal(again.status, 'retryable');
+  const stale = h.controller.applyAttemptExit({ taskId: 't1', owner: lease.owner, token: lease.token + 99, reason: 'crashed', reported: false });
+  assert.equal(stale.status, 'retryable');
+  assert.equal(
+    h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'transition' && e.taskId === 't1' && (e.payload as { to?: string }).to === 'retryable').length,
+    1,
+    'no second transition',
+  );
+  h.cleanup();
+});
+
+test('completed exit after an MCP report applies no second transition (scenario: Clean task_complete exit queues review)', () => {
+  const h = harness();
+  h.controller.createTask(completeTaskInput('t1'));
+  h.controller.tick();
+  const lease = h.store.currentLease('t1');
+  assert.ok(lease);
+  h.controller.markRunning('t1', lease.owner, lease.token);
+  h.controller.completeTask('t1', lease.owner, lease.token);
+  assert.equal(h.store.getTask('t1')?.status, 'awaiting-review');
+
+  const row = h.controller.applyAttemptExit({ taskId: 't1', owner: lease.owner, token: lease.token, reason: 'completed', reported: true });
+  assert.equal(row.status, 'awaiting-review', 'MCP-applied state stands; the exit handler adds nothing');
+  const transitions = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'transition' && e.taskId === 't1' && (e.payload as { to?: string }).to === 'retryable');
+  assert.equal(transitions.length, 0, 'no retryable transition after task_complete');
+  h.cleanup();
+});
+
+test('crashed exit is worker loss even without a report (scenario: Unexpected crash is worker loss)', () => {
+  const h = harness();
+  h.controller.createTask(completeTaskInput('t1'));
+  h.controller.tick();
+  const lease = h.store.currentLease('t1');
+  assert.ok(lease);
+  h.controller.markRunning('t1', lease.owner, lease.token);
+
+  const row = h.controller.applyAttemptExit({ taskId: 't1', owner: lease.owner, token: lease.token, reason: 'crashed', reported: false });
+  assert.equal(row.status, 'retryable');
+  assert.equal(h.store.currentLease('t1'), null);
+  const loss = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'transition' && e.taskId === 't1' && (e.payload as { to?: string }).to === 'retryable');
+  assert.equal(loss.length, 1);
+  assert.equal((loss[0]?.payload as { reason?: string } | undefined)?.reason, 'worker-loss');
+  h.cleanup();
+});
+
+// M8-05 (item 2, #79): a blocked task must not flood the store with one
+// identical `no-eligible-candidate` event per scheduler tick. Emit on
+// blocked-state start or reason change only; unblocking then blocking
+// again emits a fresh event.
+test('repeated ticks with unchanged reasons emit exactly one no-eligible-candidate event (scenario: Repeated ticks with unchanged reasons emit one event)', () => {
+  const paid = {
+    provider: 'acme', model: 'paid-1',
+    entry: { cost: { input: 3, output: 15 }, tool_call: true, reasoning: true, limit: { context: 128000 } },
+    listed: true,
+    overlay: { access: 'api-key', trainsOnPrompts: false },
+    account: { id: 'a1', signedIn: true },
+  };
+  const h = harness({ candidates: [paid] });
+  h.controller.createTask(completeTaskInput('t1'));
+  for (let i = 0; i < 20; i++) h.controller.tick();
+  assert.equal(h.store.getTask('t1')?.status, 'ready');
+  const events = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'no-eligible-candidate');
+  assert.equal(events.length, 1, `expected 1 blocked event in 20 ticks, got ${events.length}`);
+  h.cleanup();
+});
+
+test('changed reasons emit a new event; unblocking then blocking again emits a new one (scenario: Changed reasons and re-blocking emit fresh events)', () => {
+  // One candidate whose account sign-in flips through the injected object:
+  // ticking signed-out gives signed-out; signing in (still paid) changes
+  // the reasons to spend-paid only.
+  const paid = {
+    provider: 'acme', model: 'paid-1',
+    entry: { cost: { input: 3, output: 15 }, tool_call: true, reasoning: true, limit: { context: 128000 } },
+    listed: true,
+    overlay: { access: 'api-key', trainsOnPrompts: false },
+    account: { id: 'a1', signedIn: false },
+  };
+  const h = harness({ candidates: [paid] });
+  h.controller.createTask(completeTaskInput('t1'));
+  h.controller.tick();
+  h.controller.tick();
+  let events = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'no-eligible-candidate');
+  assert.equal(events.length, 1);
+  assert.ok((events[0]?.payload as { reasons?: string[] } | undefined)?.reasons?.includes('signed-out'));
+
+  (paid.account as { signedIn: boolean }).signedIn = true;
+  h.controller.tick();
+  h.controller.tick();
+  events = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'no-eligible-candidate');
+  assert.equal(events.length, 2, 'reason change emits a fresh event');
+  assert.ok((events[1]?.payload as { reasons?: string[] } | undefined)?.reasons?.includes('spend-paid'));
+
+  // Unblock: make the candidate eligible so the task leases, then expire
+  // the lease back to ready while the candidate is paid again — blocking
+  // again must emit a third event.
+  paid.entry = { cost: { input: 0, output: 0 }, tool_call: true, reasoning: true, limit: { context: 128000 } };
+  h.controller.tick();
+  assert.equal(h.store.getTask('t1')?.status, 'leased');
+  events = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'no-eligible-candidate');
+  assert.equal(events.length, 2, 'leasing emits no blocked event');
+
+  paid.entry = { cost: { input: 3, output: 15 }, tool_call: true, reasoning: true, limit: { context: 128000 } };
+  h.controller.transition('t1', 'running', { actor: 'scheduler' });
+  h.controller.transition('t1', 'blocked', { actor: 'scheduler', reason: 'wait' });
+  h.controller.transition('t1', 'ready', { actor: 'scheduler', reason: 'retry' });
+  h.controller.tick();
+  h.controller.tick();
+  events = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'no-eligible-candidate');
+  assert.equal(events.length, 3, 're-blocking after unblocking emits a fresh event');
+  h.cleanup();
+});
+
 test('empty candidate list leaves task ready with an event naming no candidates', () => {
   const h = harness({ candidates: [] });
   h.controller.createTask(completeTaskInput('t1'));

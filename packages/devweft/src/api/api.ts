@@ -751,6 +751,14 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
       res.write(sseFrame(event, redactor));
       lastSent = event.id;
     }
+    // M8-05 correction (#79): one named `replay-complete` marker right
+    // after the replay, so bounded one-shot readers (`logs --events`
+    // without `-f`) can end deterministically instead of guessing with an
+    // idle timer. It carries no `id:` line, so it never moves a client's
+    // Last-Event-ID, and it is a *named* event, so `EventSource.onmessage`
+    // handlers (web UI) never receive it. Sent exactly once per
+    // connection, also when nothing replayed (`lastId` = the resume id).
+    res.write(`event: replay-complete\ndata: {"lastId":${lastSent}}\n\n`);
     const send = (event: StoredEvent): void => {
       if (event.id > lastSent) {
         res.write(sseFrame(event, redactor));

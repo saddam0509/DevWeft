@@ -581,16 +581,119 @@ test('logs -f resumes after controller restart with no gap or duplicate (--event
     }
     assert.ok(idsAfter.length > idsBefore.length, 'resume delivered new events after restart');
 
-    // Retained alias: `logs --events` reaches the same SSE path. With the
-    // server stopped it reports the interruption (the retry window) instead
-    // of exiting silently — asserted on the alias invocation.
+    // Retained alias: `logs --events -f` reaches the same SSE follow path.
+    // With the server stopped it reports the interruption (the retry
+    // window) instead of exiting silently — asserted on the alias
+    // invocation in follow mode. (Without `-f`, `--events` is one-shot and
+    // exits 0; covered by the dedicated one-shot test below.)
     await serve.stop();
     serve = null;
-    const alias = await runCli(['logs', '--events', '--json'], { env, timeoutMs: 20000 });
+    const alias = await runCli(['logs', '--events', '-f', '--json'], { env, timeoutMs: 20000 });
     assert.notEqual(alias.code, 0, `alias should report an unresumable stream: ${alias.stdout} ${alias.stderr}`);
     assert.match(alias.stderr, /interrupted|could not resume|unreachable/i, alias.stderr);
   } finally {
     if (serve) await serve.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// M8-05 (item 3, #79): without `-f`/`--follow`, `logs --events` (and
+// `logs --task <id>`, with or without `--events`) print what exists and
+// exit 0; only `-f` follows. Before the fix `logs --events` streamed
+// forever (timed out after 20 s holding 170 lines).
+test('logs --events without -f prints stored events and exits 0 (scenario: logs --events without -f prints stored events and exits)', async () => {
+  const home = tempHome();
+  let serve: ServeFixture | null = null;
+  try {
+    serve = await startServe(home);
+    const env = envFor(home);
+    const plan = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't1',
+      '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
+    ], { env });
+    assert.equal(plan.code, 0, plan.stderr);
+
+    // The plan creates a draft; the scheduler tick (draft→ready transition
+    // event) lands within a second. Poll the one-shot until it prints
+    // something — each poll is itself a one-shot that must exit 0.
+    let oneShot = await runCli(['logs', '--events', '--json'], { env, timeoutMs: 10000 });
+    for (let i = 0; i < 20 && oneShot.stdout.trim() === ''; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      oneShot = await runCli(['logs', '--events', '--json'], { env, timeoutMs: 10000 });
+    }
+    assert.equal(oneShot.code, 0, `one-shot logs --events must exit 0: ${oneShot.stdout} ${oneShot.stderr}`);
+    const lines = oneShot.stdout.trim().split('\n').filter(Boolean);
+    assert.ok(lines.length >= 1, 'stored events printed');
+    const ids = lines.map((l) => (JSON.parse(l) as { id: number }).id);
+    for (let i = 1; i < ids.length; i++) assert.ok((ids[i] as number) > (ids[i - 1] as number), `ids not increasing: ${ids.join(',')}`);
+    assert.match(oneShot.stdout, /transition/, 'stored transition events printed');
+
+    // Human (non-JSON) one-shot also exits 0.
+    const human = await runCli(['logs', '--events'], { env, timeoutMs: 10000 });
+    assert.equal(human.code, 0, human.stderr);
+    assert.match(human.stdout, /transition/);
+
+    // The task file surface without -f already exits; with --events it must
+    // behave the same (file read, one-shot).
+    const taskLogs = await runCli(['logs', '--task', 't1', '--events'], { env, timeoutMs: 10000 });
+    assert.equal(taskLogs.code === 0 || taskLogs.code === 1, true, `task logs one-shot exits promptly: ${taskLogs.stdout} ${taskLogs.stderr}`);
+
+    // Follow mode still streams: `logs --events -f` stays alive until SIGINT.
+    const follower = spawn(process.execPath, [MAIN, 'logs', '--events', '-f', '--json'], {
+      cwd: REPO_ROOT,
+      env: { ...process.env, ...envFor(home) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let followed = '';
+    follower.stdout?.on('data', (c: Buffer) => { followed += c.toString('utf8'); });
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(follower.exitCode, null, 'follow mode must still be running (not one-shot)');
+    assert.ok(followed.length > 0, 'follow mode delivered stored events');
+    follower.kill('SIGINT');
+    const followCode = await new Promise<number | null>((r) => follower.once('close', (c) => r(c)));
+    assert.equal(followCode, 0, 'SIGINT during follow exits 0');
+  } finally {
+    if (serve) await serve.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// M8-05 correction (#79): a one-shot `logs --events` whose connection
+// drops before the server's replay-complete marker must exit non-zero
+// with a clear message — never a partial snapshot reported as success.
+test('logs --events without -f exits non-zero when the stream drops before replay completes', async () => {
+  const home = tempHome();
+  try {
+    const fake = http.createServer((req, res) => {
+      if (req.url === '/v1/version') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ api: '1.0.0', devweft: '0.1.0' }));
+        return;
+      }
+      if (req.url === '/v1/events') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+        res.write(`id: 1\ndata: ${JSON.stringify({ id: 1, kind: 'transition', actor: 'tester', payload: {} })}\n\n`);
+        res.end(); // drop mid-replay: marker never arrives
+        return;
+      }
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { code: 'not-found', message: 'not found' } }));
+    });
+    await new Promise<void>((r) => fake.listen(0, '127.0.0.1', () => r()));
+    const addr = fake.address();
+    assert.ok(addr && typeof addr === 'object');
+    mkdirSync(join(home, 'data'), { recursive: true });
+    mkdirSync(join(home, 'config'), { recursive: true });
+    writeFileSync(join(home, 'config', 'api-token'), 'synthetic-token-for-replay-drop-test\n');
+    writeFileSync(join(home, 'data', 'livedata.json'), JSON.stringify({ port: addr.port, pid: 0 }));
+    try {
+      const res = await runCli(['logs', '--events', '--json'], { env: envFor(home), timeoutMs: 10000 });
+      assert.notEqual(res.code, 0, `must not exit 0 on a truncated replay: ${res.stdout} ${res.stderr}`);
+      assert.match(res.stderr, /interrupted before replay completed/i, res.stderr);
+    } finally {
+      await new Promise<void>((r) => fake.close(() => r()));
+    }
+  } finally {
     rmSync(home, { recursive: true, force: true });
   }
 });

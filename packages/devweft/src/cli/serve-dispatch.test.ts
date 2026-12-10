@@ -123,11 +123,13 @@ test('eligible fake run launches, records launch+exit evidence, and preserves th
     // Checkout/checkpoint evidence is preserved for review.
     const checkoutPath = join(s.dir, 'checkouts', 'p1', 't1');
     assert.ok(existsSync(join(checkoutPath, '.git')), 'checkout preserved after the run');
-    // The worker exited cleanly; the task is awaiting review (completion
-    // recorded by the controller) or running until completion is signalled:
-    // either way a worker was started only for the eligible lease.
+    // The fake CLI exits 0 silently (no MCP task_complete): M8-05
+    // correction 2 — a clean exit without a completion report is worker
+    // loss. The task is retryable with the lease released, never left
+    // `running` under a dead attempt (the relaunch loop).
     const status = s.store.getTask('t1')?.status;
-    assert.ok(status === 'running' || status === 'awaiting-review', `unexpected status ${status}`);
+    assert.equal(status, 'retryable', `silent clean exit must be retryable, got ${status}`);
+    assert.equal(s.store.currentLease('t1'), null, 'lease released at exit');
     await s.dispatcher.shutdown();
   } finally { closeAll(s); }
 });

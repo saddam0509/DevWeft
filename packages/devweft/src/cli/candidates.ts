@@ -12,6 +12,7 @@ import type { Gateway } from '../gateway/index.ts';
 import type { ListingResult, ListingSource } from '../listing/index.ts';
 import { accountStateFor } from '../accounts/index.ts';
 import { resolveCandidate, resolveGatewayRoute } from '../models/index.ts';
+import type { ReviewedOverlayEntry } from '../models/index.ts';
 import type {
   Account,
   Candidate,
@@ -72,6 +73,15 @@ export interface BuildCandidatesOptions {
   now?: () => number;
   /** Gateway provider name for alias detection. Default `omniroute`. */
   gatewayProviderName?: string;
+  /**
+   * Startup-loaded reviewed-overlay-file entries (M8-05, #79): owner-reviewed
+   * evidence that fills gaps in the stored evidence — entry cost/limit/
+   * tool_call, overlay access/training, and listing — for rebuilt
+   * candidates. Absent or refused file ⇒ undefined/empty ⇒ no file evidence.
+   * The caller passes only loader-validated entries; stored evidence wins
+   * per field, and nothing is inferred beyond what the owner wrote.
+   */
+  reviewOverlayEntries?: ReadonlyArray<ReviewedOverlayEntry> | undefined;
 }
 
 function parseRunnerKey(key: string): { provider: string; model: string } | undefined {
@@ -131,6 +141,33 @@ export async function buildCandidates(
       ? { provider, model, overlay: overlayByProvider.get(provider) as Overlay }
       : undefined);
 
+  // Reviewed-overlay-file evidence (M8-05, #79): entries already validated
+  // by the owner-only loader. Fills only gaps the stored layers leave:
+  // entry cost/limit/tool_call fields, overlay access/training, and listing
+  // (source `overlay`). Stored evidence always wins per field; an entry
+  // without cost leaves the price unknown (fail-closed).
+  const reviewByKey = new Map<string, ReviewedOverlayEntry>();
+  for (const entry of options?.reviewOverlayEntries ?? []) {
+    reviewByKey.set(keyOf(entry.provider, entry.model), entry);
+  }
+  const reviewEvidenceFor = (provider: string, model: string): ModelEntry | undefined => {
+    const review = reviewByKey.get(keyOf(provider, model));
+    if (!review) return undefined;
+    const entry: ModelEntry = {};
+    if (review.cost !== undefined) entry.cost = { ...review.cost };
+    if (review.limit !== undefined) entry.limit = { ...review.limit };
+    entry.tool_call = review.toolCall;
+    return entry;
+  };
+  const reviewOverlayFor = (provider: string, model: string): Overlay | undefined => {
+    const review = reviewByKey.get(keyOf(provider, model));
+    if (!review) return undefined;
+    return {
+      access: review.access,
+      ...(review.trainsOnPrompts !== undefined ? { trainsOnPrompts: review.trainsOnPrompts } : {}),
+    };
+  };
+
   // Live listing: a failed source lists nothing and emits an event.
   let listedModels = new Set<string>();
   let listingSource: 'runner' | 'gateway' = 'runner';
@@ -154,8 +191,10 @@ export async function buildCandidates(
     const key = keyOf(provider, model);
     if (listedModels.has(key)) return { listed: true, source: listingSource };
     // A reviewed overlay entry for the exact provider/model also counts as
-    // listing evidence (design decision 3; source `overlay`).
-    if (overlayByKey.has(key)) return { listed: true, source: 'overlay' };
+    // listing evidence (design decision 3; source `overlay`) — whether it
+    // reached the controller as a stored overlay row or as startup-loaded
+    // reviewed-file evidence (M8-05).
+    if (overlayByKey.has(key) || reviewByKey.has(key)) return { listed: true, source: 'overlay' };
     return { listed: false };
   };
 
@@ -171,11 +210,33 @@ export async function buildCandidates(
   };
 
   // Evidence sets handed to the resolver (catalogue + live listing + overlay).
+  // Stored catalogue/overlay evidence wins per field; the reviewed file
+  // fills gaps only (M8-05): a field the stored entry does not state (cost,
+  // limit.context, tool_call) is supplied from the file entry; a stored
+  // value is never overwritten. A stored overlay always beats the file
+  // overlay for the same key. Gateway members take the same gap fill
+  // through this join, exactly like stored rows would.
   const evidenceFor = (provider: string, model: string): ResolveEvidence => {
     const decision = listingDecisionFor(provider, model);
     const liveListing: LiveListingEvidence[] = decision.listed ? [{ provider, model, listed: true }] : [];
-    const overlayRow = overlayEvidenceFor(provider, model);
-    const catalogueRow = catalogueByKey.get(keyOf(provider, model));
+    const overlayRow = overlayEvidenceFor(provider, model) ??
+      (reviewOverlayFor(provider, model) !== undefined
+        ? { provider, model, overlay: reviewOverlayFor(provider, model) as Overlay }
+        : undefined);
+    const storedRow = catalogueByKey.get(keyOf(provider, model));
+    const reviewEntry = reviewEvidenceFor(provider, model);
+    let catalogueRow: CatalogueEvidence | undefined;
+    if (storedRow && reviewEntry) {
+      const merged: ModelEntry = { ...storedRow.entry };
+      if (merged.cost === undefined && reviewEntry.cost !== undefined) merged.cost = reviewEntry.cost;
+      if (reviewEntry.limit?.context !== undefined && merged.limit?.context === undefined) {
+        merged.limit = { ...merged.limit, context: reviewEntry.limit.context };
+      }
+      if (merged.tool_call === undefined && reviewEntry.tool_call !== undefined) merged.tool_call = reviewEntry.tool_call;
+      catalogueRow = { provider, model, entry: merged };
+    } else {
+      catalogueRow = storedRow ?? (reviewEntry ? { provider, model, entry: reviewEntry } : undefined);
+    }
     return {
       ...(catalogueRow ? { catalogue: [catalogueRow] } : {}),
       liveListing,

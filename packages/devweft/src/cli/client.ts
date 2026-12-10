@@ -292,12 +292,82 @@ export class LoopbackClient {
     return { lastId, interrupted: false };
   }
 
+  /**
+   * One-shot events read (M8-05 correction, #79): replay the stored events
+   * after `afterId` once and return them — for `logs --events` without
+   * `-f`, which prints what exists and exits instead of following forever.
+   * The server ends every replay with an id-less named `replay-complete`
+   * marker; this read resolves successfully only when that marker arrives
+   * (deterministic end-of-replay, however slowly the replay is delivered).
+   * If the stream ends, errors or is refused before the marker, the
+   * outcome is `interrupted` — a partial snapshot is never a success.
+   * A caller `signal` abort is a clean stop, not an interruption.
+   */
+  async readEventsOnce(opts: {
+    afterId: number;
+    onEvent: (event: Record<string, unknown>) => void;
+    signal?: AbortSignal | undefined;
+    roots?: DataRoots | undefined;
+  }): Promise<{ lastId: number; interrupted: boolean; message?: string }> {
+    let lastId = opts.afterId;
+    let host = this.host;
+    let port = this.port;
+    if (opts.roots) {
+      const live = readLiveData(opts.roots);
+      if (live !== null) port = live.port;
+    }
+    const refusal = loopbackRefusal(host);
+    if (refusal !== null) return { lastId, interrupted: true, message: refusal };
+    if (opts.signal?.aborted) return { lastId, interrupted: false };
+
+    return new Promise((resolvePromise) => {
+      let settled = false;
+      const done = (r: { lastId: number; interrupted: boolean; message?: string }): void => {
+        if (settled) return;
+        settled = true;
+        resolvePromise(r);
+      };
+      const ctrl = new AbortController();
+      const onAbort = (): void => {
+        ctrl.abort();
+        done({ lastId, interrupted: false });
+      };
+      if (opts.signal) opts.signal.addEventListener('abort', onAbort, { once: true });
+      void this.streamOnce(host, port, opts.afterId, (event) => {
+        const id = typeof event.id === 'number' ? event.id : lastId;
+        if (id > lastId) lastId = id;
+        opts.onEvent(event);
+      }, ctrl.signal, (markerLastId) => {
+        // The marker is the deterministic end of the replay: every stored
+        // event after `afterId` has been delivered. Stop the stream and
+        // report success (the marker itself is never delivered as data).
+        if (markerLastId > lastId) lastId = markerLastId;
+        ctrl.abort();
+        done({ lastId, interrupted: false });
+      }).then((outcome) => {
+        if (settled) return;
+        if (outcome.lastId > lastId) lastId = outcome.lastId;
+        if (ctrl.signal.aborted) {
+          // Caller abort (or the marker handler above, already settled).
+          done({ lastId, interrupted: false });
+        } else {
+          done({
+            lastId,
+            interrupted: true,
+            message: `event stream interrupted before replay completed: ${outcome.message ?? 'stream ended'}`,
+          });
+        }
+      });
+    });
+  }
+
   private async streamOnce(
     host: string,
     port: number,
     afterId: number,
     onEvent: (event: Record<string, unknown>) => void,
     signal: AbortSignal,
+    onReplayComplete?: ((lastId: number) => void) | undefined,
   ): Promise<{ lastId: number; endedCleanly: boolean; connected: boolean; message?: string }> {
     // Hard boundary (ADR-018): never dial a non-loopback host from the SSE
     // path either (followEvents() refuses earlier with the user report).
@@ -339,6 +409,16 @@ export class LoopbackClient {
               buf = buf.slice(idx + 2);
               const idMatch = /^id: (\d+)/m.exec(block);
               const dataMatch = /^data: (.*)$/m.exec(block);
+              // M8-05 correction (#79): the id-less named `replay-complete`
+              // marker ends the server's synchronous replay. Report it to
+              // the opt-in callback only — it never reaches `onEvent`, so
+              // follow mode ignores it exactly as before.
+              if (!idMatch && onReplayComplete && /^event: replay-complete$/m.test(block) && dataMatch) {
+                try {
+                  const parsed = JSON.parse(dataMatch[1] as string) as { lastId?: unknown };
+                  if (typeof parsed.lastId === 'number') onReplayComplete(parsed.lastId);
+                } catch { /* malformed marker: ignore */ }
+              }
               if (idMatch && dataMatch) {
                 lastSeenId = Number(idMatch[1]);
                 try {

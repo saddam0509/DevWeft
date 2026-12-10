@@ -31,6 +31,25 @@ test('parseConfigValue parses per schema kind and refuses bad values', () => {
   assert.throws(() => parseConfigValue(byKey.get('learning')!, 'yes'));
 });
 
+// M8-05 (item 1a, #79): the runbook spells `config set allowedRunners
+// '["local/fake-runner"]'`; the JSON-array spelling must store the array it
+// names (comma form keeps working; malformed JSON is refused, never stored
+// as a bracketed string element).
+test('parseConfigValue accepts a JSON-array spelling for string-array keys', () => {
+  const byKey = new Map(KEY_SPECS.map((s) => [s.key, s]));
+  const spec = byKey.get('allowedRunners')!;
+  assert.deepEqual(parseConfigValue(spec, '["local/fake-runner"]'), ['local/fake-runner']);
+  assert.deepEqual(parseConfigValue(spec, '["a/b", "c/d"]'), ['a/b', 'c/d']);
+  assert.deepEqual(parseConfigValue(spec, '[]'), []);
+  // The comma form is unchanged for hand-typed values.
+  assert.deepEqual(parseConfigValue(spec, 'a/b,c/d'), ['a/b', 'c/d']);
+  assert.deepEqual(parseConfigValue(spec, 'local/fake-runner'), ['local/fake-runner']);
+  // Malformed or mistyped JSON is refused, never stored as text.
+  assert.throws(() => parseConfigValue(spec, '["a/b"'));
+  assert.throws(() => parseConfigValue(spec, '[1,2]'));
+  assert.throws(() => parseConfigValue(spec, '["a/b", 3]'));
+});
+
 test('jsonLine emits exactly one JSON object per line', () => {
   const line = jsonLine({ id: 't1', status: 'draft' });
   assert.ok(!line.includes('\n'));

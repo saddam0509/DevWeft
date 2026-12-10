@@ -86,6 +86,8 @@ import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
 import { SkillsError, SkillRegistry, approveSkill, decideIntake, inspectIntake, landSkill, markSkillPathVerified, overrideSkill, promoteSkill, rejectSkill, revokeSkill, rollbackSkill, runScanners, verdictFor, verifySkill } from '../skills/index.ts';
 import type { SkillPathPlatform, SkillScannerPort } from '../skills/index.ts';
+import { PluginIntakeError, approvePlugin, createPluginHost, describeForApproval, landPlugin, revokePlugin } from '../plugins/index.ts';
+import type { PluginHost } from '../plugins/index.ts';
 import type { StoredSkillRegistryEntry } from '../store/index.ts';
 import { createOnboardingService, OnboardingError } from '../onboarding/index.ts';
 import type { ImportSource, ManualDef, OnboardingChoice, OnboardingService } from '../onboarding/index.ts';
@@ -1074,6 +1076,13 @@ export class ServeHandler implements TaskCommandHandler {
   private learningMod: Learning | undefined;
   /** M2-09: configured quota readers (design decision 3 — none by default). */
   private quotaReaders: readonly QuotaReader[] = [];
+  /**
+   * M7-02b (ADR-034/017): the controller-owned plugin host for revocation
+   * stops. Built lazily over the sandbox backend; tests may inject a stub
+   * through the constructor option so no process is ever started.
+   */
+  private readonly pluginHostOption: PluginHost | undefined;
+  private pluginHostInstance: PluginHost | undefined;
 
   constructor(
     store: Store,
@@ -1105,6 +1114,12 @@ export class ServeHandler implements TaskCommandHandler {
        * no model is ever called. Tests inject a stub that records calls.
        */
       explanationModel?: ExplanationModel | undefined;
+      /**
+       * M7-02b (ADR-034): injectable plugin host for revocation stops.
+       * Default: built lazily over the sandbox backend on first use. Tests
+       * inject a recording stub so no plugin process is ever started.
+       */
+      pluginHost?: PluginHost;
     },
   ) {
     this.store = store;
@@ -1119,6 +1134,7 @@ export class ServeHandler implements TaskCommandHandler {
     this.skillScanners = options?.skillScanners ?? [];
     this.deviceProbeFn = options?.deviceProbe ?? (() => createLiveProbe(dataRootPath));
     this.explanationModel = options?.explanationModel;
+    this.pluginHostOption = options?.pluginHost;
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
@@ -1482,6 +1498,12 @@ export class ServeHandler implements TaskCommandHandler {
     if (request.method === 'POST' && /^\/v1\/skills\/[^/]+\/commands$/.test(request.path)) {
       return this.handleSkillCommand(request, body);
     }
+    if (request.method === 'POST' && request.path === '/v1/plugins') {
+      return this.handlePluginAdd(request, body);
+    }
+    if (request.method === 'POST' && /^\/v1\/plugins\/[^/]+\/commands$/.test(request.path)) {
+      return this.handlePluginCommand(request, body);
+    }
     if (request.method === 'POST' && /^\/v1\/projects\/[^/]+\/leadership$/.test(request.path)) {
       return this.handleLeadershipCommand(request, body);
     }
@@ -1791,7 +1813,123 @@ export class ServeHandler implements TaskCommandHandler {
         return envelope(403, 'insufficient-scope', err.message);
       }
       if (err instanceof SkillsError) {
+        return envelope(400, skillsErrorCode(err.message), err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** The handler's plugin host (M7-02b): injected stub, else built lazily once over the sandbox backend. */
+  private pluginHost(): PluginHost {
+    if (this.pluginHostOption !== undefined) return this.pluginHostOption;
+    if (this.pluginHostInstance === undefined) {
+      this.pluginHostInstance = createPluginHost({ backend: createSandboxBackend() });
+    }
+    return this.pluginHostInstance;
+  }
+
+  /**
+   * Plugin intake additions (M7-02b, ADR-034/024/017; DW-012/DW-022): the
+   * local human adds a plugin from a local folder; it lands in quarantine,
+   * is inspected without running its code, and receives its tree digest.
+   * Nothing is approved or started. Admission (`local` scope) already ran
+   * in api.ts; the human-principal check runs first, before any write, so
+   * a remote, agent, or architect principal is refused (403, no intake
+   * row, nothing landed). `PluginIntakeError` maps to 400 with its code.
+   */
+  private handlePluginAdd(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+      const sourceDir = typeof body.sourceDir === 'string' ? body.sourceDir : '';
+      if (sourceDir === '' || !isAbsolute(sourceDir)) {
+        return envelope(400, 'bad-request', 'sourceDir must be a non-empty absolute path to a local plugin folder');
+      }
+      const landed = landPlugin(this.store, {
+        dataRoot: this.dataRootPath,
+        sourceDir,
+        // Generated intake id: no caller-supplied id frees an owner to
+        // squat/replay another intake's quarantine path.
+        actor: request.principal.id,
+        origin: 'controller-add',
+      });
+      const description = describeForApproval(this.store, landed.intakeId);
+      return {
+        status: 201,
+        body: {
+          intakeId: landed.intakeId,
+          name: description.name,
+          port: description.port,
+          risk: description.risk,
+          status: description.status,
+          fullNetwork: description.fullNetwork,
+        },
+      };
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        return envelope(403, 'insufficient-scope', err.message);
+      }
+      if (err instanceof PluginIntakeError) {
+        return envelope(400, err.code, err.message);
+      }
+      if (err instanceof SkillsError) {
         return envelope(400, 'bad-request', err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
+   * Plugin intake decisions (M7-02b, ADR-034/024/017; DW-012/DW-022):
+   * approve (with the full-network acknowledgement when origins are
+   * declared) / reject / revoke for one intake. Admission (`local` scope)
+   * already ran in api.ts; the human-principal check runs here with the
+   * admitted Principal before any write, and again inside the intake core
+   * (defence in depth). Refusals write nothing: no approval row, status
+   * unchanged. `reject` is the admission-time decline — it settles the
+   * intake through the plugin leg of `decideIntake` with no approval row;
+   * `overrideSkill`/`rejectSkill` are never called for plugins.
+   */
+  private async handlePluginCommand(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
+    try {
+      requireHumanPrincipal(request.principal);
+      const match = /^\/v1\/plugins\/([^/]+)\/commands$/.exec(request.path);
+      const intakeId = match ? decodeURIComponent(match[1] as string) : '';
+      const command = typeof body.command === 'string' ? body.command : '';
+      switch (command) {
+        case 'approve': {
+          const result = approvePlugin(this.store, {
+            intakeId,
+            principal: request.principal,
+            acknowledgeFullNetwork: body.acknowledgeFullNetwork === true,
+          });
+          return { status: 200, body: { plugin: result } };
+        }
+        case 'reject': {
+          const decision = decideIntake(this.store, intakeId, request.principal.id, {
+            eventKind: 'plugin.blocked',
+            allowPluginIntake: true,
+          });
+          return { status: 200, body: { plugin: { intakeId, status: decision.risk === 'high' ? 'blocked' : 'inspected', approved: false } } };
+        }
+        case 'revoke': {
+          const result = await revokePlugin(this.store, this.pluginHost(), {
+            intakeId,
+            principal: request.principal,
+          });
+          return { status: 200, body: { revocation: result } };
+        }
+        default:
+          return envelope(400, 'bad-request', `unknown plugin command "${command}"`);
+      }
+    } catch (err) {
+      if (err instanceof AccountsError) {
+        return envelope(403, 'insufficient-scope', err.message);
+      }
+      if (err instanceof PluginIntakeError) {
+        return envelope(400, err.code, err.message);
+      }
+      if (err instanceof SkillsError) {
+        return envelope(400, skillsErrorCode(err.message), err.message);
       }
       return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
     }
@@ -2279,6 +2417,15 @@ function serializeRegistryEntry(row: StoredSkillRegistryEntry): Record<string, u
 
 function envelope(status: number, code: string, message: string): TaskCommandResult {
   return { status, body: { error: { code, message } } };
+}
+
+/**
+ * Map a `SkillsError` message to its envelope code (M7-02b): kind-isolation
+ * refusals carry `WRONG_INTAKE_KIND` and keep that code; anything else stays
+ * `bad-request`.
+ */
+function skillsErrorCode(message: string): string {
+  return /WRONG_INTAKE_KIND/.test(message) ? 'WRONG_INTAKE_KIND' : 'bad-request';
 }
 
 function serializeTask(task: { id: string; projectId: string; status: string; branch?: string | null; attempt?: number; title?: string | null }): Record<string, unknown> {

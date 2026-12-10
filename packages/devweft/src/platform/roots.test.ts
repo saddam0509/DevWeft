@@ -171,7 +171,7 @@ test('Empty override values are treated as unset', () => {
   assert.equal(roots.config, '/xdg/config/devweft');
 });
 
-test('Roots are created with user-only permissions (0700)', () => {
+test('Roots are created with user-only permissions (0700)', { skip: process.platform === 'win32' ? 'POSIX mode bits only' : false }, () => {
   const base = mkdtempSync(join(tmpdir(), 'devweft-platform-'));
   try {
     const roots = Platform.paths({ platform: 'linux', homeDir: HOME, env: { DEVWEFT_HOME: base } });
@@ -328,7 +328,7 @@ test('win32 ensureRoots reports a surviving explicit ACE after read-back and doe
   }
 });
 
-test('POSIX ensureRoots never invokes the command runner', () => {
+test('POSIX ensureRoots never invokes the command runner', { skip: process.platform === 'win32' ? 'POSIX mode bits only' : false }, () => {
   const base = mkdtempSync(join(tmpdir(), 'devweft-platform-'));
   try {
     const roots = Platform.paths({ platform: 'linux', homeDir: HOME, env: { DEVWEFT_HOME: base } });

@@ -20,6 +20,7 @@ import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runLeaderCommand } from './leader.ts';
 import { runRemoteCommand } from './remote.ts';
+import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
@@ -63,6 +64,7 @@ Commands:
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
   leader show|set|auto --project <id> [candidates…]
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
+  onboard --project <id> analyse|import|manual|skip|defer
   approve <gate-id>
   ui
   about --licences           third-party notices (name, version, licence)
@@ -389,6 +391,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // controller owns the store and runs git; remote commands go through
       // its API and are gated server-side by the local scope (ADR-018).
       const code = await runRemoteCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'onboard': {
+      // Loopback client only (ADR-017 single writer, DW-015): the running
+      // controller owns the store; onboarding goes through its API and is
+      // gated server-side by the human-principal check (ADR-018).
+      const code = await runOnboardCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'provider': {

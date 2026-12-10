@@ -24,6 +24,20 @@ test('script and handler HTML in Markdown is inert (scenario: Script in Markdown
   assert.match(html, /&lt;script&gt;/);
 });
 
+test('mermaid fences are extracted so diagram source never reaches HTML (scenario: Malicious diagram cannot run script)', { skip: available ? false : SKIP_MSG }, async () => {
+  const mod = await import('../src/markdown.ts');
+  const source = '# T\n\n```mermaid\ngraph TD\n  A-->B\n  click A call alert(1)\n```\n\nAfter <script>x</script>';
+  const parts = mod.splitMermaidBlocks(source);
+  assert.equal(parts.length, 3);
+  assert.equal(parts[0]?.kind, 'markdown');
+  assert.equal(parts[1]?.kind, 'mermaid');
+  if (parts[1]?.kind === 'mermaid') assert.match(parts[1].source, /click A call/);
+  const html = mod.renderMarkdown(String((parts[0] as { source: string }).source));
+  assert.doesNotMatch(html, /click A/);
+  assert.doesNotMatch(html, /mermaid/);
+  assert.doesNotMatch(html, /<script/);
+});
+
 test('headings, lists and code render; javascript: links lose their anchor (scenario: Unsafe link schemes lose their anchor)', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await render('# Title\n\n- one\n- two\n\n```\ncode <b>x</b>\n```\n\n[bad](javascript:alert(1)) and [good](https://example.com)');
   assert.match(html, /<h1/);

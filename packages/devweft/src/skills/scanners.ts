@@ -174,6 +174,12 @@ export interface RunScannersResult {
 export function verifiedQuarantinePath(store: Store, dataRoot: string, intakeId: string): string {
   const intake = store.getSkillIntake(intakeId);
   if (intake === null) throw new SkillsError(`runScanners: unknown intake ${intakeId}`);
+  // Kind isolation (M7-02): external skill scanners never run over plugins.
+  if (intake.kind !== 'skill') {
+    const err = new SkillsError(`runScanners: intake ${intakeId} is a ${intake.kind} intake, not a skill (WRONG_INTAKE_KIND)`);
+    (err as SkillsError & { code?: string }).code = 'WRONG_INTAKE_KIND';
+    throw err;
+  }
   const expectedPath = join(dataRoot, 'quarantine', intakeId);
   if (resolve(intake.quarantinePath) !== resolve(expectedPath)) {
     throw new SkillsError(`runScanners: stored quarantine path for ${intakeId} does not match the quarantine root`);

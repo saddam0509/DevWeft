@@ -72,6 +72,32 @@ export const KEY_SPECS: readonly KeySpec[] = [
 
 export const KEY_SPEC_MAP: ReadonlyMap<string, KeySpec> = new Map(KEY_SPECS.map((s) => [s.key, s]));
 
+export type PresetName = 'standard' | 'student';
+
+/** One preset's derived effective defaults (shipped flat key names). */
+export interface PresetDerivedValues {
+  readonly spendPolicy?: 'budget' | 'free-only';
+  readonly learning?: boolean;
+  readonly maxWorkers?: number;
+}
+
+/**
+ * Preset-derived effective defaults (archived 2026-12-09 design table, shipped
+ * schema key names). `student` is the only preset that writes a spend value;
+ * `standard` writes none, so it can never widen a user's `free-only` policy by
+ * itself. Every derived value is an ordinary configuration value at the layer
+ * the effective preset came from, and stays individually changeable.
+ */
+export const PRESET_DERIVED: ReadonlyMap<PresetName, PresetDerivedValues> = new Map([
+  ['student', { spendPolicy: 'free-only', learning: true, maxWorkers: 1 }],
+  ['standard', { learning: false }],
+]);
+
+/** The derived defaults for a preset name, or `undefined` when unknown. */
+export function presetValues(preset: unknown): PresetDerivedValues | undefined {
+  return typeof preset === 'string' ? PRESET_DERIVED.get(preset as PresetName) : undefined;
+}
+
 export function specFor(key: unknown): KeySpec | undefined {
   return typeof key === 'string' ? KEY_SPEC_MAP.get(key) : undefined;
 }

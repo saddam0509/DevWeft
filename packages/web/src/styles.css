@@ -110,6 +110,51 @@ button, input {
   font-style: italic;
 }
 
+/* Diff viewer (M5-02): text markers (+/-/@@) carry the meaning; colour
+   reinforces, never replaces. Lines are inert text. */
+.diff-viewer {
+  border: 1px solid;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  overflow-x: auto;
+  margin: 0.5rem 0 1rem;
+}
+
+.diff-line {
+  white-space: pre;
+  padding: 0 0.5rem;
+}
+
+.diff-file { font-weight: 700; }
+.diff-hunk { font-style: italic; }
+.diff-add { background: color-mix(in srgb, currentColor 12%, transparent); }
+.diff-del { background: color-mix(in srgb, currentColor 22%, transparent); text-decoration: line-through; }
+
+/* Diagrams (M5-02 correction): inert source view while rendering is
+   unavailable under the ADR-028 licence gate. */
+.diagram-source pre {
+  border: 1px solid;
+  padding: 0.5rem;
+  overflow-x: auto;
+}
+.diagram {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0.5rem 0;
+}
+
+table {
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+}
+
+th, td {
+  border: 1px solid;
+  padding: 0.35rem 0.7rem;
+  text-align: left;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

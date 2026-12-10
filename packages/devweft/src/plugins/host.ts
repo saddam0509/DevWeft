@@ -108,6 +108,11 @@ export interface PluginHost {
   registerManifest(manifest: unknown): RegisteredManifest;
   start(manifest: unknown, options?: StartOptions): Promise<RunningPlugin>;
   portStatus(port: PluginPort): PortStatus;
+  /**
+   * Stop a running plugin by name (M7-02 revocation path). Returns `true`
+   * when a running instance was stopped; `false` when none is running.
+   */
+  stopPlugin(name: string): Promise<boolean>;
 }
 
 export interface PluginHostOptions {
@@ -524,5 +529,15 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
     };
   }
 
-  return { registerManifest, start, portStatus };
+  async function stopPlugin(name: string): Promise<boolean> {
+    for (const current of byPort.values()) {
+      if ('kind' in current) continue;
+      if (current.name !== name) continue;
+      await current.stop();
+      return true;
+    }
+    return false;
+  }
+
+  return { registerManifest, start, portStatus, stopPlugin };
 }

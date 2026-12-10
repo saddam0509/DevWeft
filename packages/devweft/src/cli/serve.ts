@@ -36,10 +36,13 @@ import { attemptSocketPath, createAttemptSocketServer } from '../mcp/index.ts';
 import type { AttemptSocketServerHandle } from '../mcp/index.ts';
 import { createKnowledgeIndex } from '../knowledge/index.ts';
 import type { KnowledgeIndex } from '../knowledge/index.ts';
+import { createLearning } from '../learning/index.ts';
+import type { Learning, ExplanationModel } from '../learning/index.ts';
 
 export { reconcileStartup };
 export type { ReconcileOptions };
 import { createApiServer } from '../api/index.ts';
+import { noticesPathFor, parseNoticesEntries } from './about.ts';
 import type { ApiServer, DeviceSeam } from '../api/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
@@ -102,6 +105,13 @@ export interface ServeOptions {
    */
   /** M5-01 (ADR-019): built web UI dir to serve; null disables; default auto-detects packages/web/dist. */
   uiDistDir?: string | null;
+  /**
+   * M7-03 remote access (ADR-027): exact remote Host values allowed while
+   * remote mode is on. Supplied at serve invocation (`--remote-host` /
+   * `DEVWEFT_REMOTE_HOSTS`) only — never a config file (ADR-031). Absent ⇒
+   * remote mode off (the default). The listener still binds loopback only.
+   */
+  remoteHosts?: readonly string[];
   dispatch?: {
     repositories?: Record<string, string>;
     runtimeRoot?: string;
@@ -111,6 +121,44 @@ export interface ServeOptions {
     mcpServerPath?: string;
     reconcile?: ReconcileOptions;
   };
+}
+
+/**
+ * Parse the serve-time remote host allowlist (M7-03, ADR-027): repeatable
+ * `--remote-host <host>` / `--remote-host=<host>` flags (each value may be
+ * comma-separated) plus the `DEVWEFT_REMOTE_HOSTS` env list. Entries are
+ * exact Host values; a scheme prefix (`https://`) is stripped defensively,
+ * values are trimmed and de-duplicated case-insensitively, order kept.
+ * Never read from a config file (ADR-031).
+ */
+export function parseServeRemoteHosts(args: readonly string[], env: Record<string, string | undefined>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (value: string): void => {
+    const trimmed = value.trim().replace(/^https?:\/\//i, '').trim();
+    if (trimmed === '') return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(trimmed);
+  };
+  const fromEnv = env.DEVWEFT_REMOTE_HOSTS;
+  if (typeof fromEnv === 'string') {
+    for (const part of fromEnv.split(',')) push(part);
+  }
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg === '--remote-host') {
+      const next = args[i + 1];
+      if (typeof next === 'string' && !next.startsWith('--')) {
+        for (const part of next.split(',')) push(part);
+        i++;
+      }
+    } else if (arg.startsWith('--remote-host=')) {
+      for (const part of arg.slice('--remote-host='.length).split(',')) push(part);
+    }
+  }
+  return out;
 }
 
 /** Outcome of one dispatched attempt (M1-12 serve dispatch). */
@@ -1020,6 +1068,10 @@ export class ServeHandler implements TaskCommandHandler {
   private readonly skillScanners: readonly SkillScannerPort[];
   /** M6-01 (ADR-023): live device probe factory; see constructor options. */
   private readonly deviceProbeFn: () => DeviceProbe;
+  /** M6-04 (DW-021): explanation model seam; undefined ⇒ always skipped. */
+  private readonly explanationModel: ExplanationModel | undefined;
+  /** M6-04: the controller-owned learning module, built lazily once. */
+  private learningMod: Learning | undefined;
   /** M2-09: configured quota readers (design decision 3 — none by default). */
   private quotaReaders: readonly QuotaReader[] = [];
 
@@ -1047,6 +1099,12 @@ export class ServeHandler implements TaskCommandHandler {
        * the handler's data root. Tests inject fixture readings here.
        */
       deviceProbe?: () => DeviceProbe;
+      /**
+       * M6-04 (DW-021; ADR-021): explanation model seam for the learning
+       * layer. Default: none — explanations are skipped with a reason and
+       * no model is ever called. Tests inject a stub that records calls.
+       */
+      explanationModel?: ExplanationModel | undefined;
     },
   ) {
     this.store = store;
@@ -1060,6 +1118,7 @@ export class ServeHandler implements TaskCommandHandler {
     this.repositories = options?.repositories ?? {};
     this.skillScanners = options?.skillScanners ?? [];
     this.deviceProbeFn = options?.deviceProbe ?? (() => createLiveProbe(dataRootPath));
+    this.explanationModel = options?.explanationModel;
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
@@ -1302,6 +1361,88 @@ export class ServeHandler implements TaskCommandHandler {
     this.knowledgeIdx = undefined;
   }
 
+  // --- M6-04 student preset / learning layer (DW-021; ADR-017/021/025) ---
+
+  /**
+   * The learning module over this handler's config, knowledge index and
+   * (optional) explanation model seam. Constructed lazily, once; the module
+   * opens no store — task lookups for explanations stay handler-side reads.
+   */
+  private learningModule(): Learning {
+    if (!this.learningMod) {
+      this.learningMod = createLearning({
+        config: this.config,
+        knowledge: this.knowledgeIndex(),
+        ...(this.explanationModel ? { explanation: this.explanationModel } : {}),
+      });
+    }
+    return this.learningMod;
+  }
+
+  /** Stable learning seam for the API route (M6-04): delegates on every call. */
+  learningSeam(): { aids(projectId: string): { projectId: string; learningOn: boolean; state: 'indexed' | 'not-indexed'; entries: Array<{ path: string; kind: string }>; git: Array<{ action: string; command: string; effect: string }>; checklistEntryPoint: { id: string; label: string } | null } } {
+    return {
+      aids: (projectId) => {
+        const aids = this.learningModule().aidsFor(projectId);
+        return {
+          projectId,
+          learningOn: aids.learningOn,
+          state: aids.structure?.state ?? 'not-indexed',
+          entries: aids.structure?.entries ?? [],
+          git: aids.git,
+          checklistEntryPoint: aids.checklistEntryPoint,
+        };
+      },
+    };
+  }
+
+  /**
+   * Generate and store a labelled explanation for a completed task
+   * (M6-04; DW-021; ADR-017/021). Human-principal check first — scope
+   * admission alone never authorises generation; a remote, agent, or
+   * architect principal is refused (403, nothing stored). The record is
+   * stored as an event and never becomes an input to a task-state
+   * transition; a skipped explanation stores nothing and returns its reason.
+   */
+  private async handleLearningExplain(request: TaskCommandRequest): Promise<TaskCommandResult> {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+      throw err;
+    }
+    const m = /^\/v1\/learning\/tasks\/([^/]+)\/explain$/.exec(request.path);
+    const taskId = m ? decodeURIComponent(m[1] as string) : '';
+    if (!taskId) return envelope(400, 'bad-request', 'taskId path parameter is required');
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const projectId = typeof body.projectId === 'string' ? body.projectId : '';
+    if (!projectId) return envelope(400, 'bad-request', 'projectId is required');
+    const task = this.store.listTasks(projectId).find((t) => t.id === taskId);
+    if (!task) return envelope(404, 'not-found', `task ${taskId} not found`);
+    if (!['completed', 'awaiting-review', 'reviewed', 'integrated'].includes(task.status)) {
+      return envelope(409, 'not-completed', `task ${taskId} is not completed (status ${task.status})`);
+    }
+    const candidates = this.fixedCandidates ?? this.rebuiltCandidates ?? candidatesFromConfig(this.config);
+    const diffRef = this.store.latestCheckpoint(taskId)?.evidenceRef ?? null;
+    const outcome = await this.learningModule().explainDiff({
+      taskId,
+      diffRef,
+      diff: typeof body.diff === 'string' ? body.diff : '',
+      candidates: [...candidates],
+    });
+    if (outcome.status === 'skipped') {
+      return { status: 200, body: { taskId, status: 'skipped', reason: outcome.reason, detail: outcome.detail } };
+    }
+    this.store.appendEvent({
+      projectId,
+      taskId,
+      kind: 'learning.explanation',
+      actor: request.principal.id,
+      payload: { ...outcome.record },
+    });
+    return { status: 201, body: { taskId, status: 'generated', explanation: outcome.record } };
+  }
+
   // --- M2-09 provider quota view (DW-006/DW-008; ADR-017/021) ---
 
   /**
@@ -1354,6 +1495,9 @@ export class ServeHandler implements TaskCommandHandler {
     }
     if (request.method === 'POST' && /^\/v1\/projects\/[^/]+\/onboarding$/.test(request.path)) {
       return this.handleOnboardingCommand(request, body);
+    }
+    if (request.method === 'POST' && /^\/v1\/learning\/tasks\/[^/]+\/explain$/.test(request.path)) {
+      return this.handleLearningExplain(request);
     }
     try {
       if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
@@ -2291,11 +2435,34 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
         : buildSupervisionView(store, [], Date.now())),
       // M6-01: read-scope device profile + recommendation over the live probe.
       device: activeHandler.deviceSeam(),
+      // M6-04: read-scope learning aids over the handler's learning module;
+      // the explain write delegates to the handler's command path.
+      learning: activeHandler.learningSeam(),
       // M2-09: read-scope quota view over the handler's readers (none by
       // default — serviced as unknown until an official reader is wired).
       quota: activeHandler.quotaSeam(),
+      // M5-02 (DW-001; ADR-028): read-scope licence view over the shipped
+      // notices file, parsed by the same logic as `devweft about
+      // --licences`; a missing file reports null (⇒ 501), never [].
+      licences: {
+        licences: () => {
+          const packageDir = fileURLToPath(new URL('../../', import.meta.url));
+          const path = noticesPathFor(packageDir);
+          if (!path) return null;
+          try {
+            return parseNoticesEntries(readFileSync(path, 'utf8'));
+          } catch {
+            return null;
+          }
+        },
+      },
       port: options.port ?? 0,
       ...(uiDistDir !== undefined ? { uiDistDir } : {}),
+      // M7-03 (ADR-027): serve-time remote allowlist only (flag/env,
+      // ADR-031); absent/empty ⇒ remote mode off; listener stays loopback.
+      ...(options.remoteHosts !== undefined && options.remoteHosts.length > 0
+        ? { remoteAccess: { allowedHosts: options.remoteHosts } }
+        : {}),
     });
   } catch (err) {
     io.stderr(`devweft serve: failed to create API server: ${err instanceof Error ? err.message : String(err)}\n`);
@@ -2316,6 +2483,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   const uiToken = server.mintUiBootstrapToken();
   writeFileSync(join(roots.data, 'ui-url.txt'), `http://127.0.0.1:${bound.port}/ui?t=${uiToken}\n`, { mode: 0o600 });
   io.stdout(`devweft serve listening on http://127.0.0.1:${bound.port}\n`);
+  if (options.remoteHosts !== undefined && options.remoteHosts.length > 0) {
+    io.stdout(`devweft serve: remote mode on (allowed hosts: ${options.remoteHosts.join(', ')})\n`);
+  }
 
   logger.log('info', 'serve', 'controller started', { port: bound.port });
 

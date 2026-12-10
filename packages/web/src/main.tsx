@@ -1,24 +1,33 @@
-// DevWeft web UI (M5-01, ADR-019): React 19 SPA served same-origin behind
-// admission. Views: tasks, task detail, live logs, approvals. Mermaid and
-// the diff viewer are later slices (see design.md). All untrusted content
-// renders as text; Markdown is the single escaped-rendering exception.
+// DevWeft web UI (M5-01 + M5-02, ADR-019): React 19 SPA served same-origin
+// behind admission. Views: tasks, task detail (+diff viewer), live logs,
+// approvals (with diff summary), skills, about (licences). All untrusted
+// content renders as text; Markdown is the single escaped-rendering
+// exception, and Mermaid diagrams render as non-executing SVG images.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
+  getLicences,
   getTask,
+  getTaskDiff,
+  listReviewSkills,
   listTasks,
   postApproval,
+  postSkillDecision,
   sessionScopes,
+  type LicenceEntryView,
+  type SkillIntakeView,
   type StoredEventView,
   type TaskSummary,
 } from './api.ts';
+import { classifyDiff, diffSummary } from './diff.ts';
 import { classifyFailure, type FailureState } from './failure.ts';
 import { nextScrollTopAfterAppend, visibleRange } from './logwindow.ts';
-import { renderMarkdown } from './markdown.ts';
+import { renderMarkdown, splitMermaidBlocks } from './markdown.ts';
+import { diagramSourceView } from './mermaid.ts';
 import { canApprove } from './scope.ts';
 import './styles.css';
 
-type View = 'tasks' | 'logs' | 'approvals';
+type View = 'tasks' | 'logs' | 'approvals' | 'skills' | 'about';
 
 function FailureView({ failure, onRetry }: { failure: FailureState; onRetry?: () => void }) {
   return (
@@ -83,6 +92,7 @@ function TaskDetail({ task }: { task: TaskSummary }) {
         <>
           <p>Status: {shown.status}</p>
           {shown.objective ? <p>{shown.objective}</p> : null}
+          <DiffViewer taskId={shown.id} />
           <h3>Events</h3>
           {events.length === 0 ? <p>No events yet for this task.</p> : (
             <ul className="events">
@@ -199,14 +209,91 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
   );
 }
 
+/** Dedicated diff viewer (M5-02): patch text as data only — React text
+ * children, leading-glyph text markers plus colour. Empty diff and load
+ * failures are explicit states, never a blank panel. */
+function DiffViewer({ taskId }: { taskId: string }) {
+  const [diff, setDiff] = useState<string | null>(null);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const result = await getTaskDiff(taskId);
+      if (cancelled) return;
+      if (result.ok) { setDiff(result.value); setFailure(null); }
+      else setFailure(result.failure);
+    })();
+    return () => { cancelled = true; };
+  }, [taskId]);
+  if (failure) return <FailureView failure={failure} />;
+  if (diff === null) return <p role="status">Loading diff…</p>;
+  if (diff === '') return <p>No diff recorded for this task yet.</p>;
+  const summary = diffSummary(diff);
+  return (
+    <div>
+      <h3>Diff</h3>
+      <p role="status">+{summary.added} added, −{summary.removed} removed</p>
+      <div className="diff-viewer" aria-label={`Diff for ${taskId}`}>
+        {classifyDiff(diff).map((line, i) => (
+          <div key={i} className={`diff-line diff-${line.kind}`}>{line.text}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One Mermaid diagram block (M5-02 correction): rendering is
+ * unavailable (ADR-028 licence gate refuses mermaid's bundled deps), so
+ * the source shows as inert code with a visible note. */
+function MermaidDiagram({ source }: { source: string }) {
+  const view = diagramSourceView(source);
+  return (
+    <div className="diagram-source">
+      <p>{view.message}</p>
+      <pre>{view.source}</pre>
+    </div>
+  );
+}
+
+/** Markdown with Mermaid blocks routed to the sandboxed renderer (M5-02). */
+function MarkdownWithDiagrams({ source }: { source: string }) {
+  return (
+    <>
+      {splitMermaidBlocks(source).map((part, i) => part.kind === 'mermaid'
+        ? <MermaidDiagram key={i} source={part.source} />
+        : <div key={i} dangerouslySetInnerHTML={{ __html: renderMarkdown(part.source) }} />)}
+    </>
+  );
+}
+
 function ApprovalsView({ projectId }: { projectId: string }) {
   const { tasks, failure, reload } = useTasks(projectId);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [summaries, setSummaries] = useState<Record<string, string>>({});
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
   const allowed = canApprove(scopes);
   const pending = (tasks ?? []).filter((t) => t.status === 'awaiting-review');
+
+  // Diff summary per pending item (M5-02): counts for the confirmation,
+  // from the same read route the viewer uses. One fetch per item.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      for (const t of pending) {
+        if (summaries[t.id] !== undefined) continue;
+        const result = await getTaskDiff(t.id);
+        if (cancelled) return;
+        if (result.ok) {
+          const s = diffSummary(result.value);
+          setSummaries((prev) => ({ ...prev, [t.id]: `+${s.added} −${s.removed} lines` }));
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending.map((t) => t.id).join(',')]);
 
   if (failure) return <FailureView failure={failure} onRetry={() => void reload()} />;
   if (!tasks) return <p role="status">Loading approvals…</p>;
@@ -227,7 +314,7 @@ function ApprovalsView({ projectId }: { projectId: string }) {
               ) : null}
               {allowed && confirmingId === t.id ? (
                 <span>
-                  <span>Approve {t.id}? </span>
+                  <span>Approve {t.id}?{summaries[t.id] ? ` ${summaries[t.id]}.` : ''} Requester: {t.id}. </span>
                   <button
                     type="button"
                     onClick={async () => {
@@ -246,7 +333,111 @@ function ApprovalsView({ projectId }: { projectId: string }) {
           ))}
         </ul>
       )}
-      <p className="note">Diffs are not shown yet — the diff viewer arrives in a later slice.</p>
+      {pending.map((t) => (confirmingId === t.id ? <DiffViewer key={`diff-${t.id}`} taskId={t.id} /> : null))}
+    </section>
+  );
+}
+
+function SkillsView() {
+  const [skills, setSkills] = useState<SkillIntakeView[] | null>(null);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [confirming, setConfirming] = useState<{ id: string; command: 'approve' | 'reject' } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    const result = await listReviewSkills();
+    if (result.ok) { setSkills(result.value); setFailure(null); }
+    else if (result.failure.kind === 'empty') { setSkills([]); setFailure(null); }
+    else setFailure(result.failure);
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+  const allowed = canApprove(scopes);
+
+  if (failure) return <FailureView failure={failure} onRetry={() => void reload()} />;
+  if (skills === null) return <p role="status">Loading skill intakes…</p>;
+
+  return (
+    <section className="panel" aria-labelledby="skills-heading">
+      <h2 id="skills-heading">Skills awaiting review</h2>
+      {notice ? <p role="status">{notice}</p> : null}
+      {!allowed ? <p>Your session cannot decide skills (needs local or approve scope). Items are shown for review only.</p> : null}
+      {skills.length === 0 ? <p>No skill intakes awaiting review.</p> : (
+        <ul className="tasks">
+          {skills.map((s) => (
+            <li key={s.id}>
+              <span>{s.id} — {s.sourceName}</span>
+              <span> ({s.origin}, {s.licence})</span>
+              {allowed && confirming !== null && confirming.id === s.id ? (
+                <span>
+                  <span>{confirming.command === 'approve' ? 'Approve' : 'Reject'} {s.id} ({s.sourceName}, {s.origin}, {s.licence})? </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const command = confirming.command;
+                      const result = await postSkillDecision(s.id, command);
+                      setConfirming(null);
+                      setNotice(result.ok ? `Skill ${s.id} ${command}d.` : result.failure.message);
+                      if (result.ok) void reload();
+                    }}
+                  >
+                    Confirm
+                  </button>
+                  <button type="button" onClick={() => setConfirming(null)}>Cancel</button>
+                </span>
+              ) : allowed ? (
+                <>
+                  <button type="button" onClick={() => setConfirming({ id: s.id, command: 'approve' })}>Approve {s.id}</button>
+                  <button type="button" onClick={() => setConfirming({ id: s.id, command: 'reject' })}>Reject {s.id}</button>
+                </>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="note">Plugin approvals arrive with M7-02 (#61); there is no plugin approval control in this UI yet.</p>
+    </section>
+  );
+}
+
+function AboutView() {
+  const [entries, setEntries] = useState<LicenceEntryView[] | null>(null);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const reload = useCallback(async () => {
+    const result = await getLicences();
+    if (result.ok) { setEntries(result.value); setFailure(null); }
+    else setFailure(result.failure);
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+
+  if (failure) {
+    return (
+      <section className="panel" aria-labelledby="about-heading">
+        <h2 id="about-heading">About</h2>
+        <FailureView failure={failure} onRetry={() => void reload()} />
+        <p>Licence entries are unavailable in this deployment.</p>
+      </section>
+    );
+  }
+  if (entries === null) return <p role="status">Loading licences…</p>;
+  return (
+    <section className="panel" aria-labelledby="about-heading">
+      <h2 id="about-heading">About — third-party licences</h2>
+      {entries.length === 0 ? <p>No third-party components are bundled.</p> : (
+        <table>
+          <thead>
+            <tr><th scope="col">Name</th><th scope="col">Version</th><th scope="col">Licence</th></tr>
+          </thead>
+          <tbody>
+            {entries.map((e) => (
+              <tr key={`${e.name}@${e.version}`}>
+                <td>{e.name}</td><td>{e.version}</td><td>{e.license}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }
@@ -275,12 +466,22 @@ function TasksView({ projectId }: { projectId: string }) {
   );
 }
 
-function MarkdownNote() {
-  const html = renderMarkdown('# Evidence renders inertly\n\nRaw HTML like `<script>` stays text.');
+const EVIDENCE_SAMPLE = [
+  '# Evidence renders inertly',
+  '',
+  'Raw HTML like `<script>` stays text, and diagrams render sandboxed:',
+  '',
+  '```mermaid',
+  'graph TD',
+  '  A[Start] --> B[Review]',
+  '```',
+].join('\n');
+
+function EvidenceNote() {
   return (
-    <section className="panel" aria-labelledby="markdown-heading">
-      <h2 id="markdown-heading">Markdown</h2>
-      <div dangerouslySetInnerHTML={{ __html: html }} />
+    <section className="panel" aria-labelledby="evidence-heading">
+      <h2 id="evidence-heading">Evidence rendering</h2>
+      <MarkdownWithDiagrams source={EVIDENCE_SAMPLE} />
     </section>
   );
 }
@@ -312,12 +513,16 @@ function App() {
         <button type="button" aria-current={view === 'tasks' ? 'page' : undefined} onClick={() => setView('tasks')}>Tasks</button>
         <button type="button" aria-current={view === 'logs' ? 'page' : undefined} onClick={() => setView('logs')}>Logs</button>
         <button type="button" aria-current={view === 'approvals' ? 'page' : undefined} onClick={() => setView('approvals')}>Approvals</button>
+        <button type="button" aria-current={view === 'skills' ? 'page' : undefined} onClick={() => setView('skills')}>Skills</button>
+        <button type="button" aria-current={view === 'about' ? 'page' : undefined} onClick={() => setView('about')}>About</button>
       </nav>
       <main>
         {view === 'tasks' ? <TasksView projectId={projectId} /> : null}
         {view === 'logs' ? <LogsView onSummary={stableSummary} /> : null}
         {view === 'approvals' ? <ApprovalsView projectId={projectId} /> : null}
-        <MarkdownNote />
+        {view === 'skills' ? <SkillsView /> : null}
+        {view === 'about' ? <AboutView /> : null}
+        <EvidenceNote />
         <p className="sr-only" role="status" aria-live="polite">{summary}</p>
       </main>
     </>

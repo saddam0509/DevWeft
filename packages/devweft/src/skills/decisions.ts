@@ -71,6 +71,35 @@ function requireIntake(store: Store, intakeId: string, op: string): StoredSkillI
 }
 
 /**
+ * Kind isolation (M7-02 security correction): plugin intakes share the
+ * skill intake tables (`kind = 'plugin'`), so the skill-facing operations
+ * refuse plugin rows — a plugin approved through the skill path would
+ * bypass the plugin full-network acknowledgement. Refusal carries code
+ * `WRONG_INTAKE_KIND` and writes no state.
+ */
+export function requireSkillIntakeKind(intake: StoredSkillIntake, op: string): StoredSkillIntake {
+  if (intake.kind !== 'skill') {
+    const err = new SkillsError(`${op}: intake ${intake.id} is a ${intake.kind} intake, not a skill (WRONG_INTAKE_KIND)`);
+    (err as SkillsError & { code?: string }).code = 'WRONG_INTAKE_KIND';
+    throw err;
+  }
+  return intake;
+}
+
+/** Optional policy overrides for `decideIntake` (M7-02 plugin reuse). */
+export interface DecideIntakeOptions {
+  /** Event kind for the blocked transition (default `'skill.blocked'`). */
+  eventKind?: string;
+  /**
+   * Allow a plugin intake (M7-02 `approvePlugin` internal call). The
+   * default skill-called form refuses plugin rows with `WRONG_INTAKE_KIND`
+   * so the skill path can never settle a plugin (kind isolation). Skills
+   * callers must not pass this.
+   */
+  allowPluginIntake?: boolean;
+}
+
+/**
  * Classify one intake and apply the status consequence (M3-04): high risk
  * with no digest approval → `blocked` + `skill.blocked` event (once, on the
  * transition); medium (and low with an incomplete scan or unknown licence)
@@ -79,8 +108,9 @@ function requireIntake(store: Store, intakeId: string, op: string): StoredSkillI
  * it stays `inspected`, eligible for one-click approval. Risk is always
  * recomputed from the stored findings, never trusted from `provisionalRisk`.
  */
-export function decideIntake(store: Store, intakeId: string, actor: string): IntakeDecision {
+export function decideIntake(store: Store, intakeId: string, actor: string, options: DecideIntakeOptions = {}): IntakeDecision {
   const intake = requireIntake(store, intakeId, 'decideIntake');
+  if (!options.allowPluginIntake) requireSkillIntakeKind(intake, 'decideIntake');
   const findings = store.listSkillFindings(intakeId);
   const scanRuns = store.listSkillScanRuns(intakeId);
   const risk = classifyRisk(findings);
@@ -113,7 +143,7 @@ export function decideIntake(store: Store, intakeId: string, actor: string): Int
       store.withTransaction(() => {
         store.updateSkillStatus(intakeId, SKILL_STATUS_BLOCKED);
         store.appendEvent({
-          kind: 'skill.blocked',
+          kind: options.eventKind ?? 'skill.blocked',
           actor,
           payload: { intakeId, treeDigest: intake.treeDigest, risk },
         });
@@ -150,6 +180,16 @@ export interface ApproveSkillInput {
   principal: Principal;
   /** Approval time (epoch ms); defaults to now (tests pin it). */
   at?: number;
+  /** Event kind for the approval row (default `'skill.approved'`; M7-02 passes `'plugin.approved'`). */
+  eventKind?: string;
+  /** Approval-row kind override (default: derived one-click/review; M7-02 passes `'plugin'`). */
+  approvalKind?: string;
+  /**
+   * Internal plugin leg (M7-02 `approvePlugin` only): allow a plugin row.
+   * The default skill-called form refuses plugin rows with
+   * `WRONG_INTAKE_KIND` so the skill path can never approve a plugin.
+   */
+  allowPluginIntake?: boolean;
 }
 
 /** Result of `approveSkill` / `overrideSkill`. */
@@ -172,8 +212,11 @@ export interface ApprovalResult {
 export function approveSkill(store: Store, input: ApproveSkillInput): ApprovalResult {
   requireHumanPrincipal(input.principal);
   const intake = requireIntake(store, input.intakeId, 'approveSkill');
+  if (!input.allowPluginIntake) requireSkillIntakeKind(intake, 'approveSkill');
   if (intake.treeDigest === null) throw new SkillsError(`approveSkill: intake ${input.intakeId} has not been inspected`);
-  const decision = decideIntake(store, input.intakeId, input.principal.id);
+  const decision = decideIntake(store, input.intakeId, input.principal.id, {
+    allowPluginIntake: input.allowPluginIntake === true,
+  });
   if (decision.approvalsForDigest > 0) {
     throw new SkillsError(`approveSkill: intake ${input.intakeId} is already approved for digest ${intake.treeDigest}`);
   }
@@ -184,7 +227,7 @@ export function approveSkill(store: Store, input: ApproveSkillInput): ApprovalRe
     decision.risk === 'low' &&
     decision.licence !== null &&
     decision.incompleteScanners.length === 0;
-  const kind = oneClick ? 'one-click' : 'review';
+  const kind = input.approvalKind ?? (oneClick ? 'one-click' : 'review');
   const at = input.at ?? Date.now();
   // Approval row, status and event land together or not at all.
   store.withTransaction(() => {
@@ -197,7 +240,7 @@ export function approveSkill(store: Store, input: ApproveSkillInput): ApprovalRe
     });
     store.updateSkillStatus(input.intakeId, SKILL_STATUS_APPROVED);
     store.appendEvent({
-      kind: 'skill.approved',
+      kind: input.eventKind ?? 'skill.approved',
       actor: input.principal.id,
       payload: { intakeId: input.intakeId, treeDigest: intake.treeDigest, kind, risk: decision.risk, at },
     });
@@ -233,7 +276,7 @@ export function overrideSkill(store: Store, input: OverrideSkillInput): Approval
   if (reason === '') {
     throw new SkillsError('overrideSkill: a non-empty reason is required to override a blocked skill');
   }
-  const intake = requireIntake(store, input.intakeId, 'overrideSkill');
+  const intake = requireSkillIntakeKind(requireIntake(store, input.intakeId, 'overrideSkill'), 'overrideSkill');
   if (intake.treeDigest === null) throw new SkillsError(`overrideSkill: intake ${input.intakeId} has not been inspected`);
   const decision = decideIntake(store, input.intakeId, input.principal.id);
   if (decision.risk !== 'high') {
@@ -277,7 +320,7 @@ export interface RejectSkillInput {
  */
 export function rejectSkill(store: Store, input: RejectSkillInput): { intakeId: string; status: string; approved: boolean } {
   requireHumanPrincipal(input.principal);
-  const intake = requireIntake(store, input.intakeId, 'rejectSkill');
+  const intake = requireSkillIntakeKind(requireIntake(store, input.intakeId, 'rejectSkill'), 'rejectSkill');
   const decision = decideIntake(store, input.intakeId, input.principal.id);
   const status = decision.status === SKILL_STATUS_APPROVED ? intake.status : decision.status;
   return { intakeId: input.intakeId, status, approved: false };
@@ -305,7 +348,7 @@ export interface SkillVerdict {
  * word "safe" never appears.
  */
 export function verdictFor(store: Store, intakeId: string, at: number = Date.now()): SkillVerdict {
-  const intake = requireIntake(store, intakeId, 'verdictFor');
+  const intake = requireSkillIntakeKind(requireIntake(store, intakeId, 'verdictFor'), 'verdictFor');
   const findings = store.listSkillFindings(intakeId);
   const scanRuns = store.listSkillScanRuns(intakeId);
   const risk = classifyRisk(findings);

@@ -44,6 +44,18 @@ export interface AdmitInput {
   bearerToken: string;
   /** True when the session id maps to a stored hashed UI session. */
   hasUiSession(sessionId: string): boolean;
+  /**
+   * Exact remote Host values allowed while remote mode is on (M7-03,
+   * ADR-027); empty/absent ⇒ remote mode off. Supplied at `serve`
+   * invocation only — never from a config file (ADR-031).
+   */
+  remoteHosts?: ReadonlySet<string>;
+  /**
+   * Resolve a plaintext remote session id to a live hashed session
+   * (`{ id: <hash>, scopes }`) or `null` when unknown/expired/revoked
+   * (M7-03). Hashing and storage stay with the caller, as for UI sessions.
+   */
+  resolveRemoteSession?: (sessionId: string) => { id: string; scopes: readonly Scope[] } | null;
   /** Test seam: an already-authenticated principal (e.g. a remote one). */
   principalOverride?: Principal;
 }
@@ -111,6 +123,13 @@ export interface ApiServerOptions {
   ssePollMs?: number | undefined;
   /** Built web UI directory (M5-01, ADR-019). Absent ⇒ no static serving. */
   uiDistDir?: string | undefined;
+  /**
+   * Remote access (M7-03, ADR-027): exact Host values allowed while remote
+   * mode is on, supplied at `serve` invocation (flag/env), never a config
+   * file (ADR-031). Absent/empty ⇒ remote mode off (the default); the
+   * listener still binds loopback only either way.
+   */
+  remoteAccess?: { allowedHosts?: readonly string[] | undefined } | undefined;
 }
 
 /** A running api server. */

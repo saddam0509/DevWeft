@@ -31,12 +31,14 @@ export {
   decideIntake,
   overrideSkill,
   rejectSkill,
+  requireSkillIntakeKind,
   verdictFor,
 } from './decisions.ts';
 export type {
   ApprovalResult,
   ApproveSkillInput,
   ClassifiableFinding,
+  DecideIntakeOptions,
   IntakeDecision,
   OverrideSkillInput,
   RejectSkillInput,

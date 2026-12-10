@@ -330,6 +330,8 @@ export interface StoredSkillIntake {
   id: string;
   quarantinePath: string;
   sourceName: string;
+  /** Intake kind (migration 12, M7-02): `'skill'` (default/legacy) or `'plugin'`. */
+  kind: string;
   origin: string | null;
   licence: string | null;
   treeDigest: string | null;
@@ -344,6 +346,8 @@ export interface InsertSkillIntakeInput {
   id: string;
   quarantinePath: string;
   sourceName: string;
+  /** Intake kind (migration 12, M7-02); defaults to `'skill'`. */
+  kind?: string;
   origin?: string | null;
 }
 
@@ -522,6 +526,41 @@ export interface SetSkillAgentPathInput {
   platform: string;
   path: string;
   verified: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// M7-03 remote access (migration 11, ADR-027; DW-019)
+// ---------------------------------------------------------------------------
+
+/**
+ * One hashed pairing code (migration 11, M7-03): the SHA-256 hash of a
+ * single-use, locally issued code. Only the hash is ever stored (ADR-018);
+ * the plaintext exists only in the issuing response. `expiresAt` is 5
+ * minutes after creation.
+ */
+export interface StoredPairingCode {
+  codeHash: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+/**
+ * One hashed remote session (migration 11, M7-03): the SHA-256 hash of the
+ * session id plus its scopes (`read`/`approve` by default, ADR-027).
+ * Sessions expire 12 h after creation; revocation deletes the row.
+ */
+export interface StoredRemoteSession {
+  idHash: string;
+  createdAt: number;
+  expiresAt: number;
+  scopes: readonly string[];
+}
+
+/** Input for `addRemoteSession` (M7-03). */
+export interface AddRemoteSessionInput {
+  expiresAt: number;
+  scopes: readonly string[];
+  createdAt?: number;
 }
 
 /** Base error for store failures (open, migration, closed). */

@@ -58,7 +58,7 @@ Agent Manager 0.50.0 (latest stable; upstream stale-claim issue wainmann/agent-m
 | One authority | Git guard: commit as `drill-primary` refused ("not the lease holder; the holder is drill-backup at epoch 2"), as `drill-backup` allowed; `lease check` exit 3 vs 0. |
 | Workers unaffected | The nine real `impl-*` worker sessions had the same states before and after (one moved finished→idle by its own activity). |
 | Primary returns | The first `agent-manager revive` typed its restart into the bare shell left by the SIGKILL and failed (`command not found`); the watchdog correctly kept the primary `dead` and did not hand back. A second revive started the agent. |
-| Controlled handback | About 75 s after the agent was alive (window 60 s): `handback-pending`, request sent to the backup; next pass the backup was idle with a clean tree and no REVIEW claims, so `handback`: epoch 3, holder `drill-primary`, which ran `lease ack` (acked 3). |
+| Controlled handback | About 75 s after the agent was alive (window 60 s): `handback-pending`, request sent to the backup, which verified a clean tree, no merge and no task claims and ran `lease handback-ready` (09:40:05Z); next pass `handback`: epoch 3, holder `drill-primary`, which ran `lease ack` (acked 3). |
 | Backup to standby | `drill-backup` reported standby; its `lease check` exits 3 and its commit is refused; the primary's commit is allowed. |
 
 Defects found by the architect's review and the drill, fixed with tests before merge:

@@ -76,11 +76,22 @@ export interface DeviceSeam {
   }>;
 }
 
+/**
+ * Injected quota view (M2-09, ADR-017/021): the api module never imports
+ * the accounts module — serve passes the controller-owned quota view
+ * builder through `createApiServer` options. Absent ⇒ the route answers
+ * 501 like other unwired handlers. The seam returns ready-serialisable
+ * rows; readers run controller-side only, each with its own timeout.
+ */
+export interface QuotaSeam {
+  quota(): Promise<Array<Record<string, unknown>>>;
+}
+
 interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'device';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'device' | 'quota';
 }
 
 const ROUTES: readonly Route[] = [
@@ -104,6 +115,11 @@ const ROUTES: readonly Route[] = [
   // gates them with the human-principal check (ADR-017 single writer).
   { method: 'GET', segments: ['v1', 'accounts'], scope: 'read', kind: 'account-list' },
   { method: 'GET', segments: ['v1', 'accounts', ':id'], scope: 'read', kind: 'account-get' },
+  // Provider quota view (M2-09, DW-006/DW-008; ADR-021/017): read scope,
+  // served from the injected controller-owned quota seam — the api module
+  // never imports the accounts module and opens no store beyond its own.
+  // No default readers exist, so unknown quota never touches the network.
+  { method: 'GET', segments: ['v1', 'quota'], scope: 'read', kind: 'quota' },
   { method: 'POST', segments: ['v1', 'accounts'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'accounts', ':id', 'commands'], scope: 'local', kind: 'command' },
   // Per-project leadership config and current lease (DW-007, M2-08b): the
@@ -286,6 +302,8 @@ interface ApiInternals {
   knowledge?: KnowledgeSearchSeam;
   /** Injected device seam (M6-01); absent ⇒ route answers 501. */
   device?: DeviceSeam;
+  /** Injected quota view seam (M2-09); absent ⇒ route answers 501. */
+  quota?: QuotaSeam;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -362,7 +380,7 @@ function sseFrame(event: StoredEvent, redactor: Redactor): string {
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam; device?: DeviceSeam }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam; device?: DeviceSeam; quota?: QuotaSeam }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -378,6 +396,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     handlers: options.handlers,
     knowledge: options.knowledge,
     device: options.device,
+    quota: options.quota,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -602,6 +621,25 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             writeJson(res, 200, { account: serializeAccount(internals.store, row) }, redactor);
+            return;
+          }
+          case 'quota': {
+            // Read-scope admission already ran (ADR-018). The seam is the
+            // controller-owned quota view (ADR-017/021); the api module
+            // opens nothing beyond its own store. The view is read-only:
+            // no account, pause or event changes. Unknown quota stays
+            // unknown — the seam never estimates a number. Unwired → 501,
+            // failing seam → 503.
+            if (!internals.quota) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const quota = await internals.quota.quota();
+              writeJson(res, 200, { quota }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'quota-unavailable', 'quota view unavailable', redactor);
+            }
             return;
           }
           case 'skill-list': {

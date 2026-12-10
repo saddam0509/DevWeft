@@ -26,6 +26,7 @@ import { runSkillCommand } from './skill.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 import { runDeviceCommand } from './device.ts';
+import { runLearnCommand } from './learn.ts';
 import { runQuotaCommand } from './quota.ts';
 import { runRemoteAccessCommand } from './remote-access.ts';
 
@@ -73,6 +74,7 @@ Commands:
   knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
   supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
   device                     device profile and worker recommendation (M6-01)
+  learn status|explanation|explain|structure|aids [--project <id>] [--task <id>]
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
   remote-access pair|status|revoke <args>  remote mode pairing + sessions (M7-03)
   skill list|show|approve|override|reject <args>
@@ -102,9 +104,9 @@ interface Parsed {
   args: string[];
   values: Record<string, string | boolean | string[]>;
   json: boolean;
-  home?: string;
-  host?: string;
-  port?: number;
+  home?: string | undefined;
+  host?: string | undefined;
+  port?: number | undefined;
   help: boolean;
 }
 
@@ -452,6 +454,17 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       const code = await runQuotaCommand({ roots, args, json, host, port }, io);
       return { code };
     }
+    case 'learn': {
+      // Loopback client only (ADR-017 single writer; M6-04): the running
+      // controller owns the config, index, store and explanation model;
+      // aids are read-scope API reads, generation is a handler-gated write.
+      const sub = args[0] ?? '';
+      if (!['status', 'explanation', 'explain', 'structure', 'aids'].includes(sub)) {
+        return { code: subUsage(io, 'learn', 'status|explanation|explain|structure|aids [--project <id>] [--task <id>]') };
+      }
+      const code = await runLearnCommand({ roots, action: sub as 'status' | 'explanation' | 'explain' | 'structure' | 'aids', args: args.slice(1), json }, io);
+      return { code };
+    }
     case 'remote': {
       // Loopback client only (ADR-017 single writer, ADR-028): the running
       // controller owns the store and runs git; remote commands go through
@@ -575,7 +588,7 @@ async function listTasks(io: CliIo, roots: DataRoots, host: string | undefined, 
   return EXIT_OK;
 }
 
-async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string; port?: number }): Promise<number> {
+async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string | undefined; port?: number | undefined }): Promise<number> {
   const sub = args[0] ?? '';
   const rest = args.slice(1);
   if (sub === '' || sub === '--help') {
@@ -726,7 +739,7 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
   return usageError(io, `unknown task subcommand "${sub}"`);
 }
 
-async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string; port?: number }): Promise<number> {
+async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string | undefined; port?: number | undefined }): Promise<number> {
   const p = parseSub(args, [], ['yes']);
   if ('error' in p) return usageError(io, p.error);
   // `--yes` is accepted for shell compatibility but implies nothing: it is
@@ -760,8 +773,8 @@ async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { j
 async function runConfigDispatch(io: CliIo, roots: DataRoots, args: string[], json: boolean): Promise<number> {
   const action = args[0] ?? '';
   const rest = args.slice(1);
-  if (!['get', 'set', 'unset', 'explain'].includes(action)) {
-    return subUsage(io, 'config', 'get|set|unset|explain <key> [value] [--project]');
+  if (!['get', 'set', 'unset', 'explain', 'preset'].includes(action)) {
+    return subUsage(io, 'config', 'get|set|unset|explain <key> [value] [--project] | preset <student|standard> [--project]');
   }
   const project = rest.includes('--project');
   const all = rest.includes('--all');
@@ -769,14 +782,19 @@ async function runConfigDispatch(io: CliIo, roots: DataRoots, args: string[], js
   const positionals = filtered.filter((a) => !a.startsWith('--'));
   const key = positionals[0];
   const value = action === 'set' ? positionals[1] : undefined;
+  const presetName = action === 'preset' ? positionals[0] : undefined;
+  if (action === 'preset' && presetName !== 'student' && presetName !== 'standard') {
+    return subUsage(io, 'config preset', '<student|standard> [--project]');
+  }
   if ((action === 'get' || action === 'set' || action === 'unset') && !all && !key) {
     return subUsage(io, `config ${action}`, '<key>' + (action === 'set' ? ' <value>' : ''));
   }
   const code = await runConfigCommand({
     roots,
-    action: action as 'get' | 'set' | 'unset' | 'explain',
+    action: action as 'get' | 'set' | 'unset' | 'explain' | 'preset',
     key,
     value,
+    preset: presetName as 'student' | 'standard' | undefined,
     project,
     all,
     json,

@@ -27,12 +27,12 @@ export function freeToolEntry() {
 export function harness(options: {
   now?: number;
   candidates?: Candidate[];
-  projects?: Parameters<typeof createController>[1]['projects'];
+  projects?: NonNullable<Parameters<typeof createController>[1]>['projects'];
   maxConcurrentGlobal?: number;
   maxConcurrentPerProject?: number;
   maxAttempts?: number;
   leaseTtlMs?: number;
-  policy?: Parameters<typeof createController>[1]['policy'];
+  policy?: NonNullable<Parameters<typeof createController>[1]>['policy'];
 } = {}): Harness {
   let now = options.now ?? NOW0;
   const dir = mkdtempSync(join(tmpdir(), 'devweft-m106-'));

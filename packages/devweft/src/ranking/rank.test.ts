@@ -53,7 +53,7 @@ test('ineligible high-merit candidate is excluded', () => {
   });
   const rs = rank([denied, plain], deniedCtx);
   assert.deepEqual(keys(rs), ['acme/plain']);
-  assert.equal(rs[0].candidate, plain);
+  assert.equal(rs[0]!.candidate, plain);
 });
 
 test('ranking adds no candidate: empty eligible set returns an empty list', () => {
@@ -104,7 +104,7 @@ test('identical inputs give identical ranking on repeated calls', () => {
   assert.deepEqual(second, first);
   assert.equal(JSON.stringify(second), JSON.stringify(first));
   // Input order does not matter: the order is total.
-  const shuffled = rank([cs[2], cs[0], cs[1]], x);
+  const shuffled = rank([cs[2]!, cs[0]!, cs[1]!], x);
   assert.deepEqual(shuffled, first);
 });
 
@@ -128,15 +128,15 @@ test('capability fit raises the capability input', () => {
 test('declared capability names read the catalogue booleans and tier', () => {
   const full = cand('alpha', 'full', freeToolEntry);
   const rs = rank([full], ctx({ requiredCapabilities: ['tool-calls', 'reasoning', 'context'] }));
-  assert.equal(rs[0].contributions.capability, 1);
+  assert.equal(rs[0]!.contributions.capability, 1);
   // A worker without tool calls never reaches ranking; the name still scores honestly.
   const noTools = rank([cand('alpha', 'arch', { ...freeToolEntry, tool_call: false })], ctx({ role: 'architect', requiredCapabilities: ['tool-calls', 'reasoning', 'context'] }));
-  assert.equal(noTools[0].contributions.capability, 2 / 3);
+  assert.equal(noTools[0]!.contributions.capability, 2 / 3);
 });
 
 test('no required capabilities means full capability fit', () => {
   const rs = rank([cand('alpha', 'm1', smallCtxEntry)], ctx());
-  assert.equal(rs[0].contributions.capability, 1);
+  assert.equal(rs[0]!.contributions.capability, 1);
 });
 
 test('review pass rate contributes; missing history is neutral, never zero', () => {
@@ -189,14 +189,14 @@ test('earlier preference scores higher; unlisted scores lowest on that input', (
 test('weights scale contributions and are declared in ctx', () => {
   const c = cand('alpha', 'm1', freeToolEntry);
   const rs = rank([c], ctx({ passRates: { 'alpha/m1': 0.4 }, weights: { passRate: 2 } }));
-  assert.equal(rs[0].contributions.passRate, 0.8);
+  assert.equal(rs[0]!.contributions.passRate, 0.8);
 });
 
 test('out-of-range caller numbers are clamped into [0, 1] before weighting', () => {
   const c = cand('alpha', 'm1', freeToolEntry);
   const rs = rank([c], ctx({ passRates: { 'alpha/m1': 1.4 }, headroom: { 'alpha/m1': -0.2 } }));
-  assert.equal(rs[0].contributions.passRate, 1);
-  assert.equal(rs[0].contributions.headroom, 0);
+  assert.equal(rs[0]!.contributions.passRate, 1);
+  assert.equal(rs[0]!.contributions.headroom, 0);
 });
 
 // --- Requirement: Ranking is explainable ---
@@ -217,12 +217,12 @@ test('explain reports contributions and the deciding tie-break keys', () => {
   const a = cand('alpha', 'm1', freeToolEntry);
   const b = cand('bravo', 'm1', freeToolEntry);
   const rs = rank([b, a], ctx());
-  const exB = explain(rs[1], rs);
+  const exB = explain(rs[1]!, rs);
   assert.equal(exB.key, 'bravo/m1');
-  assert.deepEqual(exB.contributions, rs[1].contributions);
-  assert.equal(exB.score, rs[1].score);
+  assert.deepEqual(exB.contributions, rs[1]!.contributions);
+  assert.equal(exB.score, rs[1]!.score);
   assert.ok(exB.tieBreak.includes('key'));
-  const exA = explain(rs[0], rs);
+  const exA = explain(rs[0]!, rs);
   assert.ok(exA.tieBreak.includes('key'));
 });
 
@@ -231,16 +231,16 @@ test('explanation names score when score alone decides', () => {
   const weak = cand('bravo', 'weak', freeToolEntry);
   const rs = rank([weak, strong], ctx({ requiredCapabilities: ['vision'] }));
   assert.deepEqual(keys(rs), ['alpha/strong', 'bravo/weak']);
-  assert.deepEqual(explain(rs[0], rs).tieBreak, ['score']);
-  assert.deepEqual(explain(rs[1], rs).tieBreak, ['score']);
+  assert.deepEqual(explain(rs[0]!, rs).tieBreak, ['score']);
+  assert.deepEqual(explain(rs[1]!, rs).tieBreak, ['score']);
 });
 
 test('explanation needs no model call (unreachable provider still explains purely)', () => {
   const c = cand('unreachable.example.invalid', 'm1', freeToolEntry);
   const rs = rank([c], ctx());
-  const ex = explain(rs[0], rs);
+  const ex = explain(rs[0]!, rs);
   assert.equal(ex.key, 'unreachable.example.invalid/m1');
-  assert.equal(ex.score, rs[0].score);
+  assert.equal(ex.score, rs[0]!.score);
 });
 
 // --- Requirement: Free-only single-model mode ranks one model sequentially ---

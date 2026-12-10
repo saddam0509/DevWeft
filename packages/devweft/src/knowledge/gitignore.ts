@@ -4,7 +4,7 @@
 // real projects use. Paths are forward-slash relative; matching is
 // case-sensitive (see design.md "Platforms").
 
-interface GitignoreRule {
+export interface GitignoreRule {
   /** Directory (forward-slash, relative to root; '' = root) the rule applies under. */
   base: string;
   negated: boolean;

@@ -77,7 +77,7 @@ export type PwImporter = () => Promise<PwModule>;
  * `not installed` (design D3).
  */
 export async function defaultPlaywrightImporter(): Promise<PwModule> {
-  const mod = (await import('playwright')) as PwModule;
+  const mod = (await import('playwright')) as unknown as PwModule;
   return mod;
 }
 

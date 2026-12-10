@@ -367,7 +367,7 @@ test('token shapes in ordinary files are redacted before storage', () => {
     assert.deepEqual(f.index.search({ projectId: f.projectId, query: 'abcdefghij123456' }), []);
     const hits = f.index.search({ projectId: f.projectId, query: 'normal' });
     assert.equal(hits.length, 1);
-    assert.ok(!hits[0].snippet.includes('sk-abcdefghij'));
+    assert.ok(!(hits[0]?.snippet ?? '').includes('sk-abcdefghij'));
   } finally {
     cleanup(f);
   }

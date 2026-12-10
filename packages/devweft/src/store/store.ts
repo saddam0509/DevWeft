@@ -3,6 +3,7 @@
 // network calls. The task state machine (M1-06), HTTP/SSE (M1-07) and restart
 // reconciliation (M1-12) build on this port; they are not implemented here.
 import { DatabaseSync } from 'node:sqlite';
+import type { SQLInputValue } from 'node:sqlite';
 import { chmodSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
@@ -2134,7 +2135,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
 
     listRemotes(): StoredRemote[] {
       assertOpen();
-      const rows = db.prepare('SELECT * FROM remotes ORDER BY project_id').all() as RemoteDbRow[];
+      const rows = db.prepare('SELECT * FROM remotes ORDER BY project_id').all() as unknown as RemoteDbRow[];
       return rows.map(toRemote);
     },
 
@@ -2372,7 +2373,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
     listEvents(input: ListEventsInput = {}): StoredEvent[] {
       assertOpen();
       const clauses: string[] = [];
-      const params: unknown[] = [];
+      const params: SQLInputValue[] = [];
       if (input.projectId !== undefined) {
         clauses.push('project_id = ?');
         params.push(input.projectId);

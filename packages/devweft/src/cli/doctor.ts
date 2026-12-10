@@ -19,7 +19,7 @@ import type { CliIo } from './index.ts';
 
 export interface DoctorOptions {
   roots: DataRoots;
-  home?: string;
+  home?: string | undefined;
   bundle: boolean;
   json: boolean;
   cwd: string;

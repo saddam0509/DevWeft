@@ -10,12 +10,13 @@ import {
   isLoopbackHost,
 } from './index.ts';
 import type {
+  BrowserCapability,
   BrowserContext,
   BrowserEngine,
   BrowserTask,
-  CheckRun,
   EvidenceCheckPort,
   EvidenceCheckResult,
+  FakeEngine,
   FakeEngineScript,
   ManagerEvent,
   OriginDeclaration,
@@ -45,9 +46,9 @@ const FULL_BASE: Omit<BrowserEngine, 'id' | 'newContext'> = {
 };
 
 interface Rig {
-  light: BrowserEngine;
-  chromium: BrowserEngine;
-  firefox: BrowserEngine;
+  light: FakeEngine;
+  chromium: FakeEngine;
+  firefox: FakeEngine;
   manager: ReturnType<typeof createBrowserManager>;
 }
 
@@ -206,7 +207,7 @@ test('Visual check uses a full-fidelity engine, never the light engine (scenario
 
 test('Layout, PDF and E2E checks use a full engine (scenario: Layout, PDF and E2E checks use a full engine)', () => {
   const { manager } = makeRig();
-  for (const needs of [new Set(['layout']), new Set(['pdf'])]) {
+  for (const needs of [new Set<BrowserCapability>(['layout']), new Set<BrowserCapability>(['pdf'])]) {
     assert.equal(manager.select({ taskId: 't', kind: 'dom', needs })?.fidelity, 'full');
   }
   assert.equal(manager.select({ taskId: 't', kind: 'e2e', needs: new Set(['dom']) })?.fidelity, 'full');
@@ -478,7 +479,6 @@ test('select rejects unknown capabilities and empty needs', () => {
 // Keep referenced types used (compile-time documentation of the port surface).
 export type {
   BrowserContext,
-  CheckRun,
   FakeEngineScript,
   OriginDeclaration,
   RunCheckInput,

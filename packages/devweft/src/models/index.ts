@@ -43,8 +43,8 @@ export const AUTHORISED_ACCESS: ReadonlySet<string> = new Set([
  * ceilings and merit ranking are enforced outside `eligible()`.
  */
 export interface ModelEntry {
-  cost?: { input?: number; output?: number };
-  limit?: { context?: number };
+  cost?: { input?: number; output?: number } | undefined;
+  limit?: { context?: number } | undefined;
   tool_call?: boolean;
   reasoning?: boolean;
   [key: string]: unknown;
@@ -54,7 +54,7 @@ export interface ModelEntry {
 export interface Overlay {
   access: string;
   /** True when the provider trains on prompts; undefined means not stated. */
-  trainsOnPrompts?: boolean;
+  trainsOnPrompts?: boolean | undefined;
 }
 
 /** Account state joined into the candidate at call time. */
@@ -71,8 +71,8 @@ export interface Candidate {
   model: string;
   entry: ModelEntry;
   listed: boolean;
-  overlay?: Overlay;
-  account?: Account;
+  overlay?: Overlay | undefined;
+  account?: Account | undefined;
 }
 
 /** Spend policy: mode plus the `provider/model` keys approved for unknown price. No amounts. */
@@ -84,15 +84,15 @@ export interface SpendPolicy {
 /** Per-project settings the filter reads. */
 export interface ProjectContext {
   trainingConsent: boolean;
-  allow?: string[];
-  deny?: string[];
+  allow?: string[] | undefined;
+  deny?: string[] | undefined;
 }
 
 /** Everything `eligible()` needs besides the candidate. `now` is milliseconds since epoch. */
 export interface EligibilityContext {
   role: 'architect' | 'worker' | 'reviewer';
   minContext: number;
-  requireReasoning?: boolean;
+  requireReasoning?: boolean | undefined;
   now: number;
   policy: SpendPolicy;
   project: ProjectContext;

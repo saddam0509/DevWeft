@@ -33,10 +33,10 @@ export interface QuotaCommandOptions {
   args: string[];
   json: boolean;
   /** Endpoint override; the CLI defaults to livedata.json discovery. */
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /** Injected client seam for tests; defaults to a LoopbackClient connection. */
-  client?: QuotaApiClient;
+  client?: QuotaApiClient | undefined;
 }
 
 const QUOTA_USAGE =

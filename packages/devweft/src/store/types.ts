@@ -286,8 +286,8 @@ export interface SetLeadershipConfigInput {
   projectId: string;
   /** Ordered named candidates; omit to keep, `null` to switch to automatic. */
   candidateIds?: string[] | null;
-  minHoldMs?: number;
-  leaseTtlMs?: number;
+  minHoldMs?: number | undefined;
+  leaseTtlMs?: number | undefined;
 }
 
 /** The project's leadership lease row (migration 6, M2-06). `holder` null means vacant. */

@@ -18,13 +18,13 @@ import type { CliIo } from './index.ts';
 export interface CatalogueCliOptions {
   roots: DataRoots;
   json: boolean;
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /**
    * Test seam: connect through a stubbed client instead of a real
    * controller. Production callers omit it and use `LoopbackClient.connect`.
    */
-  connect?: (config: ClientConfig) => Promise<ClientOutcome<LoopbackClient>>;
+  connect?: ((config: ClientConfig) => Promise<ClientOutcome<LoopbackClient>>) | undefined;
 }
 
 interface CatalogueStatusBody {
@@ -47,7 +47,7 @@ async function connectCatalogue(options: CatalogueCliOptions): Promise<ClientOut
 
 /** `devweft provider list|show [provider]`, `devweft model list [--provider p]`. */
 export async function runCatalogueCommand(
-  options: CatalogueCliOptions & { subject: 'provider' | 'model'; action: string; provider?: string },
+  options: CatalogueCliOptions & { subject: 'provider' | 'model'; action: string; provider?: string | undefined },
   io: CliIo,
 ): Promise<number> {
   const connected = await connectCatalogue(options);

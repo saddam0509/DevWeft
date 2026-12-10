@@ -72,7 +72,7 @@ function fakeBackend(controller: ReturnType<typeof createController>, handles: F
       return Promise.resolve();
     },
     versionCheck() {
-      return Promise.resolve({ definitionId: 'opencode', foundVersion: '2.4.4', inRange: true, available: true });
+      return Promise.resolve({ definitionId: 'opencode', foundVersion: '2.4.4', inRange: true, available: true, detail: '' });
     },
     definitions() {
       return [{

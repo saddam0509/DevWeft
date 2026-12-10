@@ -41,10 +41,10 @@ export interface OnboardCommandOptions {
   args: string[];
   json: boolean;
   /** Endpoint override for tests; the CLI defaults to livedata.json discovery. */
-  host?: string;
-  port?: number;
+  host?: string | undefined;
+  port?: number | undefined;
   /** Injected client seam for tests; defaults to a LoopbackClient connection. */
-  client?: OnboardApiClient;
+  client?: OnboardApiClient | undefined;
 }
 
 const ONBOARD_USAGE =
@@ -61,7 +61,7 @@ const SOURCES = new Set(['openspec', 'markdown', 'issues']);
 // only the named fields below are ever read.
 const CREDENTIAL_FLAGS = new Set(['token', 'password', 'passwd', 'api-key', 'apikey', 'secret', 'credential', 'credentials', 'auth-token']);
 
-function fail(io: CliIo, outcome: ClientOutcome<unknown>): number {
+function fail(io: CliIo, outcome: Extract<ClientOutcome<unknown>, { ok: false }>): number {
   io.stderr(`devweft onboard: ${sanitize(outcome.message)}\n`);
   return outcome.exitCode;
 }

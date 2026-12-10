@@ -64,7 +64,7 @@ test('corrupt index file is detected, reported and rebuilt (scenario: Corrupt in
     });
     try {
       assert.equal(reports.length, 1);
-      assert.ok(reports[0].length > 0);
+      assert.ok((reports[0] ?? '').length > 0);
       assert.equal(second.rebuilt, true);
       // The rebuilt file is a healthy empty index.
       const raw = new DatabaseSync(filePath, { readOnly: true });

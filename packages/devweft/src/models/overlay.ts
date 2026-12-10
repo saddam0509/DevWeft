@@ -22,11 +22,11 @@ export interface ReviewedOverlayEntry {
   /** Must be one of: local, api-key, free-tier, subscription-cli */
   access: string;
   /** True when the provider trains on prompts; undefined means not stated. */
-  trainsOnPrompts?: boolean;
+  trainsOnPrompts?: boolean | undefined;
   /** Zero or more cost cents; absent → price unknown. */
-  cost?: { input?: number; output?: number };
+  cost?: { input?: number; output?: number } | undefined;
   /** Optional; if absent the entry has no context limit. */
-  limit?: { context?: number };
+  limit?: { context?: number } | undefined;
   /** Tool calls permitted for this model. */
   toolCall: boolean;
   /** Model/provider that this entry is for. */
@@ -158,7 +158,8 @@ export function loadReviewedOverlay(
   // --- read the file -------------------------------------------------------
   let raw: string;
   try {
-    raw = options?.read?.(path) ?? readFileSync(path, 'utf8');
+    const readResult = options?.read?.(path);
+    raw = typeof readResult === 'string' ? readResult : (readResult ?? readFileSync(path, 'utf8')).toString('utf8');
   } catch (err) {
     // Only ENOENT means "no overlay"; any other read error refuses the file.
     if ((err as { code?: string }).code === 'ENOENT') return { entries: [] };
@@ -184,21 +185,22 @@ export function loadReviewedOverlay(
     }
   }
 
+  const root = parsed as { schema?: unknown; entries?: unknown };
   if (
-    typeof parsed.schema !== 'string' ||
-    parsed.schema !== 'urn:devweft:schema:reviewed-overlay:v1'
+    typeof root.schema !== 'string' ||
+    root.schema !== 'urn:devweft:schema:reviewed-overlay:v1'
   ) {
     return refused('overlay-invalid', 'bad-schema');
   }
 
-  if (!Array.isArray(parsed.entries)) {
+  if (!Array.isArray(root.entries)) {
     return refused('overlay-invalid', 'entries-not-array');
   }
 
   // --- validate each entry (field types are checked, not just key presence) -
   const entries: ReviewedOverlayEntry[] = [];
-  for (let i = 0; i < parsed.entries.length; i += 1) {
-    const entry = parsed.entries[i];
+  for (let i = 0; i < root.entries.length; i += 1) {
+    const entry = root.entries[i];
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
       return refused('overlay-invalid', `entries.${i}.not-object`);
     }

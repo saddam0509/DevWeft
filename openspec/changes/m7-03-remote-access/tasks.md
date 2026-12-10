@@ -26,4 +26,4 @@
 
 - [x] `openspec validate m7-03-remote-access --strict` passes
 - [x] `npm run check` passes (boundaries + full test suite)
-- [ ] Lead architect reviews, archives and updates status
+- [x] Lead architect reviews, archives and updates status

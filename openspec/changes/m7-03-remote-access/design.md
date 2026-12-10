@@ -129,3 +129,7 @@ file permissions, unchanged.
 
 - (none — allowlist source is decided above; per-device wider scopes are a
   later ADR-027 decision, out of scope here.)
+
+## Architect review (2026-12-10)
+
+Reviewed the diff with attention to admission. One `admit()` classifies the Host: only an exact allowlisted host (from `serve --remote-host` or `DEVWEFT_REMOTE_HOSTS`, never a config file) takes the remote path. The local bearer token is refused there, remote writes need the exact `https://` Origin, the `__Host-dw_remote` cookie is the only remote credential, and `local` scope is always stripped from remote principals. Pairing codes carry 96 random bits and are stored hashed, single-use (consumed atomically on redemption) and expire after 5 minutes. Sessions are 32 random bytes, stored hashed, expire after 12 h, and are scoped read and approve. Issuing codes and revoking sessions need local scope, which only the CLI and UI principals receive. Revocation ends live SSE streams. The listener stays loopback-only. Merged docs/foundation (M1-15, M6-04): resolved the `api.ts`, `index.ts` and `types.ts` conflicts to keep both sides. Reran: `tsc` 0 errors; `npm run check` 1352 pass / 0 fail / 4 skipped; `openspec validate --strict` valid. Store migration 11 is taken here; M7-02 renumbers to 12.

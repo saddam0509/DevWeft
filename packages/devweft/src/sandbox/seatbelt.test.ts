@@ -106,3 +106,10 @@ test('seatbelt profile: paths with quotes and backslashes cannot break out', () 
 test('seatbeltEscape escapes backslash then quote', () => {
   assert.equal(seatbeltEscape('a"b\\c'), 'a\\"b\\\\c');
 });
+
+test('Seatbelt profile uses only operation names sandbox-exec accepts (CI on macos-latest rejected posix-shm-read*)', () => {
+  const profile = seatbeltProfile({ command: '/bin/echo', writablePaths: ['/tmp/wt'] });
+  assert.match(profile, /\(allow ipc-posix-shm-read\*\)/);
+  assert.doesNotMatch(profile, /\(allow posix-shm/);
+  assert.match(profile, /\(allow file-read-metadata\)/);
+});

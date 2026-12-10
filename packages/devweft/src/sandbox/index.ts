@@ -4,7 +4,7 @@
 // honestly; an unavailable level never falls back silently — the handle exits
 // `sandbox-unavailable`.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { arch as hostArch, homedir, release as hostRelease } from 'node:os';
 import { join } from 'node:path';
 
@@ -147,10 +147,13 @@ export function seatbeltProfile(spec: SandboxSpec): string {
     lines.push(`(allow process-exec* (subpath "${seatbeltEscape(w)}"))`);
   }
   lines.push('(allow process-fork)');
+  // Path resolution needs metadata (stat) of parent directories; contents
+  // of non-listed paths stay denied.
+  lines.push('(allow file-read-metadata)');
   lines.push('(allow sysctl-read)');
   lines.push('(allow mach-lookup)');
   lines.push('(allow iokit-open)');
-  lines.push('(allow posix-shm-read*)');
+  lines.push('(allow ipc-posix-shm-read*)');
   // Signals only inside the sandbox: an unrestricted (allow signal) would
   // let the worker signal any of the user's processes.
   lines.push('(allow signal (target same-sandbox))');
@@ -195,6 +198,12 @@ export function platformTier(platform: string): string {
 const SYSTEM_PATHS = ['/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 
 function defaultWhich(name: string): string | null {
+  if (process.platform === 'win32') {
+    // System tools live in %SystemRoot%\System32 as `<name>.exe`; never PATH.
+    const root = process.env['SystemRoot'] ?? 'C:\\Windows';
+    const candidate = join(root, 'System32', `${name}.exe`);
+    return existsSync(candidate) ? candidate : null;
+  }
   for (const dir of SYSTEM_PATHS) {
     const candidate = join(dir, name);
     if (existsSync(candidate)) return candidate;
@@ -603,7 +612,11 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       // L1 on macOS: Seatbelt whole-process confinement.
       const sandboxExecPath = which('sandbox-exec');
       if (!sandboxExecPath) return unavailableHandle('L1', info.label, 'sandbox-exec not found at an absolute system path');
-      const child = spawn(sandboxExecPath, ['-p', seatbeltProfile(spec), spec.command, ...(spec.args ?? [])], {
+      // Seatbelt matches resolved paths (/var is /private/var on macOS).
+      const real = (paths: readonly string[] | undefined): string[] =>
+        (paths ?? []).map((p) => (existsSync(p) ? realpathSync(p) : p));
+      const resolved = { ...spec, readOnlyPaths: real(spec.readOnlyPaths), writablePaths: real(spec.writablePaths) };
+      const child = spawn(sandboxExecPath, ['-p', seatbeltProfile(resolved), spec.command, ...(spec.args ?? [])], {
         cwd: spec.cwd,
         env,
         detached: true,

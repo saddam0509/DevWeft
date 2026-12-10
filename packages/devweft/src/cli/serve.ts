@@ -50,6 +50,7 @@ import type { EvidenceStore } from '../evidence/index.ts';
 import {
   AccountsError,
   addAccount,
+  buildQuotaView,
   recordSignIn,
   recordSignOut,
   recordLimitPause,
@@ -58,6 +59,7 @@ import {
   accountStateFor,
   requireHumanPrincipal,
 } from '../accounts/index.ts';
+import type { QuotaReader, QuotaViewRow } from '../accounts/index.ts';
 import { rank } from '../ranking/index.ts';
 import type { RankContext } from '../ranking/index.ts';
 import { StoreError } from '../store/index.ts';
@@ -833,6 +835,8 @@ export class ServeHandler implements TaskCommandHandler {
    * always runs; no sealed scanner is ever constructed here.
    */
   private readonly skillScanners: readonly SkillScannerPort[];
+  /** M2-09: configured quota readers (design decision 3 — none by default). */
+  private quotaReaders: readonly QuotaReader[] = [];
 
   constructor(
     store: Store,
@@ -1018,6 +1022,31 @@ export class ServeHandler implements TaskCommandHandler {
   closeKnowledgeIndex(): void {
     this.knowledgeIdx?.close();
     this.knowledgeIdx = undefined;
+  }
+
+  // --- M2-09 provider quota view (DW-006/DW-008; ADR-017/021) ---
+
+  /**
+   * Configure the handler's quota readers (M2-09, design decision 3):
+   * readers exist only when serve (or a test) supplies them — no default
+   * reader is ever constructed, so nothing contacts the network. The
+   * OmniRoute gateway reader waits until its quota endpoint is confirmed.
+   */
+  withQuotaReaders(readers: readonly QuotaReader[]): ServeHandler {
+    this.quotaReaders = [...readers];
+    return this;
+  }
+
+  /** The handler's current quota view over its own store (read-only). */
+  async quotaView(): Promise<QuotaViewRow[]> {
+    return buildQuotaView(this.store, this.quotaReaders, Date.now());
+  }
+
+  /** Stable quota seam for the API route (M2-09): delegates per call. */
+  quotaSeam(): { quota(): Promise<Array<Record<string, unknown>>> } {
+    return {
+      quota: async () => (await this.quotaView()) as unknown as Array<Record<string, unknown>>,
+    };
   }
 
   async handleCommand(request: TaskCommandRequest): Promise<TaskCommandResult> {
@@ -1962,6 +1991,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       handlers: activeHandler,
       // M3-02: read-scope knowledge search over the handler's index.
       knowledge: activeHandler.knowledgeSearchSeam(),
+      // M2-09: read-scope quota view over the handler's readers (none by
+      // default — serviced as unknown until an official reader is wired).
+      quota: activeHandler.quotaSeam(),
       port: options.port ?? 0,
     });
   } catch (err) {

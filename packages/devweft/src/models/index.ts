@@ -3,6 +3,12 @@
 // supplied by the caller, so the same inputs always give the same result.
 // Ported from docs/research/evidence/eligibility_gate.mjs (Point 1 gate, 23/23).
 
+// Model overlay for M1-14: reviewed local overlay file loader and candidate
+// mapping.  See packages/devweft/src/models/overlay.ts.
+
+import { loadReviewedOverlay, overlayCandidates } from './overlay.ts';
+import type { ReviewedOverlayEntry, ReviewedOverlayResult } from './overlay.ts';
+
 /**
  * Why a candidate is not eligible. Closed set, declared in canonical order:
  * `eligible()` always returns reasons in this order, reporting every
@@ -168,3 +174,8 @@ export function recoveryCandidates(
 ): Candidate[] {
   return candidates.filter((c) => c.provider !== failed.provider && eligible(c, ctx).eligible);
 }
+
+/** Reviewed local overlay entry (M1-14).  See packages/devweft/src/models/overlay.ts. */
+export type { ReviewedOverlayEntry, ReviewedOverlayResult };
+export { loadReviewedOverlay, overlayCandidates };
+

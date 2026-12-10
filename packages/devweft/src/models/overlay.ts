@@ -1,0 +1,324 @@
+// Model overlay: reviewed local overlay file for M1-14 (#31)
+// ---------------------------------------------------------------
+// DevWeft reads a user-level reviewed-overlay.json at startup and turns
+// each entry that also appears in allowedRunners into an eligible candidate.
+// The whole file is refused when it is not owner-only, fails validation,
+// lacks review fields, or declares a gateway route.
+// This module is pure (no I/O in overlayCandidates); loadReviewedOverlay
+// does the file I/O and stat checks. Tests inject stat and read to keep
+// everything deterministic and offline.
+// ---------------------------------------------------------------
+
+import { statSync, readFileSync } from 'node:fs';
+
+import type { Candidate } from './index.ts';
+
+/**
+ * The reviewed local overlay entry fields.
+ * Fields follow the schema design from design.md:
+ * schema, entries[] with one entry per provider+model.
+ */
+export interface ReviewedOverlayEntry {
+  /** Must be one of: local, api-key, free-tier, subscription-cli */
+  access: string;
+  /** True when the provider trains on prompts; undefined means not stated. */
+  trainsOnPrompts?: boolean;
+  /** Zero or more cost cents; absent → price unknown. */
+  cost?: { input?: number; output?: number };
+  /** Optional; if absent the entry has no context limit. */
+  limit?: { context?: number };
+  /** Tool calls permitted for this model. */
+  toolCall: boolean;
+  /** Model/provider that this entry is for. */
+  provider: string;
+  /** Model name that this entry is for. */
+  model: string;
+  /** Who reviewed this entry (e.g. 'owner'). */
+  reviewedBy: string;
+  /** When the review happened (ISO date string). */
+  reviewedAt: string;
+  /** Human-readable evidence for the review. */
+  evidence: string;
+  /** When present and true, the entry requires M2 route evidence and the
+   *  whole file is refused in M1 with gateway-route-evidence-required. */
+  gateway?: boolean;
+}
+
+/** Result of loading a reviewed overlay file. */
+export interface ReviewedOverlayResult {
+  /** Entries parsed and validated from the file. Empty when the file is
+   *  refused (no overlay candidates produced). */
+  entries: ReadonlyArray<ReviewedOverlayEntry>;
+  /** Refusal reason when the whole file is rejected; undefined when the
+   *  file loads cleanly.  When present, entries is always []. */
+  refused?: { reason: string; detail?: string };
+}
+
+/**
+ * Load and validate a reviewed-overlay.json at the given path.
+ *
+ * The caller passes optional `stat` and `read` overrides so that tests
+ * can inject stat (for ownership checks) and read (for file content)
+ * without hitting the real filesystem.
+ *
+ * Returns `{entries: [...], refused: undefined}` when the file is valid.
+ * Returns `{entries: [], refused: {reason, detail}}` when the file is
+ * refused for any reason.  On file-not-found: `{entries: [], refused: undefined}`
+ * (no error, just no overlay candidates).
+ *
+ * Stateless checks:
+ *   - schema must be exactly "urn:devweft:schema:reviewed-overlay:v1"
+ *   - entries array, each entry must have all required keys present
+ *   - unknown entry keys are rejected (file refused)
+ *   - `gateway: true` → refuses whole file with `gateway-route-evidence-required`
+ *   - access must be one of: local, api-key, free-tier, subscription-cli
+ *   - `reviewedBy`, `reviewedAt`, `evidence` must be present on every entry
+ *
+ * Stateful (POSIX) checks — injected via `stat` parameter:
+ *   - `uid` from `stat` must equal `process.getuid()`
+ *   - `(mode & 0o077)` from `stat` must be `0`  (owner-only, 0600)
+ *   On Windows the check is skipped and doctor warns that owner-only ACLs
+ *   are deferred to M6 (the code path checks for that).
+ *
+ * @param path          Path to the reviewed-overlay.json file
+ * @param options.stat  Override for `statSync`; when omitted the real
+ *                      `statSync` runs.  Must provide `mode` and `uid` fields
+ *                      in the returned object.
+ * @param options.read  Override for `readFileSync`; when omitted the real
+ *                      `readFileSync` runs.  Returns the raw JSON text.
+ * @returns             {entries, refused?} result object
+ *
+ * Security: only the user-level config root is read; never a project .devweft
+ * directory.  The function refuses the whole file on any validation,
+ * review-field, ownership or mode failure.  Gateway entries are refused in M1.
+ */
+type RefusedResult = { entries: []; refused: { reason: string; detail?: string } };
+
+function refused(reason: string, detail: string): RefusedResult {
+  return { entries: [], refused: { reason, detail } };
+}
+
+export function loadReviewedOverlay(
+  path: string,
+  options?: {
+    stat?: typeof statSync;
+    read?: typeof readFileSync;
+  }
+): ReviewedOverlayResult {
+  // --- ownership / mode check FIRST (POSIX) --------------------------------
+  // Content from a file that is not owner-only is never trusted, let alone read.
+  let ownStat;
+  try {
+    ownStat = options?.stat?.(path) ?? statSync(path);
+  } catch (err) {
+    // ENOENT → no overlay file: no candidates, no error.
+    if ((err as { code?: string }).code === 'ENOENT') return { entries: [] };
+    return refused('overlay-file-unreadable', 'cannot-stat');
+  }
+
+  const realUid = typeof process !== 'undefined' && process.getuid
+    ? process.getuid()
+    : 0; // non-Unix or missing: treat as non-owner
+
+  // POSIX owner-only check; skipped on Windows (doctor warns, M6 deferred).
+  if (process.platform !== 'win32' && ownStat.uid !== undefined && ownStat.mode !== undefined) {
+    if (ownStat.uid !== realUid) {
+      return refused('overlay-file-not-owner', `uid:${ownStat.uid}!=${realUid}`);
+    }
+    if ((ownStat.mode & 0o077) !== 0) {
+      return refused('overlay-file-mode-not-owner-only', `mode:${ownStat.mode.toString(8)}`);
+    }
+  }
+
+  // --- read the file -------------------------------------------------------
+  let raw: string;
+  try {
+    raw = options?.read?.(path) ?? readFileSync(path, 'utf8');
+  } catch (err) {
+    // Only ENOENT means "no overlay"; any other read error refuses the file.
+    if ((err as { code?: string }).code === 'ENOENT') return { entries: [] };
+    return refused('overlay-file-unreadable', 'cannot-read');
+  }
+
+  // --- parse JSON ----------------------------------------------------------
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return refused('overlay-invalid', 'invalid-json');
+  }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return refused('overlay-invalid', 'not-an-object');
+  }
+
+  // --- validate top-level keys ---------------------------------------------
+  for (const key of Object.keys(parsed)) {
+    if (key !== 'schema' && key !== 'entries') {
+      return refused('overlay-invalid', `unknown-key:${key}`);
+    }
+  }
+
+  if (
+    typeof parsed.schema !== 'string' ||
+    parsed.schema !== 'urn:devweft:schema:reviewed-overlay:v1'
+  ) {
+    return refused('overlay-invalid', 'bad-schema');
+  }
+
+  if (!Array.isArray(parsed.entries)) {
+    return refused('overlay-invalid', 'entries-not-array');
+  }
+
+  // --- validate each entry (field types are checked, not just key presence) -
+  const entries: ReviewedOverlayEntry[] = [];
+  for (let i = 0; i < parsed.entries.length; i += 1) {
+    const entry = parsed.entries[i];
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      return refused('overlay-invalid', `entries.${i}.not-object`);
+    }
+
+    // Required keys present
+    const requiredKeys = ['provider', 'model', 'access', 'toolCall', 'reviewedBy', 'reviewedAt', 'evidence'];
+    for (const key of requiredKeys) {
+      if (!(key in entry)) {
+        return refused('overlay-entry-incomplete', `entries.${i}.missing-${key}`);
+      }
+    }
+
+    // Unknown keys are rejected
+    const allowedEntryKeys = new Set([
+      'provider', 'model', 'access', 'cost', 'limit', 'toolCall',
+      'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway',
+    ]);
+    for (const key of Object.keys(entry)) {
+      if (!allowedEntryKeys.has(key)) {
+        return refused('overlay-invalid', `entries.${i}.unknown-key:${key}`);
+      }
+    }
+
+    // Field types: non-empty strings for identity/review fields. An empty
+    // review field is incomplete evidence; an empty/absent provider or model
+    // cannot identify the runner at all.
+    for (const key of ['provider', 'model', 'reviewedBy', 'reviewedAt', 'evidence']) {
+      const value = entry[key];
+      if (typeof value !== 'string' || value === '') {
+        return refused('overlay-entry-incomplete', `entries.${i}.${key}`);
+      }
+    }
+
+    if (typeof entry.toolCall !== 'boolean') {
+      return refused('overlay-invalid', `entries.${i}.toolCall`);
+    }
+    if ('trainsOnPrompts' in entry && typeof entry.trainsOnPrompts !== 'boolean') {
+      return refused('overlay-invalid', `entries.${i}.trainsOnPrompts`);
+    }
+    if ('gateway' in entry && typeof entry.gateway !== 'boolean') {
+      return refused('overlay-invalid', `entries.${i}.gateway`);
+    }
+
+    // cost, when present: only input/output, each a finite number >= 0.
+    if ('cost' in entry && entry.cost !== undefined) {
+      const cost = entry.cost;
+      if (typeof cost !== 'object' || cost === null || Array.isArray(cost)) {
+        return refused('overlay-invalid', `entries.${i}.cost`);
+      }
+      for (const key of Object.keys(cost)) {
+        if (key !== 'input' && key !== 'output') {
+          return refused('overlay-invalid', `entries.${i}.cost`);
+        }
+        const value = cost[key];
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+          return refused('overlay-invalid', `entries.${i}.cost`);
+        }
+      }
+    }
+
+    // limit, when present: only context, a positive integer.
+    if ('limit' in entry && entry.limit !== undefined) {
+      const limit = entry.limit;
+      if (typeof limit !== 'object' || limit === null || Array.isArray(limit)) {
+        return refused('overlay-invalid', `entries.${i}.limit`);
+      }
+      for (const key of Object.keys(limit)) {
+        if (key !== 'context') {
+          return refused('overlay-invalid', `entries.${i}.limit`);
+        }
+      }
+      const context = limit.context;
+      if (typeof context !== 'number' || !Number.isInteger(context) || context <= 0) {
+        return refused('overlay-invalid', `entries.${i}.limit`);
+      }
+    }
+
+    // Access must be authorised
+    const authorised = new Set(['local', 'api-key', 'free-tier', 'subscription-cli']);
+    if (!authorised.has(entry.access)) {
+      return refused('overlay-invalid', `entries.${i}.bad-access:${entry.access}`);
+    }
+
+    // Gateway: true rejects the whole file in M1
+    if (entry.gateway === true) {
+      return refused('gateway-route-evidence-required', `entries.${i}.gateway-true`);
+    }
+
+    // Collect the validated entry
+    const validatedEntry: ReviewedOverlayEntry = {
+      access: entry.access,
+      trainsOnPrompts: entry.trainsOnPrompts,
+      cost: entry.cost,
+      limit: entry.limit,
+      toolCall: entry.toolCall,
+      provider: entry.provider,
+      model: entry.model,
+      reviewedBy: entry.reviewedBy,
+      reviewedAt: entry.reviewedAt,
+      evidence: entry.evidence,
+    };
+    entries.push(validatedEntry);
+  }
+
+  return { entries };
+}
+
+/**
+ * Convert reviewed overlay entries into `Candidate` values, filtering only
+ * those whose `provider/model` key appears in `allowedRunners`.
+ *
+ * For each matching entry, the returned candidate carries the overlay data:
+ *   - `entry` populated from the overlay entry (cost, limit, toolCall)
+ *   - `listed: true` (the owner's review standing in for a listing, until M2)
+ *   - `overlay` holding `{access, trainsOnPrompts}`
+ *
+ * Non-matching entries are silently dropped; the caller (serve) is responsible
+ * for merging these candidates with the bare ones from `allowedRunners`.
+ *
+ * @param entries       The overlay entries from `loadReviewedOverlay`
+ * @param allowedRunners  Array of `provider/model` strings (e.g. `['acme/reasoning-model', 'local/llama']`)
+ * @returns             Candidate[] — only entries whose key is in allowedRunners
+ */
+export function overlayCandidates(entries: ReadonlyArray<ReviewedOverlayEntry>, allowedRunners: string[]): Candidate[] {
+  const result: Candidate[] = [];
+  const runnerMap = new Map(allowedRunners.map(k => [k, true]));
+
+  for (const entry of entries) {
+    const key = `${entry.provider}/${entry.model}`;
+    if (runnerMap.has(key)) {
+      result.push({
+        provider: entry.provider,
+        model: entry.model,
+        entry: {
+          cost: entry.cost,
+          limit: entry.limit,
+          tool_call: entry.toolCall,
+        },
+        listed: true,
+        overlay: {
+          access: entry.access,
+          trainsOnPrompts: entry.trainsOnPrompts,
+        },
+      } satisfies Candidate);
+    }
+  }
+  return result;
+}

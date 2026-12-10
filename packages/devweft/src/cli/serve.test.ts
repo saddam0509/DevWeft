@@ -4,7 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { candidatesFromConfig, removeOwnedDiscoveryFiles } from './serve.ts';
+import { candidatesFromConfig, mergeOverlayCandidates, removeOwnedDiscoveryFiles } from './serve.ts';
 import { loadConfig, setConfigValue } from '../config/index.ts';
 import { eligible, priceClass } from '../models/index.ts';
 import type { EligibilityContext } from '../models/index.ts';
@@ -207,6 +207,42 @@ test('Fix A end-to-end: unknown configured runner stays ready without a lease', 
       const timer = setTimeout(() => { child.kill('SIGKILL'); resolvePromise(); }, 5000);
       child.on('close', () => { clearTimeout(timer); resolvePromise(); });
     });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// M1-14 (#31, tasks 1.3): overlay candidate replaces matching bare candidate.
+test('M1-14: merged overlay candidate is eligible for a fake runner under free-only', () => {
+  const home = tempHome();
+  try {
+    const roots = Platform.paths({ home });
+    mkdirSync(roots.config, { recursive: true });
+    setConfigValue(join(roots.config, 'config.json'), 'allowedRunners', ['local/fake-runner']);
+    const entries: Array<import('../models/index.ts').ReviewedOverlayEntry> = [{
+      provider: 'local',
+      model: 'fake-runner',
+      access: 'local',
+      cost: { input: 0, output: 0 },
+      limit: { context: 32000 },
+      toolCall: true,
+      trainsOnPrompts: false,
+      reviewedBy: 'owner',
+      reviewedAt: '2026-12-09',
+      evidence: 'Local fake CLI used for release scenario 8; no network.',
+    }];
+    const bare = candidatesFromConfig(loadConfig({ userFile: join(roots.config, 'config.json') }));
+    const merged = mergeOverlayCandidates(bare, entries, ['local/fake-runner']);
+    const ctx: EligibilityContext = {
+      role: 'worker',
+      minContext: 32000,
+      now: Date.now(),
+      policy: { spend: 'free-only', approvedUnknown: new Set<string>() },
+      project: { trainingConsent: false },
+    };
+    assert.deepEqual(eligible(merged[0] as never, ctx), { eligible: true, reasons: [] });
+    // Without the overlay the bare candidate stays unverified.
+    assert.equal(eligible(bare[0] as never, ctx).eligible, false);
+  } finally {
     rmSync(home, { recursive: true, force: true });
   }
 });

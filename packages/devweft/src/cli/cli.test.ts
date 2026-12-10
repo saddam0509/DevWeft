@@ -379,6 +379,55 @@ test('doctor --bundle lists contents first and writes redacted copies only on re
   }
 });
 
+// M1-14 (#31, tasks 1.4): doctor lists loaded reviewed overlay entries and
+// unmatched ones; a refused overlay file is a doctor failure (exit 1).
+test('M1-14: doctor lists overlay entries/unmatched and fails on a refused file', async () => {
+  const home = tempHome();
+  try {
+    const configDir = join(home, 'config');
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(
+      join(configDir, 'config.json'),
+      JSON.stringify({ $schema: 'urn:devweft:schema:config:v1', allowedRunners: ['local/fake-runner'] }) + '\n',
+    );
+    const entry = {
+      provider: 'local',
+      model: 'fake-runner',
+      access: 'local',
+      cost: { input: 0, output: 0 },
+      limit: { context: 32000 },
+      toolCall: true,
+      trainsOnPrompts: false,
+      reviewedBy: 'owner',
+      reviewedAt: '2026-12-09',
+      evidence: 'Local fake CLI used for release scenario 8; no network.',
+    };
+    const overlayPath = join(configDir, 'reviewed-overlay.json');
+    writeFileSync(
+      overlayPath,
+      JSON.stringify({ schema: 'urn:devweft:schema:reviewed-overlay:v1', entries: [entry, { ...entry, provider: 'acme', model: 'other' }] }),
+      { mode: 0o600 },
+    );
+
+    const ok = await runCli(['doctor'], { env: envFor(home) });
+    assert.equal(ok.code, 0, ok.stdout);
+    assert.match(ok.stdout, /Reviewed overlay/);
+    assert.match(ok.stdout, /local\/fake-runner \(owner, 2026-12-09\)/);
+    assert.match(ok.stdout, /unmatched: acme\/other/);
+
+    writeFileSync(
+      overlayPath,
+      JSON.stringify({ schema: 'urn:devweft:schema:reviewed-overlay:v1', entries: [{ ...entry, gateway: true }] }),
+      { mode: 0o600 },
+    );
+    const refused = await runCli(['doctor'], { env: envFor(home) });
+    assert.equal(refused.code, 1, refused.stdout);
+    assert.match(refused.stdout, /gateway-route-evidence-required/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('loopback boundary: non-loopback --host refuses before token read or dial (normal and SSE entries)', async () => {
   const home = tempHome();
   const port = 9; // discard port: nothing must ever be dialled there

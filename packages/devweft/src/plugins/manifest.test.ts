@@ -188,3 +188,71 @@ test('Non-object manifest input is rejected', () => {
     assert.equal(result.ok, false, `input ${JSON.stringify(bad)}`);
   }
 });
+
+// --- M7-04 specialist block (DW-025; living `specialist-integrations`) ---
+
+test('Valid specialist block is a matching candidate (scenario: Valid specialist block is a matching candidate)', () => {
+  const result = validateManifest({
+    ...validKind2(),
+    name: 'lit-search',
+    port: 'KnowledgeIndex',
+    specialist: { category: 'research', provides: ['literature-search'], needsModel: false },
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.manifest.specialist, {
+      category: 'research',
+      provides: ['literature-search'],
+      needsModel: false,
+    });
+    assert.equal(result.manifest.kind, undefined, 'a specialist is a Kind 2 process plugin');
+  }
+});
+
+test('Invalid category is rejected (scenario: Invalid category is rejected)', () => {
+  const result = validateManifest({
+    ...validKind2(),
+    specialist: { category: 'marketing', provides: ['seo'], needsModel: false },
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.ok(result.issues.some((i) => i.path === 'specialist.category'), 'rejection names the category');
+  }
+});
+
+test('Missing specialist field is rejected (scenario: Missing specialist field is rejected)', () => {
+  const missingProvides = validateManifest({
+    ...validKind2(),
+    specialist: { category: 'design', needsModel: true },
+  });
+  assert.equal(missingProvides.ok, false);
+  const missingNeedsModel = validateManifest({
+    ...validKind2(),
+    specialist: { category: 'design', provides: ['diagram'] },
+  });
+  assert.equal(missingNeedsModel.ok, false);
+});
+
+test('Kind 1 manifest declaring a specialist block is rejected', () => {
+  const result = validateManifest({
+    ...validKind1(),
+    specialist: { category: 'media', provides: ['render'], needsModel: false },
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.ok(result.issues.some((i) => i.path === 'specialist'), 'rejection names the specialist block');
+  }
+});
+
+test('Empty provides and unknown specialist fields are rejected', () => {
+  const empty = validateManifest({
+    ...validKind2(),
+    specialist: { category: 'security', provides: [], needsModel: false },
+  });
+  assert.equal(empty.ok, false);
+  const extra = validateManifest({
+    ...validKind2(),
+    specialist: { category: 'security', provides: ['scan'], needsModel: false, rating: 5 },
+  });
+  assert.equal(extra.ok, false);
+});

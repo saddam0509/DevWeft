@@ -12,6 +12,22 @@ export type PluginPort = (typeof PLUGIN_PORTS)[number];
 
 export type PluginKind = 'manifest' | 'process';
 
+/** Specialist categories (DW-025; living `specialist-integrations` spec). */
+export const SPECIALIST_CATEGORIES = ['design', 'research', 'media', 'simulation', 'security'] as const;
+
+export type SpecialistCategory = (typeof SPECIALIST_CATEGORIES)[number];
+
+/**
+ * Optional specialist block (DW-025; ADR-034): a Kind 2 process plugin that
+ * declares the capability tags it `provides` and whether it `needsModel`.
+ * Network needs use the existing `capabilities.origins`.
+ */
+export interface SpecialistBlock {
+  category: SpecialistCategory;
+  provides: string[];
+  needsModel: boolean;
+}
+
 export interface PluginCapabilities {
   paths: { read: string[]; write: string[] };
   origins: string[];
@@ -35,6 +51,12 @@ export interface PluginManifest {
    * not compute digests. Absent for plain approved manifests not yet pinned.
    */
   digest?: string;
+  /**
+   * Specialist adapter declaration (DW-025; living
+   * `specialist-integrations` spec). Present only on Kind 2 process
+   * plugins; absent on ordinary plugins and Kind 1 manifests.
+   */
+  specialist?: SpecialistBlock;
 }
 
 export interface ManifestIssue {
@@ -58,6 +80,7 @@ const ALLOWED_FIELDS = new Set([
   'capabilities',
   'kind',
   'digest',
+  'specialist',
 ]);
 
 const ALLOWED_ORIGIN_PROTOCOLS = new Set(['http:', 'https:', 'ws:', 'wss:']);
@@ -199,6 +222,51 @@ export function validateManifest(input: unknown): ManifestValidation {
     }
   }
 
+  // Specialist block (DW-025): optional; when present it must describe a
+  // Kind 2 process adapter — a Kind 1 (data-only) manifest has no process
+  // to activate, so declaring `specialist` there is a schema failure.
+  const specialistInput = input['specialist'];
+  let specialist: SpecialistBlock | undefined;
+  if (specialistInput !== undefined) {
+    if (!isRecord(specialistInput)) {
+      fail('specialist', 'specialist must be an object { category, provides, needsModel }');
+    } else {
+      for (const key of Object.keys(specialistInput)) {
+        if (!['category', 'provides', 'needsModel'].includes(key)) {
+          fail(`specialist.${key}`, `unknown field "specialist.${key}"`);
+        }
+      }
+      const category = specialistInput['category'];
+      const categoryOk =
+        typeof category === 'string' && (SPECIALIST_CATEGORIES as readonly string[]).includes(category);
+      if (!categoryOk) {
+        fail('specialist.category', `category must be one of ${SPECIALIST_CATEGORIES.join('|')}`);
+      }
+      const provides = specialistInput['provides'];
+      const providesOk =
+        isStringArray(provides) &&
+        (provides as string[]).length > 0 &&
+        (provides as string[]).every((p) => p.trim() !== '');
+      if (!providesOk) {
+        fail('specialist.provides', 'provides must be a non-empty array of non-empty capability tags');
+      }
+      const needsModel = specialistInput['needsModel'];
+      if (typeof needsModel !== 'boolean') {
+        fail('specialist.needsModel', 'needsModel must be a boolean');
+      }
+      if (kind === 'manifest') {
+        fail('specialist', 'a Kind 1 (data-only) manifest cannot declare a specialist block; specialists are Kind 2 process plugins');
+      }
+      if (categoryOk && providesOk && typeof needsModel === 'boolean' && kind !== 'manifest') {
+        specialist = {
+          category: category as SpecialistCategory,
+          provides: [...(provides as string[])],
+          needsModel,
+        };
+      }
+    }
+  }
+
   if (issues.length > 0 || caps === undefined) {
     if (issues.length === 0) fail('capabilities', 'capabilities are invalid');
     return { ok: false, issues };
@@ -214,6 +282,7 @@ export function validateManifest(input: unknown): ManifestValidation {
     capabilities: caps,
     ...(kind === 'manifest' ? { kind: 'manifest' as const } : {}),
     ...(isNonEmptyString(digest) ? { digest } : {}),
+    ...(specialist !== undefined ? { specialist } : {}),
   };
   return { ok: true, manifest };
 }

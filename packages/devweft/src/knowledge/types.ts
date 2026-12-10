@@ -1,0 +1,78 @@
+// KnowledgeIndex port types (ADR-025). The port is realised by
+// indexfile.ts/search.ts/sync.ts and assembled in index.ts; other modules
+// import only index.ts. Methods are synchronous: sync runs in the controller
+// process against a local file, and the archived contract fixes the shapes.
+
+/** Content classes the index may return (knowledge-index spec, ADR-025). */
+export type KnowledgeKind = 'doc' | 'spec' | 'adr' | 'task' | 'code';
+
+/** One search hit. `score` is -bm25, so higher is better; `snippet` excerpts the stored (redacted) body. */
+export interface KnowledgeSearchResult {
+  path: string;
+  kind: KnowledgeKind;
+  snippet: string;
+  score: number;
+}
+
+/** Why a sync ran. `task-completed` is accepted now; the controller trigger lands with serve wiring. */
+export type SyncReason = 'manual' | 'task-completed' | 'rebuild';
+
+/** Per-sync outcome counts (knowledge-index spec: "Sync triggers and counts"). */
+export interface SyncCounts {
+  added: number;
+  updated: number;
+  removed: number;
+  skipped: number;
+}
+
+/**
+ * A virtual document supplied by the caller (task history, run summaries).
+ * `path` is its index identity (e.g. `task:<id>`, `run:<id>`); `content` is
+ * redacted and size-capped exactly like file content.
+ */
+export interface KnowledgeDocument {
+  path: string;
+  kind: KnowledgeKind;
+  content: string;
+}
+
+/** Error type for port misuse (unknown project, closed index). */
+export class KnowledgeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'KnowledgeError';
+  }
+}
+
+/** The KnowledgeIndex port (archived knowledge-index contract, ADR-025). */
+export interface KnowledgeIndex {
+  /**
+   * Search one project's index. Never returns rows from another project.
+   * Empty/blank queries and no-match queries return `[]`, never an error.
+   */
+  search(input: { projectId: string; query: string; limit?: number }): KnowledgeSearchResult[];
+  /** Incrementally sync one project's index from its source tree. */
+  sync(projectId: string, options?: { reason?: SyncReason }): SyncCounts;
+  /** Discard the index file and rebuild it from source (sync counts with reason `rebuild`). */
+  rebuild(projectId: string): SyncCounts;
+  /** Close every open index file. Idempotent. */
+  close(): void;
+}
+
+/** Construction options for `createKnowledgeIndex`. */
+export interface KnowledgeIndexOptions {
+  /** Data root from `Platform.paths()`; index files live under `<dataRoot>/projects/<segment>/knowledge.db`. */
+  dataRoot: string;
+  /** Resolve a project's source root directory; `undefined` means unknown project. */
+  projectRoot: (projectId: string) => string | undefined;
+  /** Per-project trigram opt-in (default: off). Reconciled on every open/sync. */
+  trigram?: (projectId: string) => boolean;
+  /** Virtual documents (task history, run summaries) for a project. Default: none. */
+  documents?: (projectId: string) => KnowledgeDocument[];
+  /** Redactor applied to indexed bodies before storage. Default: `createRedactor()` from the log module. */
+  redactor?: { redact(text: string): string };
+  /** Called when a corrupt index file is detected and rebuilt (message is redacted by the caller). */
+  onCorrupt?: (projectId: string, message: string) => void;
+  /** Injectable seam for tests: file reads that may fail (unreadable-file scenario without chmod). */
+  readFileBytes?: (absolutePath: string) => Buffer;
+}

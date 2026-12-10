@@ -65,6 +65,22 @@ Opened 2026-12-10 after the owner approved M2 (OA-13). Store migration versions 
 | M2-07 | `agent-manager` ExecutionBackend adapter | `worker-execution` | M1-10, OA-3 (blocked) | — | #38 |
 | M2-08 | Serve wiring: candidates from catalogue, accounts and ranking; release 0.2 gate for scenarios 1–4 | all M2 | M2-01 to M2-06 | 3 | — |
 
+## M3 and M4 tasks (release 0.3)
+
+Opened 2026-12-10 while M2-08 runs (owner: "Keep developing more modules and assign workers if possible"). Store migration versions reserved: 7 skill intake, 8 test evidence, 9 git remote, 10 skill registry. The knowledge index uses its own file per project, so it needs no store migration. No task adds a dependency. Engine adapters (Playwright, Lightpanda) and the SkillSpector scanner wait for OA-14 and OA-9.
+
+| Id | Task | Capabilities | Depends on | Wave |
+|---|---|---|---|---|
+| M3-01 | Per-project FTS5 knowledge index (BM25 always, trigram opt-in, hash sync, secret and noise exclusion) behind the `KnowledgeIndex` port | `knowledge-index` | M1 | 1 |
+| M3-02 | `knowledge.search` over MCP, CLI (via API) and read scope; labelled results; fail-safe on corrupt index | `knowledge-search` | M3-01 | 2 |
+| M3-03 | Skill intake core: quarantine landing, non-executing inspection, Agent Skills validation, file inventory, licence, tree digest. Migration 7 | `skill-intake` | M1 | 1 |
+| M3-04 | Skill intake decisions: scanner port (sealed), incomplete-scan rule, risk classes, approval and per-digest override (local only) | `skill-intake` | M3-03 | 2 |
+| M3-05 | Skill registry: approved records, pinned storage, re-verify, per-task activation, revoke, rollback. Migration 10 | `skill-registry` | M3-04 | 3 |
+| M3-06 | Test evidence: content-hash store, task and attempt links, tamper check, result classes, redaction. Migration 8 | `test-evidence` | M1 | 1 |
+| M3-07 | Browser manager core: engine port, capability declaration, cheapest-qualifying selection, unsupported state, origin allowlist, no silent install. No engine adapter | `browser-manager` | M3-06 | 2 |
+| M4-01 | Git remote: no-remote mode, auth method by name only, `checkPush` on every push, no settings changes, no retry loop. Migration 9 | `git-remote` | M1 | 1 |
+| M4-02 | Project onboarding: explicit choice, analyse via the index, import specs and issues as draft tasks, idempotent | `project-onboarding` | M3-01, M4-01 | 2 |
+
 ## Owner items
 
 The stage transition was granted on 2026-12-09. The remaining reserved items (former E2–E5) are OA-1 to OA-4 in [OWNER-ACTIONS](../operations/OWNER-ACTIONS.md). `@ordewell/core` (former E4) is deferred by ADR-038.

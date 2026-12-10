@@ -226,6 +226,35 @@ export interface OverlayRow {
 /** Input row for `replaceOverlayRows` (same shape as the stored row). */
 export type OverlayRowInput = OverlayRow;
 
+/**
+ * One `evidence` row (migration 8, M3-06): a content-addressed artefact
+ * recorded for a task attempt. `sha256` names the stored file under
+ * `<data>/evidence/<sha256>`; `size` is the stored byte length. The matching
+ * `evidence-recorded` event is the audit linkage (capability `task-lifecycle`).
+ */
+export interface StoredEvidence {
+  id: number;
+  taskId: string;
+  projectId: string;
+  attempt: number;
+  kind: string;
+  sha256: string;
+  size: number;
+  engine: string | null;
+  recordedAt: number;
+}
+
+/** Input for `insertEvidence` (migration 8, M3-06). `projectId` comes from the task row. */
+export interface InsertEvidenceInput {
+  taskId: string;
+  attempt: number;
+  kind: string;
+  /** Lowercase SHA-256 hex of the stored bytes (64 chars). */
+  sha256: string;
+  size: number;
+  engine?: string | null;
+}
+
 /** Input for `interruptAttempt` (atomic interruption + release, M1-12). */
 export interface InterruptAttemptInput {
   taskId: string;
@@ -286,6 +315,147 @@ export interface TransferLeadershipInput {
   fromToken: number;
   toHolder: string;
   ttlMs: number;
+}
+
+/** Severity of a skill finding (migration 7, M3-03). */
+export type SkillFindingSeverity = 'high' | 'medium' | 'low';
+
+/**
+ * One `skill_intakes` row (migration 7, M3-03, ADR-024). `licence` NULL means
+ * unknown (never treated as known); `treeDigest`/`provisionalRisk` stay NULL
+ * until the built-in inspection runs. `provisionalRisk` is the built-in-only
+ * value; the final classification is M3-04.
+ */
+export interface StoredSkillIntake {
+  id: string;
+  quarantinePath: string;
+  sourceName: string;
+  origin: string | null;
+  licence: string | null;
+  treeDigest: string | null;
+  provisionalRisk: SkillFindingSeverity | null;
+  status: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `insertSkillIntake`. */
+export interface InsertSkillIntakeInput {
+  id: string;
+  quarantinePath: string;
+  sourceName: string;
+  origin?: string | null;
+}
+
+/** Input for `updateSkillInspection`: the outcome of one built-in inspection. */
+export interface UpdateSkillInspectionInput {
+  licence: string | null;
+  treeDigest: string;
+  provisionalRisk: SkillFindingSeverity;
+  status: string;
+}
+
+/**
+ * One `skill_findings` row (migration 7, M3-03). All findings — built-in and
+ * external-scanner alike — share this shape (ADR-024); external rows carry
+ * their scanner name/version (M3-04 normalisation).
+ */
+export interface StoredSkillFinding {
+  id: number;
+  intakeId: string;
+  scanner: string;
+  scannerVersion: string | null;
+  severity: SkillFindingSeverity;
+  code: string;
+  filePath: string | null;
+  line: number | null;
+  message: string;
+}
+
+/** Input row for `replaceSkillFindings` (builtin scanner by default). */
+export interface SkillFindingInput {
+  scanner?: string;
+  scannerVersion?: string | null;
+  severity: SkillFindingSeverity;
+  code: string;
+  filePath?: string | null;
+  line?: number | null;
+  message: string;
+}
+
+/** One `skill_scan_runs` row (migration 7, M3-03): recorded by M3-04. */
+export interface StoredSkillScanRun {
+  id: number;
+  intakeId: string;
+  scanner: string;
+  scannerVersion: string | null;
+  completed: boolean;
+  findingCount: number;
+  createdAt: number;
+}
+
+/** Input for `recordSkillScanRun`. */
+export interface RecordSkillScanRunInput {
+  intakeId: string;
+  scanner: string;
+  scannerVersion?: string | null;
+  completed: boolean;
+  findingCount: number;
+}
+
+/** One `skill_approvals` row (migration 7, M3-03): written by M3-04 policy. */
+export interface StoredSkillApproval {
+  id: number;
+  intakeId: string;
+  treeDigest: string;
+  approver: string;
+  kind: string;
+  reason: string | null;
+  createdAt: number;
+}
+
+/** Input for `recordSkillApproval`. */
+export interface RecordSkillApprovalInput {
+  intakeId: string;
+  treeDigest: string;
+  approver: string;
+  kind: string;
+  reason?: string | null;
+}
+
+/**
+ * Approved remote mutation scopes (migration 9, M4-01; ADR-028). The store
+ * validates against this set: unknown scopes are refused and never stored.
+ */
+export const REMOTE_SCOPES = ['push-task', 'push-ai', 'open-pr', 'read-issues', 'comment-issues'] as const;
+
+/** One approved remote scope (ship-shape text; the wire type is `string`). */
+export type RemoteScope = (typeof REMOTE_SCOPES)[number];
+
+/**
+ * One `remotes` row (migration 9, M4-01): project id, remote URL, the exact
+ * user-approved scopes, the auth *method name* and — for `keychain-token` —
+ * the keychain *reference*. There is deliberately no credential column
+ * anywhere (ADR-021).
+ */
+export interface StoredRemote {
+  projectId: string;
+  url: string;
+  scopes: readonly string[];
+  auth: string;
+  /** Keychain reference (name only); `null` unless auth is `keychain-token`. */
+  keychainRef: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `upsertRemote`: the exact approved scopes and method name only. */
+export interface UpsertRemoteInput {
+  projectId: string;
+  url: string;
+  scopes: readonly string[];
+  auth: string;
+  keychainRef?: string | null;
 }
 
 /** Base error for store failures (open, migration, closed). */

@@ -10,6 +10,8 @@
 import { eligible } from '../models/index.ts';
 import type { Candidate, SpendPolicy } from '../models/index.ts';
 import type { Lease, Store, TaskRow } from '../store/index.ts';
+import { reconcileLeadership } from '../leadership/index.ts';
+import type { LeadershipDeps } from '../leadership/index.ts';
 import { IllegalTransitionError, ValidationError } from './types.ts';
 import type {
   CheckpointCallInput,
@@ -103,6 +105,53 @@ export function createController(store: Store, options: ControllerOptions = {}):
 
   const projectSettings = (projectId: string): ProjectSettings =>
     projects.get(projectId) ?? { id: projectId, trainingConsent: false };
+
+  // --- Architect leadership wiring (M2-06) -----------------------------------
+  // When leadership options are supplied, construction and every tick reconcile
+  // each known project's leadership lease (restart behaviour). A project is
+  // "known" when it is configured for leadership in the store, declared in
+  // options, or already has a lease row.
+  const leadershipOpts = options.leadership;
+
+  function leadershipProjectIds(): string[] {
+    const ids = new Set<string>(projects.keys());
+    for (const cfg of store.listLeadershipConfigs()) ids.add(cfg.projectId);
+    for (const lease of store.listLeadershipLeases()) ids.add(lease.projectId);
+    return [...ids].sort();
+  }
+
+  function leadershipDeps(): LeadershipDeps | null {
+    if (!leadershipOpts) return null;
+    const raw = leadershipOpts.candidates;
+    const list = typeof raw === 'function' ? raw() : raw;
+    return {
+      now: leadershipOpts.now ?? now,
+      candidates: list ?? [],
+      eligibilityFor: leadershipOpts.eligibilityFor,
+      leaseTtlMs: leadershipOpts.leaseTtlMs,
+      minHoldMs: leadershipOpts.minHoldMs,
+      successorOrder: leadershipOpts.successorOrder,
+    };
+  }
+
+  function reconcileLeadershipPass(): void {
+    const deps = leadershipDeps();
+    if (!deps) return;
+    for (const projectId of leadershipProjectIds()) {
+      reconcileLeadership(store, projectId, deps);
+    }
+  }
+
+  /** True when leadership is wired and the project currently has no leader. */
+  function leadershipVacant(projectId: string): boolean {
+    if (!leadershipOpts) return false;
+    const lease = store.currentLeadershipLease(projectId);
+    if (!lease || lease.holder === null) return true;
+    return lease.expiry <= now();
+  }
+
+  // Restart reconciliation for leadership runs at construction (M2-06).
+  reconcileLeadershipPass();
 
   /**
    * The transition write itself — status + `transition` event, no transaction
@@ -269,6 +318,21 @@ export function createController(store: Store, options: ControllerOptions = {}):
   }
 
   function recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string): TaskRow {
+    // No leader, no new architectural decision (architect-leadership): while
+    // the project's leadership is vacant the review stays queued.
+    const currentRow = store.getTask(taskId);
+    if (currentRow && leadershipVacant(currentRow.projectId)) {
+      store.appendEvent({
+        projectId: currentRow.projectId,
+        taskId,
+        kind: 'transition-refused',
+        actor: reviewer,
+        payload: { from: currentRow.status, to: verdict === 'pass' ? 'reviewed' : 'rejected', reason: 'no-leader' },
+      });
+      throw new IllegalTransitionError(
+        `recordReview refused: no architect leader for project ${currentRow.projectId} (task ${taskId} stays queued)`,
+      );
+    }
     const to: TaskStatus = verdict === 'pass' ? 'reviewed' : 'rejected';
     // Stamp the queued reviews row in the same transaction as the verdict
     // transition, so the row and the status can never disagree.
@@ -422,6 +486,10 @@ export function createController(store: Store, options: ControllerOptions = {}):
       checkpointReleased: [],
     };
     const ts = now();
+
+    // Leadership first (M2-06): hand over, acquire, or record the vacancy
+    // before scheduling. A vacancy never blocks ready work below.
+    reconcileLeadershipPass();
 
     // Collect every task across known projects. (No list-all read exists on
     // the port; tests inject every project they create. M1-04b D5.)

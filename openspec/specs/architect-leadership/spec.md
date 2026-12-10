@@ -71,6 +71,11 @@ The system SHALL resume a new leader from stored state only (plans, review queue
 - **WHEN** a previous leader's decision exists only in its own context and is not stored
 - **THEN** the new leader does not rely on that decision, and any task needing it stays `blocked` until it is recorded
 
+#### Scenario: Stored queue is what the successor can see
+
+- **WHEN** leadership has transferred and the new leader reads the project's stored tasks and reviews
+- **THEN** every queued review and task is visible from the store alone, with no context from the former leader
+
 ### Requirement: No eligible leader: work continues and vacancy is recorded
 
 When no candidate is eligible, the system SHALL record `leadership.vacant` and apply the "Work continues without an architect" rule in `task-lifecycle`; no new architectural decisions are made (DW-010; ADR-021).
@@ -89,6 +94,11 @@ When no candidate is eligible, the system SHALL record `leadership.vacant` and a
 
 - **WHEN** the last eligible leader becomes ineligible and no successor is eligible
 - **THEN** a `leadership.vacant` event is recorded with the eligibility reasons for the candidates
+
+#### Scenario: Vacancy is recorded once per vacancy
+
+- **WHEN** leadership is reconciled repeatedly while no candidate is eligible
+- **THEN** exactly one `leadership.vacant` event exists for that vacancy
 
 ### Requirement: Anti-flap minimum hold time
 
@@ -123,6 +133,11 @@ The system SHALL record `leadership.acquired`, `leadership.transferred` and `lea
 - **WHEN** leadership passes from one candidate to another
 - **THEN** a `leadership.transferred` event records both holders, the reason, and the tokens involved
 
+#### Scenario: Vacancy records candidate reasons
+
+- **WHEN** leadership becomes vacant
+- **THEN** the `leadership.vacant` event payload carries each candidate's ineligibility reasons
+
 ### Requirement: Leadership lease expiry and restart
 
 The system SHALL expire an unrenewed leadership lease and reconcile it on controller restart like task leases, so a crashed leader cannot block leadership (ADR-017; DW-010).
@@ -141,3 +156,17 @@ The system SHALL expire an unrenewed leadership lease and reconcile it on contro
 
 - **WHEN** the controller restarts
 - **THEN** the leadership lease is kept if unexpired and the holder is eligible, otherwise leadership is handed over or the vacancy is recorded
+
+### Requirement: Leadership configuration is validated and durable
+
+The system SHALL refuse a leadership configuration with a blank project id, duplicate or blank candidate ids, or a non-positive hold or TTL, and SHALL persist valid configurations across restarts (DW-007; ADR-017).
+
+#### Scenario: Invalid configuration is refused
+
+- **WHEN** a configuration repeats a candidate id or sets a zero hold time
+- **THEN** the configuration is refused and the previously stored configuration is unchanged
+
+#### Scenario: Configuration survives reopen
+
+- **WHEN** the store is closed and reopened on the same file
+- **THEN** the stored candidate order and hold time are read back unchanged

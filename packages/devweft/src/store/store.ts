@@ -11,22 +11,27 @@ import {
   StoreError,
 } from './types.ts';
 import type {
+  AcquireLeadershipInput,
   AcquireLeaseInput,
   AppendEventInput,
   ExpiredLeasesFilter,
   InsertReviewInput,
   InterruptAttemptInput,
+  LeadershipConfig,
+  LeadershipLease,
   Lease,
   ListEventsInput,
   Migration,
   OpenStoreOptions,
   RecordAttemptInput,
   SaveCheckpointInput,
+  SetLeadershipConfigInput,
   StoredAttempt,
   StoredCheckpoint,
   StoredEvent,
   StoredReview,
   TaskRow,
+  TransferLeadershipInput,
 } from './types.ts';
 
 /** Schema version 1: every designed table (archived task-lifecycle design, ADR-017). */
@@ -137,11 +142,56 @@ CREATE TABLE attempts (
 ) STRICT;
 `;
 
+/**
+ * Placeholder migrations 4 and 5 (reserved by the development plan for the
+ * parallel M2-01 catalogue and M2-03 accounts tasks). They create no tables
+ * here so this branch stays conflict-free; integration replaces them with the
+ * owning tasks' SQL, keeping versions 4 and 5 in place.
+ */
+const MIGRATION_4_SQL = `
+CREATE TABLE migration_placeholders (
+  version INTEGER PRIMARY KEY
+) STRICT;
+`;
+
+const MIGRATION_5_SQL = `
+INSERT INTO migration_placeholders(version) VALUES (5);
+`;
+
+/**
+ * Schema version 6 (M2-06): per-project architect leadership. One lease row
+ * and one config row per project (`project_id` is the primary key), so exactly
+ * one fenced leader per project is a schema fact. The lease `token` is
+ * monotonic per project and never reused, even after release or vacancy
+ * (`holder` NULL with the token retained marks a vacancy).
+ */
+const MIGRATION_6_SQL = `
+CREATE TABLE leadership_leases (
+  project_id TEXT PRIMARY KEY,
+  holder TEXT,
+  token INTEGER NOT NULL,
+  expiry INTEGER NOT NULL,
+  acquired_at INTEGER NOT NULL,
+  renewed_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE leadership_configs (
+  project_id TEXT PRIMARY KEY,
+  candidate_ids_json TEXT,
+  min_hold_ms INTEGER NOT NULL,
+  lease_ttl_ms INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
   { version: 2, sql: MIGRATION_2_SQL },
   { version: 3, sql: MIGRATION_3_SQL },
+  { version: 4, sql: MIGRATION_4_SQL },
+  { version: 5, sql: MIGRATION_5_SQL },
+  { version: 6, sql: MIGRATION_6_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -221,6 +271,24 @@ interface AttemptDbRow {
   start_ticks: number | null;
   boot_id: string | null;
   recorded_at: number;
+}
+
+interface LeadershipLeaseDbRow {
+  project_id: string;
+  holder: string | null;
+  token: number;
+  expiry: number;
+  acquired_at: number;
+  renewed_at: number;
+  updated_at: number;
+}
+
+interface LeadershipConfigDbRow {
+  project_id: string;
+  candidate_ids_json: string | null;
+  min_hold_ms: number;
+  lease_ttl_ms: number;
+  updated_at: number;
 }
 
 /** The durable store port (ADR-017). Open with `openStore`. */
@@ -309,9 +377,46 @@ export interface Store {
    * reconciliation (M1-12) and the scheduler sweep build on.
    */
   listExpiredLeases(filter?: ExpiredLeasesFilter): Lease[];
+  /** Stored leadership configuration for a project, or `null` when none. */
+  getLeadershipConfig(projectId: string): LeadershipConfig | null;
+  /**
+   * Upsert a project's leadership configuration (partial: omitted fields keep
+   * their stored values; `candidateIds: null` switches to automatic). Validates
+   * blank project ids, duplicate/blank candidate ids and non-positive durations;
+   * a refusal leaves the stored configuration unchanged.
+   */
+  setLeadershipConfig(input: SetLeadershipConfigInput): LeadershipConfig;
+  /** Every stored leadership configuration, in project-id order (restart scan). */
+  listLeadershipConfigs(): LeadershipConfig[];
+  /** The project's leadership lease row (holder `null` when vacant), or `null`. */
+  currentLeadershipLease(projectId: string): LeadershipLease | null;
+  /** Every leadership lease row, in project-id order (restart scan). */
+  listLeadershipLeases(): LeadershipLease[];
+  /** Compare-and-set acquire; `null` when a live leader exists. */
+  acquireLeadershipLease(input: AcquireLeadershipInput): LeadershipLease | null;
+  /** Compare-and-set transfer on the current holder/token; `null` when refused. */
+  transferLeadershipLease(input: TransferLeadershipInput): LeadershipLease | null;
+  /** Extend expiry with the current token; `null` when refused. */
+  renewLeadershipLease(projectId: string, holder: string, token: number, ttlMs: number): LeadershipLease | null;
+  /** Voluntary release with the current token (holder cleared, token retained). */
+  releaseLeadershipLease(projectId: string, holder: string, token: number): boolean;
+  /** Clear the holder (vacancy) with the current token; the token is retained. */
+  vacateLeadershipLease(projectId: string, holder: string, token: number): boolean;
+  /**
+   * Record a vacancy atomically: create the project's vacant row (holder
+   * `null`, token 0) when none exists, or clear the current holder keeping its
+   * token. Returns `true` exactly when this call transitioned the project into
+   * vacancy, so callers append one `leadership.vacant` event per vacancy.
+   */
+  recordLeadershipVacancy(projectId: string): boolean;
+  /**
+   * Leadership fence guard: throws `StaleTokenError`, counts the refusal and
+   * appends a `stale-writer` event when (holder, token) is not the project's
+   * current live leadership lease. Mirrors `assertFenced` for task leases.
+   */
+  assertLeadershipFenced(projectId: string, holder: string, token: number): void;
   /**
    * Store one hashed UI session (SHA-256 hex of the session id, 64 chars).
-   * Idempotent (`INSERT OR IGNORE`). Only hashes are ever stored (ADR-018).
    */
   addUiSession(idHash: string, createdAt?: number): void;
   /** Whether a stored hashed UI session matches `idHash`. */
@@ -410,6 +515,36 @@ function toReview(row: ReviewDbRow): StoredReview {
     verdict: row.verdict,
     notes: row.notes,
     createdAt: row.created_at,
+  };
+}
+
+/** Default anti-flap hold when a leadership config is first stored (DW-010). */
+export const DEFAULT_LEADERSHIP_MIN_HOLD_MS = 300_000;
+/** Default leadership lease TTL when a leadership config is first stored. */
+export const DEFAULT_LEADERSHIP_TTL_MS = 60_000;
+
+function toLeadershipLease(row: LeadershipLeaseDbRow): LeadershipLease {
+  return {
+    projectId: row.project_id,
+    holder: row.holder,
+    token: row.token,
+    expiry: row.expiry,
+    acquiredAt: row.acquired_at,
+    renewedAt: row.renewed_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toLeadershipConfig(row: LeadershipConfigDbRow): LeadershipConfig {
+  return {
+    projectId: row.project_id,
+    candidateIds:
+      row.candidate_ids_json === null
+        ? null
+        : (JSON.parse(row.candidate_ids_json) as string[]),
+    minHoldMs: row.min_hold_ms,
+    leaseTtlMs: row.lease_ttl_ms,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -520,16 +655,19 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       // while the refused mutation itself never lands (M1-12; living
       // controller-recovery "Stale-writer refusal").
       if (err instanceof StaleTokenError && err.refusal) {
-        const { taskId, owner, token, currentToken } = err.refusal;
+        const { taskId, owner, token, currentToken, scope, projectId } = err.refusal;
         refused += 1;
         try {
           db.exec('BEGIN IMMEDIATE');
           appendEventInternal({
-            projectId: taskProjectId(taskId),
-            taskId,
+            projectId: scope === 'leadership' ? (projectId ?? null) : taskProjectId(taskId),
+            taskId: scope === 'leadership' ? null : taskId,
             kind: 'stale-writer',
             actor: owner,
-            payload: { attemptedToken: token, currentToken },
+            payload:
+              scope === 'leadership'
+                ? { attemptedToken: token, currentToken, scope: 'leadership' }
+                : { attemptedToken: token, currentToken },
           });
           db.exec('COMMIT');
         } catch {
@@ -594,6 +732,42 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       actor: owner,
       payload: { attemptedToken: token, currentToken: live ? live.token : null },
     });
+  };
+
+  const leadershipLeaseRow = (projectId: string): LeadershipLeaseDbRow | null => {
+    assertOpen();
+    const row = db
+      .prepare('SELECT * FROM leadership_leases WHERE project_id = ?')
+      .get(projectId) as LeadershipLeaseDbRow | undefined;
+    return row ?? null;
+  };
+
+  /** The project's live leadership row (holder set, unexpired), or `null`. */
+  const liveLeadershipRow = (projectId: string): LeadershipLeaseDbRow | null => {
+    const row = leadershipLeaseRow(projectId);
+    return row !== null && row.holder !== null && row.expiry > now() ? row : null;
+  };
+
+  const isLeadershipFenced = (projectId: string, holder: string, token: number): boolean => {
+    const live = liveLeadershipRow(projectId);
+    return live !== null && live.holder === holder && live.token === token;
+  };
+
+  /** Count one refused leadership write and append its `stale-writer` event. */
+  const recordLeadershipRefusal = (projectId: string, holder: string, token: number): void => {
+    refused += 1;
+    const row = leadershipLeaseRow(projectId);
+    appendEventInternal({
+      projectId,
+      taskId: null,
+      kind: 'stale-writer',
+      actor: holder,
+      payload: { attemptedToken: token, currentToken: row ? row.token : null, scope: 'leadership' },
+    });
+  };
+
+  const requireLeadershipProject = (projectId: string): void => {
+    if (!projectId) throw new StoreError('leadership: project_id is required (NOT NULL)');
   };
 
   const store: Store = {
@@ -981,6 +1155,227 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       assertOpen();
       if (db.isTransaction) return appendEventInternal(input);
       return withTransaction(() => appendEventInternal(input));
+    },
+
+    getLeadershipConfig(projectId: string): LeadershipConfig | null {
+      assertOpen();
+      requireLeadershipProject(projectId);
+      const row = db
+        .prepare('SELECT * FROM leadership_configs WHERE project_id = ?')
+        .get(projectId) as LeadershipConfigDbRow | undefined;
+      return row ? toLeadershipConfig(row) : null;
+    },
+
+    setLeadershipConfig(input: SetLeadershipConfigInput): LeadershipConfig {
+      assertOpen();
+      requireLeadershipProject(input.projectId);
+      if (input.candidateIds !== undefined && input.candidateIds !== null) {
+        if (input.candidateIds.length === 0) {
+          throw new StoreError('setLeadershipConfig: candidateIds must be non-empty (use null for automatic selection)');
+        }
+        const seen = new Set<string>();
+        for (const id of input.candidateIds) {
+          if (!id || !id.trim()) throw new StoreError('setLeadershipConfig: candidate id must be non-blank');
+          if (seen.has(id)) throw new StoreError(`setLeadershipConfig: duplicate candidate id ${id}`);
+          seen.add(id);
+        }
+      }
+      if (input.minHoldMs !== undefined && (!Number.isFinite(input.minHoldMs) || input.minHoldMs <= 0)) {
+        throw new StoreError('setLeadershipConfig: minHoldMs must be a positive duration');
+      }
+      if (input.leaseTtlMs !== undefined && (!Number.isFinite(input.leaseTtlMs) || input.leaseTtlMs <= 0)) {
+        throw new StoreError('setLeadershipConfig: leaseTtlMs must be a positive duration');
+      }
+      const apply = (): LeadershipConfig => {
+        const existing = db
+          .prepare('SELECT * FROM leadership_configs WHERE project_id = ?')
+          .get(input.projectId) as LeadershipConfigDbRow | undefined;
+        const candidateIds =
+          input.candidateIds === undefined
+            ? existing
+              ? toLeadershipConfig(existing).candidateIds
+              : null
+            : input.candidateIds;
+        const minHoldMs =
+          input.minHoldMs ?? (existing ? existing.min_hold_ms : DEFAULT_LEADERSHIP_MIN_HOLD_MS);
+        const leaseTtlMs =
+          input.leaseTtlMs ?? (existing ? existing.lease_ttl_ms : DEFAULT_LEADERSHIP_TTL_MS);
+        const ts = now();
+        db.prepare(
+          `INSERT INTO leadership_configs(project_id, candidate_ids_json, min_hold_ms, lease_ttl_ms, updated_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(project_id) DO UPDATE SET candidate_ids_json = excluded.candidate_ids_json,
+             min_hold_ms = excluded.min_hold_ms, lease_ttl_ms = excluded.lease_ttl_ms, updated_at = excluded.updated_at`,
+        ).run(
+          input.projectId,
+          candidateIds === null ? null : JSON.stringify(candidateIds),
+          minHoldMs,
+          leaseTtlMs,
+          ts,
+        );
+        const row = db
+          .prepare('SELECT * FROM leadership_configs WHERE project_id = ?')
+          .get(input.projectId) as LeadershipConfigDbRow | undefined;
+        if (!row) throw new StoreError('setLeadershipConfig: stored row not found');
+        return toLeadershipConfig(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    listLeadershipConfigs(): LeadershipConfig[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM leadership_configs ORDER BY project_id')
+        .all() as unknown as LeadershipConfigDbRow[];
+      return rows.map(toLeadershipConfig);
+    },
+
+    currentLeadershipLease(projectId: string): LeadershipLease | null {
+      assertOpen();
+      requireLeadershipProject(projectId);
+      const row = leadershipLeaseRow(projectId);
+      return row ? toLeadershipLease(row) : null;
+    },
+
+    listLeadershipLeases(): LeadershipLease[] {
+      assertOpen();
+      const rows = db
+        .prepare('SELECT * FROM leadership_leases ORDER BY project_id')
+        .all() as unknown as LeadershipLeaseDbRow[];
+      return rows.map(toLeadershipLease);
+    },
+
+    acquireLeadershipLease(input: AcquireLeadershipInput): LeadershipLease | null {
+      assertOpen();
+      requireLeadershipProject(input.projectId);
+      if (!input.holder) throw new StoreError('acquireLeadershipLease: holder is required');
+      if (!Number.isFinite(input.ttlMs) || input.ttlMs <= 0) {
+        throw new StoreError('acquireLeadershipLease: ttlMs must be a positive duration');
+      }
+      return withTransaction(() => {
+        if (liveLeadershipRow(input.projectId)) return null;
+        const ts = now();
+        const existing = leadershipLeaseRow(input.projectId);
+        const token = (existing ? existing.token : 0) + 1;
+        db.prepare(
+          `INSERT INTO leadership_leases(project_id, holder, token, expiry, acquired_at, renewed_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(project_id) DO UPDATE SET holder = excluded.holder, token = excluded.token,
+             expiry = excluded.expiry, acquired_at = excluded.acquired_at,
+             renewed_at = excluded.renewed_at, updated_at = excluded.updated_at`,
+        ).run(input.projectId, input.holder, token, ts + input.ttlMs, ts, ts, ts);
+        const row = leadershipLeaseRow(input.projectId);
+        return row ? toLeadershipLease(row) : null;
+      });
+    },
+
+    transferLeadershipLease(input: TransferLeadershipInput): LeadershipLease | null {
+      assertOpen();
+      requireLeadershipProject(input.projectId);
+      if (!input.toHolder) throw new StoreError('transferLeadershipLease: toHolder is required');
+      if (!Number.isFinite(input.ttlMs) || input.ttlMs <= 0) {
+        throw new StoreError('transferLeadershipLease: ttlMs must be a positive duration');
+      }
+      return withTransaction(() => {
+        const live = liveLeadershipRow(input.projectId);
+        if (!live || live.holder !== input.fromHolder || live.token !== input.fromToken) return null;
+        const ts = now();
+        const token = live.token + 1;
+        db.prepare(
+          `UPDATE leadership_leases SET holder = ?, token = ?, expiry = ?, acquired_at = ?,
+             renewed_at = ?, updated_at = ? WHERE project_id = ? AND holder = ? AND token = ? AND expiry > ?`,
+        ).run(input.toHolder, token, ts + input.ttlMs, ts, ts, ts, input.projectId, input.fromHolder, input.fromToken, ts);
+        const row = leadershipLeaseRow(input.projectId);
+        return row ? toLeadershipLease(row) : null;
+      });
+    },
+
+    renewLeadershipLease(projectId: string, holder: string, token: number, ttlMs: number): LeadershipLease | null {
+      assertOpen();
+      requireLeadershipProject(projectId);
+      if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
+        throw new StoreError('renewLeadershipLease: ttlMs must be a positive duration');
+      }
+      return withTransaction(() => {
+        const ts = now();
+        const info = db
+          .prepare(
+            'UPDATE leadership_leases SET expiry = ?, renewed_at = ?, updated_at = ? WHERE project_id = ? AND holder = ? AND token = ? AND expiry > ?',
+          )
+          .run(ts + ttlMs, ts, ts, projectId, holder, token, ts);
+        if (info.changes === 0) return null;
+        const row = leadershipLeaseRow(projectId);
+        return row ? toLeadershipLease(row) : null;
+      });
+    },
+
+    releaseLeadershipLease(projectId: string, holder: string, token: number): boolean {
+      assertOpen();
+      requireLeadershipProject(projectId);
+      return withTransaction(() => {
+        const ts = now();
+        const info = db
+          .prepare(
+            'UPDATE leadership_leases SET holder = NULL, expiry = ?, updated_at = ? WHERE project_id = ? AND holder = ? AND token = ? AND expiry > ?',
+          )
+          .run(ts, ts, projectId, holder, token, ts);
+        return info.changes > 0;
+      });
+    },
+
+    vacateLeadershipLease(projectId: string, holder: string, token: number): boolean {
+      assertOpen();
+      requireLeadershipProject(projectId);
+      return withTransaction(() => {
+        const ts = now();
+        const info = db
+          .prepare(
+            'UPDATE leadership_leases SET holder = NULL, expiry = ?, updated_at = ? WHERE project_id = ? AND holder = ? AND token = ?',
+          )
+          .run(ts, ts, projectId, holder, token);
+        return info.changes > 0;
+      });
+    },
+
+    recordLeadershipVacancy(projectId: string): boolean {
+      assertOpen();
+      requireLeadershipProject(projectId);
+      return withTransaction(() => {
+        const existing = leadershipLeaseRow(projectId);
+        const ts = now();
+        if (!existing) {
+          db.prepare(
+            `INSERT INTO leadership_leases(project_id, holder, token, expiry, acquired_at, renewed_at, updated_at)
+             VALUES (?, NULL, 0, ?, ?, ?, ?)`,
+          ).run(projectId, ts, ts, ts, ts);
+          return true;
+        }
+        if (existing.holder === null) return false;
+        db.prepare(
+          'UPDATE leadership_leases SET holder = NULL, expiry = ?, updated_at = ? WHERE project_id = ?',
+        ).run(ts, ts, projectId);
+        return true;
+      });
+    },
+
+    assertLeadershipFenced(projectId: string, holder: string, token: number): void {
+      assertOpen();
+      requireLeadershipProject(projectId);
+      if (isLeadershipFenced(projectId, holder, token)) return;
+      const row = leadershipLeaseRow(projectId);
+      const currentToken = row ? row.token : null;
+      if (db.isTransaction) {
+        const err = new StaleTokenError(
+          `stale fencing token for leadership of project ${projectId}: attempted ${token}, current ${currentToken ?? 'none'}`,
+        );
+        err.refusal = { taskId: '', owner: holder, token, currentToken, scope: 'leadership', projectId };
+        throw err;
+      }
+      withTransaction(() => recordLeadershipRefusal(projectId, holder, token));
+      throw new StaleTokenError(
+        `stale fencing token for leadership of project ${projectId}: attempted ${token}, current ${currentToken ?? 'none'}`,
+      );
     },
 
     listEvents(input: ListEventsInput = {}): StoredEvent[] {

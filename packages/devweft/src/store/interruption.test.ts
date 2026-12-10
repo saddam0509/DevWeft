@@ -155,7 +155,7 @@ test('migration 3 upgrades a v2-shaped database and backfills attempt identity c
     `);
     raw.close();
     const store = openStore(file);
-    assert.equal(store.schemaVersion(), 3);
+    assert.equal(store.schemaVersion(), 6);
     // Legacy lease row has NULL identity: openAttempt reports it unreadably.
     const att = store.openAttempt('t1');
     assert.ok(att, 'legacy lease without attempt row still surfaces for reconciliation');

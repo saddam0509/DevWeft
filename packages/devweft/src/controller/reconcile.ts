@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import type { Controller, ProcessIdentityProbe, ReconcileOptions, ReconcileOutcome } from './types.ts';
 import type { Store } from '../store/index.ts';
+import { reconcileLeadership } from '../leadership/index.ts';
 
 const BOOT_ID_PATH = '/proc/sys/kernel/random/boot_id';
 
@@ -98,6 +99,30 @@ export function reconcileStartup(
   const probe = options.probe ?? createLinuxProcessIdentityProbe();
   const stopProcessTree = options.stopProcessTree ?? defaultStopProcessTree;
   const outcome: ReconcileOutcome = { interrupted: [], ambiguous: [] };
+
+  // Leadership (M2-06): reconcile every configured/leased project from stored
+  // rows — kept when unexpired and eligible, otherwise handed over or vacant.
+  if (options.leadership) {
+    const raw = options.leadership.candidates;
+    const list = typeof raw === 'function' ? raw() : raw;
+    const deps = {
+      now: options.leadership.now,
+      candidates: list ?? [],
+      eligibilityFor: options.leadership.eligibilityFor,
+      leaseTtlMs: options.leadership.leaseTtlMs,
+      minHoldMs: options.leadership.minHoldMs,
+      successorOrder: options.leadership.successorOrder,
+    };
+    const projectIds = new Set<string>();
+    for (const cfg of store.listLeadershipConfigs()) projectIds.add(cfg.projectId);
+    for (const lease of store.listLeadershipLeases()) projectIds.add(lease.projectId);
+    const entries: NonNullable<ReconcileOutcome['leadership']> = [];
+    for (const projectId of [...projectIds].sort()) {
+      const result = reconcileLeadership(store, projectId, deps);
+      entries.push({ projectId, action: result.action, holder: result.holder, token: result.token });
+    }
+    outcome.leadership = entries;
+  }
   const liveStops: Array<{ taskId: string; owner: string; token: number; pid: number }> = [];
 
   for (const attempt of store.listOpenAttempts()) {

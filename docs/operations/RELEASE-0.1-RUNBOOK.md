@@ -41,10 +41,50 @@ Attach the four gate outputs (and the `about` outputs) to GitHub #29.
 
 ## Prerequisite for scenarios 8 and 10: an eligible runner
 
-`allowedRunners` alone never makes a model eligible. Since the M1-11 review, a runner with no price or access evidence stays `ready` and no worker launches.
-- A worker can launch only after the owner writes a reviewed local overlay entry for the runner (provider-eligibility spec). The loader for that file is M1-14 (#31).
-- Scenario 8 can use a fake local runner.
-- For scenario 10, a gateway alias such as an OmniRoute combo also needs every upstream member verified free (M2 priced-candidate resolution). Before M2, run scenario 10 only with a runner whose cost you have verified yourself, such as a local model.
+`allowedRunners` alone never makes a model eligible. A runner with no price or access
+evidence stays `ready` and no worker launches. A worker can launch only after the owner
+writes the user-level reviewed overlay file described below (provider-eligibility
+spec; M1-14, #31). Scenario 8 can use a fake local runner. For scenario 10, a gateway
+alias such as an OmniRoute combo also needs every upstream member verified free (M2
+priced-candidate resolution); before M2, run scenario 10 only with a runner whose cost
+you have verified yourself, such as a local model.
+
+Exact owner steps (fake local runner; adjust `provider`/`model` to your runner):
+
+1. Put the runner in your user config (`allowedRunners`): `devweft config set
+   allowedRunners '["local/fake-runner"]'` (verify with `devweft config get
+   allowedRunners`).
+2. Create `<config root>/reviewed-overlay.json` (the config root printed by
+   `devweft doctor`; with `DEVWEFT_HOME=<dir>` it is `<dir>/config/`) with exactly:
+
+```json
+{
+  "schema": "urn:devweft:schema:reviewed-overlay:v1",
+  "entries": [
+    {
+      "provider": "local",
+      "model": "fake-runner",
+      "access": "local",
+      "cost": { "input": 0, "output": 0 },
+      "limit": { "context": 32000 },
+      "toolCall": true,
+      "trainsOnPrompts": false,
+      "reviewedBy": "owner",
+      "reviewedAt": "2026-12-09",
+      "evidence": "Local fake CLI used for release scenario 8; no network."
+    }
+  ]
+}
+```
+
+   The zero cost must be stated explicitly — omitting `cost` leaves the price
+   `unknown`, which free-only mode refuses. DevWeft never writes this file.
+3. Make it owner-only: `chmod 600 <config root>/reviewed-overlay.json` (the file is
+   refused wholesale while any group/other permission is set).
+4. Confirm with `devweft doctor`: the `Reviewed overlay` section must show
+   `reviewed-overlay: ok` and the `local/fake-runner` entry; a refusal prints its
+   reason and doctor exits 1.
+5. Restart `devweft serve` (the overlay is read once at startup).
 
 ## Scenario 8 — main/target branch unchanged until human approval
 

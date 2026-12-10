@@ -11,6 +11,8 @@ import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import { createRedactor } from '../log/index.ts';
+import { loadConfig } from '../config/index.ts';
+import { loadReviewedOverlay } from '../models/index.ts';
 import { sanitize, jsonLine } from './render.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
@@ -21,6 +23,53 @@ export interface DoctorOptions {
   bundle: boolean;
   json: boolean;
   cwd: string;
+}
+
+interface OverlayDoctorInfo {
+  status: 'ok' | 'warn' | 'fail';
+  detail: string;
+  entries?: string[];
+  unmatched?: string[];
+  refusedReason?: string;
+}
+
+/** M1-14: user-level reviewed overlay file status for doctor. Read-only. */
+export function overlayDoctorInfo(configRoot: string): OverlayDoctorInfo {
+  const path = join(configRoot, 'reviewed-overlay.json');
+  if (!existsSync(path)) {
+    return { status: 'ok', detail: 'no overlay file (no reviewed candidates)' };
+  }
+  const result = loadReviewedOverlay(path);
+  if (result.refused) {
+    return {
+      status: 'fail',
+      detail: `overlay refused: ${result.refused.reason} (${result.refused.detail ?? 'no detail'})`,
+      refusedReason: result.refused.reason,
+    };
+  }
+  let allowed: string[] = [];
+  try {
+    allowed = loadConfig({ userFile: join(configRoot, 'config.json') }).get('allowedRunners') as string[];
+  } catch {
+    // Doctor still lists the loaded entries; unmatched computation is best effort.
+  }
+  const allowedSet = new Set(allowed);
+  const entries: string[] = [];
+  const unmatched: string[] = [];
+  for (const entry of result.entries) {
+    const key = `${entry.provider}/${entry.model}`;
+    entries.push(`${key} (${entry.reviewedBy}, ${entry.reviewedAt})`);
+    if (!allowedSet.has(key)) unmatched.push(key);
+  }
+  if (process.platform === 'win32') {
+    return {
+      status: 'warn',
+      detail: 'overlay owner-only ACLs are deferred to M6',
+      entries,
+      unmatched,
+    };
+  }
+  return { status: 'ok', detail: `loaded ${result.entries.length} reviewed overlay entr${result.entries.length === 1 ? 'y' : 'ies'}`, entries, unmatched };
 }
 
 function repositoryPath(cwd: string): string | undefined {
@@ -48,7 +97,8 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
   const levels = await backend.levels().catch(() => [] as Awaited<ReturnType<typeof backend.levels>>);
 
   let exitCode = EXIT_OK;
-  const hasFail = report.checks.some((c) => c.status === 'fail');
+  const overlay = overlayDoctorInfo(options.roots.config);
+  const hasFail = report.checks.some((c) => c.status === 'fail') || overlay.status === 'fail';
   if (hasFail) exitCode = EXIT_FAILURE;
 
   if (options.json) {
@@ -59,6 +109,13 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
       checks: report.checks,
       sandboxLevels: levels.map((l) => ({ level: l.level, available: l.available, label: l.label, ...(l.reason ? { reason: l.reason } : {}) })),
       outboundDestinations: report.outboundDestinations,
+      reviewedOverlay: {
+        status: overlay.status,
+        detail: overlay.detail,
+        ...(overlay.entries ? { entries: overlay.entries } : {}),
+        ...(overlay.unmatched ? { unmatched: overlay.unmatched } : {}),
+        ...(overlay.refusedReason ? { refused: { reason: overlay.refusedReason } } : {}),
+      },
     }) + '\n');
   } else {
     io.stdout('devweft doctor\n');
@@ -76,6 +133,10 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
     for (const check of report.checks) {
       io.stdout(`  ${check.id}: ${check.status} — ${sanitize(check.detail)}\n`);
     }
+    io.stdout('\nReviewed overlay:\n');
+    io.stdout(`  reviewed-overlay: ${overlay.status} — ${sanitize(overlay.detail)}\n`);
+    for (const line of overlay.entries ?? []) io.stdout(`  entry: ${sanitize(line)}\n`);
+    for (const key of overlay.unmatched ?? []) io.stdout(`  unmatched: ${sanitize(key)}\n`);
     io.stdout('\nSandbox levels:\n');
     for (const level of levels) {
       const state = level.available ? 'available' : `unavailable${level.reason ? `: ${level.reason}` : ''}`;

@@ -16,6 +16,7 @@ import type { Store } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
+import { loadReviewedOverlay, overlayCandidates } from '../models/index.ts';
 import type { Config } from '../config/index.ts';
 import { createController, createLinuxProcessIdentityProbe, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions } from '../controller/index.ts';
@@ -449,6 +450,23 @@ export function candidatesFromConfig(config: Config): Candidate[] {
 }
 
 /**
+ * Merge bare `allowedRunners` candidates with reviewed overlay candidates
+ * (M1-14): overlay entry replaces matching bare one by provider/model key.
+ * Unmatched overlay entries are ignored here (reported by doctor).
+ */
+export function mergeOverlayCandidates(candidates: readonly Candidate[], overlayEntries: Array<import('../models/index.ts').ReviewedOverlayEntry>, allowedRunners: string[]): Candidate[] {
+  if (!overlayEntries || overlayEntries.length === 0) return [...candidates];
+  const overlay = overlayCandidates(overlayEntries, allowedRunners);
+  const byKey = new Map(overlay.map((c) => [`${c.provider}/${c.model}`, c] as [string, Candidate]));
+  const out: Candidate[] = [];
+  for (const c of candidates) {
+    const key = `${c.provider}/${c.model}`;
+    out.push(byKey.get(key) ?? c);
+  }
+  return out;
+}
+
+/**
  * Remove this instance's discovery files (`livedata.json`, `ui-url.txt`) at
  * shutdown, guarded by the owning-instance check in `livedata.json`
  * (`pid === process.pid`). If a replacement instance has already taken over
@@ -472,13 +490,13 @@ export function removeOwnedDiscoveryFiles(dataRootPath: string, processPid: numb
   }
 }
 
-function controllerOptionsFor(config: Config, projects: ProjectSettings[]) {
+function controllerOptionsFor(config: Config, projects: ProjectSettings[], candidates?: Candidate[]) {
   const spend = config.get('spendPolicy');
   const policy: SpendPolicy = {
     spend: spend === 'budget' ? 'budget' : 'free-only',
     approvedUnknown: new Set<string>(),
   };
-  return { policy, candidates: candidatesFromConfig(config), projects };
+  return { policy, candidates: candidates ?? candidatesFromConfig(config), projects };
 }
 
 class ServeHandler implements TaskCommandHandler {
@@ -488,17 +506,27 @@ class ServeHandler implements TaskCommandHandler {
   private readonly config: Config;
   private readonly actor: string;
   private readonly dataRootPath: string;
+  private fixedCandidates: readonly Candidate[] | undefined;
 
   constructor(store: Store, config: Config, actor: string, dataRootPath: string) {
     this.store = store;
     this.config = config;
     this.actor = actor;
     this.dataRootPath = dataRootPath;
+    this.fixedCandidates = undefined;
     this.controller = this.buildController();
   }
 
+  /** Replace candidates (M1-14 overlay merge). */
+  withCandidates(candidates: readonly Candidate[]): ServeHandler {
+    this.fixedCandidates = candidates;
+    this.controller = this.buildController();
+    return this;
+  }
+
   private buildController(): Controller {
-    const { policy, candidates } = controllerOptionsFor(this.config, [...this.projects.values()]);
+    const candidates = this.fixedCandidates ?? candidatesFromConfig(this.config);
+    const { policy } = controllerOptionsFor(this.config, [...this.projects.values()], [...candidates]);
     return createController(this.store, { policy, candidates, projects: [...this.projects.values()] });
   }
 
@@ -676,7 +704,18 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     return EXIT_FAILURE;
   }
 
-  const activeHandler = new ServeHandler(store, config, 'cli', roots.data);
+  // M1-14: load the user-level reviewed overlay and merge candidates.
+  const overlayPath = join(roots.config, 'reviewed-overlay.json');
+  const overlayResult = loadReviewedOverlay(overlayPath);
+  if (overlayResult.refused) {
+    logger.log('warn', 'serve', 'overlay refused', { reason: overlayResult.refused.reason });
+  }
+
+  const bare = candidatesFromConfig(config);
+  const overlayEntries = overlayResult.refused ? [] : overlayResult.entries;
+  const allCandidates = mergeOverlayCandidates(bare, [...overlayEntries], config.get('allowedRunners') as string[]);
+
+  const activeHandler = new ServeHandler(store, config, 'cli', roots.data).withCandidates(allCandidates);
   for (const projectId of seedProjects(store)) {
     activeHandler.registerProject(projectId);
   }
@@ -694,7 +733,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       logger,
       checkoutsRoot: join(roots.data, 'checkouts'),
       runtimeRoot: dispatchOpts.runtimeRoot ?? join(roots.data, 'runtime'),
-      candidates: candidatesFromConfig(config),
+      candidates: allCandidates,
       repositories: dispatchOpts.repositories ?? {},
       ...(dispatchOpts.definitions !== undefined ? { definitions: dispatchOpts.definitions } : {}),
       ...(dispatchOpts.defaultDefinitionId !== undefined ? { defaultDefinitionId: dispatchOpts.defaultDefinitionId } : {}),

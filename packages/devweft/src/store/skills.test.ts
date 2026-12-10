@@ -53,6 +53,7 @@ test('skill intake, findings, scan runs and approvals round-trip through the sto
       id: 'intake-1',
       quarantinePath: '/data/quarantine/intake-1',
       sourceName: 'table-format',
+      kind: 'skill',
       origin: 'local-folder',
       licence: null,
       treeDigest: null,

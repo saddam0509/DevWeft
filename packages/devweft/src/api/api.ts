@@ -788,8 +788,11 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           }
           case 'skill-list': {
             const status = url.searchParams.get('status');
+            // Kind isolation (M7-02): plugin intakes share the table but are
+            // not skills; the skill listing skips them.
             const intakes = internals.store
               .listSkillIntakes(status === null || status === '' ? undefined : status)
+              .filter((row) => row.kind === 'skill')
               .map((row) => serializeSkillIntake(row));
             writeJson(res, 200, { skills: intakes }, redactor);
             return;
@@ -797,7 +800,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           case 'skill-get': {
             const id = decodeURIComponent(params.id as string);
             const row = internals.store.getSkillIntake(id);
-            if (row === null) {
+            if (row === null || row.kind !== 'skill') {
               writeEnvelope(res, 404, 'not-found', `unknown skill intake "${id}"`, redactor);
               return;
             }
@@ -806,8 +809,13 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           }
           // --- M3-05 skill registry reads (ADR-024): read-scope, store-backed. ---
           case 'skill-registry-list': {
+            // Kind isolation (M7-02): plugin registry rows are not skills.
             const entries = internals.store
               .listAllSkillRegistryEntries()
+              .filter((row) => {
+                const intake = internals.store.getSkillIntake(row.intakeId);
+                return intake !== null && intake.kind === 'skill';
+              })
               .map((row) => serializeSkillRegistryEntry(row));
             writeJson(res, 200, { skills: entries }, redactor);
             return;
@@ -815,9 +823,15 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           case 'skill-registry-get': {
             const name = decodeURIComponent(params.name as string);
             const digest = url.searchParams.get('digest');
-            const entry = digest !== null && digest !== ''
+            const rawEntry = digest !== null && digest !== ''
               ? internals.store.getSkillRegistryEntry(name, digest)
               : internals.store.getActiveSkillRegistryEntry(name);
+            const entry = rawEntry !== null && ((): boolean => {
+              const intake = internals.store.getSkillIntake(rawEntry.intakeId);
+              return intake !== null && intake.kind === 'skill';
+            })()
+              ? rawEntry
+              : null;
             if (entry === null) {
               writeEnvelope(res, 404, 'not-found', `no approved registry entry for skill "${name}"`, redactor);
               return;

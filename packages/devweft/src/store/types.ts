@@ -330,6 +330,8 @@ export interface StoredSkillIntake {
   id: string;
   quarantinePath: string;
   sourceName: string;
+  /** Intake kind (migration 11, M7-02): `'skill'` (default/legacy) or `'plugin'`. */
+  kind: string;
   origin: string | null;
   licence: string | null;
   treeDigest: string | null;
@@ -344,6 +346,8 @@ export interface InsertSkillIntakeInput {
   id: string;
   quarantinePath: string;
   sourceName: string;
+  /** Intake kind (migration 11, M7-02); defaults to `'skill'`. */
+  kind?: string;
   origin?: string | null;
 }
 

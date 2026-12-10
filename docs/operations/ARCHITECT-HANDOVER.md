@@ -103,6 +103,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - Merged: M3-07 365b963 (#46), M4-02 c55c318 (#47), M3-02 3f29c30 (#45), M3-05 5fdc689 (#48). Workers stopped and archived.
   - Architect fixes: M3-07 origin allowlist fails closed on unparseable and opaque URLs; M4-02 imports read only regular files inside the project root; M3-05 activation refuses symlinked components inside the worker-controlled checkout. M3-02 accepted as written; its `knowledgeIndex()` replaced M4-02's private factory at merge.
   - M3-08 (release 0.3 wiring: skill activation at dispatch, `browser.check` with evidence, RELEASE-0.3 runbook): spec merged (4da2faf), worker `m3-08-release-0-3-wiring` IMPL 8ed9b34f / REVIEW 07814c8b (#49).
+  - M3-08 integrated 7420b0c (#49): skill refusal at dispatch blocks the task; owner `devweft skill add` surface added; 988 tests, 35 strict specs. Development paused (watchdog paused): no ready task remains.
   - After M3-08: release 0.3 acceptance is owner-run (OA-17); scenario 7's real-engine steps wait on OA-14. Remaining milestones are blocked on owner items: M2-07 (OA-3), browser engine adapters (OA-14), M5 web UI (OA-16), M6 (OA-2, OA-9).
 
 - Integration helper: review the diff, then archive the change in the worktree, fix any `TBD` Purpose or requirement over 500 characters, commit, `git merge --no-ff` into `docs/foundation`, and rerun `npm run check` and `openspec validate --all --strict`. Only after that, finish the REVIEW task and close the issue.

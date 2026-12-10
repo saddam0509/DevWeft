@@ -261,3 +261,7 @@ already renders `state.connection` verbatim, so no renderer change.
   hardened path; the expired-link page carries no token and no script.
 - Tests make no network calls beyond loopback on ephemeral ports, read
   no credentials, and skip (with reason) when `git` is missing.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff, with the epoch-2 backup's independent evidence (/tmp/devweft-m8-04-independent.md: real source-CLI E2E pass, 1517 pass). Projects are registered by canonical real path after an argv-array git work-tree check; mutations need a human principal with `local`; removal is refused while non-terminal tasks exist; the repository map is own-key safe. `devweft serve` now always builds the dispatcher. Review found that the written MCP command executed `mcp/main.ts` directly (not executable, no shebang), so a real opencode could not start the server and the SEA path did not exist. Corrected: one `mcpLaunchCommand()` builds `[process.execPath, main.ts]` from source or `[process.execPath, 'mcp-stdio']` in SEA, with a hidden `mcp-stdio` subcommand; a test spawns the exact written command and gets a well-formed `initialize` (devweft 0.1.0), and the command refuses to run without a task identity. Merged docs/foundation. Reran: lint clean; `tsc` 0; `npm run check` (CI=true) 1553 pass / 0 fail / 16 skipped; release check ok; `openspec validate --strict` valid.

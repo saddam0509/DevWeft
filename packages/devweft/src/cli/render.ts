@@ -91,6 +91,24 @@ export function parseConfigValue(spec: KeySpec, raw: string): string | number | 
     }
     case 'string-array': {
       if (raw === '') return [];
+      // JSON-array spelling (M8-05, #79): the runbook's
+      // `config set allowedRunners '["local/fake-runner"]'` must store the
+      // array it names, not the bracketed text as one element. A value
+      // starting with `[` is parsed as JSON and must be a string array;
+      // malformed JSON is refused rather than stored as text. The comma
+      // form below keeps working for hand-typed values.
+      if (raw.trim().startsWith('[')) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          throw new Error(`"${raw}" is not a valid JSON array for ${spec.key}`);
+        }
+        if (!Array.isArray(parsed) || !parsed.every((v) => typeof v === 'string')) {
+          throw new Error(`"${raw}" is not a JSON array of strings for ${spec.key}`);
+        }
+        return (parsed as string[]).map((s) => s.trim()).filter((s) => s !== '');
+      }
       return raw.split(',').map((s) => s.trim()).filter((s) => s !== '');
     }
     default:

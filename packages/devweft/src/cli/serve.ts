@@ -30,7 +30,7 @@ import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity
 import { createCheckoutProvider } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { agentManagerDefinition, createAgentManagerExecutionBackend, createProcessExecutionBackend, mcpLaunchCommand, opencodeDefinition } from '../execution/index.ts';
-import type { AgentCliDefinition, ExecutionBackend, ExecutionHandle } from '../execution/index.ts';
+import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
 import { attemptSocketPath, createAttemptSocketServer } from '../mcp/index.ts';
@@ -521,6 +521,19 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     const lease = store.currentLease(taskId);
     if (!lease) return null;
     if (live.has(`${taskId}:${lease.token}`)) return null;
+    // M8-05 correction 2 (#79): a task still `running` with NO live attempt
+    // under its lease is a dead attempt — never a fresh launch. The exit
+    // handler moves exited attempts out of `running` (fenced applyAttemptExit),
+    // so reaching here with `running` means the process vanished without an
+    // exit reaching this dispatcher (restart, legacy state): launching again
+    // under the SAME token is exactly the relaunch loop. Refuse; lease
+    // expiry / startup reconciliation own recovery. (`leased` with no live
+    // attempt still launches — a failed START never reached `running`, so
+    // the M8-04 re-dispatch intent is preserved.)
+    if (row.status === 'running') {
+      logger.log('warn', 'serve', 'attempt already exited: refusing relaunch under same lease', { task: taskId, token: lease.token, attempt: row.attempt ?? 1 });
+      return null;
+    }
 
     const attemptId = `${taskId}-${row.attempt ?? 1}`;
     const repositoryPath = options.repositories[row.projectId];
@@ -798,7 +811,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     // --- M3-09 (design 1): worker output is activity. onOutput replays
     // buffered lines immediately; every chunk refreshes lastActivityAt.
     handle.onOutput(() => { rec.lastActivityAt = now(); });
-    void handle.exit.then((exit) => {
+    void handle.exit.then(async (exit) => {
       live.delete(liveKey);
       // M7-04 (DW-025): the attempt ended — deactivate its specialists
       // (tools removed, in-flight calls aborted, adapters stopped) as the
@@ -824,6 +837,27 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         });
       } catch { /* store closing during shutdown */ }
       if (rec.socketServer) void rec.socketServer.close().catch(() => {});
+      // M8-05 correction 2 (#79): apply exactly one fenced lifecycle
+      // transition for this exit (worker-execution "Exit reasons map to
+      // task-lifecycle events"). The MCP path may already have applied the
+      // outcome (`task_complete` / checkpoint+stop); the controller treats
+      // an already-moved task as a no-op. A clean exit with no report is
+      // worker loss -> retryable with the lease released, so the task is
+      // NEVER relaunched under this same token (the relaunch loop):
+      // dispatchOne's `running` admission only ever sees a live attempt,
+      // and a re-dispatch after a failed START stays safe because a task
+      // that never reached `running` re-leases under a new token first.
+      try {
+        const reported = await handle.taskComplete.catch(() => false);
+        controller.applyAttemptExit({
+          taskId,
+          owner: lease.owner,
+          token: lease.token,
+          reason: exit.reason as ExecutionExitReason,
+          ...(exit.stopReason !== undefined ? { stopReason: exit.stopReason as StopReason } : {}),
+          reported,
+        });
+      } catch { /* task moved under us / store closing: its state stands */ }
     });
 
     return { taskId, token: lease.token, attempt: attemptNo, outcome: 'launched' };
@@ -1022,8 +1056,9 @@ export async function rebuildServeCandidates(
   config: Config,
   listing: ListingSource,
   gateway?: Gateway,
+  reviewOverlayEntries?: ReadonlyArray<import('../models/index.ts').ReviewedOverlayEntry>,
 ): Promise<{ candidates: BuiltCandidate[]; ranked: BuiltCandidate[] }> {
-  const built = await buildCandidates(store, config, listing, gateway);
+  const built = await buildCandidates(store, config, listing, gateway, { reviewOverlayEntries });
   for (const event of built.events) {
     store.appendEvent({
       kind: event.kind,
@@ -1169,6 +1204,12 @@ export class ServeHandler implements TaskCommandHandler {
   /** M2-08a: network snapshot fetch for the opt-in refresh (injected in tests). */
   private readonly fetchSnapshot?: ((destination: string) => Promise<unknown>) | undefined;
   /**
+   * M8-05 (#79): startup-loaded reviewed-overlay-file entries, handed to
+   * every candidate rebuild as owner-reviewed evidence (gaps only). Read
+   * once at startup by `runServe`; a refused/absent file contributes none.
+   */
+  private readonly reviewOverlayEntries: ReadonlyArray<import('../models/index.ts').ReviewedOverlayEntry>;
+  /**
    * M3-02 (ADR-025/017): registered project repository roots
    * (projectId → absolute path), the same map the dispatcher launches
    * from. The knowledge index resolves a project's source root here;
@@ -1236,6 +1277,11 @@ export class ServeHandler implements TaskCommandHandler {
        * inject a recording stub so no plugin process is ever started.
        */
       pluginHost?: PluginHost;
+      /**
+       * M8-05 (#79): startup-loaded reviewed-overlay-file entries for the
+       * candidate rebuild. Default: none (no file evidence).
+       */
+      reviewOverlayEntries?: ReadonlyArray<import('../models/index.ts').ReviewedOverlayEntry>;
     },
   ) {
     this.store = store;
@@ -1253,6 +1299,7 @@ export class ServeHandler implements TaskCommandHandler {
     this.deviceProbeFn = options?.deviceProbe ?? (() => createLiveProbe(dataRootPath));
     this.explanationModel = options?.explanationModel;
     this.pluginHostOption = options?.pluginHost;
+    this.reviewOverlayEntries = options?.reviewOverlayEntries ?? [];
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
@@ -1294,7 +1341,7 @@ export class ServeHandler implements TaskCommandHandler {
       return [...current] as BuiltCandidate[];
     }
     try {
-      const built = await rebuildServeCandidates(this.store, this.config, this.listing, this.gateway);
+      const built = await rebuildServeCandidates(this.store, this.config, this.listing, this.gateway, this.reviewOverlayEntries);
       this.rebuiltCandidates = built.ranked;
       this.controller = this.buildController();
       return [...this.rebuiltCandidates];
@@ -2801,6 +2848,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     // M3-02: the handler's knowledge index resolves project roots from
     // the same repository map the dispatcher launches from.
     repositories,
+    // M8-05 (#79): the startup-loaded reviewed overlay file rides along
+    // on every candidate rebuild as owner-reviewed evidence (gaps only).
+    reviewOverlayEntries: overlayEntries,
   });
   for (const projectId of seedProjects(store)) {
     activeHandler.registerProject(projectId);
@@ -2816,7 +2866,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   // above is the fallback when the pipeline yields no candidates.
   let allCandidates: Candidate[];
   try {
-    const rebuilt = await rebuildServeCandidates(store, config, listing, gateway);
+    const rebuilt = await rebuildServeCandidates(store, config, listing, gateway, overlayEntries);
     allCandidates = rebuilt.candidates.length > 0 ? rebuilt.ranked : [...mergedCandidates];
   } catch (err) {
     store.appendEvent({

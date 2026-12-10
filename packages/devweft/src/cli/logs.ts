@@ -7,6 +7,11 @@
 // `--events` is the retained alias for exactly the same path. A `--task`
 // follow stays on the local attempt files (the logging spec's file surface).
 // Content is sanitised before printing (untrusted output as data).
+//
+// M8-05 (#79): `-f`/`--follow` alone decides streaming. Without it, `logs`
+// (including `--events` and `--task <id>`, with or without `--events`)
+// prints what exists and exits 0; only `-f` follows. Before the fix,
+// `logs --events` without `-f` streamed forever.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -88,12 +93,21 @@ function readHistory(path: string): { records: LogRecord[]; offset: number } {
 
 export async function runLogs(options: LogsOptions, io: CliIo): Promise<number> {
   // Documented follow entry point: plain `logs -f` (and its retained alias
-  // `--events`) streams stored then live controller events via SSE with
+  // `--events -f`) streams stored then live controller events via SSE with
   // Last-Event-ID resume across restarts (living cli spec; EXECUTION
   // scenario 9). `--task <id> -f` stays on the local attempt files below;
   // `-f` there is a file follow, not the event stream.
-  if ((options.follow || options.events) && options.task === undefined) {
+  //
+  // M8-05 (#79): only `-f`/`--follow` follows. `--events` without follow is
+  // a one-shot snapshot read through the same SSE replay, then exits 0.
+  // Plain `logs -f` keeps the documented SSE entry point (living cli spec;
+  // the restart/resume test drives it), and `--events` is its retained
+  // alias in follow mode.
+  if (options.task === undefined && options.follow) {
     return runEventsLogs(options, io);
+  }
+  if (options.task === undefined && options.events) {
+    return runEventsOnce(options, io);
   }
 
   const files: string[] = [];
@@ -170,6 +184,51 @@ export async function runLogs(options: LogsOptions, io: CliIo): Promise<number> 
     }, 100);
     // Referenced on purpose: the follow runs until a signal ends it.
   });
+}
+
+/**
+ * One-shot events read (M8-05, #79): `logs --events` without `-f` prints the
+ * stored events once and exits 0, instead of following forever. Uses the
+ * bounded replay read, which ends deterministically on the server's
+ * `replay-complete` marker (M8-05 correction); an unreachable controller
+ * keeps the follow path's failure reporting (the connect failure is
+ * reported before any stream), and a stream that drops before the marker
+ * exits non-zero instead of reporting a partial snapshot as success.
+ */
+async function runEventsOnce(options: LogsOptions, io: CliIo): Promise<number> {
+  const connected = await LoopbackClient.connect({ roots: options.roots, host: options.host, port: options.port });
+  if (!connected.ok) {
+    io.stderr(`devweft logs: ${connected.message}\n`);
+    return connected.exitCode;
+  }
+  const client = connected.value;
+  const controller = new AbortController();
+  const signal = options.signal ?? controller.signal;
+  const onSig = (): void => controller.abort();
+  if (!options.signal) {
+    process.once('SIGINT', onSig);
+    process.once('SIGTERM', onSig);
+  }
+  const outcome = await client.readEventsOnce({
+    afterId: 0,
+    signal,
+    roots: options.roots,
+    onEvent: (event) => {
+      if (options.json) {
+        io.stdout(`${jsonLine(event)}\n`);
+      } else {
+        const id = typeof event.id === 'number' ? event.id : 0;
+        const kind = typeof event.kind === 'string' ? event.kind : 'event';
+        const payload = event.payload !== undefined ? sanitize(JSON.stringify(event.payload)) : '';
+        io.stdout(payload === '' ? `${kind} ${id}\n` : `${kind} ${id} ${payload}\n`);
+      }
+    },
+  });
+  if (outcome.interrupted) {
+    io.stderr(`devweft logs: ${outcome.message ?? 'event stream interrupted before replay completed'} (last event id ${outcome.lastId})\n`);
+    return EXIT_FAILURE;
+  }
+  return EXIT_OK;
 }
 
 async function runEventsLogs(options: LogsOptions, io: CliIo): Promise<number> {

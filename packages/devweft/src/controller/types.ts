@@ -114,6 +114,24 @@ export interface TransitionOptions {
   reason?: string;
 }
 
+/** Input for the fenced attempt-exit application (M8-05 correction 2). */
+export interface AttemptExitInput {
+  taskId: string;
+  owner: string;
+  token: number;
+  /** The worker exit reason from the execution backend. */
+  reason: 'completed' | 'crashed' | 'killed' | 'limit' | 'sandbox-unavailable';
+  /** Present when reason is `killed`: the reason passed to stop(handle, reason). */
+  stopReason?: 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown' | undefined;
+  /**
+   * True when this attempt reported completion through MCP (`task_complete`
+   * observed by the adapter AND the controller already applied it). The
+   * dispatcher's exit handler passes what the handle observed; the
+   * controller trusts the task state, not this flag alone (see below).
+   */
+  reported?: boolean;
+}
+
 /** Input for a fenced `checkpoint` call. */
 export interface CheckpointCallInput {
   state: unknown;
@@ -196,6 +214,15 @@ export interface Controller {
     input: CheckpointCallInput,
   ): StoredCheckpoint;
   completeTask(taskId: string, owner: string, token: number): TaskRow;
+  /**
+   * Apply exactly one lifecycle transition for a worker exit, fenced by the
+   * attempt's lease token (M8-05 correction 2). No-op when the task already
+   * left `running` for this token (MCP already applied the outcome) or the
+   * token is stale. A `completed` exit with no MCP report is worker loss
+   * (`running→retryable`, reason `exited-without-report`); a `crashed` exit
+   * is worker loss (`running→retryable`, reason `worker-loss`).
+   */
+  applyAttemptExit(input: AttemptExitInput): TaskRow;
   blockTask(taskId: string, owner: string, token: number, reason: string): TaskRow;
   limitPause(taskId: string, owner: string, token: number): TaskRow;
   blockReady(taskId: string, reason: string): TaskRow;

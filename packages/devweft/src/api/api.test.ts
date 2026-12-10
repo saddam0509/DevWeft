@@ -265,6 +265,50 @@ test('SSE streams deliver stored events after Last-Event-ID and redact secrets (
   }
 });
 
+// M8-05 correction (#79): the server writes one named `replay-complete`
+// marker right after the synchronous replay — no `id:` line, so it never
+// moves a client's Last-Event-ID — and then continues live streaming. The
+// marker is sent exactly once per connection, also when nothing replayed,
+// and carries the last replayed id (or the resume id when none).
+test('SSE sends one id-less replay-complete marker after replay (scenario: replay-complete marker ends the replay)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-sse-marker-'));
+  const dbFile = join(dir, 'devweft.db');
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(dbFile);
+  const id1 = store.appendEvent({ projectId: 'p1', kind: 'task.created', actor: 'tester' });
+  const id2 = store.appendEvent({ projectId: 'p1', kind: 'task.created', actor: 'tester' });
+  const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+  const { port } = await server.listen();
+  const auth = { authorization: `Bearer ${token}` };
+  try {
+    const all = await readEvents(port, auth);
+    const markers = all.data.split('\n\n').filter((b) => b.includes('event: replay-complete'));
+    assert.equal(markers.length, 1, `exactly one marker: ${all.data}`);
+    assert.doesNotMatch(markers[0] ?? '', /^id:/m, 'marker carries no id line');
+    assert.match(markers[0] ?? '', new RegExp(`"lastId":${id2}\\b`), 'marker carries last replayed id');
+    // The marker comes after every replayed event frame.
+    assert.ok(all.data.indexOf('event: replay-complete') > all.data.lastIndexOf(`id: ${id2}`), 'marker after replay');
+
+    // Empty replay (resume at the tail): marker still sent, with the
+    // resume id, and exactly once.
+    const empty = await readEvents(port, { ...auth, 'last-event-id': String(id2) });
+    assert.deepEqual(empty.ids, []);
+    const emptyMarkers = empty.data.split('\n\n').filter((b) => b.includes('event: replay-complete'));
+    assert.equal(emptyMarkers.length, 1, `marker on empty replay: ${empty.data}`);
+    assert.match(emptyMarkers[0] ?? '', new RegExp(`"lastId":${id2}\\b`), 'marker carries resume id on empty replay');
+    assert.doesNotMatch(emptyMarkers[0] ?? '', /^id:/m, 'no id line on empty-replay marker');
+
+    const zero = await readEvents(port, { ...auth, 'last-event-id': '0' });
+    assert.deepEqual(zero.ids, [id1, id2]);
+    assert.match(zero.data, /event: replay-complete/, 'marker also with explicit 0 resume');
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('SSE live events arrive after headers flush (gate live-stream shape)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-api-sse3-'));
   const dbFile = join(dir, 'devweft.db');

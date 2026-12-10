@@ -107,6 +107,24 @@ export function createController(store: Store, options: ControllerOptions = {}):
   // Eligibility inputs held in memory (no store column yet — see types.ts).
   const taskCtx = new Map<string, { role: 'worker' | 'architect' | 'reviewer'; minContext?: number | undefined; requireReasoning?: boolean | undefined }>();
 
+  // Blocked-state signatures (M8-05, #79): the last `no-eligible-candidate`
+  // payload signature emitted per task. The scheduler emits the event when
+  // the blocked state starts or its reasons change — never once per tick
+  // with an identical payload (the ~1/s flood bloated the store, logs and
+  // SSE). Cleared when the task leases or leaves the tick's leasing phase,
+  // so blocking again later emits a fresh event. In-memory like `taskCtx`:
+  // a restarted controller re-emits once per blocked task.
+  const blockedSignatures = new Map<string, string>();
+
+  // Exit-hold set (M8-05 correction 2, #79): tasks moved to a leasable
+  // state (`retryable`/`ready`) by `applyAttemptExit` between ticks wait
+  // out the current tick before phase 4 may re-lease them — the same
+  // one-tick spacing the expiry sweep guarantees via `result.retried`.
+  // Cleared at the end of every tick, so a re-lease lands on the *next*
+  // tick (the existing backoff), never in the same pass that observed
+  // the retryable state. In-memory like `taskCtx`.
+  const exitHold = new Set<string>();
+
   const projectSettings = (projectId: string): ProjectSettings =>
     projects.get(projectId) ?? { id: projectId, trainingConsent: false };
 
@@ -396,6 +414,102 @@ export function createController(store: Store, options: ControllerOptions = {}):
     return transition(taskId, 'ready', { actor: 'scheduler', reason: 'limit-pause' });
   }
 
+  /**
+   * The dispatcher's exit -> lifecycle mapping (M8-05 correction 2,
+   * worker-execution "Exit reasons map to task-lifecycle events"): exactly
+   * one fenced transition per worker exit. The MCP path may already have
+   * applied the outcome at call time (`task_complete` -> awaiting-review,
+   * checkpoint+stop -> checkpointed); when the task has left `running` for
+   * this token the exit handler is a no-op and that state stands. A stale
+   * token never transitions anything (the store fence would refuse, but the
+   * check here keeps a late exit silent rather than an exception in the
+   * dispatcher's promise chain).
+   *
+   * A `completed` exit whose completion the controller never applied is
+   * worker loss (the process died without reporting): running→retryable
+   * with reason `exited-without-report`, the checkout kept, counted against
+   * the retry budget — repeated silent exits end in `failed` (phase 3),
+   * never in a relaunch loop under one lease. A `crashed` exit is worker
+   * loss likewise (`worker-loss`). `killed` maps by stop reason (limit-pause
+   * frees the lease without consuming a retry; controller-shutdown leaves
+   * crash reconciliation to restart). `limit` frees the lease without
+   * consuming a retry. `sandbox-unavailable` releases leased→ready.
+   */
+  function applyAttemptExit(input: {
+    taskId: string;
+    owner: string;
+    token: number;
+    reason: 'completed' | 'crashed' | 'killed' | 'limit' | 'sandbox-unavailable';
+    stopReason?: 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown' | undefined;
+    reported?: boolean;
+  }): TaskRow {
+    const row = store.getTask(input.taskId);
+    if (!row) throw new ValidationError(`task ${input.taskId} not found`);
+    // Fence: only the attempt's own current lease may end it. A superseded
+    // token's late exit must never move a task that a newer attempt owns.
+    const live = store.currentLease(input.taskId);
+    if (!live || live.owner !== input.owner || live.token !== input.token) return row;
+    if (row.status !== 'running' && row.status !== 'leased') {
+      // Already moved for this token (MCP applied the outcome, or the
+      // dispatcher's stall path transitioned first): the state stands, but
+      // release our lease if it is still held so it never leaks to expiry.
+      if (row.status === 'retryable' || row.status === 'ready') {
+        store.releaseLease(input.taskId, input.owner, input.token);
+        exitHold.add(input.taskId);
+      }
+      return row;
+    }
+
+    if (row.status === 'leased') {
+      // No process ever started (e.g. sandbox-unavailable): release back.
+      if (input.reason === 'sandbox-unavailable') {
+        store.releaseLease(input.taskId, input.owner, input.token);
+        return transition(input.taskId, 'ready', { actor: 'scheduler', reason: 'sandbox-unavailable' });
+      }
+      return row;
+    }
+
+    // status === 'running': every leasable outcome below holds the task out
+    // of the current tick's leasing phase (exitHold), as the sweep does.
+    if (input.reason === 'completed') {
+      // The MCP path applies the transition at call time; if the task is
+      // still `running` here, no report was ever applied for this token —
+      // clean exit without completion is worker loss, not completion.
+      store.releaseLease(input.taskId, input.owner, input.token);
+      exitHold.add(input.taskId);
+      return transition(input.taskId, 'retryable', { actor: 'scheduler', reason: 'exited-without-report' });
+    }
+    if (input.reason === 'crashed') {
+      store.releaseLease(input.taskId, input.owner, input.token);
+      exitHold.add(input.taskId);
+      return transition(input.taskId, 'retryable', { actor: 'scheduler', reason: 'worker-loss' });
+    }
+    if (input.reason === 'limit') {
+      store.releaseLease(input.taskId, input.owner, input.token);
+      exitHold.add(input.taskId);
+      return transition(input.taskId, 'ready', { actor: 'scheduler', reason: 'limit-pause' });
+    }
+    if (input.reason === 'killed') {
+      if (input.stopReason === 'limit-pause') {
+        store.releaseLease(input.taskId, input.owner, input.token);
+        exitHold.add(input.taskId);
+        return transition(input.taskId, 'ready', { actor: 'scheduler', reason: 'limit-pause' });
+      }
+      if (input.stopReason === 'controller-shutdown') {
+        // No transition now: restart reconciliation applies
+        // leased/running→ready (controller-recovery).
+        return row;
+      }
+      store.releaseLease(input.taskId, input.owner, input.token);
+      exitHold.add(input.taskId);
+      return transition(input.taskId, 'retryable', { actor: 'scheduler', reason: 'worker-loss' });
+    }
+    // sandbox-unavailable while running: no process started; release back.
+    store.releaseLease(input.taskId, input.owner, input.token);
+    exitHold.add(input.taskId);
+    return transition(input.taskId, 'ready', { actor: 'scheduler', reason: 'sandbox-unavailable' });
+  }
+
   function blockReady(taskId: string, reason: string): TaskRow {
     return transition(taskId, 'blocked', { actor: 'scheduler', reason });
   }
@@ -529,15 +643,23 @@ export function createController(store: Store, options: ControllerOptions = {}):
       if (firstReasons.length === 0) firstReasons = result.reasons;
     }
     if (!chosen) {
-      store.appendEvent({
-        projectId: row.projectId,
-        taskId: row.id,
-        kind: 'no-eligible-candidate',
-        actor: 'scheduler',
-        payload: { reasons: firstReasons, candidateCount: candidates.length },
-      });
+      // M8-05 (#79): emit on blocked-state start or reason change only —
+      // never once per tick with an identical payload.
+      const signature = `${firstReasons.join(',')}#${candidates.length}`;
+      if (blockedSignatures.get(row.id) !== signature) {
+        blockedSignatures.set(row.id, signature);
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId: row.id,
+          kind: 'no-eligible-candidate',
+          actor: 'scheduler',
+          payload: { reasons: firstReasons, candidateCount: candidates.length },
+        });
+      }
       return false;
     }
+    // Leased: the blocked state is over; a later block emits afresh.
+    blockedSignatures.delete(row.id);
     const owner = ownerFor(chosen);
     const lease: Lease | null = store.acquireLease({ taskId: row.id, owner, ttlMs: leaseTtlMs });
     if (!lease) return false;
@@ -647,8 +769,9 @@ export function createController(store: Store, options: ControllerOptions = {}):
       if (!current) continue;
       if (current.status !== 'ready' && current.status !== 'retryable') continue;
       // Tasks that became retryable or were checkpoint-released in phase 1
-      // wait for the next tick before re-leasing.
-      if (result.retried.includes(row.id) || result.checkpointReleased.includes(row.id)) continue;
+      // wait for the next tick before re-leasing. Tasks an attempt exit
+      // moved here between ticks (exitHold, correction 2) wait likewise.
+      if (result.retried.includes(row.id) || result.checkpointReleased.includes(row.id) || exitHold.has(row.id)) continue;
       if (options.maxConcurrentGlobal !== undefined && liveLeaseCount() >= options.maxConcurrentGlobal) continue;
       if (
         options.maxConcurrentPerProject !== undefined &&
@@ -661,6 +784,18 @@ export function createController(store: Store, options: ControllerOptions = {}):
       else result.noEligible.push(current.id);
     }
 
+    // M8-05 (#79): a task no longer evaluated for leasing (left
+    // ready/retryable, or a cap withheld evaluation this tick) has its
+    // blocked signature cleared, so blocking again later — for the same
+    // reasons — still emits a fresh `no-eligible-candidate` event.
+    for (const row of allRows) {
+      if (!result.noEligible.includes(row.id)) blockedSignatures.delete(row.id);
+    }
+
+    // Correction 2: exit holds last exactly one tick — the next tick may
+    // lease the task under a new token/attempt (the existing backoff).
+    exitHold.clear();
+
     return result;
   }
 
@@ -670,6 +805,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     markRunning,
     checkpoint,
     completeTask,
+    applyAttemptExit,
     blockTask,
     limitPause,
     blockReady,

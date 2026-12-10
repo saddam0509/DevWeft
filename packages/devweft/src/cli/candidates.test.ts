@@ -313,6 +313,70 @@ test('Ranked order follows rank() output, not input order (correction 2)', async
   assert.deepEqual(result.ranked.map((c) => `${c.provider}/${c.model}`), ['bbb/large-model', 'aaa/small-model']);
 });
 
+// M8-05 (item 1b, #79): the startup-loaded reviewed overlay file is
+// owner-reviewed evidence in the rebuild. With no stored snapshot/rows the
+// file alone (plus the live runner listing) must make the documented
+// runbook runner eligible; stored evidence wins where present; a file entry
+// without cost stays unknown (fail-closed).
+test('Reviewed file evidence fills missing stored evidence (scenario: Reviewed file evidence fills missing stored evidence without a catalogue snapshot)', async () => {
+  const store = freshStore(); // no snapshot, no overlay rows
+  const entry = {
+    provider: 'local', model: 'fake-runner', access: 'local',
+    cost: { input: 0, output: 0 }, limit: { context: 32000 }, toolCall: true,
+    trainsOnPrompts: false, reviewedBy: 'owner', reviewedAt: '2026-12-09', evidence: 'probe',
+  };
+  const result = await buildCandidates(store, makeConfig(['local/fake-runner']), listingOf(['local/fake-runner']), undefined, { ctx, now: () => NOW, reviewOverlayEntries: [entry] });
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.equal(eligible(candidate, ctx).eligible, true, JSON.stringify(eligible(candidate, ctx).reasons));
+  assert.deepEqual(candidate.entry.cost, { input: 0, output: 0 });
+  assert.equal(candidate.entry.limit?.context, 32000);
+  assert.equal(candidate.entry.tool_call, true);
+  assert.equal(candidate.overlay?.access, 'local');
+  assert.equal(candidate.listingSource, 'runner');
+});
+
+test('Without reviewed file evidence the runbook runner stays ineligible', async () => {
+  const store = freshStore();
+  const result = await buildCandidates(store, makeConfig(['local/fake-runner']), listingOf(['local/fake-runner']), undefined, { ctx, now: () => NOW });
+  const verdict = eligible(result.candidates[0] as never, ctx);
+  assert.equal(verdict.eligible, false);
+  for (const r of ['access-unverified', 'spend-unknown', 'no-tool-calls'] as const) assert.ok(verdict.reasons.includes(r), verdict.reasons.join(','));
+});
+
+test('Reviewed file entry without cost stays unknown under free-only (fail-closed)', async () => {
+  const store = freshStore();
+  const entry = {
+    provider: 'acme', model: 'mystery', access: 'api-key',
+    limit: { context: 32000 }, toolCall: true,
+    trainsOnPrompts: false, reviewedBy: 'owner', reviewedAt: '2026-12-09', evidence: 'probe',
+  };
+  const result = await buildCandidates(store, makeConfig(['acme/mystery']), listingOf(['acme/mystery']), undefined, { ctx, now: () => NOW, reviewOverlayEntries: [entry] });
+  const verdict = eligible(result.candidates[0] as never, ctx);
+  assert.equal(verdict.eligible, false);
+  assert.ok(verdict.reasons.includes('spend-unknown'), verdict.reasons.join(','));
+  assert.ok(!verdict.reasons.includes('access-unverified'), 'file access evidence still applies');
+});
+
+test('Stored evidence wins over reviewed file evidence (scenario: Stored evidence wins over reviewed file evidence)', async () => {
+  const store = freshStore();
+  // Stored catalogue says paid with a small context; the file claims free
+  // with a large one. The stored values must win per field.
+  store.replaceCatalogueSnapshot([{ provider: 'acme', model: 'free-model', entry: paidEntry }], NOW);
+  store.replaceOverlayRows([{ provider: 'acme', model: 'free-model', access: 'api-key', source: 'local', verifiedBy: 'test' }]);
+  const entry = {
+    provider: 'acme', model: 'free-model', access: 'local',
+    cost: { input: 0, output: 0 }, limit: { context: 999999 }, toolCall: true,
+    trainsOnPrompts: false, reviewedBy: 'owner', reviewedAt: '2026-12-09', evidence: 'probe',
+  };
+  const result = await buildCandidates(store, makeConfig(['acme/free-model']), listingOf(['acme/free-model']), undefined, { ctx, now: () => NOW, reviewOverlayEntries: [entry] });
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.deepEqual(candidate.entry.cost, { input: 2, output: 4 }, 'stored cost wins');
+  assert.equal(candidate.entry.limit?.context, 128000, 'stored limit wins');
+  assert.equal(candidate.overlay?.access, 'api-key', 'stored overlay row wins');
+});
+
 test('Ineligible candidates stay after the ranked eligible ones (correction 3)', async () => {
   const store = freshStore();
   seedFreeModel(store, 'acme', 'free-model');

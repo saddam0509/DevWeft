@@ -42,6 +42,7 @@ import type { Learning, ExplanationModel } from '../learning/index.ts';
 export { reconcileStartup };
 export type { ReconcileOptions };
 import { createApiServer } from '../api/index.ts';
+import { noticesPathFor, parseNoticesEntries } from './about.ts';
 import type { ApiServer, DeviceSeam } from '../api/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
@@ -2440,6 +2441,21 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M2-09: read-scope quota view over the handler's readers (none by
       // default — serviced as unknown until an official reader is wired).
       quota: activeHandler.quotaSeam(),
+      // M5-02 (DW-001; ADR-028): read-scope licence view over the shipped
+      // notices file, parsed by the same logic as `devweft about
+      // --licences`; a missing file reports null (⇒ 501), never [].
+      licences: {
+        licences: () => {
+          const packageDir = fileURLToPath(new URL('../../', import.meta.url));
+          const path = noticesPathFor(packageDir);
+          if (!path) return null;
+          try {
+            return parseNoticesEntries(readFileSync(path, 'utf8'));
+          } catch {
+            return null;
+          }
+        },
+      },
       port: options.port ?? 0,
       ...(uiDistDir !== undefined ? { uiDistDir } : {}),
       // M7-03 (ADR-027): serve-time remote allowlist only (flag/env,

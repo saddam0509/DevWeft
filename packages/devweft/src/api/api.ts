@@ -95,6 +95,24 @@ export interface QuotaSeam {
 }
 
 /**
+ * Injected licences view (M5-02, DW-001; ADR-028): serve passes a reader
+ * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
+ * `devweft about --licences`) through `createApiServer` options. Absent
+ * seam, or a `null` result (notices file missing), ⇒ the route answers
+ * 501 — never a fabricated empty list. The api module reads no notices
+ * file itself.
+ */
+export interface LicenceEntry {
+  name: string;
+  version: string;
+  license: string;
+}
+
+export interface LicencesSeam {
+  licences(): LicenceEntry[] | null;
+}
+
+/**
  * Injected learning aids view (M6-04, DW-021; ADR-017/018/025): serve passes
  * the controller-owned learning module's aids (structure view, Git command
  * equivalents, checklist entry point) through `createApiServer` options. The
@@ -116,7 +134,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences';
 }
 
 const ROUTES: readonly Route[] = [
@@ -127,6 +145,13 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'supervision'], scope: 'read', kind: 'supervision' },
   { method: 'GET', segments: ['v1', 'tasks'], scope: 'read', kind: 'task-list' },
   { method: 'GET', segments: ['v1', 'tasks', ':id'], scope: 'read', kind: 'task-get' },
+  // Recorded task diff (M5-02, DW-003/DW-024; ADR-019): read scope,
+  // store-backed from the latest checkpoint state; read-only.
+  { method: 'GET', segments: ['v1', 'tasks', ':id', 'diff'], scope: 'read', kind: 'task-diff' },
+  // Licence view entries (M5-02, DW-001; ADR-028): read scope, served
+  // from the injected licences seam (same parser as the CLI); absent
+  // seam or missing notices file ⇒ 501.
+  { method: 'GET', segments: ['v1', 'about', 'licences'], scope: 'read', kind: 'licences' },
   { method: 'GET', segments: ['v1', 'events'], scope: 'read', kind: 'events' },
   // Read-only catalogue views (ADR-021, M2-01): no mutation, no credentials.
   { method: 'GET', segments: ['v1', 'catalogue'], scope: 'read', kind: 'catalogue' },
@@ -353,6 +378,8 @@ interface ApiInternals {
   quota?: QuotaSeam | undefined;
   /** Injected learning aids seam (M6-04); absent ⇒ route answers 501. */
   learning?: LearningSeam | undefined;
+  /** Injected licences seam (M5-02); absent ⇒ route answers 501. */
+  licences?: LicencesSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -538,7 +565,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -557,6 +584,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     device: options.device,
     quota: options.quota,
     learning: options.learning,
+    licences: options.licences,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -903,6 +931,35 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               expiry: lease?.expiry ?? null,
               attempt: task.attempt ?? 0,
             }, redactor);
+            return;
+          }
+          case 'task-diff': {
+            // Recorded diff text (M5-02): the latest checkpoint's
+            // state.diff (or state.patch) when it is a string; '' when
+            // the task has none recorded — an explicit empty state, not
+            // an error. Unknown task → 404 envelope. Read-only.
+            const id = decodeURIComponent(params.id as string);
+            const task = internals.store.getTask(id);
+            if (task === null) {
+              writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+              return;
+            }
+            const checkpoint = internals.store.latestCheckpoint(id);
+            const state = (checkpoint?.state ?? null) as { diff?: unknown; patch?: unknown } | null;
+            const diff = typeof state?.diff === 'string' ? state.diff : typeof state?.patch === 'string' ? state.patch : '';
+            writeJson(res, 200, { taskId: id, diff }, redactor);
+            return;
+          }
+          case 'licences': {
+            // Notices entries (M5-02, DW-001): from the injected seam
+            // (the CLI's parser over the shipped file). Absent seam or
+            // missing notices file ⇒ 501 — never a fabricated list.
+            const entries = internals.licences?.licences() ?? null;
+            if (entries === null) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            writeJson(res, 200, { licences: entries }, redactor);
             return;
           }
           case 'account-list': {

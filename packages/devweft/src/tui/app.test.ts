@@ -7,7 +7,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
-import { renderTui } from './index.ts';
+import type * as TuiPort from './index.ts';
+
+// Install-free rule (repository-build): Ink and React are dependencies, so
+// these harness tests skip with a reason when they are not installed.
+let renderTui = undefined as unknown as typeof TuiPort.renderTui;
+// Ink renders only the final frame when it detects CI (is-in-ci reads the
+// CI variables at load); the harness simulates an interactive terminal.
+process.env['CI'] = 'false';
+process.env['CONTINUOUS_INTEGRATION'] = 'false';
+const inkMissing = await import('./index.ts').then((m) => { renderTui = m.renderTui; return false as const; }, () => 'ink and react are not installed (run npm ci)');
 import type { TuiApprovalItem, TuiConnection, TuiTaskRow } from './index.ts';
 
 interface Harness {
@@ -63,7 +72,7 @@ function fakeSource(): {
   };
 }
 
-test('renders bounded events, status bar and help line (scenario: Flood of lines stays bounded)', async () => {
+test('renders bounded events, status bar and help line (scenario: Flood of lines stays bounded)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   const source = fakeSource();
   const inst = renderTui({
@@ -90,7 +99,7 @@ test('renders bounded events, status bar and help line (scenario: Flood of lines
   }
 });
 
-test('quit by keyboard unmounts and stops the source (scenario: Quit and navigate by keyboard)', async () => {
+test('quit by keyboard unmounts and stops the source (scenario: Quit and navigate by keyboard)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   const source = fakeSource();
   let exited = false;
@@ -110,7 +119,7 @@ test('quit by keyboard unmounts and stops the source (scenario: Quit and navigat
   assert.equal(source.stopped(), true);
 });
 
-test('pane switching shows the focused pane marker (scenario: Pane switching by keyboard)', async () => {
+test('pane switching shows the focused pane marker (scenario: Pane switching by keyboard)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   const source = fakeSource();
   const tasks: TuiTaskRow[] = [{ id: 't1', status: 'ready', projectId: 'p1', branch: 'task/t1-x', attempt: 1 }];
@@ -133,7 +142,7 @@ test('pane switching shows the focused pane marker (scenario: Pane switching by 
   }
 });
 
-test('bracketed paste arrives as one literal input (scenario: Paste is literal, not executed)', async () => {
+test('bracketed paste arrives as one literal input (scenario: Paste is literal, not executed)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   const source = fakeSource();
   let approvals = 0;
@@ -161,7 +170,7 @@ test('bracketed paste arrives as one literal input (scenario: Paste is literal, 
   }
 });
 
-test('resize re-renders at new dimensions without losing the tail (scenario: Resize preserves state)', async () => {
+test('resize re-renders at new dimensions without losing the tail (scenario: Resize preserves state)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   const source = fakeSource();
   const inst = renderTui({
@@ -188,7 +197,7 @@ test('resize re-renders at new dimensions without losing the tail (scenario: Res
   }
 });
 
-test('approval shows the item, confirms once (scenario: Approval shows the item first)', async () => {
+test('approval shows the item, confirms once (scenario: Approval shows the item first)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   const source = fakeSource();
   const seen: TuiApprovalItem[] = [];
@@ -213,7 +222,7 @@ test('approval shows the item, confirms once (scenario: Approval shows the item 
   }
 });
 
-test('approval refusal envelope is shown, gate unchanged (scenario: Approval refused by admission in-TUI)', async () => {
+test('approval refusal envelope is shown, gate unchanged (scenario: Approval refused by admission in-TUI)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   const source = fakeSource();
   const inst = renderTui({

@@ -70,6 +70,10 @@ export function agentManagerDefinition(): AgentCliDefinition {
     versionArgs: ['--version'],
     versionOutput: parseVersionOutput,
     testedRange: AM_TESTED_RANGE,
+    // M8-06 (#80): the CLI's own config folder, so `doctor` can name
+    // the home paths L1 would expose for this definition. The adapter
+    // itself is runner-native and never runs inside the sandbox.
+    homeFolders: [{ base: 'config', rel: 'agent-manager', access: 'read-only' }],
   };
 }
 

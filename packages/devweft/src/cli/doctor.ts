@@ -10,6 +10,8 @@ import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots, OwnerOnlyDirCheck } from '../platform/index.ts';
 import { createSandboxBackend, platformTier } from '../sandbox/index.ts';
+import { agentManagerDefinition, opencodeDefinition, resolveAgentHomeFolders, resolveAgentLaunchPaths } from '../execution/index.ts';
+import type { AgentCliDefinition } from '../execution/index.ts';
 import { createRedactor } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
 import { checkOwnerOnlyFile, loadReviewedOverlay } from '../models/index.ts';
@@ -207,6 +209,23 @@ export function gatewayTokenDoctorInfo(configRoot: string, options?: DoctorAclOp
   };
 }
 
+/**
+ * Agent paths L1 will expose, by name (M8-06, #80; ADR-022). Read-only
+ * home folders and read-only launch binds (agent executable directory,
+ * MCP runtime directory, program tree) plus the writable declared
+ * sign-in/data folders. Resolved for this host; missing folders are
+ * omitted by the resolver. Names only — doctor never reads contents.
+ */
+function agentPathsL1Info(env: Record<string, string | undefined>): Array<{ definitionId: string; readOnly: string[]; writable: string[] }> {
+  const definitions: AgentCliDefinition[] = [opencodeDefinition(), agentManagerDefinition()];
+  return definitions.map((def) => {
+    const folders = resolveAgentHomeFolders(def, { env });
+    const launch = resolveAgentLaunchPaths(def, { pathEnv: env.PATH ?? '' });
+    const readOnly = [...new Set([...folders.readOnlyPaths, ...launch.readOnlyPaths])];
+    return { definitionId: def.id, readOnly, writable: folders.writablePaths };
+  });
+}
+
 function repositoryPath(cwd: string): string | undefined {
   // The platform doctor warns about WSL2/network paths for repositories;
   // the CLI passes the invocation directory when it looks like a repo root.
@@ -245,6 +264,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
       warnings: report.warnings,
       checks: report.checks,
       sandboxLevels: levels.map((l) => ({ level: l.level, available: l.available, label: l.label, ...(l.reason ? { reason: l.reason } : {}) })),
+      agentPathsL1: agentPathsL1Info(process.env),
       platformTier: platformTier(process.platform),
       outboundDestinations: report.outboundDestinations,
       reviewedOverlay: {
@@ -314,6 +334,17 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
     for (const level of levels) {
       const state = level.available ? 'available' : `unavailable${level.reason ? `: ${level.reason}` : ''}`;
       io.stdout(`  ${level.label}: ${sanitize(state)}\n`);
+    }
+    // M8-06 (#80): name the home paths L1 will expose for each shipped
+    // agent definition (ADR-022: the account's sign-in folder writable
+    // at L1; the agent executable, MCP runtime and program tree
+    // read-only). Nothing else under home is ever exposed.
+    io.stdout('  agent paths (L1):\n');
+    for (const agent of agentPathsL1Info(process.env)) {
+      io.stdout(`    ${sanitize(agent.definitionId)}:\n`);
+      for (const p of agent.readOnly) io.stdout(`      read-only: ${sanitize(p)}\n`);
+      for (const p of agent.writable) io.stdout(`      writable:  ${sanitize(p)}\n`);
+      if (agent.readOnly.length === 0 && agent.writable.length === 0) io.stdout('      (none on this host)\n');
     }
     io.stdout('  prerequisites:\n');
     if (process.platform === 'linux') {

@@ -22,6 +22,20 @@ export interface SandboxSpec {
   cwd?: string | undefined;
   writablePaths?: string[] | undefined;
   readOnlyPaths?: string[] | undefined;
+  /**
+   * Agent-CLI paths L1 (only) exposes read-only (M8-06, #80): the
+   * resolved agent executable's directory, the MCP launch runtime
+   * directory, the DevWeft program tree, and the definition's declared
+   * read-only home folders. Never applied at L2 (sealed: no home) or
+   * L0 (advisory mounts). Under home only — the sandbox binds them
+   * after the home mask so they stay visible above the hidden home.
+   */
+  agentReadOnlyPaths?: string[] | undefined;
+  /**
+   * Writable declared home folders (sign-in/data/state/cache) L1
+   * exposes writable (M8-06, ADR-022). Never applied at L2 or L0.
+   */
+  agentWritablePaths?: string[] | undefined;
   network?: boolean | undefined;
   env?: Record<string, string> | undefined;
   limits?: SandboxLimits | undefined;
@@ -177,6 +191,15 @@ export function seatbeltProfile(spec: SandboxSpec, sealed = false, launchCwd?: s
   // the same paths.
   const readOnlyPaths = sealed ? normalizeSealedMounts(spec.readOnlyPaths, launchCwd) : spec.readOnlyPaths;
   const writablePaths = sealed ? normalizeSealedMounts(spec.writablePaths, launchCwd) : spec.writablePaths;
+  // M8-06 (#80): agent paths are L1-only. At L2 sealed they are never
+  // granted — a sealed run keeps no home at all, declared folders
+  // included. At L1 they merge into the ordinary read-only/writable
+  // grants below, so exec/map-executable/read/write all cover exactly
+  // the declared subpaths and nothing else under home.
+  const agentReadOnlyPaths = sealed ? [] : (spec.agentReadOnlyPaths ?? []);
+  const agentWritablePaths = sealed ? [] : (spec.agentWritablePaths ?? []);
+  const allReadOnly = [...(readOnlyPaths ?? []), ...agentReadOnlyPaths];
+  const allWritable = [...(writablePaths ?? []), ...agentWritablePaths];
   const lines: string[] = ['(version 1)', '(deny default)'];
   // System subpaths every process needs to start and exec (architect
   // correction M6-05): reads and execs are granted here and only here,
@@ -198,7 +221,7 @@ export function seatbeltProfile(spec: SandboxSpec, sealed = false, launchCwd?: s
   lines.push('(allow file-read* (literal "/dev/null"))');
   lines.push('(allow file-read* (literal "/dev/urandom"))');
   lines.push('(allow file-read* (literal "/dev/random"))');
-  for (const r of readOnlyPaths ?? []) {
+  for (const r of allReadOnly) {
     lines.push(`(allow file-read* (subpath "${seatbeltEscape(r)}"))`);
   }
   // Writes. L2 sealed: listed paths are read-only and nothing is writable
@@ -212,7 +235,7 @@ export function seatbeltProfile(spec: SandboxSpec, sealed = false, launchCwd?: s
     }
     lines.push('(allow file-write* (literal "/dev/null"))');
   } else {
-    for (const w of writablePaths ?? []) {
+    for (const w of allWritable) {
       lines.push(`(allow file-read* (subpath "${seatbeltEscape(w)}"))`);
       lines.push(`(allow file-write* (subpath "${seatbeltEscape(w)}"))`);
     }
@@ -223,17 +246,17 @@ export function seatbeltProfile(spec: SandboxSpec, sealed = false, launchCwd?: s
   for (const sys of systemSubpaths) {
     lines.push(`(allow process-exec* (subpath "${sys}"))`);
   }
-  for (const r of readOnlyPaths ?? []) {
+  for (const r of allReadOnly) {
     lines.push(`(allow process-exec* (subpath "${seatbeltEscape(r)}"))`);
   }
-  for (const w of writablePaths ?? []) {
+  for (const w of allWritable) {
     lines.push(`(allow process-exec* (subpath "${seatbeltEscape(w)}"))`);
   }
   // Mapping executables and libraries is checked separately from exec.
   for (const sys of systemSubpaths) {
     lines.push(`(allow file-map-executable (subpath "${sys}"))`);
   }
-  for (const p of [...(readOnlyPaths ?? []), ...(writablePaths ?? [])]) {
+  for (const p of [...allReadOnly, ...allWritable]) {
     lines.push(`(allow file-map-executable (subpath "${seatbeltEscape(p)}"))`);
   }
   lines.push('(allow process-fork)');
@@ -634,6 +657,18 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
     // would let the worker run commands outside the sandbox, so hide them.
     // Home is an empty tmpfs at L1 and L2 alike (no home in a sealed run).
     argv.push('--tmpfs', homedir(), '--tmpfs', '/tmp', '--tmpfs', '/run/user');
+    // M8-06 (#80): agent paths (L1 only, never sealed) bind AFTER the
+    // `--tmpfs <home>` mask above so they are visible above the hidden
+    // home — the declared config/data folders, the agent executable
+    // directory, the MCP runtime directory and the program tree. A real
+    // agent installed under home cannot start otherwise. L2 sealed
+    // never receives them (the caller only sets them for L1), and home
+    // itself/ancestors are excluded so a misdeclared folder cannot
+    // re-expose the whole home.
+    if (!sealed) {
+      for (const r of excludeHomeCoveringMounts(spec.agentReadOnlyPaths)) argv.push('--ro-bind', r, r);
+      for (const w of excludeHomeCoveringMounts(spec.agentWritablePaths)) argv.push('--bind', w, w);
+    }
     // Bind only the command file itself: binding its folder could re-expose the hidden home
     // (e.g. a command directly in ~). Anything else the command needs goes in readOnlyPaths.
     if (spec.command.includes('/')) argv.push('--ro-bind', spec.command, spec.command);
@@ -731,7 +766,15 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
           const abs = isAbsolute(p) ? p : resolve(launchBase, p);
           return existsSync(abs) ? realpathSync(abs) : abs;
         });
-      const resolved = { ...spec, readOnlyPaths: real(spec.readOnlyPaths), writablePaths: real(spec.writablePaths) };
+      const resolved = {
+        ...spec,
+        readOnlyPaths: real(spec.readOnlyPaths),
+        writablePaths: real(spec.writablePaths),
+        // M8-06: agent paths resolve the same way (Seatbelt matches
+        // resolved paths); at L2 sealed the profile drops them anyway.
+        agentReadOnlyPaths: real(spec.agentReadOnlyPaths),
+        agentWritablePaths: real(spec.agentWritablePaths),
+      };
       // L2 sealed: note any home-covering mounts the profile excluded
       // (compared after the same resolution the profile applies).
       const profilePaths = sealed

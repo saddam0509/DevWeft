@@ -126,6 +126,58 @@ test('gateway token under a non-owner-only root warns naming the precise problem
   }
 });
 
+// M8-06 (#80): doctor names the agent paths L1 will expose, in the
+// Sandbox levels section (text and --json), by definition and folder name.
+
+test('doctor sandbox levels name the agent paths L1 will expose (text)', async () => {
+  const { runDoctor } = await import('./doctor.ts');
+  const { Platform } = await import('../platform/index.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-doctor-agent-'));
+  try {
+    const roots = Platform.paths({ env: { DEVWEFT_HOME: dir } });
+    Platform.ensureRoots(roots);
+    let out = '';
+    const io = { stdout: (s: string) => { out += s; }, stderr: (_s: string) => {} } as never;
+    const code = await runDoctor({ roots, bundle: false, json: false, cwd: dir }, io);
+    assert.equal(code, 0, out);
+    assert.match(out, /agent paths \(L1\)/, out);
+    assert.match(out, /opencode/, out);
+    assert.match(out, /\.config\/opencode/, out);
+    assert.match(out, /\.local\/share\/opencode/, out);
+    assert.match(out, /\.local\/state\/opencode/, out);
+    assert.match(out, /\.cache\/opencode/, out);
+    assert.match(out, /agent-manager/, out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('doctor JSON reports the L1 agent paths', async () => {
+  const { runDoctor } = await import('./doctor.ts');
+  const { Platform } = await import('../platform/index.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-doctor-agent-json-'));
+  try {
+    const roots = Platform.paths({ env: { DEVWEFT_HOME: dir } });
+    Platform.ensureRoots(roots);
+    let out = '';
+    const io = { stdout: (s: string) => { out += s; }, stderr: (_s: string) => {} } as never;
+    const code = await runDoctor({ roots, bundle: false, json: true, cwd: dir }, io);
+    assert.equal(code, 0, out);
+    const parsed = JSON.parse(out.trim().split('\n').pop() ?? '{}') as {
+      agentPathsL1?: Array<{ definitionId: string; readOnly: string[]; writable: string[] }>;
+    };
+    assert.ok(Array.isArray(parsed.agentPathsL1), out);
+    const oc = parsed.agentPathsL1?.find((a) => a.definitionId === 'opencode');
+    assert.ok(oc, JSON.stringify(parsed));
+    assert.ok(oc.readOnly.some((p) => p.includes('.config/opencode')), JSON.stringify(oc));
+    assert.ok(oc.writable.some((p) => p.includes('.local/share/opencode')), JSON.stringify(oc));
+    assert.ok(oc.writable.some((p) => p.includes('.local/state/opencode')), JSON.stringify(oc));
+    assert.ok(oc.writable.some((p) => p.includes('.cache/opencode')), JSON.stringify(oc));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const skipWin = { skip: process.platform !== 'win32' ? 'Windows only' : false };
 
 test('real: doctor passes the owner-only check for a token under a fresh root', skipWin, () => {

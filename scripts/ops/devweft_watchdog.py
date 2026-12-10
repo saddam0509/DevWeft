@@ -943,7 +943,9 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
         if len(early) >= 2:
             findings.append({"key": f"startup-failures:{sid}", "kind": "startup-failures", "session": sid,
                              "text": f"session {s.get('name')} ({sid}) failed {len(early)} times within 3 min of starting in the last 30 min."})
+        # standby architects sit idle by design until the watchdog activates them
         if h.get("last_start") is not None and h.get("spawned_by") and not h.get("working_since_start") \
+                and s.get("name") not in _roster_names(cfg) \
                 and s.get("status") in {"starting", "idle"} and s.get("running") \
                 and now - h["last_start"] >= cfg["stall_s"]:
             findings.append({"key": f"startup-stall:{sid}:{h['last_start']}", "kind": "startup-stall", "session": sid,

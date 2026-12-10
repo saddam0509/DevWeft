@@ -120,3 +120,7 @@ behaviour in the gate itself.
 - `node scripts/secret-scan.ts` and `node scripts/release.ts check` →
   clean (the lockfile gains oxlint's platform packages, all MIT).
 - `openspec validate m1-16-lint-gate --strict` → valid.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff. oxlint 1.97.0 (MIT), exact-pinned devDependency (not bundled), correctness rules only, `--deny-warnings`. One rule exception (`no-control-regex`: log-redaction tests match control characters on purpose). Source fixes are dead imports, variables and helpers, unused parameters renamed, a removed redundant length check and spreads, `startsWith` for a `^---` regex, and redundant escapes in regex classes; none change behaviour. The unused `syncOptions` in the knowledge index carries only an informational `reason` label. Merged docs/foundation (M6-06, M7-02b): resolved the `package.json` scripts conflict and fixed one new finding (unused `dirname` import in `scripts/sea.ts`). Reran: `npm run lint` clean; `tsc` 0 errors; `npm run check` (CI=true) 1428 pass / 0 fail / 5 skipped; `openspec validate --strict` valid.

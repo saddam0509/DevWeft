@@ -30,4 +30,4 @@ Covers DEVELOPMENT-PLAN row M1-02 follow-up and GitHub #70; capability
   `node scripts/secret-scan.ts`, `node scripts/release.ts check`, and
   `openspec validate m1-16-lint-gate --strict`; tick this list except
   the architect item.
-- [ ] Lead architect reviews, archives and updates status.
+- [x] Lead architect reviews, archives and updates status.

@@ -16,7 +16,8 @@
     "web:test": "npm run test --workspace=@devweft/web",
     "typecheck": "node scripts/typecheck.ts",
     "lint": "oxlint --deny-warnings packages/*/src scripts",
-    "release:check": "node scripts/release.ts check"
+    "release:check": "node scripts/release.ts check",
+    "sea": "node scripts/sea.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

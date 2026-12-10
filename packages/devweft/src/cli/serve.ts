@@ -46,6 +46,8 @@ import {
   requireHumanPrincipal,
 } from '../accounts/index.ts';
 import type { AccountStatus } from '../accounts/index.ts';
+import { createRemoteService, RemoteError } from '../remote/index.ts';
+import type { RemoteService } from '../remote/index.ts';
 import { reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
@@ -582,6 +584,14 @@ export class ServeHandler implements TaskCommandHandler {
     if (request.method === 'POST' && (request.path === '/v1/accounts' || /^\/v1\/accounts\/[^/]+\/commands$/.test(request.path))) {
       return this.handleAccountCommand(request, body);
     }
+    if (
+      request.method === 'POST' &&
+      (request.path === '/v1/remotes' ||
+        /^\/v1\/remotes\/[^/]+\/commands$/.test(request.path) ||
+        /^\/v1\/projects\/[^/]+\/(push|github)$/.test(request.path))
+    ) {
+      return this.handleRemoteCommand(request, body);
+    }
     try {
       if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
         // Opt-in catalogue refresh (M2-01 correction, ADR-017 single
@@ -697,6 +707,7 @@ export class ServeHandler implements TaskCommandHandler {
       return envelope(404, 'not-found', 'unknown command path');
     } catch (err) {
       if (err instanceof AccountsError) return envelope(400, 'bad-request', err.message);
+      if (err instanceof RemoteError) return envelope(400, err.code, err.message);
       const message = err instanceof Error ? err.message : String(err);
       const name = err instanceof Error ? err.name : '';
       if (name === 'IllegalTransitionError') return envelope(409, 'illegal-transition', message);
@@ -760,6 +771,154 @@ export class ServeHandler implements TaskCommandHandler {
     }
   }
 
+  /**
+   * Remote writes (M4-01, ADR-028/017/018): the controller is the single
+   * store writer. Connecting a remote, changing its scopes, pushing and
+   * GitHub operations all require the admitted `local` scope (admission ran
+   * in api.ts; the check repeats here with the admitted Principal before any
+   * write, so a directly-invoked handler with a non-local principal is also
+   * refused). Only the named body fields are read — credential-shaped keys
+   * are never read, stored or echoed (ADR-021). Repository settings changes
+   * are always refused before any git/`gh` call.
+   */
+  private async handleRemoteCommand(request: TaskCommandRequest, body: Record<string, unknown>): Promise<TaskCommandResult> {
+    try {
+      requireLocalScope(request.principal);
+      const service: RemoteService = this.remoteService();
+
+      if (request.path === '/v1/remotes') {
+        const remote = service.connect({
+          projectId: stringField(body.projectId),
+          url: stringField(body.url),
+          scopes: stringArrayField(body.scopes),
+          authMethod: stringField(body.authMethod),
+          ...(typeof body.keychainRef === 'string' ? { keychainRef: body.keychainRef } : {}),
+        });
+        return { status: 201, body: { remote: serializeRemote(remote) } };
+      }
+
+      const commandsMatch = /^\/v1\/remotes\/([^/]+)\/commands$/.exec(request.path);
+      if (commandsMatch) {
+        const projectId = decodeURIComponent(commandsMatch[1] as string);
+        const command = stringField(body.command);
+        switch (command) {
+          case 'connect': {
+            const remote = service.connect({
+              projectId,
+              url: stringField(body.url),
+              scopes: stringArrayField(body.scopes),
+              authMethod: stringField(body.authMethod),
+              ...(typeof body.keychainRef === 'string' ? { keychainRef: body.keychainRef } : {}),
+            });
+            return { status: 200, body: { remote: serializeRemote(remote) } };
+          }
+          case 'scopes': {
+            const remote = service.setScopes({ projectId, scopes: stringArrayField(body.scopes) });
+            return { status: 200, body: { remote: serializeRemote(remote) } };
+          }
+          case 'disconnect':
+            return { status: 200, body: { disconnected: service.disconnect(projectId) } };
+          case 'settings':
+            service.requestSettingsChange({ projectId, setting: stringField(body.setting) || 'repository-settings' });
+            return envelope(403, 'settings-change-refused', 'repository settings changes are refused (ADR-028)');
+          default:
+            return envelope(400, 'bad-request', `unknown remote command "${command}"`);
+        }
+      }
+
+      const pushMatch = /^\/v1\/projects\/([^/]+)\/push$/.exec(request.path);
+      if (pushMatch) {
+        const projectId = decodeURIComponent(pushMatch[1] as string);
+        const ref = stringField(body.ref);
+        const repositoryPath = stringField(body.repositoryPath);
+        if (ref.trim() === '' || repositoryPath.trim() === '') {
+          return envelope(400, 'bad-request', 'ref and repositoryPath are required to push');
+        }
+        const outcome = await service.push({
+          projectId,
+          repositoryPath,
+          ref,
+          ...(body.force === true ? { force: true } : {}),
+        });
+        if (outcome.ok) return { status: 200, body: { ok: true, ref: outcome.ref, commit: outcome.commit, attempts: outcome.attempts } };
+        if ('reason' in outcome) {
+          return { status: 200, body: { ok: false, reason: outcome.reason, attempts: outcome.attempts } };
+        }
+        return { status: 200, body: { ok: false, kind: outcome.kind, detail: outcome.detail, attempts: outcome.attempts } };
+      }
+
+      const githubMatch = /^\/v1\/projects\/([^/]+)\/github$/.exec(request.path);
+      if (githubMatch) {
+        const projectId = decodeURIComponent(githubMatch[1] as string);
+        const op = stringField(body.op);
+        if (op === 'open-pr') {
+          const outcome = await service.githubOp({ projectId, op, branch: stringField(body.branch) });
+          return { status: 200, body: outcome.ok ? { ok: true, url: outcome.url } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
+        }
+        if (op === 'read-issues') {
+          const outcome = await service.githubOp({ projectId, op });
+          return { status: 200, body: outcome.ok ? { ok: true, issues: outcome.issues } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
+        }
+        if (op === 'comment-issues') {
+          const issue = body.issue;
+          if (typeof issue !== 'number' || !Number.isInteger(issue)) {
+            return envelope(400, 'bad-request', 'issue must be an integer');
+          }
+          const outcome = await service.githubOp({ projectId, op, issue, body: stringField(body.body) });
+          return { status: 200, body: outcome.ok ? { ok: true, issue: outcome.issue } : { ok: false, reason: outcome.reason, ...(outcome.detail ? { detail: outcome.detail } : {}) } };
+        }
+        return envelope(400, 'bad-request', `unknown github operation "${op}"`);
+      }
+
+      return envelope(404, 'not-found', 'unknown remote path');
+    } catch (err) {
+      if (err instanceof RemoteError) {
+        if (err.code === 'settings-change-refused') return envelope(403, err.code, err.message);
+        return envelope(400, err.code, err.message);
+      }
+      return envelope(500, 'internal', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** The controller's remote service over its own store (ADR-017 single writer). */
+  private remoteService(): RemoteService {
+    return createRemoteService({ store: this.store });
+  }
+}
+
+/**
+ * Local-scope gate for remote mutations (ADR-018): connecting a remote and
+ * changing its scopes require admission with the `local` scope. A remote
+ * principal never receives `local` at admission; the explicit kind check is
+ * defence in depth (mirrors the accounts human-principal boundary).
+ */
+function requireLocalScope(principal: TaskCommandRequest['principal']): void {
+  if (principal === undefined || principal.kind === 'remote' || !principal.scopes.includes('local')) {
+    throw new RemoteError(
+      `principal "${principal?.id ?? ''}" (${principal?.kind ?? 'unknown'}) may not connect remotes, change scopes or push; a local human principal is required`,
+      'insufficient-scope',
+    );
+  }
+}
+
+function stringField(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function stringArrayField(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+function serializeRemote(row: import('../store/index.ts').StoredRemote): Record<string, unknown> {
+  return {
+    projectId: row.projectId,
+    url: row.url,
+    scopes: [...row.scopes],
+    auth: row.auth,
+    keychainRef: row.keychainRef,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 function serializeAccount(status: AccountStatus): Record<string, unknown> {

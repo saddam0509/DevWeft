@@ -14,6 +14,7 @@ import type { Server, Socket } from 'node:net';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { VERSION } from '../index.ts';
 import { StaleTokenError } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
 import type { Controller } from '../controller/index.ts';
@@ -498,7 +499,7 @@ export function createMcpServer(options: McpServerOptions): McpServerHandle {
       reply(id, {
         protocolVersion: requested,
         capabilities: { tools: {} },
-        serverInfo: { name: 'devweft', version: '0.1.0' },
+        serverInfo: { name: 'devweft', version: VERSION },
       });
       return;
     }
@@ -874,7 +875,7 @@ export function createSocketForwarder(options: SocketForwarderOptions): SocketFo
         result: {
           protocolVersion: requested,
           capabilities: { tools: {} },
-          serverInfo: { name: 'devweft', version: '0.1.0' },
+          serverInfo: { name: 'devweft', version: VERSION },
         },
       });
       return;

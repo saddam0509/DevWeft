@@ -62,7 +62,7 @@ export interface AdmitInput {
 
 /** A command delegated to the controller (injected; M1-11 wiring). */
 export interface TaskCommandRequest {
-  method: 'POST';
+  method: 'POST' | 'DELETE';
   path: string;
   principal: Principal;
   scopes: readonly Scope[];

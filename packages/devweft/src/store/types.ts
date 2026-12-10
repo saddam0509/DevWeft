@@ -563,6 +563,26 @@ export interface AddRemoteSessionInput {
   createdAt?: number;
 }
 
+/**
+ * One registered project row (migration 13, M8-04): the durable project
+ * registry the serve dispatcher launches from. `repositoryPath` is the
+ * absolute canonical path of the project's git work tree;
+ * `targetBranch` is the branch work must never land on directly.
+ */
+export interface StoredProject {
+  id: string;
+  repositoryPath: string;
+  targetBranch: string;
+  createdAt: number;
+}
+
+/** Input for `addProject` (M8-04). */
+export interface AddProjectInput {
+  id: string;
+  repositoryPath: string;
+  targetBranch: string;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

@@ -229,7 +229,7 @@ test('buildWorkerEnv clears to allowlist plus selected account only', () => {
     accountId: 'acct-a',
     accountEnv: { 'acct-a': { DW_RUNVAR: 'ordinary' }, 'acct-b': { DW_OTHER: 's2' } },
     secretEnv: { 'acct-a': { DW_ACCT_SECRET: SECRET_A }, 'acct-b': { DW_OTHER_SECRET: 'sk-other-account-secret' } },
-    mcp: { taskId: 't1', owner: 'o', token: 7, checkoutPath: '/co', serverPath: '/mcp', socketPath: '/run/devweft/attempts/t1-1.sock', capability: 'c'.repeat(64) },
+    mcp: { taskId: 't1', owner: 'o', token: 7, checkoutPath: '/co', serverPath: ['/node', '/mcp'], socketPath: '/run/devweft/attempts/t1-1.sock', capability: 'c'.repeat(64) },
   });
   assert.equal(env.PATH, '/usr/bin');
   assert.equal(env.LANG, 'C.UTF-8');
@@ -242,6 +242,9 @@ test('buildWorkerEnv clears to allowlist plus selected account only', () => {
   assert.equal(env.DW_OTHER_SECRET, undefined, "another account's secret leaked");
   assert.equal(env.DEVWEFT_TASK_ID, 't1');
   assert.equal(env.DEVWEFT_FENCING_TOKEN, '7');
+  // M8-04 correction: the launch argv rides the env space-joined (identity
+  // variable set unchanged; the MCP frontend itself reads identity vars).
+  assert.equal(env.DEVWEFT_MCP_SERVER, '/node /mcp');
   // M1-12 single-writer: the MCP child forwards over the per-attempt socket
   // with its capability; it never receives a database path (design).
   assert.equal(env.DEVWEFT_ATTEMPT_SOCKET, '/run/devweft/attempts/t1-1.sock');
@@ -532,7 +535,7 @@ test('start writes opencode.json into the checkout registering the devweft MCP s
     const serverPath = join(w.dir, 'devweft-mcp');
     const { spawnSync } = await import('node:child_process');
     assert.equal(spawnSync('git', ['init', '-q', w.checkout.path]).status, 0);
-    const handle = await leasedStart(w, { mcpServerPath: serverPath });
+    const handle = await leasedStart(w, { mcpServerPath: [serverPath] });
     await handle.exit;
     const configPath = join(w.checkout.path, 'opencode.json');
     assert.ok(existsSync(configPath), 'opencode.json missing in checkout');

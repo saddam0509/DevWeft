@@ -314,6 +314,13 @@ export function createController(store: Store, options: ControllerOptions = {}):
 
   function markRunning(taskId: string, owner: string, token: number): TaskRow {
     store.assertFenced(taskId, owner, token);
+    // M8-04: a re-dispatch of a task already running under this same fenced
+    // lease (e.g. a start retried after a failure before launch) is a no-op,
+    // not an undeclared running -> running transition. The fence above has
+    // already proven the lease is current, so a stale token still refuses.
+    const current = store.getTask(taskId);
+    if (!current) throw new ValidationError(`task ${taskId} not found`);
+    if (current.status === 'running') return current;
     return transition(taskId, 'running', { actor: owner });
   }
 

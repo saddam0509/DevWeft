@@ -437,6 +437,8 @@ export async function runSkillCommand(options: SkillCommandOptions, io: CliIo): 
       const res = await client.request<{ skills: SkillSummary[] }>('GET', `/v1/skills${query}`);
       if (!res.ok) return fail(io, sub, res);
       for (const skill of res.value.skills) printSummary(io, skill, options.json);
+      // M8-04 (DW-012): an empty list is printed, never silence (human only).
+      if (!options.json && res.value.skills.length === 0) io.stdout('(no skills)\n');
       return EXIT_OK;
     }
     case 'show': {

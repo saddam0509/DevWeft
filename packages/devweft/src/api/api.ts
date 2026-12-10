@@ -135,11 +135,20 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap';
 }
 
 const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'version'], scope: 'read', kind: 'version' },
+  // Project registry (M8-04, ADR-017/018; DW-009): reads are read-scope and
+  // store-backed; writes are local-scope and delegate to the handler
+  // (validation, git work-tree check and live dispatch maps live there).
+  { method: 'GET', segments: ['v1', 'projects'], scope: 'read', kind: 'project-list' },
+  { method: 'POST', segments: ['v1', 'projects'], scope: 'local', kind: 'command' },
+  { method: 'DELETE', segments: ['v1', 'projects', ':id'], scope: 'local', kind: 'command' },
+  // Fresh UI bootstrap (M8-04, ADR-018; DW-003): authenticated local-only
+  // mint of a new one-time token; delegated to the handler seam.
+  { method: 'POST', segments: ['v1', 'ui', 'bootstrap'], scope: 'local', kind: 'ui-bootstrap' },
   // Supervision view (M3-09, DW-005; ADR-018): read scope, read-only. The
   // view is built from the injected seam (serve binds the controller's
   // buildSupervisionView to the dispatcher's activity map); absent ⇒ 501.
@@ -661,6 +670,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     path: string,
     principal: Principal,
     scopes: readonly Scope[],
+    method: 'POST' | 'DELETE' = 'POST',
   ): Promise<void> {
     if (!internals.handlers) {
       writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
@@ -676,7 +686,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         return;
       }
     }
-    const command: TaskCommandRequest = { method: 'POST', path, principal, scopes, body };
+    const command: TaskCommandRequest = { method, path, principal, scopes, body };
     try {
       const result: TaskCommandResult = await internals.handlers.handleCommand(command);
       const status = Number.isInteger(result.status) && result.status >= 100 && result.status <= 599 ? result.status : 200;
@@ -806,12 +816,18 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             return;
           }
           const presented = url.searchParams.get('t') ?? '';
-          if (secretEqual(presented, internals.consumedBootstrap)) {
-            writeAdmitRefusal(res, 401, 'bootstrap-token-reused', redactor);
-            return;
-          }
-          if (!secretEqual(presented, internals.unusedBootstrap)) {
-            writeAdmitRefusal(res, 401, 'unauthenticated', redactor);
+          // M8-04 (DW-003): a spent/invalid bootstrap token answers a small
+          // HTML guidance page (strict CSP, no script, no token), not the
+          // JSON envelope — the browser user just needs `devweft ui` again.
+          if (secretEqual(presented, internals.consumedBootstrap) || !secretEqual(presented, internals.unusedBootstrap)) {
+            const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>DevWeft UI link expired</title></head><body><h1>This DevWeft UI link has expired</h1><p>Run <code>devweft ui</code> in your terminal to get a fresh one-time link.</p></body></html>\n';
+            res.writeHead(401, {
+              'content-type': 'text/html; charset=utf-8',
+              'content-security-policy': "default-src 'none'",
+              'x-content-type-options': 'nosniff',
+              'cache-control': 'no-store',
+            });
+            res.end(html);
             return;
           }
           internals.consumedBootstrap = internals.unusedBootstrap;
@@ -1435,8 +1451,55 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             await handleCommand(req, res, url.pathname, principal, scopes);
             return;
           }
+          case 'ui-bootstrap': {
+            // M8-04 (DW-003): authenticated local-only mint of a fresh
+            // one-time token. The route is local-scope by declaration; the
+            // handler additionally gates on the human principal. The minted
+            // token is single-use (mintUiBootstrapToken replaces it).
+            if (boundPort === null) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            if (!internals.handlers) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const minted = mintBootstrapToken();
+            const command: TaskCommandRequest = { method: 'POST', path: url.pathname, principal, scopes, body: null };
+            let result: TaskCommandResult;
+            try {
+              result = await internals.handlers.handleCommand(command);
+            } catch (err) {
+              const e = err as { status?: unknown; code?: unknown; message?: unknown };
+              const status = typeof e.status === 'number' && Number.isInteger(e.status) && e.status >= 100 && e.status <= 599 ? e.status : 500;
+              const code = typeof e.code === 'string' && e.code !== '' ? e.code : (status === 500 ? 'internal' : 'bad-request');
+              const message = typeof e.message === 'string' && e.message !== '' ? e.message : errorMessageFor(code);
+              writeEnvelope(res, status, code, message, redactor);
+              return;
+            }
+            if (result.status >= 400) {
+              const status = Number.isInteger(result.status) && result.status >= 100 && result.status <= 599 ? result.status : 500;
+              writeJson(res, status, result.body ?? {}, redactor);
+              return;
+            }
+            writeJson(res, 200, { url: `http://127.0.0.1:${boundPort}/ui?t=${minted}` }, redactor);
+            return;
+          }
+          case 'project-list': {
+            // M8-04 (ADR-017; DW-009): the stored project registry, read-scope.
+            const projects = internals.store.listProjects().map((p) => ({
+              id: p.id,
+              repositoryPath: p.repositoryPath,
+              targetBranch: p.targetBranch,
+              createdAt: p.createdAt,
+            }));
+            writeJson(res, 200, { projects }, redactor);
+            return;
+          }
           case 'command': {
-            await handleCommand(req, res, url.pathname, principal, scopes);
+            // DELETE /v1/projects/:id is the one non-POST route that
+            // delegates to the handler (M8-04); its route kind is `command`.
+            await handleCommand(req, res, url.pathname, principal, scopes, method === 'DELETE' ? 'DELETE' : 'POST');
             return;
           }
         }
@@ -1450,6 +1513,13 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
       }
     })();
   });
+
+  /** Mint a fresh single-use bootstrap token (M8-04): replaces any unused one. */
+  function mintBootstrapToken(): string {
+    const t = randomId();
+    internals.unusedBootstrap = t;
+    return t;
+  }
 
   function address(): { address: string; port: number } {
     if (boundPort === null) throw new ApiError('server is not listening', 'not-listening', 500);
@@ -1486,9 +1556,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     },
     address,
     mintUiBootstrapToken(): string {
-      const t = randomId();
-      internals.unusedBootstrap = t;
-      return t;
+      return mintBootstrapToken();
     },
   };
 }

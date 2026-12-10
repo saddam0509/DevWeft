@@ -1,0 +1,159 @@
+// `devweft project add|list|remove` (M8-04, ADR-017/018/020; DW-009/DW-015):
+// a loopback client only. The running controller (`devweft serve`) is the
+// single store writer (ADR-017); this command registers, lists and removes
+// projects through its API and renders the replies — it never opens the
+// store. The server is authoritative for validation (slug, absolute path,
+// git work tree, duplicates, live-task removal guard); this client only
+// resolves the path to absolute and renders outcomes. After a successful
+// add it prints the onboarding choices and runs none of them (DW-015) —
+// recording a choice stays with `devweft onboard`.
+import { parseArgs } from 'node:util';
+import { resolve } from 'node:path';
+import type { DataRoots } from '../platform/index.ts';
+import { LoopbackClient } from './client.ts';
+import type { ClientOutcome } from './client.ts';
+import { EXIT_OK, EXIT_USAGE } from './client.ts';
+import { sanitize, jsonLine } from './render.ts';
+import type { CliIo } from './index.ts';
+
+/** Structural slice of LoopbackClient the project command needs (test seam). */
+export interface ProjectApiClient {
+  request<T>(method: string, path: string, body?: unknown): Promise<ClientOutcome<T>>;
+}
+
+export interface ProjectCommandOptions {
+  roots: DataRoots;
+  /** Full `project …` argv after the command word (subcommand first). */
+  args: string[];
+  json: boolean;
+  /** Endpoint override for tests; the CLI defaults to livedata.json discovery. */
+  host?: string | undefined;
+  port?: number | undefined;
+  /** Injected client seam for tests; defaults to a LoopbackClient connection. */
+  client?: ProjectApiClient | undefined;
+}
+
+const PROJECT_USAGE =
+  'Usage: devweft project add|list|remove … [options]\n' +
+  '  add                        <id> <repository-path> [--target-branch <branch>]\n' +
+  '  list                       \n' +
+  '  remove                     <id>\n';
+
+const SUBCOMMANDS = new Set(['add', 'list', 'remove']);
+
+interface ProjectView {
+  id: string;
+  repositoryPath: string;
+  targetBranch: string;
+  createdAt: number;
+}
+
+function printProject(io: CliIo, project: ProjectView, json: boolean): void {
+  if (json) {
+    io.stdout(`${jsonLine({ id: project.id, repositoryPath: project.repositoryPath, targetBranch: project.targetBranch, createdAt: project.createdAt })}\n`);
+    return;
+  }
+  io.stdout(`${sanitize(project.id)}  ${sanitize(project.repositoryPath)}  ${sanitize(project.targetBranch)}\n`);
+}
+
+function fail(io: CliIo, sub: string, outcome: Extract<ClientOutcome<unknown>, { ok: false }>): number {
+  io.stderr(`devweft project ${sub}: ${sanitize(outcome.message)}\n`);
+  return outcome.exitCode;
+}
+
+export async function runProjectCommand(options: ProjectCommandOptions, io: CliIo): Promise<number> {
+  const sub = options.args[0] ?? '';
+  const rest = options.args.slice(1);
+  if (!SUBCOMMANDS.has(sub)) {
+    io.stderr(PROJECT_USAGE);
+    return EXIT_USAGE;
+  }
+
+  let values: Record<string, string | boolean>;
+  let positionals: string[];
+  try {
+    const parsed = parseArgs({
+      args: rest,
+      allowPositionals: true,
+      options: {
+        'target-branch': { type: 'string' },
+        json: { type: 'boolean' },
+        help: { type: 'boolean' },
+        h: { type: 'boolean', short: 'h' },
+      },
+    });
+    values = parsed.values as Record<string, string | boolean>;
+    positionals = parsed.positionals;
+  } catch (err) {
+    io.stderr(`devweft project ${sub}: ${err instanceof Error ? err.message : String(err)}\n\n${PROJECT_USAGE}`);
+    return EXIT_USAGE;
+  }
+
+  if (sub === 'add' && positionals.length !== 2) {
+    io.stderr(`devweft project add: exactly <id> <repository-path> arguments are required\n\n${PROJECT_USAGE}`);
+    return EXIT_USAGE;
+  }
+  if (sub === 'list' && positionals.length !== 0) {
+    io.stderr(`devweft project list: unexpected argument "${sanitize(positionals[0] as string)}"\n\n${PROJECT_USAGE}`);
+    return EXIT_USAGE;
+  }
+  if (sub === 'remove' && positionals.length !== 1) {
+    io.stderr(`devweft project remove: exactly one <id> argument is required\n\n${PROJECT_USAGE}`);
+    return EXIT_USAGE;
+  }
+
+  // Connect (or use the injected seam). With no live controller this is the
+  // standard unreachable outcome (exit 4) — never a store fallback.
+  let client: ProjectApiClient;
+  if (options.client) {
+    client = options.client;
+  } else {
+    const connected = await LoopbackClient.connect({ roots: options.roots, host: options.host, port: options.port });
+    if (!connected.ok) {
+      io.stderr(`devweft project ${sub}: ${sanitize(connected.message)}\n`);
+      return connected.exitCode;
+    }
+    client = connected.value;
+  }
+
+  switch (sub) {
+    case 'add': {
+      const id = positionals[0] as string;
+      // Resolve client-side so the controller gets an absolute path even
+      // when the owner passes a relative folder; the server refuses empty
+      // or relative paths as defence in depth.
+      const repositoryPath = resolve(positionals[1] as string);
+      const targetBranch = values['target-branch'] as string | undefined;
+      const body: Record<string, unknown> = {
+        id,
+        repositoryPath,
+        ...(targetBranch !== undefined && targetBranch !== '' ? { targetBranch } : {}),
+      };
+      const res = await client.request<{ project: ProjectView }>('POST', '/v1/projects', body);
+      if (!res.ok) return fail(io, sub, res);
+      printProject(io, res.value.project, options.json);
+      if (!options.json) {
+        // DW-015: offer the choices, run none of them. Recording a choice
+        // stays with `devweft onboard`.
+        io.stdout(`onboard: devweft onboard --project ${sanitize(id)} skip|analyse|import|manual\n`);
+      }
+      return EXIT_OK;
+    }
+    case 'list': {
+      const res = await client.request<{ projects: ProjectView[] }>('GET', '/v1/projects');
+      if (!res.ok) return fail(io, sub, res);
+      for (const project of res.value.projects) printProject(io, project, options.json);
+      if (!options.json && res.value.projects.length === 0) io.stdout('(no projects)\n');
+      return EXIT_OK;
+    }
+    case 'remove': {
+      const id = positionals[0] as string;
+      const res = await client.request<{ project: ProjectView }>('DELETE', `/v1/projects/${encodeURIComponent(id)}`);
+      if (!res.ok) return fail(io, sub, res);
+      printProject(io, res.value.project, options.json);
+      return EXIT_OK;
+    }
+    default:
+      return EXIT_USAGE;
+  }
+}

@@ -5,9 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspectSkill, treeDigest } from './index.ts';
 import { BUILTIN_SCANNER_NAME } from './index.ts';
-import type { InspectionLimits, SkillFinding } from './index.ts';
-
-const LIMITS: InspectionLimits = { maxFileBytes: 1024, maxTotalBytes: 4096, maxEntries: 1000 };
+import type { SkillFinding } from './index.ts';
 
 function tmpDir(): string {
   return mkdtempSync(join(tmpdir(), 'devweft-skill-inspect-'));

@@ -123,7 +123,6 @@ function copyTreeAsFiles(sourceDir: string, destDir: string): void {
   try {
     const copyDir = (relDir: string): void => {
       const srcDir = relDir === '' ? sourceDir : join(sourceDir, relDir);
-      const dstDir = relDir === '' ? destDir : join(destDir, relDir);
       for (const name of readdirSync(srcDir)) {
         const rel = relDir === '' ? name : `${relDir}/${name}`;
         const srcPath = join(sourceDir, rel);

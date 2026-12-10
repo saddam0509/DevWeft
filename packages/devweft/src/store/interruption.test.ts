@@ -116,7 +116,7 @@ test('interruption+release is atomic: task ready, lease gone, one event, checkpo
   assert.deepEqual(store.latestCheckpoint('t1')?.state, { n: 1 });
   const events = store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-interrupted');
   assert.equal(events.length, 1);
-  assert.equal(((events[0]?.payload as { token?: number }).token), lease.token);
+  assert.equal((events[0]?.payload as { token?: number } | undefined)?.token, lease.token);
   store.close();
 });
 

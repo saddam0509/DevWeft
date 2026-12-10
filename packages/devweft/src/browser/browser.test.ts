@@ -62,7 +62,7 @@ function makeRig(options: {
   const light = makeFakeEngine({ id: 'light', ...LIGHT_BASE }, options.lightScript);
   const chromium = makeFakeEngine({ id: 'chromium', ...FULL_BASE }, options.chromiumScript);
   const firefox = makeFakeEngine(
-    { id: 'firefox', ...FULL_BASE, capabilities: new Set([...FULL_BASE.capabilities]) },
+    { id: 'firefox', ...FULL_BASE, capabilities: new Set(FULL_BASE.capabilities) },
     options.firefoxScript,
   );
   const engines: BrowserEngine[] =

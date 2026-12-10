@@ -53,7 +53,7 @@ export function parseNoticesEntries(text: string): LicenceEntry[] {
     const m = line.match(/^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|/);
     if (!m) continue;
     const name = (m[1] as string).trim();
-    if (name === 'Name' || /^---/.test(name)) continue;
+    if (name === 'Name' || name.startsWith('---')) continue;
     out.push({
       name,
       version: (m[2] as string).trim(),

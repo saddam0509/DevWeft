@@ -292,7 +292,7 @@ function rawRequest(port: number, method: string, path: string, opts: { host?: s
         port,
         method,
         path,
-        headers: { host: opts.host ?? `127.0.0.1:${port}`, ...(opts.headers ?? {}) },
+        headers: { host: opts.host ?? `127.0.0.1:${port}`, ...opts.headers },
       },
       (res) => {
         let data = '';

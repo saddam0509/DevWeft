@@ -18,7 +18,7 @@ import type { Store, StoredRemote } from '../store/index.ts';
 import { REMOTE_SCOPES } from '../store/index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
-import type { GitRunner, GitRunResult } from '../checkout/index.ts';
+import type { GitRunner } from '../checkout/index.ts';
 
 export { REMOTE_SCOPES };
 

@@ -307,3 +307,7 @@ scenarios, by the existing host tests named in the network decision:
 - None blocking. The two ADR-034 questions from the archived design are
   settled above as assumptions for the lead architect to confirm at
   review; neither changes the code contract either way.
+
+## Architect review (2026-12-10)
+
+Reviewed the diff. Activation goes only through `verifyBeforeStart` and `startApprovedPlugin`, so the plugin intake approval and digest pin are the only gate, and specialists are off by default. The model gate fails closed without eligibility evidence; outputs are redacted before any sink; file outputs are recorded as evidence under the lease fence. "Declared origins only" is enforced at approval through the full-network acknowledgement, because no per-origin proxy exists. Merged docs/foundation (M7-02b, M6-06, M1-16): removed duplicate `createPluginHost`/`PluginHost` imports in `serve.ts` and dropped needless spreads to satisfy lint. Integration fix: M7-02b's serve handler and this change each built their own plugin host, so revoking a plugin over the API would not have stopped a specialist adapter started by the dispatcher. The dispatcher now takes the handler's single host (`pluginHostForDispatch()`). Follow-up M7-04b: expose active specialist tools on the per-attempt MCP server (the fenced `callTool` path exists). Reran: lint clean; `tsc` 0 errors; `npm run check` (CI=true) 1460 pass / 0 fail / 5 skipped; `openspec validate --strict` valid.

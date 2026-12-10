@@ -51,4 +51,4 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Lead architect reviews, archives and updates status
+- [x] 5.1 Lead architect reviews, archives and updates status

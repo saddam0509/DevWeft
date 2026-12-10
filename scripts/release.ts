@@ -380,7 +380,7 @@ export function parseNotices(text: string): Component[] {
     if (m) {
       flushNotice();
       const name = (m[1] as string).trim();
-      if (name === 'Name' || /^---/.test(name)) { current = undefined; continue; }
+      if (name === 'Name' || name.startsWith('---')) { current = undefined; continue; }
       current = {
         name,
         version: (m[2] as string).trim(),

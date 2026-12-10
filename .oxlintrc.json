@@ -1,0 +1,13 @@
+{
+  // M1-16 lint gate: oxlint default correctness rules only (no style rules).
+  // `--deny-warnings` in the npm script makes any finding fail the gate.
+  // Rule exceptions below are false positives only, one line of reason each.
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": ["node_modules", "graphify-out"],
+  "rules": {
+    // Log-redaction tests match control characters in log output on purpose.
+    "no-control-regex": "off"
+  }
+}

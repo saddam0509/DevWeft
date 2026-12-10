@@ -13,3 +13,6 @@ __pycache__/
 packages/web/dist/
 packages/web/node_modules/
 node_modules/
+
+# SEA build output (M6-06)
+dist/

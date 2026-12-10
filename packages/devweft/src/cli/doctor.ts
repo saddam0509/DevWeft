@@ -216,11 +216,11 @@ export function gatewayTokenDoctorInfo(configRoot: string, options?: DoctorAclOp
  * sign-in/data folders. Resolved for this host; missing folders are
  * omitted by the resolver. Names only — doctor never reads contents.
  */
-function agentPathsL1Info(env: Record<string, string | undefined>): Array<{ definitionId: string; readOnly: string[]; writable: string[] }> {
+function agentPathsL1Info(env: Record<string, string | undefined>, home: string | undefined): Array<{ definitionId: string; readOnly: string[]; writable: string[] }> {
   const definitions: AgentCliDefinition[] = [opencodeDefinition(), agentManagerDefinition()];
   return definitions.map((def) => {
-    const folders = resolveAgentHomeFolders(def, { env });
-    const launch = resolveAgentLaunchPaths(def, { pathEnv: env.PATH ?? '' });
+    const folders = resolveAgentHomeFolders(def, home === undefined ? { env } : { env, home });
+    const launch = resolveAgentLaunchPaths(def, home === undefined ? { pathEnv: env.PATH ?? '' } : { pathEnv: env.PATH ?? '', home });
     const readOnly = [...new Set([...folders.readOnlyPaths, ...launch.readOnlyPaths])];
     return { definitionId: def.id, readOnly, writable: folders.writablePaths };
   });
@@ -264,7 +264,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
       warnings: report.warnings,
       checks: report.checks,
       sandboxLevels: levels.map((l) => ({ level: l.level, available: l.available, label: l.label, ...(l.reason ? { reason: l.reason } : {}) })),
-      agentPathsL1: agentPathsL1Info(process.env),
+      agentPathsL1: agentPathsL1Info(process.env, options.home),
       platformTier: platformTier(process.platform),
       outboundDestinations: report.outboundDestinations,
       reviewedOverlay: {
@@ -340,7 +340,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
     // at L1; the agent executable, MCP runtime and program tree
     // read-only). Nothing else under home is ever exposed.
     io.stdout('  agent paths (L1):\n');
-    for (const agent of agentPathsL1Info(process.env)) {
+    for (const agent of agentPathsL1Info(process.env, options.home)) {
       io.stdout(`    ${sanitize(agent.definitionId)}:\n`);
       for (const p of agent.readOnly) io.stdout(`      read-only: ${sanitize(p)}\n`);
       for (const p of agent.writable) io.stdout(`      writable:  ${sanitize(p)}\n`);

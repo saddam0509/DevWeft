@@ -146,7 +146,7 @@ test('wrong capability is refused and records nothing', { skip: process.platform
   } finally { await server.close(); w.cleanup(); }
 });
 
-test('only checkpoint and task_complete are accepted on the attempt socket', { skip: process.platform === 'win32' }, async () => {
+test('only checkpoint, task_complete and knowledge.search are accepted on the attempt socket', { skip: process.platform === 'win32' }, async () => {
   const w = makeWorld();
   const cap = capability();
   const server = await listen(w, cap);

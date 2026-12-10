@@ -108,7 +108,7 @@ function makeSession(w: World) {
 // Protocol
 // ---------------------------------------------------------------------------
 
-test('initialize negotiates and tools/list advertises task_complete and checkpoint', async () => {
+test('initialize negotiates and tools/list advertises task_complete, checkpoint and knowledge.search', async () => {
   const w = makeWorld();
   try {
     const s = makeSession(w);
@@ -118,7 +118,7 @@ test('initialize negotiates and tools/list advertises task_complete and checkpoi
     s.notify('notifications/initialized', {});
     const list = await s.send('tools/list', {});
     const tools = (list.result?.tools ?? []) as Array<{ name: string }>;
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['checkpoint', 'task_complete']);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['checkpoint', 'knowledge.search', 'task_complete']);
     const ping = await s.send('ping', {});
     assert.ok(ping.result);
     s.server.close();

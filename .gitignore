@@ -7,3 +7,5 @@ graphify-out/graph.html
 graphify-out/manifest.json
 graphify-out/*.tmp
 graphify-out/.graphify_*
+__pycache__/
+*.pyc

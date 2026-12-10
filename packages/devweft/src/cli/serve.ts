@@ -50,6 +50,10 @@ import { createBrowserManager, createBrowserRegistry, loadPlaywrightEngine } fro
 import type { BrowserManager } from '../browser/index.ts';
 import { createEvidenceStore } from '../evidence/index.ts';
 import type { EvidenceStore } from '../evidence/index.ts';
+import { createPluginHost } from '../plugins/index.ts';
+import type { PluginHost } from '../plugins/index.ts';
+import { createSpecialistActivator } from '../specialists/index.ts';
+import type { SpecialistActivator } from '../specialists/index.ts';
 
 // --- M6-01 adaptive concurrency (ADR-023, DW-016/021): live device probe
 // feeding the controller capacity() and the GET /v1/device seam. Marked
@@ -206,6 +210,13 @@ export interface ServeDispatcherOptions {
   dataRoot?: string;
   /** Shared controller `SkillRegistry` (M3-08); built from `dataRoot` when absent. */
   skillRegistry?: SkillRegistry;
+  /**
+   * Specialist activator (M7-04, DW-025): when present the dispatcher
+   * activates a task's declared `specialist:<tag>` needs after the lease
+   * and deactivates them at attempt exit/shutdown. Built from `dataRoot`
+   * when absent; absent entirely ⇒ no specialist is ever started.
+   */
+  specialists?: SpecialistActivator;
   /** Injectable execution backend (tests); default is the process backend. */
   backend?: ExecutionBackend;
   // [m2-07] Opt-in execution substrate: 'agent-manager' runs visible
@@ -346,6 +357,31 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
   // One SkillRegistry per serve process over the controller data root
   // (M3-08, ADR-024; design decision 1). Tests may inject one.
   const skillRegistry = options.skillRegistry ?? (options.dataRoot ? new SkillRegistry(store, options.dataRoot) : undefined);
+  // M7-04 (DW-025): one specialist activator per serve process over the
+  // shared store + data root, started through the plugin host sandbox.
+  // Tests may inject one. Absent dataRoot ⇒ no activator ⇒ no specialist
+  // is ever started (fail closed). The eligibility context reads the
+  // dispatcher clock lazily so pause windows judge against dispatch time.
+  const dispatchNow = options.now ?? Date.now;
+  const specialists: SpecialistActivator | undefined = options.specialists
+    ?? (options.dataRoot
+      ? createSpecialistActivator({
+          store,
+          dataRoot: options.dataRoot,
+          host: createPluginHost({ backend: sandbox }),
+          evidence: createEvidenceStore({ store, dataRoot: options.dataRoot }),
+          eligibleModels: () => options.candidates,
+          eligibilityContext: {
+            role: 'worker',
+            minContext: 0,
+            get now() {
+              return dispatchNow();
+            },
+            policy: { spend: 'budget', approvedUnknown: new Set() },
+            project: { trainingConsent: false },
+          },
+        })
+      : undefined);
   // [m2-07] Backend selection (ADR-038): injected backend wins (tests);
   // `executionBackend: 'agent-manager'` opts into visible runner-native
   // sessions; anything else is the default process backend. An absent
@@ -574,6 +610,44 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       }
     }
 
+    // M7-04 (DW-025): specialist activation. After the lease exists and
+    // skill activation passed, before `backend.start`: derive the needs
+    // from `selectedSkills` tags `specialist:<tag>` (a tag with that
+    // prefix is never a skill id) and activate only for this lease.
+    // Failures never block the attempt — an adapter that cannot start
+    // surfaces its tags as `missing` (capability unavailable) and the
+    // worker runs without it; nothing unapproved is ever started here
+    // because the activator re-verifies intake approval + digest.
+    const specialistNeeds = selectedSkills
+      .filter((s) => s.startsWith('specialist:'))
+      .map((s) => s.slice('specialist:'.length))
+      .filter((tag) => tag !== '');
+    if (specialists && specialistNeeds.length > 0) {
+      try {
+        await specialists.activateSpecialists({
+          taskId,
+          owner: lease.owner,
+          token: lease.token,
+          needs: specialistNeeds,
+        });
+      } catch (err) {
+        try {
+          specialists.deactivateAll({ taskId }).catch(() => undefined);
+        } catch { /* nothing recorded to undo */ }
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'attempt-refused',
+          actor: 'scheduler',
+          payload: {
+            token: lease.token,
+            attempt: row.attempt ?? 1,
+            reason: `specialist-activation-failed: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        });
+      }
+    }
+
     // Per-attempt socket + capability (M1-12): the capability lives only in
     // the MCP child's environment — never in opencode.json, Git or logs.
     const attemptNo = row.attempt ?? 1;
@@ -694,6 +768,12 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     handle.onOutput(() => { rec.lastActivityAt = now(); });
     void handle.exit.then((exit) => {
       live.delete(liveKey);
+      // M7-04 (DW-025): the attempt ended — deactivate its specialists
+      // (tools removed, in-flight calls aborted, adapters stopped) as the
+      // first step of lease-end teardown, before any later dispatch.
+      if (specialists) {
+        void specialists.deactivateAll({ taskId }).catch(() => undefined);
+      }
       // Record the exit outcome against the attempt first, then end it:
       // unlinking the socket must not delay the durable evidence.
       try {
@@ -790,6 +870,14 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     },
 
     async shutdown(): Promise<void> {
+      // M7-04 (DW-025): deactivate every live specialist activation first
+      // (tools removed, calls aborted, adapters stopped), then stop the
+      // attempts themselves.
+      if (specialists) {
+        for (const rec of [...live.values()]) {
+          await specialists.deactivateAll({ taskId: rec.taskId }).catch(() => undefined);
+        }
+      }
       for (const rec of [...live.values()]) {
         try {
           await backend.stop(rec.handle, 'controller-shutdown');

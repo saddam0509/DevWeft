@@ -463,7 +463,16 @@ export function createBrowserManager(options: BrowserManagerOptions): BrowserMan
     const context = engine.newContext(task.taskId);
     // Wrap routing: undeclared origins abort before the engine sees them (D8).
     const allowed = effectiveOrigins(task);
+    // Adapter preload (M3-10 Playwright): engines that navigate need the
+    // task's effective origins, which the port's `newContext(taskId)` does
+    // not carry. Additive and optional: fakes ignore it.
+    const preload = (context as unknown as { open?: (origins: readonly string[]) => void }).open;
+    if (typeof preload === 'function') preload([...allowed]);
     const guarded: BrowserContext = {
+      // Additive adapter extras first (M3-10 Playwright `screenshotHash`,
+      // `open`): the `BrowserContext` port is a subset, so extras pass
+      // through untouched. The wrapper's own methods below always win.
+      ...(context as unknown as Record<string, unknown>),
       taskId: context.taskId,
       engineId: context.engineId,
       setCookie: (origin, cookie) => context.setCookie(origin, cookie),

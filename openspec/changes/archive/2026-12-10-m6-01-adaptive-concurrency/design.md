@@ -6,3 +6,7 @@
 4. **Sizing knobs.** `reserveMb` and `perWorkerMb` are constants in the module now. A config key can follow if owners need it.
 5. **Surface.** `GET /v1/device` (read scope) and `devweft device` print the profile and the current recommendation.
 6. **Out of scope.** Install offers and the GPU/VRAM fields (local-models task).
+
+## Architect review (2026-12-10)
+
+Accepted as written. Capacity = min(maxWorkers, RAM after reserve / per-worker, cpus-1, load cap), at least 1; unknown RAM falls back to 1; a shrink only withholds new leases; `concurrency-changed` only on change; maxWorkers is max-number trust (a repository file may only lower it).

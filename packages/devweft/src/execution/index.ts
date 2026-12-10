@@ -577,3 +577,19 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     definitions: () => [...defs],
   };
 }
+
+// ---------------------------------------------------------------------------
+// agent-manager adapter (M2-07, ADR-038): re-exported from its own module so
+// only that module calls the `agent-manager` CLI.
+// ---------------------------------------------------------------------------
+
+export {
+  createAgentManagerExecutionBackend,
+  agentManagerDefinition,
+  AM_TESTED_RANGE,
+} from './agentmanager/index.ts';
+export type {
+  AgentManagerBackendOptions,
+  AgentManagerCliRunner,
+  AgentManagerCliResult,
+} from './agentmanager/index.ts';

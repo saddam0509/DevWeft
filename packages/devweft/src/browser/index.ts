@@ -13,6 +13,20 @@ export {
   FULL_FIDELITY_CAPABILITIES,
 } from './browser.ts';
 export { makeFakeEngine } from './fake.ts';
+// M3-10: Playwright Chromium adapter (optional dependency, loaded lazily).
+export {
+  PLAYWRIGHT_ENGINE_ID,
+  PLAYWRIGHT_VERSION,
+  createPlaywrightEngine,
+  loadPlaywrightEngine,
+} from './playwright/index.ts';
+export type {
+  PlaywrightEngineOptions,
+  PlaywrightEvidenceSink,
+  PlaywrightInstallOffer,
+  PlaywrightLoadResult,
+  PwModule,
+} from './playwright/index.ts';
 export type {
   AcquiredEngine,
   BrowserCapability,

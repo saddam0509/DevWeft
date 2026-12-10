@@ -20,10 +20,13 @@ import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runLeaderCommand } from './leader.ts';
 import { runKnowledgeCommand } from './knowledge.ts';
+import { runSuperviseCommand } from './supervise.ts';
 import { runRemoteCommand } from './remote.ts';
 import { runSkillCommand } from './skill.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
+import { runDeviceCommand } from './device.ts';
+import { runQuotaCommand } from './quota.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
 
@@ -64,8 +67,11 @@ Commands:
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
+  quota [--json]               read-only provider quota view
   leader show|set|auto --project <id> [candidates…]
   knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
+  supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
+  device                     device profile and worker recommendation (M6-01)
   remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
   skill list|show|approve|override|reject <args>
   onboard --project <id> analyse|import|manual|skip|defer
@@ -401,6 +407,27 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // controller owns the knowledge index; knowledge commands go
       // through its API (read scope, ADR-018/025).
       const code = await runKnowledgeCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'supervise': {
+      // Loopback client only (ADR-017/018; M3-09): the running controller
+      // owns the store and the dispatcher's activity map; the supervision
+      // view is a read-scope API read that changes nothing.
+      const code = await runSuperviseCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'device': {
+      // Loopback client only (ADR-017 single writer): the running
+      // controller owns the live device probe; device commands go
+      // through its API (read scope, ADR-018/023).
+      const code = await runDeviceCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'quota': {
+      // Loopback client only (ADR-017 single writer; M2-09): the running
+      // controller owns the store and the quota readers; the view is
+      // read-only and goes through its API (read scope, ADR-018/021).
+      const code = await runQuotaCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'remote': {

@@ -68,3 +68,5 @@ Wave 1 left five pure or store-backed modules that `serve` does not use yet:
 ## Open questions
 
 None blocking. The OS keychain for the gateway token remains future work (ADR-021 §4). The file fallback is the ADR's documented interim.
+
+- Architect review (M2-08b): leadership is opt-in per project; a project with no stored configuration has no architect gate and is never reconciled (new requirement "Leadership is opt-in per project", test added, fails without the fix). The release 0.2 runbook configures leadership explicitly before scenario 2. Startup candidates are seeded, not pinned, so later rebuilds replace them (M2-08a, test added).

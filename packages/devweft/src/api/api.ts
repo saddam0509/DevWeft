@@ -10,6 +10,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { VERSION } from '../index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
+import { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from '../store/index.ts';
 import type { Store, StoredAccount, StoredEvent } from '../store/index.ts';
 import { catalogueStatus } from '../catalogue/index.ts';
 import { admit } from './admit.ts';
@@ -33,7 +34,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'remote-list' | 'remote-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get';
 }
 
 const ROUTES: readonly Route[] = [
@@ -59,6 +60,12 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'accounts', ':id'], scope: 'read', kind: 'account-get' },
   { method: 'POST', segments: ['v1', 'accounts'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'accounts', ':id', 'commands'], scope: 'local', kind: 'command' },
+  // Per-project leadership config and current lease (DW-007, M2-08b): the
+  // read is read-scope and store-backed; the write delegates to the
+  // handler, which gates it with the human-principal check — scope
+  // admission alone never authorises a leadership change.
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'read', kind: 'leadership-get' },
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'local', kind: 'command' },
   // Git remotes (ADR-028; M4-01): reads are read-scope and served from the
   // store; writes (connect, scope changes, push, GitHub ops) are local-scope
   // and delegate to the handler — connecting/changing scopes require the
@@ -456,6 +463,23 @@ export function createApiServer(options: ApiServerOptions): ApiServer {
               return;
             }
             writeJson(res, 200, { account: serializeAccount(internals.store, row) }, redactor);
+            return;
+          }
+          case 'leadership-get': {
+            // Stored config plus the current lease, flattened. No row means
+            // automatic mode with the store defaults and a vacant lease.
+            const projectId = decodeURIComponent(params.id as string);
+            const config = internals.store.getLeadershipConfig(projectId);
+            const lease = internals.store.currentLeadershipLease(projectId);
+            writeJson(res, 200, {
+              projectId,
+              candidateIds: config?.candidateIds ?? null,
+              minHoldMs: config?.minHoldMs ?? DEFAULT_LEADERSHIP_MIN_HOLD_MS,
+              leaseTtlMs: config?.leaseTtlMs ?? DEFAULT_LEADERSHIP_TTL_MS,
+              holder: lease?.holder ?? null,
+              token: lease?.token ?? null,
+              expiry: lease?.expiry ?? null,
+            }, redactor);
             return;
           }
           case 'remote-list': {

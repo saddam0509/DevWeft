@@ -114,7 +114,10 @@ export function createController(store: Store, options: ControllerOptions = {}):
   const leadershipOpts = options.leadership;
 
   function leadershipProjectIds(): string[] {
-    const ids = new Set<string>(projects.keys());
+    // Leadership is opt-in per project: only projects with a stored
+    // configuration (or a lease from one) are reconciled; others keep the
+    // M1 behaviour with no architect gate.
+    const ids = new Set<string>();
     for (const cfg of store.listLeadershipConfigs()) ids.add(cfg.projectId);
     for (const lease of store.listLeadershipLeases()) ids.add(lease.projectId);
     return [...ids].sort();
@@ -145,6 +148,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
   /** True when leadership is wired and the project currently has no leader. */
   function leadershipVacant(projectId: string): boolean {
     if (!leadershipOpts) return false;
+    if (store.getLeadershipConfig(projectId) === null) return false;
     const lease = store.currentLeadershipLease(projectId);
     if (!lease || lease.holder === null) return true;
     return lease.expiry <= now();

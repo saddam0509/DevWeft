@@ -207,8 +207,8 @@ test('Windows DPAPI backend: PowerShell at absolute System32 path, secret only o
       if (file.includes('whoami.exe')) return { status: 0, stdout: 'PC\\tester\n', stderr: '' };
       assert.equal(file, psPath);
       const script = args[args.length - 1] as string;
-      assert.ok(script.includes('ConvertFrom-SecureString') || script.includes('ConvertTo-SecureString'),
-        'script uses DPAPI cmdlets');
+      assert.ok(script.includes('ProtectedData]::Protect') || script.includes('ProtectedData]::Unprotect'),
+        'script uses DPAPI ProtectedData');
       assert.ok(!script.includes(SECRET), 'secret must not be embedded in the script');
       return { status: 0, stdout: input ?? '', stderr: '' };
     });
@@ -221,11 +221,12 @@ test('Windows DPAPI backend: PowerShell at absolute System32 path, secret only o
     assert.ok(icaclsCalls >= 2, 'icacls ran for directory and file ACLs');
     const putCall = calls.find((c) => c.file === psPath) as Call;
     assert.ok(putCall !== undefined);
-    assert.equal(putCall.input, SECRET, 'secret travels on stdin');
+    assert.equal(putCall.input, Buffer.from(SECRET, 'utf8').toString('base64'), 'secret travels on stdin, base64-encoded');
+    assert.ok(!(putCall.args[putCall.args.length - 1] as string).includes('SecureString'), 'no SecureString cmdlets (module autoload can fail)');
     assert.ok((putCall.args[putCall.args.length - 1] as string).includes('key-3.dpapi'), 'per-key file in script');
     for (const call of calls) {
       for (const arg of call.args) {
-        assert.ok(!arg.includes(SECRET), 'secret must never appear in any argv');
+        assert.ok(!arg.includes(SECRET) && !arg.includes(Buffer.from(SECRET, 'utf8').toString('base64')), 'secret must never appear in any argv');
       }
     }
   } finally {

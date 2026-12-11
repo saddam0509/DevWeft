@@ -173,9 +173,8 @@ function dpapiFile(dataDir: string, id: string): string {
 
 /**
  * Windows DPAPI backend: `powershell.exe` at an absolute System32 path
- * converts the stdin secret with `ConvertFrom-SecureString` into an
- * owner-only per-key file; reads pipe the file content back through
- * `ConvertTo-SecureString`. The secret value only ever travels on stdin.
+ * protects the stdin secret with .NET `ProtectedData` (CurrentUser) into an
+ * owner-only per-key file; reads unprotect it back. The secret value only ever travels on stdin.
  */
 export function createDpapiStore(
   powershellPath: string,
@@ -209,12 +208,17 @@ export function createDpapiStore(
       const file = dpapiFile(dataDir, id);
       // The file path is not a secret and rides in the script argv; the
       // secret value itself only ever travels on stdin.
+      // .NET ProtectedData (CurrentUser) instead of the SecureString cmdlets: an
+      // inherited PowerShell 7 PSModulePath breaks cmdlet autoload in Windows
+      // PowerShell 5.1, but assemblies still load. Base64 on stdin/stdout keeps
+      // the secret independent of the console code page.
       const script = [
-        '$plain = [Console]::In.ReadToEnd()',
-        '$secure = ConvertTo-SecureString -String $plain -AsPlainText -Force',
-        `Set-Content -LiteralPath '${file.replace(/'/g, "''")}' -Value (ConvertFrom-SecureString $secure) -NoNewline -Encoding UTF8`,
+        'Add-Type -AssemblyName System.Security',
+        '$plain = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())',
+        "$enc = [System.Security.Cryptography.ProtectedData]::Protect($plain, $null, 'CurrentUser')",
+        `[System.IO.File]::WriteAllText('${file.replace(/'/g, "''")}', [Convert]::ToBase64String($enc))`,
       ].join('; ');
-      const res = runPs(script, secret);
+      const res = runPs(script, Buffer.from(secret, 'utf8').toString('base64'));
       if (res.status !== 0) throw new VaultError(`DPAPI store failed${res.reason ? `: ${res.reason}` : ''}`, 'unavailable');
       const fileAcl = Platform.applyOwnerOnlyAcl(file, { runner });
       if (!fileAcl.ok) throw new VaultError(`DPAPI file ACL not applied: ${fileAcl.detail}`, 'unavailable');
@@ -223,16 +227,14 @@ export function createDpapiStore(
       const file = dpapiFile(dataDir, id);
       if (!existsSync(file)) return null;
       const script = [
-        `$cipher = Get-Content -LiteralPath '${file.replace(/'/g, "''")}' -Raw`,
-        '$secure = ConvertTo-SecureString -String $cipher',
-        '$bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)',
-        '$plain = [System.Runtime.InteropServices.Marshal]::PtrToStringUni($bstr)',
-        '[System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)',
-        '[Console]::Out.Write($plain)',
+        'Add-Type -AssemblyName System.Security',
+        `$enc = [Convert]::FromBase64String([System.IO.File]::ReadAllText('${file.replace(/'/g, "''")}').Trim())`,
+        "$plain = [System.Security.Cryptography.ProtectedData]::Unprotect($enc, $null, 'CurrentUser')",
+        '[Console]::Out.Write([Convert]::ToBase64String($plain))',
       ].join('; ');
       const res = runPs(script);
       if (res.status !== 0) throw new VaultError(`DPAPI read failed${res.reason ? `: ${res.reason}` : ''}`, 'unavailable');
-      return res.stdout;
+      return Buffer.from(res.stdout.trim(), 'base64').toString('utf8');
     },
     remove(id) {
       const file = dpapiFile(dataDir, id);

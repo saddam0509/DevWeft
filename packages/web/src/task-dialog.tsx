@@ -1,0 +1,136 @@
+// New-task dialog container (M11-04, DW-003/DW-021/DW-024;
+// ADR-041/019/018): owns the template catalogue fetch, the draft
+// fields, and the dialog behaviour — focus moved in on open,
+// trapped while open, Escape closes without creating, focus
+// restored to the opener on close (the `tasks-sheet.tsx` pattern).
+// Submit sends exactly one `POST /v1/tasks`; success closes and the
+// caller reloads the list (no second create); a refusal shows the
+// server message and keeps every edit. The markup is the JSX-free
+// `NewTaskDialog` in `task-dialog-view.ts`.
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { createTask, listTaskTemplates } from './api.ts';
+import {
+  BLANK_FIELDS,
+  fillFieldsFromTemplate,
+  generateTaskId,
+  newTaskBody,
+  type NewTaskFields,
+  type TaskTemplateView,
+} from './task-templates.ts';
+import { NewTaskDialog } from './task-dialog-view.ts';
+
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+export interface NewTaskDialogContainerProps {
+  projectId: string;
+  onClose: () => void;
+  /** Called with the created task id after a successful create. */
+  onCreated: (taskId: string) => void;
+}
+
+export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTaskDialogContainerProps): ReactElement {
+  const [fields, setFields] = useState<NewTaskFields>(BLANK_FIELDS);
+  const [templates, setTemplates] = useState<TaskTemplateView[]>([]);
+  const [templateId, setTemplateId] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const rootRef = useRef<HTMLFormElement | null>(null);
+  const returnFocusRef = useRef<Element | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const submittingRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const result = await listTaskTemplates();
+      if (!cancelled && result.ok) setTemplates(result.value);
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Focus management: move focus in on open, trap Tab, Escape closes
+  // (without creating), restore focus to the opener on unmount.
+  useEffect(() => {
+    returnFocusRef.current = document.activeElement;
+    const root = rootRef.current;
+    const focusables = root
+      ? Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.hasAttribute('disabled'))
+      : [];
+    const first = focusables[0];
+    if (first) first.focus();
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !root) return;
+      const els = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
+        .filter((el) => !el.hasAttribute('disabled'));
+      if (els.length === 0) return;
+      const head = els[0]!;
+      const tail = els[els.length - 1]!;
+      if (e.shiftKey && document.activeElement === head) {
+        e.preventDefault();
+        tail.focus();
+      } else if (!e.shiftKey && document.activeElement === tail) {
+        e.preventDefault();
+        head.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      const target = returnFocusRef.current;
+      if (target instanceof HTMLElement) target.focus();
+      returnFocusRef.current = null;
+    };
+  }, []);
+
+  const onFieldChange = useCallback((patch: Partial<NewTaskFields>) => {
+    setFields((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const onTemplateChange = useCallback((id: string) => {
+    setTemplateId(id);
+    if (id === '') return;
+    const template = templates.find((t) => t.id === id);
+    if (template) setFields((prev) => fillFieldsFromTemplate(template, prev));
+  }, [templates]);
+
+  const onSubmit = useCallback(async () => {
+    if (submittingRef.current) return; // one create in flight, never two
+    const id = fields.id.trim() !== '' ? fields.id.trim() : generateTaskId(fields.title, String(Date.now()).slice(-6));
+    const effective: NewTaskFields = { ...fields, id };
+    submittingRef.current = true;
+    setSubmitting(true);
+    setError(null);
+    const result = await createTask(newTaskBody(projectId, effective));
+    submittingRef.current = false;
+    setSubmitting(false);
+    if (result.ok) {
+      onCreated(result.value.id);
+      onClose();
+    } else {
+      // Refusal: show the server message; the edits stay untouched.
+      setError(result.serverMessage ?? result.failure.message);
+    }
+  }, [fields, projectId, onClose, onCreated]);
+
+  return (
+    <div ref={(el) => { rootRef.current = el?.querySelector('form') ?? null; }}>
+      <NewTaskDialog
+        fields={fields}
+        templates={templates}
+        templateId={templateId}
+        submitting={submitting}
+        error={error}
+        onFieldChange={onFieldChange}
+        onTemplateChange={onTemplateChange}
+        onSubmit={() => void onSubmit()}
+        onClose={onClose}
+      />
+    </div>
+  );
+}

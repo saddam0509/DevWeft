@@ -89,6 +89,8 @@ import { DashboardView } from './dashboard-view.tsx';
 import { VaultContainer } from './vault-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
 import { TaskSheetContainer } from './tasks-sheet.tsx';
+import { NewTaskDialogContainer } from './task-dialog.tsx';
+import { NewTaskButton } from './task-dialog-view.ts';
 import type { StateFilter } from './tasks-model.ts';
 import { normalizeStateFilter, taskAgeSource, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
 import { relativeTime, absoluteTime } from './time.ts';
@@ -1013,7 +1015,7 @@ function AboutView() {
 }
 
 function TasksView({
-  projectId, onTasksLoaded, focusTaskId, onNotice, initialFilter,
+  projectId, onTasksLoaded, focusTaskId, onNotice, initialFilter, newTaskOpen, onNewTaskOpenChange,
 }: {
   projectId: string;
   onTasksLoaded: (tasks: TaskSummary[]) => void;
@@ -1026,6 +1028,9 @@ function TasksView({
    * chips and Clear search still work after that.
    */
   initialFilter?: StateFilter;
+  /** M11-04: New-task dialog open state, owned by App so the palette can open it. */
+  newTaskOpen?: boolean;
+  onNewTaskOpenChange?: (open: boolean) => void;
 }) {
   const { tasks, failure, reload } = useTasks(projectId, onTasksLoaded);
   const [filter, setFilter] = useState<StateFilter>(initialFilter ?? 'all');
@@ -1046,13 +1051,36 @@ function TasksView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTaskId, tasks]);
 
-  if (failure) return <FailureView failure={failure} onRetry={() => void reload()} />;
+  // M11-04: the New-task dialog is reachable from every Tasks state
+  // (loading skeleton and empty state included), not just the table.
+  const newTaskDialog = newTaskOpen && projectId !== '' ? (
+    <NewTaskDialogContainer
+      projectId={projectId}
+      onClose={() => onNewTaskOpenChange?.(false)}
+      onCreated={(taskId) => {
+        onNewTaskOpenChange?.(false);
+        onNotice?.(`Created ${taskId}.`);
+        void reload();
+      }}
+    />
+  ) : null;
+  const newTaskButton = projectId !== '' ? (
+    <div className="tasks-new-row">
+      <NewTaskButton onClick={() => onNewTaskOpenChange?.(true)} />
+    </div>
+  ) : null;
+
+  if (failure) return <><FailureView failure={failure} onRetry={() => void reload()} />{newTaskDialog}</>;
   if (!tasks) {
     return (
-      <section className="panel" aria-labelledby="tasks-heading">
-        <h2 id="tasks-heading">Tasks</h2>
-        <SkeletonRows label="Loading tasks…" />
-      </section>
+      <>
+        <section className="panel" aria-labelledby="tasks-heading">
+          <h2 id="tasks-heading">Tasks</h2>
+          {newTaskButton}
+          <SkeletonRows label="Loading tasks…" />
+        </section>
+        {newTaskDialog}
+      </>
     );
   }
   // Correction 3: a genuinely empty project gets a contextual state
@@ -1061,14 +1089,18 @@ function TasksView({
   if (tasks.length === 0) {
     const copy = tasksEmptyCopy(projectId);
     return (
-      <section className="panel tasks-panel" aria-labelledby="tasks-heading">
-        <h2 id="tasks-heading">Tasks</h2>
-        <EmptyState
-          icon={projectId ? <ListTodo size={22} aria-hidden="true" /> : <FolderOpen size={22} aria-hidden="true" />}
-          message={copy.message}
-          hint={copy.hint}
-        />
-      </section>
+      <>
+        <section className="panel tasks-panel" aria-labelledby="tasks-heading">
+          <h2 id="tasks-heading">Tasks</h2>
+          {newTaskButton}
+          <EmptyState
+            icon={projectId ? <ListTodo size={22} aria-hidden="true" /> : <FolderOpen size={22} aria-hidden="true" />}
+            message={copy.message}
+            hint={copy.hint}
+          />
+        </section>
+        {newTaskDialog}
+      </>
     );
   }
   const resetFilters = (): void => {
@@ -1086,12 +1118,14 @@ function TasksView({
         onQueryChange={setQuery}
         onOpenTask={(t) => setSheetTask(t)}
         onResetFilters={resetFilters}
+        onNewTask={projectId !== '' ? () => onNewTaskOpenChange?.(true) : undefined}
       />
       {sheetTask ? (
         <TaskSheetContainer task={sheetTask} onClose={() => setSheetTask(null)}>
           <TaskSheetActions task={sheetTask} onNotice={onNotice ?? (() => undefined)} onDone={() => { setSheetTask(null); void reload(); }} />
         </TaskSheetContainer>
       ) : null}
+      {newTaskDialog}
     </>
   );
 }
@@ -1175,6 +1209,10 @@ function App() {
   // for that state; consumed by TasksView as its initial filter below.
   const [tasksStateRequest, setTasksStateRequest] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  // M11-04: the New-task dialog is App-owned so the command palette
+  // can open it; it renders inside the Tasks view (which owns the
+  // list reload after a create).
+  const [newTaskOpen, setNewTaskOpen] = useState(false);
   // M10-04 unsaved-roles guard: the Roles container reports dirtiness
   // upward; navigation away opens the container's guard banner instead
   // of silently discarding the draft.
@@ -1274,6 +1312,22 @@ function App() {
     void probe();
   }, [probe]);
 
+  // M11-04 palette action: New task honours the unsaved-roles guard
+  // like every other navigation, then lands on Tasks with the dialog
+  // open (the dialog itself needs a project; with none selected the
+  // Tasks view shows no create control and the hint copy stands).
+  const openNewTask = useCallback(() => {
+    if (rolesGuardNeeded('tasks', rolesDirty)) {
+      setPendingSection('tasks');
+      setRolesGuardOpen(true);
+      return;
+    }
+    setSelectedTaskId(null);
+    setTasksStateRequest(null);
+    setSection('tasks');
+    setNewTaskOpen(true);
+  }, [rolesDirty]);
+
   const panelTransition = transitionFor(SPRING_PRESETS.panel!, reducedMotion);
 
   const viewInTasksInState = useCallback((state: string) => {
@@ -1345,6 +1399,8 @@ function App() {
           focusTaskId={selectedTaskId}
           onNotice={stableNotice}
           initialFilter={normalizeStateFilter(tasksStateRequest)}
+          newTaskOpen={newTaskOpen}
+          onNewTaskOpenChange={setNewTaskOpen}
         />
       );
     }
@@ -1425,6 +1481,7 @@ function App() {
           openTask,
           toggleTheme,
           retryView,
+          openNewTask,
         }}
       />
       <ToastStack toasts={toasts} />

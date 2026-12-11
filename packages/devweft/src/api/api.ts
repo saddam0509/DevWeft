@@ -123,6 +123,18 @@ export interface RecipesSeam {
 }
 
 /**
+ * Injected task-templates view (M11-04, DW-009/DW-024; ADR-017/018):
+ * serve passes the pure bundled-catalogue reader through
+ * `createApiServer` options. The api module never imports the
+ * task-templates module. Absent ⇒ the template routes answer 501
+ * like other unwired seams. Shapes are declared structurally here.
+ */
+export interface TaskTemplatesSeam {
+  list(): unknown;
+  get(id: string): unknown;
+}
+
+/**
  * Injected licences view (M5-02, DW-001; ADR-028): serve passes a reader
  * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
  * `devweft about --licences`) through `createApiServer` options. Absent
@@ -299,7 +311,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install';
 }
 
 const ROUTES: readonly Route[] = [
@@ -474,6 +486,13 @@ const ROUTES: readonly Route[] = [
   // through the validated setters / confirmed overlay writer.
   { method: 'GET', segments: ['v1', 'recipes'], scope: 'read', kind: 'recipes-list' },
   { method: 'GET', segments: ['v1', 'recipes', ':id'], scope: 'read', kind: 'recipes-get' },
+  // --- M11-04 bundled task templates (DW-009/DW-024; ADR-018) ---
+  // Read-only catalogue of draft-field scaffolds: read scope, served
+  // from the injected task-templates seam; admission refuses before
+  // any catalogue bytes are sent. `?project=` is reserved (V1 returns
+  // the bundled list regardless).
+  { method: 'GET', segments: ['v1', 'task-templates'], scope: 'read', kind: 'task-templates-list' },
+  { method: 'GET', segments: ['v1', 'task-templates', ':id'], scope: 'read', kind: 'task-templates-get' },
   { method: 'POST', segments: ['v1', 'recipes', 'import'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'recipes', ':id', 'plan'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'recipes', ':id', 'apply'], scope: 'local', kind: 'command' },
@@ -666,6 +685,8 @@ interface ApiInternals {
   roles?: RolesSeam | undefined;
   /** Injected recipes seam (M9-05); absent ⇒ recipe routes answer 501. */
   recipes?: RecipesSeam | undefined;
+  /** Injected task-templates seam (M11-04); absent ⇒ template routes answer 501. */
+  taskTemplates?: TaskTemplatesSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -851,7 +872,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -878,6 +899,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     connectionTest: options.connectionTest,
     roles: options.roles,
     recipes: options.recipes,
+    taskTemplates: options.taskTemplates,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -2147,6 +2169,42 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, { recipe }, redactor);
             } catch {
               writeEnvelope(res, 503, 'recipes-unavailable', 'recipe view unavailable', redactor);
+            }
+            return;
+          }
+          case 'task-templates-list': {
+            // Bundled task templates (M11-04; ADR-018): read scope,
+            // served from the injected task-templates seam. Unwired ⇒
+            // 501, never a fabricated list. `?project=` is reserved for
+            // future filtering; V1 returns the bundled catalogue.
+            if (!internals.taskTemplates) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, { templates: internals.taskTemplates.list() }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'task-templates-unavailable', 'task templates view unavailable', redactor);
+            }
+            return;
+          }
+          case 'task-templates-get': {
+            // One bundled template by id (M11-04): read scope. Unknown
+            // id ⇒ the standard not-found envelope, no task written.
+            if (!internals.taskTemplates) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const templateId = decodeURIComponent(params.id as string);
+            try {
+              const template = internals.taskTemplates.get(templateId);
+              if (template === null || template === undefined) {
+                writeEnvelope(res, 404, 'not-found', `unknown task template "${templateId}"`, redactor);
+                return;
+              }
+              writeJson(res, 200, { template }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'task-templates-unavailable', 'task template view unavailable', redactor);
             }
             return;
           }

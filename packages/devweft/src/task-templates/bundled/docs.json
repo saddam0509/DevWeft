@@ -1,0 +1,10 @@
+{
+  "id": "docs",
+  "title": "Documentation",
+  "description": "Write or update documentation: describe the current behaviour accurately and keep links and examples working.",
+  "objective": "Document the topic accurately for its intended readers, matching the behaviour of the current code.",
+  "acceptanceCriteria": "The documentation is accurate against the current code; links resolve; no stale claims remain; formatting passes the project checks.",
+  "scopeIn": "The documentation topic and the links that point to it.",
+  "scopeOut": "Code changes, behaviour changes, and unrelated documentation rewrites.",
+  "version": 1
+}

@@ -41,10 +41,12 @@ export interface TasksViewProps {
   onQueryChange?: (query: string) => void;
   onOpenTask: (task: TaskSummary) => void;
   onResetFilters?: () => void;
+  /** Opens the New-task dialog (M11-04); absent ⇒ no create control. */
+  onNewTask?: () => void;
 }
 
 export function TasksView({
-  tasks, filter, query, now, onFilterChange, onQueryChange, onOpenTask, onResetFilters,
+  tasks, filter, query, now, onFilterChange, onQueryChange, onOpenTask, onResetFilters, onNewTask,
 }: TasksViewProps): ReactElement {
   const facets = stateFacets(tasks);
   const visible = filterTasks(tasks, filter, query);
@@ -142,6 +144,11 @@ export function TasksView({
           onChange: (e: React.ChangeEvent<HTMLInputElement>) => onQueryChange?.(e.target.value),
         }),
       ),
+      // M11-04: the New-task entry point lives in the toolbar so it is
+      // reachable alongside the filters (and in the empty state below).
+      onNewTask
+        ? h('button', { key: 'new-task', type: 'button', className: 'btn-primary', onClick: onNewTask }, 'New task')
+        : null,
     ),
   ];
 
@@ -153,6 +160,9 @@ export function TasksView({
         h('p', null, 'No tasks match this filter and search.'),
         onResetFilters
           ? h('button', { key: 'reset', type: 'button', className: 'btn-primary', onClick: onResetFilters }, 'Clear search')
+          : null,
+        onNewTask
+          ? h('button', { key: 'new-task-empty', type: 'button', className: 'btn-primary', onClick: onNewTask }, 'New task')
           : null,
       ),
     );

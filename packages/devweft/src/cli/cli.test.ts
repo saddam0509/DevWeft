@@ -267,6 +267,46 @@ test('happy paths against a live serve: status, tasks, task plan/status/review/r
     assert.equal(ui.code, 0, ui.stderr);
     assert.match(ui.stdout, /\/ui\?t=/);
 
+    // M11-04: `--template feature` pre-fills scaffold fields, and an
+    // explicit `--objective` overrides the scaffold (scenario: CLI
+    // override wins over scaffold). Verify against the store row.
+    const templated = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't2', '--template', 'feature',
+      '--objective', 'Explicit objective wins',
+    ], { env });
+    assert.equal(templated.code, 0, templated.stderr);
+    assert.match(templated.stdout, /t2/);
+
+    const dbPath = join(home, 'data', 'devweft.db');
+    assert.ok(existsSync(dbPath), dbPath);
+    const { openStore } = await import('../store/index.ts');
+    const store = openStore(dbPath);
+    try {
+      const row = store.getTask('t2');
+      assert.ok(row, 't2 row exists');
+      assert.equal(row.objective, 'Explicit objective wins');
+      // Acceptance came from the bundled `feature` scaffold.
+      assert.ok((row.acceptanceCriteria ?? '').length > 0, row.acceptanceCriteria ?? '');
+      assert.match(row.acceptanceCriteria ?? '', /capability/);
+    } finally {
+      store.close();
+    }
+
+    // Unknown template id: usage error, and no task row is written
+    // (scenario: Unknown template id is refused).
+    const unknownTemplate = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't3', '--template', 'nope',
+    ], { env });
+    assert.equal(unknownTemplate.code, 2, `${unknownTemplate.stdout} ${unknownTemplate.stderr}`);
+    assert.match(unknownTemplate.stderr, /unknown task template "nope"/);
+
+    const store2 = openStore(dbPath);
+    try {
+      assert.equal(store2.getTask('t3'), null);
+    } finally {
+      store2.close();
+    }
+
     void t;
   } finally {
     await serve.stop();

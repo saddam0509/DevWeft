@@ -54,7 +54,8 @@ export function tokenEconomizerPathIsSymlink(p: string): boolean {
 }
 import { createApiServer } from '../api/index.ts';
 import { noticesPathFor, parseNoticesEntries } from './about.ts';
-import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam } from '../api/index.ts';
+import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, TaskTemplatesSeam } from '../api/index.ts';
+import { getTemplate as getBundledTemplate, listTemplates as listBundledTemplates } from '../task-templates/index.ts';
 import { bundledRecipes, buildOverlayEntry, planRecipe, summarizeRecipe, validateRecipe } from '../recipes/index.ts';
 import type { Recipe, RecipePlan } from '../recipes/index.ts';
 import {
@@ -2262,6 +2263,15 @@ export class ServeHandler implements TaskCommandHandler {
       overlayKeys: this.reviewOverlayKeys(),
       present,
       discovery: cached,
+    };
+  }
+
+  /** Stable task-templates seam for the API routes (M11-04): the pure
+   * bundled catalogue reader; filling never reaches this seam. */
+  taskTemplatesSeam(): TaskTemplatesSeam {
+    return {
+      list: () => listBundledTemplates(),
+      get: (id: string) => getBundledTemplate(id),
     };
   }
 
@@ -4488,6 +4498,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M9-05: read-scope recipes view; plan/apply/import and the
       // confirmed overlay write delegate to the handler's human gate.
       recipes: activeHandler.recipesSeam(),
+      // M11-04: read-scope bundled task-template catalogue (fill-only;
+      // never writes the store).
+      taskTemplates: activeHandler.taskTemplatesSeam(),
       // M5-02 (DW-001; ADR-028): read-scope licence view over the shipped
       // notices file, parsed by the same logic as `devweft about
       // --licences`; a missing file reports null (⇒ 501), never [].

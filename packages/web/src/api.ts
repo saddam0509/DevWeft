@@ -130,6 +130,50 @@ export async function getTask(id: string): Promise<ApiResult<TaskDetail>> {
   return { ok: true, value: result.value as TaskDetail };
 }
 
+// --- Bundled task templates + draft create (M11-04, DW-009/DW-024;
+// ADR-018): the read-scope catalogue fills draft fields; the create
+// is the only store write and is local-scope, controller-side.
+
+export interface TaskTemplate {
+  id: string;
+  title: string;
+  description: string;
+  objective: string;
+  acceptanceCriteria: string;
+  scopeIn?: string | undefined;
+  scopeOut?: string | undefined;
+  version?: number | undefined;
+}
+
+/** `GET /v1/task-templates` (read scope): the bundled catalogue. */
+export async function listTaskTemplates(): Promise<ApiResult<TaskTemplate[]>> {
+  const result = await getJson('/v1/task-templates');
+  if (!result.ok) return result;
+  const body = result.value as { templates?: TaskTemplate[] };
+  return { ok: true, value: body.templates ?? [] };
+}
+
+/** One bundled template by id (read scope); unknown id ⇒ failure state. */
+export async function getTaskTemplate(id: string): Promise<ApiResult<TaskTemplate>> {
+  const result = await getJson(`/v1/task-templates/${encodeURIComponent(id)}`);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { template: TaskTemplate }).template };
+}
+
+/**
+ * `POST /v1/tasks` (local scope): create one draft. The refusal
+ * message rides along verbatim ({@link sendJson} `serverMessage`) so
+ * the dialog can show exactly what the controller said while keeping
+ * the user's edits.
+ */
+export async function createTask(
+  body: Record<string, unknown>,
+): Promise<ApiResult<TaskSummary> & { serverMessage?: string | undefined }> {
+  const result = await sendJson('/v1/tasks', 'POST', body);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { task: TaskSummary }).task };
+}
+
 /** The session's granted scopes. Cookie sessions are local today (admit.ts). */
 export async function sessionScopes(): Promise<readonly string[]> {
   const result = await getJson('/v1/version');

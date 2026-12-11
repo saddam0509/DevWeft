@@ -774,11 +774,36 @@ class LeasePlan(unittest.TestCase):
 class LeaseFileAndCli(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.old = {k: os.environ.get(k) for k in ("DEVWEFT_WATCHDOG_HOME", "AGENT_MANAGER_SESSION_ID")}
+        self.old = {k: os.environ.get(k) for k in (
+            "DEVWEFT_WATCHDOG_HOME", "AGENT_MANAGER_SESSION_ID", "DEVWEFT_WATCHDOG_FIXTURE")}
         os.environ["DEVWEFT_WATCHDOG_HOME"] = self.tmp.name
         os.environ.pop("AGENT_MANAGER_SESSION_ID", None)
         w.ensure_home()
-        w.save_json(w.home() / "state.json", {"roster": {"arch1": {"name": "architect"}, "bak1": {"name": "architect-backup"}, "cur1": {"name": "architect-backup-cursor"}}})
+        fixture = Path(self.tmp.name) / "fixture"
+        fixture.mkdir()
+        self.fixture = fixture
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(fixture)
+        self._write_fixture_sessions()
+        (fixture / "tasks.json").write_text("[]")
+        (fixture / "git.json").write_text(json.dumps({"merge_in_progress": False, "clean": True}))
+        w.save_json(w.home() / "state.json", {"roster": {
+            "arch1": {"name": "architect", "tool": "claude"},
+            "bak1": {"name": "architect-backup", "tool": "codex"},
+            "cur1": {"name": "architect-backup-cursor", "tool": "cursor"},
+        }})
+
+    def _write_fixture_sessions(self, extra=None, replace=None):
+        sessions = replace if replace is not None else [
+            {"id": "arch1", "name": "architect", "tool": "claude", "status": "idle",
+             "running": True, "archived": False},
+            {"id": "bak1", "name": "architect-backup", "tool": "codex", "status": "idle",
+             "running": True, "archived": False},
+            {"id": "cur1", "name": "architect-backup-cursor", "tool": "cursor", "status": "idle",
+             "running": True, "archived": False},
+        ]
+        if extra:
+            sessions = list(sessions) + list(extra)
+        (self.fixture / "snapshot.json").write_text(json.dumps({"sessions": sessions}))
 
     def tearDown(self):
         for k, v in self.old.items():
@@ -840,12 +865,84 @@ class LeaseFileAndCli(unittest.TestCase):
         self.assertEqual(w.load_lease()["acked_epoch"], 1)  # non-holder ack is refused
         rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "bak1")
         self.assertEqual(rc, 3, err + _)
+        rc, out, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "arch1")
+        self.assertEqual(rc, 0, err + out)
+        lease = w.load_lease()
+        self.assertEqual((lease["epoch"], lease["holder"], lease["holder_name"]),
+                         (2, "bak1", "architect-backup"))
+        self.assertEqual(lease["acked_epoch"], 1)
+        self.assertIsNotNone(lease["holder"])
+        self.assertEqual(lease["history"][-1].get("to"), "bak1")
+        self.assertEqual(lease["history"][-1].get("to_name"), "architect-backup")
+        rc, _, _ = self.cli("lease", "check", "--session", "arch1")
+        self.assertEqual(rc, 3)
+        rc, _, _ = self.cli("lease", "check", "--session", "bak1")
+        self.assertEqual(rc, 0)
+        # activation delivered to bak1; standby to arch1
+        rows = [json.loads(line) for line in (self.fixture / "sent.jsonl").read_text().splitlines()]
+        self.assertTrue(any(r["to"] == "bak1" and "epoch 2" in r["text"] for r in rows))
+        self.assertTrue(any(r["to"] == "arch1" and "Leadership moved" in r["text"] for r in rows))
+
+    def test_handover_refuses_invalid_target(self):
+        self.cli("lease", "init", "--session", "arch1")
+        before = w.load_lease()
+        rc, _, err = self.cli("lease", "handover", "--to", "not-a-roster", "--session", "arch1")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("not a roster architect", err)
+        self.assertEqual(w.load_lease()["epoch"], before["epoch"])
+        self.assertEqual(w.load_lease()["holder"], "arch1")
+
+    def test_handover_refuses_duplicate_live_sessions(self):
+        self.cli("lease", "init", "--session", "arch1")
+        self._write_fixture_sessions(extra=[
+            {"id": "bak2", "name": "architect-backup", "tool": "codex", "status": "idle",
+             "running": True, "archived": False},
+        ])
+        before = w.load_lease()
+        rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "arch1")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("duplicate live sessions", err)
+        self.assertEqual(w.load_lease()["holder"], before["holder"])
+        self.assertEqual(w.load_lease()["epoch"], before["epoch"])
+
+    def test_handover_refuses_dirty_or_merging_checkpoint(self):
+        self.cli("lease", "init", "--session", "arch1")
+        (self.fixture / "git.json").write_text(json.dumps({"merge_in_progress": True, "clean": True}))
+        rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "arch1")
+        self.assertEqual(rc, 3, err)
+        self.assertIn("merge in progress", err)
+        self.assertEqual(w.load_lease()["holder"], "arch1")
+        (self.fixture / "git.json").write_text(json.dumps({"merge_in_progress": False, "clean": False}))
+        rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "arch1")
+        self.assertEqual(rc, 3, err)
+        self.assertIn("dirty", err)
+        self.assertEqual(w.load_lease()["holder"], "arch1")
+
+    def test_handover_refuses_open_review_claims(self):
+        self.cli("lease", "init", "--session", "arch1")
+        (self.fixture / "tasks.json").write_text(json.dumps([
+            {"id": "r1", "title": "REVIEW X (architect only)", "state": "in_progress", "owner": "arch1"},
+        ]))
+        rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "arch1")
+        self.assertEqual(rc, 3, err)
+        self.assertIn("REVIEW claims", err)
+        self.assertEqual(w.load_lease()["holder"], "arch1")
+
+    def test_handover_unacked_until_new_holder_acks(self):
+        self.cli("lease", "init", "--session", "arch1")
         rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "arch1")
         self.assertEqual(rc, 0, err)
         lease = w.load_lease()
-        self.assertEqual((lease["epoch"], lease["holder_name"]), (2, "architect-backup"))
-        rc, _, _ = self.cli("lease", "check", "--session", "arch1")
-        self.assertEqual(rc, 3)
+        self.assertEqual(lease["epoch"], 2)
+        self.assertEqual(lease["acked_epoch"], 1)
+        self.assertEqual(lease["holder"], "bak1")
+        # old holder cannot ack the new epoch
+        rc, _, err = self.cli("lease", "ack", "--session", "arch1")
+        self.assertEqual(rc, 3, err)
+        self.assertEqual(w.load_lease()["acked_epoch"], 1)
+        rc, _, err = self.cli("lease", "ack", "--session", "bak1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(w.load_lease()["acked_epoch"], 2)
 
     def test_ack_recovers_no_architect_after_ack_timeout(self):
         w.save_lease(arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=5,

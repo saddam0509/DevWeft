@@ -1196,6 +1196,15 @@ def _cursor_ready(roster_view: dict, name: str) -> bool:
 
 def _git_state_for_integration(cfg: dict) -> dict:
     """merge_in_progress / clean for the integration worktree (never the cwd of the watchdog)."""
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        p = Path(fixture) / "git.json"
+        if p.exists():
+            try:
+                return json.loads(p.read_text())
+            except (OSError, ValueError):
+                pass
+        return {"merge_in_progress": False, "clean": True}
     roots = cfg.get("roots") or []
     repo = os.path.realpath(os.path.expanduser(roots[0])) if roots else os.getcwd()
     git = {}
@@ -1712,14 +1721,84 @@ def _resolve_session_name(sid: str, roster_cache: dict, cfg: dict) -> str | None
     if entry.get("name"):
         return entry["name"]
     # fall back to the manager (read-only)
-    try:
-        sessions = am_json("sessions")
-    except (AmError, ValueError):
-        return None
-    for s in sessions if isinstance(sessions, list) else []:
+    for s in _load_am_sessions():
         if s.get("id") == sid:
             return s.get("name")
     return None
+
+
+def _load_am_sessions() -> list[dict]:
+    """Read-only Agent Manager sessions (prefer snapshot; fixture-safe)."""
+    try:
+        snap = am_json("snapshot")
+        if isinstance(snap, dict):
+            sessions = snap.get("sessions") or []
+            return sessions if isinstance(sessions, list) else []
+    except (AmError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        sessions = am_json("sessions")
+        return sessions if isinstance(sessions, list) else []
+    except (AmError, ValueError, KeyError, TypeError):
+        return []
+
+
+def _architect_roster_view() -> dict:
+    """Merge state.json roster cache with live AM sessions for handover resolution."""
+    view: dict = {}
+    cache = (load_json(home() / "state.json", {}) or {}).get("roster") or {}
+    for sid, entry in cache.items():
+        if not isinstance(entry, dict) or not entry.get("name"):
+            continue
+        view[sid] = {"id": sid, "name": entry["name"], "tool": entry.get("tool"),
+                     "running": True, "archived": False, "alive": True, "status": entry.get("status") or "idle"}
+    for s in _load_am_sessions():
+        sid = s.get("id")
+        if not sid:
+            continue
+        merged = {**view.get(sid, {}), **s}
+        if "alive" not in merged:
+            merged["alive"] = True if merged.get("running") else merged.get("alive", True)
+        view[sid] = merged
+    return view
+
+
+def _resolve_architect_session(name: str, cfg: dict) -> tuple[str | None, dict | None, str | None]:
+    """Return (session_id, entry, error). error set => refuse without writing the lease."""
+    primary, backups = _lease_names(cfg)
+    roster = [primary] + list(backups)
+    if name not in roster:
+        return None, None, f"lease handover: {name!r} is not a roster architect {roster}"
+    view = _architect_roster_view()
+    matches = [(sid, s) for sid, s in view.items()
+               if s.get("name") == name and not s.get("archived")]
+    live = [sid for sid, s in matches
+            if s.get("running") and s.get("alive") is not False]
+    if len(live) > 1:
+        return None, None, (f"lease handover: duplicate live sessions named {name}: "
+                            f"{', '.join(live)}")
+    if len(live) == 1:
+        return live[0], view[live[0]], None
+    if len(matches) == 1:
+        return matches[0][0], matches[0][1], None
+    if len(matches) > 1:
+        return None, None, f"lease handover: ambiguous sessions named {name}"
+    return None, None, f"lease handover: no Agent Manager session named {name}"
+
+
+def _holder_open_review_claims(holder_id: str) -> list[dict]:
+    try:
+        tasks = am_json("task", "list")
+    except (AmError, ValueError, KeyError, TypeError):
+        return []
+    if isinstance(tasks, dict):
+        tasks = tasks.get("tasks") or tasks.get("items") or []
+    if not isinstance(tasks, list):
+        return []
+    return [t for t in tasks
+            if str(t.get("title") or "").startswith("REVIEW")
+            and t.get("state") == "in_progress"
+            and t.get("owner") == holder_id]
 
 
 def cmd_lease(args) -> int:
@@ -1847,25 +1926,82 @@ def cmd_lease(args) -> int:
         target_name = args.to
         primary, backups = _lease_names(cfg)
         role = "primary" if target_name == primary else "backup"
+        if lease.get("holder_name") == target_name and lease.get("holder") == sid:
+            print(f"lease handover: already held by {target_name} ({sid})", file=sys.stderr)
+            return 2
+
+        target_id, target_entry, resolve_err = _resolve_architect_session(target_name, cfg)
+        if resolve_err:
+            print(resolve_err, file=sys.stderr)
+            return 2
+        if target_id == sid:
+            print(f"lease handover: already held by {target_name} ({sid})", file=sys.stderr)
+            return 2
+
+        git = _git_state_for_integration(cfg)
+        if git.get("merge_in_progress"):
+            print("lease handover: refused — merge in progress in the integration worktree",
+                  file=sys.stderr)
+            return 3
+        if not git.get("clean", True):
+            print("lease handover: refused — integration worktree is dirty; commit or stash first",
+                  file=sys.stderr)
+            return 3
+        open_reviews = _holder_open_review_claims(sid)
+        if open_reviews:
+            ids = ", ".join(t.get("id", "?") for t in open_reviews)
+            print(f"lease handover: refused — finish or release REVIEW claims first ({ids})",
+                  file=sys.stderr)
+            return 3
+
+        old_holder = lease.get("holder")
+        old_name = lease.get("holder_name")
 
         def _handover(current):
+            # Re-check holder under the lock; do not write a null holder.
+            if not current or current.get("holder") != sid:
+                return None, (f"refused: lease holder changed under lock "
+                              f"(expected {sid}, got {(current or {}).get('holder')})")
             current = dict(current)
-            old = current.get("holder")
-            current["epoch"] = int(current.get("epoch", 1)) + 1
-            current["holder"] = None
+            new_epoch = int(current.get("epoch", 1)) + 1
+            current["epoch"] = new_epoch
+            current["holder"] = target_id
             current["holder_name"] = target_name
             current["role"] = role
             current["state"] = "active"
             current["since"] = iso_ts(time.time())
             current["reason"] = "handover"
-            current["acked_epoch"] = current["epoch"] - 1
-            _lease_record(current, "handover", **{"from": old, "to_name": target_name, "to": None})
-            return current, (f"handover complete: {target_name} is the architect at "
-                             f"epoch {current['epoch']} (acked_epoch {current['acked_epoch']})")
+            current["acked_epoch"] = new_epoch - 1
+            current["handback_ready"] = False
+            _lease_record(current, "handover",
+                          **{"from": old_holder, "from_name": old_name,
+                             "to": target_id, "to_name": target_name, "class": "handover",
+                             "reason": "handover"})
+            return current, (f"handover complete: {target_name} ({target_id}) is the architect at "
+                             f"epoch {new_epoch} (acked_epoch {current['acked_epoch']})")
 
         new_lease, message = _mutate_lease(_handover)
+        if new_lease is None:
+            print(message, file=sys.stderr)
+            return 3
         print(message)
-        log("lease-handover", **{"from": sid, "to_name": target_name, "epoch": new_lease.get("epoch")})
+        new_epoch = new_lease.get("epoch")
+        log("lease-handover", **{"from": old_holder, "to": target_id, "to_name": target_name,
+                                 "epoch": new_epoch})
+        # Activation / standby (same delivery rules as automatic failover). Message
+        # failure is logged; the lease write is not rolled back.
+        state = load_json(home() / "state.json", {}) or {}
+        done: list = []
+        to_tool = (target_entry or {}).get("tool") or session_tool(target_id) \
+            or (cfg.get("backup_tools") or {}).get(target_name)
+        from_tool = session_tool(old_holder)
+        _send_lease_message(state, f"{new_epoch}:activate:{target_name}", target_id,
+                            activation_text(new_epoch, old_name or "previous-holder",
+                                            "handover", "handover"), done, False, tool=to_tool)
+        _send_lease_message(state, f"{new_epoch}:standby:{old_name}", old_holder,
+                            standby_text(new_epoch, target_name, "handover"), done, False,
+                            tool=from_tool)
+        save_json(home() / "state.json", state)
         return 0
 
     if sub == "handback-ready":

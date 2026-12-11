@@ -86,20 +86,21 @@ Option C: maximum practical source/component reuse with a DevWeft-owned modular 
 
 ## 8. Exact next conversation task
 
-### Codex architectural handover (2026-12-11 ~22:35 Asia/Dhaka) — STOP POINT
+### Leadership-transfer repair (2026-12-11 ~22:50 Asia/Dhaka)
 
-Owner order: prepare an immediate safe handover to Codex; **do not start new development**; preserve running OpenCode workers; do not terminate this Cursor session, delete anything, or manually modify the architectural lease. Productive work stops after this checkpoint.
+Owner authorised Cursor (`2cdb5708`, epoch 5) to resume **only** to fix defective `lease handover --to` (wrote `holder: null`). OpenSpec `ops-lease-handover-holder-id` + unit tests (66/66). After push: transfer to `architect-backup` (`4a0d0f77`) with the corrected CLI; Cursor returns to standby. Do **not** run the old null-holder handover. Leave Grok migration / AM status-detect / failover redesign to Codex. Preserve workers.
 
-**Lease readiness (do not change from this session):**
+### Prior Codex architectural handover snapshot (still valid for product queue)
+
+**Lease at repair start (before corrected transfer):**
 - Epoch **5**, holder `2cdb5708` (`architect-backup-cursor`), role backup, state `active`, `acked_epoch` 5.
-- `handback_requested: true`, `handback_ready: false` (automatic primary handback path; this Codex handoff is owner-directed, not that path).
-- Watchdog: mode `active`, pid running, memory ~16.5 GiB available (`normal`), queue reported in_progress=2 / pending=1 / ready=0.
-- Open findings (stale/known): `non-holder-review-claim:f7f40df3:92f67aac`, `worker-failed:92f67aac:…` — both OA-20 related; do not revive primary.
+- `handback_requested: true`, `handback_ready: false`.
+- Watchdog: mode `active`. Open findings: `non-holder-review-claim:f7f40df3:92f67aac` (OA-20); do not revive primary.
 
-**Integration baseline (clean):**
-- Branch `docs/foundation` @ `be011c5` (`ops: record M12-01 spawn and OA-20 ESCALATE re-ack (#102)`), synced with `origin/docs/foundation`, working tree **clean**, no incomplete git operation.
-- Recent: Wave 11 complete (M11-01…04); M11-04 merge `2dd29a4` / tip `7dd6f5b`; OpenSpec archive `2026-12-11-m11-04-task-templates`; living specs include `task-templates` + `web-ui`; `openspec validate --all --strict` was 42/42 after M11-04.
-- Active OpenSpec change (not archived): `openspec/changes/m12-01-setup-deeplink-skiplink/` (proposed `e108e71`, issue #102).
+**Integration baseline (clean after this repair commit):**
+- Branch `docs/foundation` — lease-handover holder-ID fix + living `development-architect-lease` spec; `openspec validate --all --strict` 45/45; watchdog tests 66/66.
+- Active OpenSpec changes: `ops-lease-handover-holder-id` (archive after live transfer+ack); `m12-01-setup-deeplink-skiplink/` (issue #102).
+- Prior tip before repair: `4c583d6` (Codex handover checkpoint).
 
 **Active workers / sessions (PRESERVE — do not kill/archive):**
 | Session | Id | Tool | Path / branch | Status |

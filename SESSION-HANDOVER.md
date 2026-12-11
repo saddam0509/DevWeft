@@ -85,7 +85,7 @@ Option C: maximum practical source/component reuse with a DevWeft-owned modular 
 9. [Skills/security](docs/security/SKILLS-AND-SECURITY.md), [Security](SECURITY.md), [Roadmap](ROADMAP.md), [Contributing](CONTRIBUTING.md).
 
 ## 8. Exact next conversation task
-**Wave 11 closed except task templates.** M11-01/02/03 merged (#98/#99/#100). Next: propose and implement **M11-04 task templates** (Wave 11 remainder from ADR-041 delivery note). M10-06 REVIEW remains OA-20 (do not force-release). Lease epoch 5 = `2cdb5708`. Checks: 1951 pass / 41 strict specs after M11-02.
+**M11-04 in flight.** Worker `50674dc9` on IMPL `7e064901` (#101). On finish: review worktree, archive OpenSpec, merge to `docs/foundation`, push, close #101. Then next eligible roadmap beyond Wave 11 (M10-06 remains OA-20). Lease epoch 5 = `2cdb5708`.
 
 
 ## 9. Continuity procedure

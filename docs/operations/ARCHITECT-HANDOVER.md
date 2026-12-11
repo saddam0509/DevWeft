@@ -221,3 +221,9 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - Reviewed worker `ff44212c` IMPL `d8ff4479`: audit checklist, F1–F7 AA remediations, `a11y-m11-02.test.ts`, living `web-ui` sync (split premium audit requirement).
 - Merged `task/m11-02-web-a11y` → `docs/foundation` (`b63ea17`). Killed+archived worker. REVIEW `1cb4d702` finished.
 - Next: M11-04 task templates (Wave 11 remainder). M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
+
+## 2026-12-11 — M11-04 task templates proposed (#101)
+
+- OpenSpec `m11-04-task-templates` validated and committed (`234bf3c`).
+- IMPL `7e064901` / worker `50674dc9` (`impl-m11-04-templates`) in worktree `m11-04-task-templates`; REVIEW `96c61eba`.
+- M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.

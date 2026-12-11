@@ -61,3 +61,12 @@ the dashboard fetch + `dashboard-unavailable` fixture fallback, `NO_COLOR` envir
 switching, resize column plumb, and the per-task `/v1/tasks/:id` patch and `/v1/tasks/:id/diff` summary
 reads into the detail pane. It's estimated at one wiring pass over `cli/tui.ts` + half a dozen integration
 tests in `cli/tui.test.ts`.
+
+## Architect review (2026-12-11)
+
+Approved after three correction rounds.
+- **Gates on the branch merged with foundation:** tsc 0, lint 0, `CI=true npm run check` 1917 passed and 0 failed, the change validates strict.
+- **Real tmux run at 160x42** (scratch serve, project `demo`): the colourful Agent-Manager-style layout and the all-projects tree work.
+- **Correction 3:** "● connected" shows immediately on an idle controller, and a task planned from another shell appears live through the 5 s poll.
+- **Corrections 1 and 2:** the "? · ?" placeholders are gone, truncation ends with an ellipsis, and the pane divider works.
+- **Follow-up:** the wave 10 web panels mirror this pane design.

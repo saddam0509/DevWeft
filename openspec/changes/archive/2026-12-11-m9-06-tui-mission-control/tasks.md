@@ -26,7 +26,7 @@
       first-task checkout probe, `sampleMachine` (device profile + `os.loadavg/totalmem/freemem` +
       `statfs`, swap `—`), and review/retry/pause command routes; covered by `src/cli/tui.test.ts` and
       the model/app suites. (CORRECTION 1 item 9 evidence path.)
-- [ ] Lead architect reviews, archives and updates status
+- [x] Lead architect reviews, archives and updates status
 - [x] C2. Correction 2 (tmux-found defects, live re-capture): plain `devweft tui` loads every project
       (`GET /v1/projects` → per-project `GET /v1/tasks?project=`), two-project groups + needs-you lane naming
       each project; `npm run lint` clean; unknown model/role omitted from tree rows (model shown only from an

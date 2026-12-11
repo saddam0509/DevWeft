@@ -534,7 +534,7 @@ export function createMcpServer(options: McpServerOptions): McpServerHandle {
           return;
         }
         const text = err instanceof Error ? err.message : String(err);
-        if (/not declared|requires status|IllegalTransition/.test(text)) {
+        if (/not declared|requires status|IllegalTransition|secret-detected/.test(text)) {
           reply(id, toolResult(`refused: ${text}`, true));
           return;
         }
@@ -667,7 +667,7 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
         return { error: `refused: stale fencing token for task ${taskId} (${err.message})` };
       }
       const text = err instanceof Error ? err.message : String(err);
-      if (/not declared|requires status|IllegalTransition/.test(text)) {
+      if (/not declared|requires status|IllegalTransition|secret-detected/.test(text)) {
         return { error: `refused: ${text}` };
       }
       return { error: text };

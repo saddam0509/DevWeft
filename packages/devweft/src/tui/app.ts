@@ -1,13 +1,18 @@
-// Ink 8 TUI app (ADR-020): a thin renderer over the pure model in
-// `model.ts`. Bounded panes (never `<Static>`), keyboard-only operation,
-// bracketed paste as literal text, resize via `useWindowSize`, and a
-// status bar that always shows connection state. Written with
+// Ink 8 TUI app (ADR-020; M9-06 mission control; CORRECTION 1 addendum):
+// a thin renderer over the pure model in `model.ts`. Bounded panes (never
+// `<Static>`), keyboard operation, bracketed paste as literal text,
+// resize via `useWindowSize`, adaptive layout by terminal width, and a
+// connection pill that is always visible. Written with
 // `React.createElement` in `.ts` (no JSX build step): Node 24 runs the
-// sources directly — the ADR-020 SEA/ESM bundle is the packaging slice.
+// sources directly.
 //
-// The app is driven through injected seams (event/task sources, approve
-// callback) so tests render it with fake streams and never touch the
-// network or the store; `cli/tui.ts` wires the loopback client in.
+// CORRECTION 1 item 1 + addendum: every render is exactly the model frame
+// (`frameRows`) for the current terminal size — header on line 1, footer
+// on the last line(s). Nothing ever overflows the terminal because the
+// model guarantees the sizes and this component paints the segment rows
+// verbatim (one `<Text>` per segment, tones resolved through the
+// addendum palette). `NO_COLOR` forces plain text; the high-contrast
+// theme keeps glyph + word status.
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Text, render, useApp, useInput, usePaste, useWindowSize } from 'ink';
@@ -17,36 +22,99 @@ import {
   appendEvents,
   beginApproval,
   cancelApproval,
+  closeDetail,
   createTuiModel,
+  cycleTheme,
+  focusMcPane,
   focusPane,
-  helpLine,
+  frameRows,
   insertPaste,
-  paneMarker,
+  layoutForCols,
+  movePalette,
+  moveTaskSelection,
+  noteDisconnected,
+  openDetail,
+  paletteActionToIntent,
+  paletteSelection,
   recordApprovalOutcome,
   scrollBy,
   setConnection,
+  streamOpened,
+  setDashboard,
+  setDashboardUnavailable,
+  setFilterText,
+  setFiltering,
+  setHelpOpen,
+  setMachine,
+  setPaletteOpen,
+  setPaletteText,
+  setLayout,
+  setTaskLog,
   setTasks,
-  statusLine,
+  setTasksForProject,
   tuiActionForKey,
-  visibleLines,
 } from './model.ts';
-import type { TuiApprovalItem, TuiConnection, TuiModelState, TuiTaskRow } from './model.ts';
+import type { TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
+import { dashboardFromTasks } from './dashboard.ts';
 
-/** Event source seam: follows the consumed SSE stream (cli/tui.ts wires it). */
+/**
+ * Event source seam: follows the consumed SSE stream (cli/tui.ts wires it).
+ */
 export interface TuiEventSource {
   /**
    * Follow events; returns a stop function. `onStatus` reports connection
    * transitions for the status bar; `onEvents` delivers each batch in order.
+   * CORRECTION 2 item 1: `onRefresh` fires when an event may have changed a
+   * task list (so the app re-reads the touched project's tasks).
    */
   follow(handlers: {
     onStatus: (status: TuiConnection) => void;
     onEvents: (events: readonly Record<string, unknown>[]) => void;
+    onRefresh?: (projectId: string | null) => void;
   }): () => void;
+}
+
+/**
+ * Projects seam (CORRECTION 2 item 1): without `--project`, the app lists
+ * `GET /v1/projects` and loads each project's tasks through the same
+ * `listTasks` calls the single-project path uses.
+ */
+export interface TuiProjectSource {
+  listProjects(): Promise<readonly { id: string }[]>;
 }
 
 /** Task source seam: one read-scope list fetch (approval stays a mutation). */
 export interface TuiTaskSource {
   listTasks(projectId?: string): Promise<readonly TuiTaskRow[]>;
+}
+
+/** Dashboard source seam (M9-06): read-only aggregate; cli/tui.ts wires it. */
+export interface TuiDashboardSource {
+  getDashboard(): Promise<unknown>;
+}
+
+/**
+ * Worker-log seam (CORRECTION 1 item 6): the selected task's own log lines.
+ * `cli/tui.ts` reads `<logs>/tasks/<id>/*.log` (the surface `devweft logs
+ * --task` reads); an empty array falls back to the events stream.
+ */
+export interface TuiTaskLogSource {
+  getTaskLog(taskId: string | null): Promise<readonly string[]>;
+}
+
+/** Machine-gauge seam (addendum): cli/tui.ts samples ≤ every 2 s. */
+export interface TuiMachineSource {
+  sample(): Promise<TuiMachineReading | null>;
+}
+
+/**
+ * Task-command seam (addendum): palette + tree keys (r review · R retry ·
+ * p pause) route through the same loopback commands the CLI uses.
+ */
+export interface TuiTaskCommands {
+  review(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  retry(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  pause(taskId: string): Promise<{ ok: boolean; message?: string }>;
 }
 
 /** Approval mutation seam: exactly one request per confirmed approval. */
@@ -57,26 +125,133 @@ export interface TuiApprover {
 export interface TuiAppProps {
   project?: string | undefined;
   events: TuiEventSource;
+  /** Current project display name (header); defaults to the project id. */
+  projectName?: string | undefined;
   tasks: TuiTaskSource;
+  /** All-projects seam (CORRECTION 2 item 1): without `--project`, list projects and load each one's tasks. */
+  projects?: TuiProjectSource | undefined;
   approver: TuiApprover;
+  /** Dashboard seam (M9-06): absent ⇒ fixtures derived from tasks. */
+  dashboard?: TuiDashboardSource | undefined;
+  /** Machine seam (addendum): absent ⇒ gauges read `—`. */
+  machine?: TuiMachineSource | undefined;
+  /** Task-command seam (addendum): absent ⇒ tree action keys are no-ops. */
+  commands?: TuiTaskCommands | undefined;
+  /** Worker-log seam (item 6): absent ⇒ events-stream fallback only. */
+  taskLog?: TuiTaskLogSource | undefined;
   /** Scopes admitted for this principal (gates the approve control). */
   scopes: readonly string[];
   /** Injectable exit callback for tests; defaults to Ink's exit. */
   onExit?: (() => void) | undefined;
+  /** NO_COLOR / reduced-motion initial state (M9-06). */
+  noColor?: boolean | undefined;
+  reducedMotion?: boolean | undefined;
+  /** Initial clock for the header (tests); default Date.now. */
+  now?: (() => number) | undefined;
+  /** Package version for the header wordmark (addendum). */
+  version?: string | undefined;
+  /** Task-list poll interval while connected (CORRECTION 3 item 2, ms; default 5000). */
+  pollMs?: number | undefined;
 }
 
-function paneTitleFor(state: TuiModelState, pane: 'events' | 'tasks'): string {
-  const marker = paneMarker(state, pane);
-  return pane === 'events' ? `${marker} events` : `${marker} tasks`;
+function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; providers: TuiProviderRow[] } | null {
+  if (value === null || typeof value !== 'object') return null;
+  const row = value as TuiDashboardRow;
+  if (!Array.isArray(row.agents) || !Array.isArray(row.providers)) return null;
+  return {
+    agents: row.agents.map((a) => ({
+      taskId: a.taskId,
+      title: a.title,
+      model: a.model,
+      role: a.role,
+      state: a.state,
+      startedAt: a.startedAt,
+      attempt: a.attempt,
+      quotaUsedPct: null,
+    })),
+    providers: row.providers.map((p) => ({ id: p.id, healthy: p.healthy, quotaUsedPct: p.quotaUsedPct })),
+  };
+}
+
+/**
+ * Addendum palette (dark navy base; teal/cyan wordmark + keys; status
+ * tones stay glyph+word, never colour alone). `NO_COLOR` paints plain;
+ * the high-contrast theme swaps to black/white with bold status words.
+ */
+const PALETTE: Record<TuiTheme, Record<TuiSeg['tone'], string>> = {
+  dark: {
+    accent: 'cyan', key: 'cyan', done: 'green', running: 'yellow', failed: 'red',
+    review: 'magenta', idle: 'gray', label: 'gray', name: 'white', dim: 'gray',
+    warn: 'yellow', plain: 'white',
+  },
+  light: {
+    accent: 'cyan', key: 'cyan', done: 'green', running: 'yellow', failed: 'red',
+    review: 'magenta', idle: 'black', label: 'black', name: 'black', dim: 'gray',
+    warn: 'yellow', plain: 'black',
+  },
+  'high-contrast': {
+    accent: 'white', key: 'white', done: 'white', running: 'white', failed: 'white',
+    review: 'white', idle: 'white', label: 'white', name: 'white', dim: 'white',
+    warn: 'white', plain: 'white',
+  },
+};
+
+/** Theme → `<Box>` props (plain semantic colours, NO_COLOR = none). */
+function themeProps(theme: TuiTheme, noColor: boolean): { color?: string; backgroundColor?: string } {
+  if (noColor) return {};
+  if (theme === 'light') return { color: 'black', backgroundColor: 'white' };
+  if (theme === 'high-contrast') return { color: 'white', backgroundColor: 'black' };
+  return { backgroundColor: 'blue' };
 }
 
 /** The Ink component: renders the current model state, maps keys to actions. */
 export function TuiApp(props: TuiAppProps): React.ReactElement {
   const { exit } = useApp();
-  const { rows } = useWindowSize();
-  const [state, setState] = useState<TuiModelState>(() => createTuiModel());
+  const { columns, rows } = useWindowSize();
+  const [state, setState] = useState<TuiModelState>(() => {
+    const initial = createTuiModel();
+    return {
+      ...initial,
+      ...(props.noColor === true ? { noColor: true } : {}),
+      ...(props.reducedMotion === true ? { reducedMotion: true } : {}),
+      ...(props.project ? { projectId: props.project, projectName: props.projectName ?? props.project } : {}),
+      ...(props.version !== undefined ? { version: props.version } : {}),
+    };
+  });
+  const [now, setNow] = useState<number>(() => (props.now ? props.now() : Date.now()));
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Throttled clock: header/footer repaint no faster than once a second,
+  // and never when reduced motion has frozen the ticker.
+  useEffect(() => {
+    if (state.reducedMotion) return;
+    const timer = setInterval(() => setNow(props.now ? props.now() : Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [props.now, state.reducedMotion]);
+
+  const refreshProject = useRef((_projectId: string | null): void => { /* replaced below */ });
+  refreshProject.current = (projectId: string | null): void => {
+    // CORRECTION 2 item 1: an SSE event that may have changed a task list
+    // re-reads that project's tasks (or the full set when it names none), so
+    // the row lands under the right project header.
+    if (props.project) {
+      if (projectId !== null && projectId !== props.project) return;
+      void props.tasks.listTasks(props.project).then(
+        (tasks) => setState((s) => setTasks(s, tasks)),
+        () => { /* keep the pane as-is */ },
+      );
+      return;
+    }
+    if (projectId !== null) {
+      void props.tasks.listTasks(projectId).then(
+        (tasks) => setState((s) => setTasksForProject(s, projectId, tasks)),
+        () => { /* keep the pane as-is */ },
+      );
+      return;
+    }
+    refreshTasks.current();
+  };
 
   // Stream lifecycle: follow on mount, stop on unmount. Unmount also
   // happens on quit, so the source stops exactly once either way.
@@ -84,27 +259,144 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   sourceRef.current = props.events;
   useEffect(() => {
     const stop = props.events.follow({
-      onStatus: (status) => setState((s) => setConnection(s, status)),
-      onEvents: (batch) => setState((s) => appendEvents(s, batch)),
+      onStatus: (status) => setState((s) => {
+        // Addendum: snapshot task statuses at disconnect so the next fresh
+        // task list can compose the "while you were away" summary.
+        // CORRECTION 3 item 1: a stream-open `connected` goes through the
+        // model action — it proves liveness without touching `received N`
+        // and never overwrites an explicit reconnecting/unreachable state.
+        const next = status === 'connected' ? streamOpened(s) : setConnection(s, status);
+        return status === 'reconnecting' || status === 'unreachable' ? noteDisconnected(next) : next;
+      }),
+      onEvents: (batch) => setState((s) => appendEvents(s, batch, TUI_WINDOW, props.now ? props.now() : Date.now())),
+      onRefresh: (projectId) => refreshProject.current(projectId),
     });
     return () => stop();
-  }, [props.events]);
+  }, [props.events, props.now]);
 
-  const refreshTasks = useRef((): void => {
-    void props.tasks.listTasks(props.project).then(
-      (tasks) => setState((s) => setTasks(s, tasks)),
-      () => { /* a failed refresh leaves the pane as-is; status shows state */ },
-    );
-  });
-  refreshTasks.current = (): void => {
-    void props.tasks.listTasks(props.project).then(
-      (tasks) => setState((s) => setTasks(s, tasks)),
-      () => { /* a failed refresh leaves the pane as-is; status shows state */ },
-    );
-  };
+  // CORRECTION 3 item 2: while connected, re-read the task list every poll
+  // interval, so tasks planned from another terminal appear without a
+  // stream event. `setTasks`/`setTasksForProject` keep the selection by
+  // task id and return the same state object when nothing changed, so an
+  // idle tick never repaints.
+  const pollMs = props.pollMs ?? 5000;
+  const connected = state.connection === 'connected';
+  useEffect(() => {
+    if (!connected || pollMs <= 0) return;
+    const timer = setInterval(() => refreshTasks.current(), pollMs);
+    return () => clearInterval(timer);
+  }, [connected, pollMs]);
+
+  // Initial task load + dashboard once on mount (CORRECTION 1 item 4/5:
+  // the board never shows empty while rows exist). Resize never refetches.
   useEffect(() => {
     refreshTasks.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Keep the stored layout in step with the terminal width so Tab/1–4
+  // resolve against the current breakpoint (CORRECTION 1 item 7).
+  useEffect(() => {
+    setState((s) => setLayout(s, columns));
+  }, [columns]);
+
+  // Worker log (item 6): whenever the selected task changes, load its own
+  // log lines through the seam; empty ⇒ the events fallback shows.
+  const selectedTaskId = state.selectedTaskId;
+  useEffect(() => {
+    if (!props.taskLog || selectedTaskId === null) return;
+    let live = true;
+    void props.taskLog.getTaskLog(selectedTaskId).then(
+      (lines) => { if (live) setState((s) => (s.selectedTaskId === selectedTaskId ? setTaskLog(s, selectedTaskId, lines) : s)); },
+      () => { /* a failed log read leaves the events fallback in place */ },
+    );
+    return () => { live = false; };
+  }, [props.taskLog, selectedTaskId]);
+
+  const refreshTasks = useRef((): void => { /* replaced below */ });
+  refreshTasks.current = (): void => {
+    const applyDashboard = (current: TuiModelState, tasks: readonly TuiTaskRow[]): TuiModelState => {
+      if (current.dashboardArrived) return current;
+      // Fixture fallback (M9-06): until /v1/dashboard lands, derive the
+      // agents/providers panes from the task list the app already has.
+      const derived = dashboardFromTasks(tasks);
+      return setDashboard(setDashboardUnavailable(current), derived.agents, derived.providers);
+    };
+    const settle = (tasks: readonly TuiTaskRow[]): void => {
+      setState((s) => applyDashboard(setTasks(s, tasks), tasks));
+    };
+    if (props.project) {
+      void props.tasks.listTasks(props.project).then(settle, () => { /* a failed refresh leaves the pane as-is */ });
+    } else if (props.projects) {
+      // CORRECTION 2 item 1 (all projects): list GET /v1/projects, then load
+      // each project's tasks through the same per-project calls the
+      // --project path uses. Each project lands under its own header row
+      // via setTasksForProject; the needs-you lane spans all projects.
+      void props.projects.listProjects().then(
+        (projects) => {
+          if (projects.length === 0) {
+            void props.tasks.listTasks().then(settle, () => settle([]));
+            return;
+          }
+          const all: TuiTaskRow[] = [];
+          let pending = projects.length;
+          for (const project of projects) {
+            void props.tasks.listTasks(project.id).then(
+              (tasks) => {
+                all.push(...tasks);
+                pending -= 1;
+                const snapshot = [...all];
+                setState((s) => applyDashboard(setTasksForProject(s, project.id, tasks), snapshot));
+                if (pending === 0) settle(snapshot);
+              },
+              () => {
+                pending -= 1;
+                if (pending === 0) settle([...all]);
+              },
+            );
+          }
+        },
+        () => { void props.tasks.listTasks().then(settle, () => settle([])); },
+      );
+    } else {
+      void props.tasks.listTasks().then(settle, () => settle([]));
+    }
+    if (props.dashboard) {
+      void props.dashboard.getDashboard().then(
+        (value) => {
+          if (value === null) {
+            setState((s) => setDashboardUnavailable(s));
+            return;
+          }
+          const rows = dashboardRowsFromUnknown(value);
+          if (rows) setState((s) => setDashboard(s, rows.agents, rows.providers));
+          else setState((s) => setDashboardUnavailable(s));
+        },
+        () => setState((s) => setDashboardUnavailable(s)),
+      );
+    }
+  };
+  // Keep the stored layout in step with the terminal width so Tab/1–4
+  // resolve against the current breakpoint (CORRECTION 1 item 7).
+  useEffect(() => {
+    setState((s) => setLayout(s, columns));
+  }, [columns]);
+
+  // Machine gauges (addendum): sample at most once every 2 s through the
+  // injected seam; a failure leaves the last reading (or `—`) in place.
+  useEffect(() => {
+    const machine = props.machine;
+    if (!machine) return;
+    let live = true;
+    const sampleNow = (): void => {
+      void machine.sample().then(
+        (reading) => { if (live) setState((s) => setMachine(s, reading)); },
+        () => { /* keep the last reading */ },
+      );
+    };
+    sampleNow();
+    const timer = setInterval(sampleNow, 2000);
+    return () => { live = false; clearInterval(timer); };
+  }, [props.machine]);
 
   const quit = (): void => {
     if (props.onExit) props.onExit();
@@ -117,7 +409,72 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
 
   useInput((input, key) => {
     const current = stateRef.current;
-    const action = tuiActionForKey(input, key, current.focus, current.confirming !== null);
+    // Palette mode: arrows walk the candidate list, printable input filters.
+    if (current.paletteOpen) {
+      if (key.escape === true) {
+        setState((s) => setPaletteOpen(s, false));
+        return;
+      }
+      if (key.upArrow === true) {
+        setState((s) => movePalette(s, -1));
+        return;
+      }
+      if (key.downArrow === true) {
+        setState((s) => movePalette(s, 1));
+        return;
+      }
+      if (key.return === true) {
+        const name = paletteSelection(current);
+        if (name === 'approve') {
+          const task = current.tasks.find((t) => t.id === current.selectedTaskId) ?? current.tasks[0];
+          if (task) setState((s) => beginApproval(s, task.id, props.scopes));
+          setState((s) => setPaletteOpen(s, false));
+        } else if (name === 'quit') {
+          quit();
+        } else if (name === 'filter') {
+          setState((s) => setFiltering(setPaletteOpen(s, false), true));
+        } else if (name === 'review' || name === 'retry' || name === 'pause') {
+          const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+          if (taskId && props.commands) {
+            const run = name === 'review' ? props.commands.review(taskId) : name === 'retry' ? props.commands.retry(taskId) : props.commands.pause(taskId);
+            void run.then(
+              (result) => setState((s) => recordApprovalOutcome(s, result.ok ? null : (result.message ?? `${name} refused`))),
+              (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : `${name} refused`)),
+            );
+          }
+          setState((s) => setPaletteOpen(s, false));
+        } else if (name === 'switch-project') {
+          setState((s) => setPaletteOpen(s, false));
+        } else {
+          setState((s) => setPaletteOpen(s, false));
+        }
+        return;
+      }
+      setState((s) => setPaletteText(s, s.paletteText + input));
+      return;
+    }
+    if (current.filtering) {
+      if (key.escape === true) {
+        setState((s) => setFiltering(setFilterText(s, ''), false));
+        return;
+      }
+      if (key.return === true) {
+        setState((s) => setFiltering(s, false));
+        return;
+      }
+      setState((s) => setFilterText(s, s.filterText + input));
+      return;
+    }
+    const action = tuiActionForKey(input, key, current.focus, current.confirming !== null, {
+      paletteOpen: current.paletteOpen,
+      filtering: current.filtering,
+      helpOpen: current.helpOpen,
+      detailOpen: current.detailOpen,
+      // CORRECTION 1 item 7: resolve against the LIVE terminal size, not
+      // the stored snapshot (which lags a resize by one effect tick).
+      layout: layoutForCols(columns),
+      mcFocus: current.mcFocus,
+    });
     switch (action.type) {
       case 'quit':
         quit();
@@ -125,14 +482,77 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       case 'focus':
         setState((s) => focusPane(s, action.pane));
         break;
+      case 'tab-jump':
+        setState((s) => focusMcPane(s, action.pane));
+        break;
+      case 'review-request':
+      case 'retry-request':
+      case 'pause-request': {
+        const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+        const commands = props.commands;
+        if (taskId && commands) {
+          const label = action.type === 'review-request' ? 'review' : action.type === 'retry-request' ? 'retry' : 'pause';
+          const run = action.type === 'review-request' ? commands.review(taskId) : action.type === 'retry-request' ? commands.retry(taskId) : commands.pause(taskId);
+          void run.then(
+            (result) => setState((s) => recordApprovalOutcome(s, result.ok ? null : (result.message ?? `${label} refused`))),
+            (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : `${label} refused`)),
+          );
+        }
+        break;
+      }
       case 'scroll':
         setState((s) => scrollBy(s, action.delta));
         break;
       case 'refresh':
         refreshTasks.current();
         break;
+      case 'palette':
+        setState((s) => setPaletteOpen(s, action.open));
+        break;
+      case 'palette-action': {
+        const intent = paletteActionToIntent(action.name);
+        if (action.name === 'approve') {
+          const task = current.tasks.find((t) => t.id === current.selectedTaskId) ?? current.tasks[0];
+          if (task) setState((s) => beginApproval(s, task.id, props.scopes));
+        } else if (action.name === 'quit') {
+          quit();
+        } else if (action.name === 'filter') {
+          setState((s) => setFiltering(s, true));
+        } else if (intent.kind === 'mutating') {
+          setState((s) => setPaletteOpen(s, false));
+        }
+        break;
+      }
+      case 'palette-query':
+        setState((s) => setPaletteText(s, s.paletteText + action.text));
+        break;
+      case 'filter-open':
+        setState((s) => setFiltering(s, action.open));
+        break;
+      case 'filter-set':
+        setState((s) => setFilterText(s, action.text));
+        break;
+      case 'detail-open':
+        setState((s) => openDetail(s, action.taskId));
+        break;
+      case 'detail-close':
+        setState((s) => closeDetail(s));
+        break;
+      case 'help-open':
+        setState((s) => setHelpOpen(s, action.open));
+        break;
+      case 'theme-cycle':
+        setState((s) => cycleTheme(s));
+        break;
+      case 'tab-cycle':
+        break;
+      case 'select': {
+        const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+        if (taskId) setState((s) => openDetail(s, taskId));
+        break;
+      }
       case 'approve-request': {
-        const task = current.tasks[0];
+        const task = current.tasks.find((t) => t.id === current.selectedTaskId) ?? current.tasks[0];
         if (task) setState((s) => beginApproval(s, task.id, props.scopes));
         break;
       }
@@ -149,59 +569,41 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         setState((s) => cancelApproval(s));
         break;
       case 'none':
+        if (current.detailOpen && key.escape === true) setState((s) => closeDetail(s));
+        if (current.helpOpen && (key.escape === true || input === '?')) setState((s) => setHelpOpen(s, false));
         break;
+    }
+    // Selection movement (M9-06): arrows already scroll; j/k move the cursor
+    // in the board/agents when those panes are focused.
+    if (action.type === 'none' && (input === 'j' || input === 'k')) {
+      const delta = input === 'j' ? 1 : -1;
+      if (current.mcFocus === 'tasks' || current.mcFocus === 'detail') setState((s) => moveTaskSelection(s, delta));
     }
   });
 
-  const paneHeight = Math.max(1, rows - 6);
-  const visible = visibleLines(state, Math.min(paneHeight, TUI_WINDOW));
-  const taskLines = state.tasks.slice(-paneHeight).map((t) => `${t.id}  ${t.status}  ${t.branch ?? '-'}  attempt ${t.attempt}`);
+  const toneProps = themeProps(state.theme, state.noColor);
+  const cols = Math.max(1, columns | 0);
+  const frame = frameRows(state, cols, rows, now);
+  const palette = PALETTE[state.theme];
 
-  const children: Array<React.ReactElement> = [];
-  children.push(React.createElement(
-    Box,
-    { key: 'events-box', flexDirection: 'column', borderStyle: state.focus === 'events' ? 'double' : 'single', paddingX: 1 },
-    React.createElement(Text, { key: 'events-title', bold: state.focus === 'events' }, paneTitleFor(state, 'events')),
-    ...visible.map((l) => React.createElement(Text, { key: `ev-${l.id}`, wrap: 'truncate-end' }, l.text)),
-    ...(visible.length === 0 ? [React.createElement(Text, { key: 'ev-empty' }, '(no events yet)')] : []),
-  ));
-  children.push(React.createElement(
-    Box,
-    { key: 'tasks-box', flexDirection: 'column', borderStyle: state.focus === 'tasks' ? 'double' : 'single', paddingX: 1, marginTop: 1 },
-    React.createElement(Text, { key: 'tasks-title', bold: state.focus === 'tasks' }, paneTitleFor(state, 'tasks')),
-    ...taskLines.map((t, i) => React.createElement(Text, { key: `tk-${i}`, wrap: 'truncate-end' }, t)),
-    ...(taskLines.length === 0 ? [React.createElement(Text, { key: 'tk-empty' }, '(no tasks; use r to refresh)')] : []),
-  ));
-  if (state.confirming) {
-    const item = state.confirming;
-    children.push(React.createElement(
-      Box,
-      { key: 'confirm-box', flexDirection: 'column', borderStyle: 'round', paddingX: 1, marginTop: 1 },
-      React.createElement(Text, { key: 'confirm-text' }, `Approve ${item.taskId}: branch ${item.branch ?? '(none)'}, status ${item.status}, actor ${item.actor}`),
-      React.createElement(Text, { key: 'confirm-hint' }, 'Press y to approve, Esc to cancel'),
-    ));
-  } else if (state.approvalMessage !== null) {
-    children.push(React.createElement(
-      Box,
-      { key: 'msg-box', flexDirection: 'column', borderStyle: 'round', paddingX: 1, marginTop: 1 },
-      React.createElement(Text, { key: 'msg-text' }, state.approvalMessage),
-    ));
-  }
-  if (state.pasted !== null) {
-    children.push(React.createElement(
-      Box,
-      { key: 'paste-box', flexDirection: 'column', borderStyle: 'round', paddingX: 1, marginTop: 1 },
-      React.createElement(Text, { key: 'paste-text', wrap: 'truncate-end' }, state.pasted),
-    ));
-  }
-  children.push(React.createElement(
-    Box,
-    { key: 'status-box', flexDirection: 'column', paddingX: 1, marginTop: 1 },
-    React.createElement(Text, { key: 'status-text' }, statusLine(state)),
-    React.createElement(Text, { key: 'help-text' }, helpLine()),
-  ));
+  // Paint the model's exact frame verbatim (one `<Text>` per segment;
+  // the model guarantees every row fits `cols` and the frame fits `rows`).
+  // Ink/Yoga measures a childless `<Box>` as height 0, so an empty model row
+  // must still contain one blank `<Text>` or every row below it (including
+  // the footer) floats up and the frame no longer fills the terminal.
+  const noColor = state.noColor;
+  const lines: Array<React.ReactElement> = frame.map((row, rowIdx) => {
+    const spans = row.segs.map((seg: TuiSeg, segIdx: number) => {
+      const props: Record<string, unknown> = { key: `${rowIdx}-${segIdx}`, wrap: 'truncate-end' };
+      if (seg.bold === true) props['bold'] = true;
+      if (!noColor) props['color'] = palette[seg.tone];
+      return React.createElement(Text, props, seg.text);
+    });
+    if (spans.length === 0) spans.push(React.createElement(Text, { key: `${rowIdx}-blank`, wrap: 'truncate-end' }, ' '));
+    return React.createElement(Box, { key: `frame-${rowIdx}`, flexDirection: 'row' }, ...spans);
+  });
 
-  return React.createElement(Box, { flexDirection: 'column' }, ...children);
+  return React.createElement(Box, { flexDirection: 'column', ...toneProps }, ...lines);
 }
 
 /** Mount the TUI on the given streams (defaults: process stdio). */

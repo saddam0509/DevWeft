@@ -163,3 +163,60 @@ The system SHALL expose `GET /v1/projects` (read scope), `POST /v1/projects` `{i
 #### Scenario: Removal with live tasks refused
 - **WHEN** a removal names a project with a non-terminal task
 - **THEN** the request is refused and the project row remains
+
+### Requirement: Roles endpoints expose and validate the roles configuration
+`GET /v1/roles` (read) SHALL return `{ roles }`; `GET /v1/roles/preview` (read) SHALL return `{ preview }`; `PUT /v1/roles` (local) SHALL validate the body, write through the config write path, and return the validated `{ roles }`, refusing non-human principals without changing anything. (ADR-018; ADR-041 decision 6; DW-003)
+
+#### Scenario: Roles read returns the effective configuration
+- **WHEN** an admitted read-scope client calls `GET /v1/roles`
+- **THEN** it receives `{ roles }` with the validated RolesConfig
+
+#### Scenario: Roles preview returns who would run now
+- **WHEN** an admitted read-scope client calls `GET /v1/roles/preview`
+- **THEN** it receives `{ preview }` with the per-role active model and fallback reasons
+
+#### Scenario: Roles write is human-gated and validated
+- **WHEN** a non-human principal PUTs `/v1/roles`, or the body is malformed
+- **THEN** the request is refused in the error envelope and the stored configuration is unchanged
+
+#### Scenario: Unwired roles seam answers 501
+- **WHEN** no roles seam is wired into the API server
+- **THEN** the roles routes answer the `not-implemented` envelope, never a fabricated configuration
+
+### Requirement: Setup discovery and dashboard endpoints
+The loopback API SHALL expose `GET /v1/setup/discovery` (read scope, cached report), `POST /v1/setup/discovery/refresh` (local scope, fresh scan), `GET /v1/dashboard` (read scope) and `POST /v1/providers/:id/test` (local scope, `{ model?, keyId? }` body) through the single `admit()` gate and the shared error envelope, serving discovery and dashboard data from injected controller-side seams and answering 501 when a seam is absent (ADR-018, ADR-041 decision 5; DW-003, DW-005, DW-022).
+
+#### Scenario: Discovery read returns the cached report
+- **WHEN** an admitted read principal calls `GET /v1/setup/discovery` after a scan exists
+- **THEN** the response is the cached `DiscoveryReport` and no rescan runs
+
+#### Scenario: Refresh is local-only and rescans
+- **WHEN** an admitted local principal posts to `/v1/setup/discovery/refresh`
+- **THEN** a fresh scan runs and its report is returned; a principal without `local` scope is refused with 403 before any scan
+
+#### Scenario: Dashboard read returns the summary shape
+- **WHEN** an admitted read principal calls `GET /v1/dashboard`
+- **THEN** the response carries running agents, task counts, provider rows, recent escalations, and free/paid run counts, with unknown values as `null`
+
+#### Scenario: Provider test delegates and validates its body
+- **WHEN** an admitted local principal posts a valid body to `/v1/providers/:id/test`
+- **THEN** the connection-test seam runs once and its `ConnectionTestResult` is returned; a malformed body is refused with the 400 envelope and no call is made
+
+#### Scenario: Unwired seam answers 501
+- **WHEN** a discovery, dashboard or provider-test route is called on a controller built without that seam
+- **THEN** the response is the 501 error envelope, never a fabricated report
+
+### Requirement: Overlay entry and recipe endpoints expose the guided-setup contract
+The API SHALL expose `POST /v1/overlay/entries`, `GET /v1/recipes`, `GET /v1/recipes/:id`, `POST /v1/recipes/:id/plan`, `POST /v1/recipes/:id/apply` and `POST /v1/recipes/import` with the scopes and shapes of UX-API-CONTRACTS. (ADR-041 decisions 3–4; ADR-018; DW-005)
+
+#### Scenario: Recipe reads are read-scope and list the bundled set
+- **WHEN** a read-scope principal lists and shows recipes
+- **THEN** summaries and the full recipe are returned with the contract shapes
+
+#### Scenario: Overlay write and recipe mutations are local-scope and human-gated
+- **WHEN** a non-human or read-only principal calls an overlay or recipe mutation route
+- **THEN** admission or the human-principal check refuses it and nothing is written
+
+#### Scenario: Unknown recipe id is not found
+- **WHEN** a recipe is shown, planned or applied by an unknown id
+- **THEN** the route answers the standard not-found envelope and nothing is written

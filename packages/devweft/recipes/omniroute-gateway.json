@@ -1,0 +1,36 @@
+{
+  "id": "omniroute-gateway",
+  "name": "OmniRoute gateway",
+  "tagline": "One loopback gateway for every model",
+  "description": "Routes work through a locally running OmniRoute gateway (MIT, ADR-038) at its loopback address. The coding-free-fallback route is the development worker route; upstream members keep their own eligibility evidence, so free-only still applies per member and nothing is assumed free.",
+  "audience": "professional",
+  "costClass": "mixed",
+  "evidenceDate": "2026-12-11",
+  "requires": [
+    { "kind": "gateway", "id": "omniroute", "optional": false }
+  ],
+  "config": {
+    "gatewayBaseUrl": "http://127.0.0.1:20128"
+  },
+  "roles": {
+    "version": 1,
+    "assignments": [
+      { "role": "architect", "enabled": true, "chain": ["omniroute/coding-free-fallback"], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "planner", "enabled": true, "chain": ["omniroute/coding-free-fallback"], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "coder", "enabled": true, "chain": ["omniroute/coding-free-fallback"], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "reviewer", "enabled": true, "chain": ["omniroute/coding-free-fallback"], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "tester", "enabled": true, "chain": ["omniroute/coding-free-fallback"], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "docs", "enabled": true, "chain": ["omniroute/coding-free-fallback"], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } }
+    ]
+  },
+  "overlayEntries": [
+    {
+      "provider": "omniroute",
+      "model": "coding-free-fallback",
+      "access": "local",
+      "claimedFree": true,
+      "evidence": "Technology register: OmniRoute 3.8.54, MIT; development worker route coding-free-fallback; first product gateway adapter (ADR-038 §5). The route is local; its upstream members keep their own eligibility evidence and are never assumed free.",
+      "evidenceUrl": "https://github.com/cheaper-inference/OmniRoute"
+    }
+  ]
+}

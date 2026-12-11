@@ -1,0 +1,35 @@
+[1m[36m[44mD E V W E F T[0m[90m[44m v0.1.0    [1m[33m◐ [37m1 [0m[90m[44mrunning · [1m[35m◆ [37m2 [0m[90m[44mreview · [1m[32m● [37m0 [0m[90m[44mdone · [1m[31m✖ [37m0 [0m[90m[44mfailed all projects [1m[32m● [0m[32m[44mconnected[90m 01:37:30 PM[39m
+[90mtabs: [1m[36m[tasks][0m[90m[44m  detail  log  events[39m
+[1m[35m◆ needs you (2)[0m[44m
+[36m  [1m[35m◆ [37mreview-alpha[0m[90m[44m [1m[35mreview[0m[90m[44m · alpha · attempt 1                                                            31s ago
+[36m❯ [90mWire the alpha widget into the shell with a very thorough objective line[39m
+[90m↳ ◆ review-alpha running → awaiting-review, attempt 1 (scheduler)[39m
+[36m  [1m[35m◆ [37mreview-beta[0m[90m[44m [1m[35mreview[0m[90m[44m · beta · attempt 1                                                              31s ago
+[36m❯ [90mWire the beta widget into the shell[39m
+[90m↳ ◆ review-beta running → awaiting-review, attempt 1 (scheduler)[39m
+[1m[90malpha[0m[44m
+[36m▸ [1m[90m○ [37mbuild-alpha[0m[90m[44m [1mready[0m[90m[44m · attempt 0                                                                      31s ago
+[36m❯ [90mBuild the alpha shell increment[39m
+[90m↳ · build-alpha no-eligible-candidate[39m
+[1m[90mbeta[0m[44m
+[36m  [1m[33m◐ [37mbuild-beta[0m[90m[44m [1m[33mrunning[0m[90m[44m · omniroute/coding-free-fallback · attempt 2                                    31s ago
+[36m❯ [90mBuild the beta shell increment[39m
+[90m↳ ⟳ build-beta attempt 2 launched · pid 4242 · omniroute/coding-free-fallback[39m
+[1m[90m○ [37mbuild-alpha[0m[90m[44m  [1m[ready][0m[44m
+[90mproject [37malpha[39m
+[90mbranch [37m—[39m
+[90mcheckout [37m/tmp/opencode/m9-06-corr2/home/data/checkouts/alpha/build-alpha[39m
+[90mmodel [37m—[39m
+[90mrole [37m—[39m
+[1m[90m[ready][0m[90m[44m  started 31s ago[39m
+[1m[90mtimeline[0m[44m
+[1m[90m● [0m[37m[44m· build-alpha no-eligible-candidate[90m · 01:37 PM[39m
+[1m[90mlive log — build-alpha[0m[44m
+[37m⟳ build-beta attempt 2 launched · pid 4242 · omniroute/coding-free-fallback[39m
+[37m◆ review-alpha running → awaiting-review, attempt 1 (scheduler)[39m
+[37m◆ review-beta running → awaiting-review, attempt 1 (scheduler)[39m
+[37m· build-alpha no-eligible-candidate[39m
+
+
+[90mcpu 14% · mem 43% · workers cap ?↔? · [1m[33m◐ [37m1 [0m[90m[44mrunning · [1m[35m◆ [37m2 [0m[90m[44mreview · [1m[32m● [37m0 [0m[90m[44mdone · [1m[31m✖ [37m0 [0m[90m[44mfailed[39m
+[90m [1m[36mMission[0m[90m[44m  · [1m[36mEnter[0m[90m[44m detail · [1m[36ma[0m[90m[44m approve · [1m[36mr[0m[90m[44m review · [1m[36mTab[0m[90m[44m pane · [1m[36mq[0m[90m[44m quit                               · received 4

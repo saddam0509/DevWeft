@@ -9,13 +9,19 @@
 // full-screen control, no keyboard block — the `logs -f` shape. Plain CLI
 // commands and `logs -f` stay first-class; the TUI is one more client.
 
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { statfs } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import { loadavg, totalmem, freemem, cpus as hostCpus } from 'node:os';
+import { detectDeviceProfile, createLiveProbe } from '../device/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient, EXIT_OK, EXIT_USAGE } from './client.ts';
 import type { ClientOutcome } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
-import type { TuiApprovalItem, TuiTaskRow } from '../tui/index.ts';
+import { VERSION } from '../index.ts';
+import type { TuiApprovalItem, TuiMachineReading, TuiTaskRow } from '../tui/index.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -54,10 +60,50 @@ export interface TuiApiClient {
   followEvents(opts: {
     lastId: number;
     onEvent: (event: Record<string, unknown>) => void;
+    /** CORRECTION 3 item 1: stream opened (HTTP 200), before any event. */
+    onOpen?: (() => void) | undefined;
     signal: AbortSignal;
     retryWindowMs?: number;
     roots?: DataRoots;
   }): Promise<{ lastId: number; interrupted: boolean; message?: string }>;
+}
+
+/** Project-list seam (CORRECTION 2 item 1): `GET /v1/projects` ids, in order. */
+export async function listProjectIds(client: TuiApiClient): Promise<string[]> {
+  const res = await client.request<{ projects: ProjectRowBody[] }>('GET', '/v1/projects');
+  if (!res.ok) return [];
+  return (res.value.projects ?? [])
+    .map((p) => p.id)
+    .filter((id): id is string => typeof id === 'string' && id !== '');
+}
+
+/**
+ * All-projects task load (CORRECTION 2 item 1): list `GET /v1/projects`,
+ * then load each project's tasks through the same per-project
+ * `GET /v1/tasks?project=<id>` calls the `--project` path uses. Exported
+ * for the wiring tests (two projects, no `--project`).
+ */
+export async function loadAllProjectTasks(client: TuiApiClient): Promise<TuiTaskRow[]> {
+  const ids = await listProjectIds(client);
+  const rows: TuiTaskRow[] = [];
+  for (const id of ids) rows.push(...(await loadProjectTasks(client, id)));
+  return rows;
+}
+
+/** One project's tasks (the `--project` path's read), checkout probe included. */
+export async function loadProjectTasks(client: TuiApiClient, projectId: string): Promise<TuiTaskRow[]> {
+  const listed = await client.request<{ tasks: TaskRowBody[] }>('GET', `/v1/tasks?project=${encodeURIComponent(projectId)}`);
+  if (!listed.ok) return [];
+  const rows = toTaskRows(listed.value.tasks ?? []);
+  // Detail metadata (addendum): the checkout POST is the only read
+  // carrying the checkout path; probe the selected task only (the
+  // detail column asks for one at a time), best-effort.
+  const first = rows[0];
+  if (first) {
+    const res = await client.request<{ checkoutPath?: string }>('POST', `/v1/tasks/${encodeURIComponent(first.id)}/commands`, { command: 'checkout' }).catch(() => null);
+    if (res !== null && res.ok && typeof res.value.checkoutPath === 'string') first.checkoutPath = res.value.checkoutPath;
+  }
+  return rows;
 }
 
 export interface TuiCommandOptions {
@@ -85,8 +131,19 @@ interface TaskRowBody {
   id: string;
   status: string;
   projectId: string;
+  title?: string | null;
+  objective?: string | null;
   branch?: string | null;
   attempt?: number;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+interface ProjectRowBody {
+  id: string;
+  repositoryPath?: string;
+  targetBranch?: string;
+  createdAt?: number;
 }
 
 function toTaskRows(tasks: readonly TaskRowBody[]): TuiTaskRow[] {
@@ -94,9 +151,145 @@ function toTaskRows(tasks: readonly TaskRowBody[]): TuiTaskRow[] {
     id: t.id,
     status: t.status,
     projectId: t.projectId,
+    title: t.title ?? undefined,
+    objective: t.objective ?? undefined,
     branch: t.branch ?? null,
     attempt: t.attempt ?? 0,
+    ...(typeof t.createdAt === 'number' ? { createdAt: t.createdAt } : {}),
+    ...(typeof t.updatedAt === 'number' ? { updatedAt: t.updatedAt } : {}),
   }));
+}
+
+/**
+ * Event kinds that may have changed a task list (CORRECTION 2 item 1): the
+ * SSE handler reports the touched project so the all-projects view re-reads
+ * exactly that project's tasks.
+ */
+const TASK_REFRESH_KINDS = new Set([
+  'task-created', 'task-ready', 'transition', 'attempt-launched', 'attempt-exited',
+  'attempt-stalled', 'attempt-refused', 'review-queue', 'task-complete',
+]);
+
+/** Project id an event belongs to (payload first, then the top level). */
+function eventProjectId(event: Record<string, unknown>): string | null {
+  const payload = (event.payload !== null && typeof event.payload === 'object')
+    ? (event.payload as Record<string, unknown>)
+    : {};
+  for (const source of [payload, event]) {
+    const pid = source.projectId;
+    if (typeof pid === 'string' && pid !== '') return pid;
+  }
+  return null;
+}
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+
+/**
+ * Machine sampler (CORRECTION 1 addendum): the device module's sourced
+ * readings plus `os.loadavg`/`os.totalmem`/`os.freemem` and `statfs` on
+ * the data root. Sampled at most once every 2 s by the app's seam; every
+ * field stays null when unreadable — never a guessed number.
+ */
+export async function sampleMachine(dataRoot: string): Promise<TuiMachineReading> {
+  let cpuPct: number | null = null;
+  let memUsedPct: number | null = null;
+  let memUsedMb: number | null = null;
+  let memTotalMb: number | null = null;
+  let swapPct: number | null = null;
+  let diskUsedPct: number | null = null;
+  let diskFreeMb: number | null = null;
+  let diskTotalMb: number | null = null;
+  const load1 = loadavg()[0] ?? null;
+  const nCpu = hostCpus().length;
+  if (load1 !== null && nCpu > 0) cpuPct = Math.min(100, (load1 / nCpu) * 100);
+  const total = totalmem();
+  const free = freemem();
+  if (total > 0) {
+    memTotalMb = Math.round(total / MB);
+    memUsedMb = Math.round((total - free) / MB);
+    memUsedPct = Math.min(100, Math.max(0, ((total - free) / total) * 100));
+  }
+  try {
+    const profile = await detectDeviceProfile(createLiveProbe(dataRoot));
+    if (profile.freeRamMb.value !== null && profile.totalRamMb.value !== null && profile.totalRamMb.value > 0) {
+      memUsedMb = profile.totalRamMb.value - profile.freeRamMb.value;
+      memUsedPct = Math.max(0, Math.min(100, (memUsedMb / profile.totalRamMb.value) * 100));
+      memTotalMb = profile.totalRamMb.value;
+    }
+    if (profile.freeDiskMb.value !== null) {
+      diskFreeMb = profile.freeDiskMb.value;
+      try {
+        const s = await statfs(dataRoot);
+        const totBytes = s.blocks * s.bsize;
+        if (totBytes > 0) {
+          diskTotalMb = Math.round(totBytes / MB);
+          diskUsedPct = Math.max(0, Math.min(100, ((totBytes - s.bavail * s.bsize) / totBytes) * 100));
+        }
+      } catch { /* disk total stays unknown */ }
+    }
+  } catch { /* readings stay null: the gauges read `—` */ }
+  void swapPct;
+  swapPct = null;
+  void GB;
+  return {
+    cpuPct,
+    load1,
+    memUsedPct,
+    memUsedMb,
+    memTotalMb,
+    swapPct,
+    diskUsedPct,
+    diskFreeMb,
+    diskTotalMb,
+  };
+}
+
+/**
+ * Selected-task worker-log seam (CORRECTION 1 item 6): the task's own log
+ * files under `<logs>/tasks/<id>/` — the same surface `devweft logs --task`
+ * reads — bounded to the last 200 lines. Missing log ⇒ empty (the events
+ * stream is the fallback). No network, no store: local read-only files.
+ */
+function readTaskLogLines(roots: DataRoots, taskId: string | null): string[] {
+  if (taskId === null) return [];
+  const dir = join(roots.logs, 'tasks', taskId.replace(/[/\\]/g, '_'));
+  if (!existsSync(dir)) return [];
+  let files: string[];
+  try {
+    files = readdirSync(dir)
+      .filter((f) => f.endsWith('.log'))
+      .sort((a, b) => {
+        const na = Number.parseInt(a, 10);
+        const nb = Number.parseInt(b, 10);
+        if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+        return a.localeCompare(b);
+      });
+  } catch {
+    return [];
+  }
+  const lines: string[] = [];
+  for (const file of files) {
+    try {
+      const text = readFileSync(join(dir, file), 'utf8');
+      for (const raw of text.split('\n')) {
+        const trimmed = raw.trim();
+        if (trimmed === '') continue;
+        try {
+          const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+          const rendered = typeof parsed.text === 'string'
+            ? parsed.text
+            : typeof parsed.msg === 'string'
+              ? parsed.msg
+              : trimmed;
+          lines.push(sanitize(rendered));
+        } catch {
+          lines.push(sanitize(trimmed));
+        }
+      }
+    } catch { /* skip unreadable attempt file; keep what we have */ }
+  }
+  return lines.slice(-200);
 }
 
 /**
@@ -207,6 +400,10 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
     if (ink === null) throw new Error('ink is not installed');
     const instance = ink.renderTui({
       ...(project ? { project } : {}),
+      version: VERSION,
+      // CORRECTION 1: honoured NO_COLOR / reduced-motion from the environment.
+      ...(process.env.NO_COLOR !== undefined ? { noColor: true } : {}),
+      ...(process.env.DEVWEFT_TUI_REDUCED_MOTION !== undefined || process.env.TERM === 'dumb' ? { reducedMotion: true } : {}),
       events: {
         follow: (handlers) => {
           handlers.onStatus('connecting');
@@ -215,11 +412,17 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
             signal,
             roots: options.roots,
             retryWindowMs: 15_000,
-            // M8-04 (DW-024): a delivered event proves the stream is live —
-            // report `connected` (the model also does this; both paths agree).
+            // CORRECTION 3 item 1: an open stream (HTTP 200) proves the
+            // controller is live — report `connected` immediately, without
+            // waiting for the first event (an idle controller may emit
+            // none for a long while; `received N` still counts events only).
+            onOpen: () => handlers.onStatus('connected'),
             onEvent: (event) => {
-              handlers.onStatus('connected');
               handlers.onEvents([event]);
+              // CORRECTION 2 item 1: task-changing events re-read the touched
+              // project's list, so the all-projects tree updates in place.
+              const kind = typeof event.kind === 'string' ? event.kind : '';
+              if (TASK_REFRESH_KINDS.has(kind)) handlers.onRefresh?.(eventProjectId(event));
             },
           }).then((outcome) => {
             handlers.onStatus(outcome.interrupted ? 'unreachable' : 'connecting');
@@ -227,13 +430,40 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
           return () => controller.abort();
         },
       },
+      projects: {
+        listProjects: async () => (await listProjectIds(client)).map((id) => ({ id })),
+      },
       tasks: {
         listTasks: async (pid) => {
-          const path = pid ? `/v1/tasks?project=${encodeURIComponent(pid)}` : '/v1/tasks';
-          const listed = await client.request<{ tasks: TaskRowBody[] }>('GET', path);
-          if (!listed.ok) return [];
-          return toTaskRows(listed.value.tasks ?? []);
+          // CORRECTION 2 item 1: no `--project` lists every project and loads
+          // each one's tasks (the same calls the --project path uses). The
+          // tasks endpoint requires `?project=`, so a bare `/v1/tasks`
+          // would 400 and strand the board on "(no tasks)".
+          if (pid) return loadProjectTasks(client, pid);
+          return loadAllProjectTasks(client);
         },
+      },
+      machine: {
+        sample: () => sampleMachine(options.roots.data),
+      },
+      commands: {
+        review: async (taskId) => {
+          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'review', verdict: 'pass' });
+          return res.ok ? { ok: true } : { ok: false, message: res.message };
+        },
+        retry: async (taskId) => {
+          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'resume' });
+          return res.ok ? { ok: true } : { ok: false, message: res.message };
+        },
+        pause: async (taskId) => {
+          const checkpointed = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'pause' });
+          if (checkpointed.ok) return { ok: true };
+          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'resume' });
+          return res.ok ? { ok: true } : { ok: false, message: checkpointed.message ?? res.message };
+        },
+      },
+      taskLog: {
+        getTaskLog: async (taskId) => readTaskLogLines(options.roots, taskId),
       },
       approver: {
         approve: async (item: TuiApprovalItem) => {

@@ -1,0 +1,30 @@
+{
+  "id": "free-student",
+  "name": "Free student",
+  "tagline": "Free models first, on a student machine",
+  "description": "Spends nothing by default: free-only policy with learning mode on, one worker at a time, and the models already installed on this machine (OpenCode listing) approved through the reviewed overlay. No API key is required; add one later from the provider catalogue if you want a free tier.",
+  "audience": "student",
+  "costClass": "free",
+  "evidenceDate": "2026-12-11",
+  "requires": [
+    { "kind": "agent", "id": "opencode", "optional": false }
+  ],
+  "config": {
+    "spendPolicy": "free-only",
+    "learning": true,
+    "maxWorkers": 1,
+    "preset": "student"
+  },
+  "roles": {
+    "version": 1,
+    "assignments": [
+      { "role": "architect", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "planner", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "coder", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "reviewer", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "tester", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "docs", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": false } }
+    ]
+  },
+  "overlayEntries": []
+}

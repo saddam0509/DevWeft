@@ -4,7 +4,7 @@
 // streamed to the per-attempt log through the shared redactor, whole-tree
 // stop, and exit reasons mapped per the worker-execution table. Node built-ins
 // only; no packages; the only process spawns go through SandboxBackend.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -336,6 +336,49 @@ export function resolveAgentHomeFolders(
     if (!existsSync(abs)) continue;
     const target = folder.access === 'read-only' ? readOnlyPaths : writablePaths;
     if (!target.includes(abs)) target.push(abs);
+  }
+  return { readOnlyPaths, writablePaths };
+}
+
+/**
+ * TokenEconomizer sandbox binds (M10-01, ADR-042): the plugin's state
+ * folder `~/.tokeneconomizer` read-only (it holds host-executed code), and — when the OpenCode
+ * plugin file is a symlink — the resolved target's directory
+ * read-only. Only existing paths are returned; resolution never
+ * creates anything. Absent paths ⇒ empty binds, launches unchanged.
+ *
+ * Delivered through the spec's ordinary `writablePaths` /
+ * `readOnlyPaths` (never the L1-only `agent*Paths` fields), so at L1
+ * both folders are read-only; at sealed L2 the sandbox's own
+ * rules make every listed path read-only and drop only home-covering
+ * mounts — the scoped state folder survives as read-only.
+ */
+export function resolveTokenEconomizerBinds(options: {
+  home?: string;
+  env?: Record<string, string | undefined>;
+} = {}): { readOnlyPaths: string[]; writablePaths: string[] } {
+  const home = options.home ?? homedir();
+  const env = options.env ?? process.env;
+  const readOnlyPaths: string[] = [];
+  const writablePaths: string[] = [];
+
+  // Read-only on purpose: the folder holds `bin/te`, which DevWeft and the
+  // user's own sessions execute outside the sandbox, so a writable bind would
+  // let a sandboxed agent plant host code. TokenEconomizer is fail-open, so
+  // sandboxed sessions still get learned facts but record nothing.
+  const stateDir = join(home, '.tokeneconomizer');
+  if (existsSync(stateDir)) readOnlyPaths.push(stateDir);
+
+  const xdg = env[XDG_ENV.config];
+  const configBase = xdg !== undefined && isAbsolute(xdg) ? xdg : defaultBaseDir('config', home);
+  const linkPath = join(configBase, 'opencode', 'plugins', 'tokeneconomizer.ts');
+  try {
+    if (lstatSync(linkPath).isSymbolicLink()) {
+      const targetDir = dirname(realpathSync(linkPath));
+      if (existsSync(targetDir) && !readOnlyPaths.includes(targetDir)) readOnlyPaths.push(targetDir);
+    }
+  } catch {
+    // Absent, unreadable, or a regular file: no plugin-folder bind.
   }
   return { readOnlyPaths, writablePaths };
 }
@@ -748,15 +791,26 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     const dedupe = (paths: readonly string[]): string[] => [...new Set(paths)];
     const agentReadOnlyPaths = input.level === 'L1' ? dedupe([...launch.readOnlyPaths, ...agentFolders.readOnlyPaths]) : [];
     const agentWritablePaths = input.level === 'L1' ? dedupe(agentFolders.writablePaths) : [];
-    const readOnlyPaths = input.attemptSocketPath
-      ? [...input.checkout.readOnlyPaths, input.attemptSocketPath]
-      : input.checkout.readOnlyPaths;
+    // M10-01 (ADR-042): TokenEconomizer binds at L1/L2 through the
+    // ordinary mount lists (never the L1-only agent fields). At L1 the
+    // state folder is writable; the sandbox makes every listed path
+    // read-only at sealed L2, dropping only home-covering mounts.
+    // Absent paths change nothing.
+    const teBinds = input.level === 'L1' || input.level === 'L2'
+      ? resolveTokenEconomizerBinds({ home: homeDir, env: parentEnv })
+      : { readOnlyPaths: [], writablePaths: [] };
+    const readOnlyPaths = dedupe([
+      ...(input.attemptSocketPath ? [input.attemptSocketPath] : []),
+      ...input.checkout.readOnlyPaths,
+      ...teBinds.readOnlyPaths,
+    ]);
+    const writablePaths = dedupe([...input.checkout.writablePaths, ...teBinds.writablePaths]);
     const sandboxHandle = await sandbox.run(
       {
         command: launch.command,
         args,
         cwd: input.checkout.path,
-        writablePaths: input.checkout.writablePaths,
+        writablePaths,
         readOnlyPaths,
         ...(agentReadOnlyPaths.length > 0 ? { agentReadOnlyPaths } : {}),
         ...(agentWritablePaths.length > 0 ? { agentWritablePaths } : {}),

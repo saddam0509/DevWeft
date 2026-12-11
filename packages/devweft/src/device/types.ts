@@ -113,6 +113,20 @@ export interface RecommendWorkersInput {
   reserveMb?: number;
   /** RAM budgeted per worker, MB. Default 2048. */
   perWorkerMb?: number;
+  /**
+   * Load-cap engagement from the hysteresis tracker (M9-07, #89). When
+   * provided it is authoritative: engaged caps at `max(running, 1)`;
+   * disengaged applies no load cap. When omitted, the instantaneous rule
+   * (load per CPU ≥ `loadHighPerCpu`) applies as a fallback.
+   */
+  loadCapEngaged?: boolean;
+  /** Instantaneous high-load threshold, per CPU. Default 0.9. */
+  loadHighPerCpu?: number;
+  /**
+   * Release threshold, per CPU (default 0.75). Owned by the tracker; the
+   * pure recommendation accepts it so call sites pass one policy object.
+   */
+  loadLowPerCpu?: number;
 }
 
 /** The worker recommendation: count plus a reason per binding constraint. */

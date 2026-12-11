@@ -1,0 +1,42 @@
+D E V W E F T v0.1.0                                                      ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 03:53:36 PM
+demo                                                                  │ ○ first-task  [ready]
+▸ ○ first-task ready · attempt 0                                 45s ago│ project demo
+❯ First planned task                                                  │ branch task/first-task-first-task
+↳ · first-task no-eligible-candidate                                  │ checkout /tmp/opencode/m9-06-corr3/home/data/checkouts/demo/first-task
+  ○ late-task ready · attempt 0                                  20s ago│ model —
+❯ Planned from another shell while TUI open                           │ role —
+↳ ○ late-task draft → ready (scheduler) · draft-complete              │ [ready]  started 45s ago
+  ○ poll-task ready · attempt 0                                   3s ago│ timeline
+❯ Inserted in store with no event; only the 5s poll can surface it    │ ● · first-task no-eligible-candidate · 03:52 PM
+↳ (no events yet)                                                     │ live log — first-task
+                                                                      │ ○ first-task draft → ready (scheduler) · draft-complete
+                                                                      │ · first-task no-eligible-candidate
+                                                                      │ scheduler: capacity 2↔0 · 1 change · CPU load 8.51 on 8 CPUs
+                                                                      │ ○ late-task draft → ready (scheduler) · draft-complete
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+machine                                                               │ runs
+cpu   ██████████ 100% · load 13.00                                    │ free —
+mem   █████░░░░░ 49% · 15.0 GB / 30.5 GB                              │ paid —
+swap  —————————— —                                                    │ agent time —
+disk  █░░░░░░░░░ 11% · 13.5 GB free / 15.3 GB                         │ providers —
+workers cap 2↔0 · CPU load 8.51 on 8 CPUs · 1 change                  │
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█                                 │
+ Mission  · Enter detail · a approve · r review · R retry · p pause · : palette
+↑/k ↓/j move · Tab pane · / filter · t theme · ? keys · q quit · received 4

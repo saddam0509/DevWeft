@@ -17,7 +17,7 @@ Release 0.1 works, but the first ten minutes are hard. A user must hand-edit JSO
 2. **Key vault (decision 2; settles ADR-021's open keychain access method).** Secrets are stored through the operating system's own tools, launched with argv arrays at absolute paths and never through a shell:
    - Linux: `secret-tool` (libsecret / Secret Service);
    - macOS: `security` (Keychain);
-   - Windows: DPAPI through `powershell.exe` (`ConvertFrom-SecureString` / `ConvertTo-SecureString`) into an owner-only file.
+   - Windows: DPAPI through `powershell.exe` into an owner-only file. As built (M9-02), the backend calls .NET `ProtectedData` (CurrentUser) with base64 on stdin and stdout, because the `SecureString` cmdlets fail to autoload when Node inherits a PowerShell 7 module path; the file inherits the folder's owner-only ACL.
 
    Where no keychain tool exists, the fallback is an AES-256-GCM file encrypted with a key derived from a user passphrase (scrypt), clearly warned. DevWeft stores only metadata in its database:
    - id, provider, label and account;

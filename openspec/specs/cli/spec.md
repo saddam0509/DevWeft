@@ -24,6 +24,18 @@ The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`,
 - **WHEN** a user runs `devweft serve` with `DEVWEFT_HOME` set to a temp folder
 - **THEN** the store opens in the data root, the loopback API listens, `<data>/livedata.json` names the bound port, and client subcommands succeed against it
 
+#### Scenario: `setup detect` prints the discovery report
+- **WHEN** a user runs `devweft setup detect` while admitted and the controller is reachable
+- **THEN** the CLI prints the readable discovery report (agents, gateways, local servers, environment key names, device) to stdout and exits `0`, never opening the store itself
+
+#### Scenario: Human setup output summarises model counts
+- **WHEN** a user runs `devweft setup detect` without `--json` and an agent lists many models
+- **THEN** the CLI prints the model count broken down by provider prefix plus a `--json for the full list` hint, never one long joined line, and `--json` keeps the full arrays
+
+#### Scenario: `providers test` runs the connection test
+- **WHEN** a user runs `devweft providers test <id>` while admitted
+- **THEN** the CLI posts the test through the loopback client, prints the plain-language result, and exits `0` on success or `1` when the test ran and failed
+
 ### Requirement: CLI exit codes
 CLI exit codes SHALL be `0` ok, `1` failure, `2` usage error, `3` not admitted, `4` controller unreachable, and SHALL be documented in `--help` output for every subcommand. (DW-003, DW-022; ADR-020)
 
@@ -42,6 +54,10 @@ CLI exit codes SHALL be `0` ok, `1` failure, `2` usage error, `3` not admitted, 
 #### Scenario: Controller unreachable exits 4
 - **WHEN** the loopback controller cannot be reached (connection refused or timeout)
 - **THEN** the CLI prints a controller-unreachable message naming the expected endpoint and exits `4`
+
+#### Scenario: Per-command help prints only that command's usage
+- **WHEN** a user runs `devweft <command> --help`, `devweft <command> -h`, or `devweft help <command>` for any command
+- **THEN** stdout carries only that command's usage line(s) plus the exit-code table, the global command listing does not appear, and the exit code is `0`
 
 ### Requirement: `--json` machine output
 With `--json`, every command SHALL emit exactly one JSON object per line to stdout, with field names matching the API responses verbatim; human output SHALL be the default when `--json` is absent. (DW-003, DW-022; ADR-020)
@@ -151,3 +167,67 @@ On connect, the CLI SHALL call `GET /v1/version` and refuse to proceed on a cont
 #### Scenario: Remove refuses non-terminal tasks
 - **WHEN** a user removes a project that still has a non-terminal task
 - **THEN** the CLI prints the refusal and exits `1`, and the project remains listed
+
+### Requirement: Roles subcommands manage the designer through the loopback API
+The CLI SHALL provide `roles show [--json]`, `roles set <role> <model…> [--free-only] [--budget n] [--tools]`, `roles enable|disable <role>` and `roles preview`, through the loopback client only — never by opening the store. (DW-003, DW-024; ADR-020 as amended by ADR-038; ADR-041 decision 6)
+
+#### Scenario: Roles show renders the configuration
+- **WHEN** a user runs `devweft roles show` while admitted and the controller is reachable
+- **THEN** each role's chain and rules print to stdout, or one JSON object with `--json`, exiting `0`
+
+#### Scenario: Roles set writes a chain through the API
+- **WHEN** a user runs `devweft roles set coder a/x b/y --free-only`
+- **THEN** the coder assignment carries that chain and rule, persisted by the controller, exiting `0`
+
+#### Scenario: Roles with no controller is unreachable, never a store fallback
+- **WHEN** a user runs any `roles` command with no controller running
+- **THEN** the command exits `4` with the standard unreachable message and opens no store
+
+### Requirement: Overlay and recipe subcommands run through the loopback API
+The CLI SHALL provide `overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] --evidence <text> [--yes]` and `recipe list|show <id>|plan <id>|apply <id> [--confirm-overlay]|import <file>|export --out <file>` through the loopback client only, never by opening the store. (DW-003, DW-024; ADR-020 as amended by ADR-038; ADR-041 decisions 3–4)
+
+#### Scenario: Overlay add asks before it writes
+- **WHEN** a user runs `overlay add` without `--yes` and declines the `I reviewed this evidence (y/N)` prompt
+- **THEN** the command refuses, dials nothing, and exits `2`
+
+#### Scenario: Recipe apply plans then applies with the returned plan id
+- **WHEN** a user runs `recipe apply <id>`
+- **THEN** the plan is shown, apply carries the returned `planId`, and overlay entries are written only with `--confirm-overlay`
+
+#### Scenario: Human-readable plan prints one line per change (Correction 1)
+- **WHEN** a user runs `recipe plan <id>` or `recipe apply <id>` without `--json`
+- **THEN** each config change, each changed role and each overlay entry prints on its own line (overlay lines name the access, cost and `--confirm-overlay`), hints are printed, and `--json` keeps the full plan structure
+
+#### Scenario: Overlay and recipe commands with no controller are unreachable
+- **WHEN** a user runs any `overlay` or `recipe` command with no controller running
+- **THEN** the command exits `4` with the standard unreachable message and opens no store
+
+### Requirement: Agent plugin setup subcommands
+The CLI SHALL provide `devweft setup plugins` (list the catalogue) and `devweft setup plugins install <id> --agent <agent>` (install after a confirmation prompt `Install …? (y/N)` unless `--yes`), through the loopback client only — never by opening the store (DW-003, DW-005, DW-024; ADR-017, ADR-020, ADR-042).
+
+#### Scenario: Plugins list renders the catalogue
+- **WHEN** a user runs `devweft setup plugins` while admitted and the controller is reachable
+- **THEN** each offer prints with its per-agent installed/installable state and exits `0`
+
+#### Scenario: Install asks before it dials
+- **WHEN** a user runs `devweft setup plugins install tokeneconomizer --agent claude-code` without `--yes` and declines the prompt
+- **THEN** nothing is dialled, nothing is installed, and the command exits `2`
+
+#### Scenario: Confirmed install prints the commands run
+- **WHEN** a user confirms (or passes `--yes`)
+- **THEN** the CLI posts the confirmed install, prints the detail and the argv arrays actually run, and exits `0` on `ok: true` or `1` on `ok: false`
+
+#### Scenario: Plugin subcommands with no controller are unreachable
+- **WHEN** a user runs any `setup plugins` command with no controller running
+- **THEN** the command exits `4` with the standard unreachable message and opens no store
+
+### Requirement: Status shows TokenEconomizer measurements when present
+`devweft status` SHALL, when the dashboard carries `tokenEconomizer` rows, print one line per row with the plugin's own sessions, effective/overhead tokens, facts injected, nudges and tool-prune proposal count (ADR-042; DW-003, DW-006).
+
+#### Scenario: Status prints TokenEconomizer lines
+- **WHEN** the dashboard response includes `tokenEconomizer` rows
+- **THEN** `devweft status` prints one line per row before exiting `0`, and `--json` carries the rows
+
+#### Scenario: Status without rows is unchanged
+- **WHEN** the dashboard omits `tokenEconomizer` (plugin absent or no data)
+- **THEN** `devweft status` output is exactly as before this change

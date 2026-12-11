@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { openStore } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
 import { createController } from './index.ts';
+import type { ControllerOptions } from './index.ts';
 import type { Candidate } from '../models/index.ts';
 
 export interface Harness {
@@ -31,6 +32,10 @@ export function harness(options: {
   maxAttempts?: number;
   leaseTtlMs?: number;
   policy?: NonNullable<Parameters<typeof createController>[1]>['policy'];
+  /** M9-02: leak-guard seam for completeTask refusal tests. */
+  leakGuard?: ControllerOptions['leakGuard'];
+  /** M9-02: checkout locator seam for the leak guard. */
+  checkoutPathFor?: ControllerOptions['checkoutPathFor'];
 } = {}): Harness {
   let now = options.now ?? NOW0;
   const dir = mkdtempSync(join(tmpdir(), 'devweft-m106-'));
@@ -45,6 +50,8 @@ export function harness(options: {
     maxConcurrentPerProject: options.maxConcurrentPerProject,
     maxAttempts: options.maxAttempts,
     leaseTtlMs: options.leaseTtlMs,
+    leakGuard: options.leakGuard,
+    checkoutPathFor: options.checkoutPathFor,
   });
   return {
     store,

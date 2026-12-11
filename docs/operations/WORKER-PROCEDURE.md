@@ -55,11 +55,19 @@ The watchdog messages the lease holder when a worker needs a decision. Each mess
 
 1. Read the worker's screen (`read_session`) and the worktree (`git status`). Five minutes without progress is an investigation threshold, not proof of failure. Never kill a session only because its screen is unchanged.
 2. Worker `dead`, `errored`, or its agent process gone while the manager shows `finished` (seen on 0.50.0 after a crash): `revive_session` on the same conversation; if it cannot resume, start a fresh worker in the same worktree with the saved files and the remaining items from `tasks.md`.
-3. Worker `waiting`: answer it with `send_session`, or redirect it.
+3. Worker `waiting`: inspect the actual question. Resolve routine engineering choices from the approved scope. Investigate missing technical evidence and reply through Agent Manager. For a genuine owner decision, record the exact decision, preserved context and resume command in OWNER-ACTIONS. Keep the IMPL claim and its REVIEW dependency outstanding. Continue independent work immediately. If a dialog holds a queued answer, check delivery status and use a supported answer path or record the manual step. Never bypass a permission prompt.
 4. Worker `idle`/`finished` still holding its IMPL claim: read its report. Review it, or send a correction, or have it release the task.
 5. Stale claim (holder gone or archived): only the holder can release. Revive the holder to release it, or record the blocker; do not delete the session.
 6. At `ESCALATE` (the third failure of one task): stop retrying, add an [OWNER-ACTIONS](OWNER-ACTIONS.md) row, and continue other independent tasks.
 7. Completed workers: after review and integration, `kill` the session, then `archive` it. The watchdog stops any DevWeft session that is archived but still running.
+
+## Task template and worker questions
+
+Use the task metadata listed in AGENTS.md. Include this instruction in every delegated IMPL task:
+
+> Follow the approved OpenSpec, named skills and Graphify rules. Decide ordinary implementation details within scope from existing precedents. If missing information blocks a decision, save progress and ask the active architect with the exact question, files affected, work completed and work remaining. Continue independent subtasks in scope. Escalate genuine permission or cost decisions without bypassing controls. Do not start unrelated work.
+
+Use a plain report to the architect for routine clarification. A queued message can be held by an interactive dialog. If a genuine approval requires a dialog, preserve the worktree, session identity and claim until the owner resolves it.
 
 ## Rules
 

@@ -216,3 +216,8 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - Docs updated: [SKILLS.md](../technology-register/SKILLS.md), [AGENTS.md](../../AGENTS.md) (mandatory `skills:`), [WORKER-PROCEDURE](WORKER-PROCEDURE.md) (`Skills applied:`), [OWNER-ACTIONS](OWNER-ACTIONS.md) OA-21, PROJECT-STATUS, SESSION-HANDOVER §5. Evidence under [skill-compat-2026-12-11](../research/evidence/skill-compat-2026-12-11/).
 - Continuing rule for every architect/worker: task-specific skill selection only; Graphify before exploration; OpenSpec for applicable changes; report applied skills with evidence; no duplicate installs / paid services / unreviewed hooks.
 
+## 2026-12-11 — M11-02 a11y merged (#99)
+
+- Reviewed worker `ff44212c` IMPL `d8ff4479`: audit checklist, F1–F7 AA remediations, `a11y-m11-02.test.ts`, living `web-ui` sync (split premium audit requirement).
+- Merged `task/m11-02-web-a11y` → `docs/foundation` (`b63ea17`). Killed+archived worker. REVIEW `1cb4d702` finished.
+- Next: M11-04 task templates (Wave 11 remainder). M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.

@@ -195,4 +195,5 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - Gates after M10-02: `npm run check` 1945 pass / 0 fail / 26 skipped; `openspec validate --all --strict` 41/41; EGM suites 18/18. After M10-04: `web:test` 271/271.
 - Watchdog Cursor delivery already on foundation as `9541302`.
 - Remaining Wave 10: only REVIEW M10-06 (`f7f40df3`) — OA-20; primary `92f67aac` must release. No further revive/replace.
+- **Watchdog ESCALATE (`f7f40df3`) 2026-12-11:** recovery 2/2 already exhausted; lease holder acknowledged, did not revive/replace, confirmed OA-20. Independent queue empty (0 ready / 0 pending).
 

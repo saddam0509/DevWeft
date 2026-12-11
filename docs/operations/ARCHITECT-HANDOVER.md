@@ -205,6 +205,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 - Owner standing mandate: continuous autonomous roadmap completion while lease held; routine commit/push/continue authorised; empty queue is not a stop.
 - Next product wave after Wave 10 remainder (M10-06 / OA-20): **Wave 11** — learning panels (learning-support UI), task templates, accessibility audit (WCAG 2.2 AA), README screenshots, “first 10 minutes” guide (ADR-041 delivery note).
+- **Wave 11 in flight (2026-12-11):** `m11-01-learning-panels` on `docs/foundation` (`df2ce59`); issues #98/#99/#100; IMPL `56055ca0` + REVIEW `a19e27fd`; OpenCode worker `d58983c0` (`impl-m11-01-learning`, Coding Free Fallback OmniRoute) in worktree `m11-01-learning-panels`. M10-06 independent check green (1932 pass) with uncommitted sandbox test — still OA-20.
 
 ## 2026-12-11 — Skill compatibility and usage enforcement (epoch 5)
 

@@ -19,6 +19,12 @@ interface DiscoveryReport {
     version: string | null;
     signedIn: boolean | null;     // null when it cannot be told without a network call
     models: string[];             // provider/model ids the agent lists locally; [] when unknown
+    plugins?: Array<{             // ADR-042; absent when not checked
+      id: 'tokeneconomizer' | 'egm';
+      installed: boolean | null;  // null when it cannot be told locally
+      enabled: boolean | null;
+      version: string | null;
+    }>;
   }>;
   gateways: Array<{
     id: 'omniroute' | 'magpie';
@@ -159,5 +165,32 @@ interface Dashboard {
   recentEscalations: Array<{ taskId: string; at: string; reason: string }>;
   freeRuns: number;                            // attempts run on free-class models
   paidRuns: number;
+  tokenEconomizer?: Array<{                    // ADR-042; read from `te status --json`, never estimated
+    projectId: string;
+    host: 'claude' | 'codex' | 'opencode';
+    sessions: number;
+    effectiveTokens: number;
+    overheadTokens: number;                    // the plugin's own model calls
+    factsInjected: number;
+    nudges: number;
+    toolpruneProposal: string[];               // proposed, never applied by DevWeft
+  }>;
 }
 ```
+
+## Agent plugins (ADR-042)
+
+```ts
+// GET /v1/setup/plugins — plugin catalogue with per-agent install state (read scope)
+interface AgentPluginOffer {
+  id: 'tokeneconomizer' | 'egm';
+  name: string;
+  licence: 'MIT' | 'Apache-2.0';
+  summary: string;                    // what it does, in one sentence
+  changes: string[];                  // what installing changes on this machine, listed before consent
+  agents: Array<{ agent: 'claude-code' | 'codex' | 'opencode'; installed: boolean | null; installable: boolean; reason: string | null }>;
+}
+// POST /v1/setup/plugins/:id/install  { agent, confirm: true }  (local scope, human principal only)
+// → { ok: boolean; detail: string; commands: string[][] }  // argv arrays actually run, for the record
+```
+

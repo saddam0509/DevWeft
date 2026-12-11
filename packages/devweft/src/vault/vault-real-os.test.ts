@@ -24,6 +24,7 @@ import {
 import type { VaultCommandRunner } from './index.ts';
 
 const SECRET = 'sk-fakeRealOsSecret...a9F2';
+const SECRET_B64 = Buffer.from(SECRET, 'utf8').toString('base64');
 
 interface Call {
   file: string;
@@ -125,12 +126,15 @@ test('real Windows DPAPI: put/get/remove round trip with owner-only ACL (skipped
     // The secret travelled only on the PowerShell store call's stdin.
     const stdinIndexes = new Set<number>();
     calls.forEach((call, i) => {
-      if (call.file === powershellPath && call.input === SECRET) stdinIndexes.add(i);
+      if (call.file === powershellPath && call.input === SECRET_B64) stdinIndexes.add(i);
     });
-    assert.ok(stdinIndexes.size >= 1, 'at least one PowerShell call carried the secret on stdin');
+    assert.ok(stdinIndexes.size >= 1, 'at least one PowerShell call carried the secret on stdin (base64)');
     assertArgvNeverContains(calls, SECRET, stdinIndexes);
+    assertArgvNeverContains(calls, SECRET_B64, stdinIndexes);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // shortcut: the owner-only ACL can make Windows refuse to delete the throwaway temp dir;
+    // a cleanup failure must not mask the real assertion result.
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* leave the temp dir */ }
   }
 });
 

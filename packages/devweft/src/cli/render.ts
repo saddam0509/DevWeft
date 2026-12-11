@@ -111,6 +111,21 @@ export function parseConfigValue(spec: KeySpec, raw: string): string | number | 
       }
       return raw.split(',').map((s) => s.trim()).filter((s) => s !== '');
     }
+    case 'roles': {
+      // M9-04: `config set roles '<json>'` — the object is parsed here and
+      // validated by the config write path (setConfigValue). Managed
+      // day-to-day through `devweft roles`, never hand-edited JSON.
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error(`"${raw}" is not valid JSON for ${spec.key}`);
+      }
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw new Error(`roles value must be a JSON object for ${spec.key}`);
+      }
+      return parsed as never;
+    }
     default:
       throw new Error(`unsupported config kind for ${spec.key}`);
   }

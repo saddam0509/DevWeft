@@ -187,7 +187,7 @@ Per-project leadership configuration SHALL be read through `GET /v1/projects/:id
 - **THEN** it reports the controller unreachable without opening the store
 
 ### Requirement: Automatic succession uses merit ranking over eligible architects
-In automatic mode the controller SHALL choose the next leader as the top of `rank()` over architect candidates that pass `eligible()` with the architect role, using the same stored evidence as worker scheduling (DW-007, DW-008; ADR-021).
+In automatic mode the controller SHALL choose the next leader as the top of `rank()` over architect candidates that pass `eligible()` with the architect role, using the same stored evidence as worker scheduling; when the architect role configures a non-empty chain, the candidate pool SHALL be that chain's eligible members instead (DW-007, DW-008; ADR-021; ADR-041 decision 6).
 
 #### Scenario: Limit pause hands leadership to the ranked deputy
 - **WHEN** the current leader's account gets a limit pause and another architect candidate is eligible
@@ -196,6 +196,10 @@ In automatic mode the controller SHALL choose the next leader as the top of `ran
 #### Scenario: No eligible architect records vacancy
 - **WHEN** every architect candidate is ineligible
 - **THEN** the project's leadership becomes vacant, ready tasks continue, and finished work waits in the review queue
+
+#### Scenario: Architect chain bounds the leadership pool
+- **WHEN** the architect role configures a chain and leadership reconciles
+- **THEN** only chain members are leadership candidates, a non-chain candidate never leads, and vacancy is recorded when no chain member is eligible
 
 ### Requirement: Leadership is opt-in per project
 A project with no stored leadership configuration SHALL have no architect gate: the controller SHALL NOT reconcile, elect or record vacancy for it, and reviews proceed as without leadership (DW-007; ADR-021).

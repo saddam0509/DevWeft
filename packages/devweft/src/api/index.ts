@@ -4,7 +4,7 @@
 // file. Node built-ins only; no packages. Remote access (M7), the web UI
 // (M5) and CLI/controller wiring (M1-11) are later tasks.
 export { createApiServer } from './api.ts';
-export type { KnowledgeSearchSeam, QuotaSeam, DeviceSeam, VaultSeam } from './api.ts';
+export type { KnowledgeSearchSeam, QuotaSeam, DeviceSeam, DiscoverySeam, DiscoveryReportSeam, DashboardSeam, ConnectionTestSeam, RolesSeam, VaultSeam } from './api.ts';
 export { admit, remoteCookieId } from './admit.ts';
 export { requireBearerToken } from './token.ts';
 export { ApiError } from './types.ts';

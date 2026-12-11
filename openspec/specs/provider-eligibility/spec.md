@@ -197,7 +197,7 @@ The system SHALL NOT include merit scoring in `eligible()`; DW-008 merit ranking
 - **THEN** `eligible()` reports `denied` regardless of merit
 
 ### Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed
-DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-overlay.json` (never a project), never write it, and use an entry as owner-reviewed evidence (access, price, limit, tool calls, listing) where stored evidence is missing. It SHALL refuse the whole file (no overlay candidates, a `doctor` failure) if it is not owner-only, is invalid, lacks `reviewedBy`/`reviewedAt`/`evidence`, or declares a gateway route. (ADR-021, ADR-038; DW-006, DW-023)
+DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-overlay.json`, never a project; SHALL write it only after explicit UI or CLI confirmation; and SHALL use an entry as owner-reviewed evidence (access, price, limit, tools, listing) when stored evidence lacks it. It SHALL refuse the whole file (no overlay candidates; `doctor` fails) if it is not owner-only or valid, lacks `reviewedBy`/`reviewedAt`/`evidence`, or declares a gateway route. (ADR-021/038/041; DW-006/023)
 
 #### Scenario: Owner-only reviewed entry makes an allowed runner eligible
 - **WHEN** the owner-only file has a reviewed `local` entry with zero cost for a runner in `allowedRunners`
@@ -226,6 +226,14 @@ DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-o
 #### Scenario: Stored evidence wins over reviewed file evidence
 - **WHEN** stored catalogue or overlay-row evidence states a field for a runner AND the reviewed file entry states a different value for the same field
 - **THEN** the rebuilt candidate carries the stored value and the file value is ignored for that field
+
+#### Scenario: Confirmed write stores the entry owner-only and the controller reloads it
+- **WHEN** a user confirms an overlay entry through the UI or CLI write path
+- **THEN** the file is written atomically at owner-only permissions with `reviewedBy`, `reviewedAt` and `evidence` from the confirmation, and the running controller uses the entry on its next scheduling pass without a restart
+
+#### Scenario: Unconfirmed or gateway entries are never written
+- **WHEN** a write lacks the explicit acknowledgement, or the entry declares a gateway route
+- **THEN** nothing is written and the existing file is unchanged
 
 ### Requirement: Eligibility candidates are backed by provider evidence
 The resolver SHALL derive candidate capability, access and cost only from the catalogue, live listing and reviewed overlay evidence. A free-only gateway route SHALL be eligible only if each upstream member it can select is eligible under the current policy. (ADR-021, ADR-038; DW-005, DW-011, DW-023)
@@ -309,3 +317,14 @@ Provider API keys SHALL be stored and read only through the OS keychain method s
 #### Scenario: No backend means no storage
 - **WHEN** neither an OS keychain tool nor a fallback passphrase is available
 - **THEN** adding a key is refused, nothing is stored in the database or on disk, and eligibility evidence is unchanged
+
+### Requirement: Overlay writes reuse the loader rules atomically
+Every overlay write SHALL validate the entry with the same rules the loader enforces (authorised access, required review fields, finite costs, positive context), SHALL refuse gateway routes, and SHALL replace the file atomically (temp plus rename) keeping it owner-only. (ADR-041 decision 3; ADR-021; DW-006)
+
+#### Scenario: Malformed entry is refused without touching the file
+- **WHEN** an entry to write has a bad access class, a negative cost, or a missing review field
+- **THEN** the write is refused naming the field and the existing file stays byte-identical
+
+#### Scenario: Re-adding a provider/model replaces its entry in place
+- **WHEN** an entry for an already-stored provider/model is confirmed and written
+- **THEN** the file holds exactly one entry for that provider/model with the new values, and other entries are unchanged

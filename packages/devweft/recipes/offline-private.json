@@ -1,0 +1,46 @@
+{
+  "id": "offline-private",
+  "name": "Offline & private",
+  "tagline": "Runs entirely on this machine",
+  "description": "No cloud calls: a local model server (Ollama or LM Studio) serves the models, the spend policy is free-only, and prompts never leave the machine. The plan names each locally listed model; applying approves the ones the server lists, at local (free by class) access.",
+  "audience": "learner",
+  "costClass": "free",
+  "evidenceDate": "2026-12-11",
+  "requires": [
+    { "kind": "local-server", "id": "ollama", "optional": true },
+    { "kind": "local-server", "id": "lmstudio", "optional": true }
+  ],
+  "config": {
+    "spendPolicy": "free-only",
+    "catalogueRefresh": false
+  },
+  "roles": {
+    "version": 1,
+    "assignments": [
+      { "role": "architect", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "planner", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "coder", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "reviewer", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "tester", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "docs", "enabled": true, "chain": [], "rules": { "freeOnly": true, "budgetCeiling": null, "requireToolCalls": false } }
+    ]
+  },
+  "overlayEntries": [
+    {
+      "provider": "ollama",
+      "model": "llama3.1",
+      "access": "local",
+      "claimedFree": true,
+      "evidence": "Local access class: the model runs on this machine; no per-token price exists (ADR-021 price class).",
+      "evidenceUrl": null
+    },
+    {
+      "provider": "lmstudio",
+      "model": "local-model",
+      "access": "local",
+      "claimedFree": true,
+      "evidence": "Local access class: the model runs on this machine; no per-token price exists (ADR-021 price class).",
+      "evidenceUrl": null
+    }
+  ]
+}

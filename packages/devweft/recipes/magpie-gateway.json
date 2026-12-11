@@ -1,0 +1,27 @@
+{
+  "id": "magpie-gateway",
+  "name": "Magpie gateway",
+  "tagline": "Alternative loopback gateway, API-key only",
+  "description": "Routes work through a locally running Magpie gateway (MIT, ADR-015 alternative adapter). Magpie is API-key/local only and no alias or port is stated in the register, so this recipe sets no gateway address and claims no model free: point gatewayBaseUrl at your loopback Magpie and approve its listed models through the reviewed overlay.",
+  "audience": "professional",
+  "costClass": "paid",
+  "evidenceDate": "2026-12-11",
+  "requires": [
+    { "kind": "gateway", "id": "magpie", "optional": false }
+  ],
+  "config": {
+    "spendPolicy": "budget"
+  },
+  "roles": {
+    "version": 1,
+    "assignments": [
+      { "role": "architect", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "planner", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "coder", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "reviewer", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "tester", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "docs", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } }
+    ]
+  },
+  "overlayEntries": []
+}

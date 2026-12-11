@@ -111,6 +111,18 @@ export interface RolesSeam {
 }
 
 /**
+ * Injected recipes view (M9-05, ADR-041 decision 4; ADR-017/018): serve
+ * passes the controller-owned recipes module through `createApiServer`
+ * options. The api module never imports the recipes module. Absent ⇒
+ * the recipe routes answer 501 like other unwired seams. Shapes are
+ * declared structurally here.
+ */
+export interface RecipesSeam {
+  list(): unknown;
+  get(id: string): unknown;
+}
+
+/**
  * Injected licences view (M5-02, DW-001; ADR-028): serve passes a reader
  * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
  * `devweft about --licences`) through `createApiServer` options. Absent
@@ -227,7 +239,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'vault-status' | 'vault-keys' | 'vault-command' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'roles-get' | 'roles-preview';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command';
 }
 
 const ROUTES: readonly Route[] = [
@@ -386,6 +398,19 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'roles'], scope: 'read', kind: 'roles-get' },
   { method: 'GET', segments: ['v1', 'roles', 'preview'], scope: 'read', kind: 'roles-preview' },
   { method: 'PUT', segments: ['v1', 'roles'], scope: 'local', kind: 'command' },
+  // --- M9-05 starter recipes + confirmed overlay writes (ADR-041
+  // decisions 3–4; DW-005) ---
+  // The literal `import` segment is declared before `:id` so it cannot
+  // shadow-match. Reads are read-scope and served from the injected
+  // recipes seam; mutations are local-scope and delegate to the serve
+  // handler, which gates them with the human-principal check and writes
+  // through the validated setters / confirmed overlay writer.
+  { method: 'GET', segments: ['v1', 'recipes'], scope: 'read', kind: 'recipes-list' },
+  { method: 'GET', segments: ['v1', 'recipes', ':id'], scope: 'read', kind: 'recipes-get' },
+  { method: 'POST', segments: ['v1', 'recipes', 'import'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'recipes', ':id', 'plan'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'recipes', ':id', 'apply'], scope: 'local', kind: 'command' },
+  { method: 'POST', segments: ['v1', 'overlay', 'entries'], scope: 'local', kind: 'command' },
 ];
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
@@ -570,6 +595,8 @@ interface ApiInternals {
   connectionTest?: ConnectionTestSeam | undefined;
   /** Injected roles seam (M9-04); absent ⇒ roles routes answer 501. */
   roles?: RolesSeam | undefined;
+  /** Injected recipes seam (M9-05); absent ⇒ recipe routes answer 501. */
+  recipes?: RecipesSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -755,7 +782,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; vault?: VaultSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; roles?: RolesSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -780,6 +807,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     dashboard: options.dashboard,
     connectionTest: options.connectionTest,
     roles: options.roles,
+    recipes: options.recipes,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -1915,6 +1943,41 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, { roles: internals.roles.roles() }, redactor);
             } catch {
               writeEnvelope(res, 503, 'roles-unavailable', 'roles view unavailable', redactor);
+            }
+            return;
+          }
+          case 'recipes-list': {
+            // Recipe summaries (M9-05; ADR-017/018): read scope, served
+            // from the injected recipes seam (bundled + imported).
+            // Unwired ⇒ 501, never a fabricated list.
+            if (!internals.recipes) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, { recipes: internals.recipes.list() }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'recipes-unavailable', 'recipes view unavailable', redactor);
+            }
+            return;
+          }
+          case 'recipes-get': {
+            // One recipe by id (M9-05): read scope. Unknown id ⇒ the
+            // standard not-found envelope.
+            if (!internals.recipes) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const recipeId = decodeURIComponent(params.id as string);
+            try {
+              const recipe = internals.recipes.get(recipeId);
+              if (recipe === null || recipe === undefined) {
+                writeEnvelope(res, 404, 'not-found', `unknown recipe "${recipeId}"`, redactor);
+                return;
+              }
+              writeJson(res, 200, { recipe }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'recipes-unavailable', 'recipe view unavailable', redactor);
             }
             return;
           }

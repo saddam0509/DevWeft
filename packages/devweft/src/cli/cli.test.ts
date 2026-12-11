@@ -149,6 +149,8 @@ test('per-command help prints only that command usage for every command (table-d
       ['quota', 'devweft quota'],
       ['leader', 'devweft leader'],
       ['roles', 'devweft roles'],
+      ['recipe', 'devweft recipe'],
+      ['overlay', 'devweft overlay'],
       ['key', 'devweft key'],
       ['knowledge', 'devweft knowledge'],
       ['supervise', 'devweft supervise'],

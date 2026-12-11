@@ -239,3 +239,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - Cursor repaired cooperative handover in `294d899` and transferred the lease to Codex. Codex verified and acknowledged epoch 6. The live handover and all 66 watchdog unittest cases passed.
 - Codex claimed REVIEW M12-01 (`a385d94d`), inspected the Setup deep-link and main-landmark skip-link diff against the delta spec, and reran strict change validation, the diff whitespace check and all 314 web tests. Those checks passed. The watchdog flagged the open claim at 22:54 Asia/Dhaka. Codex released it back to pending while integration awaits authorization. Preserve the worker and its saved diff.
 - Automatic priority handback, quota recovery and native Grok migration remain open. M10-06 remains blocked by OA-20.
+
+## Continuous product completion
+
+At each handover, verify the authoritative lease and carry forward the completion matrix in ROADMAP.md. Preserve worker worktrees and tests, distinguish actual execution from CI and fixture evidence, and continue the next independent eligible task. Final evaluation covers the installed application, branding, public website, documentation and release gates.

@@ -98,3 +98,9 @@ DevWeft rules for graphify ([ADR-037](docs/decisions/ADR-037-GRAPHIFY-AND-SKILLS
 - The graph is built locally and deterministically (`graphify update .`): no LLM backend, no cloud, no API keys. Do not run `graphify extract` with a model backend, `graphify add`, or any export that pushes data.
 - Verify every graph finding against the source file and line before relying on it.
 - Workers never commit `graphify-out/`; they may run `graphify update .` locally for their own use. The lead architect refreshes and commits `graph.json` and `GRAPH_REPORT.md` after integrating work and at phase completion.
+
+## Product completion mandate
+
+The lease holder owns continuous delivery across the approved roadmap. Use the completion matrix in [ROADMAP.md](ROADMAP.md) at each handover. Continue independent work when a release gate or owner action is pending. Reuse the existing OpenSpec, Graphify, Agent Manager and approved free-model workflows. Workers must report the task-specific skills they applied and their verification evidence.
+
+Release acceptance includes verified graphical and terminal workflows, original branding, a verified React website ready for free static hosting, accurate repository documentation, and a clean installation and hands-on end-to-end run on Ubuntu using a disposable project. Record local, CI and unverified results separately. The owner has authorised validated commits, reviewed merges and non-force pushes to docs/foundation, routine issue maintenance, local installation and testing, and website development. Spending, protected branches, credentials, external website publication and destructive actions retain their existing boundaries.

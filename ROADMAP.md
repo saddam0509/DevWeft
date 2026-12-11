@@ -14,3 +14,20 @@ Sequence approved for development on 2026-12-09 under the integration-first stra
 | M7 | Optional remote access, community plugins, release and specialist tools | Authenticated remote management, documented public interfaces and security policy |
 
 Cross-platform design, security and cost controls begin at M0; release sequencing may change after component evaluation. Avoid broad infrastructure detours: first usable milestone must demonstrate real development outcomes.
+
+## Completion matrix
+
+| Capability | Current evidence and interface | Release acceptance still required |
+|---|---|---|
+| Project setup and durable tasks | CLI, web and TUI foundations integrated. Wave 12 adds onboarding deep-link and keyboard bypass. | Install the packaged build and verify project registration, creation, dependency ordering, restart and continued operation on a disposable repository. |
+| Agent execution and scheduling | Process and Agent Manager adapters, candidate scheduling and quota views integrated. | Verify real free-provider execution through review, failure recovery, measurable resource use and supported-platform boundaries. |
+| Leadership and watchdog | Cooperative Cursor-to-Codex transfer observed at epoch 6. | Verify ordered recovery, explicit handback, activation delivery, all-unavailable recovery and native Grok compatibility under ADR-040. |
+| Skills, plugins and evidence | Registry, policy, EGM and TokenEconomizer integrated. | Audit real workflows for consent, correct scope, evidence, and no duplicate hooks. Keep the approved plugin inventory authoritative. |
+| Review, Git and browser | Review controls, protected merge boundary and browser evidence paths implemented. | Run installed end-to-end review and evidence workflows. Resolve M10-06 claim separately in OA-20. |
+| Providers, keys and onboarding | Vault, provider discovery, recipes and roles web surfaces integrated. | Exercise locked vault, bad credentials, provider outages and first-run flows. Verify coverage against approved APIs. |
+| Web and TUI | Wave 11 learning, accessibility and task templates plus mission-control UI/TUI. | Audit supported capabilities and verify actual interactions, resize, keyboard, desktop/mobile, errors and accessibility. |
+| Packaging and release | SEA and platform gates exist. | Verify intended Ubuntu install, launch, upgrade and rollback, then capture real screenshots and demonstrations. Record macOS/Windows evidence and limits separately. |
+| Website and brand | Scope approved in owner mandate. Implementation evidence pending. | Deliver original SVG and raster assets, and verify React production build, accurate product claims, accessibility, metadata and free-host instructions. |
+| Repository and documentation | README, first-run guide, ADRs, contribution and security guidance exist. | Refresh from the installed product, verify links and commands, document support and owner-only release blockers. |
+
+Product acceptance requires actual installed CLI, terminal and graphical workflows, security and licence gates, and a tested production website build. Use the existing planning and OpenSpec records for task-level evidence. The owner retains release promotion, external publication, protected-branch changes and spending decisions.

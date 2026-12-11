@@ -2,7 +2,10 @@
 // Every failure is classified into an explicit UI state (failure.ts);
 // the session cookie is HttpOnly — this code never reads it.
 import { classifyFailure, type FailureState } from './failure.ts';
+import type { LearningAidsView, LearningExplanationView } from './learning.ts';
 import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
+
+export type { LearningAidsView, LearningExplanationView, LearningChecklistView, LearningGitAidView } from './learning.ts';
 
 export type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
 
@@ -547,6 +550,35 @@ export async function importRecipe(recipe: unknown): Promise<ApiResult<RecipeSum
   const result = await postJson('/v1/recipes/import', { recipe });
   if (!result.ok) return result;
   return { ok: true, value: (result.value as { recipe: RecipeSummary }).recipe };
+}
+
+/** `GET /v1/learning/project/:projectId/aids` (M11-01): structure, Git aids, checklist entry point. */
+export async function getLearningAids(projectId: string): Promise<ApiResult<LearningAidsView>> {
+  const result = await getJson(`/v1/learning/project/${encodeURIComponent(projectId)}/aids`);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as LearningAidsView };
+}
+
+/** `GET /v1/learning/explanations?taskId=` (M11-01): labelled stored records only. */
+export async function getLearningExplanations(taskId: string): Promise<ApiResult<LearningExplanationView[]>> {
+  const result = await getJson(`/v1/learning/explanations?taskId=${encodeURIComponent(taskId)}`);
+  if (!result.ok) return result;
+  const body = result.value as { explanations?: LearningExplanationView[] };
+  return { ok: true, value: body.explanations ?? [] };
+}
+
+export interface LearningExplainOutcomeView {
+  taskId: string;
+  status: string;
+  reason?: string;
+  detail?: string;
+}
+
+/** `POST /v1/learning/tasks/:taskId/explain` (M11-01): explicit generate request. */
+export async function postLearningExplain(taskId: string, projectId: string): Promise<ApiResult<LearningExplainOutcomeView>> {
+  const result = await sendJson(`/v1/learning/tasks/${encodeURIComponent(taskId)}/explain`, 'POST', { projectId });
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as LearningExplainOutcomeView };
 }
 
 /** POST an approval decision; the server envelope is authoritative. */

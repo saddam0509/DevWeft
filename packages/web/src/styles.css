@@ -1137,6 +1137,36 @@ tbody tr:nth-child(even) {
   margin: 0 0 var(--space-1);
 }
 
+/* Learning aids panel (M11-01): embedded in the task/diff/failure
+   sheet, never a separate surface — plain labelled help text. */
+.learning-panel {
+  margin: var(--space-2) 0;
+}
+
+.learning-panel h3 {
+  font-size: var(--text-section);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0 0 var(--space-1);
+}
+
+.learning-label {
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.learning-explanation p,
+.learning-git-aid,
+.learning-checklist-offer {
+  margin: 0 0 var(--space-1);
+}
+
+.learning-empty {
+  color: var(--text-muted);
+}
+
 .sheet-meta {
   color: var(--text-muted);
   font-size: 0.9rem;

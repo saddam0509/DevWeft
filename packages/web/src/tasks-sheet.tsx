@@ -4,9 +4,10 @@
 // trapped while open, Escape closes, focus restored on close. The
 // markup itself is the JSX-free `TaskSheet` in tasks-view.ts.
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { getTask, getTaskDiff, type StoredEventView, type TaskSummary } from './api.ts';
+import { getLearningAids, getLearningExplanations, getTask, getTaskDiff, type LearningAidsView, type LearningExplanationView, type StoredEventView, type TaskSummary } from './api.ts';
 import { classifyFailure, type FailureState } from './failure.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
+import { failedCheckIdFromEvents } from './learning.ts';
 import { TaskSheet } from './tasks-view.ts';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -22,6 +23,8 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
   const [detail, setDetail] = useState<TaskSummary | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [events, setEvents] = useState<StoredEventView[]>([]);
+  const [learningAids, setLearningAids] = useState<LearningAidsView | null>(null);
+  const [learningExplanations, setLearningExplanations] = useState<LearningExplanationView[]>([]);
   const [diff, setDiff] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const returnFocusRef = useRef<Element | null>(null);
@@ -41,6 +44,18 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
       if (cancelled) return;
       if (result.ok) setDiff(result.value);
       else setDiff('');
+    })();
+    // M11-01: the learning panel hides itself when off or 501, so a
+    // failed read simply leaves the aids unset.
+    if (task.projectId) {
+      void (async () => {
+        const result = await getLearningAids(task.projectId);
+        if (!cancelled && result.ok) setLearningAids(result.value);
+      })();
+    }
+    void (async () => {
+      const result = await getLearningExplanations(task.id);
+      if (!cancelled && result.ok) setLearningExplanations(result.value);
     })();
     const source = new EventSource('/v1/events');
     source.onmessage = (ev) => {
@@ -123,6 +138,9 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
         diffContent: failure ? <p role="status">{failure.message}</p> : diffContent,
         events,
         onClose: close,
+        learningAids,
+        learningExplanations,
+        failedCheckId: failedCheckIdFromEvents(events),
         children,
       })}
     </div>

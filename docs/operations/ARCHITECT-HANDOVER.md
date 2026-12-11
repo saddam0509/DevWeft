@@ -233,3 +233,9 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - Reviewed worker `50674dc9`: catalogue/API/CLI/web New-task; archive `2026-12-11-m11-04-task-templates`; living `task-templates` Purpose fixed; merge `2dd29a4` / feat `7dd6f5b`; pushed `71cbef6`; #101 closed via `gh`; worker kill→archive. REVIEW `96c61eba` finished.
 - **Watchdog ESCALATE (`f7f40df3`) re-acked ~22:19 Asia/Dhaka:** recovery 2/2 exhausted; OA-20 already filed; no revive/replace; do not kill primary `92f67aac`. Continue independent work.
 - **Wave 12 next:** setup deep-link (TE empty state → Setup > Agent plugins step) + skip-link a11y (deferred from M11-02 checklist). M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
+
+## 2026-12-11 — Codex takes epoch 6
+
+- Cursor repaired cooperative handover in `294d899` and transferred the lease to Codex. Codex verified and acknowledged epoch 6. The live handover and all 66 watchdog unittest cases passed.
+- Codex claimed REVIEW M12-01 (`a385d94d`), inspected the Setup deep-link and main-landmark skip-link diff against the delta spec, and reran strict change validation, the diff whitespace check and all 314 web tests. Those checks passed. The watchdog flagged the open claim at 22:54 Asia/Dhaka. Codex released it back to pending while integration awaits authorization. Preserve the worker and its saved diff.
+- Automatic priority handback, quota recovery and native Grok migration remain open. M10-06 remains blocked by OA-20.

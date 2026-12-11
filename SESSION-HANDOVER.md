@@ -86,21 +86,18 @@ Option C: maximum practical source/component reuse with a DevWeft-owned modular 
 
 ## 8. Exact next conversation task
 
-### Leadership-transfer repair (2026-12-11 ~22:50 Asia/Dhaka)
+### Leadership transferred to Codex (2026-12-11 ~22:46 UTC) — Cursor STANDBY
 
-Owner authorised Cursor (`2cdb5708`, epoch 5) to resume **only** to fix defective `lease handover --to` (wrote `holder: null`). OpenSpec `ops-lease-handover-holder-id` + unit tests (66/66). After push: transfer to `architect-backup` (`4a0d0f77`) with the corrected CLI; Cursor returns to standby. Do **not** run the old null-holder handover. Leave Grok migration / AM status-detect / failover redesign to Codex. Preserve workers.
+Repair complete: `lease handover --to` now writes a real holder ID. Live transfer succeeded — epoch **6**, holder `4a0d0f77` (`architect-backup`), `acked_epoch` 6. Cursor `2cdb5708` is **standby**; do not resume product work or outdated queue instructions. Leave Grok migration / AM status-detect / failover redesign to Codex. Preserve workers.
 
-### Prior Codex architectural handover snapshot (still valid for product queue)
-
-**Lease at repair start (before corrected transfer):**
-- Epoch **5**, holder `2cdb5708` (`architect-backup-cursor`), role backup, state `active`, `acked_epoch` 5.
-- `handback_requested: true`, `handback_ready: false`.
+**Lease (current):**
+- Epoch **6**, holder `4a0d0f77` (`architect-backup`), role backup, state `active`, `acked_epoch` 6 (ack at 2026-12-11T16:46:30Z).
+- History `handover` event has non-null `to: 4a0d0f77`.
 - Watchdog: mode `active`. Open findings: `non-holder-review-claim:f7f40df3:92f67aac` (OA-20); do not revive primary.
 
-**Integration baseline (clean after this repair commit):**
-- Branch `docs/foundation` — lease-handover holder-ID fix + living `development-architect-lease` spec; `openspec validate --all --strict` 45/45; watchdog tests 66/66.
-- Active OpenSpec changes: `ops-lease-handover-holder-id` (archive after live transfer+ack); `m12-01-setup-deeplink-skiplink/` (issue #102).
-- Prior tip before repair: `4c583d6` (Codex handover checkpoint).
+**Integration baseline:**
+- Branch `docs/foundation` @ lease-handover fix (`294d899`+) + living `development-architect-lease`; archive `2026-12-11-ops-lease-handover-holder-id`.
+- Active OpenSpec: `m12-01-setup-deeplink-skiplink/` (#102).
 
 **Active workers / sessions (PRESERVE — do not kill/archive):**
 | Session | Id | Tool | Path / branch | Status |

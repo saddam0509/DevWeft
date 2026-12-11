@@ -485,7 +485,14 @@ class EndToEnd(unittest.TestCase):
         lease["acked_epoch"] = lease["epoch"]
         w.save_lease(lease)
         w.check()  # -> handback-pending, asks the backup
-        w.check()  # backup idle + clean tree + no REVIEW claims -> handback
+        # explicit safe-checkpoint acknowledgement bound to epoch and target (the fence)
+        lease = w.load_lease()
+        self.assertEqual(lease["state"], "handback-pending")
+        lease["handback_ready"] = True
+        lease["handback_ready_meta"] = {"epoch": lease["epoch"], "to_name": "architect", "to_id": "arch1",
+                                        "from_name": "architect-backup", "t": w.iso_ts(time.time())}
+        w.save_lease(lease)
+        w.check()  # clean tree + no REVIEW claims + explicit ready + fresh target -> handback
         lease = w.load_lease()
         self.assertEqual((lease["epoch"], lease["holder"]), (3, "arch1"))
         w.check()  # repeated pass: no duplicate handback messages
@@ -567,10 +574,10 @@ def hist_since(since, cls="quota", name="architect"):
     return {name: [(since, cls)]}
 
 
-def plan(lease=None, hist=None, entries=None, cls=None, paused=False, now=NOW, git=None, review=None, cfgd=None):
+def plan(lease=None, hist=None, entries=None, cls=None, paused=False, now=NOW, git=None, review=None, cfgd=None, resets=None):
     return w.plan_lease(lease or arch_lease("arch1", "architect"), roster(entries or live_entries()),
                         cls or classes(), hist or hist_since(now - 200, "quota", "architect"),
-                        paused, now, git or {}, review or [], cfgd or cfg())
+                        paused, now, git or {}, review or [], cfgd or cfg(), quota_resets=resets)
 
 
 def kinds_of(actions):
@@ -752,15 +759,35 @@ class LeasePlan(unittest.TestCase):
         actions = plan(lease=lease, entries=entries, cls=cls,
                        hist=hist_since(NOW - 601, "available", "architect"), git={"merge_in_progress": False, "clean": True})
         self.assertIn("handback-pending", kinds_of(actions))
+        # the fence: a bare ready flag (or idle backup) is never sufficient; explicit
+        # epoch/target-bound acknowledgement is required (spec: no implicit handback).
+        # No target was ever persisted for this pending lease, so the first pass also
+        # persists the candidate (handback-pending retarget) with readiness cleared.
         pend = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
                           state="handback-pending", acked_epoch=3, handback_ready=True, history=[])
         actions = plan(lease=pend, entries=entries, cls=cls, hist=hist_since(NOW - 601, "available", "architect"),
                        git={"merge_in_progress": False, "clean": True})
+        self.assertNotIn("handback", kinds_of(actions))
+        self.assertIn("handback-pending", kinds_of(actions))
+        pend["handback_target"], pend["handback_target_id"] = actions[0].get("to_name"), actions[0].get("to_id")
+        pend["handback_ready"] = False
+        actions = plan(lease=pend, entries=entries, cls=cls, hist=hist_since(NOW - 601, "available", "architect"),
+                       git={"merge_in_progress": False, "clean": True})
+        self.assertNotIn("handback", kinds_of(actions))
+        self.assertIn("handback-request", kinds_of(actions))
+        meta = {"epoch": 3, "to_name": "architect", "to_id": "arch1", "from_name": "architect-backup", "t": w.iso_ts(NOW - 60)}
+        pend2 = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                           state="handback-pending", acked_epoch=3, handback_ready=True,
+                           handback_ready_meta=meta, history=[])
+        actions = plan(lease=pend2, entries=entries, cls=cls, hist=hist_since(NOW - 601, "available", "architect"),
+                       git={"merge_in_progress": False, "clean": True})
         self.assertIn("handback", kinds_of(actions))
 
     def test_handback_waits_during_merge(self):
+        meta = {"epoch": 3, "to_name": "architect", "from_name": "architect-backup", "t": w.iso_ts(NOW - 60)}
         lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
-                           state="handback-pending", acked_epoch=3, handback_ready=True, history=[])
+                           state="handback-pending", acked_epoch=3, handback_ready=True,
+                           handback_ready_meta=meta, history=[])
         entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "idle",
                                       "running": True, "archived": False, "alive": True},
                                bak1={"name": "architect-backup", "tool": "codex", "status": "idle",
@@ -846,6 +873,8 @@ class LeaseFileAndCli(unittest.TestCase):
         ctx = "\n".join(c["context_patterns"]).lower()
         for needle in ("context window", "prompt is too long", "conversation is too long", "context limit"):
             self.assertIn(needle, ctx)
+        self.assertEqual(c["probe_interval_s"], 1800)
+        self.assertEqual(c["max_probes"], 12)
 
     def test_init_check_ack_and_permissions(self):
         rc, out, err = self.cli("lease", "init", "--session", "arch1")
@@ -927,6 +956,65 @@ class LeaseFileAndCli(unittest.TestCase):
         self.assertEqual(rc, 3, err)
         self.assertIn("REVIEW claims", err)
         self.assertEqual(w.load_lease()["holder"], "arch1")
+
+    def test_authoritative_ops_fenced_until_ack_but_check_stays_usable(self):
+        # Correction 4: while the new holder's epoch is unacked, authoritative CLI
+        # transitions (hold, handover, handback-ready) refuse; `lease check` (read-only)
+        # and `lease ack` stay usable so the holder can still establish itself.
+        self.cli("lease", "init", "--session", "arch1")
+        rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "arch1")
+        self.assertEqual(rc, 0, err)
+        lease = w.load_lease()
+        self.assertEqual((lease["epoch"], lease["holder"]), (2, "bak1"))
+        self.assertLess(lease["acked_epoch"], lease["epoch"])
+        # read-only check: usable before ack (this is how the holder confirms itself)
+        rc, out, err = self.cli("lease", "check", "--session", "bak1")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("2", out)
+        # authoritative hold before ack: refused, lease untouched
+        before = w.load_lease()
+        rc, _, err = self.cli("lease", "hold", "--reason", "quota",
+                              "--until", w.iso_ts(NOW + 3600), "--session", "bak1")
+        self.assertEqual(rc, 3, err)
+        self.assertIn("not yet acknowledged", err)
+        self.assertEqual(w.load_lease()["hold_until"], before["hold_until"])
+        # authoritative handover before ack: refused, epoch/holder untouched
+        rc, _, err = self.cli("lease", "handover", "--to", "architect-backup-cursor",
+                              "--session", "bak1")
+        self.assertEqual(rc, 3, err)
+        self.assertIn("not yet acknowledged", err)
+        cur = w.load_lease()
+        self.assertEqual((cur["epoch"], cur["holder"]), (2, "bak1"))
+        # handback-ready before ack: refused (also not in pending state here)
+        rc, _, err = self.cli("lease", "handback-ready", "--session", "bak1")
+        self.assertEqual(rc, 3, err)
+        # ack itself succeeds, then authoritative ops work again
+        rc, _, err = self.cli("lease", "ack", "--session", "bak1")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = self.cli("lease", "hold", "--reason", "quota",
+                              "--until", w.iso_ts(NOW + 3600), "--session", "bak1")
+        self.assertEqual(rc, 0, err)
+        self.assertIsNotNone(w.load_lease()["hold_until"])
+
+    def test_handback_ready_refused_before_ack_in_pending_state(self):
+        # backup holder unacked; even in handback-pending the readiness signal fences
+        self.cli("lease", "init", "--session", "arch1")
+        rc, _, err = self.cli("lease", "handover", "--to", "architect-backup", "--session", "arch1")
+        self.assertEqual(rc, 0, err)
+        lease = w.load_lease()
+        lease["state"] = "handback-pending"
+        lease["handback_target"] = "architect"
+        lease["handback_target_id"] = "arch1"
+        w.save_lease(lease)
+        rc, _, err = self.cli("lease", "handback-ready", "--session", "bak1")
+        self.assertEqual(rc, 3, err)
+        self.assertIn("not yet acknowledged", err)
+        self.assertFalse(w.load_lease().get("handback_ready"))
+        rc, _, err = self.cli("lease", "ack", "--session", "bak1")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = self.cli("lease", "handback-ready", "--session", "bak1")
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(w.load_lease()["handback_ready"])
 
     def test_handover_unacked_until_new_holder_acks(self):
         self.cli("lease", "init", "--session", "arch1")
@@ -1013,6 +1101,1010 @@ class LeaseFileAndCli(unittest.TestCase):
         lease = arch_lease(history=[{"event": "x", "t": str(i)} for i in range(60)])
         w.save_lease(lease)
         self.assertLessEqual(len(w.load_lease()["history"]), 50)
+
+
+class RecoveryProbeBudget(unittest.TestCase):
+    """Bounded quota/session recovery evidence (tasks 1.1)."""
+
+    def backup_lease(self, **extra):
+        lease = arch_lease("bak1", "architect-backup")
+        lease.update({"role": "backup", "epoch": 2, "acked_epoch": 2})
+        lease.update(extra)
+        return lease
+
+    def bak_hist(self):
+        return {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "available")],
+                "architect-backup-cursor": [(NOW - 4000, "available")]}
+
+    def test_primary_working_is_verified_immediately(self):
+        # a healthy primary (no quota history) working is positive evidence: handback-pending
+        # without a stability wait. (Quota-history recovery is covered separately in
+        # QuotaRecoveryEvidence and requires post-probe evidence.)
+        hist = {"architect": [(NOW - 100, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=self.backup_lease(), hist=hist,
+                 cls=classes(arch1="available", bak1="available"))
+        self.assertIn("handback-pending", kinds_of(a))
+
+    def test_idle_primary_needs_sustained_clean_window(self):
+        # idle alone is not recovery evidence: brief idle stays unverified
+        idle_entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "idle",
+                                           "running": True, "archived": False, "alive": True})
+        brief = {"architect": [(NOW - 100, "available")], "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=self.backup_lease(), entries=idle_entries, hist=brief,
+                 cls=classes(arch1="available", bak1="available"))
+        self.assertNotIn("handback-pending", kinds_of(a))
+        self.assertNotIn("transfer", kinds_of(a))
+        self.assertNotIn("handback", kinds_of(a))
+        # sustained clean idle (class `available` for the stable window) verifies
+        long = {"architect": [(NOW - 700, "available")], "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=self.backup_lease(), entries=idle_entries, hist=long,
+                 cls=classes(arch1="available", bak1="available"))
+        self.assertIn("handback-pending", kinds_of(a))
+
+    def test_unknown_status_never_verifies(self):
+        a = plan(lease=self.backup_lease(), hist=self.bak_hist(),
+                 cls=classes(arch1="unknown", bak1="available"))
+        self.assertNotIn("handback-pending", kinds_of(a))
+        self.assertNotIn("transfer", kinds_of(a))
+
+    def test_historical_quota_banner_is_not_recovery(self):
+        # the banner is gone from class (quota) -> still probing, never handback
+        a = plan(lease=self.backup_lease(), hist=self.bak_hist(),
+                 cls=classes(arch1="quota", bak1="available"))
+        self.assertNotIn("handback-pending", kinds_of(a))
+        self.assertNotIn("handback", kinds_of(a))
+        self.assertNotIn("transfer", kinds_of(a))
+
+    def test_probe_budget_is_bounded_per_target_and_epoch(self):
+        # probe.architect spent -> no more probes this epoch (working primary never probes)
+        lease = self.backup_lease(probe={"architect": {"epoch": 2, "n": 12, "t": w.iso_ts(NOW - 99999)}})
+        a = plan(lease=lease, hist=self.bak_hist(), cls=classes(arch1="quota", bak1="available"))
+        self.assertNotIn("probe-primary", kinds_of(a))
+        # a fresh epoch resets the budget
+        lease = self.backup_lease(epoch=3, acked_epoch=3,
+                                  probe={"architect": {"epoch": 2, "n": 12, "t": w.iso_ts(NOW - 99999)}})
+        a = plan(lease=lease, hist=self.bak_hist(), cls=classes(arch1="quota", bak1="available"))
+        self.assertIn("probe-primary", kinds_of(a))
+        # inside the interval no second probe leaks
+        lease = self.backup_lease(probe={"architect": {"epoch": 2, "n": 1, "t": w.iso_ts(NOW - 60)}})
+        a = plan(lease=lease, hist=self.bak_hist(), cls=classes(arch1="quota", bak1="available"))
+        self.assertNotIn("probe-primary", kinds_of(a))
+
+    def test_cursor_probe_uses_target_key(self):
+        # holder Codex, Cursor is the recovered target being probed later: probe key names the target
+        lease = arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=3, acked_epoch=3)
+        entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "errored",
+                                      "running": True, "archived": False, "alive": True},
+                               bak1={"name": "architect-backup", "tool": "codex", "status": "idle",
+                                     "running": True, "archived": False, "alive": True})
+        cls = classes(arch1="quota", bak1="quota", cur1="available")
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "quota")],
+                "architect-backup-cursor": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist)
+        probes = [x for x in a if x.get("kind") == "probe-primary"]
+        self.assertEqual(len(probes), 1)
+        self.assertEqual(probes[0].get("to_name"), "architect")
+
+
+class RecoveryOrdered(unittest.TestCase):
+    """Ordered candidate selection (tasks 1.1/1.3)."""
+
+    def test_codex_recovers_while_cursor_holds_leadership(self):
+        lease = arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=3, acked_epoch=3)
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "errored", "running": True,
+                   "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "working", "running": True,
+                  "archived": False, "alive": True})
+        cls = classes(arch1="quota", bak1="available", cur1="available")
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "available")],
+                "architect-backup-cursor": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist,
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertIn("handback-pending", kinds_of(a))
+        pend = [x for x in a if x.get("kind") == "handback-pending"][0]
+        self.assertEqual(pend.get("to_name"), "architect-backup")
+
+    def test_highest_priority_wins_claude_before_codex(self):
+        lease = arch_lease(state="no-architect", epoch=4, acked_epoch=3)
+        entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "working",
+                                      "running": True, "archived": False, "alive": True},
+                               bak1={"name": "architect-backup", "tool": "codex", "status": "working",
+                                     "running": True, "archived": False, "alive": True})
+        cls = classes(arch1="available", bak1="available", cur1="available")
+        hist = {"architect": [(NOW - 100, "available")], "architect-backup": [(NOW - 100, "available")],
+                "architect-backup-cursor": [(NOW - 100, "available")]}
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist)
+        self.assertIn("transfer", kinds_of(a))
+        tr = [x for x in a if x.get("kind") == "transfer"][0]
+        self.assertEqual(tr.get("to_name"), "architect")
+
+
+class HandbackCheckpointFence(unittest.TestCase):
+    """Explicit checkpoint readiness + fresh target validation (tasks 1.2)."""
+
+    def pending(self, **extra):
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                           state="handback-pending", acked_epoch=3)
+        lease.update(extra)
+        return lease
+
+    def entries(self):
+        return live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "working", "running": True,
+                   "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "idle", "running": True,
+                  "archived": False, "alive": True})
+
+    def test_no_implicit_handback_when_ready_absent(self):
+        # explicit acknowledgement is required: idle backup alone must not hand back.
+        # No candidate was ever persisted for this pending lease, so the first planner
+        # pass persists the candidate (handback-pending retarget, correction 4); only
+        # then is the (deduped) checkpoint request issued against that stored target.
+        a = plan(lease=self.pending(), entries=self.entries(),
+                 cls=classes(arch1="available", bak1="available"),
+                 hist=hist_since(NOW - 700, "available", "architect"),
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertNotIn("handback", kinds_of(a))
+        self.assertIn("handback-pending", kinds_of(a))
+        pend = self.pending()
+        hp = [x for x in a if x.get("kind") == "handback-pending"][0]
+        pend["handback_target"], pend["handback_target_id"] = hp.get("to_name"), hp.get("to_id")
+        a = plan(lease=pend, entries=self.entries(),
+                 cls=classes(arch1="available", bak1="available"),
+                 hist=hist_since(NOW - 700, "available", "architect"),
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertNotIn("handback", kinds_of(a))
+        self.assertIn("handback-request", kinds_of(a))
+
+    def test_explicit_ready_allows_handback(self):
+        ready_meta = {"epoch": 3, "to_name": "architect", "to_id": "arch1", "from_name": "architect-backup", "t": w.iso_ts(NOW - 120)}
+        lease = self.pending(handback_ready=True, handback_ready_meta=ready_meta)
+        a = plan(lease=lease, entries=self.entries(), cls=classes(arch1="available", bak1="available"),
+                 hist=hist_since(NOW - 700, "available", "architect"),
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertIn("handback", kinds_of(a))
+
+    def test_changed_target_invalidates_readiness(self):
+        # readiness was acknowledged for Codex; the pending target changed -> stale, no handback
+        ready_meta = {"epoch": 3, "to_name": "architect-backup", "from_name": "architect-backup-cursor",
+                      "t": w.iso_ts(NOW - 120)}
+        lease = arch_lease(holder="cur1", holder_name="architect-backup-cursor", role="backup",
+                           epoch=3, state="handback-pending", acked_epoch=3,
+                           handback_ready=True, handback_ready_meta=ready_meta)
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "working", "running": True,
+                   "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "working", "running": True,
+                  "archived": False, "alive": True})
+        a = plan(lease=lease, entries=entries, cls=classes(arch1="available", bak1="available", cur1="available"),
+                 hist={"architect": [(NOW - 700, "available")], "architect-backup": [(NOW - 700, "available")]},
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertNotIn("handback", kinds_of(a))
+
+    def test_dirty_tree_blocks_handback_revalidation(self):
+        ready_meta = {"epoch": 3, "to_name": "architect", "from_name": "architect-backup", "t": w.iso_ts(NOW - 120)}
+        lease = self.pending(handback_ready=True, handback_ready_meta=ready_meta)
+        a = plan(lease=lease, entries=self.entries(), cls=classes(arch1="available", bak1="available"),
+                 hist=hist_since(NOW - 700, "available", "architect"),
+                 git={"merge_in_progress": False, "clean": False})
+        self.assertNotIn("handback", kinds_of(a))
+        self.assertEqual(kinds_of(a), ["nothing"])
+
+    def test_stale_epoch_invalidates_readiness(self):
+        ready_meta = {"epoch": 2, "to_name": "architect", "from_name": "architect-backup", "t": w.iso_ts(NOW - 120)}
+        lease = self.pending(epoch=3, handback_ready=True, handback_ready_meta=ready_meta)
+        a = plan(lease=lease, entries=self.entries(), cls=classes(arch1="available", bak1="available"),
+                 hist=hist_since(NOW - 700, "available", "architect"),
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertNotIn("handback", kinds_of(a))
+
+    def test_target_becomes_unavailable_after_checkpoint(self):
+        # fresh validation fails at revalidation: preserve lease, invalidate, no handback
+        ready_meta = {"epoch": 3, "to_name": "architect", "from_name": "architect-backup", "t": w.iso_ts(NOW - 120)}
+        lease = self.pending(handback_ready=True, handback_ready_meta=ready_meta)
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "errored", "running": True,
+                   "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "idle", "running": True,
+                  "archived": False, "alive": True})
+        a = plan(lease=lease, entries=entries, cls=classes(arch1="quota", bak1="available"),
+                 hist=hist_since(NOW - 700, "quota", "architect"),
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertNotIn("handback", kinds_of(a))
+        self.assertNotIn("transfer", kinds_of(a))
+
+
+class UndeliveredActivationRecovery(unittest.TestCase):
+    """Undelivered activation / ack expiry / all-unavailable recovery (tasks 1.3)."""
+
+    def no_arch_lease(self, **extra):
+        lease = arch_lease("bak1", "architect-backup", role="backup", epoch=4, acked_epoch=3,
+                           state="no-architect", reason="quota")
+        lease.update(extra)
+        return lease
+
+    def test_all_unavailable_recovers_highest_priority(self):
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "working", "running": True,
+                   "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "idle", "running": True,
+                  "archived": False, "alive": True})
+        cls = classes(arch1="available", bak1="available", cur1="available")
+        hist = {"architect": [(NOW - 700, "available")], "architect-backup": [(NOW - 700, "available")]}
+        a = plan(lease=self.no_arch_lease(), entries=entries, cls=cls, hist=hist)
+        self.assertIn("transfer", kinds_of(a))
+
+    def test_all_unavailable_respects_transfer_limit(self):
+        hist_t = [{"t": w.iso_ts(NOW - 1000 * (i + 1)), "epoch": i + 1, "event": "transfer"}
+                  for i in range(3)]
+        lease = self.no_arch_lease(history=hist_t)
+        entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "working",
+                                      "running": True, "archived": False, "alive": True})
+        cls = classes(arch1="available")
+        a = plan(lease=lease, entries=entries, cls=cls,
+                 hist={"architect": [(NOW - 700, "available")]})
+        self.assertIn("freeze", kinds_of(a))
+        self.assertNotIn("transfer", kinds_of(a))
+
+    def test_undelivered_activation_retries_next_target(self):
+        # the epoch-2 holder never acked and the stand-by delivery failed: next pass
+        # must try the next verified target, not silently stall
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=2,
+                           acked_epoch=1, since=w.iso_ts(NOW - 700), reason="quota",
+                           activation_failed={"epoch": 2, "to_name": "architect-backup",
+                                              "t": w.iso_ts(NOW - 690)},
+                           history=[{"t": w.iso_ts(NOW - 700), "epoch": 2, "event": "transfer",
+                                     "from": "arch1", "to": "bak1", "class": "quota",
+                                     "tried": ["architect-backup"]}])
+        a = plan(lease=lease, cls=classes(bak1="available", arch1="quota", cur1="available"))
+        self.assertIn("transfer", kinds_of(a))
+        tr = [x for x in a if x.get("kind") == "transfer"][0]
+        self.assertEqual(tr.get("to_name"), "architect-backup-cursor")
+
+    def test_ack_expiry_still_moves_to_next(self):
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=2,
+                           acked_epoch=0, since=w.iso_ts(NOW - 700), reason="quota",
+                           history=[{"t": w.iso_ts(NOW - 700), "epoch": 2, "event": "transfer",
+                                     "from": "arch1", "to": "bak1", "class": "quota",
+                                     "tried": ["architect-backup"]}])
+        a = plan(lease=lease, cls=classes(bak1="available", arch1="quota", cur1="available"))
+        self.assertIn("transfer", kinds_of(a))
+
+
+class QuotaRecoveryEvidence(unittest.TestCase):
+    """Architecture decision (2026-12-12): quota recovery needs fresh positive evidence after a
+    bounded probe (working observation after the probe, or a correlated probe ack) + live session
+    identity. Idle/finished alone never clears a quota failure. Healthy standbys with no
+    unavailability history keep ordinary idle eligibility."""
+
+    def backup_lease(self, **extra):
+        lease = arch_lease("bak1", "architect-backup")
+        lease.update({"role": "backup", "epoch": 2, "acked_epoch": 2})
+        lease.update(extra)
+        return lease
+
+    def test_idle_after_probe_does_not_clear_quota(self):
+        idle = live_entries(arch1={"name": "architect", "tool": "claude", "status": "idle",
+                                   "running": True, "archived": False, "alive": True})
+        hist = {"architect": [(NOW - 4000, "quota"), (NOW - 1000, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        lease = self.backup_lease(probe={"architect": {"epoch": 2, "n": 1, "t": w.iso_ts(NOW - 1000)}})
+        a = plan(lease=lease, entries=idle, cls=classes(arch1="available", bak1="available"), hist=hist)
+        self.assertNotIn("handback-pending", kinds_of(a))
+        self.assertNotIn("transfer", kinds_of(a))
+
+    def test_working_after_probe_recovers(self):
+        lease = self.backup_lease(probe={"architect": {"epoch": 2, "n": 1, "t": w.iso_ts(NOW - 1000)}})
+        hist = {"architect": [(NOW - 4000, "quota"), (NOW - 900, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, cls=classes(arch1="available", bak1="available"), hist=hist)
+        self.assertIn("handback-pending", kinds_of(a))
+
+    def test_correlated_probe_ack_recovers(self):
+        lease = self.backup_lease(probe={"architect": {"epoch": 2, "n": 1, "t": w.iso_ts(NOW - 1000),
+                                                       "ack_t": w.iso_ts(NOW - 900),
+                                                       "ack_epoch": 2}})
+        hist = {"architect": [(NOW - 4000, "quota"), (NOW - 900, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, cls=classes(arch1="available", bak1="available"), hist=hist)
+        self.assertIn("handback-pending", kinds_of(a))
+
+    def test_working_without_probe_does_not_clear_quota(self):
+        # fresh positive evidence must follow a bounded probe; a bare working observation
+        # after a quota class, with no probe recorded, is not correlated recovery
+        hist = {"architect": [(NOW - 4000, "quota"), (NOW - 500, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=self.backup_lease(), cls=classes(arch1="available", bak1="available"), hist=hist)
+        self.assertNotIn("handback-pending", kinds_of(a))
+        self.assertNotIn("transfer", kinds_of(a))
+
+    def test_healthy_idle_standby_recovers_without_probe(self):
+        # no quota history -> ordinary idle eligibility (sustained window)
+        idle = live_entries(arch1={"name": "architect", "tool": "claude", "status": "idle",
+                                   "running": True, "archived": False, "alive": True})
+        hist = {"architect": [(NOW - 700, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=self.backup_lease(), entries=idle, cls=classes(arch1="available", bak1="available"), hist=hist)
+        self.assertIn("handback-pending", kinds_of(a))
+
+    def test_brief_idle_standby_does_not_recover(self):
+        idle = live_entries(arch1={"name": "architect", "tool": "claude", "status": "idle",
+                                   "running": True, "archived": False, "alive": True})
+        hist = {"architect": [(NOW - 100, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=self.backup_lease(), entries=idle, cls=classes(arch1="available", bak1="available"), hist=hist)
+        self.assertNotIn("handback-pending", kinds_of(a))
+
+
+class ActivationDeliveryStates(unittest.TestCase):
+    """Confirmed terminal failure advances; queued/held waits for the ack deadline."""
+
+    def failed_lease(self, state, **extra):
+        # since is 100s ago: inside the 600s ack deadline, so queued/held must wait
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup",
+                           epoch=2, acked_epoch=1, since=w.iso_ts(NOW - 100), reason="quota",
+                           activation_failed={"epoch": 2, "to_name": "architect-backup",
+                                              "delivery": state, "t": w.iso_ts(NOW - 90)},
+                           history=[{"t": w.iso_ts(NOW - 100), "epoch": 2, "event": "transfer",
+                                     "from": "arch1", "to": "bak1", "class": "quota",
+                                     "tried": ["architect-backup"]}])
+        lease.update(extra)
+        return lease
+
+    def test_terminal_failure_advances_to_next(self):
+        a = plan(lease=self.failed_lease("terminal"), cls=classes(bak1="available", arch1="quota", cur1="available"))
+        self.assertIn("transfer", kinds_of(a))
+        tr = [x for x in a if x.get("kind") == "transfer"][0]
+        self.assertEqual(tr.get("to_name"), "architect-backup-cursor")
+
+    def test_queued_activation_waits_for_ack_deadline(self):
+        # delivery state not terminal: no immediate advance before the deadline
+        a = plan(lease=self.failed_lease("queued"), cls=classes(bak1="available", arch1="quota", cur1="available"))
+        self.assertNotIn("transfer", kinds_of(a))
+
+    def test_held_activation_waits_for_ack_deadline(self):
+        a = plan(lease=self.failed_lease("held"), cls=classes(bak1="available", arch1="quota", cur1="available"))
+        self.assertNotIn("transfer", kinds_of(a))
+
+    def test_legacy_failure_without_delivery_advances(self):
+        # pre-decision records (no delivery field) keep the old advance behaviour
+        a = plan(lease=self.failed_lease(None), cls=classes(bak1="available", arch1="quota", cur1="available"))
+        # failed_lease stores delivery=None explicitly; drop the key to model the legacy shape
+        self.assertIn("transfer", kinds_of(a))
+
+
+class QuotaResetEpisode(unittest.TestCase):
+    """Correction 3: preserve the first parsed reset for a distinct active quota observation."""
+
+    def evidence_state(self, **kw):
+        state = {"lease_class_history": {}}
+        state.update(kw)
+        return state
+
+    def record(self, state, cls_name, pane, now):
+        entries = roster(live_entries(arch1={"name": "architect", "tool": "claude", "status": "errored",
+                                             "running": True, "archived": False, "alive": True}))
+        return w._record_classifications(state, entries, {"arch1": cls_name}, now, {"arch1": pane})
+
+    def test_repeated_relative_banner_preserves_first_reset(self):
+        state = self.evidence_state()
+        banner = "You've hit your usage limit. Try again in 30m."
+        self.record(state, "quota", banner, NOW)
+        first = state["quota_evidence"]["arch1"]["reset_ts"]
+        self.record(state, "quota", banner, NOW + 600)
+        self.record(state, "quota", banner, NOW + 1200)
+        self.assertEqual(first, NOW + 1800)
+        self.assertEqual(state["quota_evidence"]["arch1"]["reset_ts"], first)
+
+    def test_clock_banner_does_not_roll_after_crossing(self):
+        from datetime import datetime, timezone
+        state = self.evidence_state()
+        banner = "You've hit your 5-hour limit · resets 3:10pm (Asia/Dhaka)\n"
+        self.record(state, "quota", banner, NOW)
+        expected = datetime.fromtimestamp(NOW, timezone.utc).replace(
+            hour=9, minute=10, second=0, microsecond=0).timestamp()
+        self.assertEqual(state["quota_evidence"]["arch1"]["reset_ts"], expected)
+        past = expected + 60
+        self.record(state, "quota", banner, past)
+        self.assertEqual(state["quota_evidence"]["arch1"]["reset_ts"], expected)
+        self.assertEqual(w._quota_resets(state), {"arch1": expected})
+
+    def test_invalid_reset_never_overwrites_valid_previous_parse(self):
+        state = self.evidence_state()
+        banner = "You've hit your usage limit. Try again in 30m."
+        self.record(state, "quota", banner, NOW)
+        first = state["quota_evidence"]["arch1"]["reset_ts"]
+        for invalid in ("You've hit your limit · resets 25:99pm (Asia/Dhaka)\n",
+                        "You've hit your limit · resets 3:10 (Nowhere/Special)\n",
+                        "You've hit your limit · resets 3:10\n"):
+            self.record(state, "quota", invalid, NOW + 60)
+            self.assertEqual(state["quota_evidence"]["arch1"]["reset_ts"], first)
+
+    def test_invalid_first_parse_then_valid_same_episode(self):
+        state = self.evidence_state()
+        self.record(state, "quota", "You've hit your limit · resets 25:99pm (Asia/Dhaka)\n", NOW)
+        self.assertNotIn("reset_ts", state["quota_evidence"]["arch1"])
+        self.record(state, "quota", "You've hit your usage limit. Try again in 30m.", NOW + 60)
+        self.assertEqual(state["quota_evidence"]["arch1"]["reset_ts"], NOW + 60 + 1800)
+
+    def test_fresh_quota_episode_after_gap_reanchors(self):
+        # fresh episode = quota again after a non-quota observation intervened
+        state = self.evidence_state()
+        banner = "You've hit your usage limit. Try again in 30m."
+        self.record(state, "quota", banner, NOW)
+        self.record(state, "available", "working...\n", NOW + 900)
+        self.record(state, "quota", banner, NOW + 1810)
+        self.assertEqual(state["quota_evidence"]["arch1"]["reset_ts"], NOW + 1810 + 1800)
+
+    def test_continuous_quota_past_reset_preserves_anchor(self):
+        # identical banner still showing after its reset passed is the SAME episode:
+        # preserving the (now past) anchor ungates probes without inventing a new window
+        state = self.evidence_state()
+        banner = "You've hit your usage limit. Try again in 30m."
+        self.record(state, "quota", banner, NOW)
+        self.record(state, "quota", banner, NOW + 1810)
+        self.assertEqual(state["quota_evidence"]["arch1"]["reset_ts"], NOW + 1800)
+
+    def test_healthy_gap_starts_new_quota_episode(self):
+        state = self.evidence_state()
+        banner = "You've hit your usage limit. Try again in 30m."
+        self.record(state, "quota", banner, NOW)
+        self.record(state, "available", "working...\n", NOW + 300)
+        self.record(state, "quota", banner, NOW + 600)
+        self.assertEqual(state["quota_evidence"]["arch1"]["reset_ts"], NOW + 600 + 1800)
+
+
+class QuotaResetParsing(unittest.TestCase):
+    """Correction: parse quota reset times, track them durably per session ID, gate probes
+    until reset where known, and never clear quota via idle/finished alone."""
+
+    def test_parse_reset_time_claude_banner(self):
+        s = sess("arch1", "errored", running=True, tool="claude")
+        text = "You've hit your 5-hour limit · resets 3:10pm (Asia/Dhaka)\n"
+        self.assertEqual(w.classify(s, text, True, cfg()), "quota")
+        # 3:10pm Asia/Dhaka (UTC+6) == 09:10 UTC; NOW is 2027-01-15 08:00 UTC, so the next
+        # 15:10 Dhaka today is 09:10 UTC today (4200s later) - computed from NOW, not wall clock
+        from datetime import datetime, timezone
+        expected = datetime.fromtimestamp(NOW, timezone.utc).replace(
+            hour=9, minute=10, second=0, microsecond=0).timestamp()
+        got = w.parse_quota_reset(text, NOW)
+        self.assertIsNotNone(got)
+        self.assertAlmostEqual(got, expected, delta=2)
+
+    def test_parse_reset_time_codex_relative(self):
+        s = sess("bak1", "errored", running=True, tool="codex")
+        text = "You've hit your usage limit. Upgrade to Pro, or try again in 2h 15m.\n"
+        self.assertEqual(w.classify(s, text, True, cfg()), "quota")
+        got = w.parse_quota_reset(text, NOW)
+        self.assertIsNotNone(got)
+        self.assertAlmostEqual(got, NOW + 2 * 3600 + 15 * 60, delta=2)
+
+    def test_stale_banner_coexists_with_working(self):
+        # historical banner in scrollback must not override a working session
+        s = sess("arch1", "working", running=True, tool="claude")
+        pane = "You've hit your 5-hour limit · resets 3:10pm (Asia/Dhaka)\nworking...\n"
+        self.assertEqual(w.classify(s, pane, True, cfg()), "available")
+
+    def test_idle_after_reset_still_not_recovered(self):
+        # quota history + idle (even post-reset, no probe evidence) -> no recovery
+        idle = live_entries(arch1={"name": "architect", "tool": "claude", "status": "idle",
+                                   "running": True, "archived": False, "alive": True})
+        hist = {"architect": [(NOW - 4000, "quota"), (NOW - 1000, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        lease = arch_lease("bak1", "architect-backup", role="backup", epoch=2, acked_epoch=2)
+        a = plan(lease=lease, entries=idle, cls=classes(arch1="available", bak1="available"), hist=hist)
+        self.assertNotIn("handback-pending", kinds_of(a))
+        self.assertNotIn("transfer", kinds_of(a))
+
+    def test_probes_gated_until_reset(self):
+        # known future reset: no probe is emitted before it
+        lease = arch_lease("bak1", "architect-backup", role="backup", epoch=2, acked_epoch=2)
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "available")]}
+        resets = {"arch1": NOW + 3600}
+        a = plan(lease=lease, hist=hist, cls=classes(arch1="quota", bak1="available"), resets=resets)
+        self.assertNotIn("probe-primary", kinds_of(a))
+
+    def test_genuine_recovery_after_reset_and_probe(self):
+        # post-reset working observation after a bounded probe -> recovery
+        lease = arch_lease("bak1", "architect-backup", role="backup", epoch=2, acked_epoch=2,
+                           probe={"architect": {"epoch": 2, "n": 1, "t": w.iso_ts(NOW - 900)}})
+        hist = {"architect": [(NOW - 4000, "quota"), (NOW - 800, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, cls=classes(arch1="available", bak1="available"), hist=hist)
+        self.assertIn("handback-pending", kinds_of(a))
+
+
+class HandbackProgression(unittest.TestCase):
+    """Correction: pending target change/disappearance must not strand recovery; readiness
+    binds target ID + name; requests are deduped."""
+
+    def test_pending_target_disappears_progresses_to_active(self):
+        # pending toward Claude, Claude gone -> cancel back to active instead of stranding
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                           state="handback-pending", acked_epoch=3, handback_target="architect",
+                           handback_target_id="arch1")
+        entries = live_entries(bak1={"name": "architect-backup", "tool": "codex", "status": "idle",
+                                     "running": True, "archived": False, "alive": True})
+        del entries["arch1"]
+        a = plan(lease=lease, entries=entries, cls=classes(bak1="available"),
+                 hist=hist_since(NOW - 4000, "available", "architect-backup"))
+        self.assertIn("handback-cancel", kinds_of(a))
+
+    def test_target_change_reissues_deduped_request(self):
+        # pending toward Codex; Claude now also verified (higher priority) -> pending retargets
+        lease = arch_lease(holder="cur1", holder_name="architect-backup-cursor", role="backup",
+                           epoch=3, state="handback-pending", acked_epoch=3,
+                           handback_target="architect-backup", handback_target_id="bak1")
+        entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "working",
+                                      "running": True, "archived": False, "alive": True})
+        cls = classes(arch1="available", bak1="available", cur1="available")
+        hist = {"architect": [(NOW - 700, "available")], "architect-backup": [(NOW - 700, "available")],
+                "architect-backup-cursor": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist,
+                 git={"merge_in_progress": False, "clean": True})
+        # target moved Codex->Claude: persist the new candidate and reissue a
+        # target-bound request rather than handing back implicitly or keying on the old name
+        self.assertIn("handback-pending", kinds_of(a))
+        self.assertNotIn("handback", kinds_of(a))
+
+    def test_readiness_binds_target_id(self):
+        # readiness acked for a different session id must not validate
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                           state="handback-pending", acked_epoch=3,
+                           handback_target="architect", handback_target_id="arch1",
+                           handback_ready=True,
+                           handback_ready_meta={"epoch": 3, "to_name": "architect", "to_id": "other9",
+                                                "from_name": "architect-backup", "t": w.iso_ts(NOW - 60)})
+        entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "working",
+                                      "running": True, "archived": False, "alive": True})
+        a = plan(lease=lease, entries=entries, cls=classes(arch1="available", bak1="available"),
+                 hist=hist_since(NOW - 700, "available", "architect"),
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertNotIn("handback", kinds_of(a))
+
+
+class Correction4PlannerLiveness(unittest.TestCase):
+    """Correction 4: no-architect probes and recovered-holder admission, ack-before-handback
+    fencing, pending-target retargeting, and authoritative-CLI ack protection."""
+
+    def no_arch_lease(self, **extra):
+        lease = arch_lease("bak1", "architect-backup", role="backup", epoch=4, acked_epoch=3,
+                           state="no-architect", reason="quota")
+        lease.update(extra)
+        return lease
+
+    # -- defect 1a: no-architect with only quota-stopped members must schedule a probe --
+    def test_no_architect_schedules_bounded_probe_for_quota_member(self):
+        # everyone quota-stopped; no verified member -> a bounded probe must be scheduled,
+        # not a bare nothing (quota recovery requires a probe; planner liveness)
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "errored", "running": True,
+                   "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "errored", "running": True,
+                  "archived": False, "alive": True},
+            cur1={"name": "architect-backup-cursor", "tool": "cursor", "status": "errored",
+                  "running": True, "archived": False, "alive": True})
+        cls = classes(arch1="quota", bak1="quota", cur1="quota")
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "quota")],
+                "architect-backup-cursor": [(NOW - 4000, "quota")]}
+        a = plan(lease=self.no_arch_lease(), entries=entries, cls=cls, hist=hist)
+        self.assertEqual(kinds_of(a), ["probe-primary"])
+        pr = a[0]
+        self.assertEqual(pr.get("to_name"), "architect")
+        self.assertEqual(pr.get("to_id"), "arch1")
+        self.assertEqual(pr.get("n"), 1)
+
+    def test_no_architect_probe_gated_until_known_reset(self):
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "errored", "running": True,
+                   "archived": False, "alive": True})
+        cls = classes(arch1="quota", bak1="dead", cur1="dead")
+        hist = {"architect": [(NOW - 4000, "quota")]}
+        a = plan(lease=self.no_arch_lease(), entries=entries, cls=cls, hist=hist,
+                 resets={"arch1": NOW + 3600})
+        self.assertEqual(kinds_of(a), ["nothing"])
+        self.assertEqual(a[0].get("reason"), "no-architect")
+
+    def test_no_architect_probe_budget_bounds(self):
+        # budget spent for this epoch+target: no further probe is scheduled
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "errored", "running": True,
+                   "archived": False, "alive": True})
+        cls = classes(arch1="quota", bak1="dead", cur1="dead")
+        hist = {"architect": [(NOW - 4000, "quota")]}
+        lease = self.no_arch_lease(probe={"architect": {"epoch": 4, "n": 12, "t": w.iso_ts(NOW - 10)}})
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist)
+        self.assertNotIn("probe-primary", kinds_of(a))
+
+    # -- defect 1b: old holder not permanently excluded; fresh verified recovery readmits it --
+    def test_no_architect_readmits_recovered_old_holder(self):
+        # only the old holder is verified now (fresh post-reset evidence): it must be
+        # readmitted rather than excluded forever; a new epoch follows via transfer
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "errored", "running": True,
+                   "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "working", "running": True,
+                  "archived": False, "alive": True},
+            cur1={"name": "architect-backup-cursor", "tool": "cursor", "status": "errored",
+                  "running": True, "archived": False, "alive": True})
+        cls = classes(arch1="quota", bak1="available", cur1="quota")
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "quota"),
+                                                                           (NOW - 800, "available")],
+                "architect-backup-cursor": [(NOW - 4000, "quota")]}
+        lease = self.no_arch_lease(probe={"architect-backup": {"epoch": 4, "n": 1,
+                                                               "t": w.iso_ts(NOW - 900)}})
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist)
+        self.assertIn("transfer", kinds_of(a))
+        tr = [x for x in a if x.get("kind") == "transfer"][0]
+        self.assertEqual(tr.get("to_name"), "architect-backup")
+
+    def test_no_architect_failed_activation_target_not_immediately_retried(self):
+        # the epoch's failed-activation target stays excluded this epoch: no immediate
+        # retry even when it shows `working` again without new evidence postdating failure
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "errored", "running": True,
+                   "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "working", "running": True,
+                  "archived": False, "alive": True},
+            cur1={"name": "architect-backup-cursor", "tool": "cursor", "status": "errored",
+                  "running": True, "archived": False, "alive": True})
+        cls = classes(arch1="quota", bak1="available", cur1="quota")
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "quota"),
+                                                                           (NOW - 800, "available")],
+                "architect-backup-cursor": [(NOW - 4000, "quota")]}
+        lease = self.no_arch_lease(
+            activation_failed={"epoch": 4, "to_name": "architect-backup", "delivery": "terminal",
+                               "t": w.iso_ts(NOW - 500)},
+            probe={"architect-backup": {"epoch": 4, "n": 1, "t": w.iso_ts(NOW - 900)}})
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist)
+        self.assertNotIn("transfer", kinds_of(a))
+        # liveness still probes others, but never the failed target itself this epoch
+        for act in a:
+            self.assertNotEqual(act.get("to_name"), "architect-backup")
+
+    # -- defect 2: pending activation ack is processed before voluntary handback --
+    def test_pending_ack_precedes_handback_request(self):
+        # backup holder has not acked its epoch yet; the primary looks recovered.
+        # The planner must fence on the pending ack, not emit handback-request/pending.
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup",
+                           epoch=2, acked_epoch=1, state="active", reason="quota",
+                           since=w.iso_ts(NOW - 100))
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "working", "running": True,
+                   "archived": False, "alive": True})
+        cls = classes(arch1="available", bak1="available", cur1="available")
+        hist = {"architect": [(NOW - 700, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist)
+        self.assertNotIn("handback-request", kinds_of(a))
+        self.assertNotIn("handback-pending", kinds_of(a))
+        self.assertNotIn("handback", kinds_of(a))
+        self.assertEqual(a[0].get("reason"), "ack-pending")
+        expired = plan(lease={**lease, "since": w.iso_ts(NOW - 1200)},
+                       entries=entries, cls=cls, hist=hist)
+        self.assertEqual(expired[0]["kind"], "transfer")
+        self.assertEqual(expired[0]["reason"], "ack-timeout")
+
+    def test_pending_ack_in_handback_pending_state_fences_request(self):
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup",
+                           epoch=2, acked_epoch=1, state="handback-pending", reason="quota",
+                           since=w.iso_ts(NOW - 100), handback_target="architect",
+                           handback_target_id="arch1")
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "working", "running": True,
+                   "archived": False, "alive": True})
+        cls = classes(arch1="available", bak1="available", cur1="available")
+        hist = {"architect": [(NOW - 700, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist,
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertNotIn("handback-request", kinds_of(a))
+        self.assertNotIn("handback", kinds_of(a))
+        self.assertEqual(a[0].get("reason"), "ack-pending")
+
+    # -- defect 3: pending retarget persists new candidate and reissues target-bound request --
+    def test_pending_retarget_action_carries_new_target(self):
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                           state="handback-pending", acked_epoch=3,
+                           handback_target="architect-backup", handback_target_id="other9",
+                           handback_ready=True,
+                           handback_ready_meta={"epoch": 3, "to_name": "architect-backup",
+                                                "to_id": "other9", "from_name": "architect-backup",
+                                                "t": w.iso_ts(NOW - 60)})
+        entries = live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "working", "running": True,
+                   "archived": False, "alive": True})
+        cls = classes(arch1="available", bak1="available", cur1="available")
+        hist = {"architect": [(NOW - 700, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, entries=entries, cls=cls, hist=hist,
+                 git={"merge_in_progress": False, "clean": True})
+        self.assertIn("handback-pending", kinds_of(a))
+        hp = [x for x in a if x.get("kind") == "handback-pending"][0]
+        self.assertEqual(hp.get("to_name"), "architect")
+        self.assertEqual(hp.get("to_id"), "arch1")
+
+
+class LeaseVerifyStrong(unittest.TestCase):
+    """_verified_available must itself require fresh positive evidence (not plain available)."""
+
+    def test_verified_available_excludes_quota_history_idle(self):
+        idle = live_entries(arch1={"name": "architect", "tool": "claude", "status": "idle",
+                                   "running": True, "archived": False, "alive": True})
+        rv = roster(idle)
+        hist = {"architect": [(NOW - 4000, "quota"), (NOW - 1000, "available")]}
+        self.assertIsNone(w._verified_available("architect", rv, classes(arch1="available"), hist, NOW, cfg(),
+                                                lease=arch_lease("bak1", "architect-backup", role="backup", epoch=2, acked_epoch=2)))
+
+    def test_verified_available_includes_healthy_working(self):
+        rv = roster(live_entries())
+        hist = {"architect": [(NOW - 100, "available")]}
+        got = w._verified_available("architect", rv, classes(arch1="available"), hist, NOW, cfg(),
+                                    lease=arch_lease("bak1", "architect-backup", role="backup", epoch=2, acked_epoch=2))
+        self.assertIsNotNone(got)
+
+
+class DeliveryStatusQuery(unittest.TestCase):
+    """Correction 3: live message-status answered is receipt, not terminal failure; only
+    dropped is proven terminal. Persisted IDs refresh while activation awaits its ack."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "home"
+        self.home.mkdir()
+        self.old_home = os.environ.get("DEVWEFT_WATCHDOG_HOME")
+        self.old_fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(self.home)
+        w.ensure_home()
+        self.addCleanup(self._tear_down)
+
+    def _tear_down(self):
+        if self.old_home is None:
+            os.environ.pop("DEVWEFT_WATCHDOG_HOME", None)
+        else:
+            os.environ["DEVWEFT_WATCHDOG_HOME"] = self.old_home
+        if self.old_fixture is None:
+            os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+        else:
+            os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = self.old_fixture
+        self.tmp.cleanup()
+
+    def _fixture_with_status(self, doc):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        (Path(d.name) / "message-status.json").write_text(json.dumps(doc))
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = d.name
+        return d.name
+
+    def test_message_status_terminal_states(self):
+        self.assertTrue(w._delivery_terminal("dropped"))
+        self.assertFalse(w._delivery_terminal("answered"))
+        self.assertFalse(w._delivery_terminal("queued"))
+        self.assertFalse(w._delivery_terminal("held"))
+        self.assertFalse(w._delivery_terminal("delivered"))
+
+    def _activation_state(self, delivery="queued", acked_epoch=1, since=None, **extra):
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup",
+                           epoch=2, acked_epoch=acked_epoch,
+                           since=w.iso_ts(NOW - 100 if since is None else since),
+                           activation_failed={"epoch": 2, "to_name": "architect-backup",
+                                              "delivery": delivery, "t": w.iso_ts(NOW - 90)},
+                           history=[{"t": w.iso_ts(NOW - 100), "epoch": 2, "event": "transfer",
+                                     "from": "arch1", "to": "bak1", "class": "quota",
+                                     "tried": ["architect-backup"]}])
+        lease.update(extra)
+        key = "2:activate:architect-backup"
+        state = {"sent_lease_messages": {key: w.iso_ts(NOW - 90)},
+                 "lease_message_ids": {key: 288},
+                 "lease_message_delivery": {key: "queued"}}
+        saved_before = w.load_lease
+        w.save_lease(lease)
+        self.addCleanup(setattr, w, "load_lease", saved_before)
+        return lease, state
+
+    def _reconcile(self, lease, state, now=NOW, fixture=None):
+        return w._reconcile_activation_delivery(lease, state, now, fixture=fixture)
+
+    def test_persisted_queued_to_dropped_records_terminal_without_resending(self):
+        lease, state = self._activation_state()
+        d = self._fixture_with_status({"288": "dropped"})
+        done = []
+        accepted, dstate = w._send_lease_message(state, "2:activate:architect-backup", "bak1",
+                                                 "activation", done, False, tool="codex")
+        self.assertFalse(accepted)
+        self.assertEqual(dstate, "dropped")
+        self.assertTrue(w._delivery_terminal(dstate))
+        self.assertEqual(done, [])  # dedupe hit never resends
+        lease = self._reconcile(lease, state, fixture=d)
+        self.assertEqual(lease["activation_failed"]["delivery"], "terminal")
+        self.assertEqual(lease["activation_failed"]["reason"], "activation-undelivered")
+        self.assertEqual(state["lease_message_delivery"]["2:activate:architect-backup"], "dropped")
+
+    def test_persisted_queued_to_answered_is_receipt_not_failure(self):
+        lease, state = self._activation_state()
+        d = self._fixture_with_status({"288": {"state": "answered",
+                                               "delivered_at": "2026-12-12T00:00:00Z"}})
+        done = []
+        accepted, dstate = w._send_lease_message(state, "2:activate:architect-backup", "bak1",
+                                                 "activation", done, False, tool="codex")
+        self.assertFalse(accepted)
+        self.assertEqual(dstate, "answered")
+        self.assertFalse(w._delivery_terminal(dstate))
+        before = dict(w.load_lease())
+        lease = self._reconcile(lease, state, fixture=d)
+        self.assertEqual(lease["activation_failed"]["delivery"], "queued")
+        self.assertEqual(w.load_lease()["activation_failed"], before["activation_failed"])
+        self.assertEqual(state["lease_message_delivery"]["2:activate:architect-backup"], "answered")
+
+    def _restart_reloads(self, lease, state):
+        w.save_json(w.home() / "state.json", state)
+        return w.load_lease(), w.load_json(w.home() / "state.json", {})
+
+    def test_reconcile_after_restart_queued_to_dropped(self):
+        # Simulate restart: reload persisted state/lease from disk, then reconcile.
+        lease, state = self._activation_state()
+        lease, state = self._restart_reloads(lease, state)
+        d = self._fixture_with_status({"288": "dropped"})
+        lease = self._reconcile(lease, state, fixture=d)
+        self.assertEqual(lease["activation_failed"]["delivery"], "terminal")
+        self.assertEqual(lease["activation_failed"]["reason"], "activation-undelivered")
+
+    def test_reconcile_after_restart_queued_to_answered_waits_for_ack(self):
+        lease, state = self._activation_state()
+        lease, state = self._restart_reloads(lease, state)
+        d = self._fixture_with_status({"288": {"state": "answered",
+                                               "delivered_at": "2026-12-12T00:00:00Z"}})
+        lease = self._reconcile(lease, state, fixture=d)
+        self.assertEqual(lease["activation_failed"]["delivery"], "queued")
+        a = plan(lease=lease, cls=classes(bak1="available", arch1="quota", cur1="available"))
+        self.assertNotIn("transfer", kinds_of(a))
+
+    def test_reconcile_skips_acked_and_foreign_epochs(self):
+        # already-acked epoch: receipt is irrelevant, bookkeeping unchanged
+        lease, state = self._activation_state(delivery="queued", acked_epoch=2)
+        d = self._fixture_with_status({"288": "dropped"})
+        out = self._reconcile(lease, state, fixture=d)
+        self.assertEqual(out["activation_failed"]["delivery"], "queued")
+        # foreign epoch record: not this epoch's activation, unchanged
+        lease2, state2 = self._activation_state(
+            delivery="queued",
+            activation_failed={"epoch": 9, "to_name": "architect-backup",
+                               "delivery": "queued", "t": w.iso_ts(NOW - 90)})
+        out2 = self._reconcile(lease2, state2, fixture=d)
+        self.assertEqual(out2["activation_failed"]["epoch"], 9)
+        self.assertEqual(out2["activation_failed"]["delivery"], "queued")
+
+
+class Correction4EndToEnd(unittest.TestCase):
+    """Correction 4 writer-level tests through check(): no-architect probe scheduling,
+    pending-target retarget persistence + readiness clearing, and ack fencing."""
+
+    def setUp(self):
+        orig = w._git_state_for_integration
+        w._git_state_for_integration = lambda _cfg: {"merge_in_progress": False, "clean": True}
+        self.addCleanup(setattr, w, "_git_state_for_integration", orig)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.fx = Path(self.tmp.name) / "fx"
+        self.fx.mkdir()
+        self.env = {"DEVWEFT_WATCHDOG_HOME": str(Path(self.tmp.name) / "home"),
+                    "DEVWEFT_WATCHDOG_FIXTURE": str(self.fx)}
+        self.old = {k: os.environ.get(k) for k in self.env}
+        os.environ.update(self.env)
+        w.ensure_home()
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def sent(self):
+        p = self.fx / "sent.jsonl"
+        return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
+
+    def _fixture_all_quota(self):
+        snap = {"sessions": [
+            sess("arch1", "errored", running=True, tool="claude", name="architect"),
+            sess("bak1", "errored", running=True, tool="codex", name="architect-backup"),
+            sess("cur1", "errored", running=True, tool="cursor", name="architect-backup-cursor"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        for sid in ("arch1", "bak1", "cur1"):
+            (self.fx / f"pane-{sid}.txt").write_text(
+                "You've hit your usage limit. Try again in 30m.\n")
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+
+    def test_no_architect_check_schedules_probe(self):
+        # every member quota-stopped, lease no-architect: check() must schedule a
+        # bounded probe message to the primary instead of stranding on nothing.
+        # The seeded reset (now+1800) is in the past relative to check's real clock:
+        # state quota_evidence is seeded with a reset that has already elapsed, so the
+        # post-reset gate opens and the probe fires (pre-reset would correctly wait).
+        self._fixture_all_quota()
+        now = time.time()
+        w.save_lease(arch_lease("bak1", "architect-backup", role="backup", epoch=4,
+                                acked_epoch=3, state="no-architect", reason="quota",
+                                since=w.iso_ts(now - 100)))
+        w.save_json(w.home() / "state.json",
+                    {"lease_class_history": {n: [[now - 4000, "quota"]]
+                                             for n in ("architect", "architect-backup",
+                                                       "architect-backup-cursor")},
+                     "quota_evidence": {"arch1": {"last_ts": now - 4000, "reset_ts": now - 100}}})
+        w.check()
+        w.check()
+        probes = [m for m in self.sent() if "Availability probe" in m["text"]]
+        self.assertEqual(len(probes), 1, self.sent())
+        self.assertEqual(probes[0]["to"], "arch1")
+        lease = w.load_lease()
+        self.assertEqual(lease["state"], "no-architect")
+        self.assertEqual((lease.get("probe") or {}).get("architect", {}).get("n"), 1)
+
+    def test_pending_retarget_writer_persists_new_candidate_and_clears_readiness(self):
+        # pending toward Codex (ready acked for it); Claude now verified above it.
+        # The writer must persist Claude as the candidate, clear readiness, and reissue
+        # a request keyed on the NEW target.
+        snap = {"sessions": [
+            sess("arch1", "working", running=True, tool="claude", name="architect"),
+            sess("bak1", "idle", running=True, tool="codex", name="architect-backup"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        now = time.time()
+        w.save_lease(arch_lease("bak1", "architect-backup", role="backup", epoch=3,
+                                acked_epoch=3, state="handback-pending",
+                                handback_target="architect-backup", handback_target_id="bak1",
+                                handback_ready=True,
+                                handback_ready_meta={"epoch": 3, "to_name": "architect-backup",
+                                                     "to_id": "bak1", "from_name": "architect-backup",
+                                                     "t": w.iso_ts(now - 60)},
+                                since=w.iso_ts(now - 100)))
+        state = {"lease_class_history": {
+            "architect": [[now - 700, "available"]],
+            "architect-backup": [[now - 4000, "available"]],
+        }}
+        w.save_json(w.home() / "state.json", state)
+        w.check()
+        lease = w.load_lease()
+        self.assertEqual(lease["state"], "handback-pending")
+        self.assertEqual(lease["handback_target"], "architect")
+        self.assertEqual(lease["handback_target_id"], "arch1")
+        self.assertFalse(lease.get("handback_ready"))
+        self.assertIsNone(lease.get("handback_ready_meta"))
+        sent = self.sent()
+        state = w.load_json(w.home() / "state.json", {})
+        keys = [k for k in (state.get("sent_lease_messages") or {}) if "handback-request" in k]
+        self.assertTrue(any(k.endswith(":architect") for k in keys), state.get("sent_lease_messages"))
+        self.assertFalse(any(k.endswith(":architect-backup") for k in keys),
+                         state.get("sent_lease_messages"))
+
+    def test_unacked_backup_holder_is_not_asked_to_handback(self):
+        # backup holder epoch unacked; primary looks recovered. check() must not move to
+        # handback-pending nor send a handback request while ack is pending.
+        snap = {"sessions": [
+            sess("arch1", "working", running=True, tool="claude", name="architect"),
+            sess("bak1", "idle", running=True, tool="codex", name="architect-backup"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        now = time.time()
+        w.save_lease(arch_lease("bak1", "architect-backup", role="backup", epoch=2,
+                                acked_epoch=1, state="active", reason="quota",
+                                since=w.iso_ts(now - 100)))
+        state = {"lease_class_history": {
+            "architect": [[now - 700, "available"]],
+            "architect-backup": [[now - 4000, "available"]],
+        }}
+        w.save_json(w.home() / "state.json", state)
+        w.check()
+        lease = w.load_lease()
+        self.assertEqual(lease["state"], "active")
+        self.assertNotEqual(lease.get("state"), "handback-pending")
+        reqs = [m for m in self.sent() if "available again" in m["text"]]
+        self.assertEqual(reqs, [], self.sent())
 
 
 class LeaseHooks(unittest.TestCase):

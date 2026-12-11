@@ -151,3 +151,5 @@ Repair complete: `lease handover --to` now writes a real holder ID. Live transfe
 ## 9. Continuity procedure
 
 Start any new chat by opening the actual repository branch and these documents. Check latest commit and changes since this handover. Use confirmed requirements and approved ADRs as authority, not unsupported memory. At each decision checkpoint write status, evidence, owner approval, open issues and exact next action into Git; preserve history and update handover. Report any inability to read/write or verify Git. Avoid copying personal account details, customer project code, or sensitive operational logs into this public repository. 
+
+Priority recovery validated with 131 tests. Continue with native Grok migration under OA-22 while preserving the existing Cursor session until the replacement is verified.

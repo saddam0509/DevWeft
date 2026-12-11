@@ -33,8 +33,9 @@ import signal
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 GIB = 1024 ** 3
 CLK_TCK = os.sysconf("SC_CLK_TCK")
@@ -60,6 +61,8 @@ DEFAULTS = {
     "backup_tools": {"architect-backup": "codex", "architect-backup-cursor": "cursor"},
     "failover_confirm_s": {"dead": 180, "quota": 180, "context": 180, "errored-sustained": 900},
     "handback_stable_s": 600,
+    "probe_interval_s": 1800,       # bounded quota-recovery probes per target+epoch
+    "max_probes": 12,
     "ack_timeout_s": 600,
     "max_transfers": 3,
     "transfer_window_s": 7200,
@@ -252,6 +255,74 @@ def classify(session, pane_text: str, agent_alive, cfg: dict) -> str:
     return "unknown"
 
 
+# Quota reset banners: "You've hit your 5-hour limit · resets 3:10pm (Asia/Dhaka)" (Claude),
+# "You've hit your usage limit. ... try again in 2h 15m." (Codex, relative), "resets in 45m".
+_RESET_CLOCK_RE = re.compile(
+    r"resets?\s+(?:at\s+)?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([aApP][mM])?\s*(?:\(([^)]+)\))?",
+    re.I)
+_RESET_REL_RE = re.compile(
+    r"(?:resets?\s+in|try\s+again\s+in)\s+"
+    r"(?:(\d+)\s*h(?:\s|,)?\s*)?(?:(\d+)\s*m(?:in(?:utes?)?)?\s*)?(?:(\d+)\s*s\s*)?",
+    re.I)
+
+_TZ_CACHE: dict[str, object] = {}
+
+
+def _load_tz(name: str):
+    name = (name or "").strip()
+    if not name:
+        return None
+    if name in _TZ_CACHE:
+        return _TZ_CACHE[name]
+    try:
+        tz = ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, KeyError):
+        tz = None
+    _TZ_CACHE[name] = tz
+    return tz
+
+
+def parse_quota_reset(pane_text: str, now: float) -> float | None:
+    """Parse a quota reset time (epoch seconds) from a pane tail, or None.
+
+    Handles Claude's "resets 3:10pm (Asia/Dhaka)" (named zone via zoneinfo; a bare local time
+    is read as UTC offset unknown and is NOT guessed - returns None rather than a wrong instant)
+    and relative forms ("resets in 45m", "try again in 2h 15m"). A clock time already past today
+    is read as tomorrow. The caller passes its own reference `now` (fake-clock testable).
+    """
+    text = pane_text or ""
+    m = _RESET_REL_RE.search(text)
+    if m and any(g is not None for g in m.groups()):
+        secs = int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3) or 0)
+        if secs > 0:
+            return now + secs
+    m = _RESET_CLOCK_RE.search(text)
+    if not m:
+        return None
+    raw_hour = int(m.group(1))
+    minute = int(m.group(2))
+    second = int(m.group(3) or 0)
+    if raw_hour > 23 or minute > 59 or second > 59:
+        return None
+    ampm = (m.group(4) or "").lower()
+    if ampm and not 1 <= raw_hour <= 12:
+        return None
+    hour = raw_hour % 12
+    if ampm == "pm":
+        hour += 12
+    elif ampm == "" and hour < 12:
+        return None  # no meridiem and no zone: ambiguous local time, do not guess
+    tz_name = (m.group(5) or "").strip()
+    tz = _load_tz(tz_name) if tz_name else None
+    if tz is None:
+        return None
+    ref = datetime.fromtimestamp(now, tz=tz)
+    candidate = ref.replace(hour=hour, minute=minute, second=second, microsecond=0)
+    if candidate.timestamp() <= now:
+        candidate += timedelta(days=1)
+    return candidate.timestamp()
+
+
 def _window_for(cls_name: str, cfg: dict) -> int:
     conf = dict(DEFAULTS["failover_confirm_s"])
     conf.update(cfg.get("failover_confirm_s") or {})
@@ -278,6 +349,152 @@ def _confirm_class(cls_name: str, since: float | None, now: float, cfg: dict) ->
 def _confirm_class_name(cls_name: str) -> str:
     # the confirm-map key for a candidate class
     return "errored-sustained" if cls_name == "errored-sustained-candidate" else cls_name
+
+
+def _verified_available(name: str, roster_view: dict, classifications: dict,
+                        history_of_classes: dict | None = None, now: float | None = None,
+                        cfg: dict | None = None, lease: dict | None = None) -> dict | None:
+    """Verified availability for activation/recovery targets (strong form): a unique live session,
+    process alive, AND fresh positive evidence - `working` status, or (for a member with no quota
+    history) sustained ordinary idle, or (with quota history) a correlated post-probe ack.
+    Never plain `available` alone, never idle/finished after a quota failure."""
+    sid = _find_by_name(roster_view, name)
+    if sid is None:
+        return None
+    s = (roster_view or {}).get(sid) or {}
+    if s.get("running") is not True or s.get("alive") is False:
+        return None
+    if (classifications or {}).get(sid) != "available":
+        return None
+    if s.get("status") == "working":
+        return s
+    if history_of_classes is None or now is None or cfg is None:
+        return None
+    if _sustained_available(sid, name, roster_view, classifications, history_of_classes, now, cfg, lease=lease):
+        return s
+    return None
+
+
+def _had_quota_history(name: str, history_of_classes: dict) -> bool:
+    """True when the class history shows the member ever hit quota/context/errored-sustained.
+    Such a member needs fresh positive post-probe evidence to count as recovered; a member with
+    no such history keeps ordinary idle eligibility (healthy standby)."""
+    for entry in (history_of_classes or {}).get(name) or []:
+        cls_name = entry[1] if isinstance(entry, (list, tuple)) and len(entry) > 1 else None
+        if cls_name in ("quota", "context", "errored-sustained-candidate", "errored-sustained"):
+            return True
+    return False
+
+
+def _ordinary_idle_ok(sid: str | None, name: str, roster_view: dict, classifications: dict,
+                      history_of_classes: dict, now: float, cfg: dict) -> bool:
+    """Ordinary eligibility for a member with no quota history: class `available`, sustained for
+    at least handback_stable_s, plus a live session identity."""
+    if sid is None:
+        return False
+    entry = (roster_view or {}).get(sid)
+    if entry is None:
+        return False
+    if (classifications or {}).get(sid) != "available":
+        return False
+    since = _since_of(history_of_classes, name)
+    if since is None:
+        since = _since_of(history_of_classes, entry.get("name"))
+    if since is None:
+        return False
+    stable = int(cfg.get("handback_stable_s", DEFAULTS["handback_stable_s"]))
+    return (now - since) >= stable
+
+
+def _sustained_available(sid: str | None, name: str, roster_view: dict, classifications: dict,
+                        history_of_classes: dict, now: float, cfg: dict, lease: dict | None = None) -> bool:
+    """Recovery evidence for a roster member (architecture decision, 2026-12-12).
+
+    - No quota history: ordinary idle eligibility (sustained `available`), or `working`.
+    - Quota history: fresh positive evidence after a bounded probe is required - a `working`
+      observation after the probe, or a correlated probe acknowledgement - plus a live session
+      identity. Idle/finished alone never clears a quota failure, and a bare `working`
+      observation with no recorded probe does not count as correlated recovery.
+    Unknown status never verifies.
+    """
+    if sid is None:
+        return False
+    entry = (roster_view or {}).get(sid)
+    if entry is None:
+        return False
+    if (classifications or {}).get(sid) != "available":
+        return False
+    if not _had_quota_history(name, history_of_classes):
+        if entry.get("status") == "working":
+            return True
+        return _ordinary_idle_ok(sid, name, roster_view, classifications, history_of_classes, now, cfg)
+    # quota history: positive post-probe evidence frame only
+    if _probe_acked(lease, name):
+        return True
+    if entry.get("status") != "working":
+        return False
+    # working is evidence only when it post-dates a bounded probe for this epoch
+    pr = _probe_entry(lease or {}, name) if lease is not None else {}
+    if not pr:
+        return False
+    probe_t = parse_ts(pr.get("t"))
+    if probe_t is None:
+        return False
+    since = _since_of(history_of_classes, name)
+    working_since = since if since is not None else _since_of(history_of_classes, entry.get("name"))
+    if working_since is None:
+        return False
+    return working_since >= probe_t
+
+
+def _probe_acked(lease: dict | None, target_name: str) -> bool:
+    """A correlated successful probe response recorded for this epoch and target."""
+    if not lease:
+        return False
+    pr = _probe_entry(lease, target_name)
+    if not pr:
+        return False
+    return pr.get("ack_t") is not None and pr.get("ack_epoch") == lease.get("epoch", 1)
+
+
+def _candidates_above(holder_name, cfg: dict) -> list[str]:
+    """Roster members strictly above the holder in configured priority (Claude > Codex > Cursor).
+    A holder at the top (Claude primary) has none; a holder with no roster name falls back to all."""
+    roster = _roster_names(cfg)
+    out: list[str] = []
+    for name in roster:
+        if name == holder_name:
+            break
+        out.append(name)
+    return out if holder_name in roster else roster
+
+
+def _highest_priority_verified(holder_name, roster_view: dict, classifications: dict,
+                               history_of_classes: dict, now: float, cfg: dict,
+                               exclude: set | None = None, lease: dict | None = None,
+                               above_only: bool = True, include_holder: bool = False) -> dict | None:
+    """The first roster member (Claude, Codex, Cursor in configured order) that is verified
+    available for recovery. By default strictly above the current holder's priority (never a
+    downgrade to a lower-priority backup while that backup holds); with above_only=False the
+    holder alone is excluded (all-unavailable recovery). include_holder=True (no-architect)
+    admits a genuinely recovered recorded holder instead of excluding it forever; `exclude`
+    (e.g. this epoch's terminally failed activation target) still applies."""
+    exclude = set(exclude or set())
+    names = _candidates_above(holder_name, cfg) if above_only else list(_roster_names(cfg))
+    for name in names:
+        if (name == holder_name and not include_holder) or name in exclude:
+            continue
+        sid = _find_by_name(roster_view, name)
+        if sid is None:
+            continue
+        entry = (roster_view or {}).get(sid) or {}
+        if entry.get("running") is not True or entry.get("alive") is False:
+            continue  # live session identity required
+        if _sustained_available(sid, name, roster_view, classifications,
+                                 history_of_classes, now, cfg, lease=lease):
+            return {"kind": "transfer", "to_id": sid, "to_name": name,
+                    "tool": entry.get("tool"), "class": "recovery", "reason": "recovery"}
+    return None
 
 
 def _eligible_backup(name: str, roster_view: dict, classifications: dict) -> dict | None:
@@ -336,7 +553,37 @@ def _ack_pending(lease: dict, now: float, cfg: dict) -> bool:
     return (now - since) >= int(cfg.get("ack_timeout_s", DEFAULTS["ack_timeout_s"]))
 
 
-def plan_lease(lease, roster_view, classifications, history_of_classes, paused, now, git_state, review_claims, cfg=None) -> list[dict]:
+def _probe_entry(lease: dict, target_name: str) -> dict:
+    """The probe budget record for one target in the current epoch ({} when none/spent elsewhere)."""
+    probes = lease.get("probe") or {}
+    if isinstance(probes, dict) and probes and "epoch" not in probes:
+        rec = probes.get(target_name)
+        if isinstance(rec, dict):
+            return rec if rec.get("epoch") == lease.get("epoch") else {}
+    if isinstance(probes, dict) and probes.get("epoch") == lease.get("epoch"):
+        return probes  # legacy flat record
+    return {}
+
+
+def _ready_meta_valid(lease: dict, target_name: str, target_id: str | None = None) -> bool:
+    """Explicit checkpoint readiness is valid only against the source epoch and the exact target
+    session (ID and name) it was acknowledged for. A bare flag or handback_requested alone is
+    never sufficient; a meta record without an ID cannot validate a specific session."""
+    ready = lease.get("handback_ready_meta")
+    if not isinstance(ready, dict):
+        return False
+    if ready.get("epoch") != lease.get("epoch"):
+        return False
+    if ready.get("to_name") != target_name:
+        return False
+    if ready.get("from_name") != lease.get("holder_name"):
+        return False
+    if target_id is not None and ready.get("to_id") != target_id:
+        return False
+    return True
+
+
+def plan_lease(lease, roster_view, classifications, history_of_classes, paused, now, git_state, review_claims, cfg=None, quota_resets=None) -> list[dict]:
     """Pure failover/handback planner. Returns actions for check() to perform.
 
     roster_view: {session_id: session dict} (may include name/status/running/archived/alive).
@@ -354,78 +601,214 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
     state = lease.get("state", "active")
     if state == "frozen":
         return [{"kind": "nothing", "reason": "frozen"}]
-    if state == "no-architect":
-        return [{"kind": "nothing", "reason": "no-architect"}]
 
-    _primary, backups = _lease_names(cfg)
+    primary_name, backups = _lease_names(cfg)
     holder = lease.get("holder")
     holder_name = lease.get("holder_name")
     holder_entry = (roster_view or {}).get(holder) if holder else None
     holder_class = (classifications or {}).get(holder) if holder else None
     if holder_class is None and holder_entry is not None:
         holder_class = holder_entry.get("class") or "unknown"
-    handback_requested = lease.pop("handback_requested", False) if False else bool(lease.get("handback_requested"))
+    handback_requested = bool(lease.get("handback_requested"))
+    git = git_state or {}
+    merge = bool(git.get("merge_in_progress"))
+    clean = git.get("clean", True)
+    review_held = any((r.get("owner") == holder) for r in (review_claims or []))
+    failed_activation = lease.get("activation_failed") if isinstance(lease.get("activation_failed"), dict) else {}
+    failed_this_epoch = bool(failed_activation) and failed_activation.get("epoch") == lease.get("epoch")
 
-    # -- handback path: only when the holder is a backup and the primary is available again --
-    if lease.get("role") == "backup" and state in ("active", "handback-pending"):
-        primary_id = _find_by_name(roster_view, _lease_names(cfg)[0])
-        if primary_id:
-            p_class = (classifications or {}).get(primary_id)
-            p_since = _since_of(history_of_classes, _lease_names(cfg)[0])
-            stable = int(cfg.get("handback_stable_s", DEFAULTS["handback_stable_s"]))
-            primary_stable = p_class == "available" and p_since is not None and (now - p_since) >= stable
-            git = git_state or {}
-            merge = bool(git.get("merge_in_progress"))
-            clean = git.get("clean", True)
-            backup_idle = (classifications or {}).get(holder) == "available"
-            review_held = any((r.get("owner") == holder) for r in (review_claims or []))
-            if state == "active" and primary_stable:
-                return [{"kind": "handback-pending", "to_id": primary_id, "to_name": _lease_names(cfg)[0]}]
-            if state == "handback-pending":
-                if merge:
-                    return [{"kind": "nothing", "reason": "merge-in-progress"}]
-                if review_held:
-                    return [{"kind": "handback-request", "to_id": holder, "to_name": holder_name}]
-                if not clean:
-                    return [{"kind": "nothing", "reason": "dirty-tree"}]
-                if handback_requested or (backup_idle and clean and not review_held):
-                    return [{"kind": "handback", "to_id": primary_id, "to_name": _lease_names(cfg)[0],
-                             "from_id": holder, "from_name": holder_name}]
-                return [{"kind": "handback-request", "to_id": holder, "to_name": holder_name}]
+    def _bounded_probe(names, allow_holder=True):
+        """One bounded post-reset probe for the first quota/context/errored member in
+        priority order: per target+epoch budget, gated until a known quota reset."""
+        interval = int(cfg.get("probe_interval_s", DEFAULTS.get("probe_interval_s", 1800)))
+        budget = int(cfg.get("max_probes", DEFAULTS.get("max_probes", 12)))
+        for name in names:
+            if not allow_holder and name == holder_name:
+                continue
+            sid = _find_by_name(roster_view, name)
+            if sid is None:
+                continue
+            if (classifications or {}).get(sid) not in ("quota", "context", "errored-sustained-candidate"):
+                continue
+            reset_at = (quota_resets or {}).get(sid)
+            if reset_at is not None and now < reset_at:
+                continue
+            pr = _probe_entry(lease, name)
+            n = pr.get("n", 0) if pr else 0
+            last = parse_ts(pr.get("t")) if pr else None
+            if n < budget and (last is None or now - last >= interval):
+                return {"kind": "probe-primary", "to_id": sid, "to_name": name, "n": n + 1}
+        return None
 
-    # -- a quota-stopped primary stays `errored` until a message wakes it: probe it, bounded --
-    probe = None
-    if lease.get("role") == "backup" and state == "active":
-        primary_name = _lease_names(cfg)[0]
-        primary_id = _find_by_name(roster_view, primary_name)
-        p_class = (classifications or {}).get(primary_id) if primary_id else None
-        if p_class in ("quota", "context", "errored-sustained-candidate"):
-            pr = lease.get("probe") or {}
-            n = pr.get("n", 0) if pr.get("epoch") == lease.get("epoch") else 0
-            last = parse_ts(pr.get("t")) if pr.get("epoch") == lease.get("epoch") else None
-            interval = int(cfg.get("probe_interval_s", DEFAULTS.get("probe_interval_s", 1800)))
-            if n < int(cfg.get("max_probes", DEFAULTS.get("max_probes", 12))) and \
-                    (last is None or now - last >= interval):
-                probe = {"kind": "probe-primary", "to_id": primary_id, "to_name": primary_name, "n": n + 1}
+    def _failed_target_evidence_fresh(name):
+        """True when `name` carries post-probe working evidence recorded AFTER this epoch's
+        terminal activation failure - a genuinely fresh recovery fact, not an immediate
+        retry of the delivery that just failed."""
+        if not failed_this_epoch or failed_activation.get("to_name") != name:
+            return False
+        failed_t = parse_ts(failed_activation.get("t"))
+        if failed_t is None:
+            return False
+        pr = _probe_entry(lease, name)
+        ack_t = parse_ts(pr.get("ack_t")) if pr else None
+        if ack_t is not None and ack_t > failed_t:
+            return True
+        probe_t = parse_ts(pr.get("t")) if pr else None
+        if probe_t is None or probe_t <= failed_t:
+            return False
+        sid = _find_by_name(roster_view, name)
+        if sid is None or ((roster_view or {}).get(sid) or {}).get("status") != "working":
+            return False
+        since = _since_of(history_of_classes, name)
+        return since is not None and since >= probe_t
 
-    # -- ack pending: the current holder never confirmed; try the next backup once --
-    if lease.get("acked_epoch", lease.get("epoch")) != lease.get("epoch"):
-        if not _ack_pending(lease, now, cfg):
-            return [{"kind": "nothing", "reason": "ack-pending"}]
-        tried = _tried_names(lease)
+    # -- no-architect recovery: activate the highest-priority verified member --
+    if state == "no-architect":
         if _transfers_in_window(lease, now, cfg) >= int(cfg.get("max_transfers", DEFAULTS["max_transfers"])):
             return [{"kind": "freeze", "reason": "transfer-limit"}]
+        # The recorded (failed) holder is NOT excluded forever: a genuine recovery
+        # (fresh post-probe working evidence, postdating any failed activation) readmits
+        # it like anyone else, with a new epoch/ack on transfer. This epoch's terminal
+        # failed-activation target stays excluded only until such fresh evidence exists,
+        # which prevents an immediate retry of the undelivered activation.
+        failed_name = failed_activation.get("to_name") if failed_this_epoch else None
+        exclude = {failed_name} if failed_name and not _failed_target_evidence_fresh(failed_name) else set()
+        # no-architect recovery: any verified member, in priority order
+        rec = _highest_priority_verified(holder_name, roster_view, classifications,
+                                         history_of_classes, now, cfg, exclude=exclude,
+                                         lease=lease, above_only=False,
+                                         include_holder=True)
+        if rec is not None:
+            rec.update({"from_id": holder, "from_name": holder_name, "tried": []})
+            return [rec]
+        # No verified member yet: quota recovery requires a bounded probe, so schedule
+        # one (post-reset gated) instead of stranding in no-architect until every member
+        # happens to look verified on its own. Any member may be probed here - there is
+        # no holder - including the recorded holder; a member whose activation terminally
+        # failed this epoch is skipped until fresh evidence postdates the failure.
+        probe_names = [n for n in _roster_names(cfg)
+                       if not (n == failed_name and not _failed_target_evidence_fresh(n))]
+        probe = _bounded_probe(probe_names)
+        if probe is not None:
+            return [probe]
+        return [{"kind": "nothing", "reason": "no-architect"}]
+
+    # -- pending activation ack fences voluntary handback (ack fencing) --
+    # A backup holder that has not yet acknowledged its epoch must not be asked to hand
+    # back, nor moved into handback-pending: the pending activation (terminal failure
+    # already reconciled by check()) is processed first, below. Only receipt
+    # (acked_epoch == epoch) licenses the voluntary handback path. Fencing is scoped to
+    # the voluntary path only: when the ack deadline has already expired (or activation
+    # terminally failed), the involuntary failover path below must run - it owns the
+    # advance/no-architect decision, so ack fencing never strands the planner.
+    ack_unacked = lease.get("acked_epoch", lease.get("epoch")) != lease.get("epoch")
+    if (lease.get("role") == "backup" and state in ("active", "handback-pending") and ack_unacked
+            and not failed_this_epoch
+            and not _ack_pending(lease, now, cfg)):
+        # _ack_pending() is True once the deadline has expired: fall through so the
+        # involuntary activation-failed/ack-timeout block owns the advance.
+        return [{"kind": "nothing", "reason": "ack-pending"}]
+
+    # -- ordered recovery / explicit-checkpoint handback (holder is a backup) --
+    if (lease.get("role") == "backup" and state in ("active", "handback-pending")
+            and not ack_unacked and not failed_this_epoch):
+        try:
+            candidate = _highest_priority_verified(
+                holder_name, roster_view, classifications, history_of_classes, now, cfg,
+                exclude={failed_activation.get("to_name")} if failed_this_epoch else set(),
+                lease=lease)
+        except Exception:
+            candidate = None
+        if candidate is not None:
+            target_name = candidate["to_name"]
+            target_id = candidate["to_id"]
+            if state == "active":
+                return [{"kind": "handback-pending", "to_id": target_id, "to_name": target_name}]
+            # handback-pending: explicit readiness + fresh validation before any transition.
+            # A moved target reissues (deduped via the epoch+target request key) without
+            # cancelling the pending state, so readiness re-acknowledgement can follow.
+            if merge:
+                return [{"kind": "nothing", "reason": "merge-in-progress"}]
+            if review_held:
+                return [{"kind": "handback-request", "to_id": holder, "to_name": holder_name}]
+            if not clean:
+                return [{"kind": "nothing", "reason": "dirty-tree"}]
+            if _ready_meta_valid(lease, target_name, target_id):
+                return [{"kind": "handback", "to_id": target_id, "to_name": target_name,
+                         "from_id": holder, "from_name": holder_name}]
+            # Pending-target change: readiness (if any) was acked for a different target.
+            # Persist the new candidate and clear readiness so the checkpoint request is
+            # reissued bound to the new target ID/name - a bare handback-request addressed
+            # to the holder (writer keys on the old stored handback_target) would strand
+            # the fence on the stale candidate.
+            stored_name = lease.get("handback_target")
+            stored_id = lease.get("handback_target_id")
+            if stored_name != target_name or stored_id != target_id:
+                return [{"kind": "handback-pending", "to_id": target_id, "to_name": target_name,
+                         "target_changed": True}]
+            return [{"kind": "handback-request", "to_id": holder, "to_name": holder_name}]
+        if state == "handback-pending":
+            # pending target is no longer verified: cancel back to active so recovery can
+            # progress again next pass instead of stranding on a dead pending state
+            return [{"kind": "handback-cancel", "to_id": holder, "to_name": holder_name,
+                     "reason": "handback-target-unavailable"}]
+
+    # -- a quota-stopped higher-priority member stays `errored` until a message wakes it:
+    #    probe bounded per target and epoch --
+    probe = None
+    if lease.get("role") == "backup" and state == "active":
+        tried_names = _tried_names(lease)
+        probe = _bounded_probe([n for n in _roster_names(cfg)
+                                if n != holder_name and n not in tried_names])
+
+    # -- ack pending / undelivered activation: try the next verified target once --
+    # A confirmed terminal delivery failure advances immediately; a queued/held/unknown
+    # delivery waits for the acknowledgement deadline (architecture decision, 2026-12-12).
+    delivery = failed_activation.get("delivery") if failed_this_epoch else None
+    terminal_failed = bool(failed_this_epoch and delivery in ("terminal", None))
+    queued_failed = bool(failed_this_epoch and delivery in ("queued", "held", "unknown"))
+    activation_failed = terminal_failed
+    if lease.get("acked_epoch", lease.get("epoch")) != lease.get("epoch") or failed_this_epoch:
+        if not terminal_failed and not _ack_pending(lease, now, cfg):
+            return [{"kind": "nothing", "reason": "ack-pending"}]
+        tried = _tried_names(lease)
+        if failed_activation.get("to_name") and failed_activation["to_name"] not in tried:
+            tried = tried + [failed_activation["to_name"]]
+        if _transfers_in_window(lease, now, cfg) >= int(cfg.get("max_transfers", DEFAULTS["max_transfers"])):
+            return [{"kind": "freeze", "reason": "transfer-limit"}]
+        exclude = set(tried) | {holder_name} if holder_name else set(tried)
+        if failed_activation.get("to_name"):
+            exclude.add(failed_activation["to_name"])
+        cls_name = "activation-failed" if activation_failed else "ack-timeout"
+        # failover direction (holder never acked / activation undelivered): full roster sweep in
+        # priority order, excluding the holder and everyone already tried this epoch
+        rec = None
+        for name in _roster_names(cfg):
+            if name in exclude:
+                continue
+            sid = _find_by_name(roster_view, name)
+            if sid is None:
+                continue
+            if _verified_available(name, roster_view, classifications, history_of_classes, now, cfg, lease) is not None:
+                entry = (roster_view or {}).get(sid) or {}
+                rec = (sid, name, entry.get("tool"))
+                break
+        if rec is not None:
+            sid, rec_name, rec_tool = rec
+            return [{"kind": "transfer", "to_id": sid, "to_name": rec_name, "tool": rec_tool,
+                     "from_id": holder, "from_name": holder_name, "class": cls_name,
+                     "reason": cls_name, "tried": tried + [rec_name]}]
+        # fall back to the legacy eligible-backup sweep for revivable/idle standbys
         for name in backups:
             if name == holder_name or name in tried:
                 continue
             entry = _eligible_backup(name, roster_view, classifications)
             if entry is None:
                 continue
-            cls_name = "ack-timeout"
             return [{"kind": "transfer", "to_id": entry["id"], "to_name": name, "tool": entry.get("tool"),
                      "from_id": holder, "from_name": holder_name, "class": cls_name,
                      "reason": cls_name, "tried": tried + [name]}]
-        return [{"kind": "no-architect", "reason": "ack-timeout", "class": "ack-timeout"}]
+        return [{"kind": "no-architect", "reason": cls_name, "class": cls_name}]
 
     # -- holder availability: fail over only after the confirmation window --
     if _hold_active(lease, now):
@@ -492,13 +875,13 @@ def probe_text(lease: dict) -> str:
     return (f"[devweft-watchdog] Availability probe. Leadership is with {lease.get('holder_name')} at epoch "
             f"{lease.get('epoch')}; you are NOT the architect. Do not assign, approve or integrate. "
             f"Run only: python3 {script} lease check  and then end your turn. "
-            f"Handback is automatic once you stay available.")
+            f"A checkpoint is requested only after bounded fresh verification.")
 
 
 def handback_request_text(lease: dict) -> str:
     script = os.path.realpath(__file__)
-    primary = _lease_names(load_config())[0]
-    return (f"[devweft-watchdog] The primary architect ({primary}) is available again. "
+    target = lease.get("handback_target") or _lease_names(load_config())[0]
+    return (f"[devweft-watchdog] {target} is available again. "
             f"Reach a safe checkpoint (no merge in progress, clean integration worktree, "
             f"finish or release your REVIEW claims), then run: python3 {script} lease handback-ready")
 
@@ -1240,19 +1623,41 @@ def _pane_text(session_id: str) -> str:
     return out.stdout if out.returncode == 0 else ""
 
 
-def _record_classifications(state: dict, roster_view: dict, classifications: dict, now: float) -> dict:
-    """Persist per-architect class history ({name: [(ts, class), ...]}) and return it."""
+def _record_classifications(state: dict, roster_view: dict, classifications: dict, now: float,
+                             pane_texts: dict | None = None) -> dict:
+    """Persist per-architect class history ({name: [(ts, class), ...]}) and return it.
+
+    Also tracks durable quota evidence per session ID (state["quota_evidence"][sid] =
+    {last_ts, reset_ts}) so a historical banner can be told from a fresh one and probes can be
+    gated until a known reset. Only quota-classified observations update the evidence; the
+    reset is parsed from that session's pane tail."""
     hist = state.setdefault("lease_class_history", {})
     by_name = {}
     for sid, entry in (roster_view or {}).items():
         name = entry.get("name")
         by_name[name] = _find_by_name(roster_view, name)
     for name, sid in by_name.items():
-        if not name:
+        if not name or sid is None:
             continue
         cls_name = classifications.get(sid)
         if cls_name is None:
             continue
+        if cls_name == "quota":
+            ev = state.setdefault("quota_evidence", {}).setdefault(sid, {})
+            # Anchor at the first valid parse of this active quota episode only. An
+            # "episode" is a run of consecutive quota classifications for this session:
+            # repeated identical banners neither move the reset forward (relative forms
+            # would drift every pass) nor roll a clock banner to tomorrow after the
+            # anchored instant has passed. A fresh episode (quota again after a non-quota
+            # observation) or a prior invalid/missing parse anchors anew; invalid parses
+            # never overwrite a good anchor (parse_quota_reset returns None for them).
+            series_before = hist.get(name) or []
+            in_active_episode = bool(series_before and series_before[-1][1] == "quota"
+                                      and ev.get("reset_ts") is not None)
+            ev["last_ts"] = now
+            reset = parse_quota_reset((pane_texts or {}).get(sid, ""), now)
+            if reset is not None and not in_active_episode:
+                ev["reset_ts"] = reset
         series = hist.setdefault(name, [])
         if series and series[-1][1] == cls_name:
             continue
@@ -1261,8 +1666,27 @@ def _record_classifications(state: dict, roster_view: dict, classifications: dic
     return hist
 
 
+def _quota_resets(state: dict) -> dict:
+    """{session_id: reset epoch} from the durable quota evidence store (future resets only)."""
+    out = {}
+    for sid, ev in (state.get("quota_evidence") or {}).items():
+        if isinstance(ev, dict) and isinstance(ev.get("reset_ts"), (int, float)):
+            out[sid] = float(ev["reset_ts"])
+    return out
+
+
 def _review_claims(tasks: list[dict]) -> list[dict]:
     return [t for t in tasks if t.get("title", "").startswith("REVIEW") and t.get("state") == "in_progress"]
+
+
+def _revalidate_handback(current: dict, action: dict) -> tuple[dict | None, str]:
+    """Locked revalidation of writer-side state (explicit readiness against this epoch/target)."""
+    if not _ready_meta_valid(current, action.get("to_name") or "", action.get("to_id")):
+        return None, "refused: handback readiness is stale for this epoch/target; preserving the lease"
+    # a holder that already moved on (epoch advanced) invalidates the pending readiness
+    if current.get("holder") != action.get("from_id"):
+        return None, "refused: handback holder changed; preserving the lease"
+    return current, "ok"
 
 
 def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_run: bool) -> None:
@@ -1282,7 +1706,8 @@ def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_r
         new_lease = {**lease, "epoch": new_epoch, "holder": action.get("to_id"),
                      "holder_name": action.get("to_name"), "role": "backup", "state": "active",
                      "since": iso_ts(time.time()), "reason": action.get("reason") or action.get("class"),
-                     "acked_epoch": lease.get("acked_epoch", epoch), "hold_until": lease.get("hold_until")}
+                     "acked_epoch": lease.get("acked_epoch", epoch), "hold_until": lease.get("hold_until"),
+                     "activation_failed": {}, "handback_ready": False, "handback_ready_meta": None}
         _lease_record(new_lease, entry["event"], **{k: v for k, v in entry.items() if k not in ("event", "t")})
         if not dry_run:
             save_lease(new_lease)
@@ -1300,7 +1725,8 @@ def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_r
         new_lease = {**lease, "epoch": new_epoch, "holder": action.get("to_id"),
                      "holder_name": action.get("to_name"), "role": "primary", "state": "active",
                      "since": iso_ts(time.time()), "reason": "handback",
-                     "acked_epoch": lease.get("acked_epoch", epoch), "handback_ready": False}
+                     "acked_epoch": lease.get("acked_epoch", epoch), "handback_ready": False,
+                     "handback_ready_meta": None, "activation_failed": {}}
         _lease_record(new_lease, entry["event"], **{k: v for k, v in entry.items() if k not in ("event", "t")})
         if not dry_run:
             save_lease(new_lease)
@@ -1309,9 +1735,34 @@ def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_r
         key_act = f"{new_epoch}:activate:{action.get('to_name')}"
         key_std = f"{new_epoch}:standby:{old_name}"
         return key_act, key_std, new_lease, entry
+    if kind == "handback-cancel":
+        # pending target disappeared/unverified: return to active (readiness invalidated) so
+        # ordered recovery can progress again instead of stranding in handback-pending
+        new_lease = {**lease, "state": "active", "reason": action.get("reason") or "handback-cancelled",
+                     "handback_ready": False, "handback_ready_meta": None,
+                     "handback_target": None, "handback_target_id": None}
+        _lease_record(new_lease, "handback-cancel", reason=action.get("reason") or "handback-cancelled")
+        if not dry_run:
+            save_lease(new_lease)
+            done.append(("lease-handback-cancel", lease.get("holder"), epoch))
+            log("lease-handback-cancel", epoch=epoch, reason=action.get("reason"))
+        return None, None, new_lease, {"event": "handback-cancel"}
     if kind == "handback-pending":
-        new_lease = {**lease, "state": "handback-pending", "handback_ready": False,
+        # preserve any existing readiness metadata and per-target probe budgets across a
+        # replan (e.g. a restart re-emitting the pending action must not reset the budget);
+        # a changed target invalidates prior readiness and the request is reissued (deduped
+        # per epoch+target key) for the new target only
+        new_lease = {**lease, "state": "handback-pending",
+                     "handback_target": action.get("to_name"),
+                     "handback_target_id": action.get("to_id"),
                      "since": iso_ts(time.time())}
+        prior_target = lease.get("handback_target") or lease.get("handback_target_id")
+        changed = action.get("target_changed") or (
+            prior_target is not None and prior_target != action.get("to_name")
+            and lease.get("handback_target_id") != action.get("to_id"))
+        if changed or not lease.get("handback_ready"):
+            new_lease["handback_ready"] = False
+            new_lease["handback_ready_meta"] = None
         _lease_record(new_lease, "handback-pending", **{"from": lease.get("holder"),
                                                         "from_name": lease.get("holder_name"),
                                                         "to": action.get("to_id"),
@@ -1320,10 +1771,13 @@ def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_r
             save_lease(new_lease)
             done.append(("lease-handback-pending", action.get("to_id"), epoch))
             log("lease-handback-pending", epoch=epoch, to_name=action.get("to_name"))
-        key_req = f"{epoch}:handback-request:{lease.get('holder_name')}"
+        key_req = f"{epoch}:handback-request:{lease.get('holder_name')}:{action.get('to_name')}"
         return key_req, None, new_lease, {"event": "handback-pending"}
     if kind == "handback-request":
-        key_req = f"{epoch}:handback-request:{lease.get('holder_name')}"
+        # key on the action's explicit target when supplied, else the stored pending
+        # target (persisted by the preceding handback-pending retarget)
+        target_name = action.get("target_name") or lease.get("handback_target")
+        key_req = f"{epoch}:handback-request:{lease.get('holder_name')}:{target_name or ''}"
         return key_req, None, lease, {"event": "handback-request"}
     if kind == "freeze":
         new_lease = {**lease, "state": "frozen", "reason": action.get("reason", "transfer-limit")}
@@ -1334,7 +1788,8 @@ def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_r
             log("lease-freeze", epoch=epoch, reason=action.get("reason"))
         return None, None, new_lease, {"event": "freeze"}
     if kind == "no-architect":
-        new_lease = {**lease, "state": "no-architect", "reason": action.get("reason") or action.get("class")}
+        new_lease = {**lease, "state": "no-architect", "reason": action.get("reason") or action.get("class"),
+                     "activation_failed": {}}
         _lease_record(new_lease, "no-architect", reason=action.get("reason") or action.get("class"))
         if not dry_run:
             save_lease(new_lease)
@@ -1344,25 +1799,198 @@ def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_r
     return None, None, lease, {"event": kind or "nothing"}
 
 
+def _delivery_terminal(state_name: str | None) -> bool:
+    """Terminal delivery failure states (message-status): only dropped is proven terminal.
+    Per live `message-status 288` (state answered with non-null delivered_at), `answered`
+    is receipt, not terminal failure: it must not trigger reassignment/advance."""
+    return state_name == "dropped"
+
+
+def _message_delivery_state(message_id, fixture: str | None = None) -> str:
+    """Actual queued delivery state for a sent message via `agent-manager message-status`.
+    Returns queued|held|delivered|dropped|answered|unknown. Fixtures may stage
+    message-status.json: {"<id>": "dropped"} (or a default "state")."""
+    if message_id is None:
+        return "unknown"
+    fixture = fixture or os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        p = Path(fixture) / "message-status.json"
+        if p.exists():
+            try:
+                doc = json.loads(p.read_text())
+                state_name = doc.get(str(message_id)) or doc.get(message_id) or doc.get("state")
+                if isinstance(state_name, dict):
+                    # real message-status entries: {"state": "answered", "delivered_at": ...}
+                    inner = state_name.get("state")
+                    return inner if isinstance(inner, str) else "unknown"
+                if isinstance(state_name, str):
+                    return state_name
+            except (OSError, ValueError, AttributeError):
+                pass
+        return "unknown"
+    try:
+        out = subprocess.run(["agent-manager", "message-status", str(message_id), "--json"],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+    if out.returncode != 0:
+        return "unknown"
+    try:
+        doc = json.loads(out.stdout)
+        if isinstance(doc, dict):
+            return doc.get("state") or "unknown"
+        return "unknown"
+    except ValueError:
+        return "unknown"
+
+
+def am_message_id(session_id: str, text: str, *, tool: str | None = None) -> int | None:
+    """Send via am_deliver and return the queued message id when Agent Manager reports one.
+    am_send's --json body carries message_id; fixture sends carry none (None)."""
+    result = am_deliver(session_id, text, tool=tool)
+    if not result or result in ("fixture", "fixture-type"):
+        return None
+    try:
+        doc = json.loads(result)
+        mid = doc.get("message_id")
+        return int(mid) if mid is not None else None
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
 def _send_lease_message(state: dict, key: str | None, session_id, text: str, done: list, dry_run: bool,
-                        tool: str | None = None) -> bool:
+                        tool: str | None = None) -> tuple[bool, str]:
+    """Deliver a lease message (deduplicated per epoch+kind key).
+
+    Returns (accepted, delivery_state): accepted means Agent Manager accepted the send without
+    an error (the dedupe key is recorded, so retries never resend). The delivery_state is the
+    actual queued state from message-status: queued/held wait for the ack deadline; dropped is
+    terminal failure. Direct-type (cursor) delivery has no message id: state is `delivered`.
+    """
     if not key or not session_id:
-        return False
+        return False, "unknown"
     sent_msgs = state.setdefault("sent_lease_messages", {})
     if key in sent_msgs:
-        return False
+        # Dedupe hit (possibly after a watchdog restart): never resend, but refresh the
+        # persisted queued delivery via message-status so a queued->dropped/answered
+        # transition is observed by reconciliation instead of freezing the first snapshot.
+        current = state.get("lease_message_delivery", {}).get(key, "queued")
+        mid = (state.get("lease_message_ids") or {}).get(key)
+        if isinstance(mid, (int, str)) and str(mid) != "":
+            refreshed = _message_delivery_state(mid)
+            if refreshed != "unknown":
+                state.setdefault("lease_message_delivery", {})[key] = refreshed
+                return False, refreshed
+        return False, current
     if dry_run:
-        return False
+        return False, "unknown"
     try:
-        am_deliver(session_id, text, tool=tool)
+        mid = am_message_id(session_id, text, tool=tool)
     except AmError as exc:
         log("lease-message-failed", key=key, error=str(exc), tool=tool)
-        return False
+        return False, "terminal"
+    dstate = "delivered" if mid is None and needs_direct_type(tool) else (
+        _message_delivery_state(mid) if mid is not None else "unknown")
     sent_msgs[key] = iso_ts(time.time())
+    state.setdefault("lease_message_delivery", {})[key] = dstate
+    state.setdefault("lease_message_ids", {})[key] = mid
     via = "type" if needs_direct_type(tool) else "send"
     done.append(("lease-message", key, session_id, via))
-    log("lease-message-sent", key=key, to=session_id, via=via, tool=tool)
-    return True
+    log("lease-message-sent", key=key, to=session_id, via=via, tool=tool, delivery=dstate)
+    return True, dstate
+
+
+def _record_activation_failure(lease: dict | None, epoch: int, to_name: str | None,
+                               reason: str, now: float | None = None,
+                               delivery: str = "terminal") -> dict | None:
+    """Persist an activation delivery failure against this epoch/target under the lease lock.
+    `delivery` is `terminal` for a confirmed dropped/terminal failure (advances immediately) or
+    `queued`/`held`/`unknown` when Agent Manager has not confirmed delivery (waits for the
+    acknowledgement deadline). Persists in the lease file, so it survives watchdog restarts."""
+    if lease is None or not to_name:
+        return lease
+
+    def _fail(current):
+        if current is None or current.get("epoch") != epoch:
+            return current, "stale-or-absent"
+        current = dict(current)
+        current["activation_failed"] = {"epoch": epoch, "to_name": to_name, "reason": reason,
+                                        "delivery": delivery,
+                                        "t": iso_ts(now if now is not None else time.time())}
+        _lease_record(current, "activation-failed", to_name=to_name, reason=reason, delivery=delivery)
+        return current, "recorded"
+
+    new_lease, _ = _mutate_lease(_fail)
+    return new_lease or lease
+
+
+def _reconcile_activation_delivery(lease: dict | None, state: dict, now: float,
+                                   fixture: str | None = None) -> dict | None:
+    """Reconcile the persisted activation message while its ack is still pending.
+
+    The activation key (epoch:activate:target) carries a persisted message id; refresh it
+    via message-status. Only a proven terminal `dropped` becomes the terminal failure
+    record (delivery=terminal) that advances failover; `answered`/`delivered` are receipt
+    and change nothing - the epoch keeps waiting for its ack deadline. A lease with no
+    pending activation, an already-terminal/acked epoch, or no usable state returns
+    unchanged. Never resends: the dedupe key still guards the original send."""
+    if lease is None or not isinstance(state, dict):
+        return lease
+    epoch = lease.get("epoch")
+    if lease.get("acked_epoch", epoch) == epoch or epoch is None:
+        return lease  # holder already acked: receipt/terminal bookkeeping no longer applies
+    failed = lease.get("activation_failed")
+    if not isinstance(failed, dict) or not failed:
+        return lease
+    if failed.get("epoch") != epoch or failed.get("delivery") == "terminal":
+        return lease  # stale, foreign, or already terminally recorded
+    to_name = failed.get("to_name")
+    if not to_name:
+        return lease
+    key = f"{epoch}:activate:{to_name}"
+    delivery_map = state.setdefault("lease_message_delivery", {})
+    ids = state.get("lease_message_ids") or {}
+    mid = ids.get(key)
+    refreshed = _message_delivery_state(mid, fixture=fixture) if mid is not None else "unknown"
+    if refreshed == "unknown":
+        return lease
+    delivery_map[key] = refreshed
+    if _delivery_terminal(refreshed):
+        # proven dropped: record the terminal activation failure under the lease lock
+        return _record_activation_failure(lease, epoch, to_name, "activation-undelivered",
+                                          now=now, delivery="terminal") or lease
+    # answered/delivered/queued/held: receipt or still pending - the ack deadline governs
+    return lease
+
+
+def _record_probe_ack(lease: dict | None, target_name: str | None,
+                      now: float | None = None) -> dict | None:
+    """Record a correlated successful probe acknowledgement for this epoch/target under the lock.
+    Called when a freshly probed session is observed working; the ack is what lets quota-history
+    recovery verify without waiting for a further working observation."""
+    if lease is None or not target_name:
+        return lease
+    epoch = lease.get("epoch", 1)
+
+    def _ack(current):
+        if current is None or current.get("epoch") != epoch:
+            return current, "stale-or-absent"
+        current = dict(current)
+        probes = dict(current.get("probe") or {})
+        if probes.get("epoch") is not None and target_name not in probes:
+            probes = {}
+        rec = dict(probes.get(target_name) or {})
+        rec.setdefault("t", iso_ts(now if now is not None else time.time()))
+        rec["epoch"] = epoch
+        rec["ack_t"] = iso_ts(now if now is not None else time.time())
+        rec["ack_epoch"] = epoch
+        probes[target_name] = rec
+        current["probe"] = probes
+        _lease_record(current, "probe-ack", to_name=target_name)
+        return current, "recorded"
+
+    new_lease, _ = _mutate_lease(_ack)
+    return new_lease or lease
 
 
 def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, roster_view: dict,
@@ -1396,6 +2024,18 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
                             done.append(("spawned-cursor", action["to_name"]))
                         except AmError as exc:
                             log("lease-spawn-failed", name=action["to_name"], error=str(exc))
+            if kind == "handback" and not dry_run:
+                # locked revalidation: explicit readiness + holder must still match before
+                # the transition writer moves the lease (stale epoch/target preserves it)
+                def _reval(current, _action=action):
+                    checked, msg = _revalidate_handback(current, _action)
+                    return (checked, msg) if checked is not None else (None, msg)
+                checked, message = _mutate_lease(_reval)
+                if checked is None:
+                    log("lease-handback-refused", to_name=action.get("to_name"),
+                        epoch=lease.get("epoch"), reason=message)
+                    continue
+                lease = checked
             key1, key2, new_lease, entry = _apply_lease_action(action, lease, done, [], dry_run)
             lease = new_lease
             if kind == "transfer":
@@ -1409,10 +2049,16 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
                     or (backup_cfg.get(action.get("to_name")) if action.get("to_name") else None)
                 from_id = entry.get("from") or action.get("from_id")
                 from_tool = session_tool(from_id, roster_view)
-                _send_lease_message(state, key1, action.get("to_id"),
+                activated, dstate = _send_lease_message(state, key1, action.get("to_id"),
                                     activation_text(new_epoch, entry.get("from_name") or action.get("from_name"),
                                                     action.get("class"), entry.get("class")), done, dry_run,
                                     tool=to_tool)
+                if not dry_run and (not activated or _delivery_terminal(dstate)):
+                    # confirmed terminal failure for this target (queued/held waits for ack)
+                    lease = _record_activation_failure(lease, new_epoch, action.get("to_name"),
+                                                       "activation-undelivered", delivery="terminal") or lease
+                elif not dry_run and not activated:
+                    pass  # dedupe hit: delivery already recorded for this key
                 _send_lease_message(state, key2, from_id,
                                     standby_text(new_epoch, action.get("to_name"),
                                                  entry.get("class")), done, dry_run,
@@ -1422,10 +2068,13 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
                 to_tool = session_tool(action.get("to_id"), roster_view)
                 from_id = entry.get("from") or action.get("from_id")
                 from_tool = session_tool(from_id, roster_view)
-                _send_lease_message(state, key1, action.get("to_id"),
+                activated, dstate = _send_lease_message(state, key1, action.get("to_id"),
                                     activation_text(new_epoch, entry.get("from_name") or action.get("from_name"),
                                                     "handback", "handback"), done, dry_run,
                                     tool=to_tool)
+                if not dry_run and (not activated or _delivery_terminal(dstate)):
+                    lease = _record_activation_failure(lease, new_epoch, action.get("to_name"),
+                                                       "activation-undelivered", delivery="terminal") or lease
                 _send_lease_message(state, key2, from_id,
                                     standby_text(new_epoch, action.get("to_name"),
                                                  entry.get("class")), done, dry_run,
@@ -1439,14 +2088,22 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
             key_req, _, _, _ = _apply_lease_action(action, lease, done, [], dry_run)
             _send_lease_message(state, key_req, action.get("to_id"), handback_request_text(lease), done, dry_run,
                                 tool=session_tool(action.get("to_id"), roster_view))
+        elif kind == "handback-cancel":
+            _, _, lease, _ = _apply_lease_action(action, lease, done, [], dry_run)
         elif kind in ("freeze", "no-architect"):
             _, _, lease, _ = _apply_lease_action(action, lease, done, [], dry_run)
         elif kind == "probe-primary":
-            key = f"{lease.get('epoch', 1)}:probe:{action['n']}"
-            if _send_lease_message(state, key, action.get("to_id"), probe_text(lease), done, dry_run,
-                                   tool=session_tool(action.get("to_id"), roster_view)):
-                lease = {**lease, "probe": {"epoch": lease.get("epoch", 1), "n": action["n"],
-                                            "t": iso_ts(time.time())}}
+            target_name = action.get("to_name") or "primary"
+            key = f"{lease.get('epoch', 1)}:probe:{target_name}:{action['n']}"
+            _accepted, _dstate = _send_lease_message(state, key, action.get("to_id"), probe_text(lease), done, dry_run,
+                                   tool=session_tool(action.get("to_id"), roster_view))
+            if _accepted:
+                probes = dict(lease.get("probe") or {})
+                if probes.get("epoch") is not None and target_name not in probes:
+                    probes = {}
+                probes[target_name] = {"epoch": lease.get("epoch", 1), "n": action["n"],
+                                       "t": iso_ts(time.time())}
+                lease = {**lease, "probe": probes}
                 save_lease(lease)
     return lease
 
@@ -1531,9 +2188,10 @@ def check(dry_run: bool = False) -> dict:
         log("lease-blocker", blocker="no-lease-file")
     else:
         # Holder already acked after an ack-timeout freeze (activation never typed in):
-        # restore active so plan_lease is not stuck forever on no-architect.
+        # restore active so plan_lease is not stuck forever on no-architect. The ack itself
+        # is the epoch acknowledgement; a failed-activation record is cleared by the ack.
         if (not dry_run and lease.get("state") == "no-architect"
-                and lease.get("reason") == "ack-timeout"
+                and lease.get("reason") in ("ack-timeout", "activation-failed")
                 and lease.get("acked_epoch") == lease.get("epoch")
                 and lease.get("holder")):
             def _recover(current):
@@ -1546,16 +2204,27 @@ def check(dry_run: bool = False) -> dict:
             log("lease-ack-recover", epoch=lease.get("epoch"), holder=lease.get("holder"))
         roster_names = _roster_names(cfg)
         classifications: dict[str, str] = {}
+        pane_texts: dict[str, str] = {}
         for sid, entry in roster_view.items():
             if entry.get("name") not in roster_names:
                 continue
             pane = _pane_text(sid) if entry.get("status") in ("errored", "idle", "finished") else ""
+            pane_texts[sid] = pane
             classifications[sid] = classify(entry, pane, entry.get("alive"), cfg)
-        hist_classes = _record_classifications(state, roster_view, classifications, now)
+        lease = _reconcile_activation_delivery(lease, state, now, fixture=fixture)
+        hist_classes = _record_classifications(state, roster_view, classifications, now, pane_texts)
+        if not dry_run:
+            # correlate a working observation on a freshly probed quota member with its probe
+            for _name in _roster_names(cfg):
+                _sid = _find_by_name(roster_view, _name)
+                if _sid is None or (roster_view.get(_sid) or {}).get("status") != "working":
+                    continue
+                if _probe_entry(lease, _name) and not _probe_acked(lease, _name):
+                    lease = _record_probe_ack(lease, _name) or lease
         review_claims = _review_claims(tasks)
         git_state = _git_state_for_integration(cfg)
         planned = plan_lease(lease, roster_view, classifications, hist_classes, bool(paused), now,
-                             git_state, review_claims, cfg)
+                             git_state, review_claims, cfg, quota_resets=_quota_resets(state))
         lease_actions = planned
         if not dry_run:
             lease = _apply_lease_plan(planned, lease, state, roster_view, cfg, dry_run, actions)
@@ -1630,6 +2299,21 @@ def _require_holder(lease: dict | None, sid: str | None) -> str | None:
     if not sid or lease.get("holder") != sid:
         return (f"refused: the DevWeft architect is {lease.get('holder_name')} ({lease.get('holder')}) "
                 f"at epoch {lease.get('epoch')}; you are not the holder")
+
+
+def _require_acknowledged(lease: dict | None, sid: str | None) -> str | None:
+    """Ack fence for authoritative CLI operations: the holder must have acknowledged the
+    CURRENT epoch (`lease ack` succeeded at least once for it) before hold/handover/
+    handback-ready may mutate the lease. `lease check` stays read-only and usable
+    pre-ack - it is how a holder confirms itself; `lease ack` itself is exempt (it is
+    the fence-raising operation). Returns an error string to refuse with, else None.
+    Assumes _require_holder already passed (holder identity established)."""
+    if lease is None:
+        return "no lease file: run `lease init --session <id>` first"
+    if lease.get("acked_epoch", lease.get("epoch")) != lease.get("epoch"):
+        return (f"refused: epoch {lease.get('epoch')} is not yet acknowledged "
+                f"(acked_epoch {lease.get('acked_epoch')}); run `lease ack` first")
+    return None
 
 
 def _git_common_dir(repo: str) -> Path:
@@ -1867,9 +2551,10 @@ def cmd_lease(args) -> int:
         def _ack(current):
             current = dict(current)
             current["acked_epoch"] = current.get("epoch")
+            current["activation_failed"] = {}
             # Activation never reaching the pane (AM rest-detect miss) can expire into
             # no-architect; a late holder ack recovers leadership without reset-freeze.
-            if current.get("state") == "no-architect" and current.get("reason") == "ack-timeout":
+            if current.get("state") == "no-architect" and current.get("reason") in ("ack-timeout", "activation-failed"):
                 current["state"] = "active"
                 current["reason"] = "ack"
             _lease_record(current, "ack")
@@ -1884,6 +2569,10 @@ def cmd_lease(args) -> int:
         sid = _current_session(args)
         lease = load_lease()
         err = _require_holder(lease, sid)
+        if err:
+            print(err, file=sys.stderr)
+            return 3
+        err = _require_acknowledged(lease, sid)
         if err:
             print(err, file=sys.stderr)
             return 3
@@ -1920,6 +2609,10 @@ def cmd_lease(args) -> int:
         sid = _current_session(args)
         lease = load_lease()
         err = _require_holder(lease, sid)
+        if err:
+            print(err, file=sys.stderr)
+            return 3
+        err = _require_acknowledged(lease, sid)
         if err:
             print(err, file=sys.stderr)
             return 3
@@ -1973,6 +2666,8 @@ def cmd_lease(args) -> int:
             current["reason"] = "handover"
             current["acked_epoch"] = new_epoch - 1
             current["handback_ready"] = False
+            current["handback_ready_meta"] = None
+            current["activation_failed"] = {}
             _lease_record(current, "handover",
                           **{"from": old_holder, "from_name": old_name,
                              "to": target_id, "to_name": target_name, "class": "handover",
@@ -2011,6 +2706,10 @@ def cmd_lease(args) -> int:
         if err:
             print(err, file=sys.stderr)
             return 3
+        err = _require_acknowledged(lease, sid)
+        if err:
+            print(err, file=sys.stderr)
+            return 3
         if lease.get("role") != "backup" or lease.get("state") != "handback-pending":
             print("lease handback-ready: only a backup holder in handback-pending may signal ready",
                   file=sys.stderr)
@@ -2020,7 +2719,17 @@ def cmd_lease(args) -> int:
             current = dict(current)
             current["handback_ready"] = True
             current["handback_requested"] = True
-            _lease_record(current, "handback-ready")
+            # explicit checkpoint acknowledgement bound to source epoch and exact target session
+            current["handback_ready_meta"] = {
+                "epoch": current.get("epoch"),
+                "to_name": lease.get("handback_target") or _lease_names(cfg)[0],
+                "to_id": lease.get("handback_target_id"),
+                "from_name": current.get("holder_name"),
+                "t": iso_ts(time.time()),
+            }
+            _lease_record(current, "handback-ready",
+                          to_name=current["handback_ready_meta"]["to_name"],
+                          from_name=current["handback_ready_meta"]["from_name"])
             return current, "handback ready signalled"
 
         _, message = _mutate_lease(_ready)

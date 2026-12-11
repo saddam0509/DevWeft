@@ -37,12 +37,16 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {
+  boardColumnModel,
+  DASHBOARD_POLL_MS,
+  isTaskEventRefresh,
   loadDashboard,
   stateMeta,
   type Dashboard,
   type DashboardAgent,
   type RoleId,
 } from './dashboard.ts';
+import { TokenEconomizerPanel } from './tokeneconomizer-view.ts';
 import type { FailureState } from './failure.ts';
 import { transitionFor, SPRING_PRESETS } from './motion.ts';
 import { buildThreadPaths, pairDotIndex, rectInViewport, type ThreadEnd, type ThreadPath } from './threads.ts';
@@ -213,14 +217,22 @@ function useThreadPaths(
 
 export function DashboardView({
   onOpenTask,
+  onViewTasksInState,
 }: {
   onOpenTask: (taskId: string) => void;
+  /**
+   * Navigate to Tasks filtered to a board state (M10-05). Optional:
+   * when absent the count-only columns link via `?state=` in the URL
+   * (design D5 — applying the filter on load is a follow-up task).
+   */
+  onViewTasksInState?: (state: string) => void;
 }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [source, setSource] = useState<'live' | 'fixture' | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [showAllDone, setShowAllDone] = useState(false);
+  const reloadInFlight = useRef(false);
   // Correction 2: the hovered/focused pair whose thread is drawn.
   const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
   const reducedMotion = useReducedMotion() ?? false;
@@ -235,36 +247,60 @@ export function DashboardView({
     [],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
+  const reload = useCallback(async () => {
+    if (reloadInFlight.current) return;
+    reloadInFlight.current = true;
+    try {
       const result = await loadDashboard();
-      if (cancelled) return;
       if (result.ok) {
         setData(result.data);
         setSource(result.source);
         setFailure(null);
       } else {
-        setFailure(result.failure);
+        // Keep last-known data on a refresh failure (the connection
+        // pill already signals reachability); only a first-load
+        // failure replaces the view with the failure state.
+        setData((prev) => {
+          if (prev === null) setFailure(result.failure);
+          return prev;
+        });
       }
-    })();
-    return () => { cancelled = true; };
-  }, [reloadNonce]);
-
-  const groups = useMemo(() => {
-    if (!data) return [] as Array<[string, DashboardAgent[]]>;
-    const byState = new Map<string, DashboardAgent[]>();
-    for (const agent of data.agents) {
-      const list = byState.get(agent.state) ?? [];
-      list.push(agent);
-      byState.set(agent.state, list);
+    } finally {
+      reloadInFlight.current = false;
     }
-    // Board columns: states present in taskCounts, in fixture order,
-    // with any agent-only states appended.
-    const order = Object.keys(data.taskCounts);
-    for (const s of byState.keys()) if (!order.includes(s)) order.push(s);
-    return order.map((s): [string, DashboardAgent[]] => [s, byState.get(s) ?? []]);
-  }, [data]);
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload, reloadNonce]);
+
+  // Live refresh (M10-05): task events over the existing SSE stream,
+  // plus a 10 s poll as the safety net. Both funnel into the
+  // single-flight reload above.
+  useEffect(() => {
+    const poll = setInterval(() => { void reload(); }, DASHBOARD_POLL_MS);
+    let source: EventSource | null = null;
+    try {
+      source = new EventSource('/v1/events');
+      source.onmessage = (ev) => {
+        let parsed: unknown = null;
+        try {
+          parsed = JSON.parse(ev.data) as unknown;
+        } catch {
+          return;
+        }
+        if (isTaskEventRefresh(parsed)) void reload();
+      };
+    } catch {
+      source = null;
+    }
+    return () => {
+      clearInterval(poll);
+      source?.close();
+    };
+  }, [reload]);
+
+  const columns = useMemo(() => (data ? boardColumnModel(data) : []), [data]);
 
   const depKey = useMemo(
     () => (data ? data.agents.map((a) => `${a.taskId}:${a.state}`).join('|') : ''),
@@ -320,7 +356,7 @@ export function DashboardView({
           <FlaskConical size={16} aria-hidden="true" />
           <span>
             Showing contract fixture data — the live <code>GET /v1/dashboard</code> route is not
-            available yet. Everything below is inert sample data.
+            available yet (404/501). Everything below is inert sample data.
           </span>
         </p>
       ) : null}
@@ -408,7 +444,11 @@ export function DashboardView({
                   <StateChip state={agent.state} />
                 </div>
                 <div className="agent-meta">
-                  <span className="model-chip">{agent.model}</span>
+                  {agent.model ? (
+                    <span className="model-chip">{agent.model}</span>
+                  ) : (
+                    <span className="model-chip" aria-label="model unknown" title="model unknown">—</span>
+                  )}
                   {agent.role ? <span className="role-chip">{agent.role}</span> : null}
                   {agent.state === 'running' ? <AgentTimer startedAt={agent.startedAt} /> : null}
                   <span className="agent-attempt">attempt {agent.attempt}</span>
@@ -421,8 +461,8 @@ export function DashboardView({
         </div>
 
         <div className="board" aria-label="Task board by state" ref={boardRef}>
-          {groups.map(([state, agents]) => {
-            const total = data.taskCounts[state] ?? agents.length;
+          {columns.map((column) => {
+            const { state, count: total, agents, kind } = column;
             const isDone = state === 'done' || state === 'completed';
             const shown = isDone && !showAllDone ? agents.slice(0, 5) : agents;
             const hidden = agents.length - shown.length;
@@ -447,12 +487,32 @@ export function DashboardView({
                       {agent.taskId} — {agent.title}
                     </button>
                     <div className="board-card-meta">
-                      <span className="model-chip">{agent.model}</span>
+                      {agent.model ? (
+                        <span className="model-chip">{agent.model}</span>
+                      ) : (
+                        <span className="model-chip" aria-label="model unknown" title="model unknown">—</span>
+                      )}
                       <RelativeTime value={agent.startedAt} />
                     </div>
                   </motion.div>
                 ))}
-                {agents.length === 0 ? <p className="note">No tasks in this state.</p> : null}
+                {/* M10-05 architect fix: a positive count with no cards
+                    (the live builder only cards leased/running tasks)
+                    links to Tasks instead of claiming the state is
+                    empty. The empty text stays only for a genuine 0. */}
+                {kind === 'link' ? (
+                  <p className="note">
+                    <span className="counter">{total}</span> tasks —{' '}
+                    {onViewTasksInState ? (
+                      <button type="button" onClick={() => onViewTasksInState(state)}>
+                        view in Tasks
+                      </button>
+                    ) : (
+                      <a href={`#/tasks?state=${encodeURIComponent(state)}`}>view in Tasks</a>
+                    )}
+                  </p>
+                ) : null}
+                {kind === 'empty' ? <p className="note">No tasks in this state.</p> : null}
                 {isDone && total > 0 ? (
                   <p className="board-more">
                     <span className="counter">{total}</span> total ·{' '}
@@ -497,13 +557,15 @@ export function DashboardView({
                 {p.quotaUsedPct !== null ? (
                   <span className="counter">quota used {p.quotaUsedPct}%</span>
                 ) : (
-                  <span>quota unknown</span>
+                  <span aria-label="quota unknown" title="quota unknown">quota —</span>
                 )}
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      <TokenEconomizerPanel rows={data.tokenEconomizer} />
 
       <div className="panel">
         <h3 className="section-label">

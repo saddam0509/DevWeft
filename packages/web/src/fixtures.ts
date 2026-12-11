@@ -27,12 +27,6 @@ export const SECTION_FIXTURES: Partial<Record<SectionId, SectionFixture>> = {
     summary: 'Architect, Planner, Coder, Reviewer, Tester and Docs assignments with fallback chains will be designed here.',
     example: 'coder → omniroute/coding-free-fallback (free-only) → local/llama3.1',
   },
-  vault: {
-    section: 'vault',
-    route: 'GET /v1/vault/status · GET /v1/vault/keys',
-    summary: 'API keys stay in the operating system keychain; only metadata is shown here.',
-    example: 'backend: secret-service · 2 keys registered · never returned by the API',
-  },
   recipes: {
     section: 'recipes',
     route: 'GET /v1/recipes · POST /v1/recipes/:id/plan',

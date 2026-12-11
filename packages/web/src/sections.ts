@@ -70,6 +70,7 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'skills',
   'plugins',
   'about',
+  'vault',
 ];
 
 export function isLiveSection(id: SectionId): boolean {

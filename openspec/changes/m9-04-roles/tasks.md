@@ -76,4 +76,4 @@
 
 ## 6. Review
 
-- [ ] 6.1 Lead architect reviews, archives and updates status
+- [x] 6.1 Lead architect reviews, archives and updates status

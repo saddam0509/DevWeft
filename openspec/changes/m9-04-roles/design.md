@@ -162,3 +162,7 @@ against the configured number and the spec records that
 composition explicitly (provider-eligibility delta). Unknown
 price under a ceiling is ineligible (`price-unknown`) — unknown
 price is never treated as free (ADR-021).
+
+## Architect review (2026-12-11)
+
+First report failed `tsc` (an undeclared `RolesSeam`, partial `RoleRules` fixtures, a non-generic fake client) and lint; corrected by the worker. Reran: `tsc` 0; lint 0; `openspec validate --strict` valid; full suite 1661 pass / 0 fail apart from the known load-sensitive runbook test (passes standalone; fixed by M9-07). Real run: `roles preview` names the active model per role with reasons (a coder chain `paid/unknown-model, local/fake-runner` falls back with `not-listed`). A live dispatch run was blocked by the host-load cap at load average 9–14 on both this branch and in default mode, so dispatch is proven by the deterministic serve tests instead: coder chain primary launches; blocked chain refuses with one role-naming event; empty chain unchanged; architect chain bounds leadership; PUT /v1/roles is human-gated.

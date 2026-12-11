@@ -218,6 +218,7 @@ function useThreadPaths(
 export function DashboardView({
   onOpenTask,
   onViewTasksInState,
+  setupBanner,
 }: {
   onOpenTask: (taskId: string) => void;
   /**
@@ -226,6 +227,12 @@ export function DashboardView({
    * (design D5 — applying the filter on load is a follow-up task).
    */
   onViewTasksInState?: (state: string) => void;
+  /**
+   * First-run setup banner (M10-03): non-null only when discovery
+   * reports no usable provider (pure decision in `setup-model.ts`,
+   * fetched by `main.tsx`). Null hides it entirely.
+   */
+  setupBanner?: { onOpenSetup: () => void } | null;
 }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [source, setSource] = useState<'live' | 'fixture' | null>(null);
@@ -351,6 +358,17 @@ export function DashboardView({
   return (
     <section aria-labelledby="dashboard-heading">
       <h2 id="dashboard-heading" className="page-title">Dashboard</h2>
+      {setupBanner ? (
+        <div className="setup-banner panel" role="status" aria-label="Finish setup">
+          <p>
+            <strong>No working model setup yet.</strong> Run the guided setup to connect a
+            free model on this machine — it takes a couple of minutes and needs no CLI.
+          </p>
+          <button type="button" className="btn-primary" onClick={setupBanner.onOpenSetup}>
+            Start guided setup
+          </button>
+        </div>
+      ) : null}
       {source === 'fixture' ? (
         <p className="fixture-banner" role="status">
           <FlaskConical size={16} aria-hidden="true" />

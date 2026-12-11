@@ -7,6 +7,7 @@ export type SectionId =
   | 'dashboard'
   | 'tasks'
   | 'providers'
+  | 'setup'
   | 'roles'
   | 'vault'
   | 'recipes'
@@ -21,6 +22,7 @@ export const SECTION_IDS: readonly SectionId[] = [
   'dashboard',
   'tasks',
   'providers',
+  'setup',
   'roles',
   'vault',
   'recipes',
@@ -65,6 +67,8 @@ export const BOTTOM_BAR_REST: readonly SectionId[] = SECTION_IDS.filter(
 export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'dashboard',
   'tasks',
+  'providers',
+  'setup',
   'logs',
   'approvals',
   'skills',

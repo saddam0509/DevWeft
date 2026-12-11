@@ -6,6 +6,30 @@ import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './pl
 
 export type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
 
+import type {
+  AgentPluginInstallResult,
+  AgentPluginOffer,
+  ConnectionTestResult,
+  DiscoveryReport,
+  OverlayEntryView,
+  Recipe,
+  RecipePlan,
+  RecipeSummary,
+  RolesPreview,
+} from './setup-model.ts';
+
+export type {
+  AgentPluginInstallResult,
+  AgentPluginOffer,
+  ConnectionTestResult,
+  DiscoveryReport,
+  OverlayEntryView,
+  Recipe,
+  RecipePlan,
+  RecipeSummary,
+  RolesPreview,
+} from './setup-model.ts';
+
 export interface TaskSummary {
   id: string;
   projectId: string;
@@ -266,6 +290,33 @@ async function sendJson(path: string, method: string, body?: unknown): Promise<A
   return { ok: true, value: parsed };
 }
 
+/** POST JSON once; the server envelope is authoritative (M10-03 additions). */
+async function postJson(path: string, body: unknown): Promise<ApiResult<unknown>> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
+  }
+  let parsed: unknown = null;
+  try {
+    parsed = await res.json();
+  } catch {
+    parsed = null;
+  }
+  const envelope = parsed as { error?: { code?: string; message?: string } } | null;
+  if (!res.ok || envelope?.error) {
+    const code = envelope?.error?.code ?? 'unknown';
+    const message = envelope?.error?.message ?? `request failed (${res.status})`;
+    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
+  }
+  return { ok: true, value: parsed };
+}
+
 /** `GET /v1/vault/status` (read scope): backend kind + locked state. */
 export async function getVaultStatus(): Promise<ApiResult<VaultStatusView>> {
   const result = await getJson('/v1/vault/status');
@@ -320,6 +371,114 @@ export async function postVaultImport(
   const result = await sendJson('/v1/vault/import', 'POST', { file, passphrase });
   if (!result.ok) return result;
   return { ok: true, value: result.value as { imported: number; skipped: number } };
+}
+
+// --- Setup wizard + providers hub (M10-03, DW-003/DW-006;
+// ADR-041/042): same-origin calls to the existing setup/recipe/
+// provider/vault routes. Secrets travel once, in POST bodies.
+
+/** Cached discovery report (M10-03): scans once only when none exists. */
+export async function getDiscovery(): Promise<ApiResult<DiscoveryReport>> {
+  const result = await getJson('/v1/setup/discovery');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as DiscoveryReport };
+}
+
+/** Rescan discovery now (local scope; the server refuses otherwise). */
+export async function refreshDiscovery(): Promise<ApiResult<DiscoveryReport>> {
+  const result = await postJson('/v1/setup/discovery/refresh', {});
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as DiscoveryReport };
+}
+
+/** Starter recipes (M10-03): bundled + imported summaries. */
+export async function listRecipes(): Promise<ApiResult<RecipeSummary[]>> {
+  const result = await getJson('/v1/recipes');
+  if (!result.ok) return result;
+  const body = result.value as { recipes?: RecipeSummary[] };
+  return { ok: true, value: body.recipes ?? [] };
+}
+
+/** One recipe's full detail (M10-03). */
+export async function getRecipe(id: string): Promise<ApiResult<Recipe>> {
+  const result = await getJson(`/v1/recipes/${encodeURIComponent(id)}`);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { recipe: Recipe }).recipe };
+}
+
+/** Dry-run a recipe against this machine (M10-03): writes nothing. */
+export async function planRecipe(id: string): Promise<ApiResult<RecipePlan>> {
+  const result = await postJson(`/v1/recipes/${encodeURIComponent(id)}/plan`, {});
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { plan: RecipePlan }).plan };
+}
+
+/** Apply a planned recipe (M10-03): server requires a live planId. */
+export async function applyRecipe(
+  id: string,
+  body: { planId: string; confirmOverlay: boolean },
+): Promise<ApiResult<RecipePlan>> {
+  const result = await postJson(`/v1/recipes/${encodeURIComponent(id)}/apply`, body);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { applied: RecipePlan }).applied };
+}
+
+/**
+ * Save a provider key to the vault (M10-03). The secret is sent once
+ * in this POST body and never echoed back by the server — only the
+ * last-4 fingerprint returns. Callers must not persist the secret.
+ */
+export async function addVaultKey(body: {
+  provider: string;
+  label: string;
+  secret: string;
+}): Promise<ApiResult<VaultKeyView>> {
+  const result = await postJson('/v1/vault/keys', body);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { key: VaultKeyView }).key };
+}
+
+/** One minimal connection test (M10-03): never stores response content. */
+export async function testProvider(
+  id: string,
+  body: { keyId?: string } = {},
+): Promise<ApiResult<ConnectionTestResult>> {
+  const result = await postJson(`/v1/providers/${encodeURIComponent(id)}/test`, body);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as ConnectionTestResult };
+}
+
+/** Agent plugin offers with disclosed changes (M10-03, ADR-042). */
+export async function listAgentPlugins(): Promise<ApiResult<AgentPluginOffer[]>> {
+  const result = await getJson('/v1/setup/plugins');
+  if (!result.ok) return result;
+  const body = result.value as { plugins?: AgentPluginOffer[] };
+  return { ok: true, value: body.plugins ?? [] };
+}
+
+/** Install one agent plugin after consent (M10-03, ADR-042): body carries confirm:true. */
+export async function installAgentPlugin(
+  id: string,
+  body: { agent: string; confirm: true },
+): Promise<ApiResult<AgentPluginInstallResult>> {
+  const result = await postJson(`/v1/setup/plugins/${encodeURIComponent(id)}/install`, body);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as AgentPluginInstallResult };
+}
+
+/** Roles preview: which model each role will use now, and why not (M10-03). */
+export async function getRolesPreview(): Promise<ApiResult<RolesPreview>> {
+  const result = await getJson('/v1/roles/preview');
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { preview: RolesPreview }).preview };
+}
+
+/** Reviewed overlay entries (M10-03): provider/model/access rows. */
+export async function listOverlay(): Promise<ApiResult<OverlayEntryView[]>> {
+  const result = await getJson('/v1/overlay');
+  if (!result.ok) return result;
+  const body = result.value as { overlay?: OverlayEntryView[] };
+  return { ok: true, value: body.overlay ?? [] };
 }
 
 /** POST an approval decision; the server envelope is authoritative. */

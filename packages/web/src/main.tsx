@@ -51,6 +51,10 @@ import { normalizeStateFilter, taskAgeSource, taskTitle, tasksEmptyCopy } from '
 import { relativeTime, absoluteTime } from './time.ts';
 import { sectionFixture } from './fixtures.ts';
 import { isLiveSection, type SectionId } from './sections.ts';
+import { getDiscovery } from './api.ts';
+import { firstRunBannerVisible, type DiscoveryReport } from './setup-model.ts';
+import { SetupWizard } from './setup-wizard.tsx';
+import { ProvidersHub } from './providers-hub.tsx';
 import { initialTheme } from './theme.ts';
 import { readStoredProject, rememberProject } from './projects.ts';
 import { EmptyState } from './primitives.tsx';
@@ -796,6 +800,20 @@ function App() {
     setSection('tasks');
   }, []);
 
+  // First-run banner (M10-03): discovery is probed once for the
+  // dashboard; while it loads or fails, no banner is shown (the pure
+  // decision lives in `firstRunBannerVisible`).
+  const [discoveryForBanner, setDiscoveryForBanner] = useState<DiscoveryReport | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const result = await getDiscovery();
+      if (!cancelled && result.ok) setDiscoveryForBanner(result.value);
+    })();
+    return () => { cancelled = true; };
+  }, []);
+  const showSetupBanner = firstRunBannerVisible(discoveryForBanner);
+
   const view = (() => {
     if (section === 'dashboard') {
       return (
@@ -803,11 +821,30 @@ function App() {
           key={`dash-${reloadNonce}`}
           onOpenTask={openTask}
           onViewTasksInState={viewInTasksInState}
+          setupBanner={showSetupBanner ? { onOpenSetup: () => setSection('setup') } : null}
         />
       );
     }
     if (section === 'vault') {
       return <VaultContainer onNotice={stableNotice} />;
+    }
+    if (section === 'providers') {
+      return (
+        <ProvidersHub
+          key={`providers-${reloadNonce}`}
+          onOpenVault={() => setSection('vault')}
+          onNotice={stableNotice}
+        />
+      );
+    }
+    if (section === 'setup') {
+      return (
+        <SetupWizard
+          key={`setup-${reloadNonce}`}
+          onOpenVault={() => setSection('vault')}
+          onNotice={stableNotice}
+        />
+      );
     }
     if (section === 'tasks') {
       return (

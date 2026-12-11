@@ -342,7 +342,7 @@ export function resolveAgentHomeFolders(
 
 /**
  * TokenEconomizer sandbox binds (M10-01, ADR-042): the plugin's state
- * folder `~/.tokeneconomizer` read-write, and — when the OpenCode
+ * folder `~/.tokeneconomizer` read-only (it holds host-executed code), and — when the OpenCode
  * plugin file is a symlink — the resolved target's directory
  * read-only. Only existing paths are returned; resolution never
  * creates anything. Absent paths ⇒ empty binds, launches unchanged.
@@ -362,8 +362,12 @@ export function resolveTokenEconomizerBinds(options: {
   const readOnlyPaths: string[] = [];
   const writablePaths: string[] = [];
 
+  // Read-only on purpose: the folder holds `bin/te`, which DevWeft and the
+  // user's own sessions execute outside the sandbox, so a writable bind would
+  // let a sandboxed agent plant host code. TokenEconomizer is fail-open, so
+  // sandboxed sessions still get learned facts but record nothing.
   const stateDir = join(home, '.tokeneconomizer');
-  if (existsSync(stateDir)) writablePaths.push(stateDir);
+  if (existsSync(stateDir)) readOnlyPaths.push(stateDir);
 
   const xdg = env[XDG_ENV.config];
   const configBase = xdg !== undefined && isAbsolute(xdg) ? xdg : defaultBaseDir('config', home);

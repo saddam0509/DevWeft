@@ -212,15 +212,15 @@ test('resolveTokenEconomizerBinds: present paths bind, absent paths change nothi
     // State folder alone.
     mkdirSync(join(home, '.tokeneconomizer'), { recursive: true });
     assert.deepEqual(resolveTokenEconomizerBinds({ home, env: {} }), {
-      readOnlyPaths: [],
-      writablePaths: [join(home, '.tokeneconomizer')],
+      readOnlyPaths: [join(home, '.tokeneconomizer')],
+      writablePaths: [], // never writable: it holds host-executed bin/te
     });
 
     // A regular (non-symlink) plugin file binds nothing.
     const pluginsDir = join(home, '.config', 'opencode', 'plugins');
     mkdirSync(pluginsDir, { recursive: true });
     writeFileSync(join(pluginsDir, 'tokeneconomizer.ts'), '// regular file\n');
-    assert.deepEqual(resolveTokenEconomizerBinds({ home, env: {} }).readOnlyPaths, []);
+    assert.deepEqual(resolveTokenEconomizerBinds({ home, env: {} }).readOnlyPaths, [join(home, '.tokeneconomizer')]);
 
     // A symlink binds the resolved target's directory read-only.
     const clonePlugins = join(home, 'clone', 'plugin', 'opencode');
@@ -229,8 +229,8 @@ test('resolveTokenEconomizerBinds: present paths bind, absent paths change nothi
     rmSync(join(pluginsDir, 'tokeneconomizer.ts'));
     symlinkSync(join(clonePlugins, 'tokeneconomizer.ts'), join(pluginsDir, 'tokeneconomizer.ts'));
     assert.deepEqual(resolveTokenEconomizerBinds({ home, env: {} }), {
-      readOnlyPaths: [clonePlugins],
-      writablePaths: [join(home, '.tokeneconomizer')],
+      readOnlyPaths: [join(home, '.tokeneconomizer'), clonePlugins],
+      writablePaths: [],
     });
     assert.equal(existsSync(join(home, '.tokeneconomizer')), true, 'resolution never creates paths');
   } finally {
@@ -492,8 +492,8 @@ test('launch spec carries TokenEconomizer binds in ordinary mounts at L1 and L2,
       await handle.exit;
       const run = runs.find((r) => r.spec.cwd === checkoutPath);
       assert.ok(run, `${level} launch ran`);
-      assert.deepEqual(run.spec.writablePaths, [checkoutPath, join(home, '.tokeneconomizer')]);
-      assert.deepEqual(run.spec.readOnlyPaths, [join(work, 'repo', '.git', 'objects'), clonePlugins]);
+      assert.deepEqual(run.spec.writablePaths, [checkoutPath], 'TE state is never writable: it holds host-executed bin/te');
+      assert.deepEqual(run.spec.readOnlyPaths, [join(work, 'repo', '.git', 'objects'), join(home, '.tokeneconomizer'), clonePlugins]);
       assert.ok(
         !(run.spec.agentWritablePaths ?? []).includes(join(home, '.tokeneconomizer')),
         'TE state must not ride the L1-only agent fields (sealed L2 drops them)',

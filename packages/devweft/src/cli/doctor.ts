@@ -229,7 +229,7 @@ function agentPathsL1Info(env: Record<string, string | undefined>, home: string 
 /**
  * TokenEconomizer binds doctor reports (M10-01, ADR-042): exactly what
  * `resolveTokenEconomizerBinds` will bind at L1/L2 — the state folder
- * read-write when present, the OpenCode plugin folder read-only when
+ * read-only when present (it holds host-executed code), the OpenCode plugin folder read-only when
  * its symlink exists. Names only; nothing is created or read.
  */
 function tokenEconomizerBindsInfo(env: Record<string, string | undefined>, home: string | undefined): { readOnly: string[]; writable: string[] } {

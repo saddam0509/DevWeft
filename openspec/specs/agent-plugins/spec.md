@@ -59,11 +59,11 @@ The dashboard SHALL include `tokenEconomizer` rows built per registered project 
 - **THEN** `te status` runs once and both responses carry identical rows
 
 ### Requirement: Sandbox binds TokenEconomizer paths only when present
-At L1 and L2, DevWeft-launched agents SHALL bind `~/.tokeneconomizer` read-write when it exists and, when the OpenCode `tokeneconomizer.ts` symlink exists, the resolved plugin folder read-only; when either path is absent the launch mounts change nothing, and doctor reports the same binds (ADR-042, ADR-022; DW-022).
+At L1 and L2, DevWeft-launched agents SHALL bind `~/.tokeneconomizer` read-only when it exists (it holds code DevWeft and the user's sessions run outside the sandbox, so it is never writable) and, when the OpenCode `tokeneconomizer.ts` symlink exists, the resolved plugin folder read-only; when either path is absent the launch mounts change nothing, and doctor reports the same binds (ADR-042, ADR-022; DW-022).
 
 #### Scenario: Present paths are bound at L1 and L2
 - **WHEN** `~/.tokeneconomizer` exists and a launch runs at L1 or L2
-- **THEN** the state folder is in the launch's writable mounts (read-only at sealed L2 by the sandbox's own rule) and the plugin folder is read-only
+- **THEN** both the state folder and the plugin folder are in the launch's read-only mounts, and neither is writable
 
 #### Scenario: Absent paths change nothing
 - **WHEN** neither TokenEconomizer path exists on this machine

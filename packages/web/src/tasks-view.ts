@@ -301,7 +301,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
           ? h('p', { role: 'status' }, 'Loading diff…')
           : diff === ''
             ? h('p', null, 'No diff recorded for this task yet.')
-            : h('div', { className: 'diff-viewer', 'aria-label': `Diff for ${task.id}` }, diff)),
+            : h('div', { className: 'diff-viewer', role: 'group', 'aria-label': `Diff for ${task.id}` }, diff)),
       ),
       h(
         'section',

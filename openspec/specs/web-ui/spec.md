@@ -102,12 +102,20 @@ Every view SHALL provide labelled controls, landmark regions (header/nav/main), 
 - **THEN** every step is reachable and operable by keyboard with visible focus at each stop
 
 #### Scenario: Stream announced without focus theft
-- **WHEN** live log/task events arrive while a user is elsewhere in the UI
+- **WHEN** a streamed summary updates while focus is on another control
 - **THEN** `aria-live` announces summaries without moving focus or interrupting the current control
 
 #### Scenario: Landmarks and labels present
-- **WHEN** a screen-reader user loads any view
-- **THEN** landmarks, headings in order, and labels on all controls are discoverable (automated axe check passes)
+- **WHEN** an automated axe check (or equivalent landmark/label assertion) runs on a shipped view
+- **THEN** landmarks, headings in order, and labels on all controls are discoverable (automated check passes)
+
+### Requirement: Premium shell accessibility audit evidence
+
+Wave 9/10 premium surfaces (dashboard, setup wizard, providers hub, vault, roles, recipes, command palette) SHALL meet the Accessibility baseline; an audit evidence folder SHALL record pass/fail per surface for landmarks, labels, keyboard path, contrast tokens and reduced-motion. (DW-021; ADR-041; GitHub #99).
+
+#### Scenario: Premium shell audit evidence
+- **WHEN** the M11-02 accessibility audit runs against dashboard, setup wizard, providers, vault, roles, recipes and the command palette
+- **THEN** each surface has a recorded pass or fail with remediation for material AA failures before the change is archived
 
 ### Requirement: Approval UX with scope gate
 

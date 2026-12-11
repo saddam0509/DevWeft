@@ -268,7 +268,7 @@ function DiffViewer({ taskId }: { taskId: string }) {
     <div>
       <h3>Diff</h3>
       <p role="status">+{summary.added} added, −{summary.removed} removed</p>
-      <div className="diff-viewer" aria-label={`Diff for ${taskId}`}>
+      <div className="diff-viewer" role="group" aria-label={`Diff for ${taskId}`}>
         {classifyDiff(diff).map((line, i) => (
           <div key={i} className={`diff-line diff-${line.kind}`}>{line.text}</div>
         ))}

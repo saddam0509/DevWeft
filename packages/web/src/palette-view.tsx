@@ -147,8 +147,8 @@ export function CommandPalette({
             aria-label="Command palette search"
             aria-activedescendant={results[highlight] ? `palette-item-${highlight}` : undefined}
             role="combobox"
-            aria-expanded="true"
-            aria-controls="palette-list"
+            aria-expanded={results.length > 0 ? 'true' : 'false'}
+            aria-controls={results.length > 0 ? 'palette-list' : undefined}
             onChange={(e) => { setQuery(e.target.value); setHighlight(0); }}
           />
           <button type="button" aria-label="Close command palette" onClick={close}>

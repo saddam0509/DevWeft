@@ -43,6 +43,10 @@ Detect, offer and — only after explicit human consent — install the TokenEco
 - **WHEN** any install command exits non-zero
 - **THEN** later steps do not run, the response is `ok: false` naming the failed step, and the argv arrays run so far are returned for the record
 
+#### Scenario: EGM installs from the pinned local clone, re-checked every install
+- **WHEN** a human confirms installing EGM for Claude Code
+- **THEN** DevWeft ensures its data-root clone of `google/elephant-goldfish-model`, always checks it out at the pinned v0.2.0 commit `95a088f4348798a1e0053d026d27d9b4b81ec613`, adds that local clone as the marketplace, installs `egm@egm`, and never installs from the unpinned GitHub marketplace source
+
 ### Requirement: TokenEconomizer report reads the plugin's own measurements
 The dashboard SHALL include `tokenEconomizer` rows built per registered project × agent with TokenEconomizer installed by running `te status --json --cwd <project root> --host <claude|codex|opencode>` and mapping its `ledger`, `microskills` and `toolprune` fields verbatim; the report is cached 60 s, a row is omitted on any failure, the field is omitted entirely when nothing answered, and savings are never estimated (ADR-042; DW-006).
 
@@ -57,6 +61,10 @@ The dashboard SHALL include `tokenEconomizer` rows built per registered project 
 #### Scenario: Repeated reads within 60 s reuse the cache
 - **WHEN** the dashboard is read twice within the cache window
 - **THEN** `te status` runs once and both responses carry identical rows
+
+#### Scenario: Status calls run concurrently under one overall budget
+- **WHEN** several project×host pairs need fresh `te status` calls and one of them hangs
+- **THEN** all calls start together, rows that answered within 15 s are returned, and the hanging row is omitted at the budget instead of delaying every other row
 
 ### Requirement: Sandbox binds TokenEconomizer paths only when present
 At L1 and L2, DevWeft-launched agents SHALL bind `~/.tokeneconomizer` read-only when it exists (it holds code DevWeft and the user's sessions run outside the sandbox, so it is never writable) and, when the OpenCode `tokeneconomizer.ts` symlink exists, the resolved plugin folder read-only; when either path is absent the launch mounts change nothing, and doctor reports the same binds (ADR-042, ADR-022; DW-022).

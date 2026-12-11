@@ -138,6 +138,8 @@ const COMMAND_USAGE: Record<string, string> = {
   quota: 'Usage: devweft quota [--json]\n  Read-only provider quota view.',
   leader: 'Usage: devweft leader show|set|auto --project <id> [candidates…]\n  Project leadership configuration.',
   key: 'Usage: devweft key add|list|verify|rotate|remove|export|import [options]\n  Save provider API keys in the OS keychain (secrets are read from a hidden prompt or stdin, never argv).',
+  recipe: 'Usage: devweft recipe list | show <id> | plan <id> | apply <id> [--confirm-overlay] | import <file> | export --out <file>\n  Starter setups: plan shows every change first; apply writes config and roles, and overlay entries only with --confirm-overlay.',
+  overlay: 'Usage: devweft overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] --evidence "<text>" [--yes]\n  Add a reviewed overlay entry after you confirm you reviewed its evidence.',
   roles: 'Usage: devweft roles show [--json] | set <role> <model…> [--free-only] [--budget <n>] [--tools] | enable|disable <role> | preview\n  Choose which model plays each role (architect, planner, coder, reviewer, tester, docs).',
   knowledge: 'Usage: devweft knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>\n  Search project knowledge.',
   supervise: 'Usage: devweft supervise [--json]\n  Read-only supervision view (running attempts, recent stalls/crashes/escalations).',

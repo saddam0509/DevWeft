@@ -1,0 +1,108 @@
+// Tasks view rendering (M9-01 correction 1): server-rendered checks
+// over the JSX-free `tasks-view.ts` (`.tsx` cannot be imported by
+// node --test — same constraint as plugins-view.ts). Covers the
+// table shape, filter chips with counts, the card layout, the
+// detail sheet semantics, and relative timestamps.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dependencyAvailable } from './deps.ts';
+
+const available = dependencyAvailable('react-dom');
+const SKIP_MSG = 'SKIP: react-dom not installed (run npm install at the workspace root to install web dependencies)';
+
+const NOW = Date.parse('2026-12-11T12:00:00Z');
+
+const tasks = [
+  { id: 't-1', projectId: 'alpha', status: 'running', title: 'Wire the CLI', attempt: 2, updatedAt: NOW - 12 * 60_000 },
+  { id: 't-2', projectId: 'alpha', status: 'awaiting-review', title: 'Key vault', attempt: 1, createdAt: NOW - 3600_000 },
+  { id: 't-3', projectId: 'alpha', status: 'done', title: 'Ship it', attempt: 3 },
+];
+
+async function render(props: Record<string, unknown>): Promise<string> {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  return renderToStaticMarkup(React.createElement(mod.TasksView, props));
+}
+
+test('desktop renders a table: id, title, state chip, model, role, attempt, relative age', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await render({ tasks, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
+  assert.match(html, /<table/);
+  assert.match(html, /Wire the CLI/);
+  assert.match(html, /Running/);
+  // Correction 2: unknown model/role is a muted dash with a tooltip,
+  // never an "unknown" chip (and no chip class at all).
+  assert.match(html, /class="cell-empty"[^>]*title="not assigned yet"[^>]*>—</);
+  // (Scoped: t-3's AGE cell legitimately reads "unknown" — no timestamp.)
+  assert.doesNotMatch(html, /model-chip[^>]*>unknown/);
+  assert.doesNotMatch(html, /data-unknown/);
+  assert.match(html, /attempt 2/);
+  assert.match(html, /12 mins ago/);
+  // The absolute stamp rides in the tooltip and the machine-readable
+  // dateTime attribute — never as the visible text.
+  assert.match(html, /title="11 Dec 2026, 11:48 UTC"/);
+  assert.doesNotMatch(html, />2026-12-11T/);
+});
+
+test('state filter chips show counts and the active state', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await render({ tasks, filter: 'running', query: '', onOpenTask: () => undefined });
+  assert.match(html, /All/);
+  assert.match(html, /Running/);
+  assert.match(html, /aria-pressed="true"/);
+  // Only the running task row renders under the running filter.
+  assert.match(html, /Wire the CLI/);
+  assert.doesNotMatch(html, /Key vault/);
+});
+
+test('search narrows the rows; no match shows the empty state with a reset action', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await render({ tasks, filter: 'all', query: 'zzz-nothing', onOpenTask: () => undefined, onResetFilters: () => undefined });
+  assert.match(html, /No tasks match/);
+  assert.match(html, /Clear search/);
+});
+
+test('the detail sheet is a right-side dialog with timeline, diff and evidence sections', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  const html = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    task: tasks[0],
+    diff: '+added line',
+    events: [{ id: 1, kind: 'task.created', actor: 'planner', createdAt: NOW - 3_600_000 }],
+    now: NOW,
+    onClose: () => undefined,
+  }));
+  assert.match(html, /role="dialog"/);
+  assert.match(html, /aria-modal="true"/);
+  assert.match(html, /Timeline|Lifecycle/);
+  assert.match(html, /Diff/);
+  assert.match(html, /Evidence/);
+  assert.match(html, /Close/);
+});
+
+test('the sheet shows the attempt-launched owner as the model; unassigned stays a muted dash', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  const launched = [
+    { id: 1, projectId: 'alpha', taskId: 't-1', kind: 'attempt-launched', actor: 'scheduler', payload: { owner: 'omniroute/coding-free-fallback' }, createdAt: NOW - 600_000 },
+  ];
+  const withOwner = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    task: tasks[0], diff: '', events: launched, now: NOW, onClose: () => undefined,
+  }));
+  assert.match(withOwner, /Model/);
+  assert.match(withOwner, /class="model-chip"[^>]*>omniroute\/coding-free-fallback</);
+
+  const unassigned = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    task: tasks[0], diff: '', events: [], now: NOW, onClose: () => undefined,
+  }));
+  assert.match(unassigned, /class="cell-empty"[^>]*title="not assigned yet"/);
+  assert.doesNotMatch(unassigned, /model-chip/);
+  assert.doesNotMatch(unassigned, />unknown</);
+});
+
+test('malicious task text renders inert (escaped, never raw HTML)', { skip: available ? false : SKIP_MSG }, async () => {
+  const evil = [{ id: 't-evil', projectId: 'alpha', status: 'running', title: '<script>alert(1)</script>', attempt: 1 }];
+  const html = await render({ tasks: evil, filter: 'all', query: '', onOpenTask: () => undefined });
+  assert.doesNotMatch(html, /<script>alert/);
+  assert.match(html, /&lt;script&gt;/);
+});

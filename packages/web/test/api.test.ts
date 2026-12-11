@@ -139,6 +139,26 @@ test('postPluginCommand surfaces the server full-network refusal via the envelop
   });
 });
 
+test('an empty task list is a valid result, not a failure (correction 3: views render contextual empty states)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { tasks: [] } }), async (calls) => {
+    const result = await mod.listTasks('demo');
+    assert.equal(result.ok, true);
+    if (result.ok) assert.deepEqual(result.value, []);
+    assert.equal(calls[0]?.url, '/v1/tasks?project=demo');
+  });
+  await withFetch(() => ({ status: 200, body: { skills: [] } }), async () => {
+    const result = await mod.listReviewSkills();
+    assert.equal(result.ok, true);
+    if (result.ok) assert.deepEqual(result.value, []);
+  });
+  await withFetch(() => ({ status: 200, body: { plugins: [] } }), async () => {
+    const result = await mod.listPlugins();
+    assert.equal(result.ok, true);
+    if (result.ok) assert.deepEqual(result.value, []);
+  });
+});
+
 test('listPlugins surfaces an API failure via the classified failure state (scenario: Plugin list failure is explicit, not blank)', async () => {
   const mod = await import('../src/api.ts');
   await withFetch(() => ({ status: 500, body: { error: { code: 'internal', message: 'boom' } } }), async () => {

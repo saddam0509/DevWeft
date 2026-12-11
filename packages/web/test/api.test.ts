@@ -195,3 +195,92 @@ test('getLicences maps the 501 (no notices) case to a classified failure (scenar
     if (!result.ok) assert.equal(result.failure.kind, 'error');
   });
 });
+
+// --- Vault client (M10-05, DW-006; ADR-041/018/033): exact request
+// shapes over a stubbed fetch; the secret travels once, in the body.
+
+test('getVaultStatus reads the backend status (scenario: Status names the detected backend)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { backend: 'secret-service', detail: 'libsecret ok', locked: false } }), async (calls) => {
+    const result = await mod.getVaultStatus();
+    assert.equal(result.ok, true);
+    if (result.ok) assert.equal(result.value.backend, 'secret-service');
+    assert.equal(calls[0]?.url, '/v1/vault/status');
+  });
+});
+
+test('listVaultKeys reads metadata rows (scenario: List returns metadata for every key)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { keys: [{ id: 'k1', fingerprint: '…a9F2' }] } }), async (calls) => {
+    const result = await mod.listVaultKeys();
+    assert.equal(result.ok, true);
+    if (result.ok) assert.equal(result.value.length, 1);
+    assert.equal(calls[0]?.url, '/v1/vault/keys');
+  });
+});
+
+test('postVaultKey sends exactly one POST carrying the secret once (scenario: Add sends the secret once and shows last-4 only)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 201, body: { key: { id: 'k1', fingerprint: '…a9F2' } } }), async (calls) => {
+    const result = await mod.postVaultKey({ provider: 'openai', label: 'main', secret: 'sk-1' });
+    assert.equal(result.ok, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, '/v1/vault/keys');
+    assert.equal(calls[0]?.init?.method, 'POST');
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { provider: 'openai', label: 'main', secret: 'sk-1' });
+  });
+});
+
+test('postVaultKeyCommand verify sends exactly the verify command, no secret (scenario: Verify sends the key command without a secret)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { key: { id: 'k1' }, result: { ok: null, detail: 'connection test not available yet' } } }), async (calls) => {
+    const result = await mod.postVaultKeyCommand('k1', { command: 'verify' });
+    assert.equal(result.ok, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, '/v1/vault/keys/k1/commands');
+    assert.equal(calls[0]?.init?.method, 'POST');
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { command: 'verify' });
+  });
+});
+
+test('deleteVaultKey sends one DELETE with no body (scenario: Remove requires confirmation before DELETE)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { removed: true } }), async (calls) => {
+    const result = await mod.deleteVaultKey('k1');
+    assert.equal(result.ok, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, '/v1/vault/keys/k1');
+    assert.equal(calls[0]?.init?.method, 'DELETE');
+    assert.equal(calls[0]?.init?.body, undefined);
+  });
+});
+
+test('postVaultExport sends the passphrase and returns the bundle (scenario: Export requires the passphrase and shows the bundle)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { file: 'bundle-1' } }), async (calls) => {
+    const result = await mod.postVaultExport('pw-1');
+    assert.equal(result.ok, true);
+    assert.equal(calls[0]?.url, '/v1/vault/export');
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { passphrase: 'pw-1' });
+  });
+});
+
+test('postVaultImport sends file and passphrase (scenario: Export then import round-trips a key)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { imported: 1, skipped: 0 } }), async (calls) => {
+    const result = await mod.postVaultImport('bundle-1', 'pw-1');
+    assert.equal(result.ok, true);
+    if (result.ok) assert.deepEqual(result.value, { imported: 1, skipped: 0 });
+    assert.equal(calls[0]?.url, '/v1/vault/import');
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { file: 'bundle-1', passphrase: 'pw-1' });
+  });
+});
+
+test('a vault refusal surfaces the server message via the envelope (scenario: Remote principal cannot mutate the vault)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 403, body: { error: { code: 'insufficient-scope', message: 'a human principal at the local CLI/TUI/UI is required to change vault state' } } }), async () => {
+    const result = await mod.postVaultKey({ provider: 'openai', label: 'main', secret: 'sk-1' });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.failure.message, /devweft ui|Not admitted/);
+  });
+});

@@ -43,10 +43,11 @@ import { canApprove } from './scope.ts';
 import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts, type ConnectionState } from './shell.tsx';
 import { CommandPalette } from './palette-view.tsx';
 import { DashboardView } from './dashboard-view.tsx';
+import { VaultContainer } from './vault-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
 import { TaskSheetContainer } from './tasks-sheet.tsx';
 import type { StateFilter } from './tasks-model.ts';
-import { taskAgeSource, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
+import { normalizeStateFilter, taskAgeSource, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
 import { relativeTime, absoluteTime } from './time.ts';
 import { sectionFixture } from './fixtures.ts';
 import { isLiveSection, type SectionId } from './sections.ts';
@@ -563,16 +564,22 @@ function AboutView() {
 }
 
 function TasksView({
-  projectId, onTasksLoaded, focusTaskId, onNotice,
+  projectId, onTasksLoaded, focusTaskId, onNotice, initialFilter,
 }: {
   projectId: string;
   onTasksLoaded: (tasks: TaskSummary[]) => void;
   /** Task whose detail sheet opens when the list loads (dashboard/palette deep link). */
   focusTaskId?: string | null;
   onNotice?: (text: string) => void;
+  /**
+   * State to seed the filter with (M10-05 correction: a dashboard
+   * board "view in Tasks" click). Seeded once on mount — the normal
+   * chips and Clear search still work after that.
+   */
+  initialFilter?: StateFilter;
 }) {
   const { tasks, failure, reload } = useTasks(projectId, onTasksLoaded);
-  const [filter, setFilter] = useState<StateFilter>('all');
+  const [filter, setFilter] = useState<StateFilter>(initialFilter ?? 'all');
   const [query, setQuery] = useState('');
   const [sheetTask, setSheetTask] = useState<TaskSummary | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -715,6 +722,9 @@ function App() {
   const [knownTasks, setKnownTasks] = useState<TaskSummary[] | null>(null);
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  // M10-05 correction: a dashboard board "view in Tasks" click asks
+  // for that state; consumed by TasksView as its initial filter below.
+  const [tasksStateRequest, setTasksStateRequest] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const { toasts, push: pushToast } = useToasts();
   const { theme, toggle: toggleTheme } = useTheme();
@@ -764,6 +774,7 @@ function App() {
 
   const openTask = useCallback((taskId: string) => {
     setSelectedTaskId(taskId);
+    setTasksStateRequest(null);
     setSection('tasks');
     if (knownTasks === null) {
       void listTasks(projectId).then((r) => {
@@ -774,23 +785,39 @@ function App() {
 
   const retryView = useCallback(() => {
     setReloadNonce((n) => n + 1);
+    setTasksStateRequest(null);
     void probe();
   }, [probe]);
 
   const panelTransition = transitionFor(SPRING_PRESETS.panel!, reducedMotion);
 
+  const viewInTasksInState = useCallback((state: string) => {
+    setTasksStateRequest(state);
+    setSection('tasks');
+  }, []);
+
   const view = (() => {
     if (section === 'dashboard') {
-      return <DashboardView key={`dash-${reloadNonce}`} onOpenTask={openTask} />;
+      return (
+        <DashboardView
+          key={`dash-${reloadNonce}`}
+          onOpenTask={openTask}
+          onViewTasksInState={viewInTasksInState}
+        />
+      );
+    }
+    if (section === 'vault') {
+      return <VaultContainer onNotice={stableNotice} />;
     }
     if (section === 'tasks') {
       return (
         <TasksView
-          key={`tasks-${reloadNonce}`}
+          key={`tasks-${reloadNonce}-${tasksStateRequest ?? 'all'}`}
           projectId={projectId}
           onTasksLoaded={stableTasksLoaded}
           focusTaskId={selectedTaskId}
           onNotice={stableNotice}
+          initialFilter={normalizeStateFilter(tasksStateRequest)}
         />
       );
     }
@@ -807,10 +834,11 @@ function App() {
     <>
       <AppShell
         section={section}
-        onSelectSection={(id) => { setSection(id); setSelectedTaskId(null); }}
+        onSelectSection={(id) => { setSection(id); setSelectedTaskId(null); if (id === 'tasks') setTasksStateRequest(null); }}
         projectId={projectId}
         onSelectProject={(id) => {
           const next = id.trim();
+          setTasksStateRequest(null);
           setProjectId(next);
           // Correction 3: remember the choice (empty = no selection,
           // never overwrite the stored id with '').
@@ -842,7 +870,7 @@ function App() {
         onOpenChange={setPaletteOpen}
         tasks={knownTasks}
         actions={{
-          goToSection: (id) => setSection(id),
+          goToSection: (id) => { setSection(id); if (id === 'tasks') setTasksStateRequest(null); },
           openTask,
           toggleTheme,
           retryView,

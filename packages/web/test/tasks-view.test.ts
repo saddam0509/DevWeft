@@ -54,6 +54,19 @@ test('state filter chips show counts and the active state', { skip: available ? 
   assert.doesNotMatch(html, /Key vault/);
 });
 
+test('a dashboard board deep link renders only the clicked state\'s tasks (M10-05 correction)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await render({ tasks, filter: 'running', query: '', now: NOW, onOpenTask: () => undefined });
+  assert.match(html, /Wire the CLI/);
+  assert.doesNotMatch(html, /Key vault/);
+  assert.match(html, /aria-pressed="true"[^>]*><span>Running<\/span>/);
+});
+
+test('a board deep link for a state absent from the seeded list still mounts cleanly', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await render({ tasks, filter: 'draft', query: '', now: NOW, onOpenTask: () => undefined });
+  assert.match(html, /No tasks match/);
+  assert.match(html, /All/);
+});
+
 test('search narrows the rows; no match shows the empty state with a reset action', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await render({ tasks, filter: 'all', query: 'zzz-nothing', onOpenTask: () => undefined, onResetFilters: () => undefined });
   assert.match(html, /No tasks match/);

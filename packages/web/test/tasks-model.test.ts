@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   filterTasks,
   modelFromEvents,
+  normalizeStateFilter,
   stateFacets,
   taskAgeSource,
   taskAttemptLabel,
@@ -57,6 +58,15 @@ test('state filter and search compose', () => {
 
 test('no match returns an empty list (the view shows its empty state)', () => {
   assert.deepEqual(filterTasks(tasks, 'all', 'zzz-nothing'), []);
+});
+
+test('normalizeStateFilter keeps a board state verbatim; blank means all (M10-05 correction: view in Tasks)', () => {
+  assert.equal(normalizeStateFilter('draft'), 'draft');
+  assert.equal(normalizeStateFilter('awaiting-review'), 'awaiting-review');
+  assert.equal(normalizeStateFilter('all'), 'all');
+  assert.equal(normalizeStateFilter(''), 'all');
+  assert.equal(normalizeStateFilter(null), 'all');
+  assert.equal(normalizeStateFilter(undefined), 'all');
 });
 
 test('display title falls back title → objective → id', () => {

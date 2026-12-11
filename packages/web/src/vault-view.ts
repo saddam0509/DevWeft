@@ -1,0 +1,390 @@
+// Vault view (M10-05, DW-006/DW-003; ADR-041/018/033): status panel,
+// metadata-only key list (provider, label, last-4 fingerprint, added),
+// add/verify/remove/export/import controls. JSX-free like
+// plugins-view.ts so node --test can server-render it; the container
+// (state, fetches, single-flight sends) lives here too, below the
+// presentational VaultView. Secrets live only in password fields,
+// are sent once in POST bodies and cleared on settle; nothing here
+// ever renders a secret back.
+import { createElement, useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
+import { KeyRound, Lock, Trash2 } from 'lucide-react';
+import type { FailureState } from './failure.ts';
+import { sessionScopes, getVaultStatus, listVaultKeys, postVaultKey, postVaultKeyCommand, deleteVaultKey, postVaultExport, postVaultImport } from './api.ts';
+import {
+  addKeyBody, backendLabel, lockedCopy, parseConnectionTest,
+  parseVaultKeys, parseVaultStatus, vaultEmptyCopy, verifyKeyBody,
+  type ConnectionTestResultView, type VaultKeyView, type VaultStatusView,
+} from './vault.ts';
+import { absoluteTime, relativeTime } from './time.ts';
+
+const h = createElement;
+
+export interface VaultViewProps {
+  status: VaultStatusView | null;
+  keys: VaultKeyView[] | null;
+  failure: FailureState | null;
+  scopes: readonly string[];
+  notice?: string | null;
+  verifyingId?: string | null;
+  verifyResult?: ConnectionTestResultView | null;
+  confirmingRemoveId?: string | null;
+  sending?: boolean;
+  exportBundle?: string | null;
+  form?: {
+    provider: string;
+    label: string;
+    account: string;
+    secret: string;
+    expiresAtIso: string;
+    exportPassphrase: string;
+    importFile: string;
+    importPassphrase: string;
+  };
+  onRetry?: () => void;
+  onNotice?: (text: string) => void;
+  onFormChange?: (field: string, value: string) => void;
+  onAddKey?: () => void;
+  onVerify?: (id: string) => void;
+  onRemove?: (id: string) => void;
+  onConfirmRemove?: (id: string) => void;
+  onCancelRemove?: () => void;
+  onExport?: () => void;
+  onImport?: () => void;
+}
+
+function failurePanel(failure: FailureState, onRetry?: () => void): ReactElement {
+  const children: ReactNode[] = [
+    h('h2', { key: 'h', id: 'vault-heading' }, 'Vault'),
+    h('p', { key: 'm' }, failure.message),
+  ];
+  if (failure.retryable && onRetry) {
+    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
+  }
+  return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
+}
+
+function dash(value: string | null | undefined): string {
+  return value === null || value === undefined || value === '' ? '—' : value;
+}
+
+function addedLine(key: VaultKeyView): ReactNode {
+  const absolute = absoluteTime(key.createdAt);
+  return h('time', {
+    dateTime: absolute === '' ? undefined : new Date(key.createdAt).toISOString(),
+    title: absolute || undefined,
+  }, relativeTime(key.createdAt));
+}
+
+function verifiedText(key: VaultKeyView): string {
+  if (key.lastVerifiedOk === true) return 'verified ok';
+  if (key.lastVerifiedOk === false) return 'verify failed';
+  return '—';
+}
+
+function field(
+  props: { id: string; label: string; type?: string; value: string; onChange?: (v: string) => void; autoComplete?: string; required?: boolean },
+): ReactElement {
+  return h('div', { key: `field-${props.id}` },
+    h('label', { htmlFor: props.id }, props.label),
+    ' ',
+    h('input', {
+      id: props.id,
+      type: props.type ?? 'text',
+      value: props.value,
+      required: props.required ?? false,
+      autoComplete: props.autoComplete,
+      onChange: (e: { target: { value: string } }) => props.onChange?.(e.target.value),
+    }),
+  );
+}
+
+export function VaultView(props: VaultViewProps): ReactElement {
+  const {
+    status, keys, failure, scopes, notice = null, verifyingId = null, verifyResult = null,
+    confirmingRemoveId = null, sending = false, exportBundle = null, form, onRetry,
+    onFormChange, onAddKey, onVerify, onRemove, onConfirmRemove, onCancelRemove, onExport, onImport,
+  } = props;
+  const allowed = scopes.includes('local');
+  const set = (name: string) => (value: string): void => { onFormChange?.(name, value); };
+
+  if (failure) {
+    return h('div', null, failurePanel(failure, onRetry));
+  }
+  if (status === null || keys === null) {
+    return h('section', { className: 'panel', 'aria-labelledby': 'vault-heading' },
+      h('h2', { id: 'vault-heading' }, 'Vault'),
+      h('p', { role: 'status' }, 'Loading vault…'),
+    );
+  }
+
+  const body: ReactNode[] = [];
+  if (notice) body.push(h('p', { key: 'notice', role: 'status' }, notice));
+  if (!allowed) {
+    body.push(h('p', { key: 'scope-note' }, 'Your session cannot change the vault (needs local scope). Keys are shown for review only.'));
+  }
+
+  // Status panel.
+  const statusChildren: ReactNode[] = [
+    h('h3', { key: 'h', id: 'vault-status-heading', className: 'section-label' },
+      h(KeyRound as never, { size: 16, 'aria-hidden': 'true' }),
+      ' Key vault',
+    ),
+    h('p', { key: 'backend' }, `Backend: ${backendLabel(status.backend)}`),
+    h('p', { key: 'detail', className: 'note' }, status.detail),
+  ];
+  if (status.locked) {
+    statusChildren.push(
+      h('p', { key: 'locked', role: 'status' },
+        h(Lock as never, { size: 14, 'aria-hidden': 'true' }),
+        ` Locked. ${lockedCopy()}`,
+      ),
+    );
+  }
+  body.push(h('div', { key: 'status-panel', className: 'panel', 'aria-labelledby': 'vault-status-heading' }, statusChildren));
+
+  // Keys list.
+  const keysChildren: ReactNode[] = [h('h3', { key: 'h', id: 'vault-keys-heading', className: 'section-label' }, 'Keys')];
+  if (keys.length === 0) {
+    const copy = vaultEmptyCopy();
+    keysChildren.push(
+      h('p', { key: 'empty', role: 'status' }, copy.message),
+      h('p', { key: 'hint', className: 'note' }, h('code', null, copy.hint)),
+    );
+  } else {
+    keysChildren.push(h('ul', { key: 'list', className: 'tasks' }, keys.map((key) => {
+      const row: ReactNode[] = [
+        h('span', { key: 'id' }, `${key.provider} — ${key.label}`),
+        h('span', { key: 'fp' }, key.fingerprint),
+        h('span', { key: 'added' }, 'added ', addedLine(key)),
+        h('span', { key: 'account' }, `account: ${dash(key.account)}`),
+        h('span', { key: 'verified' }, `last verified: ${verifiedText(key)}`),
+      ];
+      if (allowed && confirmingRemoveId !== key.id) {
+        row.push(h('button', { key: 'verify', type: 'button', disabled: sending, onClick: () => onVerify?.(key.id), 'aria-label': `Verify ${key.label}` },
+          verifyingId === key.id ? 'Verifying…' : 'Verify'));
+        row.push(h('button', { key: 'remove', type: 'button', disabled: sending, onClick: () => onRemove?.(key.id), 'aria-label': `Remove ${key.label}` },
+          h(Trash2 as never, { size: 14, 'aria-hidden': 'true' }),
+          ' Remove'));
+      }
+      if (allowed && confirmingRemoveId === key.id) {
+        row.push(h('span', { key: 'confirm', role: 'alertdialog', 'aria-label': `Remove ${key.label}?` },
+          `Remove ${key.label} (${key.fingerprint})? This cannot be undone. `,
+          h('button', { type: 'button', disabled: sending, onClick: () => onConfirmRemove?.(key.id) }, 'Confirm removal'),
+          ' ',
+          h('button', { type: 'button', onClick: () => onCancelRemove?.() }, 'Cancel'),
+        ));
+      }
+      if (verifyingId === key.id && verifyResult) {
+        row.push(h('p', { key: 'result', role: 'status' },
+          `Verify: ${verifyResult.ok === null ? 'unknown' : verifyResult.ok ? 'ok' : 'failed'} — ${verifyResult.detail}`));
+      }
+      return h('li', { key: key.id }, row);
+    })));
+  }
+  body.push(h('div', { key: 'keys-panel', className: 'panel', 'aria-labelledby': 'vault-keys-heading' }, keysChildren));
+
+  if (allowed) {
+    const f = form ?? { provider: '', label: '', account: '', secret: '', expiresAtIso: '', exportPassphrase: '', importFile: '', importPassphrase: '' };
+    const addDisabled = sending || f.provider.trim() === '' || f.label.trim() === '' || f.secret === '';
+    const exportDisabled = sending || f.exportPassphrase === '';
+    const importDisabled = sending || f.importFile === '' || f.importPassphrase === '';
+    body.push(h('div', { key: 'add-panel', className: 'panel', 'aria-labelledby': 'vault-add-heading' },
+      h('h3', { key: 'h', id: 'vault-add-heading', className: 'section-label' }, 'Add a key'),
+      h('form', {
+        key: 'form',
+        onSubmit: (e: FormEvent) => { e.preventDefault(); onAddKey?.(); },
+      },
+        field({ id: 'vault-provider', label: 'Provider', value: f.provider, required: true, onChange: set('provider') }),
+        field({ id: 'vault-label', label: 'Label', value: f.label, required: true, onChange: set('label') }),
+        field({ id: 'vault-account', label: 'Account (optional)', value: f.account, onChange: set('account') }),
+        field({ id: 'vault-secret', label: 'Secret', type: 'password', value: f.secret, required: true, autoComplete: 'new-password', onChange: set('secret') }),
+        field({ id: 'vault-expires', label: 'Expires (optional)', type: 'date', value: f.expiresAtIso, onChange: set('expiresAtIso') }),
+        h('button', { key: 'submit', type: 'submit', className: 'btn-primary', disabled: addDisabled }, sending ? 'Adding…' : 'Add key'),
+      ),
+      h('p', { key: 'note', className: 'note' }, 'The secret is sent once to the vault and never shown again — only its last 4 characters are listed.'),
+    ));
+
+    body.push(h('div', { key: 'transfer-panel', className: 'panel', 'aria-labelledby': 'vault-transfer-heading' },
+      h('h3', { key: 'h', id: 'vault-transfer-heading', className: 'section-label' }, 'Export and import'),
+      h('p', { key: 'export-note', className: 'note' }, 'Export returns an encrypted bundle: anyone with the bundle and the passphrase can read your keys. Save it somewhere safe, or use the CLI instead.'),
+      field({ id: 'vault-export-passphrase', label: 'Export passphrase', type: 'password', value: f.exportPassphrase, autoComplete: 'new-password', onChange: set('exportPassphrase') }),
+      h('button', { key: 'export', type: 'button', disabled: exportDisabled, onClick: () => onExport?.() }, sending ? 'Exporting…' : 'Export bundle'),
+      exportBundle !== null
+        ? h('div', { key: 'bundle' },
+            h('label', { htmlFor: 'vault-export-bundle', key: 'bl' }, 'Encrypted vault bundle — save this to a file'),
+            h('textarea', { id: 'vault-export-bundle', key: 'bt', readOnly: true, rows: 4, value: exportBundle }),
+          )
+        : null,
+      h('p', { key: 'import-note', className: 'note' },
+        'Paste an exported bundle to import it. Or use ',
+        h('code', null, 'devweft key import <file>'),
+        '.',
+      ),
+      h('div', { key: 'import-file' },
+        h('label', { htmlFor: 'vault-import-file' }, 'Encrypted bundle'),
+        h('textarea', {
+          id: 'vault-import-file', rows: 4, value: f.importFile,
+          onChange: (e: { target: { value: string } }) => set('importFile')(e.target.value),
+        }),
+      ),
+      field({ id: 'vault-import-passphrase', label: 'Import passphrase', type: 'password', value: f.importPassphrase, autoComplete: 'new-password', onChange: set('importPassphrase') }),
+      h('button', { key: 'import', type: 'button', disabled: importDisabled, onClick: () => onImport?.() }, sending ? 'Importing…' : 'Import bundle'),
+    ));
+  }
+
+  return h('section', { 'aria-labelledby': 'vault-heading' },
+    h('h2', { id: 'vault-heading', className: 'page-title' }, 'Vault'),
+    body,
+  );
+}
+
+interface VaultFormState {
+  provider: string;
+  label: string;
+  account: string;
+  secret: string;
+  expiresAtIso: string;
+  exportPassphrase: string;
+  importFile: string;
+  importPassphrase: string;
+}
+
+const EMPTY_FORM: VaultFormState = {
+  provider: '', label: '', account: '', secret: '', expiresAtIso: '',
+  exportPassphrase: '', importFile: '', importPassphrase: '',
+};
+
+export function VaultContainer({ onNotice }: { onNotice?: (text: string) => void }): ReactElement {
+  const [status, setStatus] = useState<VaultStatusView | null>(null);
+  const [keys, setKeys] = useState<VaultKeyView[] | null>(null);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [form, setForm] = useState<VaultFormState>(EMPTY_FORM);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [verifyResult, setVerifyResult] = useState<ConnectionTestResultView | null>(null);
+  const [confirmingRemoveId, setConfirmingRemoveId] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [exportBundle, setExportBundle] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
+
+  const say = useCallback((text: string) => {
+    setNotice(text);
+    onNotice?.(text);
+  }, [onNotice]);
+
+  const reload = useCallback(async () => {
+    const [statusResult, keysResult] = await Promise.all([getVaultStatus(), listVaultKeys()]);
+    if (!statusResult.ok) { setFailure(statusResult.failure); return; }
+    if (!keysResult.ok) { setFailure(keysResult.failure); return; }
+    setStatus(parseVaultStatus(statusResult.value));
+    setKeys(parseVaultKeys({ keys: keysResult.value }));
+    setFailure(null);
+  }, []);
+
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+
+  const runOnce = useCallback(async (action: () => Promise<void>): Promise<void> => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setSending(true);
+    try {
+      await action();
+    } finally {
+      inFlightRef.current = false;
+      setSending(false);
+    }
+  }, []);
+
+  const clearSecrets = useCallback((): void => {
+    setForm((prev) => ({ ...prev, secret: '', exportPassphrase: '', importPassphrase: '' }));
+  }, []);
+
+  const onFormChange = useCallback((name: string, value: string): void => {
+    setForm((prev) => ({ ...prev, [name]: value }));
+  }, []);
+
+  const onAddKey = useCallback((): void => {
+    void runOnce(async () => {
+      const body = addKeyBody(form);
+      const secretWasSet = body.secret !== '';
+      clearSecrets();
+      const result = await postVaultKey(body);
+      if (!secretWasSet) return;
+      if (result.ok) {
+        say(`Key added (${result.value.fingerprint}).`);
+        await reload();
+      } else {
+        say(result.failure.message);
+      }
+    });
+  }, [form, reload, runOnce, say, clearSecrets]);
+
+  const onVerify = useCallback((id: string): void => {
+    void runOnce(async () => {
+      setVerifyingId(id);
+      const result = await postVaultKeyCommand(id, verifyKeyBody);
+      if (result.ok) {
+        setVerifyResult(parseConnectionTest(result.value.result) ?? { ok: null, latencyMs: null, detail: 'connection test not available yet', checkedAt: '' });
+        await reload();
+      } else {
+        say(result.failure.message);
+      }
+    });
+  }, [reload, runOnce, say]);
+
+  const onConfirmRemove = useCallback((id: string): void => {
+    void runOnce(async () => {
+      const result = await deleteVaultKey(id);
+      setConfirmingRemoveId(null);
+      if (result.ok) {
+        say(`Key removed (${id}).`);
+        await reload();
+      } else {
+        say(result.failure.message);
+      }
+    });
+  }, [reload, runOnce, say]);
+
+  const onExport = useCallback((): void => {
+    void runOnce(async () => {
+      const passphrase = form.exportPassphrase;
+      clearSecrets();
+      const result = await postVaultExport(passphrase);
+      if (result.ok) {
+        setExportBundle(result.value.file);
+        say('Encrypted bundle ready — save it to a file somewhere safe.');
+      } else {
+        say(result.failure.message);
+      }
+    });
+  }, [form.exportPassphrase, runOnce, say, clearSecrets]);
+
+  const onImport = useCallback((): void => {
+    void runOnce(async () => {
+      const file = form.importFile;
+      const passphrase = form.importPassphrase;
+      clearSecrets();
+      const result = await postVaultImport(file, passphrase);
+      if (result.ok) {
+        say(`Imported ${result.value.imported} key(s), skipped ${result.value.skipped}.`);
+        setForm((prev) => ({ ...prev, importFile: '' }));
+        await reload();
+      } else {
+        say(result.failure.message);
+      }
+    });
+  }, [form.importFile, form.importPassphrase, runOnce, reload, say, clearSecrets]);
+
+  return h(VaultView, {
+    status, keys, failure, scopes,
+    notice, verifyingId, verifyResult, confirmingRemoveId, sending, exportBundle, form,
+    onRetry: () => void reload(),
+    onFormChange,
+    onAddKey, onVerify,
+    onRemove: (id: string) => setConfirmingRemoveId(id),
+    onConfirmRemove, onCancelRemove: () => setConfirmingRemoveId(null),
+    onExport, onImport,
+  });
+}

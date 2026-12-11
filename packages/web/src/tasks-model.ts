@@ -15,6 +15,18 @@ import { stateMeta } from './dashboard.ts';
 
 export type StateFilter = 'all' | string;
 
+/**
+ * Normalize a requested state (e.g. a dashboard board column) into a
+ * Tasks `StateFilter`: any non-empty string is kept verbatim — board
+ * `taskCounts` keys are the same raw task statuses this filter matches,
+ * so the clicked state opens the matching facet — while a blank or
+ * absent request means "all" (no filter). Pure so the wiring in
+ * `main.tsx` stays testable without a DOM.
+ */
+export function normalizeStateFilter(state: string | null | undefined): StateFilter {
+  return typeof state === 'string' && state.trim() !== '' ? state : 'all';
+}
+
 export interface StateFacet {
   state: string;
   label: string;

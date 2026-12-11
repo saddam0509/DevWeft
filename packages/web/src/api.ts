@@ -200,6 +200,128 @@ export async function getLicences(): Promise<ApiResult<LicenceEntryView[]>> {
   return { ok: true, value: body.licences ?? [] };
 }
 
+// --- Key vault (M10-05, DW-006; ADR-041/018/033): same-origin calls
+// to the existing /v1/vault routes. Secrets travel once, in POST
+// bodies; responses carry metadata (last-4 fingerprint) only.
+
+export type VaultBackendKindView =
+  | 'secret-service' | 'keychain' | 'dpapi' | 'encrypted-file' | 'unavailable';
+
+export interface VaultStatusView {
+  backend: VaultBackendKindView;
+  detail: string;
+  locked: boolean;
+}
+
+export interface VaultKeyView {
+  id: string;
+  provider: string;
+  label: string;
+  account: string | null;
+  fingerprint: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  lastVerifiedAt: string | null;
+  lastVerifiedOk: boolean | null;
+  expiresAt: string | null;
+  remindAt: string | null;
+  usedBy: string[];
+}
+
+export interface VaultConnectionTestView {
+  ok: boolean | null;
+  latencyMs: number | null;
+  detail: string;
+  checkedAt: string;
+}
+
+export interface VaultCommandOutcomeView {
+  key: VaultKeyView;
+  result?: VaultConnectionTestView | undefined;
+}
+
+async function sendJson(path: string, method: string, body?: unknown): Promise<ApiResult<unknown>> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
+  }
+  let parsed: unknown = null;
+  try {
+    parsed = await res.json();
+  } catch {
+    parsed = null;
+  }
+  const envelope = parsed as { error?: { code?: string; message?: string } } | null;
+  if (!res.ok || envelope?.error) {
+    const code = envelope?.error?.code ?? 'unknown';
+    const message = envelope?.error?.message ?? `request failed (${res.status})`;
+    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
+  }
+  return { ok: true, value: parsed };
+}
+
+/** `GET /v1/vault/status` (read scope): backend kind + locked state. */
+export async function getVaultStatus(): Promise<ApiResult<VaultStatusView>> {
+  const result = await getJson('/v1/vault/status');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as VaultStatusView };
+}
+
+/** `GET /v1/vault/keys` (read scope): metadata rows only, never secrets. */
+export async function listVaultKeys(): Promise<ApiResult<VaultKeyView[]>> {
+  const result = await getJson('/v1/vault/keys');
+  if (!result.ok) return result;
+  const body = result.value as { keys?: VaultKeyView[] };
+  return { ok: true, value: body.keys ?? [] };
+}
+
+/** `POST /v1/vault/keys` (local): the secret is sent once, in the body. */
+export async function postVaultKey(body: Record<string, string>): Promise<ApiResult<VaultKeyView>> {
+  const result = await sendJson('/v1/vault/keys', 'POST', body);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { key: VaultKeyView }).key };
+}
+
+/** `POST /v1/vault/keys/:id/commands` (local): verify/rotate/set-reminder. */
+export async function postVaultKeyCommand(
+  id: string,
+  body: { command: string; secret?: string | undefined; remindAt?: string | undefined },
+): Promise<ApiResult<VaultCommandOutcomeView>> {
+  const result = await sendJson(`/v1/vault/keys/${encodeURIComponent(id)}/commands`, 'POST', body);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as VaultCommandOutcomeView };
+}
+
+/** `DELETE /v1/vault/keys/:id` (local): removes the key and its secret. */
+export async function deleteVaultKey(id: string): Promise<ApiResult<{ removed: boolean }>> {
+  const result = await sendJson(`/v1/vault/keys/${encodeURIComponent(id)}`, 'DELETE');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as { removed: boolean } };
+}
+
+/** `POST /v1/vault/export` (local): returns the encrypted bundle text. */
+export async function postVaultExport(passphrase: string): Promise<ApiResult<{ file: string }>> {
+  const result = await sendJson('/v1/vault/export', 'POST', { passphrase });
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as { file: string } };
+}
+
+/** `POST /v1/vault/import` (local): imports a bundle under its passphrase. */
+export async function postVaultImport(
+  file: string,
+  passphrase: string,
+): Promise<ApiResult<{ imported: number; skipped: number }>> {
+  const result = await sendJson('/v1/vault/import', 'POST', { file, passphrase });
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as { imported: number; skipped: number } };
+}
+
 /** POST an approval decision; the server envelope is authoritative. */
 export async function postApproval(taskId: string, decision: 'merge' | 'reject'): Promise<ApiResult<unknown>> {
   let res: Response;

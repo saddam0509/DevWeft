@@ -83,6 +83,22 @@ class DirectTypeDelivery(unittest.TestCase):
         self.assertEqual(rows[1]["via"], "type")
         self.assertEqual(rows[1]["to"], "s2")
 
+    def test_native_grok_uses_queued_send_not_direct_type(self):
+        # Native Grok is rest-detected by Agent Manager: queued `send` delivers and is
+        # verified via message-status. The Cursor direct-`type` fallback must NOT be
+        # used for it (design: ops-am-grok-status-delivery).
+        self.assertFalse(w.needs_direct_type("grok"))
+        self.assertFalse(w.needs_direct_type("Grok"))
+        with tempfile.TemporaryDirectory() as d:
+            os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = d
+            try:
+                w.am_deliver("g1", "hello-grok", tool="grok")
+                rows = [json.loads(line) for line in (Path(d) / "sent.jsonl").read_text().splitlines()]
+            finally:
+                os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+        self.assertEqual(rows[0]["via"], "send")
+        self.assertEqual(rows[0]["to"], "g1")
+
 
 class Events(unittest.TestCase):
     def test_hook_appends_and_duplicates_are_ignored(self):
@@ -146,6 +162,19 @@ class Supervision(unittest.TestCase):
                                         proc(7, 1, ["sh"]))}
         alive = w.agent_alive_fn(procs, {"a": 5, "b": 7})
         self.assertEqual((alive("a", "claude"), alive("b", "opencode"), alive("c", "codex")), (True, False, None))
+
+    def test_agent_alive_recognises_the_native_grok_host(self):
+        # The native Grok CLI binary is `agent-host` (`grok` and the legacy
+        # `cursor-agent` both symlink to it); a grok pane running it is alive.
+        procs = {p["pid"]: p for p in (proc(5, 1, ["sh"]),
+                                        proc(6, 5, ["/home/u/.grok/bin/agent-host", "serve"]),
+                                        proc(7, 1, ["sh"]),
+                                        proc(8, 7, ["/home/u/.local/bin/grok", "chat"]))}
+        alive = w.agent_alive_fn(procs, {"g": 5, "h": 7, "i": 7})
+        self.assertTrue(alive("g", "grok"))   # agent-host binary
+        self.assertTrue(alive("h", "grok"))   # grok binary
+        self.assertFalse(alive("i", "codex"))  # unrelated tool in the same tree
+        self.assertTrue(alive("g", "cursor"))  # legacy cursor alias still recognised
 
     def test_waiting_and_idle_thresholds(self):
         for status, kind in (("waiting", "worker-waiting"), ("finished", "worker-idle-holding"), ("idle", "worker-idle-holding")):
@@ -704,6 +733,63 @@ class LeasePlan(unittest.TestCase):
         actions = plan(entries=entries2, cls=classes(bak1="dead"))
         tr = next(a for a in actions if (a.get("kind") or a.get("action")) == "transfer")
         self.assertEqual(tr.get("to_id") or tr.get("to"), "cur1")
+
+    def test_native_grok_tertiary_is_reached_after_codex(self):
+        # With the explicit roster cutover (tertiary slot retargeted to the native
+        # Grok session), failover from Claude goes Codex first, then the single
+        # native Grok tertiary; the recorded tool comes from the session.
+        grok_cfg = cfg(architects={"primary": "architect",
+                                   "backups": ["architect-backup", "architect-backup-grok"]},
+                       backup_tools={"architect-backup": "codex", "architect-backup-grok": "grok"})
+        entries = {
+            "arch1": {"name": "architect", "tool": "claude", "status": "working", "running": True,
+                      "archived": False, "alive": True},
+            "bak1": {"name": "architect-backup", "tool": "codex", "status": "idle", "running": True,
+                     "archived": False, "alive": True},
+            "gro1": {"name": "architect-backup-grok", "tool": "grok", "status": "idle", "running": True,
+                     "archived": False, "alive": True},
+        }
+        cls = {"arch1": "quota", "bak1": "available", "gro1": "available"}
+        actions = plan(entries=entries, cls=cls, cfgd=grok_cfg)
+        tr = next(a for a in actions if (a.get("kind") or a.get("action")) == "transfer")
+        self.assertEqual(tr.get("to_id") or tr.get("to"), "bak1")  # Codex outranks Grok
+        # Codex ineligible (quota): the single Grok tertiary is next.
+        entries["bak1"] = {**entries["bak1"], "status": "errored"}
+        cls["bak1"] = "quota"
+        actions = plan(entries=entries, cls=cls, cfgd=grok_cfg)
+        tr = next(a for a in actions if (a.get("kind") or a.get("action")) == "transfer")
+        self.assertEqual((tr.get("to_id") or tr.get("to"), tr.get("to_name") or tr.get("name")),
+                         ("gro1", "architect-backup-grok"))
+        self.assertEqual(tr.get("tool"), "grok")
+
+    def test_grok_tertiary_requires_a_single_roster_slot(self):
+        # Rollback / fencing: the SAME name mapped twice (duplicate tertiary) or a
+        # Grok name outside the configured backups is not a roster member, so the
+        # planner never targets it and never treats it as the holder.
+        dup_cfg = cfg(architects={"primary": "architect",
+                                  "backups": ["architect-backup", "architect-backup-grok",
+                                              "architect-backup-grok"]},
+                      backup_tools={"architect-backup": "codex", "architect-backup-grok": "grok"})
+        self.assertEqual(w._roster_names(dup_cfg).count("architect-backup-grok"), 1)
+        # unknown holder name falls back to the whole (deduped) roster for recovery
+        self.assertIn("architect-backup-grok", w._candidates_above("no-such-holder", dup_cfg))
+        entries = {
+            "arch1": {"name": "architect", "tool": "claude", "status": "working", "running": True,
+                      "archived": False, "alive": True},
+            "bak1": {"name": "architect-backup", "tool": "codex", "status": "errored", "running": True,
+                     "archived": False, "alive": True},
+            "gro1": {"name": "architect-backup-grok", "tool": "grok", "status": "idle", "running": True,
+                     "archived": False, "alive": True},
+            # a staged, non-roster Grok session (same tool, different name) is ignored
+            "sta1": {"name": "grok-staging", "tool": "grok", "status": "idle", "running": True,
+                     "archived": False, "alive": True},
+        }
+        cls = {"arch1": "quota", "bak1": "quota", "gro1": "available", "sta1": "available"}
+        actions = plan(entries=entries, cls=cls, cfgd=dup_cfg)
+        targets = {(a.get("to_id") or a.get("to")) for a in actions if a.get("kind") == "transfer"}
+        self.assertEqual(targets, {"gro1"})
+        # rollback: with the default (Cursor) config the Grok name is not roster at all
+        self.assertNotIn("architect-backup-grok", w._roster_names(cfg()))
 
     def test_ack_timeout_tries_next_backup_once(self):
         lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=2, acked_epoch=0,
@@ -2006,6 +2092,18 @@ class Correction4EndToEnd(unittest.TestCase):
         p = self.fx / "sent.jsonl"
         return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
 
+    def cli(self, *argv):
+        import io, contextlib
+        old = dict(os.environ)
+        so, se = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
+                rc = w.main(list(argv))
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        return rc, so.getvalue(), se.getvalue()
+
     def _fixture_all_quota(self):
         snap = {"sessions": [
             sess("arch1", "errored", running=True, tool="claude", name="architect"),
@@ -2105,6 +2203,140 @@ class Correction4EndToEnd(unittest.TestCase):
         self.assertNotEqual(lease.get("state"), "handback-pending")
         reqs = [m for m in self.sent() if "available again" in m["text"]]
         self.assertEqual(reqs, [], self.sent())
+
+    # -- native Grok tertiary (ops-am-grok-status-delivery, task 1.1) --
+
+    def _grok_config(self):
+        """Explicit roster cutover: tertiary slot retargeted to the native Grok session."""
+        home_cfg = {"architects": {"primary": "architect",
+                                   "backups": ["architect-backup", "architect-backup-grok"]},
+                    "backup_tools": {"architect-backup": "codex", "architect-backup-grok": "grok"},
+                    "mode": "active"}
+        w.save_json(w.home() / "config.json", home_cfg)
+        return home_cfg
+
+    def _grok_fixture(self, grok_id="gro1"):
+        """arch (errored, quota text) + Codex backup quota-stopped + native Grok idle."""
+        snap = {"sessions": [
+            sess("arch1", "errored", running=True, tool="claude", name="architect"),
+            sess("bak1", "errored", running=True, tool="codex", name="architect-backup"),
+            sess(grok_id, "idle", running=True, tool="grok", name="architect-backup-grok"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        (self.fx / "pane-arch1.txt").write_text("You've hit your 5-hour limit · resets 3:10pm (Asia/Dhaka)\n")
+        w.save_lease(arch_lease("arch1", "architect", since=w.iso_ts(time.time() - 1000)))
+        state = w.load_json(w.home() / "state.json", {})
+        state["lease_class_history"] = {"architect": [[time.time() - 1000, "quota"]]}
+        w.save_json(w.home() / "state.json", state)
+
+    def test_native_grok_activation_uses_queued_send_not_direct_type(self):
+        # Codex ineligible (quota pane): transfer must reach the native Grok tertiary
+        # via the at-rest queue (`send`, verified by message-status + ack), never the
+        # Cursor direct-`type` fallback. Repeated passes must not resend (dedupe).
+        self._grok_config()
+        self._grok_fixture()
+        w.check()
+        w.check()
+        w.check()
+        sent = self.sent()
+        activations = [m for m in sent if "You are now the DevWeft architect" in m["text"]]
+        standbys = [m for m in sent if "Leadership moved" in m["text"]]
+        self.assertEqual(len(activations), 1, sent)
+        self.assertEqual(activations[0]["to"], "gro1")
+        self.assertEqual(activations[0].get("via", "send"), "send")  # native queued delivery
+        self.assertEqual(len(standbys), 1, sent)
+        lease = w.load_lease()
+        self.assertEqual((lease["epoch"], lease["holder_name"]), (2, "architect-backup-grok"))
+        self.assertNotEqual(lease.get("acked_epoch"), lease["epoch"])  # ack fence intact
+
+    def test_grok_standby_fencing_and_lease_check(self):
+        # After queued activation, the Grok holder must ack before any authoritative
+        # action; the previous holder is fenced to standby (lease check refused).
+        self._grok_config()
+        self._grok_fixture()
+        w.check()
+        lease = w.load_lease()
+        self.assertEqual(lease["holder_name"], "architect-backup-grok")
+        rc, _, err = self.cli("lease", "check", "--session", "arch1")
+        self.assertEqual(rc, 3, err)
+        rc, _, err = self.cli("lease", "check", "--session", "gro1")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = self.cli("lease", "ack", "--session", "gro1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(w.load_lease()["acked_epoch"], w.load_lease()["epoch"])
+        # the fenced standby cannot ack or hand back from standby
+        self.assertEqual(self.cli("lease", "ack", "--session", "arch1")[0], 3)
+        self.assertEqual(self.cli("lease", "handback-ready", "--session", "arch1")[0], 3)
+
+    def test_duplicate_grok_sessions_are_detected_not_targeted(self):
+        # Two live sessions with the tertiary name: _find_by_name must refuse to pick
+        # one (returns None) and the planner must not transfer to either. The staged
+        # non-roster session alongside is ignored too.
+        self._grok_config()
+        self._grok_fixture(grok_id="gro1")
+        snap = json.loads((self.fx / "snapshot.json").read_text())
+        snap["sessions"].append(sess("gro2", "idle", running=True, tool="grok",
+                                     name="architect-backup-grok"))
+        snap["sessions"].append(sess("sta1", "idle", running=True, tool="grok",
+                                     name="grok-staging"))
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        w.check()
+        w.check()
+        sent = self.sent()
+        activations = [m for m in sent if "You are now the DevWeft architect" in m["text"]]
+        self.assertEqual(activations, [], sent)
+        lease = w.load_lease()
+        self.assertEqual(lease["holder_name"], "architect")  # lease unchanged
+        self.assertIsNone(w._find_by_name({"gro1": {"name": "architect-backup-grok",
+                                                   "running": True, "alive": True},
+                                           "gro2": {"name": "architect-backup-grok",
+                                                    "running": True, "alive": True}},
+                                          "architect-backup-grok"))
+
+    def test_rollback_restores_cursor_tertiary_and_never_spawns_grok(self):
+        # Rollback = drop the explicit Grok mapping: the default Cursor roster must
+        # govern again, the Grok session is out of roster, and a transfer whose
+        # target has no live session must NOT auto-spawn a fresh Grok conversation
+        # (verified history must never be replaced by a new spawn). The legacy
+        # Cursor spawn path is preserved.
+        self._grok_config()
+        self._grok_fixture()
+        w.check()
+        self.assertEqual(w.load_lease()["holder_name"], "architect-backup-grok")
+        # rollback: remove the explicit cutover config (defaults return)
+        (w.home() / "config.json").unlink()
+        restored = w.load_config()
+        self.assertEqual(restored["architects"]["backups"],
+                         ["architect-backup", "architect-backup-cursor"])
+        self.assertNotIn("architect-backup-grok", w._roster_names(restored))
+        # Grok-only world, default config: no transfer (Cursor session absent, and
+        # spawning is not attempted for a non-Cursor/absent target in fixture runs)
+        lease = w.load_lease()
+        lease = {**lease, "holder": "arch1", "holder_name": "architect", "epoch": 1,
+                 "acked_epoch": 0, "state": "active", "since": w.iso_ts(time.time() - 1000),
+                 "history": []}
+        w.save_lease(lease)
+        w.check()
+        w.check()
+        self.assertFalse((self.fx / "spawned.jsonl").exists())
+        self.assertEqual(w.load_lease()["holder_name"], "architect")
+        # the watchdog never auto-spawns a Grok session, even when explicitly mapped
+        grok_cfg = cfg(architects={"primary": "architect",
+                                   "backups": ["architect-backup", "architect-backup-grok"]},
+                       backup_tools={"architect-backup": "codex", "architect-backup-grok": "grok"})
+        view = {"gro1": {"id": "gro1", "name": "architect-backup-grok", "tool": "grok",
+                         "running": False, "archived": False, "alive": False}}
+        holder = {"arch1": {"id": "arch1", "name": "architect", "tool": "claude",
+                            "running": True, "archived": False, "alive": True}}
+        state = {}
+        done = []
+        action = {"kind": "transfer", "to_id": "gro1", "to_name": "architect-backup-grok",
+                  "tool": "grok", "from_id": "arch1", "from_name": "architect",
+                  "class": "quota", "reason": "quota", "tried": []}
+        w._apply_lease_plan([action], arch_lease("arch1", "architect"),
+                            state, {**holder, **view}, grok_cfg, False, done)
+        self.assertFalse((self.fx / "spawned.jsonl").exists())
 
 
 class LeaseHooks(unittest.TestCase):

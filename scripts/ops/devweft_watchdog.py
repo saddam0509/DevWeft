@@ -212,7 +212,15 @@ def _lease_names(cfg: dict) -> tuple[str, list[str]]:
 
 def _roster_names(cfg: dict) -> list[str]:
     primary, backups = _lease_names(cfg)
-    return [primary] + backups
+    # A roster slot is a single named session: a duplicated tertiary entry (e.g. the
+    # same Grok name listed twice after a cutover edit) must not create a second
+    # slot. Order is preserved; the first occurrence wins. Standby fencing and
+    # duplicate detection (_find_by_name) rely on one name meaning one session.
+    out: list[str] = []
+    for name in [primary] + list(backups):
+        if name and name not in out:
+            out.append(name)
+    return out
 
 
 def classify(session, pane_text: str, agent_alive, cfg: dict) -> str:
@@ -1522,15 +1530,25 @@ def tree_cpu_fn(procs: dict, panes: dict[str, int]):
     return cpu
 
 
+# Process-tree argv[0] basenames that prove a session's agent is running, per
+# Agent Manager tool. Native Grok runs as `agent-host` (`grok` and the legacy
+# `cursor-agent` symlink to the same binary); legacy Cursor runs as
+# `cursor-agent`. The symlink targets are indistinguishable on disk, so the
+# tool-keyed sets overlap deliberately: a Grok pane showing `agent-host` reads
+# alive, and so does a legacy Cursor pane still pointing at the Unified CLI.
+AGENT_HOST_BINARIES = {
+    "cursor": frozenset({"cursor", "cursor-agent", "agent-host"}),
+    "grok": frozenset({"grok", "agent-host", "cursor-agent"}),
+}
+
+
 def agent_alive_fn(procs: dict, panes: dict[str, int]):
     """True/False when the pane's process tree does/does not contain the session's CLI; None if unknown."""
     def alive(sid: str, tool: str | None):
         root = panes.get(sid)
         if not tool or root is None or root not in procs:
             return None
-        names = {tool}
-        if tool == "cursor":
-            names.add("cursor-agent")
+        names = AGENT_HOST_BINARIES.get(tool.lower(), frozenset({tool}))
         return any(
             any(os.path.basename(a) in names for a in d["argv"][:2])
             for d in descendants(procs, root)
@@ -2015,7 +2033,12 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
                         and not _find_by_name(roster_view, action["to_name"]):
                     pass  # covered below by the spawn attempt
                 if not _find_by_name(roster_view, action["to_name"]) and not dry_run:
-                    # a configured Cursor backup that does not exist yet: spawn it once
+                    # A configured Cursor backup that does not exist yet: spawn it once.
+                    # A native Grok (or any other) backup is NEVER auto-spawned: its
+                    # value is the verified local conversation history, and a fresh
+                    # spawn would silently replace that history with a new one. A
+                    # missing Grok target is logged and left for the planner/operator
+                    # (rollback restores the former slot instead).
                     tools = cfg.get("backup_tools") or DEFAULTS["backup_tools"]
                     if tools.get(action["to_name"]) == "cursor":
                         directory = (roster_view.get(lease.get("holder")) or {}).get("directory") or os.getcwd()
@@ -2024,6 +2047,9 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
                             done.append(("spawned-cursor", action["to_name"]))
                         except AmError as exc:
                             log("lease-spawn-failed", name=action["to_name"], error=str(exc))
+                    elif tools.get(action["to_name"]) == "grok":
+                        log("lease-spawn-refused", name=action["to_name"],
+                            reason="native-grok-never-auto-spawned")
             if kind == "handback" and not dry_run:
                 # locked revalidation: explicit readiness + holder must still match before
                 # the transition writer moves the lease (stale epoch/target preserves it)

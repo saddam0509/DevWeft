@@ -107,3 +107,7 @@ Candidates come from the installed ECC plugin (`affaan-m/ecc`, commit `3f14a103`
 ## Worktree baseline reminder
 
 Agent Manager default worktrees based on `origin/main` lack OpenSpec, skills and `graphify-out/`. Architects create workers from the verified `docs/foundation` baseline (or pass `graphify --graph <main>/graphify-out/graph.json`). See probe evidence.
+
+## Codex native specialists
+
+Use the five DevWeft roles in `.codex/agents/` for distinct, bounded read-only tasks. Name only the applicable skills and verify them from this register. Native roles inherit existing MCP and parent permissions. Their read-only instructions guide behaviour and do not change the sandbox. TokenEconomizer, EGM and Headroom remain under the reviewed scopes above. No hooks are enabled for model allocation.

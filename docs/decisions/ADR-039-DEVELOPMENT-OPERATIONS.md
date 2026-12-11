@@ -72,3 +72,9 @@ Tool and model facts:
 ## Reversal
 
 Go back to architect-dispatched tasks only (Point 3 mode). The queue tasks can simply be deleted.
+
+## Codex native allocation
+
+Project settings in `.codex/config.toml` specify Sol low for new Codex threads and Luna low for unnamed native subagents. Named roles in `.codex/agents/` pin both model and reasoning. Use native subagents only when the task benefits from a second bounded pass. Keep free OpenCode workers as the implementation workforce. Check the authenticated model list and rate limits when eligibility or remaining allowance matters. Never add model tiers by guessing identifiers. Escalate reasoning for a specific risk, failed check or unresolved decision.
+
+The native model picker supports an explicit in-session operator choice. Task-based allocation uses named delegation. Keep the live architect session and its lease. OpenAI documents role settings taking precedence over explicit spawn settings, which precede subagent defaults and parent inheritance. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) · [CLI commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli)

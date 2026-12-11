@@ -252,3 +252,19 @@ At each handover, verify the authoritative lease and carry forward the completio
 ## 2026-12-12 — Non-blocking scheduling
 
 Apply the worker question rules and bounded-wait checklist from AGENTS.md and WORKER-PROCEDURE. Preserve owner decisions and task dependencies in OWNER-ACTIONS. The watchdog implementation is specified in `ops-nonblocking-development` and follows priority recovery for shared Python files. Keep independent review, product evidence and design work moving in parallel.
+
+### Web project registration review
+
+M12 web project registration IMPL `ec10ab34` is done and the reviewed diff remains saved in its worktree. Codex reran strict validation, diff whitespace check and focused tests (49 passed, 1 skipped). Worker reported a disposable Chromium/controller run: registration selected the returned ID, while duplicate refusal preserved the current project and form fields. Reproduction script: `/tmp/opencode/m12-reg-e2e.mjs`. REVIEW `1e8fd3dd` returned to pending until integration.
+
+### Native Grok staged after priority recovery
+
+Priority recovery integrated at `3e23d55` after 131 tests and 47 integrated strict OpenSpec checks. The architect added the expired-acknowledgement regression and resolved a handover documentation conflict by preserving both checkpoints.
+
+Agent Manager rejected native resume of the existing Unified CLI conversation, although Grok local search and export both found it. A private mode-0600 export was verified outside the repository. The staged native Grok session `f1c1843a` is outside the roster, observed working then finished, and answered automatic message 315 with lease check exit 3. Cursor `2cdb5708` and the classified historical inbox are preserved. Native watchdog compatibility worker `70351c28`, IMPL `c447ec15`, REVIEW `07dcbd0a`. Verify compatible history continuity and watchdog eligibility before retiring Cursor. Do not replay historical commands.
+
+### Codex native allocation
+
+Codex CLI 0.177.1 confirmed ChatGPT authentication and listed Sol, Luna, Terra and GPT-6.2 Astra through native model listing. GPT-6.3 Astra was absent. Project defaults and five named roles live under `.codex/`. Use the lowest sufficient reviewed role, check model eligibility and allowance if needed, and keep OpenCode on its existing free route. Preserve the active architect thread and verify lease identity after any interruption. No paid fallback or automatic session restart. Usage windows are operational context and no efficiency percentage has been measured.
+
+The native JSON smoke turn loaded `devweft-analyst` in a separate validation thread. Persisted turn metadata confirmed Sol low in the parent and Luna low in the child, with no spawn override. No routine benchmark was run. The native app-server account rate-limit read succeeded without consuming reset credits.

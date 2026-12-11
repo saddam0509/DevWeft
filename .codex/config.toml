@@ -1,0 +1,7 @@
+# Defaults for new DevWeft Codex threads in a trusted checkout.
+model = "gpt-6.2-sol"
+model_reasoning_effort = "low"
+
+[agents]
+default_subagent_model = "gpt-6-luna"
+default_subagent_reasoning_effort = "low"

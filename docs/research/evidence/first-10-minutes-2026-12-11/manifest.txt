@@ -1,0 +1,13 @@
+M11-03 first-10-minutes screenshots (wizard + dashboard)
+commit: 6d0bed615e23f072cb6bbbb5ea251eec2b95dee1
+captured: 2026-12-11T13:08:23.889Z
+viewport	theme	page	file
+1440x900	dark	dashboard (landing)	dashboard-1440-dark.png
+1440x900	dark	setup wizard — Detect what is on this machine	setup-detect-1440-dark.png
+1440x900	light	dashboard (landing)	dashboard-1440-light.png
+1440x900	light	setup wizard — Detect what is on this machine	setup-detect-1440-light.png
+390x844	dark	dashboard (landing)	dashboard-390-dark.png
+390x844	dark	setup wizard — Detect what is on this machine	setup-detect-390-dark.png
+390x844	light	dashboard (landing)	dashboard-390-light.png
+390x844	light	setup wizard — Detect what is on this machine	setup-detect-390-light.png
+notes: scratch DEVWEFT_HOME holding only project "demo" (scratch repo); fresh one-time bootstrap URL minted per context via `dw ui` (never recorded); theme seeded via localStorage["devweft-theme"] before boot; reduced motion emulated. Discovery cache warmed with `dw setup detect` before capture; wizard shots wait for the agent cards to render. No keys typed; no plugin install or recipe apply clicked. Machine-local values (agent versions, model lists, device line, scan timestamp) are this machine's real answers and vary if re-captured elsewhere.

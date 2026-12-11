@@ -1,0 +1,163 @@
+# First 10 minutes
+
+A short path from a fresh clone to a planned safe task, using only a
+scratch home and a scratch repository. Nothing here touches your real
+DevWeft data or a real project, and nothing makes a paid model call.
+
+For the full walkthrough (health checks, TUI, review and restart, a
+real agent run) see the [Manual test guide](MANUAL-TEST-GUIDE.md).
+For the formal release scenarios see the
+[Release 0.1 runbook](RELEASE-0.1-RUNBOOK.md).
+
+## 0. Build and scratch space (about 2 minutes)
+
+```bash
+cd ~/Projects/DevWeft            # the repository
+npm ci --ignore-scripts && npm run web:build
+alias dw="node $PWD/packages/devweft/src/main.ts"
+export DEVWEFT_HOME=$(mktemp -d)  # scratch data, config and logs
+mkdir -p /tmp/dw-repo && cd /tmp/dw-repo && git init -b main && echo hello > README.md \
+  && git add . && git commit -m init && cd -
+dw version                       # you should see: devweft 0.1.0
+dw doctor                        # paths, sandbox levels, reviewed-overlay status
+```
+
+Keep the same `DEVWEFT_HOME` and alias in every terminal you open for
+this walkthrough; each new terminal otherwise starts a fresh scratch
+home and sees no controller.
+
+## 1. Start the controller and open the web UI (about 1 minute)
+
+```bash
+dw serve          # leave it running in its own terminal
+```
+
+You should see the sandbox line (`sandbox L1` on Linux) and a loopback
+address. In a second terminal (same `DEVWEFT_HOME` and alias):
+
+```bash
+dw status         # controller: devweft 0.1.0 (api 1.0.0) plus task counts
+dw ui             # prints a fresh one-time sign-in URL for the browser
+```
+
+Open the URL `dw ui` prints. It is single-use: if you lose the tab or
+see a “run `devweft ui` again” page, mint a new one with `dw ui`. The
+dashboard is the landing view.
+
+## 2. Glance at the dashboard (about 1 minute)
+
+![Dashboard (desktop, dark)](../research/evidence/first-10-minutes-2026-12-11/dashboard-1440-dark.png)
+
+The four counters (agents running, awaiting review, free-model runs,
+paid-model runs) start at zero. “No providers reported” and
+“No recent escalations” are the normal scratch state. On a phone the
+same cards stack and navigation moves to the bottom bar; every other
+section stays reachable through **More** or the command palette
+(`Ctrl`/`Cmd`-`K`).
+
+## 3. Run the setup wizard (about 3 minutes)
+
+Open **Setup** in the sidebar (desktop), or press `Ctrl`/`Cmd`-`K`,
+type `Setup` and press `Enter` (works at any width). The wizard has
+five steps; you can use **Skip for now** on any step and come back
+later. **Start over** resets the wizard’s own progress only.
+
+![Setup wizard, Detect step (desktop, dark)](../research/evidence/first-10-minutes-2026-12-11/setup-detect-1440-dark.png)
+
+1. **Detect** — “Detect what is on this machine”. DevWeft looks only
+   on this machine (loopback): agent CLIs found (with version, path
+   and sign-in state), gateways (a gateway that needs a key says so),
+   local model servers, and your device line. **Rescan** re-runs the
+   scan; the same result is available from the CLI with
+   `dw setup detect` (`--refresh` to force a fresh scan).
+   Screenshot evidence is in
+   [`docs/research/evidence/first-10-minutes-2026-12-11/`](../research/evidence/first-10-minutes-2026-12-11/manifest.txt).
+2. **Recipe** — “Pick a recipe”. Recipes are starting points (for
+   example free/student, offline/private, or a gateway). Picking one
+   shows its plan first; nothing is written until you apply it from
+   the web UI or the CLI (`dw recipe list`, then
+   `dw recipe plan <id>` before `dw recipe apply <id>`). You may skip
+   this step entirely for the ten-minute path.
+3. **Add a key** — only needed when a gateway you want to use reports
+   that it needs a key. Paste the key into the labelled password
+   field and press **Save**, then **Test** to check the connection.
+   The key is sent once to the local vault and is never shown back;
+   only a last-4 fingerprint is kept. With no gateway key, skip.
+4. **Agent plugins** — optional agent plugins with per-agent install
+   state. Installing changes that agent’s own configuration, so
+   nothing happens until you confirm; skipping is fine.
+5. **Done** — “You are set up”, with a roles preview showing which
+   roles are currently runnable. Treat a blocked role here as
+   information, not an error: it usually just means no eligible
+   runner has been configured yet.
+
+What success looks like here: you reached **Done** (or skipped
+through), and you can say which agents/gateways/servers were detected
+and whether any of them is flagged “Needs a key”.
+
+## 4. Add the scratch project and plan one safe task (about 3 minutes)
+
+Register the scratch repository and plan a task against it:
+
+```bash
+dw project add demo /tmp/dw-repo
+dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "README greets"
+dw logs --events -f   # follows live events; Ctrl-C to stop
+```
+
+The task stays `ready` until an eligible runner exists. That is the
+safe default: no unknown-price model ever runs under the default
+`free-only` policy. To watch the dispatch machinery end-to-end with
+**no model calls at all**, use the documented fake runner from the
+runbook’s eligible-runner prerequisite
+([details](RELEASE-0.1-RUNBOOK.md#prerequisite-for-scenarios-8-and-10-an-eligible-runner)):
+
+1. Allow it and record zero-cost reviewed evidence:
+
+   ```bash
+   dw config set allowedRunners '["local/fake-runner"]'
+   ```
+
+   Then write `<config root>/reviewed-overlay.json` (the config root
+   printed by `dw doctor`; under a scratch `DEVWEFT_HOME` it is
+   `$DEVWEFT_HOME/config/`) with the runbook’s `local/fake-runner`
+   entry (`access: "local"`, `cost: { "input": 0, "output": 0 }`),
+   make it owner-only with `chmod 600 reviewed-overlay.json`, and
+   confirm with `dw doctor` that it reports `reviewed-overlay: ok`.
+   DevWeft never writes this file for you.
+2. Put a fake `opencode` first on `PATH`: a small script that answers
+   `--version` and `models` (printing `local/fake-runner`) and
+   otherwise makes one commit on the current branch and exits. The
+   runbook’s scenario 8 setup describes the shape; the same fake is
+   exercised by the automated tests.
+3. Restart `dw serve` (the overlay is read once at startup), re-run
+   the `dw project add` / `dw task plan` commands above, and watch
+   `dw logs --events -f`.
+
+What success looks like: the task moves `draft → ready → leased →
+running` and launches once per attempt. A fake that exits without
+reporting completion is treated as worker loss (`running →
+retryable`, at most three attempts, then `failed` with one
+escalation) — it is never relaunched in a loop. `main` in
+`/tmp/dw-repo` is unchanged: any worker commit lands on the task
+branch only, and protected-branch merges stay yours to do in Git
+(`dw task approve-merge` always refuses, exit 3).
+
+## Where to go next
+
+- Something looks wrong? Report it as a GitHub issue with the
+  command, its output and `dw doctor --bundle` (redacted; check
+  before attaching).
+- The full product walkthrough — review/restart, the terminal UI and
+  a real (verified-free) agent run — is the
+  [Manual test guide](MANUAL-TEST-GUIDE.md) §§4–6.
+- The formal gate commands and scenarios are in the
+  [Release 0.1 runbook](RELEASE-0.1-RUNBOOK.md).
+
+Screenshots in this guide and in the [README](../../README.md) were
+captured against a scratch `DEVWEFT_HOME` holding only the `demo`
+project; see
+[`docs/research/evidence/first-10-minutes-2026-12-11/manifest.txt`](../research/evidence/first-10-minutes-2026-12-11/manifest.txt)
+for viewport, theme, page and commit. Detection details (agent
+versions, model lists, device line) are that machine’s real answers
+and will differ on yours.

@@ -40,6 +40,14 @@ dw logs --events -f                # follow live events
 
 The task stays `ready` until a runner is eligible: add one to `allowedRunners` with a reviewed overlay entry (runbook below).
 
+**First 10 minutes:** [docs/operations/FIRST-10-MINUTES.md](docs/operations/FIRST-10-MINUTES.md) walks a fresh clone from a scratch `DEVWEFT_HOME` through `dw serve`, the setup/discovery wizard and one safe fake-runner task — no paid model call needed.
+
+![Setup wizard, Detect step (desktop, dark)](docs/research/evidence/first-10-minutes-2026-12-11/setup-detect-1440-dark.png)
+
+![Dashboard (desktop, dark)](docs/research/evidence/first-10-minutes-2026-12-11/dashboard-1440-dark.png)
+
+Screenshots captured 2026-12-11 against a scratch home (project `demo`); see [manifest](docs/research/evidence/first-10-minutes-2026-12-11/manifest.txt).
+
 Full walkthrough: [docs/operations/MANUAL-TEST-GUIDE.md](docs/operations/MANUAL-TEST-GUIDE.md).  
 Eligibility setup for real agents: [docs/operations/RELEASE-0.1-RUNBOOK.md](docs/operations/RELEASE-0.1-RUNBOOK.md).
 

@@ -150,3 +150,7 @@ serves `recipe list` identically.
   The file is candidate evidence, reloaded by serve (D6).
 - Who sets `reviewedAt`? → The controller, at write time (D2); clients
   never forge it.
+
+## Architect review (2026-12-11)
+
+One worker correction round plus architect fixes, verified with real runs on the owner's machine. Correction 1: plans take gateway and local-server endpoints from the cached discovery report (the owner's OmniRoute at 127.0.0.1:8080, reachable with authRequired, gives no "missing" entry and a "needs a key" hint); the human plan prints one line per change; overlay entries are stamped with the confirming principal and the apply-time clock, with the recipe id in the evidence, and are written only with `confirmOverlay === true`. Architect fixes: a second apply rewrote the recipe's default port (20128) over the discovered URL because unchanged keys were taken from the raw recipe; apply now pins each recipe key with its planned or current value (regression test: two applies keep 8080; real run confirmed); `recipe` and `overlay` added to per-command help and its test; merged docs/foundation (key vault) keeping both sides. Known, honest state: after applying omniroute-gateway without a key, `roles preview` reports the chain blocked (`not-listed`) until a key lets the gateway list its models; the wave 10 setup wizard guides key, test and listing. Reran: `tsc` 0; lint 0; `npm run check` (CI=true) 1842 pass / 0 fail / 26 skipped; `openspec validate --strict` valid.

@@ -55,7 +55,7 @@
 - [x] 6.1 `npx tsc --noEmit -p .` clean; `npm run check` green (also
   with `CI=true`); `openspec validate m9-05-recipes --strict` green;
   tick completed tasks here except 6.2
-- [ ] 6.2 Lead architect reviews, archives and updates status
+- [x] 6.2 Lead architect reviews, archives and updates status
 
 ## Correction 1 (post-merge review, owner's machine run)
 

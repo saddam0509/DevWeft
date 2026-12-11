@@ -15,15 +15,25 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { motion, useReducedMotion } from 'motion/react';
 import {
+  applyRecipe,
+  getDiscoveryModels,
   getLicences,
   getPlugin,
+  getRecipe,
+  getRoles,
+  getRolesPreview,
   getTaskDiff,
+  getOverlayEntries,
+  importRecipe,
   listPlugins,
+  listRecipes,
   listReviewSkills,
   listTasks,
+  planRecipe,
   postApproval,
   postPluginCommand,
   postSkillDecision,
+  putRoles,
   sessionScopes,
   type LicenceEntryView,
   type PluginDetailView,
@@ -32,6 +42,39 @@ import {
   type StoredEventView,
   type TaskSummary,
 } from './api.ts';
+import {
+  addToChain,
+  candidateModels,
+  cloneRolesConfig,
+  isDirty,
+  moveChainEntry,
+  removeFromChain,
+  reorderChainEntry,
+  rolesGuardNeeded,
+  rolesSaveBody,
+  saveRefusalMessage,
+  setRoleEnabled,
+  setRoleRules,
+  type RoleId,
+  type RoleModelCandidate,
+  type RolesConfig,
+  type RolesPreview,
+} from './roles.ts';
+import { RolesView } from './roles-view.ts';
+import {
+  canApply,
+  createApplyFlight,
+  createSelectionToken,
+  importRecipeObject,
+  parseRecipeImport,
+  recipeApplyBody,
+  recipeRequiresLabel,
+  type Recipe,
+  type RecipeImportParse,
+  type RecipePlan,
+  type RecipeSummary,
+} from './recipes.ts';
+import { RecipesView } from './recipes-view.ts';
 import { pluginCommandBody, sendPluginDecisionOnce, type PluginCommand } from './plugins.ts';
 import { PluginsView } from './plugins-view.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
@@ -519,6 +562,408 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   );
 }
 
+/**
+ * Roles designer container (M10-04, DW-003; ADR-041 decision 6):
+ * state, debounced saved-preview fetches, single-flight save, and the
+ * unsaved-change guard. The view is roles-view.ts; draft edits are
+ * the pure helpers in roles.ts; the server stays the authority.
+ */
+function RolesContainer({
+  onNotice, onDirtyChange, guardOpen, onStay, onLeave,
+}: {
+  onNotice: (text: string) => void;
+  onDirtyChange: (dirty: boolean) => void;
+  guardOpen: boolean;
+  onStay: () => void;
+  onLeave: () => void;
+}) {
+  const [saved, setSaved] = useState<RolesConfig | null>(null);
+  const [draft, setDraft] = useState<RolesConfig | null>(null);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [saveFailure, setSaveFailure] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [candidates, setCandidates] = useState<RoleModelCandidate[]>([]);
+  const [preview, setPreview] = useState<RolesPreview | null>(null);
+  const [previewFailure, setPreviewFailure] = useState<FailureState | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [chainInputs, setChainInputs] = useState<Record<string, string>>({});
+  const dragFromRef = useRef<{ role: RoleId; index: number } | null>(null);
+  const saveInFlightRef = useRef(false);
+
+  const dirty = saved !== null && draft !== null && isDirty(draft, saved);
+
+  const fetchPreview = useCallback(async () => {
+    setPreviewLoading(true);
+    const result = await getRolesPreview();
+    setPreviewLoading(false);
+    if (result.ok) { setPreview(result.value); setPreviewFailure(null); }
+    else setPreviewFailure(result.failure);
+  }, []);
+
+  const reload = useCallback(async () => {
+    const result = await getRoles();
+    if (result.ok) {
+      setSaved(result.value);
+      setDraft(cloneRolesConfig(result.value));
+      setFailure(null);
+      void fetchPreview();
+    } else {
+      setFailure(result.failure);
+    }
+  }, [fetchPreview]);
+
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+
+  // Chain-picker candidates: discovery models + reviewed overlay rows.
+  useEffect(() => {
+    void (async () => {
+      const [discovery, overlay] = await Promise.all([getDiscoveryModels(), getOverlayEntries()]);
+      setCandidates(candidateModels(
+        discovery.ok ? discovery.value : null,
+        overlay.ok ? overlay.value : [],
+      ));
+    })();
+  }, []);
+
+  // Report dirtiness upward so App can guard section navigation.
+  useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+
+  // Tab-close guard while dirty.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const onBeforeUnload = (e: BeforeUnloadEvent): void => { e.preventDefault(); };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
+
+  // Debounced preview refresh after edits: the route previews the
+  // saved config (design D2), so an edit schedules a refetch; the
+  // pane stays labelled as saved-config preview meanwhile.
+  const schedulePreview = useCallback(() => {
+    setPreviewLoading(true);
+    const timer = setTimeout(() => { void fetchPreview(); }, 600);
+    return timer;
+  }, [fetchPreview]);
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bumpPreview = useCallback(() => {
+    if (previewTimerRef.current !== null) clearTimeout(previewTimerRef.current);
+    setPreviewLoading(true);
+    previewTimerRef.current = setTimeout(() => { previewTimerRef.current = null; void fetchPreview(); }, 600);
+  }, [fetchPreview]);
+  void schedulePreview;
+  useEffect(() => () => {
+    if (previewTimerRef.current !== null) clearTimeout(previewTimerRef.current);
+  }, []);
+
+  const edit = useCallback((next: RolesConfig) => {
+    setDraft(next);
+    setSaveFailure(null);
+    bumpPreview();
+  }, [bumpPreview]);
+
+  const reset = useCallback(() => {
+    if (saved) setDraft(cloneRolesConfig(saved));
+    setSaveFailure(null);
+    bumpPreview();
+  }, [saved, bumpPreview]);
+
+  const save = useCallback(async () => {
+    if (!draft || saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
+    setSaving(true);
+    try {
+      const result = await putRoles(rolesSaveBody(draft));
+      if (result.ok) {
+        setSaved(result.value);
+        setDraft(cloneRolesConfig(result.value));
+        setSaveFailure(null);
+        const text = 'Roles saved.';
+        setNotice(text);
+        onNotice(text);
+        void fetchPreview();
+      } else {
+        setSaveFailure(saveRefusalMessage(result.failure, result.serverMessage));
+      }
+    } finally {
+      saveInFlightRef.current = false;
+      setSaving(false);
+    }
+  }, [draft, fetchPreview, onNotice]);
+
+  const onAdd = useCallback((role: RoleId, modelId: string) => {
+    setDraft((prev) => (prev ? addToChain(prev, role, modelId) : prev));
+    setChainInputs((prev) => ({ ...prev, [role]: '' }));
+    setSaveFailure(null);
+    bumpPreview();
+  }, [bumpPreview]);
+
+  return (
+    <RolesView
+      roles={saved}
+      draft={draft}
+      failure={failure}
+      saveFailure={saveFailure}
+      saving={saving}
+      dirty={dirty}
+      guardOpen={guardOpen}
+      scopes={scopes}
+      candidates={candidates}
+      preview={preview}
+      previewFailure={previewFailure}
+      previewLoading={previewLoading}
+      notice={notice}
+      chainInputs={chainInputs}
+      onRetry={() => void reload()}
+      onRetryPreview={() => void fetchPreview()}
+      onMove={(role, index, delta) => {
+        if (draft) edit(moveChainEntry(draft, role, index, delta));
+      }}
+      onRemove={(role, index) => {
+        if (draft) edit(removeFromChain(draft, role, index));
+      }}
+      onAdd={onAdd}
+      onChainInput={(role, value) => setChainInputs((prev) => ({ ...prev, [role]: value }))}
+      onEnabled={(role, enabled) => { if (draft) edit(setRoleEnabled(draft, role, enabled)); }}
+      onFreeOnly={(role, value) => { if (draft) edit(setRoleRules(draft, role, { freeOnly: value })); }}
+      onRequireToolCalls={(role, value) => { if (draft) edit(setRoleRules(draft, role, { requireToolCalls: value })); }}
+      onBudgetCeiling={(role, value) => {
+        if (!draft) return;
+        const trimmed = value.trim();
+        const parsed = trimmed === '' ? null : Number(trimmed);
+        edit(setRoleRules(draft, role, { budgetCeiling: parsed !== null && Number.isFinite(parsed) && parsed >= 0 ? parsed : null }));
+      }}
+      onSave={() => void save()}
+      onReset={reset}
+      onStay={onStay}
+      onLeave={onLeave}
+      onDragStart={(role, index) => { dragFromRef.current = { role, index }; }}
+      onDragOver={(e) => { e.preventDefault(); }}
+      onDrop={(role, index) => {
+        const from = dragFromRef.current;
+        dragFromRef.current = null;
+        if (!from || from.role !== role || !draft) return;
+        edit(reorderChainEntry(draft, role, from.index, index));
+      }}
+    />
+  );
+}
+
+/**
+ * Recipes gallery container (M10-04, DW-003/DW-005; ADR-041 decisions
+ * 3–4): state, plan → confirm → apply with single-flight sends, and
+ * file import with a client preview before anything is sent.
+ */
+type SetupRecipeSummary = import('./setup-model.ts').RecipeSummary;
+type SetupRecipe = import('./setup-model.ts').Recipe;
+
+function RecipesContainer({ onNotice }: { onNotice: (text: string) => void }) {
+  const [recipes, setRecipes] = useState<SetupRecipeSummary[] | null>(null);
+  // Summaries carry no requirements; each card's label is loaded from
+  // its detail (the only read-only source) — a failed load just leaves
+  // the card at "see details".
+  const [requiresById, setRequiresById] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<SetupRecipe | null>(null);
+  const [detailFailure, setDetailFailure] = useState<FailureState | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [plan, setPlan] = useState<RecipePlan | null>(null);
+  const [planFailure, setPlanFailure] = useState<string | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmOverlay, setConfirmOverlay] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [applied, setApplied] = useState<RecipePlan | null>(null);
+  const [applyFailure, setApplyFailure] = useState<string | null>(null);
+  const [importText, setImportText] = useState<string | null>(null);
+  const [importFileName, setImportFileName] = useState<string | null>(null);
+  const [importPreview, setImportPreview] = useState<RecipeImportParse | null>(null);
+  const [importFailure, setImportFailure] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  // M10-04 review correction: responses are tied to the current
+  // selection by token, and Apply is single-flight synchronously.
+  const selectionRef = useRef(createSelectionToken());
+  const applyFlightRef = useRef(createApplyFlight());
+  const importInFlightRef = useRef(false);
+
+  const say = useCallback((text: string) => {
+    setNotice(text);
+    onNotice(text);
+  }, [onNotice]);
+
+  const reload = useCallback(async () => {
+    const result = await listRecipes();
+    if (result.ok) {
+      setRecipes(result.value);
+      setFailure(null);
+      const labels: Record<string, string> = {};
+      await Promise.all(result.value.map(async (r) => {
+        const detail = await getRecipe(r.id);
+        if (detail.ok) labels[r.id] = recipeRequiresLabel(detail.value.requires);
+      }));
+      setRequiresById(labels);
+    } else setFailure(result.failure);
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+
+  const open = useCallback(async (id: string) => {
+    // Every selection change invalidates in-flight detail/plan/apply
+    // responses for the previous recipe (review correction).
+    const token = selectionRef.current.next();
+    if (openedId === id) {
+      setOpenedId(null);
+      setDetail(null);
+      setPlan(null);
+      setApplied(null);
+      return;
+    }
+    setOpenedId(id);
+    setDetail(null);
+    setDetailFailure(null);
+    setPlan(null);
+    setPlanFailure(null);
+    setApplied(null);
+    setApplyFailure(null);
+    setConfirmOpen(false);
+    setConfirmOverlay(false);
+    setDetailLoading(true);
+    const result = await getRecipe(id);
+    if (!selectionRef.current.isCurrent(token)) return;
+    setDetailLoading(false);
+    if (result.ok) setDetail(result.value);
+    else setDetailFailure(result.failure);
+  }, [openedId]);
+
+  const doPlan = useCallback(async (id: string) => {
+    // Tie the plan response to the selection current at send time; a
+    // plan for a since-deselected recipe must never be shown or applied.
+    const token = selectionRef.current.current();
+    setPlanning(true);
+    setPlanFailure(null);
+    setApplied(null);
+    setApplyFailure(null);
+    const result = await planRecipe(id);
+    if (!selectionRef.current.isCurrent(token)) return;
+    setPlanning(false);
+    if (result.ok) {
+      setPlan(result.value);
+      setConfirmOpen(false);
+    } else {
+      setPlan(null);
+      setPlanFailure(result.serverMessage ?? result.failure.message);
+    }
+  }, []);
+
+  const doApply = useCallback(async () => {
+    if (!detail || !plan || !canApply(plan, confirmOpen, applying)) return;
+    // Synchronous single-flight: claim BEFORE any await so a second
+    // confirm in the same turn is refused even before React flushes
+    // the `applying` state (review correction).
+    if (!applyFlightRef.current.begin()) return;
+    const token = selectionRef.current.current();
+    const appliedId = detail.id;
+    setApplying(true);
+    try {
+      const planId = plan.planId;
+      const result = await applyRecipe(appliedId, recipeApplyBody(planId, confirmOverlay));
+      // A selection change during the flight wins: drop the result
+      // rather than showing another recipe's applied diff.
+      if (!selectionRef.current.isCurrent(token)) return;
+      if (result.ok) {
+        // Applied: keep the returned diff as the applied plan. The live
+        // plan is no longer needed — a further apply must re-plan (plans
+        // are single-use server-side) — so drop it and close confirm.
+        setApplied(result.value);
+        setPlan(null);
+        setConfirmOpen(false);
+        setApplyFailure(null);
+        say(`Recipe ${appliedId} applied.`);
+      } else {
+        setApplyFailure(result.serverMessage ?? result.failure.message);
+      }
+    } finally {
+      applyFlightRef.current.end();
+      if (selectionRef.current.isCurrent(token)) setApplying(false);
+    }
+  }, [plan, detail, confirmOverlay, confirmOpen, applying, say]);
+
+  const onFile = useCallback(async (file: { name: string; text: string }) => {
+    setImportText(file.text);
+    setImportFileName(file.name);
+    setImportFailure(null);
+    setImportPreview(parseRecipeImport(file.text));
+  }, []);
+
+  const doImport = useCallback(async () => {
+    if (importText === null || importInFlightRef.current) return;
+    const recipe = importRecipeObject(importText);
+    if (recipe === null) {
+      setImportFailure('Recipe file is not a JSON object; nothing was imported.');
+      return;
+    }
+    importInFlightRef.current = true;
+    setImporting(true);
+    try {
+      const result = await importRecipe(recipe);
+      if (result.ok) {
+        say(`Imported recipe ${result.value.id}.`);
+        setImportPreview(null);
+        setImportText(null);
+        setImportFileName(null);
+        void reload();
+      } else {
+        setImportFailure(result.serverMessage ?? result.failure.message);
+      }
+    } finally {
+      importInFlightRef.current = false;
+      setImporting(false);
+    }
+  }, [importText, reload, say]);
+
+  return (
+    <RecipesView
+      recipes={recipes}
+      requiresById={requiresById}
+      failure={failure}
+      scopes={scopes}
+      detail={detail}
+      detailFailure={detailFailure}
+      detailLoading={detailLoading}
+      openedId={openedId}
+      plan={plan}
+      planFailure={planFailure}
+      planning={planning}
+      confirmOpen={confirmOpen}
+      confirmOverlay={confirmOverlay}
+      applying={applying}
+      applied={applied}
+      applyFailure={applyFailure}
+      importFileName={importFileName}
+      importPreview={importPreview}
+      importFailure={importFailure}
+      importing={importing}
+      notice={notice}
+      onRetry={() => void reload()}
+      onOpen={(id) => void open(id)}
+      onCloseDetail={() => void open(detail?.id ?? '')}
+      onPlan={(id) => void doPlan(id)}
+      onBeginApply={() => { setConfirmOpen(true); setApplyFailure(null); }}
+      onCancelApply={() => setConfirmOpen(false)}
+      onConfirmOverlay={setConfirmOverlay}
+      onConfirmApply={() => void doApply()}
+      onFile={(file) => void onFile(file)}
+      onImport={() => void doImport()}
+      onDismissImport={() => { setImportPreview(null); setImportText(null); setImportFileName(null); setImportFailure(null); }}
+    />
+  );
+}
+
 function AboutView() {
   const [entries, setEntries] = useState<LicenceEntryView[] | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
@@ -730,6 +1175,34 @@ function App() {
   // for that state; consumed by TasksView as its initial filter below.
   const [tasksStateRequest, setTasksStateRequest] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  // M10-04 unsaved-roles guard: the Roles container reports dirtiness
+  // upward; navigation away opens the container's guard banner instead
+  // of silently discarding the draft.
+  const [rolesDirty, setRolesDirty] = useState(false);
+  const [rolesGuardOpen, setRolesGuardOpen] = useState(false);
+  const [pendingSection, setPendingSection] = useState<SectionId | null>(null);
+  // Task the user asked to open while the guard was up (palette/dashboard).
+  const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
+  const stableRolesDirty = useCallback((dirty: boolean) => setRolesDirty(dirty), []);
+  const selectSectionForce = useCallback((id: SectionId) => {
+    setSection(id);
+    setSelectedTaskId(null);
+    // A forced/internal navigation never inherits a stale dashboard
+    // "view in Tasks in state" request (M10-05).
+    setTasksStateRequest(null);
+    setRolesGuardOpen(false);
+    setPendingSection(null);
+    setPendingTaskId(null);
+    setRolesDirty(false);
+  }, []);
+  const selectSection = useCallback((id: SectionId) => {
+    if (rolesGuardNeeded(id, rolesDirty)) {
+      setPendingSection(id);
+      setRolesGuardOpen(true);
+      return;
+    }
+    selectSectionForce(id);
+  }, [rolesDirty, selectSectionForce]);
   const { toasts, push: pushToast } = useToasts();
   const { theme, toggle: toggleTheme } = useTheme();
   const reducedMotion = useReducedMotion() ?? false;
@@ -777,6 +1250,14 @@ function App() {
   }, []);
 
   const openTask = useCallback((taskId: string) => {
+    // Review correction: palette/dashboard task navigation must honour
+    // the unsaved-roles guard instead of bypassing it with setSection.
+    if (rolesGuardNeeded('tasks', rolesDirty)) {
+      setPendingSection('tasks');
+      setPendingTaskId(taskId);
+      setRolesGuardOpen(true);
+      return;
+    }
     setSelectedTaskId(taskId);
     setTasksStateRequest(null);
     setSection('tasks');
@@ -785,7 +1266,7 @@ function App() {
         if (r.ok) setKnownTasks(r.value);
       });
     }
-  }, [knownTasks, projectId]);
+  }, [knownTasks, projectId, rolesDirty]);
 
   const retryView = useCallback(() => {
     setReloadNonce((n) => n + 1);
@@ -796,9 +1277,18 @@ function App() {
   const panelTransition = transitionFor(SPRING_PRESETS.panel!, reducedMotion);
 
   const viewInTasksInState = useCallback((state: string) => {
+    // Same unsaved-roles guard as openTask/selectSection: never bypass
+    // a dirty draft with a direct setSection (M10-04 correction). The
+    // dashboard is unreachable while the guard is up, so the guarded
+    // branch simply defers to the guard banner.
+    if (rolesGuardNeeded('tasks', rolesDirty)) {
+      setPendingSection('tasks');
+      setRolesGuardOpen(true);
+      return;
+    }
     setTasksStateRequest(state);
     setSection('tasks');
-  }, []);
+  }, [rolesDirty]);
 
   // First-run banner (M10-03): discovery is probed once for the
   // dashboard; while it loads or fails, no banner is shown (the pure
@@ -862,6 +1352,30 @@ function App() {
     if (section === 'approvals') return <ApprovalsView projectId={projectId} onNotice={stableNotice} />;
     if (section === 'skills') return <SkillsView onNotice={stableNotice} />;
     if (section === 'plugins') return <PluginsContainer onNotice={stableNotice} />;
+    if (section === 'roles') {
+      return (
+        <RolesContainer
+          onNotice={stableNotice}
+          onDirtyChange={stableRolesDirty}
+          guardOpen={rolesGuardOpen}
+          onStay={() => setRolesGuardOpen(false)}
+          onLeave={() => {
+            const next = pendingSection;
+            const task = pendingTaskId;
+            setRolesGuardOpen(false);
+            setPendingSection(null);
+            setPendingTaskId(null);
+            setRolesDirty(false);
+            if (next) {
+              selectSectionForce(next);
+              // Honour the task the user actually asked to open.
+              if (task !== null) setSelectedTaskId(task);
+            }
+          }}
+        />
+      );
+    }
+    if (section === 'recipes') return <RecipesContainer onNotice={stableNotice} />;
     if (section === 'about') return <AboutView />;
     if (!isLiveSection(section)) return <PlaceholderView section={section} />;
     return null;
@@ -871,7 +1385,7 @@ function App() {
     <>
       <AppShell
         section={section}
-        onSelectSection={(id) => { setSection(id); setSelectedTaskId(null); if (id === 'tasks') setTasksStateRequest(null); }}
+        onSelectSection={selectSection}
         projectId={projectId}
         onSelectProject={(id) => {
           const next = id.trim();
@@ -907,7 +1421,7 @@ function App() {
         onOpenChange={setPaletteOpen}
         tasks={knownTasks}
         actions={{
-          goToSection: (id) => { setSection(id); if (id === 'tasks') setTasksStateRequest(null); },
+          goToSection: selectSection,
           openTask,
           toggleTheme,
           retryView,

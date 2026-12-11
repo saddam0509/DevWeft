@@ -16,8 +16,9 @@ import { openStore } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
-import { loadConfig, setConfigValue } from '../config/index.ts';
-import { checkOwnerOnlyFile, loadReviewedOverlay, overlayCandidates } from '../models/index.ts';
+import { loadConfig, setConfigValue, KEY_SPECS } from '../config/index.ts';
+import { appendOverlayEntry, checkOwnerOnlyFile, loadReviewedOverlay, overlayCandidates } from '../models/index.ts';
+import type { ReviewedOverlayEntry } from '../models/index.ts';
 import type { Config } from '../config/index.ts';
 import { createOpenCodeListing } from '../listing/index.ts';
 import type { ListingResult, ListingSource } from '../listing/index.ts';
@@ -44,7 +45,9 @@ export { reconcileStartup };
 export type { ReconcileOptions };
 import { createApiServer } from '../api/index.ts';
 import { noticesPathFor, parseNoticesEntries } from './about.ts';
-import type { ApiServer, DeviceSeam, RolesSeam } from '../api/index.ts';
+import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam } from '../api/index.ts';
+import { bundledRecipes, buildOverlayEntry, planRecipe, summarizeRecipe, validateRecipe } from '../recipes/index.ts';
+import type { Recipe, RecipePlan } from '../recipes/index.ts';
 import {
   assignmentFor,
   coerceRolesConfig,
@@ -1263,8 +1266,19 @@ export class ServeHandler implements TaskCommandHandler {
    * M8-05 (#79): startup-loaded reviewed-overlay-file entries, handed to
    * every candidate rebuild as owner-reviewed evidence (gaps only). Read
    * once at startup by `runServe`; a refused/absent file contributes none.
+   * M9-05: mutable — a confirmed overlay write reloads it in place so the
+   * next scheduling pass uses the new evidence without a restart.
    */
-  private readonly reviewOverlayEntries: ReadonlyArray<import('../models/index.ts').ReviewedOverlayEntry>;
+  private reviewOverlayEntries: ReviewedOverlayEntry[];
+  /** M9-05: injectable clock (epoch ms) for review stamps and plan expiry. */
+  private readonly nowFn: () => number;
+  /**
+   * M9-05 (ADR-041 decision 4): recipes known to this controller —
+   * bundled plus imported this session — and live plans keyed by
+   * planId with their expiry (10 minutes, single use).
+   */
+  private readonly recipeRegistry = new Map<string, Recipe>();
+  private readonly recipePlans = new Map<string, { plan: RecipePlan; recipe: Recipe; expiresAt: number }>();
   /**
    * M3-02 (ADR-025/017): registered project repository roots
    * (projectId → absolute path), the same map the dispatcher launches
@@ -1338,6 +1352,8 @@ export class ServeHandler implements TaskCommandHandler {
        * candidate rebuild. Default: none (no file evidence).
        */
       reviewOverlayEntries?: ReadonlyArray<import('../models/index.ts').ReviewedOverlayEntry>;
+      /** M9-05: injectable clock; defaults to Date.now. */
+      now?: (() => number) | undefined;
     },
   ) {
     this.store = store;
@@ -1355,7 +1371,9 @@ export class ServeHandler implements TaskCommandHandler {
     this.deviceProbeFn = options?.deviceProbe ?? (() => createLiveProbe(dataRootPath));
     this.explanationModel = options?.explanationModel;
     this.pluginHostOption = options?.pluginHost;
-    this.reviewOverlayEntries = options?.reviewOverlayEntries ?? [];
+    this.reviewOverlayEntries = [...(options?.reviewOverlayEntries ?? [])];
+    this.nowFn = options?.now ?? Date.now;
+    for (const recipe of bundledRecipes()) this.recipeRegistry.set(recipe.id, recipe);
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
@@ -1556,6 +1574,197 @@ export class ServeHandler implements TaskCommandHandler {
     } catch { /* validated write just landed; keep serving the old view */ }
     this.controller = this.buildController();
     return { status: 200, body: { roles: this.currentRoles() } };
+  }
+
+  // --- M9-05 confirmed overlay writes + recipes (ADR-041 decisions 3–4) ---
+
+  /** `provider/model` keys of the in-memory reviewed overlay (test surface). */
+  reviewOverlayKeys(): string[] {
+    return this.reviewOverlayEntries.map((e) => `${e.provider}/${e.model}`);
+  }
+
+  private overlayPath(): string | undefined {
+    return this.configRootPath === undefined ? undefined : join(this.configRootPath, 'reviewed-overlay.json');
+  }
+
+  /**
+   * Reload the reviewed overlay file into memory and rebuild candidates
+   * so the next tick sees the new evidence (M9-05 D6). A refused file
+   * clears the in-memory entries (the loader's fail-closed rule).
+   */
+  private reloadOverlay(): void {
+    const path = this.overlayPath();
+    if (path === undefined) return;
+    const loaded = loadReviewedOverlay(path);
+    this.reviewOverlayEntries = loaded.refused ? [] : [...loaded.entries];
+    void this.rebuildCandidates();
+    this.controller = this.buildController();
+  }
+
+  private reloadConfig(): void {
+    if (this.configRootPath === undefined) return;
+    try {
+      this.config = loadConfig({ userFile: join(this.configRootPath, 'config.json') });
+    } catch { /* validated writes just landed; keep serving the old view */ }
+  }
+
+  /**
+   * POST /v1/overlay/entries (M9-05): human-gated, confirmation-gated.
+   * The stored review fields come from the confirmation and the
+   * controller clock; the write reuses the loader's entry rules at an
+   * atomic owner-only file write, then the controller reloads it.
+   */
+  private handleOverlayAdd(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+      throw err;
+    }
+    const path = this.overlayPath();
+    if (path === undefined) {
+      return envelope(501, 'not-implemented', 'overlay writes are not wired on this controller');
+    }
+    const entry = body.entry as ReviewedOverlayEntry | undefined;
+    const confirmation = body.confirmation as { reviewedBy?: unknown; acknowledged?: unknown; evidence?: unknown } | undefined;
+    if (!entry || typeof entry !== 'object') {
+      return envelope(400, 'bad-request', 'entry is required');
+    }
+    if (!confirmation || confirmation.acknowledged !== true) {
+      return envelope(400, 'bad-request', 'confirmation.acknowledged must be true: overlay entries are written only with explicit confirmation');
+    }
+    const result = appendOverlayEntry(path, entry, {
+      reviewedBy: typeof confirmation.reviewedBy === 'string' ? confirmation.reviewedBy : '',
+      acknowledged: true,
+      evidence: typeof confirmation.evidence === 'string' ? confirmation.evidence : '',
+    }, new Date(this.nowFn()).toISOString());
+    if (!result.ok) {
+      const code = result.reason === 'gateway-route-evidence-required' ? 'gateway-route-evidence-required' : 'bad-request';
+      return envelope(400, code, `overlay entry refused: ${result.reason}`);
+    }
+    this.reloadOverlay();
+    return { status: 200, body: { entry: result.entry } };
+  }
+
+  /** Machine state for a recipe plan, from this handler's live views. */
+  private recipeMachineState(): import('../recipes/index.ts').MachineState {
+    const config: Record<string, unknown> = {};
+    for (const spec of KEY_SPECS) {
+      if (spec.key === 'roles') continue;
+      config[spec.key] = this.config.get(spec.key);
+    }
+    const present = new Set<string>();
+    // Agents are probed only through the live listing: each listed
+    // model implies its runnerCLI is present. Gateways and local
+    // servers are reported when configured; discovery (M9-06) owns the
+    // inventory. This keeps plan free of any network probe.
+    const candidates = this.fixedCandidates ?? this.rebuiltCandidates ?? candidatesFromConfig(this.config);
+    for (const c of candidates) present.add(`agent:${c.provider}`);
+    if ((this.config.get('gatewayBaseUrl') as string) !== '') {
+      present.add('gateway:omniroute');
+    }
+    return {
+      config,
+      roles: this.currentRoles(),
+      overlayKeys: this.reviewOverlayKeys(),
+      present,
+    };
+  }
+
+  /** Stable recipes seam for the API routes (M9-05): delegates per call. */
+  recipesSeam(): RecipesSeam & { plan(id: string): RecipePlan } {
+    return {
+      list: () => [...this.recipeRegistry.values()].map(summarizeRecipe),
+      get: (id: string) => this.recipeRegistry.get(id) ?? null,
+      plan: (id: string) => this.planRecipeById(id),
+    };
+  }
+
+  private planRecipeById(id: string): RecipePlan {
+    const recipe = this.recipeRegistry.get(id);
+    if (!recipe) throw new Error(`unknown recipe "${id}"`);
+    const plan = planRecipe(recipe, this.recipeMachineState(), {
+      now: this.nowFn,
+      planId: () => `${id}-${this.nowFn()}-${randomBytes(4).toString('hex')}`,
+    });
+    this.recipePlans.set(plan.planId, {
+      plan,
+      recipe: structuredClone(recipe),
+      expiresAt: this.nowFn() + 10 * 60 * 1000,
+    });
+    return plan;
+  }
+
+  private handleRecipePlan(id: string): TaskCommandResult {
+    if (!this.recipeRegistry.has(id)) return envelope(404, 'not-found', `unknown recipe "${id}"`);
+    return { status: 200, body: { plan: this.planRecipeById(id) } };
+  }
+
+  private handleRecipeImport(body: Record<string, unknown>): TaskCommandResult {
+    const recipe = body.recipe as Recipe | undefined;
+    if (!recipe || typeof recipe !== 'object') {
+      return envelope(400, 'bad-request', 'recipe is required');
+    }
+    const issues = validateRecipe(recipe);
+    if (issues.length > 0) {
+      return envelope(400, 'bad-request', `invalid recipe: ${issues.join('; ')}`);
+    }
+    this.recipeRegistry.set(recipe.id, structuredClone(recipe));
+    return { status: 200, body: { recipe: summarizeRecipe(recipe) } };
+  }
+
+  private handleRecipeApply(request: TaskCommandRequest, id: string, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+      throw err;
+    }
+    const path = this.overlayPath();
+    if (path === undefined) {
+      return envelope(501, 'not-implemented', 'recipe apply is not wired on this controller');
+    }
+    const planId = typeof body.planId === 'string' ? body.planId : '';
+    const stored = this.recipePlans.get(planId);
+    if (!stored) {
+      return envelope(400, 'bad-request', `unknown planId "${planId}": plan the recipe first`);
+    }
+    this.recipePlans.delete(planId);
+    if (this.nowFn() > stored.expiresAt) {
+      return envelope(400, 'bad-request', 'plan expired: plan the recipe again (plans live 10 minutes)');
+    }
+    if (stored.recipe.id !== id) {
+      return envelope(400, 'bad-request', `plan "${planId}" was issued for recipe "${stored.recipe.id}", not "${id}"`);
+    }
+    const recipe = stored.recipe;
+    const file = join(this.configRootPath as string, 'config.json');
+    try {
+      for (const [key, value] of Object.entries(recipe.config)) {
+        setConfigValue(file, key as never, value as never);
+      }
+      setConfigValue(file, 'roles', recipe.roles as never);
+    } catch (err) {
+      return envelope(400, 'bad-request', err instanceof Error ? err.message : String(err));
+    }
+    const confirmOverlay = body.confirmOverlay === true;
+    if (confirmOverlay) {
+      const nowIso = new Date(this.nowFn()).toISOString();
+      for (const entry of recipe.overlayEntries) {
+        const built = buildOverlayEntry(entry);
+        const result = appendOverlayEntry(path, built, {
+          reviewedBy: 'owner',
+          acknowledged: true,
+          evidence: entry.evidence,
+        }, nowIso);
+        if (!result.ok) {
+          return envelope(400, 'bad-request', `overlay entry refused: ${result.reason}`);
+        }
+      }
+    }
+    this.reloadConfig();
+    if (confirmOverlay) this.reloadOverlay();
+    this.controller = this.buildController();
+    return { status: 200, body: { applied: stored.plan } };
   }
 
   /** Run one scheduler tick over the current controller. */
@@ -1914,6 +2123,20 @@ export class ServeHandler implements TaskCommandHandler {
     }
     if (request.method === 'PUT' && request.path === '/v1/roles') {
       return this.handleRolesPut(request, body);
+    }
+    if (request.method === 'POST' && request.path === '/v1/overlay/entries') {
+      return this.handleOverlayAdd(request, body);
+    }
+    if (request.method === 'POST' && request.path === '/v1/recipes/import') {
+      return this.handleRecipeImport(body);
+    }
+    const recipePlanMatch = /^\/v1\/recipes\/([^/]+)\/plan$/.exec(request.path);
+    if (request.method === 'POST' && recipePlanMatch) {
+      return this.handleRecipePlan(decodeURIComponent(recipePlanMatch[1] as string));
+    }
+    const recipeApplyMatch = /^\/v1\/recipes\/([^/]+)\/apply$/.exec(request.path);
+    if (request.method === 'POST' && recipeApplyMatch) {
+      return this.handleRecipeApply(request, decodeURIComponent(recipeApplyMatch[1] as string), body);
     }
     try {
       if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
@@ -3193,6 +3416,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M9-04: read-scope roles view over the handler's resolved config
       // and live candidates; PUT delegates to the handler's human gate.
       roles: activeHandler.rolesSeam(),
+      // M9-05: read-scope recipes view; plan/apply/import and the
+      // confirmed overlay write delegate to the handler's human gate.
+      recipes: activeHandler.recipesSeam(),
       // M5-02 (DW-001; ADR-028): read-scope licence view over the shipped
       // notices file, parsed by the same logic as `devweft about
       // --licences`; a missing file reports null (⇒ 501), never [].

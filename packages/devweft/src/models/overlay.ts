@@ -9,7 +9,7 @@
 // everything deterministic and offline.
 // ---------------------------------------------------------------
 
-import { statSync, readFileSync } from 'node:fs';
+import { mkdirSync, renameSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, win32 } from 'node:path';
 
 import { Platform } from '../platform/index.ts';
@@ -95,6 +95,186 @@ export interface ReviewedOverlayResult {
  * directory.  The function refuses the whole file on any validation,
  * review-field, ownership or mode failure.  Gateway entries are refused in M1.
  */
+export const REVIEWED_OVERLAY_SCHEMA = 'urn:devweft:schema:reviewed-overlay:v1';
+
+/** The user confirmation behind an overlay write (ADR-041 decision 3). */
+export interface OverlayConfirmation {
+  reviewedBy: string;
+  acknowledged: boolean;
+  evidence: string;
+}
+
+/** Outcome of `appendOverlayEntry`: the stored entry, or a named refusal. */
+export type AppendOverlayResult =
+  | { ok: true; entry: ReviewedOverlayEntry }
+  | { ok: false; reason: string };
+
+const OVERLAY_ENTRY_KEYS = new Set([
+  'provider', 'model', 'access', 'cost', 'limit', 'toolCall',
+  'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway',
+]);
+const AUTHORISED_ACCESS_VALUES = new Set(['local', 'api-key', 'free-tier', 'subscription-cli']);
+
+/**
+ * Validate one overlay entry with exactly the loader's rules (shared by
+ * the loader's per-entry checks and the write path, M9-05 D1). Returns
+ * every issue found (empty = valid) plus the gateway refusal reason
+ * when `gateway: true`. `null` entries and non-objects are refused.
+ */
+export function validateOverlayEntry(entry: unknown): { issues: string[]; gateway: boolean } {
+  const issues: string[] = [];
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+    return { issues: ['entry-not-object'], gateway: false };
+  }
+  const e = entry as Record<string, unknown>;
+  for (const key of Object.keys(e)) {
+    if (!OVERLAY_ENTRY_KEYS.has(key)) issues.push(`unknown-key:${key}`);
+  }
+  for (const key of ['provider', 'model', 'access', 'toolCall', 'reviewedBy', 'reviewedAt', 'evidence']) {
+    if (!(key in e)) issues.push(`missing-${key}`);
+  }
+  for (const key of ['provider', 'model', 'access', 'reviewedBy', 'reviewedAt', 'evidence']) {
+    if (key in e) {
+      const value = e[key];
+      if (typeof value !== 'string' || value === '') issues.push(`${key}-empty-or-not-string`);
+    }
+  }
+  if ('toolCall' in e && typeof e.toolCall !== 'boolean') issues.push('toolCall-not-boolean');
+  if ('trainsOnPrompts' in e && e.trainsOnPrompts !== undefined && typeof e.trainsOnPrompts !== 'boolean') {
+    issues.push('trainsOnPrompts-not-boolean');
+  }
+  if ('gateway' in e && e.gateway !== undefined && typeof e.gateway !== 'boolean') {
+    issues.push('gateway-not-boolean');
+  }
+  if ('cost' in e && e.cost !== undefined) {
+    const cost = e.cost;
+    if (typeof cost !== 'object' || cost === null || Array.isArray(cost)) {
+      issues.push('cost-not-object');
+    } else {
+      const c = cost as Record<string, unknown>;
+      for (const key of Object.keys(c)) {
+        if (key !== 'input' && key !== 'output') issues.push('cost-unknown-key');
+        const value = c[key];
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) issues.push('cost-invalid');
+      }
+    }
+  }
+  if ('limit' in e && e.limit !== undefined) {
+    const limit = e.limit;
+    if (typeof limit !== 'object' || limit === null || Array.isArray(limit)) {
+      issues.push('limit-not-object');
+    } else {
+      const l = limit as Record<string, unknown>;
+      for (const key of Object.keys(l)) {
+        if (key !== 'context') issues.push('limit-unknown-key');
+      }
+      const context = l.context;
+      if (typeof context !== 'number' || !Number.isInteger(context) || context <= 0) {
+        issues.push('limit-context-invalid');
+      }
+    }
+  }
+  if ('access' in e && typeof e.access === 'string' && e.access !== '' && !AUTHORISED_ACCESS_VALUES.has(e.access)) {
+    issues.push(`bad-access:${e.access}`);
+  }
+  return { issues, gateway: e.gateway === true };
+}
+
+/** Narrow an already-validated entry object to the stored shape. */
+function toStoredEntry(entry: Record<string, unknown>): ReviewedOverlayEntry {
+  return {
+    provider: entry.provider as string,
+    model: entry.model as string,
+    access: entry.access as string,
+    cost: entry.cost as ReviewedOverlayEntry['cost'],
+    limit: entry.limit as ReviewedOverlayEntry['limit'],
+    toolCall: entry.toolCall as boolean,
+    trainsOnPrompts: entry.trainsOnPrompts as boolean | undefined,
+    reviewedBy: entry.reviewedBy as string,
+    reviewedAt: entry.reviewedAt as string,
+    evidence: entry.evidence as string,
+  };
+}
+
+/**
+ * Append (or replace, by provider/model) one confirmed entry in the
+ * reviewed-overlay file (M9-05, ADR-041 decision 3). Refuses without
+ * `confirmation.acknowledged === true`, refuses gateway routes and any
+ * entry the loader would refuse, and refuses to rewrite an existing
+ * file that does not load cleanly. The stored `reviewedBy`/`evidence`
+ * come from the confirmation and `reviewedAt` from `nowIso` (the
+ * controller clock) — never from the entry itself. The write is atomic
+ * (sibling temp at 0600 + rename, the config/write.ts pattern); on
+ * Windows the owner-only ACL is re-applied through the platform module.
+ */
+export function appendOverlayEntry(
+  path: string,
+  entry: ReviewedOverlayEntry,
+  confirmation: OverlayConfirmation,
+  nowIso: string,
+): AppendOverlayResult {
+  if (confirmation.acknowledged !== true) {
+    return { ok: false, reason: 'confirmation-not-acknowledged' };
+  }
+  if (typeof confirmation.reviewedBy !== 'string' || confirmation.reviewedBy === '') {
+    return { ok: false, reason: 'confirmation-reviewedBy-missing' };
+  }
+  if (typeof confirmation.evidence !== 'string' || confirmation.evidence === '') {
+    return { ok: false, reason: 'confirmation-evidence-missing' };
+  }
+  if (typeof nowIso !== 'string' || nowIso === '') {
+    return { ok: false, reason: 'reviewedAt-missing' };
+  }
+  // The confirmation is the evidence the user accepted: a non-empty
+  // entry evidence that disagrees with it is refused rather than
+  // silently replaced; an empty entry evidence takes the confirmation's.
+  if (typeof entry.evidence === 'string' && entry.evidence !== '' && entry.evidence !== confirmation.evidence) {
+    return { ok: false, reason: 'confirmation-evidence-mismatch' };
+  }
+  const candidate: Record<string, unknown> = {
+    ...(entry as unknown as Record<string, unknown>),
+    reviewedBy: confirmation.reviewedBy,
+    reviewedAt: nowIso,
+    evidence: confirmation.evidence,
+  };
+  const { issues, gateway } = validateOverlayEntry(candidate);
+  if (gateway) return { ok: false, reason: 'gateway-route-evidence-required' };
+  if (issues.length > 0) return { ok: false, reason: issues[0] as string };
+  const stored = toStoredEntry(candidate);
+
+  // Merge into the current file. An existing file that does not load
+  // cleanly is never overwritten — the owner fixes it by hand first.
+  let existing: ReviewedOverlayEntry[] = [];
+  let statResult: ReturnType<typeof statSync> | undefined;
+  try {
+    statResult = statSync(path);
+  } catch (err) {
+    if ((err as { code?: string }).code !== 'ENOENT') {
+      return { ok: false, reason: 'overlay-file-unreadable' };
+    }
+  }
+  if (statResult !== undefined) {
+    const loaded = loadReviewedOverlay(path);
+    if (loaded.refused) return { ok: false, reason: loaded.refused.reason };
+    existing = [...loaded.entries];
+  }
+  const keyOf = (e: ReviewedOverlayEntry): string => `${e.provider}/${e.model}`;
+  const merged = existing.filter((e) => keyOf(e) !== keyOf(stored));
+  merged.push(stored);
+
+  const dir = dirname(path);
+  mkdirSync(dir, { recursive: true });
+  const tmp = `${path}.${process.pid}.tmp`;
+  const text = JSON.stringify({ schema: REVIEWED_OVERLAY_SCHEMA, entries: merged }, null, 2) + '\n';
+  writeFileSync(tmp, text, { encoding: 'utf8', mode: 0o600 });
+  renameSync(tmp, path);
+  if (process.platform === 'win32') {
+    // ADR-032: keep the directory owner-only through the platform ACL.
+    Platform.applyOwnerOnlyAcl(dir);
+  }
+  return { ok: true, entry: stored };
+}
+
 /** Outcome of the shared owner-only file check. */
 export type OwnerOnlyCheck =
   | { ok: true }

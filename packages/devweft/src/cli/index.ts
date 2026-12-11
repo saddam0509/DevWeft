@@ -19,6 +19,8 @@ import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runLeaderCommand } from './leader.ts';
 import { runRolesCommand } from './roles.ts';
+import { runOverlayCommand } from './overlay.ts';
+import { runRecipeCommand } from './recipe.ts';
 import { runKnowledgeCommand } from './knowledge.ts';
 import { runSuperviseCommand } from './supervise.ts';
 import { runRemoteCommand } from './remote.ts';
@@ -78,6 +80,8 @@ Commands:
   quota [--json]               read-only provider quota view
   leader show|set|auto --project <id> [candidates…]
   roles show|set|enable|disable|preview [args]  roles designer (M9-04)
+  overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] --evidence "<text>" [--yes]
+  recipe list|show <id>|plan <id>|apply <id> [--confirm-overlay]|import <file>|export --out <file>
   knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
   supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
   device                     device profile and worker recommendation (M6-01)
@@ -453,6 +457,22 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // controller owns the store and config; roles commands go through
       // its API and are gated server-side by the human-principal check.
       const code = await runRolesCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'overlay': {
+      // Loopback client only (ADR-017 single writer; M9-05): the running
+      // controller owns the reviewed-overlay file; the confirmed write
+      // goes through its API and is gated server-side by the
+      // human-principal check plus the user's prompt confirmation.
+      const code = await runOverlayCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'recipe': {
+      // Loopback client only (ADR-017 single writer; M9-05): the running
+      // controller owns recipes, plans, config and the overlay file;
+      // apply carries the plan id and writes overlay entries only under
+      // --confirm-overlay, gated server-side by the human check.
+      const code = await runRecipeCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'knowledge': {

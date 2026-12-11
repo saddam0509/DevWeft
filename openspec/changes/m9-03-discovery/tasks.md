@@ -37,7 +37,7 @@
 - [x] 7.1 `npm run check` green, also with `CI=true`; `npx tsc --noEmit -p .` zero errors; `openspec validate m9-03-discovery --strict` green; no schema version pinned in tests
 - [x] 7.2 Tick every task above except 7.3; leave this box unticked:
 
-- [ ] 7.3 Lead architect reviews, archives and updates status
+- [x] 7.3 Lead architect reviews, archives and updates status
 
 ## 8. Correction 1 (architect review)
 

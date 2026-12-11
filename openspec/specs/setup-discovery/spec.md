@@ -1,0 +1,97 @@
+# setup-discovery Specification
+
+## Purpose
+Find, locally and without contacting the internet, what a user already has: installed agent CLIs and their models, running gateways and local model servers on loopback (including endpoints learned from OpenCode's configured providers), provider key variable names and the device profile, so setup can connect them in minutes; a connection test makes one explicit call (ADR-041; PRD DW-005, DW-006).
+
+## Requirements
+
+### Requirement: Automatic local discovery report
+The system SHALL, inside the running controller only, produce a `DiscoveryReport` (ADR-041 decision 5; DW-005, DW-022) naming installed agent CLIs (OpenCode, Claude Code, Codex, Gemini CLI, Cursor Agent), loopback gateways (OmniRoute, Magpie) and local servers (Ollama, LM Studio) with the models each states, environment key variable **names** present (never values), and the device summary; home paths SHALL render with `~` and unknown values SHALL be `null`, never guessed.
+
+#### Scenario: Installed agent is reported with version and path
+- **WHEN** discovery runs and an agent binary resolves on PATH
+- **THEN** the report names it installed with its `~`-rendered path, its `--version` output, and `signedIn` true only when a sign-in artifact provably exists on disk
+
+#### Scenario: Absent agent and unreachable server are honest unknowns
+- **WHEN** an agent binary does not resolve, or a loopback server does not answer within 1.5 s
+- **THEN** the agent reports not installed with null path/version, the server reports unreachable with an empty model list, and no value is invented
+
+#### Scenario: Slow server does not stall discovery
+- **WHEN** a probed loopback server accepts the connection but never responds
+- **THEN** discovery completes with that server marked unreachable and the remaining entries intact
+
+#### Scenario: Gateway endpoint discovered from OpenCode configuration
+- **WHEN** OpenCode's configuration names a loopback base URL for a provider whose id or name identifies OmniRoute or Magpie on a non-default port, or for a provider on the configured Ollama/LM Studio port
+- **THEN** that endpoint is probed first with its discovered URL reported, the configured port is the fallback, only loopback hosts are ever probed, and no apiKey, header or other provider field appears in the report
+
+#### Scenario: Answering gateway without a key is reachable
+- **WHEN** a probed gateway or local server answers the model-list request with HTTP 401 or 403
+- **THEN** it reports reachable with `authRequired: true`, its answering URL and an empty model list; connection refusal or timeout still reports unreachable
+
+#### Scenario: Environment values never appear in the report
+- **WHEN** a known provider variable is set in the controller environment
+- **THEN** the report contains only its variable name and provider label, and no value from any environment variable appears anywhere in the serialized report
+
+### Requirement: Discovery caching and explicit refresh
+`GET /v1/setup/discovery` (read scope) SHALL return the most recent scan, scanning once only when none exists; `POST /v1/setup/discovery/refresh` (local scope) SHALL rescan and return the fresh report (ADR-041 decision 5; ADR-018; DW-005).
+
+#### Scenario: Repeated reads reuse the cached scan
+- **WHEN** a client reads discovery twice without a refresh and a scan already exists
+- **THEN** both reads return the same report (same `scannedAt`) and no new probes run
+
+#### Scenario: Refresh rescans
+- **WHEN** a local principal posts to the refresh route
+- **THEN** a new scan runs, the cache is replaced, and the response carries the new `scannedAt`
+
+#### Scenario: Remote principal cannot refresh
+- **WHEN** a remote principal requests a refresh
+- **THEN** admission refuses it before any scan runs
+
+### Requirement: Provider connection test makes one minimal call
+`POST /v1/providers/:id/test` (local scope) SHALL make exactly one minimal list-models call to the resolved loopback or documented provider endpoint, using a key from the vault seam (`keyId`) or the environment, with a 10 s timeout, and SHALL return `{ ok, latencyMs, detail, checkedAt }` per the UX contracts; response content SHALL never be stored, logged or returned, and discovery itself SHALL make no internet call (ADR-041 decision 5; ADR-021; DW-005, DW-022).
+
+#### Scenario: Successful test reports latency and a plain-language detail
+- **WHEN** the endpoint answers 2xx with a parseable model list
+- **THEN** the result is `ok: true` with a measured `latencyMs`, an ISO `checkedAt`, and a detail stating the model count — and no response body content
+
+#### Scenario: Rejected key is a failed result, not an envelope error
+- **WHEN** the endpoint answers 401 or 403
+- **THEN** the result is `ok: false` with a detail naming the key as rejected or missing, and the key value appears nowhere in the response
+
+#### Scenario: Unreachable endpoint fails without hanging
+- **WHEN** the endpoint refuses the connection or exceeds the 10 s timeout
+- **THEN** the result is `ok: false` with `latencyMs: null` and a detail naming the failure kind
+
+#### Scenario: Unknown provider makes no network call
+- **WHEN** the provider id matches no gateway, local server or documented provider
+- **THEN** the result is `ok: false` explaining the provider is unknown, and no request is issued
+
+### Requirement: Dashboard summary never guesses
+`GET /v1/dashboard` (read scope) SHALL return running agents (task, title, model, role, state, startedAt, attempt), task counts by lifecycle state, per-provider health and quota-used percent, recent escalations, and free/paid run counts, built read-only from the store, supervision view and quota view; unknown health or quota SHALL be `null` and unknown-price runs SHALL count in neither free nor paid runs (ADR-041; ADR-017, ADR-018, ADR-021; DW-003, DW-006).
+
+#### Scenario: Dashboard shape from a seeded store
+- **WHEN** tasks exist in several lifecycle states, accounts are stored, an escalation event exists, and attempts ran on free-class and paid-class models
+- **THEN** the dashboard counts tasks by state, lists running attempts with their lease model, names the escalations newest-first, and counts free and paid runs by `priceClass`
+
+#### Scenario: Unknown quota stays null
+- **WHEN** no quota reader states a figure for a provider
+- **THEN** its dashboard row reports `quotaUsedPct: null` and health `null` unless an active limit pause makes health `false`
+
+#### Scenario: Dashboard is read-only
+- **WHEN** a client reads the dashboard
+- **THEN** no task, account, pause or event row changes
+
+### Requirement: Discovery probe ports are user-configurable loopback ports
+The configuration schema SHALL declare `discoveryOmniroutePort` (20128), `discoveryMagpiePort` (3425), `discoveryOllamaPort` (11434) and `discoveryLmstudioPort` (1234) as user-only positive integer ports, so a repository file cannot redirect loopback probing (ADR-031; ADR-041 decision 5; DW-005, DW-022).
+
+#### Scenario: Defaults apply with no config file
+- **WHEN** no config file sets a discovery port
+- **THEN** `Config.explain` reports the documented default port from source `default`
+
+#### Scenario: Project file cannot move a probe port
+- **WHEN** a project file sets any discovery port key
+- **THEN** the value is ignored and reported, and probing uses the user or default value
+
+#### Scenario: Out-of-range port is rejected naming file and key
+- **WHEN** a config file sets a discovery port outside 1–65535 or non-integer
+- **THEN** validation fails naming the file and key path and the value is not effective

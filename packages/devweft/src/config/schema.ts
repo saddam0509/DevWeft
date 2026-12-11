@@ -26,6 +26,10 @@ export type ConfigKey =
   | 'executionBackend'
   | 'stallMinutes'
   | 'maxWorkers'
+  | 'discoveryOmniroutePort'
+  | 'discoveryMagpiePort'
+  | 'discoveryOllamaPort'
+  | 'discoveryLmstudioPort'
   | 'roles';
 
 export type TrustDirection =
@@ -80,6 +84,13 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // M6-01: parallel-worker hard cap (DW-021, ADR-031). Positive integer,
   // default 2; a repository file may only lower it (max-number).
   { key: 'maxWorkers', kind: 'number', minimum: 1, default: 2, trust: { kind: 'max-number' } },
+  // M9-03 (ADR-041 decision 5): loopback discovery probe ports. user-only so
+  // a repository file can never redirect probing; the integer/range rule is
+  // enforced in validate.ts beside stallMinutes.
+  { key: 'discoveryOmniroutePort', kind: 'number', minimum: 1, default: 20128, trust: { kind: 'user-only' } },
+  { key: 'discoveryMagpiePort', kind: 'number', minimum: 1, default: 3425, trust: { kind: 'user-only' } },
+  { key: 'discoveryOllamaPort', kind: 'number', minimum: 1, default: 11434, trust: { kind: 'user-only' } },
+  { key: 'discoveryLmstudioPort', kind: 'number', minimum: 1, default: 1234, trust: { kind: 'user-only' } },
   // M9-04 (ADR-041 decision 6, DW-011): roles designer. Object-valued
   // RolesConfig; default reproduces today's ranked-eligible behaviour.
   // Project files may only tighten (roles-tighten, resolve.ts D3).

@@ -130,6 +130,59 @@ test('usage error exits 2 with usage on stderr; --help documents exit codes', as
   }
 });
 
+// M9-03: per-command help — `devweft <command> --help`, `-h`, and
+// `devweft help <command>` print only that command's usage (plus the
+// exit-code table), never the global help listing, for every command.
+test('per-command help prints only that command usage for every command (table-driven)', async () => {
+  const home = tempHome();
+  try {
+    const commands: Array<[string, string]> = [
+      ['serve', 'Usage: devweft serve'],
+      ['status', 'devweft status'],
+      ['tasks', 'devweft tasks'],
+      ['task', 'devweft task'],
+      ['project', 'devweft project'],
+      ['logs', 'devweft logs'],
+      ['doctor', 'devweft doctor'],
+      ['config', 'devweft config'],
+      ['account', 'devweft account'],
+      ['quota', 'devweft quota'],
+      ['leader', 'devweft leader'],
+      ['roles', 'devweft roles'],
+      ['knowledge', 'devweft knowledge'],
+      ['supervise', 'devweft supervise'],
+      ['device', 'devweft device'],
+      ['learn', 'devweft learn'],
+      ['remote', 'devweft remote'],
+      ['remote-access', 'devweft remote-access'],
+      ['skill', 'devweft skill'],
+      ['plugin', 'devweft plugin'],
+      ['onboard', 'devweft onboard'],
+      ['provider', 'devweft provider'],
+      ['model', 'devweft model'],
+      ['catalogue', 'devweft catalogue'],
+      ['approve', 'devweft approve'],
+      ['about', 'devweft about'],
+      ['ui', 'devweft ui'],
+      ['version', 'devweft version'],
+      ['tui', 'devweft tui'],
+      ['setup', 'devweft setup'],
+      ['providers', 'devweft providers'],
+    ];
+    for (const [command, needle] of commands) {
+      for (const form of [[command, '--help'], [command, '-h'], ['help', command]]) {
+        const res = await runCli(form, { env: envFor(home) });
+        assert.equal(res.code, 0, `devweft ${form.join(' ')}: ${res.stderr}`);
+        assert.ok(res.stdout.includes(needle), `devweft ${form.join(' ')} missing "${needle}":\n${res.stdout}`);
+        assert.ok(!res.stdout.includes('Commands:'), `devweft ${form.join(' ')} leaked global help:\n${res.stdout}`);
+        assert.ok(res.stdout.includes('4 controller unreachable'), `devweft ${form.join(' ')} missing exit table:\n${res.stdout}`);
+      }
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('unreachable controller exits 4 naming the expected endpoint', async () => {
   const home = tempHome();
   try {

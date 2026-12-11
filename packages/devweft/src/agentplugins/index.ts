@@ -21,15 +21,19 @@ export type {
 
 export { pluginOffers } from './catalogue.ts';
 export {
-  EGM_MARKETPLACE_SOURCE,
+  EGM_PINNED_COMMIT,
+  EGM_REPO_URL,
   INSTALL_TIMEOUT_MS,
   TOKENECONOMIZER_PINNED_COMMIT,
   TOKENECONOMIZER_REPO_URL,
+  egmCloneDir,
+  ensureEgmClone,
   installAgentPlugin,
   tokenEconomizerCloneDir,
 } from './install.ts';
 export type { InstallDeps } from './install.ts';
 export {
+  TE_REPORT_BUDGET_MS,
   TE_REPORT_CACHE_MS,
   TE_STATUS_TIMEOUT_MS,
   createTokenEconomizerReporter,
@@ -63,6 +67,7 @@ export function createAgentPluginsService(options: AgentPluginsOptions): AgentPl
         .filter((s) => s.plugins?.some((p) => p.id === 'tokeneconomizer' && p.installed === true))
         .map((s) => s.agent),
     ...(options.now ? { now: options.now } : {}),
+    ...(options.reportBudgetMs !== undefined ? { budgetMs: options.reportBudgetMs } : {}),
   });
   return {
     catalogue: async () => pluginOffers({ agents: options.discoveryState() }),

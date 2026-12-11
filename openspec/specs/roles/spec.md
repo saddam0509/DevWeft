@@ -16,6 +16,10 @@ The system SHALL hold a `roles` configuration: for each of the six roles, a `pro
 - **WHEN** a `roles` value names an unknown role, repeats a role, or carries a chain entry without a provider/model shape
 - **THEN** validation fails naming the issue, and no value becomes effective
 
+#### Scenario: Reviewer egmReview rule defaults off and invalid values are rejected
+- **WHEN** a stored reviewer assignment omits `egmReview`, or carries a value other than `off`/`before-start`
+- **THEN** omission resolves to `off` (stored configs stay valid), and any other value fails validation naming the rule with no value becoming effective (ADR-042; DW-011)
+
 ### Requirement: Preview resolves each role through eligibility plus role rules
 `previewRoles` SHALL, per role, pick the first chain member that passes `eligible()` and the role's rules; an empty chain SHALL fall back to ranked eligible candidates; a role with no eligible member SHALL report `active: null` with per-member reasons. (ADR-041 decision 6; ADR-021; DW-011)
 
@@ -46,6 +50,10 @@ The system SHALL hold a `roles` configuration: for each of the six roles, a `pro
 #### Scenario: Disabled role reports no active model
 - **WHEN** a role assignment is disabled
 - **THEN** the preview reports `active: null` with reason `disabled` and no fallbacks
+
+#### Scenario: Preview surfaces the reviewer egmReview rule without changing eligibility
+- **WHEN** the reviewer assignment carries `egmReview: before-start` and a preview is computed
+- **THEN** the preview output and the roles read surface the effective `egmReview` value, while eligibility outcomes are exactly as without the rule (ADR-042; DW-011)
 
 ### Requirement: A blocked role chain emits one no-eligible-candidate event naming the role
 When a configured role chain has no eligible member, scheduling SHALL emit exactly one `no-eligible-candidate` event per blocked state naming the role, never one per tick with an unchanged payload. (ADR-041 decision 6; ADR-021; DW-023)

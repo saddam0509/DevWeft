@@ -50,7 +50,7 @@ const ctx = (over: Partial<EligibilityContext> = {}): EligibilityContext => ({
 
 /** Full RoleRules with the permissive defaults filled in. */
 function rules(over: Partial<RoleRules> = {}): RoleRules {
-  return { freeOnly: false, budgetCeiling: null, requireToolCalls: false, ...over };
+  return { freeOnly: false, budgetCeiling: null, requireToolCalls: false, egmReview: 'off', ...over };
 }
 
 function rolesWith(assignment: Partial<RolesConfig['assignments'][number]> & { role: RolesConfig['assignments'][number]['role'] }): RolesConfig {
@@ -79,7 +79,7 @@ test('default config: all six roles, enabled, empty chains, permissive rules', (
   for (const a of config.assignments) {
     assert.equal(a.enabled, true);
     assert.deepEqual(a.chain, []);
-    assert.deepEqual(a.rules, { freeOnly: false, budgetCeiling: null, requireToolCalls: false });
+    assert.deepEqual(a.rules, { freeOnly: false, budgetCeiling: null, requireToolCalls: false, egmReview: 'off' });
   }
 });
 
@@ -198,7 +198,7 @@ test('eligibility still gates chain members regardless of permissive rules', () 
 // --- Helpers ---
 
 test('roleRulesFor returns the default permissive rules for an unset role', () => {
-  assert.deepEqual(roleRulesFor(defaultRolesConfig(), 'tester'), { freeOnly: false, budgetCeiling: null, requireToolCalls: false });
+  assert.deepEqual(roleRulesFor(defaultRolesConfig(), 'tester'), { freeOnly: false, budgetCeiling: null, requireToolCalls: false, egmReview: 'off' });
 });
 
 test('preview covers all six roles in contract order', () => {
@@ -238,6 +238,34 @@ test('validateRolesConfig rejects negative or non-finite ceilings and wrong vers
   assert.ok(validateRolesConfig(rolesWith({ role: 'coder', rules: rules({ budgetCeiling: Number.NaN }) })).length > 0);
   const versionIssues = validateRolesConfig({ version: 2, assignments: [] } as unknown as RolesConfig);
   assert.ok(versionIssues.some((i) => /version/.test(i)));
+});
+
+// --- M10-02 reviewer egmReview rule (ADR-042) ---
+
+test('stored config without egmReview stays valid and fills off', () => {
+  const stored = JSON.parse(JSON.stringify(defaultRolesConfig())) as RolesConfig;
+  for (const a of stored.assignments) delete (a.rules as Partial<RoleRules>).egmReview;
+  assert.deepEqual(validateRolesConfig(stored), []);
+  const coerced = roleRulesFor(stored as RolesConfig, 'reviewer');
+  assert.equal(coerced.egmReview, 'off');
+});
+
+test('egmReview before-start validates on reviewer and preview eligibility is unchanged', () => {
+  const config = rolesWith({ role: 'reviewer', chain: ['acme/free-a'], rules: rules({ egmReview: 'before-start' }) });
+  assert.deepEqual(validateRolesConfig(config), []);
+  const row = previewFor(config, 'reviewer');
+  assert.equal(row.active, 'acme/free-a');
+  assert.equal(row.reason, 'chain-primary');
+  assert.equal(roleRulesFor(config, 'reviewer').egmReview, 'before-start');
+});
+
+test('egmReview invalid value is rejected naming egmReview', () => {
+  const raw = JSON.parse(JSON.stringify(defaultRolesConfig())) as Record<string, unknown>;
+  const assignments = raw.assignments as Array<Record<string, unknown>>;
+  const reviewer = assignments.find((a) => a.role === 'reviewer') as Record<string, unknown>;
+  (reviewer.rules as Record<string, unknown>).egmReview = 'sometimes';
+  const issues = validateRolesConfig(raw);
+  assert.ok(issues.some((i) => /egmReview/.test(i)), issues.join('; '));
 });
 
 test('validateRolesConfig rejects non-objects and extra keys', () => {

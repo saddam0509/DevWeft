@@ -10,8 +10,10 @@ import type {
   AgentPluginsFileSystem,
 } from './types.ts';
 import {
+  EGM_PINNED_COMMIT,
   TOKENECONOMIZER_PINNED_COMMIT,
   createAgentPluginsService,
+  egmCloneDir,
   parseTeStatus,
   tokenEconomizerCloneDir,
 } from './index.ts';
@@ -58,6 +60,8 @@ const fail = (stderr = 'boom\n'): AgentPluginsCommandResult => ({ code: 1, stdou
 const human = { principalKind: 'cli', principalScopes: ['local'] } as const;
 
 const CLONE_DIR = tokenEconomizerCloneDir(DATA);
+const EGM_CLONE_DIR = egmCloneDir(DATA);
+const EGM_REPO_URL = 'https://github.com/google/elephant-goldfish-model';
 const TE_SCRIPT = join(CLONE_DIR, 'plugin', 'scripts', 'te');
 const TE_INSTALLED = `${HOME}/.tokeneconomizer/bin/te`;
 
@@ -73,6 +77,7 @@ function service(over: {
   fs?: AgentPluginsFileSystem;
   agents?: AgentPluginDiscoveryState[];
   now?: () => number;
+  reportBudgetMs?: number;
 } = {}) {
   const { fs } = fakeFs();
   return createAgentPluginsService({
@@ -82,6 +87,7 @@ function service(over: {
     homeDir: HOME,
     discoveryState: () => over.agents ?? state(),
     ...(over.now ? { now: over.now } : {}),
+    ...(over.reportBudgetMs !== undefined ? { reportBudgetMs: over.reportBudgetMs } : {}),
   });
 }
 
@@ -227,18 +233,38 @@ test('an existing clone that cannot be re-pinned stops the install before any ag
   assert.deepEqual(calls, [['git', '-C', CLONE_DIR, 'checkout', TOKENECONOMIZER_PINNED_COMMIT]]);
 });
 
-test('claude EGM install runs marketplace add + install at user scope, no te step', async () => {
+test('claude EGM install runs the pinned local clone, marketplace add + install at user scope, no te step', async () => {
+  assert.equal(EGM_PINNED_COMMIT, '95a088f4348798a1e0053d026d27d9b4b81ec613', 'v0.2.0 peeled commit, verified via git ls-remote --tags');
   const { runner } = scriptedRunner({
-    'claude plugin marketplace add google/elephant-goldfish-model --scope user': ok(),
+    [`git -C ${EGM_CLONE_DIR} checkout ${EGM_PINNED_COMMIT}`]: ok(),
+    [`claude plugin marketplace add ${EGM_CLONE_DIR} --scope user`]: ok(),
     'claude plugin install egm@egm --scope user': ok(),
   });
-  const svc = service({ runner });
+  const { fs } = fakeFs([EGM_CLONE_DIR]); // existing clone is re-pinned, never trusted as-is
+  const svc = service({ runner, fs });
   const res = await svc.install({ pluginId: 'egm', agent: 'claude-code', confirm: true, ...human });
   assert.equal(res.ok, true, res.detail);
   assert.deepEqual(res.commands, [
-    ['claude', 'plugin', 'marketplace', 'add', 'google/elephant-goldfish-model', '--scope', 'user'],
+    ['git', '-C', EGM_CLONE_DIR, 'checkout', EGM_PINNED_COMMIT],
+    ['claude', 'plugin', 'marketplace', 'add', EGM_CLONE_DIR, '--scope', 'user'],
     ['claude', 'plugin', 'install', 'egm@egm', '--scope', 'user'],
   ]);
+  assert.ok(!res.commands.flat().includes('google/elephant-goldfish-model'), 'the unpinned GitHub marketplace source is never used');
+});
+
+test('claude EGM install clones at the pinned commit when absent', async () => {
+  const { runner } = scriptedRunner({
+    [`git clone ${EGM_REPO_URL} ${EGM_CLONE_DIR}`]: ok(),
+    [`git -C ${EGM_CLONE_DIR} checkout ${EGM_PINNED_COMMIT}`]: ok(),
+    [`claude plugin marketplace add ${EGM_CLONE_DIR} --scope user`]: ok(),
+    'claude plugin install egm@egm --scope user': ok(),
+  });
+  const { fs } = fakeFs(); // no clone yet
+  const svc = service({ runner, fs });
+  const res = await svc.install({ pluginId: 'egm', agent: 'claude-code', confirm: true, ...human });
+  assert.equal(res.ok, true, res.detail);
+  assert.deepEqual(res.commands[0], ['git', 'clone', EGM_REPO_URL, EGM_CLONE_DIR]);
+  assert.deepEqual(res.commands[1], ['git', '-C', EGM_CLONE_DIR, 'checkout', EGM_PINNED_COMMIT]);
 });
 
 test('opencode TokenEconomizer install creates only the symlink, after confirmation', async () => {
@@ -375,6 +401,38 @@ test('report is cached 60 s per project+host', async () => {
   tick += 61_000;
   await svc.tokenEconomizerReport(projects);
   assert.equal(calls.length, 2, 'after 60 s the row is re-read');
+});
+
+test('report starts every te status call concurrently and answers slow rows first', async () => {
+  // One host hangs until released; the fast row must come back without
+  // waiting for it (M10-02 fold-in: 15 s overall budget, concurrent calls).
+  const agents = state({
+    'claude-code': [{ id: 'tokeneconomizer', installed: true }, { id: 'egm', installed: null }],
+    opencode: [{ id: 'tokeneconomizer', installed: true }, { id: 'egm', installed: null }],
+  });
+  let releaseHang: () => void = () => undefined;
+  const hang = new Promise<void>((resolve) => { releaseHang = resolve; });
+  const started: string[] = [];
+  const runner: AgentPluginsCommandRunner = {
+    async run(command, args) {
+      const key = `${command} ${args.join(' ')}`;
+      started.push(key);
+      if (key.includes('--host opencode')) {
+        await hang;
+        return ok(TE_FIXTURE);
+      }
+      return ok(TE_FIXTURE);
+    },
+  };
+  const { fs } = fakeFs([TE_INSTALLED]);
+  const svc = service({ runner, fs, agents, reportBudgetMs: 250 });
+  // The hanging host answers only past the 250 ms budget; the fast row
+  // must come back without waiting for it.
+  const rows = await svc.tokenEconomizerReport([{ id: 'alpha', repositoryPath: '/repos/alpha' }]);
+  releaseHang();
+  assert.equal(started.filter((s) => s.includes('status --json')).length, 2, 'both calls started before either finished (concurrent)');
+  assert.equal(rows.length, 1, 'the fast row is returned; the hanging row is omitted at the budget');
+  assert.equal(rows[0]?.host, 'claude');
 });
 
 test('report with no installed TE host or no te binary is empty, never guessed', async () => {

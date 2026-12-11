@@ -114,3 +114,7 @@ Each installed agent row in `DiscoveryReport` SHALL carry `plugins` entries for 
 #### Scenario: One bad plugin probe never breaks the scan
 - **WHEN** a plugin list command times out, exits non-zero, or returns malformed JSON
 - **THEN** that agent's entries degrade to `installed: null` and every other report section is intact
+
+#### Scenario: Plugin from an unknown marketplace is a look-alike, not counted
+- **WHEN** `claude plugin list --json` (or the Codex equivalent) lists `egm@someone-else` or `tokeneconomizer@fork` and no known-marketplace entry
+- **THEN** that plugin's entry reports `installed: false` with `lookAlike: true`, and it satisfies neither the catalogue install state nor the TokenEconomizer report (ADR-042 D-N3; DW-005, DW-022)

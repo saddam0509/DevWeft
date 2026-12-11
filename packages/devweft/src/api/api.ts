@@ -235,6 +235,22 @@ export interface DashboardSeam {
       nudges: number;
       toolpruneProposal: string[];
     }>;
+    /**
+     * Latest finished EGM review per task (M10-02, ADR-042), derived
+     * from the event stream by serve; absent when no review finished.
+     * Counts are `null` when the report did not yield them.
+     */
+    egmReview?: Array<{
+      taskId: string;
+      outcome: string;
+      reviewerAgent: string | null;
+      blockers: number | null;
+      majors: number | null;
+      nits: number | null;
+      reviewDir: string | null;
+      reports: string[];
+      reason?: string;
+    }>;
   }>;
 }
 
@@ -1351,6 +1367,35 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             const lease = internals.store.currentLease(id);
+            // M10-02 (ADR-042): the task's latest finished EGM review,
+            // derived from the durable event stream (read-only; counts
+            // stay null when the report did not yield them). Absent
+            // until a review has finished.
+            let egmReview: {
+              outcome: string;
+              reviewerAgent: string | null;
+              blockers: number | null;
+              majors: number | null;
+              nits: number | null;
+              reviewDir: string | null;
+              reports: string[];
+              reason?: string;
+            } | undefined;
+            for (const e of internals.store.listEvents({ projectId: task.projectId, limit: 100000 })) {
+              if (e.taskId !== id || e.kind !== 'egm-review-finished') continue;
+              const p = (e.payload ?? {}) as Record<string, unknown>;
+              const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+              egmReview = {
+                outcome: typeof p.outcome === 'string' ? p.outcome : 'failed',
+                reviewerAgent: typeof p.reviewerAgent === 'string' ? p.reviewerAgent : null,
+                blockers: n(p.blockers),
+                majors: n(p.majors),
+                nits: n(p.nits),
+                reviewDir: typeof p.reviewDir === 'string' ? p.reviewDir : null,
+                reports: Array.isArray(p.reports) ? p.reports.filter((r): r is string => typeof r === 'string') : [],
+                ...(typeof p.reason === 'string' && p.reason !== '' ? { reason: p.reason } : {}),
+              };
+            }
             writeJson(res, 200, {
               id: task.id,
               projectId: task.projectId,
@@ -1358,6 +1403,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               leaseToken: lease?.token ?? null,
               expiry: lease?.expiry ?? null,
               attempt: task.attempt ?? 0,
+              ...(egmReview ? { egmReview } : {}),
             }, redactor);
             return;
           }

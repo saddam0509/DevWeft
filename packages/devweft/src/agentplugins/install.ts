@@ -2,7 +2,8 @@
 // argv arrays only, stop-at-first-failure. TokenEconomizer installs
 // from a local clone DevWeft makes at a pinned commit into its data
 // root (`git clone` + `git checkout`, never upstream install scripts);
-// EGM installs from its GitHub marketplace. OpenCode installs by
+// EGM installs the same way, from its pinned local clone (M10-02).
+// OpenCode installs by
 // creating the plugin symlink only after confirmation. Every argv
 // array actually run is returned for the record.
 
@@ -24,8 +25,11 @@ export const TOKENECONOMIZER_PINNED_COMMIT = '7993da53b42288263e2837c96707a2fc30
 /** TokenEconomizer upstream repository (MIT, microsoft/TokenEconomizer). */
 export const TOKENECONOMIZER_REPO_URL = 'https://github.com/microsoft/TokenEconomizer';
 
-/** EGM marketplace source on GitHub (Apache-2.0, google/elephant-goldfish-model). */
-export const EGM_MARKETPLACE_SOURCE = 'google/elephant-goldfish-model';
+/** Pinned EGM commit: the `v0.2.0` peeled commit (tag object `7b3598e…`), verified with `git ls-remote --tags` (M10-02, ADR-042). */
+export const EGM_PINNED_COMMIT = '95a088f4348798a1e0053d026d27d9b4b81ec613';
+
+/** EGM upstream repository (Apache-2.0, google/elephant-goldfish-model). */
+export const EGM_REPO_URL = 'https://github.com/google/elephant-goldfish-model';
 
 export interface InstallDeps {
   commandRunner: AgentPluginsCommandRunner;
@@ -38,6 +42,11 @@ export interface InstallDeps {
 /** Directory of the pinned TokenEconomizer clone under the data root. */
 export function tokenEconomizerCloneDir(dataRoot: string): string {
   return join(dataRoot, 'agent-plugins', 'tokeneconomizer');
+}
+
+/** Directory of the pinned EGM clone under the data root (M10-02, ADR-042). */
+export function egmCloneDir(dataRoot: string): string {
+  return join(dataRoot, 'agent-plugins', 'egm');
 }
 
 function configPluginsDir(deps: InstallDeps): string {
@@ -75,6 +84,19 @@ async function ensureTokenEconomizerClone(deps: InstallDeps, commands: string[][
   }
   // Always pin: an existing clone (or one left by a failed checkout) must not run unreviewed code.
   const checkout = await runStep(deps, commands, 'git', ['-C', dir, 'checkout', TOKENECONOMIZER_PINNED_COMMIT]);
+  if (!checkout.ok) return { ok: false, detail: checkout.detail, dir };
+  return { ok: true, detail: '', dir };
+}
+
+/** Ensure the pinned EGM clone exists; records argv actually run. Mirrors the TE pin. */
+export async function ensureEgmClone(deps: InstallDeps, commands: string[][]): Promise<{ ok: boolean; detail: string; dir: string }> {
+  const dir = egmCloneDir(deps.dataRoot);
+  if (!deps.fileSystem.exists(dir)) {
+    const clone = await runStep(deps, commands, 'git', ['clone', EGM_REPO_URL, dir]);
+    if (!clone.ok) return { ok: false, detail: clone.detail, dir };
+  }
+  // Always pin: an existing clone (or one left by a failed checkout) must not run unreviewed code.
+  const checkout = await runStep(deps, commands, 'git', ['-C', dir, 'checkout', EGM_PINNED_COMMIT]);
   if (!checkout.ok) return { ok: false, detail: checkout.detail, dir };
   return { ok: true, detail: '', dir };
 }
@@ -126,11 +148,13 @@ export async function installAgentPlugin(input: AgentPluginInstallInput, deps: I
         commands,
       };
     }
-    const add = await runStep(deps, commands, 'claude', ['plugin', 'marketplace', 'add', EGM_MARKETPLACE_SOURCE, '--scope', 'user']);
+    const clone = await ensureEgmClone(deps, commands);
+    if (!clone.ok) return refused(clone.detail, commands);
+    const add = await runStep(deps, commands, 'claude', ['plugin', 'marketplace', 'add', clone.dir, '--scope', 'user']);
     if (!add.ok) return refused(add.detail, commands);
     const install = await runStep(deps, commands, 'claude', ['plugin', 'install', 'egm@egm', '--scope', 'user']);
     if (!install.ok) return refused(install.detail, commands);
-    return { ok: true, detail: 'Elephant-Goldfish Model installed for Claude Code (user scope).', commands };
+    return { ok: true, detail: 'Elephant-Goldfish Model installed for Claude Code (user scope) from the pinned local clone.', commands };
   }
 
   if (input.agent === 'opencode') {

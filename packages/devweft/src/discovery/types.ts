@@ -10,6 +10,12 @@ export interface DiscoveryPlugin {
   installed: boolean | null;
   enabled: boolean | null;
   version: string | null;
+  /**
+   * M10-02 D-N3: a plugin with this name exists but from a marketplace
+   * DevWeft does not know (not the pinned clone, not the known
+   * marketplace). Reported honestly, never counted as installed.
+   */
+  lookAlike?: boolean;
 }
 
 /** One agent CLI as discovered (contract order is the scan order). */
@@ -128,6 +134,13 @@ export interface DiscoveryOptions {
    * wiring; absent seam ⇒ treated as "not a symlink".
    */
   isSymlinkRecognized?(path: string): boolean;
+  /**
+   * M10-02 D-N3: pinned local clone directories whose plugins count as
+   * the real TokenEconomizer/EGM (a list entry whose source/path sits
+   * inside one of these directories). Absent ⇒ only the known
+   * marketplace names (`tokeneconomizer`, `egm`) count.
+   */
+  knownCloneDirs?: readonly string[];
   /**
    * Optional text reader for OpenCode's config (CORRECTION 1): returns the
    * file text or `null` when unreadable. Only provider ids/names and

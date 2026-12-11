@@ -172,6 +172,44 @@ test('load just below the threshold does not cap (design decision 2)', () => {
   assert.equal(rec.workers, 3); // cpus - 1
 });
 
+// M9-07 (#89): instantaneous high load with nothing running must never
+// recommend 0 — the cap only limits *additional* parallel attempts.
+test('high CPU load with nothing running still recommends one worker (scenario: The cap never falls below one running attempt)', () => {
+  const rec = recommendWorkers({ maxWorkers: 4, freeRamMb: 16384, cpus: 4, load1: 4.0, running: 0 });
+  assert.equal(rec.workers, 1);
+  assert.ok(rec.reasons.some((r) => /load|CPU/i.test(r)), rec.reasons.join('; '));
+});
+
+test('engaged load cap floors the recommendation at one when nothing runs (scenario: The cap never falls below one running attempt)', () => {
+  const rec = recommendWorkers({
+    maxWorkers: 4, freeRamMb: 16384, cpus: 8, load1: 7.6, running: 0, loadCapEngaged: true,
+  });
+  assert.equal(rec.workers, 1);
+  assert.ok(rec.reasons.some((r) => /load/i.test(r)), rec.reasons.join('; '));
+});
+
+test('engaged load cap holds at the running count when attempts run (scenario: High CPU load holds the count)', () => {
+  const rec = recommendWorkers({
+    maxWorkers: 4, freeRamMb: 16384, cpus: 8, load1: 7.6, running: 2, loadCapEngaged: true,
+  });
+  assert.ok(rec.workers <= 2);
+  assert.ok(rec.reasons.some((r) => /load/i.test(r)), rec.reasons.join('; '));
+});
+
+test('a tracker holding the cap off overrides a momentary high reading (scenario: Oscillating load inside the window produces no cap change)', () => {
+  const rec = recommendWorkers({
+    maxWorkers: 4, freeRamMb: 16384, cpus: 4, load1: 4.0, running: 0, loadCapEngaged: false,
+  });
+  assert.equal(rec.workers, 3); // cpus - 1; instantaneous reading ignored
+});
+
+test('custom high threshold is honoured by the instantaneous fallback (design decision 2)', () => {
+  const rec = recommendWorkers({
+    maxWorkers: 4, freeRamMb: 16384, cpus: 4, load1: 3.6, running: 2, loadHighPerCpu: 1.2,
+  });
+  assert.ok(rec.workers > 2, `0.90 per CPU is below the custom 1.2 threshold, got ${rec.workers}`);
+});
+
 test('L1 available is recommended (scenario: L1 available is recommended)', async () => {
   const profile = await detectDeviceProfile(fixtureProbe());
   const rec = recommendSandboxLevel(profile);

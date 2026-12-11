@@ -78,6 +78,8 @@ jobs:
       - run: npm ci
       - name: Sandbox tests (real-OS guards run here)
         run: node --test "packages/devweft/src/sandbox/*.test.ts"
+      - name: Key vault real-OS backend tests (M9-02; throwaway keychain / real DPAPI run here)
+        run: node --test packages/devweft/src/vault/vault-real-os.test.ts
       - name: Windows owner-only ACL tests (real Windows guards run here)
         if: runner.os == 'Windows'
         run: node --test packages/devweft/src/platform/acl.test.ts packages/devweft/src/platform/roots.test.ts packages/devweft/src/cli/doctor.test.ts

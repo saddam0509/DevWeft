@@ -16,6 +16,10 @@ export type {
   // --- M8-04 project registry (migration 13) ---
   AddProjectInput,
   StoredProject,
+  // --- M9-02 key vault metadata (migration 14) ---
+  InsertVaultKeyInput,
+  StoredVaultKey,
+  UpdateVaultKeyInput,
   // --- M7-03 remote access (migration 11) ---
   AddRemoteSessionInput,
   StoredPairingCode,

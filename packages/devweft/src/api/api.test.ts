@@ -86,7 +86,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 async function withServer(
   fn: (ctx: { dir: string; token: string; server: ApiServer; port: number; auth: Record<string, string>; redactor: ReturnType<typeof createRedactor> }) => Promise<void>,
-  options: { handlers?: TaskCommandHandler; dbFile?: string; tokenFile?: string } = {},
+  options: { handlers?: TaskCommandHandler; dbFile?: string; tokenFile?: string; vault?: import('./api.ts').VaultSeam | undefined } = {},
 ): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-api-'));
   const dbFile = options.dbFile ?? join(dir, 'devweft.db');
@@ -100,6 +100,7 @@ async function withServer(
     redactor,
     devweftVersion: '0.1.0-test',
     handlers: options.handlers,
+    vault: options.vault,
   });
   const { port } = await server.listen();
   try {

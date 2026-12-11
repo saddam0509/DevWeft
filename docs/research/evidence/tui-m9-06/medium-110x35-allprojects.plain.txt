@@ -1,0 +1,35 @@
+D E V W E F T v0.1.0    ◐ 1 running · ◆ 2 review · ● 0 done · ✖ 0 failed all projects ● connected 01:37:30 PM
+tabs: [tasks]  detail  log  events
+◆ needs you (2)
+  ◆ review-alpha review · alpha · attempt 1                                                            31s ago
+❯ Wire the alpha widget into the shell with a very thorough objective line
+↳ ◆ review-alpha running → awaiting-review, attempt 1 (scheduler)
+  ◆ review-beta review · beta · attempt 1                                                              31s ago
+❯ Wire the beta widget into the shell
+↳ ◆ review-beta running → awaiting-review, attempt 1 (scheduler)
+alpha
+▸ ○ build-alpha ready · attempt 0                                                                      31s ago
+❯ Build the alpha shell increment
+↳ · build-alpha no-eligible-candidate
+beta
+  ◐ build-beta running · omniroute/coding-free-fallback · attempt 2                                    31s ago
+❯ Build the beta shell increment
+↳ ⟳ build-beta attempt 2 launched · pid 4242 · omniroute/coding-free-fallback
+○ build-alpha  [ready]
+project alpha
+branch —
+checkout /tmp/opencode/m9-06-corr2/home/data/checkouts/alpha/build-alpha
+model —
+role —
+[ready]  started 31s ago
+timeline
+● · build-alpha no-eligible-candidate · 01:37 PM
+live log — build-alpha
+⟳ build-beta attempt 2 launched · pid 4242 · omniroute/coding-free-fallback
+◆ review-alpha running → awaiting-review, attempt 1 (scheduler)
+◆ review-beta running → awaiting-review, attempt 1 (scheduler)
+· build-alpha no-eligible-candidate
+
+
+cpu 14% · mem 43% · workers cap ?↔? · ◐ 1 running · ◆ 2 review · ● 0 done · ✖ 0 failed
+ Mission  · Enter detail · a approve · r review · Tab pane · q quit                               · received 4

@@ -1,0 +1,42 @@
+D E V W E F T v0.1.0                                                      ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 03:53:03 PM
+demo                                                                  │ ○ first-task  [ready]
+▸ ○ first-task ready · attempt 0                                 11s ago│ project demo
+❯ First planned task                                                  │ branch task/first-task-first-task
+↳ · first-task no-eligible-candidate                                  │ checkout /tmp/opencode/m9-06-corr3/home/data/checkouts/demo/first-task
+                                                                      │ model —
+                                                                      │ role —
+                                                                      │ [ready]  started 11s ago
+                                                                      │ timeline
+                                                                      │ ● · first-task no-eligible-candidate · 03:52 PM
+                                                                      │ live log — first-task
+                                                                      │ ○ first-task draft → ready (scheduler) · draft-complete
+                                                                      │ · first-task no-eligible-candidate
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+machine                                                               │ runs
+cpu   ███████░░░ 73% · load 5.85                                      │ free —
+mem   █████░░░░░ 48% · 14.5 GB / 30.5 GB                              │ paid —
+swap  —————————— —                                                    │ agent time —
+disk  █░░░░░░░░░ 11% · 13.5 GB free / 15.3 GB                         │ providers —
+workers cap ?↔?                                                       │
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█                                 │
+ Mission  · Enter detail · a approve · r review · R retry · p pause · : palette
+↑/k ↓/j move · Tab pane · / filter · t theme · ? keys · q quit · received 2

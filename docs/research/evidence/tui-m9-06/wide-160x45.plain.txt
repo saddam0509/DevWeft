@@ -1,0 +1,45 @@
+D E V W E F T v0.1.0                                                              ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed demo ● connected 01:16:43 PM
+demo                                                                    ○ contrib  [ready]
+▸ ○ contrib ready · ? · ? · attempt 0                         1h 37m ago project demo
+❯ Contribute a small demo change                                        branch task/contrib-contrib
+↳ · contrib no-eligible-candidate                                       checkout /tmp/opencode/m9-06-evidence/home/data/checkouts/demo/contrib
+  ○ greet ready · ? · ? · attempt 0                           1h 37m ago model —
+❯ Greet the world                                                       role —
+↳ · greet no-eligible-candidate                                         [ready]  started 1h 37m ago
+  ○ showoff ready · ? · ? · attempt 0                            52m ago timeline
+❯ Show the mission control                                              ● · contrib no-eligible-candidate · 01:10 PM
+↳ · showoff no-eligible-candidate                                       live log — contrib
+                                                                        worker: cloning repo
+                                                                        worker: patch applied
+                                                                        worker: checks green
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+machine                                                                 runs
+cpu   █░░░░░░░░░ 11% · load 0.88                                        free —
+mem   ████░░░░░░ 44% · 13.4 GB / 30.5 GB                                paid —
+swap  —————————— —                                                      agent time —
+disk  █░░░░░░░░░ 11% · 13.6 GB free / 15.3 GB                           providers —
+workers cap 0↔2 · maxWorkers cap 2 binding · 52 changes
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂█▁▁▁▂█▂▁█▁▁▁▁▁▁
+ Mission  · Enter detail · a approve · r review · R retry · p pause · : palette
+↑/k ↓/j move · Tab pane · / filter · t theme · ? keys · q quit · received 85

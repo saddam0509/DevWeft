@@ -250,6 +250,8 @@ export class LoopbackClient {
   async followEvents(opts: {
     lastId: number;
     onEvent: (event: Record<string, unknown>) => void;
+    /** CORRECTION 3 item 1: invoked when a stream opens (HTTP 200), before any event. */
+    onOpen?: (() => void) | undefined;
     signal: AbortSignal;
     retryWindowMs?: number;
     roots?: DataRoots;
@@ -274,7 +276,7 @@ export class LoopbackClient {
       if (roundRefusal !== null) {
         return { lastId, interrupted: true, message: roundRefusal };
       }
-      const outcome = await this.streamOnce(host, port, lastId, opts.onEvent, opts.signal);
+      const outcome = await this.streamOnce(host, port, lastId, opts.onEvent, opts.signal, undefined, opts.onOpen);
       if (outcome.lastId > lastId) lastId = outcome.lastId;
       if (outcome.message) lastMessage = outcome.message;
       if (opts.signal.aborted) return { lastId, interrupted: false };
@@ -368,6 +370,8 @@ export class LoopbackClient {
     onEvent: (event: Record<string, unknown>) => void,
     signal: AbortSignal,
     onReplayComplete?: ((lastId: number) => void) | undefined,
+    /** CORRECTION 3 item 1: notified once the 200 response headers arrive (stream open), before any frame. */
+    onOpen?: (() => void) | undefined,
   ): Promise<{ lastId: number; endedCleanly: boolean; connected: boolean; message?: string }> {
     // Hard boundary (ADR-018): never dial a non-loopback host from the SSE
     // path either (followEvents() refuses earlier with the user report).
@@ -400,6 +404,10 @@ export class LoopbackClient {
             res.on('end', () => done({ lastId: afterId, endedCleanly: false, connected: false, message: `event stream refused with status ${res.statusCode ?? 0}` }));
             return;
           }
+          // CORRECTION 3 item 1: the stream is open (HTTP 200) — prove the
+          // connection now, before the first frame (an idle controller may
+          // emit no event for a long while).
+          onOpen?.();
           let buf = '';
           res.on('data', (chunk: Buffer) => {
             buf += chunk.toString('utf8');

@@ -39,6 +39,7 @@ import {
   recipeApplyBody,
   resolveProgress,
   vaultKeyBody,
+  viewProgressAtStep,
   type SetupProgress,
   type SetupStepId,
   type StepState,
@@ -52,14 +53,44 @@ export interface SetupWizardProps {
   onOpenVault: () => void;
   /** Toast/notice sink (shell toasts). */
   onNotice: (text: string) => void;
+  /**
+   * Deep-link target step (M12-01): when set, the wizard opens
+   * viewed on this step. The jump preserves every durable answer —
+   * see `viewProgressAtStep` in setup-model.ts.
+   */
+  initialStep?: SetupStepId | undefined;
+  /**
+   * Fired once on mount when `initialStep` was supplied, so App can
+   * spend the deep-link request (M12-01) and later remounts resume
+   * at the durable progress step.
+   */
+  onMounted?: (() => void) | undefined;
 }
 
 function stepAt(index: number): SetupStepId {
   return SETUP_STEP_ORDER[Math.min(SETUP_STEP_ORDER.length - 1, Math.max(0, index))]!;
 }
 
-export function SetupWizard({ onOpenVault, onNotice }: SetupWizardProps) {
-  const [progress, setProgressState] = useState<SetupProgress>(() => loadProgress());
+export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: SetupWizardProps) {
+  // Deep-link jump (M12-01): a requested `initialStep` opens the
+  // wizard viewed on that step with every durable answer intact —
+  // `viewProgressAtStep` never clears recipe/key/tested progress.
+  // The jumped progress is persisted immediately so a reload resumes
+  // on the linked step (re-running the initializer under StrictMode
+  // re-saves the identical value, which is harmless).
+  const [progress, setProgressState] = useState<SetupProgress>(() => {
+    const loaded = loadProgress();
+    if (!initialStep) return loaded;
+    const jumped = viewProgressAtStep(loaded, initialStep);
+    saveProgress(jumped);
+    return jumped;
+  });
+  // Spend the deep-link request once (M12-01): App clears it so a
+  // later remount resumes at the durable step, not the linked one.
+  useEffect(() => {
+    if (initialStep) onMounted?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Live mirror of the selected recipe id, updated synchronously on
   // every selection change so in-flight fetch callbacks can check
   // currency against the CURRENT selection (React state alone lags a

@@ -489,6 +489,9 @@ export function AppShell({
 
   return (
     <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
+      {/* M12-01 skip link (WCAG 2.2 Bypass Blocks): first tab stop,
+          visually hidden until focused, moves focus to <main>. */}
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <AuroraLayer />
       <TopBar
         projects={projects}
@@ -509,7 +512,7 @@ export function AppShell({
         onToggleCollapse={toggleCollapsed}
         onSelect={onSelectSection}
       />
-      <main className="shell-main">{children}</main>
+      <main id="main-content" className="shell-main" tabIndex={-1}>{children}</main>
       <BottomBar current={section} onSelect={onSelectSection} onMore={() => setMoreOpen(true)} moreOpen={moreOpen} />
       {moreOpen ? (
         <MoreSheet

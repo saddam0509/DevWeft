@@ -413,6 +413,26 @@ export function serializeProgress(progress: SetupProgress): string {
 }
 
 /**
+ * Deep-link view jump (M12-01): present `stepId` as the viewed step
+ * (e.g. TokenEconomizer → Setup > Agent plugins) without wiping any
+ * durable answer. The furthest-reached step (`stepIndex`, the resume
+ * target) grows to reach the jumped-to step when it sits ahead — the
+ * `resolveProgress` invariant (`current <= furthest`) would otherwise
+ * clamp the view straight back — and never rewinds when the jump goes
+ * backwards. Every other field (recipe, key, tested, collapsed) is
+ * carried through untouched.
+ */
+export function viewProgressAtStep(progress: SetupProgress, stepId: SetupStepId): SetupProgress {
+  const index = SETUP_STEP_ORDER.indexOf(stepId);
+  if (index < 0) return resolveProgress(progress);
+  return resolveProgress({
+    ...progress,
+    currentStepIndex: index,
+    stepIndex: Math.max(progress.stepIndex, index),
+  });
+}
+
+/**
  * Per-step display state for the sticky wizard nav: steps before the
  * current one are done (or skipped when in `skipped`), the current
  * step is current, the rest are todo. `skipped` carries step ids the

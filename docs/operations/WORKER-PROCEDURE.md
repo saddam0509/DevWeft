@@ -59,7 +59,7 @@ The watchdog messages the lease holder when a worker needs a decision. Each mess
 4. Worker `idle`/`finished` still holding its IMPL claim: read its report. Review it, or send a correction, or have it release the task.
 5. Stale claim (holder gone or archived): only the holder can release. Revive the holder to release it, or record the blocker; do not delete the session.
 6. At `ESCALATE` (the third failure of one task): stop retrying, add an [OWNER-ACTIONS](OWNER-ACTIONS.md) row, and continue other independent tasks.
-7. Completed workers: after review and integration, `kill` the session, then `archive` it. The watchdog stops any DevWeft session that is archived but still running.
+7. Completed workers: before starting the next eligible task, verify the completed review and integrated revision or saved audit evidence, check for uncommitted work and active claims, then `kill` the session and `archive` it. Verify both states. Keep the worktree and conversation. If blocked by an owner or dependency, save the exact resume instructions and stop an idle worker when appropriate. Keep its claim and worktree available. The watchdog stops archived DevWeft sessions that are still running.
 
 ## Task template and worker questions
 

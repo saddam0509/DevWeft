@@ -392,10 +392,34 @@ tbody tr:nth-child(even) {
   letter-spacing: 0.01em;
 }
 
-.topbar form.project-switcher {
+/* Project registration form (m12 task 1.1): wraps within the
+   topbar; errors and the scope note span the row so entered fields
+   stay editable beside the verbatim refusal. */
+.topbar form.project-register-form {
   display: flex;
-  gap: 0.5rem;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: end;
+  flex-basis: 100%;
+}
+
+.project-register-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.project-register-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.project-register-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--state-failed);
 }
 
 .connection-pill {

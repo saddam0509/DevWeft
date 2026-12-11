@@ -362,6 +362,114 @@ test('a vault refusal surfaces the server message via the envelope (scenario: Re
 // --- Setup wizard client (M10-03, DW-003/DW-006; ADR-041/042): exact
 // request shapes over a stubbed fetch; the secret travels once.
 
+// --- Project registration client (m12-web-project-registration task
+// 1.1, DW-003; ADR-019/041): existing local-scope POST /v1/projects.
+// The shell selects only the controller-confirmed canonical row;
+// refusals and malformed successes never select.
+
+test('registerProject sends exactly one POST with the trimmed body and returns the canonical row (scenario: First web project is registered)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(
+    () => ({
+      status: 201,
+      body: { project: { id: 'alpha', repositoryPath: '/canonical/alpha', targetBranch: 'main', createdAt: 1765401600000 } },
+    }),
+    async (calls) => {
+      const result = await mod.registerProject({ id: ' alpha ', repositoryPath: ' /canonical/alpha ', targetBranch: '' });
+      assert.equal(result.ok, true);
+      if (result.ok) {
+        assert.equal(result.value.id, 'alpha');
+        assert.equal(result.value.repositoryPath, '/canonical/alpha');
+        assert.equal(result.value.targetBranch, 'main');
+      }
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]?.url, '/v1/projects');
+      assert.equal(calls[0]?.init?.method, 'POST');
+      // Empty branch omitted — the controller defaults it to main.
+      assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { id: 'alpha', repositoryPath: '/canonical/alpha' });
+    },
+  );
+});
+
+test('registerProject carries an explicit target branch when given', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(
+    () => ({
+      status: 201,
+      body: { project: { id: 'beta', repositoryPath: '/tmp/beta', targetBranch: 'develop', createdAt: 1765401600000 } },
+    }),
+    async (calls) => {
+      const result = await mod.registerProject({ id: 'beta', repositoryPath: '/tmp/beta', targetBranch: 'develop' });
+      assert.equal(result.ok, true);
+      assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), {
+        id: 'beta',
+        repositoryPath: '/tmp/beta',
+        targetBranch: 'develop',
+      });
+    },
+  );
+});
+
+test('registerProject surfaces a duplicate refusal verbatim and selects nothing (scenario: Registration is refused)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(
+    () => ({ status: 409, body: { error: { code: 'duplicate-project', message: 'project "alpha" is already registered' } } }),
+    async () => {
+      const result = await mod.registerProject({ id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: '' });
+      assert.equal(result.ok, false);
+      if (!result.ok) {
+        assert.match(result.serverMessage ?? '', /already registered/);
+        assert.equal(result.failure.kind, 'error');
+      }
+    },
+  );
+});
+
+test('registerProject surfaces a scope refusal as not-admitted (scenario: Registration is refused)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(
+    () => ({ status: 403, body: { error: { code: 'insufficient-scope', message: 'a human principal at the local CLI/TUI/UI is required' } } }),
+    async () => {
+      const result = await mod.registerProject({ id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: '' });
+      assert.equal(result.ok, false);
+      if (!result.ok) {
+        assert.equal(result.failure.kind, 'not-admitted');
+        assert.match(result.serverMessage ?? '', /human principal/);
+      }
+    },
+  );
+});
+
+test('registerProject refuses a malformed success body instead of selecting it', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(
+    () => ({ status: 201, body: { project: { id: 'alpha' } } }),
+    async () => {
+      const result = await mod.registerProject({ id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: '' });
+      assert.equal(result.ok, false);
+      if (!result.ok) assert.match(result.failure.message, /without a confirmed project/);
+    },
+  );
+});
+
+test('registerProject refuses an out-of-range createdAt without throwing and selects nothing (review correction)', async () => {
+  // A finite createdAt outside the Date range (1e20) made
+  // toISOString() throw RangeError before the guard; the malformed
+  // 2xx must surface as an explicit failure instead.
+  const mod = await import('../src/api.ts');
+  await withFetch(
+    () => ({
+      status: 201,
+      body: { project: { id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: 'main', createdAt: 1e20 } },
+    }),
+    async () => {
+      const result = await mod.registerProject({ id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: '' });
+      assert.equal(result.ok, false);
+      if (!result.ok) assert.match(result.failure.message, /without a confirmed project/);
+    },
+  );
+});
+
 test('discovery reads and refreshes through the setup routes (scenario: Rescan button rescans discovery)', async () => {
   const mod = await import('../src/api.ts');
   await withFetch(() => ({ status: 200, body: { scannedAt: 't', agents: [], gateways: [], localServers: [], envKeys: [], device: { cpuCores: 1, memoryGb: 1, gpu: null, recommendedWorkers: 1 } } }), async (calls) => {

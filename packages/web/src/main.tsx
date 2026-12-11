@@ -1213,6 +1213,25 @@ function App() {
   // can open it; it renders inside the Tasks view (which owns the
   // list reload after a create).
   const [newTaskOpen, setNewTaskOpen] = useState(false);
+  // m12 task 1.1: project registration is a local-scope write. The
+  // shell disables the action when this session lacks `local` (the
+  // controller still authorises every POST — presentation only).
+  const [projectRegistrationDisabledReason, setProjectRegistrationDisabledReason] = useState<string | null>(
+    'Checking session scope…',
+  );
+  useEffect(() => {
+    let cancelled = false;
+    void sessionScopes().then((scopes) => {
+      if (cancelled) return;
+      setProjectRegistrationDisabledReason(
+        scopes.includes('local')
+          ? null
+          : 'Project registration needs a session with local scope. Re-run `devweft ui` to open a fresh session.',
+      );
+    });
+    return () => { cancelled = true; };
+  }, []);
+
   // M10-04 unsaved-roles guard: the Roles container reports dirtiness
   // upward; navigation away opens the container's guard banner instead
   // of silently discarding the draft.
@@ -1496,6 +1515,7 @@ function App() {
           setKnownTasks(null);
           void probe();
         }}
+        projectRegistrationDisabledReason={projectRegistrationDisabledReason}
         connection={connection}
         onOpenPalette={() => setPaletteOpen(true)}
         theme={theme}

@@ -145,3 +145,10 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - Integrated: M8-01 L2 sealed (#73, PR #77), M8-02 Windows ACLs (#74, PR #78), M8-03 web plugins (#75), M8-04 projects and serve wiring (#76), M8-05 runbook path fixes and the relaunch-loop fix (#79), M8-06 real agent under home at L1 (#80, PR #81). Baseline `docs/foundation` after M8-06: 1610 tests pass, 35 strict specs, CI green.
 - End-to-end evidence: a fresh scratch `DEVWEFT_HOME` and repository, a reviewed overlay for `local/fake-runner`, a fake `opencode` that drives the per-attempt MCP server; the real `opencode` v2.4.4 starts in DevWeft's L1 sandbox with `~/.ssh` hidden and its config read-only.
 - Queue empty. Next: owner feedback from [MANUAL-TEST-GUIDE](MANUAL-TEST-GUIDE.md); owner acceptance runs OA-11/15/17 and #29.
+
+## 2026-12-11 — wave 9: guided setup and premium UX (ADR-041)
+
+- Owner approved the plan and decisions 1–6 ([ADR-041](../decisions/ADR-041-GUIDED-SETUP-AND-PREMIUM-UX.md)); shared contracts in [UX-API-CONTRACTS](../architecture/UX-API-CONTRACTS.md). The owner wants continuous, parallel development.
+- In flight (one worker each): M9-01 web foundation (#83), M9-02 key vault (#84), M9-03 discovery, connection test, dashboard, command help (#85), M9-04 roles (#86), M9-06 terminal mission control (#87).
+- Next: M9-05 recipes and confirmed overlay writes once M9-04 is merged (objective written by the architect). Then wave 10 UI screens on the M9-01 shell, one per backend as it lands: Providers hub and setup wizard (M9-03, M9-05), Vault (M9-02), Roles designer (M9-04), Recipes gallery (M9-05). Then wave 11: learning panels, task templates, accessibility audit, README screenshots and a "first 10 minutes" guide.
+- Review focus: M9-02 is security-critical (secrets never returned, logged or on argv); M9-01 must keep the strict CSP and the licence gate; every UI change needs screenshots at phone and desktop sizes.

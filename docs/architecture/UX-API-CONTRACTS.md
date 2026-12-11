@@ -24,8 +24,9 @@ interface DiscoveryReport {
     id: 'omniroute' | 'magpie';
     name: string;
     url: string | null;           // loopback only
-    reachable: boolean;
-    models: string[];             // aliases or combos it exposes
+    reachable: boolean;           // true for any HTTP answer, including 401/403
+    authRequired?: boolean;       // true when it answered 401/403 to the model list
+    models: string[];             // aliases or combos it exposes; [] when authRequired
   }>;
   localServers: Array<{
     id: 'ollama' | 'lmstudio';

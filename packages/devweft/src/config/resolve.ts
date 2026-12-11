@@ -8,8 +8,12 @@ import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { KEY_SPECS, presetValues, specFor, type ConfigKey } from './schema.ts';
 import { validateConfigText, type ConfigIssue } from './validate.ts';
+import { ROLE_IDS } from '../roles/index.ts';
+import type { RolesConfig } from '../roles/index.ts';
 
-export type ConfigValue = string | number | boolean | string[];
+export type { RolesConfig } from '../roles/index.ts';
+
+export type ConfigValue = string | number | boolean | string[] | RolesConfig;
 export type ConfigSource = 'default' | 'user' | 'project' | 'flag';
 
 export interface WideningReport {
@@ -44,7 +48,13 @@ export interface LoadConfigOptions {
 }
 
 function copyValue(v: ConfigValue): ConfigValue {
-  return Array.isArray(v) ? [...v] : v;
+  if (Array.isArray(v)) return [...v];
+  // M9-04: the roles object is copied structurally so callers can never
+  // mutate the resolved layer (or the built-in default) through a get().
+  if (typeof v === 'object' && v !== null) {
+    return JSON.parse(JSON.stringify(v)) as ConfigValue;
+  }
+  return v;
 }
 
 function readLayer(file: string): Partial<Record<ConfigKey, ConfigValue>> {
@@ -64,6 +74,13 @@ function isWider(key: ConfigKey, userValue: ConfigValue, projectValue: ConfigVal
   const spec = specFor(key);
   if (!spec?.trust) return false;
   const t = spec.trust;
+  if (t.kind === 'roles-tighten') {
+    // M9-04 D3: wider = any role whose project chain adds a key the user
+    // chain lacks, whose rules are looser (freeOnly true→false, ceiling
+    // null→value or higher, requireToolCalls true→false), or a role the
+    // user disabled that the project enables.
+    return rolesWider(userValue as RolesConfig, projectValue as RolesConfig);
+  }
   if (t.kind === 'set-subset') {
     const user = new Set(userValue as string[]);
     return (projectValue as string[]).some((x) => !user.has(x));
@@ -97,6 +114,44 @@ function wideningHash(entries: ReadonlyArray<{ key: string; userValue: ConfigVal
     };
   }
   return createHash('sha256').update(JSON.stringify(obj)).digest('hex');
+}
+
+/**
+ * M9-04 D3 roles tighten-only comparison. Roles absent from a layer use
+ * the permissive default (enabled, empty chain), matching
+ * `assignmentFor` in the roles port.
+ */
+function rolesWider(userValue: RolesConfig, projectValue: RolesConfig): boolean {
+  const byRole = (config: RolesConfig, role: string) =>
+    config.assignments.find((a) => a.role === role);
+  for (const role of ROLE_IDS) {
+    const user = byRole(userValue, role);
+    const project = byRole(projectValue, role);
+    if (!project) continue;
+    if (!user) {
+      // Project sets a role the user left at the permissive default:
+      // tightening means enabled=false or a narrower-than-empty chain —
+      // an empty enabled chain equals the default, so only a disabled
+      // role or a non-empty chain with rules that… an enabled non-empty
+      // chain ADDS keys the default lacks: widening only if the user
+      // default would have allowed more. Empty chain = default, so a
+      // project chain here is a restriction (subset of all candidates):
+      // not widening. Rules looser than permissive do not exist.
+      continue;
+    }
+    if (!user.enabled && project.enabled) return true;
+    const userChain = new Set(user.chain);
+    if (project.chain.some((key) => !userChain.has(key))) return true;
+    if (user.rules.freeOnly && !project.rules.freeOnly) return true;
+    if (user.rules.requireToolCalls && !project.rules.requireToolCalls) return true;
+    const userCeiling = user.rules.budgetCeiling;
+    const projectCeiling = project.rules.budgetCeiling;
+    if (userCeiling !== null && (projectCeiling === null || projectCeiling > userCeiling)) return true;
+    if (userCeiling === null && projectCeiling !== null) {
+      // null (unlimited) → finite is tightening, not widening.
+    }
+  }
+  return false;
 }
 
 export class Config {

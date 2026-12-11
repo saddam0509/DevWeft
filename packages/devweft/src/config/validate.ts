@@ -4,6 +4,7 @@
 // the schema declares additionalProperties false, so only declared keys pass.
 
 import { CONFIG_SCHEMA_ID, KEY_SPEC_MAP, isValidGatewayBaseUrl, type KeySpec } from './schema.ts';
+import { validateRolesConfig } from '../roles/index.ts';
 
 export type IssueCode =
   | 'missing-schema'
@@ -33,6 +34,12 @@ function valueIssue(file: string, spec: KeySpec, value: unknown): ConfigIssue | 
     if (typeof value !== 'string') return bad(spec.key, `expected a string, got ${typeof value}`);
     if (!isValidGatewayBaseUrl(value)) return bad(spec.key, 'must be a loopback http/https URL or empty');
     return undefined;
+  }
+  if (spec.kind === 'roles') {
+    // M9-04 (ADR-041 decision 6): the roles object validates through the
+    // roles port — config files and the API share one validator.
+    const issues = validateRolesConfig(value);
+    return issues.length === 0 ? undefined : bad(spec.key, issues.join('; '));
   }
   if (spec.kind === 'string') {
     return typeof value === 'string' ? undefined : bad(spec.key, `expected a string, got ${typeof value}`);

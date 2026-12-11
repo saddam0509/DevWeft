@@ -56,4 +56,4 @@
   with `CI=true`); `openspec validate m9-07-load-hysteresis --strict`
   green; tests install-free (e2e skips with reason when git is missing)
 
-- [ ] Lead architect reviews, archives and updates status
+- [x] Lead architect reviews, archives and updates status

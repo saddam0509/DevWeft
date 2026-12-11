@@ -173,3 +173,7 @@ None. Defaults (0.9 high, 0.75 low, 30 s window) are the task's suggested
 values; they are code defaults documented in the spec, adjustable by
 constructor options, and revisable by a later change if field evidence
 disagrees.
+
+## Architect review (2026-12-11)
+
+Reran after merging docs/foundation: `tsc` 0; lint 0; `openspec validate --strict` valid; `npm run check` (CI=true) 1723 pass / 0 fail / 22 skipped, including the previously flaky runbook end-to-end test. Real serve with `DEVWEFT_LOAD1_OVERRIDE=64` on 8 CPUs and three planned tasks: exactly one `concurrency-changed` event (2 → 1, "load cap engaged (sustained high load)"), and all three tasks ran to awaiting-review one at a time. Before this change the same host load capped dispatch at 0 and flooded events. The override is acceptable: it is environment-only (never config), only throttles the caller's own scheduler, and ignores malformed values.

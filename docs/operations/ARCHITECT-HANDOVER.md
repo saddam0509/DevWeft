@@ -243,3 +243,8 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 ## Continuous product completion
 
 At each handover, verify the authoritative lease and carry forward the completion matrix in ROADMAP.md. Preserve worker worktrees and tests, distinguish actual execution from CI and fixture evidence, and continue the next independent eligible task. Final evaluation covers the installed application, branding, public website, documentation and release gates.
+
+## 2026-12-11 — M12-01 integration and priority-recovery dispatch
+
+- Integrated M12-01 as `9b0d826`. Web tests 314/314, core check 1963 passed and 26 skipped, strict OpenSpec 44/44 with the new proposal. Typecheck found an inherited M11-04 test nullability issue. Added an explicit assertion, then reran all seven template tests, typecheck and the web build successfully.
+- Priority recovery OpenSpec validated. IMPL `799a1974`, REVIEW `87d2aa81`, worker `1930bffd` on verified Coding Free Fallback OmniRoute in the dedicated worktree. Native Grok migration remains separate. See the ROADMAP.md completion matrix for the application, installation, brand and website acceptance gates.

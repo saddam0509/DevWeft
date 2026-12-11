@@ -54,6 +54,7 @@ test('fill: fillTemplate merges template scaffolds with overrides', () => {
 
 test('fill: fillTemplate uses scaffolds when overrides are missing', () => {
   const template = getTemplate(FEATURE_ID);
+  assert.ok(template, 'feature template is bundled');
   const filled = fillTemplate(FEATURE_ID, {});
   
   assert.ok(filled.objective === template.objective);

@@ -1,0 +1,81 @@
+// Providers hub render (M10-03): server-rendered badges, test button,
+// vault link and explicit states. Skips cleanly without react-dom.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dependencyAvailable } from './deps.ts';
+import { mergeOverlayBadges, providersFromDiscovery } from '../src/providers-model.ts';
+import type { DiscoveryReport } from '../src/setup-model.ts';
+
+const available = dependencyAvailable('react-dom');
+const SKIP_MSG = 'SKIP: react-dom not installed (run npm install at the workspace root to install web dependencies)';
+
+const REPORT: DiscoveryReport = {
+  scannedAt: '2026-12-11T10:00:00Z',
+  agents: [],
+  gateways: [
+    { id: 'omniroute', name: 'OmniRoute', url: 'http://127.0.0.1:20128', reachable: true, authRequired: true, models: [] },
+    { id: 'magpie', name: 'Magpie', url: 'http://127.0.0.1:3425', reachable: true, models: ['magpie/free'] },
+  ],
+  localServers: [],
+  envKeys: [],
+  device: { cpuCores: 8, memoryGb: 16, gpu: null, recommendedWorkers: 4 },
+};
+
+async function renderHub(overrides: Record<string, unknown> = {}): Promise<string> {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/providers-view.ts');
+  const rows = mergeOverlayBadges(providersFromDiscovery(REPORT), [
+    { provider: 'magpie', model: 'free', access: 'free-tier' },
+  ]);
+  const props = {
+    rows,
+    failure: null,
+    canWrite: true,
+    testResults: {},
+    testFailures: {},
+    testingId: null,
+    notice: null,
+    onRetry: () => undefined,
+    onTest: () => undefined,
+    onOpenVault: () => undefined,
+    ...overrides,
+  };
+  return renderToStaticMarkup(React.createElement(mod.ProvidersHubView, props));
+}
+
+test('hub rows carry health, needs-key and reviewed badges (scenario: Hub rows carry health, needs-key and overlay badges)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderHub();
+  assert.match(html, /Needs a key/);
+  assert.match(html, /Reachable · 1 model/);
+  assert.match(html, /Reviewed overlay \(free-tier\)/);
+  assert.match(html, /Open the Vault/);
+  assert.match(html, /Test OmniRoute/);
+});
+
+test('hub test outcome shows on the row (scenario: Per-provider Test reports the server outcome)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderHub({
+    testResults: { magpie: { ok: true, latencyMs: 12, detail: '1 policy listed' as string, checkedAt: 't' } },
+  });
+  assert.match(html, /Connected in 12 ms/);
+});
+
+test('hub empty state is contextual with a CLI hint (scenario: Hub empty and error states are contextual)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderHub({ rows: [] });
+  assert.match(html, /No providers detected/);
+  assert.match(html, /devweft setup detect --refresh/);
+});
+
+test('hub failure shows the classified message (scenario: Hub empty and error states are contextual)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderHub({
+    failure: { kind: 'not-admitted', message: 'Not admitted. Re-run `devweft ui` to open a fresh session.', retryable: false },
+  });
+  assert.match(html, /Not admitted/);
+  assert.match(html, /devweft ui/);
+});
+
+test('hub read-only session hides Test and explains (scenario: Per-provider Test reports the server outcome)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderHub({ canWrite: false });
+  assert.doesNotMatch(html, /aria-label="Test OmniRoute"/);
+  assert.match(html, /Read-only session/);
+});

@@ -284,3 +284,75 @@ test('a vault refusal surfaces the server message via the envelope (scenario: Re
     if (!result.ok) assert.match(result.failure.message, /devweft ui|Not admitted/);
   });
 });
+
+// --- Setup wizard client (M10-03, DW-003/DW-006; ADR-041/042): exact
+// request shapes over a stubbed fetch; the secret travels once.
+
+test('discovery reads and refreshes through the setup routes (scenario: Rescan button rescans discovery)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { scannedAt: 't', agents: [], gateways: [], localServers: [], envKeys: [], device: { cpuCores: 1, memoryGb: 1, gpu: null, recommendedWorkers: 1 } } }), async (calls) => {
+    const got = await mod.getDiscovery();
+    assert.equal(got.ok, true);
+    assert.equal(calls[0]?.url, '/v1/setup/discovery');
+    const refreshed = await mod.refreshDiscovery();
+    assert.equal(refreshed.ok, true);
+    assert.equal(calls[1]?.url, '/v1/setup/discovery/refresh');
+    assert.equal(calls[1]?.init?.method, 'POST');
+    assert.deepEqual(JSON.parse(String(calls[1]?.init?.body)), {});
+  });
+});
+
+test('recipe plan/apply send the exact bodies (scenario: Apply is sent only after explicit confirmation with the planned ids)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch((url) => url.endsWith('/plan')
+    ? { status: 200, body: { plan: { planId: 'plan-9', recipeId: 'free-student', changes: [], missing: [], unverifiedFree: [] } } }
+    : { status: 200, body: { applied: { planId: 'plan-9', recipeId: 'free-student', changes: [], missing: [], unverifiedFree: [] } } }, async (calls) => {
+    const planned = await mod.planRecipe('free-student');
+    assert.equal(planned.ok, true);
+    if (planned.ok) assert.equal(planned.value.planId, 'plan-9');
+    assert.equal(calls[0]?.url, '/v1/recipes/free-student/plan');
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), {});
+    const applied = await mod.applyRecipe('free-student', { planId: 'plan-9', confirmOverlay: true });
+    assert.equal(applied.ok, true);
+    assert.equal(calls[1]?.url, '/v1/recipes/free-student/apply');
+    assert.deepEqual(JSON.parse(String(calls[1]?.init?.body)), { planId: 'plan-9', confirmOverlay: true });
+  });
+});
+
+test('vault key add sends the secret once to the vault route (scenario: Key is sent once and shown as last-4 only)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 200, body: { key: { id: 'key-1', provider: 'omniroute', label: 'OmniRoute', account: null, fingerprint: '…a9F2' } } }), async (calls) => {
+    const result = await mod.addVaultKey({ provider: 'omniroute', label: 'OmniRoute', secret: 'sk-test-only' });
+    assert.equal(result.ok, true);
+    if (result.ok) assert.equal(result.value.fingerprint, '…a9F2');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, '/v1/vault/keys');
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { provider: 'omniroute', label: 'OmniRoute', secret: 'sk-test-only' });
+  });
+});
+
+test('provider test, plugin install, roles preview and overlay hit their routes (scenario: Confirmed install shows the commands that ran)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch((url) => {
+    if (url.includes('/providers/')) return { status: 200, body: { ok: true, latencyMs: 5, detail: '1 model listed', checkedAt: 't' } };
+    if (url.includes('/install')) return { status: 200, body: { ok: true, detail: 'Installed', commands: [['claude', 'plugin', 'install', 'x']] } };
+    if (url.includes('/roles/preview')) return { status: 200, body: { preview: { computedAt: 't', roles: [] } } };
+    return { status: 200, body: { overlay: [{ provider: 'omniroute', model: 'm', access: 'free-tier' }] } };
+  }, async (calls) => {
+    const tested = await mod.testProvider('omniroute', { keyId: 'key-1' });
+    assert.equal(tested.ok, true);
+    assert.equal(calls[0]?.url, '/v1/providers/omniroute/test');
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { keyId: 'key-1' });
+    const installed = await mod.installAgentPlugin('tokeneconomizer', { agent: 'claude-code', confirm: true });
+    assert.equal(installed.ok, true);
+    assert.equal(calls[1]?.url, '/v1/setup/plugins/tokeneconomizer/install');
+    assert.deepEqual(JSON.parse(String(calls[1]?.init?.body)), { agent: 'claude-code', confirm: true });
+    const preview = await mod.getRolesPreview();
+    assert.equal(preview.ok, true);
+    assert.equal(calls[2]?.url, '/v1/roles/preview');
+    const overlay = await mod.listOverlay();
+    assert.equal(overlay.ok, true);
+    if (overlay.ok) assert.equal(overlay.value[0]?.provider, 'omniroute');
+    assert.equal(calls[3]?.url, '/v1/overlay');
+  });
+});

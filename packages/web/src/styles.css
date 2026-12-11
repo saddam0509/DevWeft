@@ -1529,6 +1529,157 @@ tbody tr:nth-child(even) {
   }
 }
 
+/* Setup wizard + providers hub (M10-03, DW-003/DW-006; ADR-041/042):
+   token-driven cards, sticky step nav, diff-style plan rows and
+   confirm blocks. External stylesheet only — strict CSP. State is
+   icon + label, never colour alone. */
+.setup-wizard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 960px;
+}
+
+.setup-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.setup-banner p {
+  margin: 0;
+  flex: 1 1 280px;
+}
+
+.setup-step-nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--glass-bar);
+  backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-2);
+}
+
+.setup-step-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.setup-step-nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+}
+
+.setup-step-state { font-weight: 700; }
+.setup-step-done { color: var(--state-done); }
+.setup-step-current { color: var(--state-running); }
+.setup-step-skipped { color: var(--state-review); }
+.setup-step-todo { color: var(--text-muted); }
+
+.setup-step {
+  background: var(--glass);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: var(--space-2);
+  box-shadow: var(--shadow-panel);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.setup-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.setup-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.setup-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.setup-card {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-2);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.setup-card-title { margin: 0; font-weight: 600; }
+.setup-card-meta { margin: 0; color: var(--text-muted); font-size: 0.9rem; }
+.setup-card-badge { margin: 0; font-weight: 600; color: var(--state-review); }
+
+.setup-step-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.setup-plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.setup-plan-change { border-left: 3px solid var(--border-strong); padding-left: var(--space-1); }
+.setup-plan-config { border-left-color: var(--state-running); }
+.setup-plan-roles { border-left-color: var(--state-review); }
+.setup-plan-overlay { border-left-color: var(--state-done); }
+.setup-plan-kind { font-weight: 700; }
+.setup-plan-missing { color: var(--state-failed); }
+
+.setup-confirm {
+  border: 1px solid var(--state-review);
+  background: var(--state-review-tint);
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.setup-key-form { display: flex; flex-direction: column; gap: 0.35rem; max-width: 480px; }
+.setup-key-fieldset { border: 1px solid var(--border-hairline); border-radius: var(--radius-sm); }
+.setup-dialog {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  box-shadow: var(--shadow-panel);
+}
+
+.providers-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; }
+.setup-test-outcome { margin: 0; font-weight: 600; }
+.setup-test-ok { color: var(--state-done); }
+.setup-test-rejected { color: var(--state-failed); }
+.setup-test-unreachable, .setup-test-failed { color: var(--state-review); }
+.setup-failure { color: var(--state-failed); }
+
 /* Reduced motion (M9-01 + correction 1): everything animated above
    settles to instant/static under the user's preference — the aurora
    blobs are static, threads freeze, skeletons stop shimmering. */

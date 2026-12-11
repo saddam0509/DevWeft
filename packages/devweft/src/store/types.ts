@@ -583,6 +583,53 @@ export interface AddProjectInput {
   targetBranch: string;
 }
 
+// ---------------------------------------------------------------------------
+// M9-02 key vault metadata (migration 14, ADR-041 decision 2; DW-006)
+// ---------------------------------------------------------------------------
+
+/**
+ * One `vault_keys` metadata row (migration 14): identity + lifecycle times
+ * only — the secret value never enters the store (ADR-041 decision 2).
+ * Times are epoch-ms; `lastVerifiedOk` null means never verified or the
+ * connection-test seam has not answered yet.
+ */
+export interface StoredVaultKey {
+  id: string;
+  provider: string;
+  label: string;
+  account: string | null;
+  /** Last 4 characters of the secret only (e.g. `…a9F2`). */
+  fingerprint: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+  lastVerifiedAt: number | null;
+  lastVerifiedOk: boolean | null;
+  expiresAt: number | null;
+  remindAt: number | null;
+  usedBy: string[];
+}
+
+/** Input for `insertVaultKey` (M9-02). */
+export interface InsertVaultKeyInput {
+  id: string;
+  provider: string;
+  label: string;
+  account?: string | null;
+  fingerprint: string;
+  expiresAt?: number | null;
+}
+
+/** Partial update for `updateVaultKey` (M9-02); omitted fields keep their values. */
+export interface UpdateVaultKeyInput {
+  fingerprint?: string;
+  lastUsedAt?: number | null;
+  lastVerifiedAt?: number | null;
+  lastVerifiedOk?: boolean | null;
+  expiresAt?: number | null;
+  remindAt?: number | null;
+  usedBy?: string[];
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

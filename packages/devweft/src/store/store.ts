@@ -67,6 +67,10 @@ import type {
   // --- M8-04 project registry (migration 13) ---
   AddProjectInput,
   StoredProject,
+  // --- M9-02 key vault metadata (migration 14) ---
+  InsertVaultKeyInput,
+  StoredVaultKey,
+  UpdateVaultKeyInput,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -457,6 +461,31 @@ CREATE TABLE projects (
 ) STRICT;
 `;
 
+/**
+ * Schema version 14 (M9-02, ADR-041 decision 2): key-vault metadata.
+ * One row per stored key: identity, fingerprint (last 4 characters of the
+ * secret only) and lifecycle times. The secret value itself is never in
+ * this database — it lives only in the OS keychain tool (or the warned
+ * encrypted-file fallback). Times are epoch-ms; booleans 0/1/NULL.
+ */
+const MIGRATION_14_SQL = `
+CREATE TABLE vault_keys (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  label TEXT NOT NULL,
+  account TEXT,
+  fingerprint TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  last_verified_at INTEGER,
+  last_verified_ok INTEGER,
+  expires_at INTEGER,
+  remind_at INTEGER,
+  used_by_json TEXT NOT NULL DEFAULT '[]'
+) STRICT;
+CREATE INDEX vault_keys_provider_idx ON vault_keys(provider);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -476,6 +505,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 12, sql: MIGRATION_12_SQL },
   // M8-04 project registry (migration 13).
   { version: 13, sql: MIGRATION_13_SQL },
+  // M9-02 key vault metadata (migration 14).
+  { version: 14, sql: MIGRATION_14_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -555,6 +586,21 @@ interface LimitPauseDbRow {
   account_id: string;
   paused_until: number;
   reset_source: string;
+}
+
+interface VaultKeyDbRow {
+  id: string;
+  provider: string;
+  label: string;
+  account: string | null;
+  fingerprint: string;
+  created_at: number;
+  last_used_at: number | null;
+  last_verified_at: number | null;
+  last_verified_ok: number | null;
+  expires_at: number | null;
+  remind_at: number | null;
+  used_by_json: string;
 }
 
 interface CatalogueSnapshotDbRow {
@@ -864,6 +910,25 @@ export interface Store {
   listProjects(): StoredProject[];
   /** Remove one project row; `true` when a row existed. */
   removeProject(id: string): boolean;
+  // --- M9-02 key vault metadata (migration 14, ADR-041 decision 2) ---
+  /**
+   * Insert one vault-key metadata row (identity + fingerprint + times
+   * only — never the secret). Throws `StoreError` on a blank id/provider/
+   * label/fingerprint or a duplicate id.
+   */
+  insertVaultKey(input: InsertVaultKeyInput): StoredVaultKey;
+  /** One vault-key metadata row by id, or `null`. */
+  getVaultKey(id: string): StoredVaultKey | null;
+  /** Every vault-key metadata row, in id order. */
+  listVaultKeys(): StoredVaultKey[];
+  /**
+   * Patch one vault-key row (fingerprint, times, usedBy); omitted fields
+   * keep their values. Throws `StoreError` on an unknown id; returns the
+   * stored row.
+   */
+  updateVaultKey(id: string, input: UpdateVaultKeyInput): StoredVaultKey;
+  /** Delete one vault-key metadata row; `true` when a row existed. */
+  deleteVaultKey(id: string): boolean;
   /**
    * Store one hashed pairing code (SHA-256 hex of the code, 64 chars;
    * migration 11, M7-03). Throws `StoreError` on a non-hash key — the
@@ -1148,6 +1213,23 @@ function toLimitPause(row: LimitPauseDbRow): StoredLimitPause {
     accountId: row.account_id,
     pausedUntil: row.paused_until,
     resetSource: row.reset_source,
+  };
+}
+
+function toVaultKey(row: VaultKeyDbRow): StoredVaultKey {
+  return {
+    id: row.id,
+    provider: row.provider,
+    label: row.label,
+    account: row.account,
+    fingerprint: row.fingerprint,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+    lastVerifiedAt: row.last_verified_at,
+    lastVerifiedOk: row.last_verified_ok === null ? null : row.last_verified_ok === 1,
+    expiresAt: row.expires_at,
+    remindAt: row.remind_at,
+    usedBy: JSON.parse(row.used_by_json) as string[],
   };
 }
 
@@ -2155,6 +2237,80 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       assertOpen();
       const apply = (): boolean => {
         const info = db.prepare('DELETE FROM limit_pauses WHERE account_id = ?').run(accountId);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    // --- M9-02 key vault metadata (migration 14) ---
+
+    insertVaultKey(input: InsertVaultKeyInput): StoredVaultKey {
+      assertOpen();
+      if (!input.id || !input.id.trim()) throw new StoreError('insertVaultKey: id is required');
+      if (!input.provider || !input.provider.trim()) throw new StoreError('insertVaultKey: provider is required');
+      if (!input.label || !input.label.trim()) throw new StoreError('insertVaultKey: label is required');
+      if (!input.fingerprint || !input.fingerprint.trim()) throw new StoreError('insertVaultKey: fingerprint is required');
+      const apply = (): StoredVaultKey => {
+        const existing = db.prepare('SELECT id FROM vault_keys WHERE id = ?').get(input.id);
+        if (existing !== undefined) {
+          throw new StoreError(`insertVaultKey: duplicate vault key id "${input.id}" already exists`);
+        }
+        const ts = now();
+        db.prepare(
+          `INSERT INTO vault_keys(id, provider, label, account, fingerprint, created_at, last_used_at, last_verified_at, last_verified_ok, expires_at, remind_at, used_by_json)
+           VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL, '[]')`,
+        ).run(input.id, input.provider, input.label, input.account ?? null, input.fingerprint, ts, input.expiresAt ?? null);
+        const row = db.prepare('SELECT * FROM vault_keys WHERE id = ?').get(input.id) as unknown as VaultKeyDbRow;
+        return toVaultKey(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getVaultKey(id: string): StoredVaultKey | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM vault_keys WHERE id = ?').get(id) as VaultKeyDbRow | undefined;
+      return row ? toVaultKey(row) : null;
+    },
+
+    listVaultKeys(): StoredVaultKey[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM vault_keys ORDER BY id').all() as unknown as VaultKeyDbRow[];
+      return rows.map(toVaultKey);
+    },
+
+    updateVaultKey(id: string, input: UpdateVaultKeyInput): StoredVaultKey {
+      assertOpen();
+      const apply = (): StoredVaultKey => {
+        const existing = db.prepare('SELECT * FROM vault_keys WHERE id = ?').get(id) as VaultKeyDbRow | undefined;
+        if (!existing) throw new StoreError(`updateVaultKey: unknown vault key "${id}"`);
+        const sets: string[] = [];
+        const values: SQLInputValue[] = [];
+        if (input.fingerprint !== undefined) { sets.push('fingerprint = ?'); values.push(input.fingerprint); }
+        if (input.lastUsedAt !== undefined) { sets.push('last_used_at = ?'); values.push(input.lastUsedAt); }
+        if (input.lastVerifiedAt !== undefined) { sets.push('last_verified_at = ?'); values.push(input.lastVerifiedAt); }
+        if (input.lastVerifiedOk !== undefined) {
+          sets.push('last_verified_ok = ?');
+          values.push(input.lastVerifiedOk === null ? null : input.lastVerifiedOk ? 1 : 0);
+        }
+        if (input.expiresAt !== undefined) { sets.push('expires_at = ?'); values.push(input.expiresAt); }
+        if (input.remindAt !== undefined) { sets.push('remind_at = ?'); values.push(input.remindAt); }
+        if (input.usedBy !== undefined) { sets.push('used_by_json = ?'); values.push(JSON.stringify(input.usedBy)); }
+        if (sets.length > 0) {
+          db.prepare(`UPDATE vault_keys SET ${sets.join(', ')} WHERE id = ?`).run(...values, id);
+        }
+        const row = db.prepare('SELECT * FROM vault_keys WHERE id = ?').get(id) as unknown as VaultKeyDbRow;
+        return toVaultKey(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    deleteVaultKey(id: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        const info = db.prepare('DELETE FROM vault_keys WHERE id = ?').run(id);
         return info.changes > 0;
       };
       if (db.isTransaction) return apply();

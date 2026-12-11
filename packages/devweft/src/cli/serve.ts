@@ -55,6 +55,8 @@ import {
 import type { RolesConfig, RolesPreview } from '../roles/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
+import { createVaultService, detectVaultBackend, scanBranchDiff } from '../vault/index.ts';
+import type { VaultService } from '../vault/index.ts';
 import { createBrowserManager, createBrowserRegistry, loadPlaywrightEngine } from '../browser/index.ts';
 import type { BrowserManager } from '../browser/index.ts';
 import { createEvidenceStore } from '../evidence/index.ts';
@@ -111,7 +113,7 @@ import {
   discoveredEndpoints,
   parseOpenCodeProviders,
 } from '../discovery/index.ts';
-import type { ConnectionTester, DiscoveryService } from '../discovery/index.ts';
+import type { ConnectionTester, DiscoveryService, KeyResolver } from '../discovery/index.ts';
 import { priceClass } from '../models/index.ts';
 import type { ModelEntry } from '../models/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
@@ -1329,6 +1331,14 @@ export class ServeHandler implements TaskCommandHandler {
    */
   private readonly pluginHostOption: PluginHost | undefined;
   private pluginHostInstance: PluginHost | undefined;
+  /**
+   * M9-02 (ADR-041 decision 2; ADR-017 single writer): the controller-owned
+   * key-vault service. Built once over the store; the OS backend is
+   * detected at startup (secret-tool / keychain / DPAPI / encrypted-file
+   * fallback / unavailable) and reported by `GET /v1/vault/status`. Tests
+   * may inject a service with a fake backend through the constructor option.
+   */
+  private readonly vaultService: VaultService;
 
   constructor(
     store: Store,
@@ -1378,6 +1388,11 @@ export class ServeHandler implements TaskCommandHandler {
        * candidate rebuild. Default: none (no file evidence).
        */
       reviewOverlayEntries?: ReadonlyArray<import('../models/index.ts').ReviewedOverlayEntry>;
+      /**
+       * M9-02: injectable key-vault service (tests use a fake backend).
+       * Default: detected at startup over `dataRootPath`.
+       */
+      vaultService?: VaultService;
     },
   ) {
     this.store = store;
@@ -1403,6 +1418,12 @@ export class ServeHandler implements TaskCommandHandler {
     this.explanationModel = options?.explanationModel;
     this.pluginHostOption = options?.pluginHost;
     this.reviewOverlayEntries = options?.reviewOverlayEntries ?? [];
+    this.vaultService = options?.vaultService ?? createVaultService({
+      store,
+      secrets: detectVaultBackend({ dataDir: dataRootPath, env: process.env }),
+      // `key verify` runs the real M9-03 connection test with only this key's secret.
+      testConnection: (provider, secret) => this.connectionTesterWith(() => secret).test({ providerId: provider, keyId: 'vault' }),
+    });
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
     this.controller = this.buildController();
@@ -1494,6 +1515,14 @@ export class ServeHandler implements TaskCommandHandler {
     return createController(this.store, {
       policy,
       candidates: this.schedulerCandidates(candidates),
+      // M9-02 leak guard (ADR-041 decision 2): scan the task branch diff
+      // against the vault's stored secrets before `awaiting-review`.
+      // Findings name file and line only — never the secret.
+      leakGuard: ({ baseRef, checkoutPath }) =>
+        checkoutPath === null
+          ? []
+          : scanBranchDiff(checkoutPath, baseRef, this.vaultService.vaultSecrets()),
+      checkoutPathFor: (projectId, taskId) => join(this.dataRootPath, 'checkouts', projectId, taskId),
       projects: [...this.projects.values()],
       capacity,
       leadership: {
@@ -1521,6 +1550,15 @@ export class ServeHandler implements TaskCommandHandler {
       // (role/minContext defaults are deterministic).
       this.controller = this.buildController();
     }
+  }
+
+  /**
+   * M9-02: the vault seam handed to the loopback API (`createApiServer`).
+   * The api layer gates every mutation with the human-principal check
+   * before delegating here; metadata reads come from the store.
+   */
+  vaultSeam(): VaultService {
+    return this.vaultService;
   }
 
   // --- M9-04 roles designer (ADR-041 decision 6; DW-011) -------------------
@@ -1981,17 +2019,20 @@ export class ServeHandler implements TaskCommandHandler {
 
   /** Controller-owned connection tester (ADR-041 decision 5). No vault yet (M9-01). */
   connectionTester(): ConnectionTester {
-    if (!this.connectionTesterInst) {
-      this.connectionTesterInst = createConnectionTester({
-        httpProbe: createLoopbackHttpProbe(),
-        env: process.env,
-        gatewayBaseUrl: (this.config.get('gatewayBaseUrl') as string) || null,
-        ports: this.discoveryPorts(),
-        // CORRECTION 1: test the instance OpenCode is configured with.
-        discoveredEndpoints: this.openCodeDiscoveredEndpoints(),
-      });
-    }
+    this.connectionTesterInst ??= this.connectionTesterWith(undefined);
     return this.connectionTesterInst;
+  }
+
+  private connectionTesterWith(resolveKey: KeyResolver | undefined): ConnectionTester {
+    return createConnectionTester({
+      ...(resolveKey ? { resolveKey } : {}),
+      httpProbe: createLoopbackHttpProbe(),
+      env: process.env,
+      gatewayBaseUrl: (this.config.get('gatewayBaseUrl') as string) || null,
+      ports: this.discoveryPorts(),
+      // CORRECTION 1: test the instance OpenCode is configured with.
+      discoveredEndpoints: this.openCodeDiscoveredEndpoints(),
+    });
   }
 
   /** Discovery device summary from the live snapshot; never blocks on it hard. */
@@ -3456,6 +3497,10 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M2-09: read-scope quota view over the handler's readers (none by
       // default — serviced as unknown until an official reader is wired).
       quota: activeHandler.quotaSeam(),
+      // M9-02 (ADR-041 decision 2): key vault over the handler's
+      // controller-owned vault service. Mutations delegate here and pass
+      // the api-layer human-principal gate before any write.
+      vault: activeHandler.vaultSeam(),
       // M9-03 (ADR-041 decision 5): discovery (cached scan + explicit
       // refresh), the dashboard summary, and the one-call provider test —
       // all controller-side behind injected seams; the api probes nothing.

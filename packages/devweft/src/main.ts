@@ -30,6 +30,29 @@ const io: CliIo = {
       rl.question(question, (answer) => done(answer));
       rl.on('close', () => done(''));
     }),
+  // M9-02: hidden prompt for secrets — readline with output muted so the
+  // secret never appears on the terminal; stdin stays the fallback when
+  // there is no TTY (piped input).
+  promptSecret: (question: string) =>
+    new Promise<string>((resolvePromise) => {
+      const mute = {
+        write: (chunk: string) => {
+          // Answer echo is suppressed; only the trailing newline is shown.
+          if (/[\r\n]/.test(chunk)) process.stderr.write('\n');
+          return true;
+        },
+      };
+      const rl = createInterface({ input: process.stdin, output: mute as never });
+      let answered = false;
+      const done = (value: string): void => {
+        if (answered) return;
+        answered = true;
+        rl.close();
+        resolvePromise(value);
+      };
+      rl.question(question, (answer) => done(answer));
+      rl.on('close', () => done(''));
+    }),
 };
 
 async function main(): Promise<void> {

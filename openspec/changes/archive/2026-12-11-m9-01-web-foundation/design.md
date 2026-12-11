@@ -35,3 +35,14 @@ Verified against source at base `9fb379b`:
 - **Which radix primitives?** Only `@radix-ui/react-dialog` (palette + future confirm dialogs). Switch/select/tooltip from radix are unnecessary for this wave; hand-rolled labelled buttons with `aria-pressed`/`aria-expanded` cover the toggle/collapse with fewer deps. Revisit when a second primitive is genuinely needed.
 - **Dashboard live route exists?** No — confirmed by grepping `packages/devweft/src/api/api.ts` route table for `/v1/dashboard` (absent at base). Fixture + feature-detect is the contract; the backend wave lands the route separately.
 - **Playwright evidence?** Chromium under `~/.cache/ms-playwright` is checked at evidence time; absent → screenshots skipped with a recorded reason (task constraint), not a blocker.
+
+## Architect review (2026-12-11)
+
+Approved after three correction rounds.
+- **Gates on the branch merged with foundation:** tsc 0, lint 0, web test 0, web build 0, `CI=true npm run check` 1917 passed and 0 failed.
+- **Real run** (scratch serve, project `demo` with 2 tasks, Playwright at 1440, 1024 and 390):
+  - no horizontal overflow and no console or network errors;
+  - the project auto-selects `demo` on fresh storage;
+  - the dashboard now renders live `/v1/dashboard` data (the merge brought in the M9-03 route), so the fixture banner is gone;
+  - Tasks lists both tasks with "—" for the unknown model and role.
+- **Follow-up in M10-05:** state cards with counts but no task list say "No tasks in this state."

@@ -1,0 +1,30 @@
+D E V W E F T v0.1.0   ◐ 1 running all projects ● connected 01:37:36 PM
+tabs: [tasks]  detail  log  events
+◆ needs you (2)
+  ◆ review-alpha review · alpha · attempt 1                      37s ago
+❯ Wire the alpha widget into the shell with a very thorough objective ……
+↳ ◆ review-alpha running → awaiting-review, attempt 1 (scheduler)
+  ◆ review-beta review · beta · attempt 1                        37s ago
+❯ Wire the beta widget into the shell
+↳ ◆ review-beta running → awaiting-review, attempt 1 (scheduler)
+alpha
+▸ ○ build-alpha ready · attempt 0                                37s ago
+❯ Build the alpha shell increment
+↳ · build-alpha no-eligible-candidate
+beta
+  ◐ build-beta running · omniroute/coding-free-fallback · attempt 2 37……
+❯ Build the beta shell increment
+↳ ⟳ build-beta attempt 2 launched · pid 4242 · omniroute/coding-free-f……
+
+
+
+
+
+
+
+
+
+
+
+
+ Mission  · a approve · r review · Tab pane · q quit        · received 4

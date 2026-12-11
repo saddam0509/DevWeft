@@ -1,0 +1,45 @@
+[1m[36m[44mD E V W E F T[0m[90m[44m v0.1.0                                                              [1m[33m◐ [37m0 [0m[90m[44mrunning · [1m[35m◆ [37m0 [0m[90m[44mreview · [1m[32m● [37m0 [0m[90m[44mdone · [1m[31m✖ [37m0 [0m[90m[44mfailed demo [1m[32m● [0m[32m[44mconnected[90m 01:16:43 PM[39m
+[1m[90mdemo[0m[90m[44m                                                                    [1m○ [37mcontrib[0m[90m[44m  [1m[ready][0m[44m
+[36m▸ [1m[90m○ [37mcontrib[0m[90m[44m [1mready[0m[90m[44m · ? · ? · attempt 0                         1h 37m ago project [37mdemo[39m
+[36m❯ [90mContribute a small demo change                                        branch [37mtask/contrib-contrib[39m
+[90m↳ · contrib no-eligible-candidate                                       checkout [37m/tmp/opencode/m9-06-evidence/home/data/checkouts/demo/contrib[39m
+[36m  [1m[90m○ [37mgreet[0m[90m[44m [1mready[0m[90m[44m · ? · ? · attempt 0                           1h 37m ago model [37m—[39m
+[36m❯ [90mGreet the world                                                       role [37m—[39m
+[90m↳ · greet no-eligible-candidate                                         [1m[ready][0m[90m[44m  started 1h 37m ago[39m
+[36m  [1m[90m○ [37mshowoff[0m[90m[44m [1mready[0m[90m[44m · ? · ? · attempt 0                            52m ago [1mtimeline[0m[44m
+[36m❯ [90mShow the mission control                                              [1m● [0m[37m[44m· contrib no-eligible-candidate[90m · 01:10 PM[39m
+[90m↳ · showoff no-eligible-candidate                                       [1mlive log — contrib[0m[44m
+[90m                                                                        [37mworker: cloning repo[39m
+[90m                                                                        [37mworker: patch applied[39m
+[90m                                                                        [37mworker: checks green[39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[90m                                                                        [39m
+[1m[90mmachine[0m[90m[44m                                                                 [1mruns[0m[44m
+[90mcpu   [32m█░░░░░░░░░[37m 11%[90m · load 0.88                                        free [1m[37m—[0m[44m
+[90mmem   [32m████░░░░░░[37m 44%[90m · 13.4 GB / 30.5 GB                                paid [1m[37m—[0m[44m
+[90mswap  ——————————[37m —[90m                                                      agent time [1m[37m—[0m[44m
+[90mdisk  [32m█░░░░░░░░░[37m 11%[90m · 13.6 GB free / 15.3 GB                           providers —[39m
+[90mworkers [1m[37mcap 0↔2[0m[90m[44m · maxWorkers cap 2 binding · 52 changes                 [39m
+[90mevents [36m▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂█▁▁▁▂█▂▁█▁▁▁▁▁▁[90m                                   [39m
+[90m [1m[36mMission[0m[90m[44m  · [1m[36mEnter[0m[90m[44m detail · [1m[36ma[0m[90m[44m approve · [1m[36mr[0m[90m[44m review · [1m[36mR[0m[90m[44m retry · [1m[36mp[0m[90m[44m pause · [1m[36m:[0m[90m[44m palette[39m
+[1m[36m↑/k ↓/j[0m[90m[44m move · [1m[36mTab[0m[90m[44m pane · [1m[36m/[0m[90m[44m filter · [1m[36mt[0m[90m[44m theme · [1m[36m?[0m[90m[44m keys · [1m[36mq[0m[90m[44m quit · received 85[39m

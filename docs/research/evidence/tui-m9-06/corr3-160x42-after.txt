@@ -1,0 +1,42 @@
+[1m[36m[44mD E V W E F T[0m[90m[44m v0.1.0                                                      [1m[33m◐ [37m0 [0m[90m[44mrunning · [1m[35m◆ [37m0 [0m[90m[44mreview · [1m[32m● [37m0 [0m[90m[44mdone · [1m[31m✖ [37m0 [0m[90m[44mfailed all projects [1m[32m● [0m[32m[44mconnected[90m 03:53:48 PM[39m
+[1m[90mdemo[0m[90m[44m                                                                  │ [1m○ [37mfirst-task[0m[90m[44m  [1m[ready][0m[44m
+[36m▸ [1m[90m○ [37mfirst-task[0m[90m[44m [1mready[0m[90m[44m · attempt 0                                 57s ago│ project [37mdemo[39m
+[36m❯ [90mFirst planned task                                                  │ branch [37mtask/first-task-first-task[39m
+[90m↳ · first-task no-eligible-candidate                                  │ checkout [37m/tmp/opencode/m9-06-corr3/home/data/checkouts/demo/first-task[39m
+[36m  [1m[90m○ [37mlate-task[0m[90m[44m [1mready[0m[90m[44m · attempt 0                                  32s ago│ model [37m—[39m
+[36m❯ [90mPlanned from another shell while TUI open                           │ role [37m—[39m
+[90m↳ ○ late-task draft → ready (scheduler) · draft-complete              │ [1m[ready][0m[90m[44m  started 57s ago[39m
+[36m  [1m[90m○ [37mpoll-task[0m[90m[44m [1mready[0m[90m[44m · attempt 0                                  15s ago│ [1mtimeline[0m[44m
+[36m❯ [90mInserted in store with no event; only the 5s poll can surface it    │ [1m● [0m[37m[44m· first-task no-eligible-candidate[90m · 03:52 PM[39m
+[90m↳ (no events yet)                                                     │ [1mlive log — first-task[0m[44m
+[90m                                                                      │ [37m○ first-task draft → ready (scheduler) · draft-complete[39m
+[90m                                                                      │ [37m· first-task no-eligible-candidate[39m
+[90m                                                                      │ [37mscheduler: capacity 2↔0 · 1 change · CPU load 8.51 on 8 CPUs[39m
+[90m                                                                      │ [37m○ late-task draft → ready (scheduler) · draft-complete[39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[90m                                                                      │ [39m
+[1m[90mmachine[0m[90m[44m                                                               │ [1mruns[0m[44m
+[90mcpu   [31m██████████[37m 100%[90m · load 15.06                                    │ free [1m[37m—[0m[44m
+[90mmem   [32m█████░░░░░[37m 47%[90m · 14.3 GB / 30.5 GB                              │ paid [1m[37m—[0m[44m
+[90mswap  ——————————[37m —[90m                                                    │ agent time [1m[37m—[0m[44m
+[90mdisk  [32m█░░░░░░░░░[37m 11%[90m · 13.6 GB free / 15.3 GB                         │ providers —[39m
+[90mworkers [1m[37mcap 2↔0[0m[90m[44m · CPU load 8.51 on 8 CPUs · 1 change                  │ [39m
+[90mevents [36m▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█[90m                                 │ [39m
+[90m [1m[36mMission[0m[90m[44m  · [1m[36mEnter[0m[90m[44m detail · [1m[36ma[0m[90m[44m approve · [1m[36mr[0m[90m[44m review · [1m[36mR[0m[90m[44m retry · [1m[36mp[0m[90m[44m pause · [1m[36m:[0m[90m[44m palette[39m
+[1m[36m↑/k ↓/j[0m[90m[44m move · [1m[36mTab[0m[90m[44m pane · [1m[36m/[0m[90m[44m filter · [1m[36mt[0m[90m[44m theme · [1m[36m?[0m[90m[44m keys · [1m[36mq[0m[90m[44m quit · received 4[39m

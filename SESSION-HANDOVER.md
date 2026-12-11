@@ -85,7 +85,69 @@ Option C: maximum practical source/component reuse with a DevWeft-owned modular 
 9. [Skills/security](docs/security/SKILLS-AND-SECURITY.md), [Security](SECURITY.md), [Roadmap](ROADMAP.md), [Contributing](CONTRIBUTING.md).
 
 ## 8. Exact next conversation task
-**Wave 12 in flight.** M12-01 (#102) IMPL `fe2fb6c6` / worker `b85cd73c` (`impl-m12-01-deeplink`) on `task/m12-01-setup-deeplink`. On finish: review, archive OpenSpec, merge, push, close #102. M10-06 remains OA-20 (ESCALATE re-acked; do not revive primary `92f67aac`). Owner-gated: OA-20, OA-21, #29, OA-11/15/17. Lease epoch 5 = `2cdb5708`.
+
+### Codex architectural handover (2026-12-11 ~22:35 Asia/Dhaka) — STOP POINT
+
+Owner order: prepare an immediate safe handover to Codex; **do not start new development**; preserve running OpenCode workers; do not terminate this Cursor session, delete anything, or manually modify the architectural lease. Productive work stops after this checkpoint.
+
+**Lease readiness (do not change from this session):**
+- Epoch **5**, holder `2cdb5708` (`architect-backup-cursor`), role backup, state `active`, `acked_epoch` 5.
+- `handback_requested: true`, `handback_ready: false` (automatic primary handback path; this Codex handoff is owner-directed, not that path).
+- Watchdog: mode `active`, pid running, memory ~16.5 GiB available (`normal`), queue reported in_progress=2 / pending=1 / ready=0.
+- Open findings (stale/known): `non-holder-review-claim:f7f40df3:92f67aac`, `worker-failed:92f67aac:…` — both OA-20 related; do not revive primary.
+
+**Integration baseline (clean):**
+- Branch `docs/foundation` @ `be011c5` (`ops: record M12-01 spawn and OA-20 ESCALATE re-ack (#102)`), synced with `origin/docs/foundation`, working tree **clean**, no incomplete git operation.
+- Recent: Wave 11 complete (M11-01…04); M11-04 merge `2dd29a4` / tip `7dd6f5b`; OpenSpec archive `2026-12-11-m11-04-task-templates`; living specs include `task-templates` + `web-ui`; `openspec validate --all --strict` was 42/42 after M11-04.
+- Active OpenSpec change (not archived): `openspec/changes/m12-01-setup-deeplink-skiplink/` (proposed `e108e71`, issue #102).
+
+**Active workers / sessions (PRESERVE — do not kill/archive):**
+| Session | Id | Tool | Path / branch | Status |
+|---|---|---|---|---|
+| `impl-m12-01-deeplink` | `b85cd73c` | opencode | `/home/sadi/Projects/DevWeft-worktrees/m12-01-setup-deeplink` @ `task/m12-01-setup-deeplink` | **finished**, `running=true` — IMPL done; uncommitted work in worktree |
+| `impl-m10-06-protected-exec-paths` | `c5ba1b22` | opencode | `/home/sadi/Projects/DevWeft-worktrees/m10-06-protected-exec-paths` @ `task/m10-06-protected-exec-paths` | **idle**, `running=true` — preserve; claim stuck OA-20 |
+| `architect-backup` | `4a0d0f77` | codex | `/home/sadi/Projects/DevWeft` | **idle**, `running=true` — standby / intended takeover |
+| `architect` (primary) | `92f67aac` | claude | `/home/sadi/Projects/DevWeft` | **errored**, `running=true` — weekly quota; **do not kill/delete/revive** (OA-20) |
+| `architect-backup-cursor` | `2cdb5708` | cursor | `/home/sadi/Projects/DevWeft` | **idle**, this session — handover prepared; lease not released here |
+| `grok-status-probe` | `439adb6c` | grok | `/tmp/devweft-grok-probe.rTXBbP` | idle, running — disposable probe; not product work |
+
+**Task claims:**
+| Task | Id | State | Holder | Notes |
+|---|---|---|---|---|
+| IMPL M12-01 (#102) | `fe2fb6c6` | **done** | `impl-m12-01-deeplink` | Worker finished; all tasks.md boxes ticked |
+| REVIEW M12-01 (#102) | `a385d94d` | **pending** | (unclaimed) | Next architect action after lease ack |
+| IMPL M10-06 (#92) | `46c929a0` | done | `impl-m10-06-protected-exec-paths` | |
+| REVIEW M10-06 (#92) | `f7f40df3` | **in_progress** | `architect` (`92f67aac`) | **OA-20** — only primary can `task release`; recovery 2/2 exhausted; ESCALATE re-acked |
+
+**Completed reviews (this Cursor epoch, already integrated):** REVIEW M10-02…05, M11-01…04 (all done under `architect-backup-cursor`). **Pending review:** M12-01 only (eligible). M10-06 blocked until OA-20.
+
+**Uncommitted changes (do not stash — shared stash hazard):**
+1. **M12-01 worktree** (`e108e71` base): dirty, +361/−20 across 11 files — `openspec/.../tasks.md`; `packages/web/src/` `dashboard-view.tsx`, `main.tsx`, `setup-model.ts`, `setup-wizard.tsx`, `shell.tsx`, `styles.css`, `tokeneconomizer-view.ts`; tests `a11y-m11-02`, `setup-model`, `tokeneconomizer-view`. Architect expanded allow-list to include `dashboard-view.tsx` (TE callback pass-through). Worker reported: nothing committed/pushed/archived; reclassified dashboard edit as allowed-file expansion.
+2. **M10-06 worktree** (`7250371`): uncommitted `packages/devweft/src/sandbox/sandbox.test.ts` (+53) — pre-review evidence note; leave until OA-20 / REVIEW M10-06.
+3. **Integration tree** `docs/foundation`: clean at handover write time (this SESSION-HANDOVER edit is the checkpoint commit).
+
+**Outstanding technical issues:**
+- OA-20 / REVIEW `f7f40df3`: primary holds claim; quota reset ~Dec 13 15:00 Asia/Dhaka; when primary can run: `agent-manager task release f7f40df3`. Do not revive/replace loops.
+- Watchdog may keep notifying ESCALATE for `f7f40df3` — ack only; no further recovery attempts.
+- Worktree tests often need root `node_modules` symlink into the worktree.
+- GitHub MCP `issue_write` previously showed interactive form for closing #101 — prefer `gh issue close` when that happens.
+- Cursor activation delivery: AM `send` rest-detect misses Unified CLI placeholder (`Build anything` vs Cursor `Plan, search, build anything`); workaround already in watchdog (`DIRECT_TYPE_TOOLS` / `am_type` via systemd-run). See memory/topic Agent Manager + Watchdog Cursor delivery.
+
+**Pending / queued owner instructions (not started this session):**
+1. **Agent Manager status-detection fix** — upstream/local AM rest-detect for Unified CLI / Grok (`Build anything` placeholder) so queued `send` delivers without type workaround; owner/tooling change, not DevWeft product code unless scoped as ops OpenSpec. Evidence: AM binary regex near `cursor-agent`; docs in architect memory / failover evidence.
+2. **Cursor → Grok migration** — replace or retarget `architect-backup-cursor` roster/failover path to Grok Build (PATH `cursor-agent` already symlinks to Grok `agent-host`); requires owner + ADR-040/roster/config review; probe session `439adb6c` exists. Do not rewrite lease or AM roster mid-handover.
+3. Owner-gated product: OA-20, OA-21 (optional Unified CLI TE/EGM user-scope), #29 release 0.1 + OA-11/15/17 acceptance runs. Do not block Wave 12 on these.
+
+**Exact next actions for Codex (`4a0d0f77`):**
+1. Confirm `python3 scripts/ops/devweft_watchdog.py lease check` — if still epoch 5 / Cursor holder, stay standby until lease transfers; if transferred to you, `lease ack` then proceed.
+2. Read this file, PROJECT-STATUS.md, OWNER-ACTIONS.md, ARCHITECT-HANDOVER.md; `git status` / worktree list / `openspec list`.
+3. **Preserve** OpenCode workers `b85cd73c` and `c5ba1b22` (and do not kill primary `92f67aac`).
+4. Claim REVIEW `a385d94d` only while lease holder; review M12-01 worktree diffs vs `openspec/changes/m12-01-setup-deeplink-skiplink/`; run targeted web tests + `openspec validate m12-01-setup-deeplink-skiplink --strict`; archive OpenSpec in the worktree; commit on `task/m12-01-setup-deeplink`; `git merge --no-ff` into `docs/foundation`; re-run `npm run check` / `openspec validate --all --strict`; finish REVIEW; close #102; then kill→archive worker `b85cd73c`.
+5. Do **not** revive M10-06 / primary for OA-20; continue eligible Wave 12+ roadmap after M12-01.
+6. Leave AM status-detection fix and Cursor→Grok migration as recorded pending instructions — escalate to owner or schedule after product review if they require global tool/settings changes.
+7. Resume continuous mandate only after lease check succeeds for Codex.
+
+**Handover author:** Cursor backup `2cdb5708`, epoch 5, productive work stopped after this docs checkpoint.
 
 
 ## 9. Continuity procedure

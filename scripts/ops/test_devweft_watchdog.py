@@ -62,6 +62,28 @@ def kinds(r):
     return sorted(f["kind"] for f in r["findings"])
 
 
+class DirectTypeDelivery(unittest.TestCase):
+    def test_cursor_needs_direct_type(self):
+        self.assertTrue(w.needs_direct_type("cursor"))
+        self.assertTrue(w.needs_direct_type("Cursor"))
+        self.assertFalse(w.needs_direct_type("codex"))
+        self.assertFalse(w.needs_direct_type("claude"))
+        self.assertFalse(w.needs_direct_type(None))
+
+    def test_am_deliver_routes_cursor_to_type(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = d
+            try:
+                w.am_deliver("s1", "hello-codex", tool="codex")
+                w.am_deliver("s2", "hello-cursor", tool="cursor")
+                rows = [json.loads(line) for line in (Path(d) / "sent.jsonl").read_text().splitlines()]
+            finally:
+                os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+        self.assertEqual(rows[0]["via"], "send")
+        self.assertEqual(rows[1]["via"], "type")
+        self.assertEqual(rows[1]["to"], "s2")
+
+
 class Events(unittest.TestCase):
     def test_hook_appends_and_duplicates_are_ignored(self):
         with tempfile.TemporaryDirectory() as d:
@@ -416,10 +438,32 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(len(activations), 1, sent)
         self.assertEqual(len(standbys), 1, sent)
         self.assertEqual(activations[0]["to"], "bak1")
+        self.assertEqual(activations[0].get("via", "send"), "send")  # codex uses queued send
         lease = w.load_lease()
         self.assertEqual((lease["epoch"], lease["holder"]), (2, "bak1"))
         self.assertIn("(epoch 2)", activations[0]["text"])
         self.assertIn("quota", activations[0]["text"])
+
+    def test_cursor_activation_uses_direct_type(self):
+        """AM 0.50.0 cannot rest-detect Unified CLI; cursor activations must use type."""
+        self._failover_fixture()
+        # Codex backup gone (not merely stopped/revivable): fixture alive is None, so a
+        # dead+running=False row would still be eligible via revive. Drop it entirely.
+        snap = json.loads((self.fx / "snapshot.json").read_text())
+        snap["sessions"] = [s for s in snap["sessions"] if s["id"] != "bak1"]
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        state = w.load_json(w.home() / "state.json", {})
+        state["lease_class_history"] = {
+            "architect": [[time.time() - 1000, "quota"]],
+        }
+        w.save_json(w.home() / "state.json", state)
+        w.check()
+        activations = [m for m in self.sent() if "You are now the DevWeft architect" in m["text"]]
+        self.assertEqual(len(activations), 1, self.sent())
+        self.assertEqual(activations[0]["to"], "cur1")
+        self.assertEqual(activations[0].get("via"), "type", activations[0])
+        lease = w.load_lease()
+        self.assertEqual((lease["epoch"], lease["holder_name"]), (2, "architect-backup-cursor"))
 
     def test_handback_after_primary_available(self):
         self._failover_fixture()
@@ -802,6 +846,16 @@ class LeaseFileAndCli(unittest.TestCase):
         self.assertEqual((lease["epoch"], lease["holder_name"]), (2, "architect-backup"))
         rc, _, _ = self.cli("lease", "check", "--session", "arch1")
         self.assertEqual(rc, 3)
+
+    def test_ack_recovers_no_architect_after_ack_timeout(self):
+        w.save_lease(arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=5,
+                                acked_epoch=4, state="no-architect", reason="ack-timeout"))
+        rc, out, err = self.cli("lease", "ack", "--session", "cur1")
+        self.assertEqual(rc, 0, err + out)
+        lease = w.load_lease()
+        self.assertEqual(lease["acked_epoch"], 5)
+        self.assertEqual(lease["state"], "active")
+        self.assertEqual(lease["reason"], "ack")
 
     def test_init_twice_refused_for_non_holder(self):
         self.cli("lease", "init", "--session", "arch1")

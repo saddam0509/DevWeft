@@ -1,0 +1,331 @@
+// Tasks view markup (M9-01 correction 1): a desktop table (id,
+// title, state chip, model, role, attempt, relative age) with state
+// filter chips carrying counts and a search field; on phones the
+// same `<table>` restyles into cards via CSS (no dual markup — the
+// About-licences pattern). Clicking a row (or the id/title text link)
+// opens a right-side sheet: a modal dialog with a lifecycle
+// timeline, the diff (existing DiffViewer shapes), evidence, and
+// actions. JSX-free like plugins-view.ts so `node --test` can
+// server-render it; the container (fetch, sheet state, SSE lifecycle
+// events) lives in main.tsx and `tasks-sheet.tsx`.
+//
+// "No boxes inside boxes": ids and titles are plain text links; chips
+// exist only for state, model and role.
+import { createElement, type ReactElement, type ReactNode } from 'react';
+import { Search, X } from 'lucide-react';
+import type { TaskSummary, StoredEventView } from './api.ts';
+import {
+  filterTasks,
+  stateFacets,
+  taskAgeSource,
+  taskAttemptLabel,
+  taskModel,
+  taskRole,
+  taskTimeline,
+  taskTitle,
+  type StateFilter,
+} from './tasks-model.ts';
+import { StateChip } from './state-chip.ts';
+import { relativeTime, absoluteTime } from './time.ts';
+
+const h = createElement;
+
+export interface TasksViewProps {
+  tasks: readonly TaskSummary[];
+  filter: StateFilter;
+  query: string;
+  now?: number;
+  onFilterChange?: (filter: StateFilter) => void;
+  onQueryChange?: (query: string) => void;
+  onOpenTask: (task: TaskSummary) => void;
+  onResetFilters?: () => void;
+}
+
+export function TasksView({
+  tasks, filter, query, now, onFilterChange, onQueryChange, onOpenTask, onResetFilters,
+}: TasksViewProps): ReactElement {
+  const facets = stateFacets(tasks);
+  const visible = filterTasks(tasks, filter, query);
+  const stamp = now ?? Date.now();
+
+  const chip = (value: StateFilter, label: string, count: number): ReactElement =>
+    h(
+      'button',
+      {
+        key: value,
+        type: 'button',
+        className: 'filter-chip',
+        'aria-pressed': filter === value ? 'true' : 'false',
+        onClick: () => onFilterChange?.(value),
+      },
+      h('span', null, label),
+      h('span', { className: 'filter-count counter' }, String(count)),
+    );
+
+  const ageCell = (task: TaskSummary): ReactNode => {
+    const source = taskAgeSource(task);
+    const absolute = absoluteTime(source);
+    return h(
+      'time',
+      {
+        dateTime: absolute === '' ? undefined : new Date(source as string | number).toISOString(),
+        title: absolute || undefined,
+        'aria-label': absolute || undefined,
+        className: 'task-age',
+      },
+      relativeTime(source, stamp),
+    );
+  };
+
+  // Correction 2: a KNOWN model/role keeps its chip; unknown renders
+  // a muted dash (tooltip + sr text "not assigned yet"), no chip —
+  // an "unknown" chip repeated on every row is noise.
+  const cellFor = (value: string | null, chipClass: string, label: string): ReactNode => (
+    value !== null
+      ? h('span', { className: chipClass }, value)
+      : h('span', { className: 'cell-empty', title: 'not assigned yet', 'aria-label': `${label}: not assigned yet` }, '—')
+  );
+  const modelCell = (task: TaskSummary): ReactNode => cellFor(taskModel(task), 'model-chip', 'Model');
+  const roleCell = (task: TaskSummary): ReactNode => cellFor(taskRole(task), 'role-chip', 'Role');
+
+  const rows = visible.map((task) =>
+    h(
+      'tr',
+      { key: task.id, className: 'task-row', onClick: () => onOpenTask(task) },
+      h(
+        'td',
+        { 'data-label': 'Task' },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'task-link',
+            'aria-label': `Open task ${task.id}`,
+            onClick: (e: React.MouseEvent) => { e.stopPropagation(); onOpenTask(task); },
+          },
+          task.id,
+        ),
+        h('span', { className: 'task-row-title' }, ` — ${taskTitle(task)}`),
+      ),
+      h('td', { 'data-label': 'State' }, h(StateChip, { state: task.status })),
+      // Correction 2: unknown model/role is a muted dash, not a chip —
+      // an "unknown" chip on every row is noise. Known values keep chips.
+      h('td', { 'data-label': 'Model' }, modelCell(task)),
+      h('td', { 'data-label': 'Role' }, roleCell(task)),
+      h('td', { 'data-label': 'Attempt' }, taskAttemptLabel(task)),
+      h('td', { 'data-label': 'Updated' }, ageCell(task)),
+    ),
+  );
+
+  const children: ReactNode[] = [
+    h('h2', { key: 'title', id: 'tasks-heading' }, 'Tasks'),
+    h(
+      'div',
+      { key: 'toolbar', className: 'tasks-toolbar' },
+      h(
+        'div',
+        { key: 'chips', className: 'filter-chips', role: 'group', 'aria-label': 'Filter by state' },
+        chip('all', 'All', tasks.length),
+        ...facets.map((f) => chip(f.state, f.label, f.count)),
+      ),
+      h(
+        'div',
+        { key: 'search', className: 'tasks-search' },
+        h(Search, { size: 15, 'aria-hidden': 'true' }),
+        h('input', {
+          type: 'search',
+          'aria-label': 'Search tasks',
+          placeholder: 'Search id, title, model…',
+          value: query,
+          onChange: (e: React.ChangeEvent<HTMLInputElement>) => onQueryChange?.(e.target.value),
+        }),
+      ),
+    ),
+  ];
+
+  if (visible.length === 0) {
+    children.push(
+      h(
+        'div',
+        { key: 'empty', className: 'empty-state', role: 'status' },
+        h('p', null, 'No tasks match this filter and search.'),
+        onResetFilters
+          ? h('button', { key: 'reset', type: 'button', className: 'btn-primary', onClick: onResetFilters }, 'Clear search')
+          : null,
+      ),
+    );
+  } else {
+    children.push(
+      h(
+        'div',
+        { key: 'tablewrap', className: 'tasks-table-wrap' },
+        h(
+          'table',
+          { className: 'tasks-table' },
+          h(
+            'thead',
+            null,
+            h(
+              'tr',
+              null,
+              h('th', { scope: 'col' }, 'Task'),
+              h('th', { scope: 'col' }, 'State'),
+              h('th', { scope: 'col' }, 'Model'),
+              h('th', { scope: 'col' }, 'Role'),
+              h('th', { scope: 'col' }, 'Attempt'),
+              h('th', { scope: 'col' }, 'Updated'),
+            ),
+          ),
+          h('tbody', null, rows),
+        ),
+      ),
+    );
+  }
+
+  return h('section', { className: 'panel tasks-panel', 'aria-labelledby': 'tasks-heading' }, children);
+}
+
+export interface TaskSheetProps {
+  task: TaskSummary;
+  /** Recorded diff text ('' or null while loading/unknown). */
+  diff: string | null;
+  /** Rendered diff (the container's DiffViewer); falls back to raw text. */
+  diffContent?: ReactNode;
+  /** Lifecycle events for this task (evidence). */
+  events: readonly StoredEventView[];
+  now?: number;
+  onClose: () => void;
+  /** Action buttons rendered by the container (approve/reject flows stay in main.tsx). */
+  children?: ReactNode;
+}
+
+/**
+ * Right-side detail sheet: modal dialog (focus trapped by the
+ * container's key handling, Escape closes, focus restored on close),
+ * lifecycle timeline, diff, evidence, and the caller's actions.
+ * All task text is inert.
+ */
+export function TaskSheet({ task, diff, diffContent, events, now, onClose, children }: TaskSheetProps): ReactElement {
+  const stamp = now ?? Date.now();
+  const timeline = taskTimeline(task);
+  const age = taskAgeSource(task);
+  const absolute = absoluteTime(age);
+  // Correction 2: the sheet holds the task's events, so the model can
+  // come from the latest `attempt-launched` owner (the launched
+  // model's identity) when neither the summary nor the API carries one.
+  const model = taskModel(task, events);
+  const role = taskRole(task);
+  const factFor = (label: string, value: string | null, chipClass: string): ReactNode => (
+    value !== null
+      ? h('span', { className: chipClass }, value)
+      : h('span', { className: 'cell-empty', title: 'not assigned yet' }, '— ', h('span', { className: 'sr-only' }, `${label}: not assigned yet`))
+  );
+
+  return h(
+    'div',
+    { className: 'sheet-root' },
+    h('div', { className: 'sheet-overlay', 'aria-hidden': 'true', onClick: onClose }),
+    h(
+      'div',
+      {
+        className: 'sheet-content',
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-labelledby': 'task-sheet-heading',
+      },
+      h(
+        'div',
+        { className: 'sheet-head' },
+        h(
+          'div',
+          null,
+          h('h2', { id: 'task-sheet-heading' }, task.id),
+          h('p', { className: 'sheet-subtitle' }, taskTitle(task)),
+        ),
+        h(StateChip, { state: task.status }),
+        h(
+          'button',
+          { type: 'button', 'aria-label': 'Close task detail', className: 'sheet-close', onClick: onClose },
+          h(X, { size: 18, 'aria-hidden': 'true' }),
+        ),
+      ),
+      h(
+        'dl',
+        { className: 'sheet-facts' },
+        h('div', { className: 'sheet-fact' },
+          h('dt', null, 'Model'),
+          h('dd', null, factFor('Model', model, 'model-chip'))),
+        h('div', { className: 'sheet-fact' },
+          h('dt', null, 'Role'),
+          h('dd', null, factFor('Role', role, 'role-chip'))),
+      ),
+      h(
+        'section',
+        { className: 'sheet-section', 'aria-labelledby': 'task-sheet-timeline' },
+        h('h3', { id: 'task-sheet-timeline' }, 'Lifecycle timeline'),
+        h(
+          'ol',
+          { className: 'timeline' },
+          timeline.map((step) =>
+            h(
+              'li',
+              { key: step.key, className: step.current ? 'timeline-step is-current' : 'timeline-step' },
+              h('span', { className: 'timeline-dot', 'aria-hidden': 'true' }),
+              h('span', { className: 'timeline-label' }, step.label),
+              h('span', { className: 'timeline-detail' }, step.detail),
+            ),
+          ),
+        ),
+        h(
+          'p',
+          { className: 'sheet-meta' },
+          `${taskAttemptLabel(task)} · `,
+          h('time', {
+            dateTime: absolute === '' ? undefined : new Date(age as string | number).toISOString(),
+            title: absolute || undefined,
+          }, relativeTime(age, stamp)),
+        ),
+      ),
+      h(
+        'section',
+        { className: 'sheet-section', 'aria-labelledby': 'task-sheet-diff' },
+        h('h3', { id: 'task-sheet-diff' }, 'Diff'),
+        diffContent ?? (diff === null
+          ? h('p', { role: 'status' }, 'Loading diff…')
+          : diff === ''
+            ? h('p', null, 'No diff recorded for this task yet.')
+            : h('div', { className: 'diff-viewer', 'aria-label': `Diff for ${task.id}` }, diff)),
+      ),
+      h(
+        'section',
+        { className: 'sheet-section', 'aria-labelledby': 'task-sheet-evidence' },
+        h('h3', { id: 'task-sheet-evidence' }, 'Evidence'),
+        events.length === 0
+          ? h('p', null, 'No events yet for this task.')
+          : h(
+              'ul',
+              { className: 'events' },
+              events.map((e) =>
+                h(
+                  'li',
+                  { key: e.id },
+                  h('span', null, `${e.kind} — ${e.actor}`),
+                  h(
+                    'time',
+                    {
+                      dateTime: absoluteTime(e.createdAt) === '' ? undefined : new Date(e.createdAt).toISOString(),
+                      title: absoluteTime(e.createdAt) || undefined,
+                      className: 'event-time',
+                    },
+                    relativeTime(e.createdAt, stamp),
+                  ),
+                ),
+              ),
+            ),
+      ),
+      children
+        ? h('section', { className: 'sheet-section sheet-actions', 'aria-label': 'Task actions' }, children)
+        : null,
+    ),
+  );
+}

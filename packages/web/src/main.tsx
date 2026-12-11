@@ -1,14 +1,22 @@
-// DevWeft web UI (M5-01 + M5-02, ADR-019): React 19 SPA served same-origin
-// behind admission. Views: tasks, task detail (+diff viewer), live logs,
-// approvals (with diff summary), skills, about (licences). All untrusted
-// content renders as text; Markdown is the single escaped-rendering
-// exception, and Mermaid diagrams render as non-executing SVG images.
+// DevWeft web UI (M5-01 + M5-02 + M8-03, ADR-019; premium foundation
+// M9-01 + correction 1, ADR-041): React 19 SPA served same-origin
+// behind admission. Shell: sidebar/bottom-bar navigation, topbar
+// with a project dropdown switcher, connection pill and theme
+// toggle, Ctrl/Cmd-K command palette, toasts and skeleton loaders.
+// Views: dashboard, tasks (table + detail sheet), live logs,
+// approvals (with diff summary), skills, plugins, about (licences),
+// plus coming-next placeholders for the wave-9 sections. All
+// untrusted content renders as text; Markdown is the single
+// escaped-rendering exception, and Mermaid diagrams render as
+// non-executing source views. Strict CSP unchanged: no inline
+// script/style (motion animates transform and opacity only), cookie
+// bootstrap unchanged, SSE retained.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   getLicences,
   getPlugin,
-  getTask,
   getTaskDiff,
   listPlugins,
   listReviewSkills,
@@ -27,14 +35,27 @@ import {
 import { pluginCommandBody, sendPluginDecisionOnce, type PluginCommand } from './plugins.ts';
 import { PluginsView } from './plugins-view.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
-import { classifyFailure, type FailureState } from './failure.ts';
+import { type FailureState } from './failure.ts';
 import { nextScrollTopAfterAppend, visibleRange } from './logwindow.ts';
 import { renderMarkdown, splitMermaidBlocks } from './markdown.ts';
 import { diagramSourceView } from './mermaid.ts';
 import { canApprove } from './scope.ts';
+import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts, type ConnectionState } from './shell.tsx';
+import { CommandPalette } from './palette-view.tsx';
+import { DashboardView } from './dashboard-view.tsx';
+import { TasksView as TasksTable } from './tasks-view.ts';
+import { TaskSheetContainer } from './tasks-sheet.tsx';
+import type { StateFilter } from './tasks-model.ts';
+import { taskAgeSource, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
+import { relativeTime, absoluteTime } from './time.ts';
+import { sectionFixture } from './fixtures.ts';
+import { isLiveSection, type SectionId } from './sections.ts';
+import { initialTheme } from './theme.ts';
+import { readStoredProject, rememberProject } from './projects.ts';
+import { EmptyState } from './primitives.tsx';
+import { FolderOpen, ListTodo } from 'lucide-react';
+import { transitionFor, SPRING_PRESETS } from './motion.ts';
 import './styles.css';
-
-type View = 'tasks' | 'logs' | 'approvals' | 'skills' | 'plugins' | 'about';
 
 function FailureView({ failure, onRetry }: { failure: FailureState; onRetry?: () => void }) {
   return (
@@ -54,65 +75,24 @@ interface TasksState {
   selected: TaskSummary | null;
 }
 
-function useTasks(projectId: string) {
+function useTasks(projectId: string, onLoaded?: (tasks: TaskSummary[]) => void) {
   const [state, setState] = useState<TasksState>({ tasks: null, failure: null, selected: null });
   const reload = useCallback(async () => {
     const result = await listTasks(projectId);
-    if (result.ok) setState((s) => ({ ...s, tasks: result.value, failure: null }));
-    else setState((s) => ({ ...s, tasks: null, failure: result.failure }));
+    if (result.ok) {
+      setState((s) => ({ ...s, tasks: result.value, failure: null }));
+      onLoaded?.(result.value);
+    } else setState((s) => ({ ...s, tasks: null, failure: result.failure }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
   useEffect(() => { void reload(); }, [reload]);
   return { ...state, reload, setSelected: (t: TaskSummary | null) => setState((s) => ({ ...s, selected: t })) };
 }
 
-function TaskDetail({ task }: { task: TaskSummary }) {
-  const [detail, setDetail] = useState<TaskSummary | null>(task);
-  const [failure, setFailure] = useState<FailureState | null>(null);
-  const [events, setEvents] = useState<StoredEventView[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const result = await getTask(task.id);
-      if (cancelled) return;
-      if (result.ok) { setDetail(result.value); setFailure(null); }
-      else setFailure(result.failure);
-    })();
-    const source = new EventSource('/v1/events');
-    source.onmessage = (ev) => {
-      try {
-        const parsed = JSON.parse(ev.data) as StoredEventView;
-        if (parsed.taskId === task.id) {
-          setEvents((prev) => [...prev.slice(-199), parsed]);
-        }
-      } catch { /* malformed frame: ignore, stay inert */ }
-    };
-    source.onerror = () => {
-      if (!cancelled) setFailure(classifyFailure({ kind: 'network' }));
-    };
-    return () => { cancelled = true; source.close(); };
-  }, [task.id]);
-  const shown = detail ?? task;
-  return (
-    <section className="panel" aria-labelledby="task-detail-heading">
-      <h2 id="task-detail-heading">Task {shown.id}</h2>
-      {failure ? <FailureView failure={failure} /> : (
-        <>
-          <p>Status: {shown.status}</p>
-          {shown.objective ? <p>{shown.objective}</p> : null}
-          <DiffViewer taskId={shown.id} />
-          <h3>Events</h3>
-          {events.length === 0 ? <p>No events yet for this task.</p> : (
-            <ul className="events">
-              {events.map((e) => (
-                <li key={e.id}>{e.kind} — {e.actor}</li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
+// The previous inline TaskDetail panel is superseded by the
+// right-side detail sheet (tasks-sheet.tsx + TaskSheet in
+// tasks-view.ts, correction 1); its fetch/SSE/diff behaviours moved
+// there unchanged.
 
 const LOG_ROW_HEIGHT = 20;
 
@@ -277,7 +257,12 @@ export function MarkdownWithDiagrams({ source }: { source: string }) {
   );
 }
 
-function ApprovalsView({ projectId }: { projectId: string }) {
+function ApprovalsView({
+  projectId, onNotice,
+}: {
+  projectId: string;
+  onNotice: (text: string) => void;
+}) {
   const { tasks, failure, reload } = useTasks(projectId);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -306,8 +291,20 @@ function ApprovalsView({ projectId }: { projectId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending.map((t) => t.id).join(',')]);
 
+  const say = useCallback((text: string) => {
+    setNotice(text);
+    onNotice(text);
+  }, [onNotice]);
+
   if (failure) return <FailureView failure={failure} onRetry={() => void reload()} />;
-  if (!tasks) return <p role="status">Loading approvals…</p>;
+  if (!tasks) {
+    return (
+      <section className="panel" aria-labelledby="approvals-heading">
+        <h2 id="approvals-heading">Approvals</h2>
+        <SkeletonRows label="Loading approvals…" />
+      </section>
+    );
+  }
 
   return (
     <section className="panel" aria-labelledby="approvals-heading">
@@ -320,6 +317,13 @@ function ApprovalsView({ projectId }: { projectId: string }) {
             <li key={t.id}>
               <span>{t.id} — {t.status}</span>
               {t.objective ? <span> — {t.objective}</span> : null}
+              <time
+                dateTime={absoluteTime(taskAgeSource(t)) === '' ? undefined : new Date(taskAgeSource(t) as string | number).toISOString()}
+                title={absoluteTime(taskAgeSource(t)) || undefined}
+                className="task-age"
+              >
+                {relativeTime(taskAgeSource(t))}
+              </time>
               {allowed && confirmingId !== t.id ? (
                 <button type="button" onClick={() => setConfirmingId(t.id)}>Approve {t.id}</button>
               ) : null}
@@ -331,7 +335,7 @@ function ApprovalsView({ projectId }: { projectId: string }) {
                     onClick={async () => {
                       const result = await postApproval(t.id, 'merge');
                       setConfirmingId(null);
-                      setNotice(result.ok ? `Approval recorded for ${t.id}.` : result.failure.message);
+                      say(result.ok ? `Approval recorded for ${t.id}.` : result.failure.message);
                       if (result.ok) void reload();
                     }}
                   >
@@ -349,7 +353,7 @@ function ApprovalsView({ projectId }: { projectId: string }) {
   );
 }
 
-function SkillsView() {
+function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
   const [skills, setSkills] = useState<SkillIntakeView[] | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [scopes, setScopes] = useState<readonly string[]>([]);
@@ -359,15 +363,26 @@ function SkillsView() {
   const reload = useCallback(async () => {
     const result = await listReviewSkills();
     if (result.ok) { setSkills(result.value); setFailure(null); }
-    else if (result.failure.kind === 'empty') { setSkills([]); setFailure(null); }
     else setFailure(result.failure);
   }, []);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
   const allowed = canApprove(scopes);
 
+  const say = useCallback((text: string) => {
+    setNotice(text);
+    onNotice(text);
+  }, [onNotice]);
+
   if (failure) return <FailureView failure={failure} onRetry={() => void reload()} />;
-  if (skills === null) return <p role="status">Loading skill intakes…</p>;
+  if (skills === null) {
+    return (
+      <section className="panel" aria-labelledby="skills-heading">
+        <h2 id="skills-heading">Skills awaiting review</h2>
+        <SkeletonRows label="Loading skill intakes…" />
+      </section>
+    );
+  }
 
   return (
     <section className="panel" aria-labelledby="skills-heading">
@@ -389,7 +404,7 @@ function SkillsView() {
                       const command = confirming.command;
                       const result = await postSkillDecision(s.id, command);
                       setConfirming(null);
-                      setNotice(result.ok ? `Skill ${s.id} ${command}d.` : result.failure.message);
+                      say(result.ok ? `Skill ${s.id} ${command}d.` : result.failure.message);
                       if (result.ok) void reload();
                     }}
                   >
@@ -412,7 +427,7 @@ function SkillsView() {
   );
 }
 
-function PluginsContainer() {
+function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [plugins, setPlugins] = useState<PluginIntakeView[] | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [scopes, setScopes] = useState<readonly string[]>([]);
@@ -427,7 +442,6 @@ function PluginsContainer() {
   const reload = useCallback(async () => {
     const result = await listPlugins();
     if (result.ok) { setPlugins(result.value); setFailure(null); }
-    else if (result.failure.kind === 'empty') { setPlugins([]); setFailure(null); }
     else setFailure(result.failure);
   }, []);
   useEffect(() => { void reload(); }, [reload]);
@@ -452,6 +466,11 @@ function PluginsContainer() {
     setAcknowledged(false);
   }, []);
 
+  const say = useCallback((text: string) => {
+    setNotice(text);
+    onNotice(text);
+  }, [onNotice]);
+
   const onConfirm = useCallback(async (id: string, command: PluginCommand) => {
     const detail = details[id];
     if (!detail) return;
@@ -464,13 +483,13 @@ function PluginsContainer() {
         const result = await postPluginCommand(id, pluginCommandBody(command, detail, acknowledged));
         setConfirming(null);
         setAcknowledged(false);
-        setNotice(result.ok ? `Plugin ${id} ${command}d.` : result.failure.message);
+        say(result.ok ? `Plugin ${id} ${command}d.` : result.failure.message);
         if (result.ok) void reload();
       } finally {
         setSending(false);
       }
     });
-  }, [details, acknowledged, reload]);
+  }, [details, acknowledged, reload, say]);
 
   return (
     <PluginsView
@@ -514,7 +533,14 @@ function AboutView() {
       </section>
     );
   }
-  if (entries === null) return <p role="status">Loading licences…</p>;
+  if (entries === null) {
+    return (
+      <section className="panel" aria-labelledby="about-heading">
+        <h2 id="about-heading">About</h2>
+        <SkeletonRows label="Loading licences…" />
+      </section>
+    );
+  }
   return (
     <section className="panel" aria-labelledby="about-heading">
       <h2 id="about-heading">About — third-party licences</h2>
@@ -526,7 +552,7 @@ function AboutView() {
           <tbody>
             {entries.map((e) => (
               <tr key={`${e.name}@${e.version}`}>
-                <td>{e.name}</td><td>{e.version}</td><td>{e.license}</td>
+                <td data-label="Name">{e.name}</td><td data-label="Version">{e.version}</td><td data-label="Licence">{e.license}</td>
               </tr>
             ))}
           </tbody>
@@ -536,70 +562,293 @@ function AboutView() {
   );
 }
 
-function TasksView({ projectId }: { projectId: string }) {
-  const { tasks, failure, selected, reload, setSelected } = useTasks(projectId);
+function TasksView({
+  projectId, onTasksLoaded, focusTaskId, onNotice,
+}: {
+  projectId: string;
+  onTasksLoaded: (tasks: TaskSummary[]) => void;
+  /** Task whose detail sheet opens when the list loads (dashboard/palette deep link). */
+  focusTaskId?: string | null;
+  onNotice?: (text: string) => void;
+}) {
+  const { tasks, failure, reload } = useTasks(projectId, onTasksLoaded);
+  const [filter, setFilter] = useState<StateFilter>('all');
+  const [query, setQuery] = useState('');
+  const [sheetTask, setSheetTask] = useState<TaskSummary | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Deep link (dashboard/palette): once the list loads, open that
+  // task's sheet so the handover lands on the same detail surface.
+  useEffect(() => {
+    if (!focusTaskId || !tasks) return;
+    const match = tasks.find((t) => t.id === focusTaskId);
+    if (match && sheetTask?.id !== match.id) setSheetTask(match);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusTaskId, tasks]);
+
   if (failure) return <FailureView failure={failure} onRetry={() => void reload()} />;
-  if (!tasks) return <p role="status">Loading tasks…</p>;
-  return (
-    <>
+  if (!tasks) {
+    return (
       <section className="panel" aria-labelledby="tasks-heading">
         <h2 id="tasks-heading">Tasks</h2>
-        <ul className="tasks">
-          {tasks.map((t) => (
-            <li key={t.id}>
-              <button type="button" onClick={() => setSelected(t)} aria-pressed={selected?.id === t.id}>
-                {t.id} — {t.status}
-              </button>
-              {t.objective ? <span> {t.objective}</span> : null}
-            </li>
-          ))}
-        </ul>
+        <SkeletonRows label="Loading tasks…" />
       </section>
-      {selected ? <TaskDetail task={selected} /> : <p>Select a task to see its detail and events.</p>}
+    );
+  }
+  // Correction 3: a genuinely empty project gets a contextual state
+  // (project name + the CLI that fills it), never the generic panel.
+  // With no project selected at all, point at project-add instead.
+  if (tasks.length === 0) {
+    const copy = tasksEmptyCopy(projectId);
+    return (
+      <section className="panel tasks-panel" aria-labelledby="tasks-heading">
+        <h2 id="tasks-heading">Tasks</h2>
+        <EmptyState
+          icon={projectId ? <ListTodo size={22} aria-hidden="true" /> : <FolderOpen size={22} aria-hidden="true" />}
+          message={copy.message}
+          hint={copy.hint}
+        />
+      </section>
+    );
+  }
+  const resetFilters = (): void => {
+    setFilter('all');
+    setQuery('');
+  };
+  return (
+    <>
+      <TasksTable
+        tasks={tasks}
+        filter={filter}
+        query={query}
+        now={now}
+        onFilterChange={setFilter}
+        onQueryChange={setQuery}
+        onOpenTask={(t) => setSheetTask(t)}
+        onResetFilters={resetFilters}
+      />
+      {sheetTask ? (
+        <TaskSheetContainer task={sheetTask} onClose={() => setSheetTask(null)}>
+          <TaskSheetActions task={sheetTask} onNotice={onNotice ?? (() => undefined)} onDone={() => { setSheetTask(null); void reload(); }} />
+        </TaskSheetContainer>
+      ) : null}
     </>
   );
 }
 
+/**
+ * Sheet actions (correction 1): the existing approval flows from the
+ * Approvals view (scope gate + confirm-then-one-POST) offered inline
+ * for tasks awaiting review. The sheet stays read-only otherwise.
+ */
+function TaskSheetActions({
+  task, onNotice, onDone,
+}: {
+  task: TaskSummary;
+  onNotice: (text: string) => void;
+  onDone: () => void;
+}) {
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [confirming, setConfirming] = useState<'merge' | 'reject' | null>(null);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+  if (task.status !== 'awaiting-review') return null;
+  if (!canApprove(scopes)) {
+    return <p className="note">Your session cannot approve (needs local or approve scope). This task is shown for review only.</p>;
+  }
+  const decide = async (decision: 'merge' | 'reject'): Promise<void> => {
+    const result = await postApproval(task.id, decision);
+    setConfirming(null);
+    onNotice(result.ok ? `Approval recorded for ${task.id}.` : result.failure.message);
+    if (result.ok) onDone();
+  };
+  if (confirming) {
+    return (
+      <>
+        <span>
+          {confirming === 'merge' ? 'Approve' : 'Reject'} {task.id} ({taskTitle(task)})?{' '}
+        </span>
+        <button type="button" className="btn-primary" onClick={() => void decide(confirming)}>Confirm</button>
+        <button type="button" onClick={() => setConfirming(null)}>Cancel</button>
+      </>
+    );
+  }
+  return (
+    <>
+      <button type="button" className="btn-primary" onClick={() => setConfirming('merge')}>Approve {task.id}</button>
+      <button type="button" onClick={() => setConfirming('reject')}>Reject {task.id}</button>
+    </>
+  );
+}
+
+function PlaceholderView({ section }: { section: SectionId }) {
+  const fixture = sectionFixture(section);
+  return (
+    <section className="panel" aria-labelledby={`${section}-heading`}>
+      <h2 id={`${section}-heading`}>
+        {section[0]!.toUpperCase()}{section.slice(1)}
+      </h2>
+      <div className="coming-next">
+        <p>Coming next in wave 9 — this section is bound to its contract fixture until the backend route lands.</p>
+        {fixture ? (
+          <>
+            <p>{fixture.summary}</p>
+            <p className="note">{fixture.route}</p>
+            <p><code>{fixture.example}</code></p>
+          </>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 function App() {
-  const [view, setView] = useState<View>('tasks');
-  const [projectId, setProjectId] = useState('default');
+  const [section, setSection] = useState<SectionId>('dashboard');
+  // Correction 3: seed from the remembered choice; AppShell reconciles
+  // it against the registry on load (stale → first project; none → '').
+  const [projectId, setProjectId] = useState<string>(() => readStoredProject() ?? '');
   const [summary, setSummary] = useState('');
-  const [draft, setDraft] = useState('default');
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [knownTasks, setKnownTasks] = useState<TaskSummary[] | null>(null);
+  const [connection, setConnection] = useState<ConnectionState>('checking');
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const { toasts, push: pushToast } = useToasts();
+  const { theme, toggle: toggleTheme } = useTheme();
+  const reducedMotion = useReducedMotion() ?? false;
+
   const stableSummary = useCallback((text: string) => setSummary(text), []);
+  const stableNotice = useCallback((text: string) => pushToast(text), [pushToast]);
+  const stableTasksLoaded = useCallback((tasks: TaskSummary[]) => setKnownTasks(tasks), []);
+
+  // Seed the theme before first paint decisions (data-theme on <html>).
+  useEffect(() => { initialTheme(); }, []);
+
+  // Connection probe: any HTTP response from /v1/version means the
+  // controller is reachable; a fetch rejection means unreachable.
+  // Re-probed on browser online/offline and after project loads.
+  const probe = useCallback(async () => {
+    try {
+      const res = await fetch('/v1/version', { headers: { accept: 'application/json' } });
+      setConnection(res.status >= 500 ? 'unreachable' : 'online');
+    } catch {
+      setConnection('unreachable');
+    }
+  }, []);
+  useEffect(() => {
+    void probe();
+    const onOnline = () => void probe();
+    const onOffline = () => setConnection('unreachable');
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [probe]);
+
+  // Ctrl/Cmd-K opens the palette from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const openTask = useCallback((taskId: string) => {
+    setSelectedTaskId(taskId);
+    setSection('tasks');
+    if (knownTasks === null) {
+      void listTasks(projectId).then((r) => {
+        if (r.ok) setKnownTasks(r.value);
+      });
+    }
+  }, [knownTasks, projectId]);
+
+  const retryView = useCallback(() => {
+    setReloadNonce((n) => n + 1);
+    void probe();
+  }, [probe]);
+
+  const panelTransition = transitionFor(SPRING_PRESETS.panel!, reducedMotion);
+
+  const view = (() => {
+    if (section === 'dashboard') {
+      return <DashboardView key={`dash-${reloadNonce}`} onOpenTask={openTask} />;
+    }
+    if (section === 'tasks') {
+      return (
+        <TasksView
+          key={`tasks-${reloadNonce}`}
+          projectId={projectId}
+          onTasksLoaded={stableTasksLoaded}
+          focusTaskId={selectedTaskId}
+          onNotice={stableNotice}
+        />
+      );
+    }
+    if (section === 'logs') return <LogsView onSummary={stableSummary} />;
+    if (section === 'approvals') return <ApprovalsView projectId={projectId} onNotice={stableNotice} />;
+    if (section === 'skills') return <SkillsView onNotice={stableNotice} />;
+    if (section === 'plugins') return <PluginsContainer onNotice={stableNotice} />;
+    if (section === 'about') return <AboutView />;
+    if (!isLiveSection(section)) return <PlaceholderView section={section} />;
+    return null;
+  })();
 
   return (
     <>
-      <header>
-        <h1>DevWeft</h1>
-        <form
-          onSubmit={(e) => { e.preventDefault(); setProjectId(draft.trim() || 'default'); }}
-        >
-          <label htmlFor="project-id">Project</label>
-          <input
-            id="project-id"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <button type="submit">Load project</button>
-        </form>
-      </header>
-      <nav aria-label="Views">
-        <button type="button" aria-current={view === 'tasks' ? 'page' : undefined} onClick={() => setView('tasks')}>Tasks</button>
-        <button type="button" aria-current={view === 'logs' ? 'page' : undefined} onClick={() => setView('logs')}>Logs</button>
-        <button type="button" aria-current={view === 'approvals' ? 'page' : undefined} onClick={() => setView('approvals')}>Approvals</button>
-        <button type="button" aria-current={view === 'skills' ? 'page' : undefined} onClick={() => setView('skills')}>Skills</button>
-        <button type="button" aria-current={view === 'plugins' ? 'page' : undefined} onClick={() => setView('plugins')}>Plugins</button>
-        <button type="button" aria-current={view === 'about' ? 'page' : undefined} onClick={() => setView('about')}>About</button>
-      </nav>
-      <main>
-        {view === 'tasks' ? <TasksView projectId={projectId} /> : null}
-        {view === 'logs' ? <LogsView onSummary={stableSummary} /> : null}
-        {view === 'approvals' ? <ApprovalsView projectId={projectId} /> : null}
-        {view === 'skills' ? <SkillsView /> : null}
-        {view === 'plugins' ? <PluginsContainer /> : null}
-        {view === 'about' ? <AboutView /> : null}
+      <AppShell
+        section={section}
+        onSelectSection={(id) => { setSection(id); setSelectedTaskId(null); }}
+        projectId={projectId}
+        onSelectProject={(id) => {
+          const next = id.trim();
+          setProjectId(next);
+          // Correction 3: remember the choice (empty = no selection,
+          // never overwrite the stored id with '').
+          if (next) rememberProject(next);
+          setKnownTasks(null);
+          void probe();
+        }}
+        connection={connection}
+        onOpenPalette={() => setPaletteOpen(true)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      >
+        {reducedMotion || selectedTaskId ? (
+          view
+        ) : (
+          <motion.div
+            key={section}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={panelTransition}
+          >
+            {view}
+          </motion.div>
+        )}
         <p className="sr-only" role="status" aria-live="polite">{summary}</p>
-      </main>
+      </AppShell>
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        tasks={knownTasks}
+        actions={{
+          goToSection: (id) => setSection(id),
+          openTask,
+          toggleTheme,
+          retryView,
+        }}
+      />
+      <ToastStack toasts={toasts} />
     </>
   );
 }

@@ -390,3 +390,27 @@ test('real Linux secret-tool (skipped with reason when absent or no session bus)
   }
   assert.equal(store.get(id), null);
 });
+
+test('DPAPI store failure reports PowerShell\'s reason with the secret redacted', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-dpapi-reason-'));
+  try {
+    const psPath = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+    const { runner } = recordingRunner((file, args, input) => {
+      if (file.endsWith('icacls.exe')) {
+        return args.length === 1
+          ? { status: 0, stdout: `${args[0]} PC\\tester:(OI)(CI)(F)\nSuccessfully processed 1 files`, stderr: '' }
+          : { status: 0, stdout: 'successfully processed 1 files', stderr: '' };
+      }
+      if (file.includes('whoami.exe')) return { status: 0, stdout: 'PC\\tester\n', stderr: '' };
+      return { status: 1, stdout: '', stderr: `\r\nConvertTo-SecureString : bad input "${input ?? ''}"\r\nAt line:1` };
+    });
+    const store = createDpapiStore(psPath, dir, runner);
+    assert.throws(() => store.put('key-9', SECRET), (err: Error) => {
+      assert.match(err.message, /^DPAPI store failed: ConvertTo-SecureString : bad input "\[redacted\]"$/);
+      assert.ok(!err.message.includes(SECRET));
+      return true;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

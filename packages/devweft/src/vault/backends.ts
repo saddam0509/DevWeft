@@ -183,10 +183,13 @@ export function createDpapiStore(
   runner: VaultCommandRunner = defaultVaultRunner,
 ): SecretStore {
   const dir = join(dataDir, 'vault', 'dpapi');
-  const runPs = (script: string, input?: string | undefined): { status: number; stdout: string } => {
+  const runPs = (script: string, input?: string | undefined): { status: number; stdout: string; reason: string } => {
     try {
       const res = runner(powershellPath, ['-NoProfile', '-NonInteractive', '-Command', script], input);
-      return { status: res.status, stdout: res.stdout };
+      // First stderr line for diagnosis; the secret is redacted in case PowerShell echoes input.
+      let reason = (res.stderr ?? '').split(/\r?\n/).find((l) => l.trim() !== '')?.trim() ?? '';
+      if (input) reason = reason.split(input).join('[redacted]');
+      return { status: res.status, stdout: res.stdout, reason: reason.slice(0, 200) };
     } catch {
       throw new VaultError('powershell.exe failed to run', 'unavailable');
     }
@@ -212,7 +215,7 @@ export function createDpapiStore(
         `Set-Content -LiteralPath '${file.replace(/'/g, "''")}' -Value (ConvertFrom-SecureString $secure) -NoNewline -Encoding UTF8`,
       ].join('; ');
       const res = runPs(script, secret);
-      if (res.status !== 0) throw new VaultError('DPAPI store failed', 'unavailable');
+      if (res.status !== 0) throw new VaultError(`DPAPI store failed${res.reason ? `: ${res.reason}` : ''}`, 'unavailable');
       const fileAcl = Platform.applyOwnerOnlyAcl(file, { runner });
       if (!fileAcl.ok) throw new VaultError(`DPAPI file ACL not applied: ${fileAcl.detail}`, 'unavailable');
     },
@@ -228,7 +231,7 @@ export function createDpapiStore(
         '[Console]::Out.Write($plain)',
       ].join('; ');
       const res = runPs(script);
-      if (res.status !== 0) throw new VaultError('DPAPI read failed', 'unavailable');
+      if (res.status !== 0) throw new VaultError(`DPAPI read failed${res.reason ? `: ${res.reason}` : ''}`, 'unavailable');
       return res.stdout;
     },
     remove(id) {

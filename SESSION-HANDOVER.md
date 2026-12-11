@@ -85,7 +85,7 @@ Option C: maximum practical source/component reuse with a DevWeft-owned modular 
 9. [Skills/security](docs/security/SKILLS-AND-SECURITY.md), [Security](SECURITY.md), [Roadmap](ROADMAP.md), [Contributing](CONTRIBUTING.md).
 
 ## 8. Exact next conversation task
-**Wave 11 complete** (M11-01…04 merged/pushed). M11-04 (#101) integrated at `2dd29a4` / `7dd6f5b`. **Next:** pick the next eligible roadmap item beyond Wave 11 from DEVELOPMENT-PLAN / living gaps / open issues — **not** M10-06 until OA-20. Owner-gated remain: OA-20 (M10-06 claim), OA-21 (optional Unified CLI TE/EGM), #29 release 0.1, OA-11/15/17. Lease epoch 5 = `2cdb5708`.
+**Wave 12 in flight.** M12-01 (#102) IMPL `fe2fb6c6` / worker `b85cd73c` (`impl-m12-01-deeplink`) on `task/m12-01-setup-deeplink`. On finish: review, archive OpenSpec, merge, push, close #102. M10-06 remains OA-20 (ESCALATE re-acked; do not revive primary `92f67aac`). Owner-gated: OA-20, OA-21, #29, OA-11/15/17. Lease epoch 5 = `2cdb5708`.
 
 
 ## 9. Continuity procedure

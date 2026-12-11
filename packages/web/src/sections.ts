@@ -69,6 +69,8 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'tasks',
   'providers',
   'setup',
+  'roles',
+  'recipes',
   'logs',
   'approvals',
   'skills',

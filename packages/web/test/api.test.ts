@@ -187,6 +187,80 @@ test('getLicences returns the notices entries (scenario: Web UI About view lists
   });
 });
 
+test('roles client hits the live routes with the exact bodies (M10-04)', async () => {
+  const mod = await import('../src/api.ts');
+  const config = { version: 1, assignments: [{ role: 'coder', enabled: true, chain: ['a/b'], rules: { freeOnly: true, budgetCeiling: null, requireToolCalls: true } }] };
+  await withFetch((url) => {
+    if (url === '/v1/roles') return { status: 200, body: { roles: config } };
+    if (url === '/v1/roles/preview') return { status: 200, body: { preview: { computedAt: 'x', roles: [{ role: 'coder', active: 'a/b', reason: 'chain-primary', fallbacks: [] }] } } };
+    if (url === '/v1/setup/discovery') return { status: 200, body: { agents: [{ models: ['a/b'] }], gateways: [], localServers: [] } };
+    if (url === '/v1/overlay') return { status: 200, body: { overlay: [{ provider: 'a', model: 'b' }] } };
+    return { status: 200, body: { roles: config } };
+  }, async (calls) => {
+    const roles = await mod.getRoles();
+    assert.equal(roles.ok, true);
+    if (roles.ok) assert.deepEqual(roles.value, config);
+    const preview = await mod.getRolesPreview();
+    assert.equal(preview.ok, true);
+    if (preview.ok) assert.equal(preview.value.roles[0]?.active, 'a/b');
+    const models = await mod.getDiscoveryModels();
+    assert.equal(models.ok, true);
+    if (models.ok) assert.deepEqual(models.value.agents?.[0]?.models, ['a/b']);
+    const overlay = await mod.getOverlayEntries();
+    assert.equal(overlay.ok, true);
+    if (overlay.ok) assert.equal(overlay.value[0]?.model, 'b');
+    const put = await mod.putRoles({ roles: config });
+    assert.equal(put.ok, true);
+    const putCall = calls.find((c) => c.url === '/v1/roles' && c.init?.method === 'PUT');
+    assert.deepEqual(JSON.parse(String(putCall?.init?.body)), { roles: config });
+  });
+});
+
+test('putRoles surfaces the verbatim server refusal (scenario: Human-only refusal is shown, draft kept)', async () => {
+  const mod = await import('../src/api.ts');
+  await withFetch(() => ({ status: 403, body: { error: { code: 'insufficient-scope', message: 'principal "bot" (remote) may not change account or policy state' } } }), async () => {
+    const result = await mod.putRoles({ roles: { version: 1, assignments: [] } });
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.match(result.serverMessage ?? '', /may not change account or policy state/);
+      assert.equal(result.failure.kind, 'not-admitted');
+    }
+  });
+});
+
+test('recipes client hits the routes with exact plan/apply/import bodies (M10-04)', async () => {
+  const mod = await import('../src/api.ts');
+  const plan = { planId: 'p1', recipeId: 'free-student', changes: [], missing: [], unverifiedFree: [] };
+  await withFetch((url) => {
+    if (url === '/v1/recipes') return { status: 200, body: { recipes: [{ id: 'free-student', name: 'Free student', tagline: 't', audience: 'student', costClass: 'free', evidenceDate: '2026-12-11' }] } };
+    if (url === '/v1/recipes/free-student') return { status: 200, body: { recipe: { id: 'free-student', description: 'd', requires: [], config: {}, roles: {}, overlayEntries: [] } } };
+    if (url.endsWith('/plan')) return { status: 200, body: { plan } };
+    if (url.endsWith('/apply')) return { status: 200, body: { applied: plan } };
+    if (url === '/v1/recipes/import') return { status: 200, body: { recipe: { id: 'mine' } } };
+    return { status: 404, body: { error: { code: 'not-found', message: 'nope' } } };
+  }, async (calls) => {
+    const list = await mod.listRecipes();
+    assert.equal(list.ok, true);
+    if (list.ok) assert.equal(list.value[0]?.id, 'free-student');
+    const detail = await mod.getRecipe('free-student');
+    assert.equal(detail.ok, true);
+    if (detail.ok) assert.equal(detail.value.description, 'd');
+    const planned = await mod.planRecipe('free-student');
+    assert.equal(planned.ok, true);
+    if (planned.ok) assert.equal(planned.value.planId, 'p1');
+    const planCall = calls.find((c) => c.url.endsWith('/plan'));
+    assert.equal(planCall?.init?.method, 'POST');
+    const applied = await mod.applyRecipe('free-student', { planId: 'p1', confirmOverlay: false });
+    assert.equal(applied.ok, true);
+    const applyCall = calls.find((c) => c.url.endsWith('/apply'));
+    assert.deepEqual(JSON.parse(String(applyCall?.init?.body)), { planId: 'p1', confirmOverlay: false });
+    const imported = await mod.importRecipe({ id: 'mine' });
+    assert.equal(imported.ok, true);
+    const importCall = calls.find((c) => c.url === '/v1/recipes/import');
+    assert.deepEqual(JSON.parse(String(importCall?.init?.body)), { recipe: { id: 'mine' } });
+  });
+});
+
 test('getLicences maps the 501 (no notices) case to a classified failure (scenario: Missing notices file is explicit, not fabricated)', async () => {
   const mod = await import('../src/api.ts');
   await withFetch(() => ({ status: 501, body: { error: { code: 'not-implemented', message: 'licences unavailable' } } }), async () => {

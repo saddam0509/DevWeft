@@ -24,11 +24,30 @@ export type {
   ConnectionTestResult,
   DiscoveryReport,
   OverlayEntryView,
-  Recipe,
   RecipePlan,
-  RecipeSummary,
   RolesPreview,
 } from './setup-model.ts';
+
+// Shared recipe reads below return the setup-model shapes (the
+// narrower, wizard-canonical types). The M10-04 recipes surface
+// (recipes-view.ts) accepts them structurally: its view-model types
+// widen audience/costClass and do not read `roles` beyond presence.
+
+// M10-04 roles/recipes shapes (roles.ts / recipes.ts): the same wire
+// payloads the setup wizard reads through setup-model.ts above.
+import type {
+  DiscoveryModelsView as DiscoveryModelsForRoles,
+  OverlayRowsView as OverlayRowsForRoles,
+  RolesConfig,
+} from './roles.ts';
+
+export type {
+  DiscoveryModelsView,
+  OverlayRowsView,
+  RoleModelCandidate,
+  RolesConfig,
+} from './roles.ts';
+export type { Recipe, RecipeSummary } from './recipes.ts';
 
 export interface TaskSummary {
   id: string;
@@ -264,7 +283,16 @@ export interface VaultCommandOutcomeView {
   result?: VaultConnectionTestView | undefined;
 }
 
-async function sendJson(path: string, method: string, body?: unknown): Promise<ApiResult<unknown>> {
+/**
+ * One same-origin JSON send for every non-GET caller (vault POST/DELETE,
+ * roles PUT, recipes POST): envelope failures ride along with the
+ * verbatim server message so refusals reach the user unrewritten.
+ */
+async function sendJson(
+  path: string,
+  method: string,
+  body?: unknown,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -285,36 +313,29 @@ async function sendJson(path: string, method: string, body?: unknown): Promise<A
   if (!res.ok || envelope?.error) {
     const code = envelope?.error?.code ?? 'unknown';
     const message = envelope?.error?.message ?? `request failed (${res.status})`;
-    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
+    return {
+      ok: false,
+      failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }),
+      serverMessage: envelope?.error?.message,
+    };
   }
   return { ok: true, value: parsed };
 }
 
-/** POST JSON once; the server envelope is authoritative (M10-03 additions). */
-async function postJson(path: string, body: unknown): Promise<ApiResult<unknown>> {
-  let res: Response;
-  try {
-    res = await fetch(path, {
-      method: 'POST',
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
-  }
-  let parsed: unknown = null;
-  try {
-    parsed = await res.json();
-  } catch {
-    parsed = null;
-  }
-  const envelope = parsed as { error?: { code?: string; message?: string } } | null;
-  if (!res.ok || envelope?.error) {
-    const code = envelope?.error?.code ?? 'unknown';
-    const message = envelope?.error?.message ?? `request failed (${res.status})`;
-    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
-  }
-  return { ok: true, value: parsed };
+/** PUT one JSON body (roles save); the refusal message rides along verbatim (M10-04 D4). */
+export async function putJson(
+  path: string,
+  body: unknown,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson(path, 'PUT', body);
+}
+
+/** POST one JSON command (recipes plan/apply/import); envelope is authoritative. */
+export async function postJson(
+  path: string,
+  body: unknown,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson(path, 'POST', body);
 }
 
 /** `GET /v1/vault/status` (read scope): backend kind + locked state. */
@@ -391,7 +412,42 @@ export async function refreshDiscovery(): Promise<ApiResult<DiscoveryReport>> {
   return { ok: true, value: result.value as DiscoveryReport };
 }
 
-/** Starter recipes (M10-03): bundled + imported summaries. */
+// --- Roles designer + recipes gallery (M10-04, DW-003/DW-005;
+// ADR-041 decisions 3–4/6): same routes; the roles view reads the
+// narrow candidate/preview shapes in roles.ts and the recipes shapes
+// in recipes.ts, while the setup wizard above uses setup-model.ts.
+// Both type families describe the same wire payloads.
+
+/** Saved roles config (M10-04): `GET /v1/roles` → `{ roles }`. */
+export async function getRoles(): Promise<ApiResult<RolesConfig>> {
+  const result = await getJson('/v1/roles');
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { roles: RolesConfig }).roles };
+}
+
+/** Save the roles draft (M10-04): one PUT; the refusal message rides along verbatim. */
+export async function putRoles(body: { roles: RolesConfig }): Promise<ApiResult<RolesConfig> & { serverMessage?: string | undefined }> {
+  const result = await putJson('/v1/roles', body);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { roles: RolesConfig }).roles };
+}
+
+/** Discovery report narrowed for the chain picker (M10-04). */
+export async function getDiscoveryModels(): Promise<ApiResult<DiscoveryModelsForRoles>> {
+  const result = await getJson('/v1/setup/discovery');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as DiscoveryModelsForRoles };
+}
+
+/** Reviewed overlay rows narrowed for the chain picker (M10-04). */
+export async function getOverlayEntries(): Promise<ApiResult<OverlayRowsForRoles[]>> {
+  const result = await getJson('/v1/overlay');
+  if (!result.ok) return result;
+  const body = result.value as { overlay?: OverlayRowsForRoles[] };
+  return { ok: true, value: body.overlay ?? [] };
+}
+
+/** Recipe summaries (M10-04): `GET /v1/recipes` → `{ recipes }`. */
 export async function listRecipes(): Promise<ApiResult<RecipeSummary[]>> {
   const result = await getJson('/v1/recipes');
   if (!result.ok) return result;
@@ -399,25 +455,25 @@ export async function listRecipes(): Promise<ApiResult<RecipeSummary[]>> {
   return { ok: true, value: body.recipes ?? [] };
 }
 
-/** One recipe's full detail (M10-03). */
+/** One recipe's full detail (M10-03/M10-04): `GET /v1/recipes/:id` → `{ recipe }`. */
 export async function getRecipe(id: string): Promise<ApiResult<Recipe>> {
   const result = await getJson(`/v1/recipes/${encodeURIComponent(id)}`);
   if (!result.ok) return result;
   return { ok: true, value: (result.value as { recipe: Recipe }).recipe };
 }
 
-/** Dry-run a recipe against this machine (M10-03): writes nothing. */
-export async function planRecipe(id: string): Promise<ApiResult<RecipePlan>> {
+/** Dry-run a recipe against this machine (M10-03/M10-04): writes nothing. */
+export async function planRecipe(id: string): Promise<ApiResult<RecipePlan> & { serverMessage?: string | undefined }> {
   const result = await postJson(`/v1/recipes/${encodeURIComponent(id)}/plan`, {});
   if (!result.ok) return result;
   return { ok: true, value: (result.value as { plan: RecipePlan }).plan };
 }
 
-/** Apply a planned recipe (M10-03): server requires a live planId. */
+/** Apply a planned recipe (M10-03/M10-04): server requires a live planId. */
 export async function applyRecipe(
   id: string,
   body: { planId: string; confirmOverlay: boolean },
-): Promise<ApiResult<RecipePlan>> {
+): Promise<ApiResult<RecipePlan> & { serverMessage?: string | undefined }> {
   const result = await postJson(`/v1/recipes/${encodeURIComponent(id)}/apply`, body);
   if (!result.ok) return result;
   return { ok: true, value: (result.value as { applied: RecipePlan }).applied };
@@ -466,7 +522,12 @@ export async function installAgentPlugin(
   return { ok: true, value: result.value as AgentPluginInstallResult };
 }
 
-/** Roles preview: which model each role will use now, and why not (M10-03). */
+/**
+ * Roles preview: which model each role will use now, and why not
+ * (M10-03/M10-04). setup-model's shape is the richer wire type; the
+ * roles designer's narrower shape (roles.ts) is structurally
+ * compatible — one function serves both surfaces.
+ */
 export async function getRolesPreview(): Promise<ApiResult<RolesPreview>> {
   const result = await getJson('/v1/roles/preview');
   if (!result.ok) return result;
@@ -479,6 +540,13 @@ export async function listOverlay(): Promise<ApiResult<OverlayEntryView[]>> {
   if (!result.ok) return result;
   const body = result.value as { overlay?: OverlayEntryView[] };
   return { ok: true, value: body.overlay ?? [] };
+}
+
+/** Import a recipe (M10-04): `POST /v1/recipes/import` → `{ recipe }` summary. */
+export async function importRecipe(recipe: unknown): Promise<ApiResult<RecipeSummary> & { serverMessage?: string | undefined }> {
+  const result = await postJson('/v1/recipes/import', { recipe });
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { recipe: RecipeSummary }).recipe };
 }
 
 /** POST an approval decision; the server envelope is authoritative. */

@@ -1544,6 +1544,128 @@ tbody tr:nth-child(even) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+}
+
+/* Roles designer + recipes gallery (M10-04, ADR-041 decisions 4/6):
+   token-based surfaces only; no animation beyond the shell (drag uses
+   no transition, reduced-motion rules below cover everything). */
+.roles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: var(--space-2);
+}
+
+.role-card {
+  margin: 0;
+}
+
+.chain-list {
+  list-style: none;
+  margin: 0 0 var(--space-1);
+  padding: 0;
+}
+
+.chain-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: var(--space-1);
+  margin: 0 0 var(--space-1);
+}
+
+.chain-pos {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chain-model {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.chain-handle {
+  cursor: grab;
+  color: var(--text-muted);
+  padding: 0 var(--space-1);
+}
+
+.chain-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chain-add select,
+.chain-add input {
+  max-width: 100%;
+}
+
+.role-rules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.role-preview {
+  border-top: 1px solid var(--border-hairline);
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.preview-list,
+.preview-fallbacks,
+.plan-changes,
+.plan-missing,
+.plan-unverified,
+.recipe-requires,
+.recipe-overlay {
+  margin: var(--space-1) 0;
+  padding-left: var(--space-3);
+}
+
+.save-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+}
+
+.save-refusal {
+  border: 1px solid var(--state-failed);
+  background: var(--state-failed-tint);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+}
+
+.unsaved-guard {
+  border: 1px solid var(--state-review);
+  background: var(--state-review-tint);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  margin: var(--space-2) 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.unsaved-guard p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.recipes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: var(--space-2);
   margin-bottom: var(--space-2);
 }
@@ -1679,6 +1801,60 @@ tbody tr:nth-child(even) {
 .setup-test-rejected { color: var(--state-failed); }
 .setup-test-unreachable, .setup-test-failed { color: var(--state-review); }
 .setup-failure { color: var(--state-failed); }
+
+.recipe-card {
+  margin: 0;
+}
+
+.recipe-detail {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  padding: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.recipe-plan,
+.recipe-applied {
+  border-top: 1px solid var(--border-hairline);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+.apply-confirm {
+  border: 1px solid var(--state-review);
+  background: var(--state-review-tint);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  margin: var(--space-2) 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.import-preview {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: var(--space-1) var(--space-2);
+  margin: var(--space-1) 0;
+}
+
+/* Phones (390 px): controls stack full-width so nothing is clipped. */
+@media (max-width: 720px) {
+  .chain-add select,
+  .chain-add input,
+  .role-rules input {
+    flex: 1 1 100%;
+  }
+
+  .save-bar button,
+  .unsaved-guard button,
+  .apply-confirm button {
+    flex: 1 1 auto;
+  }
+}
 
 /* Reduced motion (M9-01 + correction 1): everything animated above
    settles to instant/static under the user's preference — the aurora

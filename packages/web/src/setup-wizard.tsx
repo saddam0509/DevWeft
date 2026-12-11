@@ -24,11 +24,9 @@ import {
   type AgentPluginOffer,
   type ConnectionTestResult,
   type DiscoveryReport,
-  type Recipe,
   type RecipePlan,
-  type RecipeSummary,
-  type RolesPreview,
 } from './api.ts';
+import type { Recipe, RecipeSummary, RolesPreview } from './setup-model.ts';
 import { SetupWizardView } from './setup-view.ts';
 import {
   SETUP_STEP_ORDER,

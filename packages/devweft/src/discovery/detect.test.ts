@@ -420,6 +420,136 @@ test('401 from the config-discovered OmniRoute endpoint is reachable with authRe
   }
 });
 
+// M10-01 (ADR-042): per-agent plugin detection — Claude via
+// `plugin list --json`, Codex via JSON when supported, OpenCode via its
+// plugins folder file. Each probe failure degrades to `installed: null`
+// without breaking the scan; order is tokeneconomizer then egm.
+test('claude plugin list --json reports both plugins with enabled and version', async () => {
+  const { runner, calls } = scriptedRunner({
+    'which claude': ok(`${HOME}/.local/bin/claude\n`),
+    'claude --version': ok('2.0.0\n'),
+    'claude plugin list --json': ok(JSON.stringify([
+      { id: 'other@market', version: '1.0.0', enabled: true },
+      { id: 'egm@egm', version: '0.2.0', enabled: true },
+      { id: 'tokeneconomizer@tokeneconomizer', version: '0.1.0', enabled: false },
+    ])),
+  });
+  const svc = makeService({ runner });
+  const report = await svc.scan(false);
+  const claude = report.agents.find((a) => a.id === 'claude-code');
+  assert.ok(claude);
+  assert.deepEqual(claude.plugins, [
+    { id: 'tokeneconomizer', installed: true, enabled: false, version: '0.1.0' },
+    { id: 'egm', installed: true, enabled: true, version: '0.2.0' },
+  ]);
+  assert.ok(calls.some((c) => c === 'claude plugin list --json'), 'probed via argv array');
+  assert.ok(!calls.some((c) => c.includes('shell') || c.includes('-c ')), 'no shell invocation');
+});
+
+test('claude plugin probe failures degrade to null entries, scan intact', async () => {
+  for (const bad of [null, { code: 1, stdout: '', stderr: 'boom' }, ok('not json'), ok('{"not":"an array"}')]) {
+    const { runner } = scriptedRunner({
+      'which claude': ok(`${HOME}/.local/bin/claude\n`),
+      'claude --version': ok('2.0.0\n'),
+      'claude plugin list --json': bad as CommandResult | null,
+    });
+    const svc = makeService({ runner });
+    const report = await svc.scan(false);
+    const claude = report.agents.find((a) => a.id === 'claude-code');
+    assert.ok(claude);
+    assert.equal(claude.installed, true, 'agent still installed');
+    assert.equal(report.agents.length, 5);
+    for (const p of claude.plugins ?? []) {
+      assert.equal(p.installed, null, `${p.id} unknown, never guessed`);
+      assert.equal(p.enabled, null);
+      assert.equal(p.version, null);
+    }
+  }
+});
+
+test('claude plugins absent from the list report installed:false', async () => {
+  const { runner } = scriptedRunner({
+    'which claude': ok(`${HOME}/.local/bin/claude\n`),
+    'claude --version': ok('2.0.0\n'),
+    'claude plugin list --json': ok('[]'),
+  });
+  const svc = makeService({ runner });
+  const report = await svc.scan(false);
+  const claude = report.agents.find((a) => a.id === 'claude-code');
+  assert.deepEqual(claude?.plugins, [
+    { id: 'tokeneconomizer', installed: false, enabled: null, version: null },
+    { id: 'egm', installed: false, enabled: null, version: null },
+  ]);
+});
+
+test('codex plugin list --json maps pluginId entries; unsupported degrades to null', async () => {
+  const supported = scriptedRunner({
+    'which codex': ok(`${HOME}/.local/bin/codex\n`),
+    'codex --version': ok('0.50.0\n'),
+    'codex plugin list --json': ok(JSON.stringify({
+      installed: [
+        { pluginId: 'documents@openai-primary-runtime', name: 'documents', version: '1.0.0', installed: true, enabled: true },
+        { pluginId: 'egm@egm', name: 'egm', version: '0.2.0', installed: true, enabled: true },
+      ],
+    })),
+  });
+  let svc = makeService({ runner: supported.runner });
+  let report = await svc.scan(false);
+  const codex = report.agents.find((a) => a.id === 'codex');
+  assert.deepEqual(codex?.plugins, [
+    { id: 'tokeneconomizer', installed: false, enabled: null, version: null },
+    { id: 'egm', installed: true, enabled: true, version: '0.2.0' },
+  ]);
+  assert.ok(supported.calls.some((c) => c === 'codex plugin list --json'));
+
+  const unsupported = scriptedRunner({
+    'which codex': ok(`${HOME}/.local/bin/codex\n`),
+    'codex --version': ok('0.50.0\n'),
+    'codex plugin list --json': { code: 2, stdout: 'error: unexpected argument', stderr: '' },
+  });
+  svc = makeService({ runner: unsupported.runner });
+  report = await svc.scan(false);
+  const codex2 = report.agents.find((a) => a.id === 'codex');
+  for (const p of codex2?.plugins ?? []) assert.equal(p.installed, null, `${p.id} null when --json unsupported`);
+});
+
+test('opencode tokeneconomizer.ts presence maps to installed; egm stays null', async () => {
+  const tePath = `${HOME}/.config/opencode/plugins/tokeneconomizer.ts`;
+  const present = scriptedRunner({
+    'which opencode': ok(`${HOME}/.opencode/bin/opencode\n`),
+    'opencode --version': ok('1.0.0\n'),
+    'opencode models': ok('openai/gpt-5\n'),
+  });
+  let svc = makeService({ runner: present.runner, fileExists: (p) => p === tePath });
+  let report = await svc.scan(false);
+  let oc = report.agents.find((a) => a.id === 'opencode');
+  assert.deepEqual(oc?.plugins, [
+    { id: 'tokeneconomizer', installed: true, enabled: null, version: null },
+    { id: 'egm', installed: null, enabled: null, version: null },
+  ]);
+
+  svc = makeService({ runner: present.runner, fileExists: () => false });
+  report = await svc.scan(false);
+  oc = report.agents.find((a) => a.id === 'opencode');
+  assert.deepEqual(oc?.plugins, [
+    { id: 'tokeneconomizer', installed: false, enabled: null, version: null },
+    { id: 'egm', installed: null, enabled: null, version: null },
+  ]);
+});
+
+test('plugins field is absent for uninstalled agents and unchecked agents', async () => {
+  const { runner } = scriptedRunner({
+    'which gemini': ok(`${HOME}/.local/bin/gemini\n`),
+    'gemini --version': ok('0.5.0\n'),
+  });
+  const svc = makeService({ runner });
+  const report = await svc.scan(false);
+  for (const agent of report.agents) {
+    if (agent.id === 'gemini-cli') assert.equal(agent.plugins, undefined, 'gemini-cli is not plugin-checked');
+    else assert.equal(agent.plugins, undefined, `${agent.id} absent when the binary did not resolve or agent unchecked`);
+  }
+});
+
 test('403 marks reachable with authRequired; refused and slow endpoints remain unreachable', async () => {
   const forbidden = await startFake((_url, res) => json(res, 403, { error: 'no' }));
   const slowOllama = await startFake((_url, res) => {

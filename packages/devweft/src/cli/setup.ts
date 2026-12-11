@@ -18,6 +18,14 @@ export interface SetupApiClient {
   request<T>(method: string, path: string, body?: unknown): Promise<ClientOutcome<T>>;
 }
 
+/** One detected agent plugin in the discovery report (ADR-042). */
+export interface DiscoveryPluginBody {
+  id: string;
+  installed: boolean | null;
+  enabled: boolean | null;
+  version: string | null;
+}
+
 /** The `GET /v1/setup/discovery` response body (contract shape). */
 export interface DiscoveryReportBody {
   scannedAt: string;
@@ -29,11 +37,33 @@ export interface DiscoveryReportBody {
     version: string | null;
     signedIn: boolean | null;
     models: string[];
+    plugins?: DiscoveryPluginBody[];
   }>;
   gateways: Array<{ id: string; name: string; url: string | null; reachable: boolean; authRequired?: boolean | undefined; models: string[] }>;
   localServers: Array<{ id: string; url: string | null; reachable: boolean; authRequired?: boolean | undefined; models: Array<{ id: string; sizeGb: number | null }> }>;
   envKeys: Array<{ variable: string; provider: string }>;
   device: { cpuCores: number; memoryGb: number; gpu: string | null; recommendedWorkers: number };
+}
+
+/** The `GET /v1/setup/plugins` response body (contract shape, ADR-042). */
+export interface AgentPluginOfferBody {
+  id: string;
+  name: string;
+  licence: string;
+  summary: string;
+  changes: string[];
+  agents: Array<{ agent: string; installed: boolean | null; installable: boolean; reason: string | null }>;
+}
+
+export interface AgentPluginsBody {
+  plugins: AgentPluginOfferBody[];
+}
+
+/** The `POST /v1/setup/plugins/:id/install` response body (contract shape). */
+export interface AgentPluginInstallBody {
+  ok: boolean;
+  detail: string;
+  commands: string[][];
 }
 
 export interface SetupCommandOptions {
@@ -49,8 +79,45 @@ export interface SetupCommandOptions {
 }
 
 export const SETUP_USAGE =
-  'Usage: devweft setup detect [--refresh] [--json]\n' +
-  '  Show locally discovered agents, loopback gateways/local servers, environment key names and the device summary.\n';
+  'Usage: devweft setup detect [--refresh] [--json] | plugins [--json] | plugins install <id> --agent <agent> [--yes]\n' +
+  '  Show locally discovered agents, loopback gateways/local servers, environment key names and the device summary;\n' +
+  '  list agent plugins (TokenEconomizer, EGM) with per-agent install state, or install one after confirmation.\n';
+
+function printPluginOffers(io: CliIo, body: AgentPluginsBody, json: boolean): void {
+  if (json) {
+    io.stdout(`${jsonLine(body)}\n`);
+    return;
+  }
+  io.stdout('devweft setup plugins\n\n');
+  for (const offer of body.plugins) {
+    io.stdout(`${sanitize(offer.id)}  ${sanitize(offer.name)} (${sanitize(offer.licence)})\n`);
+    io.stdout(`  ${sanitize(offer.summary)}\n`);
+    for (const change of offer.changes) io.stdout(`  - ${sanitize(change)}\n`);
+    for (const row of offer.agents) {
+      const state = row.installed === true
+        ? 'installed'
+        : row.installed === false
+          ? 'not installed'
+          : 'state unknown';
+      const installable = row.installable ? 'installable' : `not installable${row.reason ? ` — ${sanitize(row.reason)}` : ''}`;
+      io.stdout(`  ${sanitize(row.agent)}: ${state} · ${installable}\n`);
+    }
+    io.stdout('\n');
+  }
+  io.stdout('Install with: devweft setup plugins install <id> --agent <agent>\n');
+}
+
+function printInstallResult(io: CliIo, result: AgentPluginInstallBody, json: boolean): void {
+  if (json) {
+    io.stdout(`${jsonLine(result)}\n`);
+    return;
+  }
+  io.stdout(`${sanitize(result.detail)}\n`);
+  if (result.commands.length > 0) {
+    io.stdout('Commands run:\n');
+    for (const argv of result.commands) io.stdout(`  ${argv.map((a) => sanitize(a)).join(' ')}\n`);
+  }
+}
 
 function printReport(io: CliIo, report: DiscoveryReportBody, json: boolean): void {
   if (json) {
@@ -128,6 +195,8 @@ export async function runSetupCommand(options: SetupCommandOptions, io: CliIo): 
       options: {
         json: { type: 'boolean' },
         refresh: { type: 'boolean' },
+        agent: { type: 'string' },
+        yes: { type: 'boolean' },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
       },
@@ -137,9 +206,28 @@ export async function runSetupCommand(options: SetupCommandOptions, io: CliIo): 
     return EXIT_USAGE;
   }
   const positionals = parsed.positionals;
-  if (positionals.length !== 1 || positionals[0] !== 'detect') {
-    io.stderr(`${SETUP_USAGE}devweft setup: expected "detect"\n`);
+  const isDetect = positionals.length === 1 && positionals[0] === 'detect';
+  const isList = positionals.length === 1 && positionals[0] === 'plugins';
+  const isInstall = positionals.length === 3 && positionals[0] === 'plugins' && positionals[1] === 'install';
+  if (!isDetect && !isList && !isInstall) {
+    io.stderr(`${SETUP_USAGE}devweft setup: expected "detect", "plugins", or "plugins install <id> --agent <agent>"\n`);
     return EXIT_USAGE;
+  }
+  if (isInstall) {
+    const agent = parsed.values.agent;
+    if (typeof agent !== 'string' || agent === '') {
+      io.stderr(`${SETUP_USAGE}devweft setup: plugins install requires --agent <agent>\n`);
+      return EXIT_USAGE;
+    }
+    // Confirmation before dialling (M10-01, ADR-042): without `--yes`,
+    // anything but a `y…` answer refuses with nothing dialled.
+    if (parsed.values.yes !== true) {
+      const answer = await io.prompt(`Install ${positionals[2]} for ${agent}? (y/N) `);
+      if (!/^y/i.test(answer.trim())) {
+        io.stderr(`devweft setup plugins install: refused — confirmation not given; nothing was installed\n`);
+        return EXIT_USAGE;
+      }
+    }
   }
   const refresh = parsed.values.refresh === true;
 
@@ -155,13 +243,42 @@ export async function runSetupCommand(options: SetupCommandOptions, io: CliIo): 
     client = connected.value;
   }
 
-  const res = refresh
-    ? await client.request<DiscoveryReportBody>('POST', '/v1/setup/discovery/refresh', {})
-    : await client.request<DiscoveryReportBody>('GET', '/v1/setup/discovery');
+  if (isDetect) {
+    const res = refresh
+      ? await client.request<DiscoveryReportBody>('POST', '/v1/setup/discovery/refresh', {})
+      : await client.request<DiscoveryReportBody>('GET', '/v1/setup/discovery');
+    if (!res.ok) {
+      io.stderr(`devweft setup: ${sanitize(res.message)}\n`);
+      return res.exitCode;
+    }
+    printReport(io, res.value, options.json);
+    return EXIT_OK;
+  }
+
+  if (isList) {
+    const res = await client.request<AgentPluginsBody>('GET', '/v1/setup/plugins');
+    if (!res.ok) {
+      io.stderr(`devweft setup: ${sanitize(res.message)}\n`);
+      return res.exitCode;
+    }
+    printPluginOffers(io, res.value, options.json);
+    return EXIT_OK;
+  }
+
+  // isInstall: prompt already answered (or --yes); the server re-checks
+  // confirm + human principal before running anything.
+  const pluginId = positionals[2] as string;
+  const agent = parsed.values.agent as string;
+  const res = await client.request<AgentPluginInstallBody>(
+    'POST',
+    `/v1/setup/plugins/${encodeURIComponent(pluginId)}/install`,
+    { agent, confirm: true },
+  );
   if (!res.ok) {
     io.stderr(`devweft setup: ${sanitize(res.message)}\n`);
     return res.exitCode;
   }
-  printReport(io, res.value, options.json);
-  return EXIT_OK;
+  printInstallResult(io, res.value, options.json);
+  // `ok: false` (refused/failed install) is a failure the user must see.
+  return res.value.ok ? EXIT_OK : 1;
 }

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots, OwnerOnlyDirCheck } from '../platform/index.ts';
 import { createSandboxBackend, platformTier } from '../sandbox/index.ts';
-import { agentManagerDefinition, opencodeDefinition, resolveAgentHomeFolders, resolveAgentLaunchPaths } from '../execution/index.ts';
+import { agentManagerDefinition, opencodeDefinition, resolveAgentHomeFolders, resolveAgentLaunchPaths, resolveTokenEconomizerBinds } from '../execution/index.ts';
 import type { AgentCliDefinition } from '../execution/index.ts';
 import { createRedactor } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
@@ -226,6 +226,17 @@ function agentPathsL1Info(env: Record<string, string | undefined>, home: string 
   });
 }
 
+/**
+ * TokenEconomizer binds doctor reports (M10-01, ADR-042): exactly what
+ * `resolveTokenEconomizerBinds` will bind at L1/L2 — the state folder
+ * read-write when present, the OpenCode plugin folder read-only when
+ * its symlink exists. Names only; nothing is created or read.
+ */
+function tokenEconomizerBindsInfo(env: Record<string, string | undefined>, home: string | undefined): { readOnly: string[]; writable: string[] } {
+  const binds = resolveTokenEconomizerBinds(home === undefined ? { env } : { env, home });
+  return { readOnly: binds.readOnlyPaths, writable: binds.writablePaths };
+}
+
 function repositoryPath(cwd: string): string | undefined {
   // The platform doctor warns about WSL2/network paths for repositories;
   // the CLI passes the invocation directory when it looks like a repo root.
@@ -265,6 +276,7 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
       checks: report.checks,
       sandboxLevels: levels.map((l) => ({ level: l.level, available: l.available, label: l.label, ...(l.reason ? { reason: l.reason } : {}) })),
       agentPathsL1: agentPathsL1Info(process.env, options.home),
+      tokenEconomizerBinds: tokenEconomizerBindsInfo(process.env, options.home),
       platformTier: platformTier(process.platform),
       outboundDestinations: report.outboundDestinations,
       reviewedOverlay: {
@@ -346,6 +358,14 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
       for (const p of agent.writable) io.stdout(`      writable:  ${sanitize(p)}\n`);
       if (agent.readOnly.length === 0 && agent.writable.length === 0) io.stdout('      (none on this host)\n');
     }
+    // M10-01 (ADR-042): TokenEconomizer binds at L1/L2 — state folder
+    // read-write when present, OpenCode plugin folder read-only when
+    // its symlink exists. Absent paths change nothing.
+    const teInfo = tokenEconomizerBindsInfo(process.env, options.home);
+    io.stdout('    tokeneconomizer:\n');
+    for (const p of teInfo.readOnly) io.stdout(`      read-only: ${sanitize(p)}\n`);
+    for (const p of teInfo.writable) io.stdout(`      writable:  ${sanitize(p)}\n`);
+    if (teInfo.readOnly.length === 0 && teInfo.writable.length === 0) io.stdout('      (none on this host)\n');
     io.stdout('  prerequisites:\n');
     if (process.platform === 'linux') {
       io.stdout('    bwrap (L1), systemd-run or prlimit (limits)\n');

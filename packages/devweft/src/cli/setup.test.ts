@@ -8,7 +8,7 @@ import type { DataRoots } from '../platform/index.ts';
 import { EXIT_OK, EXIT_USAGE, EXIT_UNREACHABLE } from './client.ts';
 import type { ClientOutcome } from './client.ts';
 import { runSetupCommand } from './setup.ts';
-import type { SetupApiClient, DiscoveryReportBody } from './setup.ts';
+import type { SetupApiClient, DiscoveryReportBody, AgentPluginsBody, AgentPluginInstallBody } from './setup.ts';
 import type { CliIo } from './index.ts';
 
 // M9-03 (ADR-041 decision 5; ADR-017/018/020): `devweft setup detect` is a
@@ -22,17 +22,18 @@ interface Capture {
   err: string[];
 }
 
-function ioFor(cwd: string): Capture {
+function ioFor(cwd: string, answer = ''): Capture & { prompts: string[] } {
   const out: string[] = [];
   const err: string[] = [];
+  const prompts: string[] = [];
   const io: CliIo = {
     stdout: (t: string) => { out.push(t); },
     stderr: (t: string) => { err.push(t); },
-    prompt: async () => '',
+    prompt: async (q: string) => { prompts.push(q); return answer; },
     cwd,
     env: {},
   };
-  return { io, out, err };
+  return { io, out, err, prompts };
 }
 
 function rootsFor(home: string): DataRoots {
@@ -194,5 +195,190 @@ test('setup usage errors exit 2 before connecting', async () => {
       assert.match(cap.err.join(''), /Usage: devweft setup detect/);
     }
     assert.equal(calls.length, 0, 'no request issued for usage errors');
+  });
+});
+
+// M10-01 (ADR-042): `setup plugins` catalogue + consent-gated install,
+// loopback client only — never the store.
+
+const pluginsBody: AgentPluginsBody = {
+  plugins: [
+    {
+      id: 'tokeneconomizer',
+      name: 'TokenEconomizer',
+      licence: 'MIT',
+      summary: 'Cuts session cost by injecting per-repository facts.',
+      changes: ['Installs session hooks; state in ~/.tokeneconomizer.'],
+      agents: [
+        { agent: 'claude-code', installed: true, installable: true, reason: null },
+        { agent: 'codex', installed: null, installable: false, reason: 'Codex marketplace install is not offered yet' },
+        { agent: 'opencode', installed: true, installable: true, reason: null },
+      ],
+    },
+    {
+      id: 'egm',
+      name: 'Elephant-Goldfish Model',
+      licence: 'Apache-2.0',
+      summary: 'Fresh-eyes reviewer agents.',
+      changes: ['Adds reviewer skills only.'],
+      agents: [
+        { agent: 'claude-code', installed: false, installable: true, reason: null },
+        { agent: 'codex', installed: null, installable: false, reason: 'Codex marketplace install is not offered yet' },
+        { agent: 'opencode', installed: null, installable: false, reason: 'no documented OpenCode install marker' },
+      ],
+    },
+  ],
+};
+
+function routedClient(routes: Record<string, unknown>): {
+  client: SetupApiClient;
+  calls: Array<{ method: string; path: string; body?: unknown }>;
+} {
+  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+  const client: SetupApiClient = {
+    async request<T>(method: string, path: string, body?: unknown): Promise<ClientOutcome<T>> {
+      calls.push({ method, path, body });
+      const value = routes[`${method} ${path}`];
+      if (value === undefined) return { ok: false, exitCode: 1, message: `no stub for ${method} ${path}` } as ClientOutcome<T>;
+      return { ok: true, value: value as T };
+    },
+  };
+  return { client, calls };
+}
+
+test('setup plugins renders the catalogue and reads the plugins route', async () => {
+  await withTempHome(async (home) => {
+    const { client, calls } = routedClient({ 'GET /v1/setup/plugins': pluginsBody });
+    const cap = ioFor(home);
+    const code = await runSetupCommand({ roots: rootsFor(home), args: ['plugins'], json: false, client }, cap.io);
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ['GET /v1/setup/plugins']);
+    const text = cap.out.join('');
+    assert.match(text, /tokeneconomizer\s+TokenEconomizer \(MIT\)/);
+    assert.match(text, /claude-code: installed · installable/);
+    assert.match(text, /codex: state unknown · not installable — Codex marketplace install is not offered yet/);
+    assert.match(text, /egm\s+Elephant-Goldfish Model \(Apache-2\.0\)/);
+    assert.match(text, /opencode: state unknown · not installable — no documented OpenCode install marker/);
+    assert.match(text, /devweft setup plugins install <id> --agent <agent>/);
+  });
+});
+
+test('setup plugins --json emits the catalogue object verbatim', async () => {
+  await withTempHome(async (home) => {
+    const { client } = routedClient({ 'GET /v1/setup/plugins': pluginsBody });
+    const cap = ioFor(home);
+    const code = await runSetupCommand({ roots: rootsFor(home), args: ['plugins', '--json'], json: true, client }, cap.io);
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    const parsed = JSON.parse(cap.out.join('')) as AgentPluginsBody;
+    assert.equal(parsed.plugins.length, 2);
+    assert.equal(parsed.plugins[1]?.id, 'egm');
+  });
+});
+
+const installOk: AgentPluginInstallBody = {
+  ok: true,
+  detail: 'TokenEconomizer installed for Claude Code (user scope); tool pruning set to propose-only.',
+  commands: [
+    ['claude', 'plugin', 'marketplace', 'add', '/data/agent-plugins/tokeneconomizer', '--scope', 'user'],
+    ['claude', 'plugin', 'install', 'tokeneconomizer@tokeneconomizer', '--scope', 'user'],
+  ],
+};
+
+test('plugins install declined at the prompt exits 2 without dialling', async () => {
+  await withTempHome(async (home) => {
+    const { client, calls } = routedClient({});
+    const cap = ioFor(home, 'n');
+    const code = await runSetupCommand(
+      { roots: rootsFor(home), args: ['plugins', 'install', 'tokeneconomizer', '--agent', 'claude-code'], json: false, client },
+      cap.io,
+    );
+    assert.equal(code, EXIT_USAGE, cap.err.join(''));
+    assert.deepEqual(cap.prompts, ['Install tokeneconomizer for claude-code? (y/N) ']);
+    assert.match(cap.err.join(''), /confirmation not given; nothing was installed/);
+    assert.equal(calls.length, 0, 'nothing dialled when declined');
+  });
+});
+
+test('plugins install --yes posts the confirmed install and prints the commands run', async () => {
+  await withTempHome(async (home) => {
+    const { client, calls } = routedClient({
+      'POST /v1/setup/plugins/tokeneconomizer/install': installOk,
+    });
+    const cap = ioFor(home);
+    const code = await runSetupCommand(
+      { roots: rootsFor(home), args: ['plugins', 'install', 'tokeneconomizer', '--agent', 'claude-code', '--yes'], json: false, client },
+      cap.io,
+    );
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    assert.deepEqual(cap.prompts, [], '--yes skips the prompt');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.path, '/v1/setup/plugins/tokeneconomizer/install');
+    assert.deepEqual(calls[0]?.body, { agent: 'claude-code', confirm: true });
+    const text = cap.out.join('');
+    assert.match(text, /TokenEconomizer installed for Claude Code/);
+    assert.match(text, /Commands run:/);
+    assert.match(text, /claude plugin install tokeneconomizer@tokeneconomizer --scope user/);
+  });
+});
+
+test('plugins install answered y at the prompt dials and prints the result', async () => {
+  await withTempHome(async (home) => {
+    const { client, calls } = routedClient({
+      'POST /v1/setup/plugins/egm/install': {
+        ok: true,
+        detail: 'Elephant-Goldfish Model installed for Claude Code (user scope).',
+        commands: [['claude', 'plugin', 'install', 'egm@egm', '--scope', 'user']],
+      },
+    });
+    const cap = ioFor(home, 'y');
+    const code = await runSetupCommand(
+      { roots: rootsFor(home), args: ['plugins', 'install', 'egm', '--agent', 'claude-code'], json: false, client },
+      cap.io,
+    );
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    assert.deepEqual(cap.prompts, ['Install egm for claude-code? (y/N) ']);
+    assert.equal(calls.length, 1);
+    assert.match(cap.out.join(''), /Elephant-Goldfish Model installed/);
+  });
+});
+
+test('plugins install ok:false prints detail + commands and exits 1', async () => {
+  await withTempHome(async (home) => {
+    const { client } = routedClient({
+      'POST /v1/setup/plugins/tokeneconomizer/install': {
+        ok: false,
+        detail: 'command exited 1: claude plugin marketplace add … — network unreachable',
+        commands: [['claude', 'plugin', 'marketplace', 'add', '/x', '--scope', 'user']],
+      },
+    });
+    const cap = ioFor(home);
+    const code = await runSetupCommand(
+      { roots: rootsFor(home), args: ['plugins', 'install', 'tokeneconomizer', '--agent', 'claude-code', '--yes'], json: false, client },
+      cap.io,
+    );
+    assert.equal(code, 1);
+    assert.match(cap.out.join(''), /network unreachable/);
+  });
+});
+
+test('plugins install without --agent is a usage error before dialling', async () => {
+  await withTempHome(async (home) => {
+    const { client, calls } = routedClient({});
+    const cap = ioFor(home);
+    const code = await runSetupCommand(
+      { roots: rootsFor(home), args: ['plugins', 'install', 'tokeneconomizer', '--yes'], json: false, client },
+      cap.io,
+    );
+    assert.equal(code, EXIT_USAGE);
+    assert.match(cap.err.join(''), /--agent/);
+    assert.equal(calls.length, 0);
+  });
+});
+
+test('setup plugins without a controller reports unreachable (exit 4)', async () => {
+  await withTempHome(async (home) => {
+    const cap = ioFor(home);
+    const code = await runSetupCommand({ roots: rootsFor(home), args: ['plugins'], json: false }, cap.io);
+    assert.equal(code, EXIT_UNREACHABLE, cap.err.join(''));
   });
 });

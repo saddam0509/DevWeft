@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { PassThrough, Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store/index.ts';
@@ -8,6 +9,7 @@ import type { Store } from '../store/index.ts';
 import { createController } from '../controller/index.ts';
 import type { Controller } from '../controller/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
+import type { SandboxBackend, SandboxLevel, SandboxSpec } from '../sandbox/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Checkout } from '../checkout/index.ts';
 import type { Candidate } from '../models/index.ts';
@@ -17,6 +19,7 @@ import {
   opencodeDefinition,
   resolveAgentHomeFolders,
   resolveAgentLaunchPaths,
+  resolveTokenEconomizerBinds,
   type ExecutionBackend,
 } from './index.ts';
 
@@ -197,6 +200,67 @@ test('resolveAgentLaunchPaths: SEA mode binds the executable file under home as 
 });
 
 // ---------------------------------------------------------------------------
+// Pure: TokenEconomizer binds (M10-01, ADR-042)
+// ---------------------------------------------------------------------------
+
+test('resolveTokenEconomizerBinds: present paths bind, absent paths change nothing', () => {
+  const home = scratchHome();
+  try {
+    // Neither path exists yet.
+    assert.deepEqual(resolveTokenEconomizerBinds({ home, env: {} }), { readOnlyPaths: [], writablePaths: [] });
+
+    // State folder alone.
+    mkdirSync(join(home, '.tokeneconomizer'), { recursive: true });
+    assert.deepEqual(resolveTokenEconomizerBinds({ home, env: {} }), {
+      readOnlyPaths: [],
+      writablePaths: [join(home, '.tokeneconomizer')],
+    });
+
+    // A regular (non-symlink) plugin file binds nothing.
+    const pluginsDir = join(home, '.config', 'opencode', 'plugins');
+    mkdirSync(pluginsDir, { recursive: true });
+    writeFileSync(join(pluginsDir, 'tokeneconomizer.ts'), '// regular file\n');
+    assert.deepEqual(resolveTokenEconomizerBinds({ home, env: {} }).readOnlyPaths, []);
+
+    // A symlink binds the resolved target's directory read-only.
+    const clonePlugins = join(home, 'clone', 'plugin', 'opencode');
+    mkdirSync(clonePlugins, { recursive: true });
+    writeFileSync(join(clonePlugins, 'tokeneconomizer.ts'), '// fixture plugin\n');
+    rmSync(join(pluginsDir, 'tokeneconomizer.ts'));
+    symlinkSync(join(clonePlugins, 'tokeneconomizer.ts'), join(pluginsDir, 'tokeneconomizer.ts'));
+    assert.deepEqual(resolveTokenEconomizerBinds({ home, env: {} }), {
+      readOnlyPaths: [clonePlugins],
+      writablePaths: [join(home, '.tokeneconomizer')],
+    });
+    assert.equal(existsSync(join(home, '.tokeneconomizer')), true, 'resolution never creates paths');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('resolveTokenEconomizerBinds: absolute XDG_CONFIG_HOME honoured, relative ignored', () => {
+  const home = scratchHome();
+  const xdg = scratchHome();
+  try {
+    const clonePlugins = join(home, 'clone', 'plugin', 'opencode');
+    mkdirSync(clonePlugins, { recursive: true });
+    writeFileSync(join(clonePlugins, 'tokeneconomizer.ts'), '// fixture\n');
+    const pluginsDir = join(xdg, 'opencode', 'plugins');
+    mkdirSync(pluginsDir, { recursive: true });
+    symlinkSync(join(clonePlugins, 'tokeneconomizer.ts'), join(pluginsDir, 'tokeneconomizer.ts'));
+    assert.deepEqual(resolveTokenEconomizerBinds({ home, env: { XDG_CONFIG_HOME: xdg } }).readOnlyPaths, [clonePlugins]);
+    assert.deepEqual(
+      resolveTokenEconomizerBinds({ home, env: { XDG_CONFIG_HOME: 'relative/path' } }).readOnlyPaths,
+      [],
+      'relative XDG is invalid per spec and falls back to the home default (no link there)',
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(xdg, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // L1 integration: real backend start with the fake agent under a scratch HOME
 // ---------------------------------------------------------------------------
 
@@ -316,6 +380,211 @@ test('L1: agent installed under home starts, reads config, writes data, cannot w
     if (prevHome === undefined) delete process.env.HOME;
     else process.env.HOME = prevHome;
     rmSync(scratch, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Launch spec: TokenEconomizer binds reach ordinary mounts at L1/L2
+// (M10-01, ADR-042) — a spec-capturing fake sandbox, no real sandbox.
+// ---------------------------------------------------------------------------
+
+function capturingBackend(): { backend: SandboxBackend; runs: Array<{ spec: SandboxSpec; level: SandboxLevel }> } {
+  const runs: Array<{ spec: SandboxSpec; level: SandboxLevel }> = [];
+  const backend: SandboxBackend = {
+    async levels() {
+      return [
+        { level: 'L0', available: true, label: 'L0 (reduced isolation)' },
+        { level: 'L1', available: true, label: 'L1' },
+        { level: 'L2', available: true, label: 'L2 (sealed)' },
+      ];
+    },
+    async run(spec: SandboxSpec, level: SandboxLevel) {
+      runs.push({ spec, level });
+      const stdout = new PassThrough();
+      queueMicrotask(() => stdout.end());
+      return {
+        pid: 424242,
+        level,
+        label: level === 'L2' ? 'L2 (sealed)' : level === 'L1' ? 'L1' : 'L0 (reduced isolation)',
+        stdout: stdout as unknown as NodeJS.ReadableStream,
+        stderr: Readable.from([]),
+        stdin: new PassThrough() as unknown as NodeJS.WritableStream,
+        exit: Promise.resolve({ code: 0, signal: null, reason: 'completed' as const }),
+        stop: async () => {},
+        detail: 'capturing fake',
+      };
+    },
+  };
+  return { backend, runs };
+}
+
+function teCandidate(): Candidate {
+  return {
+    provider: 'fakeprov',
+    model: 'fake-1',
+    entry: { cost: { input: 0, output: 0 }, tool_call: true, reasoning: true, limit: { context: 128000 } },
+    listed: true,
+    overlay: { access: 'api-key', trainsOnPrompts: false },
+    account: { id: 'acct-a', signedIn: true },
+  };
+}
+
+test('launch spec carries TokenEconomizer binds in ordinary mounts at L1 and L2, never the agent fields', async () => {
+  const home = scratchHome();
+  const work = mkdtempSync(join(tmpdir(), 'dw-te-launch-'));
+  let store: Store | undefined;
+  try {
+    // Scratch home with both TokenEconomizer paths present.
+    mkdirSync(join(home, '.tokeneconomizer'), { recursive: true });
+    const clonePlugins = join(home, 'clone', 'plugin', 'opencode');
+    mkdirSync(clonePlugins, { recursive: true });
+    writeFileSync(join(clonePlugins, 'tokeneconomizer.ts'), '// fixture\n');
+    const pluginsDir = join(home, '.config', 'opencode', 'plugins');
+    mkdirSync(pluginsDir, { recursive: true });
+    symlinkSync(join(clonePlugins, 'tokeneconomizer.ts'), join(pluginsDir, 'tokeneconomizer.ts'));
+
+    store = openStore(join(work, 'store.db'));
+    const controller: Controller = createController(store, {
+      candidates: [teCandidate()],
+      projects: [{ id: 'p1', trainingConsent: true }],
+    });
+    controller.createTask({ id: 't1', projectId: 'p1', objective: 'Build', acceptanceCriteria: 'Pass' });
+    controller.tick();
+    const lease = store.currentLease('t1');
+    assert.ok(lease);
+
+    const checkoutPath = join(work, 'checkout');
+    mkdirSync(checkoutPath, { recursive: true });
+    mkdirSync(join(work, 'repo', '.git', 'objects'), { recursive: true });
+    const checkout: Checkout = {
+      path: checkoutPath,
+      branch: 'task/t1-t1',
+      repositoryPath: join(work, 'repo'),
+      objectsPath: join(work, 'repo', '.git', 'objects'),
+      writablePaths: [checkoutPath],
+      readOnlyPaths: [join(work, 'repo', '.git', 'objects')],
+    };
+    const logger = createLogger({ filePath: join(work, 'logs', 'devweft.log'), tasksRoot: join(work, 'logs', 'tasks') });
+    const { backend: sandbox, runs } = capturingBackend();
+    const backend: ExecutionBackend = createProcessExecutionBackend({
+      sandbox,
+      controller,
+      logger,
+      definitions: [{ ...opencodeDefinition(), command: '/bin/true' }],
+      parentEnv: { PATH: '/usr/bin:/bin', HOME: home },
+      accountEnv: { 'acct-a': {} },
+      homeDir: home,
+      fakeVersion: '2.4.4',
+    });
+
+    for (const level of ['L1', 'L2'] as const) {
+      runs.length = 0;
+      const handle = await backend.start({
+        taskId: 't1',
+        lease: { owner: lease.owner, token: lease.token },
+        candidate: teCandidate(),
+        checkout,
+        skills: [],
+        level,
+        prompt: 'Do the task',
+      });
+      await handle.exit;
+      const run = runs.find((r) => r.spec.cwd === checkoutPath);
+      assert.ok(run, `${level} launch ran`);
+      assert.deepEqual(run.spec.writablePaths, [checkoutPath, join(home, '.tokeneconomizer')]);
+      assert.deepEqual(run.spec.readOnlyPaths, [join(work, 'repo', '.git', 'objects'), clonePlugins]);
+      assert.ok(
+        !(run.spec.agentWritablePaths ?? []).includes(join(home, '.tokeneconomizer')),
+        'TE state must not ride the L1-only agent fields (sealed L2 drops them)',
+      );
+      assert.ok(
+        !(run.spec.agentReadOnlyPaths ?? []).includes(clonePlugins),
+        'TE plugin folder must not ride the L1-only agent fields',
+      );
+    }
+
+    // L0: no binds at all.
+    runs.length = 0;
+    const handle0 = await backend.start({
+      taskId: 't1',
+      lease: { owner: lease.owner, token: lease.token },
+      candidate: teCandidate(),
+      checkout,
+      skills: [],
+      level: 'L0',
+      prompt: 'Do the task',
+    });
+    await handle0.exit;
+    const run0 = runs.find((r) => r.spec.cwd === checkoutPath);
+    assert.ok(run0);
+    assert.deepEqual(run0.spec.writablePaths, [checkoutPath]);
+    assert.deepEqual(run0.spec.readOnlyPaths, [join(work, 'repo', '.git', 'objects')]);
+  } finally {
+    store?.close();
+    rmSync(home, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('launch spec is unchanged when no TokenEconomizer paths exist', async () => {
+  const home = scratchHome(); // empty: no ~/.tokeneconomizer, no symlink
+  const work = mkdtempSync(join(tmpdir(), 'dw-te-launch-absent-'));
+  let store: Store | undefined;
+  try {
+    store = openStore(join(work, 'store.db'));
+    const controller: Controller = createController(store, {
+      candidates: [teCandidate()],
+      projects: [{ id: 'p1', trainingConsent: true }],
+    });
+    controller.createTask({ id: 't1', projectId: 'p1', objective: 'Build', acceptanceCriteria: 'Pass' });
+    controller.tick();
+    const lease = store.currentLease('t1');
+    assert.ok(lease);
+
+    const checkoutPath = join(work, 'checkout');
+    mkdirSync(checkoutPath, { recursive: true });
+    mkdirSync(join(work, 'repo', '.git', 'objects'), { recursive: true });
+    const checkout: Checkout = {
+      path: checkoutPath,
+      branch: 'task/t1-t1',
+      repositoryPath: join(work, 'repo'),
+      objectsPath: join(work, 'repo', '.git', 'objects'),
+      writablePaths: [checkoutPath],
+      readOnlyPaths: [join(work, 'repo', '.git', 'objects')],
+    };
+    const logger = createLogger({ filePath: join(work, 'logs', 'devweft.log'), tasksRoot: join(work, 'logs', 'tasks') });
+    const { backend: sandbox, runs } = capturingBackend();
+    const backend: ExecutionBackend = createProcessExecutionBackend({
+      sandbox,
+      controller,
+      logger,
+      definitions: [{ ...opencodeDefinition(), command: '/bin/true' }],
+      parentEnv: { PATH: '/usr/bin:/bin', HOME: home },
+      accountEnv: { 'acct-a': {} },
+      homeDir: home,
+      fakeVersion: '2.4.4',
+    });
+    for (const level of ['L1', 'L2'] as const) {
+      runs.length = 0;
+      const handle = await backend.start({
+        taskId: 't1',
+        lease: { owner: lease.owner, token: lease.token },
+        candidate: teCandidate(),
+        checkout,
+        skills: [],
+        level,
+        prompt: 'Do the task',
+      });
+      await handle.exit;
+      const run = runs.find((r) => r.spec.cwd === checkoutPath);
+      assert.ok(run, `${level} launch ran`);
+      assert.deepEqual(run.spec.writablePaths, [checkoutPath]);
+      assert.deepEqual(run.spec.readOnlyPaths, [join(work, 'repo', '.git', 'objects')]);
+    }
+  } finally {
+    store?.close();
+    rmSync(home, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
   }
 });

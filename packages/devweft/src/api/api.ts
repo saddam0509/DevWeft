@@ -192,6 +192,13 @@ export interface DiscoveryReportSeam {
     version: string | null;
     signedIn: boolean | null;
     models: string[];
+    /** Agent plugin detection (ADR-042); absent when not checked. */
+    plugins?: Array<{
+      id: string;
+      installed: boolean | null;
+      enabled: boolean | null;
+      version: string | null;
+    }>;
   }>;
   gateways: Array<{ id: string; name: string; url: string | null; reachable: boolean; models: string[] }>;
   localServers: Array<{ id: string; url: string | null; reachable: boolean; models: Array<{ id: string; sizeGb: number | null }> }>;
@@ -217,7 +224,44 @@ export interface DashboardSeam {
     recentEscalations: Array<{ taskId: string; at: string; reason: string }>;
     freeRuns: number;
     paidRuns: number;
+    /** TokenEconomizer's own measurements (ADR-042); absent when none. */
+    tokenEconomizer?: Array<{
+      projectId: string;
+      host: string;
+      sessions: number;
+      effectiveTokens: number;
+      overheadTokens: number;
+      factsInjected: number;
+      nudges: number;
+      toolpruneProposal: string[];
+    }>;
   }>;
+}
+
+/**
+ * Injected agent-plugins seam (M10-01, ADR-042): serve passes the
+ * controller-owned agentplugins service (catalogue + consent-gated
+ * install) through `createApiServer` options. The api module never
+ * imports the agentplugins module; the human-principal gate for
+ * install is applied here (mirroring the vault gate) and re-checked
+ * by the seam. Absent ⇒ 501, failing ⇒ 503.
+ */
+export interface AgentPluginsSeam {
+  catalogue(): Promise<Array<{
+    id: string;
+    name: string;
+    licence: string;
+    summary: string;
+    changes: string[];
+    agents: Array<{ agent: string; installed: boolean | null; installable: boolean; reason: string | null }>;
+  }>>;
+  install(input: {
+    pluginId: string;
+    agent: string;
+    confirm: boolean;
+    principalKind: string;
+    principalScopes: readonly string[];
+  }): Promise<{ ok: boolean; detail: string; commands: string[][] }>;
 }
 
 /**
@@ -239,7 +283,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install';
 }
 
 const ROUTES: readonly Route[] = [
@@ -312,6 +356,13 @@ const ROUTES: readonly Route[] = [
   // Dashboard summary (M9-03, DW-003/DW-006): read scope, built read-only
   // from the store, supervision view and quota view by the injected seam.
   { method: 'GET', segments: ['v1', 'dashboard'], scope: 'read', kind: 'dashboard' },
+  // Agent plugin catalogue + consent-gated install (M10-01, ADR-042;
+  // DW-005): the catalogue is read scope; the install is local scope and
+  // additionally human-gated in the handler (scope admission alone never
+  // authorises an install). Both delegate to the injected seam — the api
+  // module never imports the agentplugins module or runs a command.
+  { method: 'GET', segments: ['v1', 'setup', 'plugins'], scope: 'read', kind: 'agent-plugins' },
+  { method: 'POST', segments: ['v1', 'setup', 'plugins', ':id', 'install'], scope: 'local', kind: 'agent-plugin-install' },
   // Provider connection test (M9-03, ADR-041 decision 5): local scope; one
   // minimal list-models call through the injected tester seam.
   { method: 'POST', segments: ['v1', 'providers', ':id', 'test'], scope: 'local', kind: 'provider-test' },
@@ -591,6 +642,8 @@ interface ApiInternals {
   discovery?: DiscoverySeam | undefined;
   /** Injected dashboard seam (M9-03); absent ⇒ route answers 501. */
   dashboard?: DashboardSeam | undefined;
+  /** Injected agent-plugins seam (M10-01); absent ⇒ routes answer 501. */
+  agentPlugins?: AgentPluginsSeam | undefined;
   /** Injected connection-test seam (M9-03); absent ⇒ route answers 501. */
   connectionTest?: ConnectionTestSeam | undefined;
   /** Injected roles seam (M9-04); absent ⇒ roles routes answer 501. */
@@ -782,7 +835,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -805,6 +858,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     vault: options.vault,
     discovery: options.discovery,
     dashboard: options.dashboard,
+    agentPlugins: options.agentPlugins,
     connectionTest: options.connectionTest,
     roles: options.roles,
     recipes: options.recipes,
@@ -1618,6 +1672,75 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, dashboard, redactor);
             } catch {
               writeEnvelope(res, 503, 'dashboard-unavailable', 'dashboard unavailable', redactor);
+            }
+            return;
+          }
+          case 'agent-plugins': {
+            // Read-scope admission already ran (ADR-018). The catalogue
+            // is served from the injected agentplugins seam (ADR-042);
+            // the api module probes nothing and runs nothing itself.
+            // Unwired -> 501, failing -> 503.
+            if (!internals.agentPlugins) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const offers = await internals.agentPlugins.catalogue();
+              writeJson(res, 200, { plugins: offers }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'agent-plugins-unavailable', 'agent plugin catalogue unavailable', redactor);
+            }
+            return;
+          }
+          case 'agent-plugin-install': {
+            // Local-scope admission already ran (ADR-018). Human-
+            // principal gate (ADR-017/042), mirroring the vault gate:
+            // scope admission alone never authorises an install; a
+            // remote or under-scoped principal is refused before the
+            // body is read and before the seam runs anything.
+            if (!internals.agentPlugins) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            if (principal.kind === 'remote' || !scopes.includes('local')) {
+              writeEnvelope(res, 403, 'insufficient-scope', 'a human principal at the local CLI/TUI/UI is required to install agent plugins', redactor);
+              return;
+            }
+            const raw = await readBody(req);
+            let body: unknown = null;
+            if (raw.trim() !== '') {
+              try {
+                body = JSON.parse(raw) as unknown;
+              } catch {
+                writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                return;
+              }
+            }
+            const obj = body !== null && typeof body === 'object' && !Array.isArray(body)
+              ? (body as Record<string, unknown>)
+              : null;
+            if (obj !== null) {
+              if (obj.agent !== undefined && typeof obj.agent !== 'string') {
+                writeEnvelope(res, 400, 'bad-request', 'agent must be a string', redactor);
+                return;
+              }
+              if (obj.confirm !== undefined && typeof obj.confirm !== 'boolean') {
+                writeEnvelope(res, 400, 'bad-request', 'confirm must be a boolean', redactor);
+                return;
+              }
+            }
+            const pluginId = decodeURIComponent(params.id as string);
+            try {
+              const result = await internals.agentPlugins.install({
+                pluginId,
+                agent: typeof obj?.agent === 'string' ? obj.agent : '',
+                confirm: obj?.confirm === true,
+                principalKind: principal.kind,
+                principalScopes: scopes,
+              });
+              writeJson(res, 200, result, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'agent-plugin-install-unavailable', 'agent plugin install unavailable', redactor);
             }
             return;
           }

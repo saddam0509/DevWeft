@@ -181,6 +181,12 @@ test('per-command help prints only that command usage for every command (table-d
         assert.ok(res.stdout.includes('4 controller unreachable'), `devweft ${form.join(' ')} missing exit table:\n${res.stdout}`);
       }
     }
+    // M10-01: the setup help carries both plugin subcommands.
+    const setupHelp = await runCli(['setup', '--help'], { env: envFor(home) });
+    assert.equal(setupHelp.code, 0, setupHelp.stderr);
+    assert.ok(setupHelp.stdout.includes('plugins install'), `setup help missing plugins install:\n${setupHelp.stdout}`);
+    const globalHelp = await runCli(['--help'], { env: envFor(home) });
+    assert.ok(globalHelp.stdout.includes('plugins install'), `global help missing plugins install:\n${globalHelp.stdout}`);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -215,6 +221,10 @@ test('happy paths against a live serve: status, tasks, task plan/status/review/r
     assert.equal(statusHuman.code, 0, statusHuman.stderr);
     assert.match(statusHuman.stdout, /api/);
     assert.ok(!/\x1b\[/.test(statusHuman.stdout), 'no ANSI in human output');
+    // M10-01: no TokenEconomizer rows on a fresh serve — status is
+    // unchanged (no tokeneconomizer lines, no tokenEconomizer in --json).
+    assert.ok(!statusHuman.stdout.includes('tokeneconomizer'), `status must be unchanged without rows:\n${statusHuman.stdout}`);
+    assert.ok(!statusJson.stdout.includes('tokenEconomizer'), 'no tokenEconomizer key without rows');
 
     // task plan -> list -> status
     const plan = await runCli([
@@ -342,6 +352,62 @@ test('version mismatch exits 1, reports both versions, sends no further request'
   }
 });
 
+test('status prints TokenEconomizer lines when the dashboard carries rows (stub server)', async () => {
+  // M10-01 (ADR-042): `devweft status` reads the dashboard and prints
+  // one line per tokenEconomizer row (human) / carries the rows (--json);
+  // a dashboard without rows leaves status unchanged.
+  const home = tempHome();
+  try {
+    const teRows = [
+      {
+        projectId: 'devweft',
+        host: 'claude',
+        sessions: 3,
+        effectiveTokens: 223003.25,
+        overheadTokens: 10034.9,
+        factsInjected: 7,
+        nudges: 1,
+        toolpruneProposal: ['Bash', 'Grep'],
+      },
+    ];
+    const stub = http.createServer((req, res) => {
+      if (req.url === '/v1/version') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ api: '1.0.0', devweft: '0.1.0' }));
+        return;
+      }
+      if (req.url === '/v1/dashboard') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ tokenEconomizer: teRows }));
+        return;
+      }
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { code: 'not-found', message: 'not found' } }));
+    });
+    await new Promise<void>((r) => stub.listen(0, '127.0.0.1', () => r()));
+    const addr = stub.address();
+    assert.ok(addr && typeof addr === 'object');
+    const port = addr.port;
+    mkdirSync(join(home, 'config'), { recursive: true });
+    writeFileSync(join(home, 'config', 'api-token'), 'stub-token\n');
+    mkdirSync(join(home, 'data'), { recursive: true });
+    writeFileSync(join(home, 'data', 'livedata.json'), JSON.stringify({ port, pid: 0 }));
+    try {
+      const human = await runCli(['status'], { env: envFor(home) });
+      assert.equal(human.code, 0, `${human.stdout} ${human.stderr}`);
+      assert.match(human.stdout, /tokeneconomizer devweft claude: 3 sessions · 223,003 effective tokens · 10,035 overhead tokens · 7 facts injected · 1 nudges · toolprune proposals: 2/);
+      const jsonRes = await runCli(['status', '--json'], { env: envFor(home) });
+      assert.equal(jsonRes.code, 0, `${jsonRes.stdout} ${jsonRes.stderr}`);
+      const body = JSON.parse(jsonRes.stdout.trim()) as { tokenEconomizer?: typeof teRows };
+      assert.deepEqual(body.tokenEconomizer, teRows);
+    } finally {
+      await new Promise<void>((r) => stub.close(() => r()));
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('protected merge approval is unavailable in M1: CLI shows the item, exits 3, task unchanged', async () => {
   const home = tempHome();
   const serve = await startServe(home);
@@ -389,6 +455,9 @@ test('doctor runs without a server, prints resolved paths, mutates nothing; --ho
     }
     assert.match(res.stdout, /L0/);
     assert.match(res.stdout, /L1/);
+    // M10-01: the TokenEconomizer bind line is always present (human
+    // output), honest about absence.
+    assert.match(res.stdout, /tokeneconomizer:/);
     assert.ok(!existsSync(join(home, 'config', 'config.json')), 'doctor wrote a config file');
 
     const withHome = await runCli(['doctor', '--home', otherHome], { env });

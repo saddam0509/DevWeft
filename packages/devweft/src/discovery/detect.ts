@@ -19,6 +19,7 @@ import type {
   DiscoveryGateway,
   DiscoveryLocalServer,
   DiscoveryOptions,
+  DiscoveryPlugin,
   DiscoveryReport,
   DiscoveryService,
   HttpProbe,
@@ -53,6 +54,87 @@ export const PROBE_TIMEOUT_MS = 1_500;
 export const MAX_MODELS = 200;
 /** Cap on a `--version` string kept in the report. */
 export const MAX_VERSION_CHARS = 120;
+
+/** Plugin ids probed per agent (M10-01, ADR-042), contract order. */
+export const AGENT_PLUGIN_IDS = ['tokeneconomizer', 'egm'] as const;
+
+/** Unknown plugin state: cannot be told locally, never guessed. */
+function unknownPlugin(id: DiscoveryPlugin['id']): DiscoveryPlugin {
+  return { id, installed: null, enabled: null, version: null };
+}
+
+/** Both plugins unknown (probe failed or unsupported). */
+function unknownPlugins(): DiscoveryPlugin[] {
+  return AGENT_PLUGIN_IDS.map(unknownPlugin);
+}
+
+/**
+ * Parse a `claude plugin list --json` payload (M10-01): a JSON array of
+ * `{ id: "<name>@<marketplace>", enabled?, version? }`. Entries whose id
+ * starts with `tokeneconomizer@`/`egm@` map to the contract rows; any
+ * malformed payload ⇒ both unknown.
+ */
+export function parseClaudePluginList(stdout: string): DiscoveryPlugin[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout) as unknown;
+  } catch {
+    return unknownPlugins();
+  }
+  if (!Array.isArray(parsed)) return unknownPlugins();
+  const byId = new Map<string, DiscoveryPlugin>();
+  for (const entry of parsed) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const e = entry as { id?: unknown; enabled?: unknown; version?: unknown };
+    if (typeof e.id !== 'string') continue;
+    for (const pid of AGENT_PLUGIN_IDS) {
+      if (e.id === pid || e.id.startsWith(`${pid}@`)) {
+        byId.set(pid, {
+          id: pid,
+          installed: true,
+          enabled: typeof e.enabled === 'boolean' ? e.enabled : null,
+          version: typeof e.version === 'string' && e.version.length > 0 ? e.version.slice(0, MAX_VERSION_CHARS) : null,
+        });
+      }
+    }
+  }
+  return AGENT_PLUGIN_IDS.map((pid) => byId.get(pid) ?? { id: pid, installed: false, enabled: null, version: null });
+}
+
+/**
+ * Parse a `codex plugin list --json` payload (M10-01): `{ installed:
+ * [{ pluginId, name?, enabled?, version? }] }`. Matched by `pluginId`
+ * prefix or bare `name`; any malformed payload ⇒ both unknown.
+ */
+export function parseCodexPluginList(stdout: string): DiscoveryPlugin[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout) as unknown;
+  } catch {
+    return unknownPlugins();
+  }
+  if (typeof parsed !== 'object' || parsed === null) return unknownPlugins();
+  const installedRaw = (parsed as { installed?: unknown }).installed;
+  if (!Array.isArray(installedRaw)) return unknownPlugins();
+  const byId = new Map<string, DiscoveryPlugin>();
+  for (const entry of installedRaw) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const e = entry as { pluginId?: unknown; name?: unknown; enabled?: unknown; version?: unknown };
+    for (const pid of AGENT_PLUGIN_IDS) {
+      const matches =
+        (typeof e.pluginId === 'string' && (e.pluginId === pid || e.pluginId.startsWith(`${pid}@`))) ||
+        (typeof e.name === 'string' && e.name === pid);
+      if (!matches) continue;
+      byId.set(pid, {
+        id: pid,
+        installed: true,
+        enabled: typeof e.enabled === 'boolean' ? e.enabled : null,
+        version: typeof e.version === 'string' && e.version.length > 0 ? e.version.slice(0, MAX_VERSION_CHARS) : null,
+      });
+    }
+  }
+  return AGENT_PLUGIN_IDS.map((pid) => byId.get(pid) ?? { id: pid, installed: false, enabled: null, version: null });
+}
 
 /** Known provider environment variables (names only; values never read here). */
 export const KNOWN_ENV_KEYS: readonly DiscoveryEnvKey[] = [
@@ -504,15 +586,53 @@ export function createDiscoveryService(options: DiscoveryOptions): DiscoveryServ
     return null;
   }
 
+  /**
+   * Agent plugin detection (M10-01, ADR-042): each probe is individually
+   * bounded and try/caught — a failing probe degrades that agent's
+   * entries to `installed: null` and never breaks the scan.
+   */
+  async function probePlugins(spec: AgentSpec): Promise<DiscoveryPlugin[] | undefined> {
+    try {
+      if (spec.id === 'claude-code') {
+        const res = await runner.run(spec.binary, ['plugin', 'list', '--json'], { timeoutMs: VERSION_TIMEOUT_MS });
+        if (!res || res.code !== 0) return unknownPlugins();
+        return parseClaudePluginList(res.stdout);
+      }
+      if (spec.id === 'codex') {
+        const res = await runner.run(spec.binary, ['plugin', 'list', '--json'], { timeoutMs: VERSION_TIMEOUT_MS });
+        if (!res || res.code !== 0) return unknownPlugins();
+        return parseCodexPluginList(res.stdout);
+      }
+      if (spec.id === 'opencode') {
+        const configBase = options.env.XDG_CONFIG_HOME || join(options.homeDir, '.config');
+        const tePath = join(configBase, 'opencode', 'plugins', 'tokeneconomizer.ts');
+        let teExists = false;
+        try {
+          teExists = options.fileExists(tePath);
+        } catch {
+          teExists = false;
+        }
+        return [
+          { id: 'tokeneconomizer', installed: teExists, enabled: null, version: null },
+          unknownPlugin('egm'),
+        ];
+      }
+      return undefined;
+    } catch {
+      return spec.id === 'gemini-cli' || spec.id === 'cursor-agent' ? undefined : unknownPlugins();
+    }
+  }
+
   async function probeAgent(spec: AgentSpec): Promise<DiscoveryAgent> {
     const path = await resolveBinary(spec.binary);
     if (path === null) {
       return { id: spec.id, name: spec.name, installed: false, path: null, version: null, signedIn: null, models: [] };
     }
-    const [version, signedIn, models] = await Promise.all([
+    const [version, signedIn, models, plugins] = await Promise.all([
       probeVersion(spec.binary),
       Promise.resolve(signedInFor(spec)),
       probeModels(spec),
+      probePlugins(spec),
     ]);
     return {
       id: spec.id,
@@ -522,6 +642,7 @@ export function createDiscoveryService(options: DiscoveryOptions): DiscoveryServ
       version,
       signedIn,
       models,
+      ...(plugins !== undefined ? { plugins } : {}),
     };
   }
 

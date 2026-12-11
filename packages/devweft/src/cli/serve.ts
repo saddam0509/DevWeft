@@ -8,7 +8,7 @@
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { isAbsolute, join, resolve } from 'node:path';
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
@@ -43,6 +43,15 @@ import type { Learning, ExplanationModel } from '../learning/index.ts';
 
 export { reconcileStartup };
 export type { ReconcileOptions };
+
+/** True when `p` is a symlink (M10-01, ADR-042); any failure ⇒ false. */
+export function tokenEconomizerPathIsSymlink(p: string): boolean {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
 import { createApiServer } from '../api/index.ts';
 import { noticesPathFor, parseNoticesEntries } from './about.ts';
 import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam } from '../api/index.ts';
@@ -117,6 +126,8 @@ import {
   parseOpenCodeProviders,
 } from '../discovery/index.ts';
 import type { ConnectionTester, DiscoveryReport, DiscoveryService, KeyResolver } from '../discovery/index.ts';
+import { createAgentPluginsService } from '../agentplugins/index.ts';
+import type { AgentPluginsService } from '../agentplugins/index.ts';
 import { priceClass } from '../models/index.ts';
 import type { ModelEntry } from '../models/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
@@ -2202,6 +2213,7 @@ export class ServeHandler implements TaskCommandHandler {
 
   private discoverySvc: DiscoveryService | undefined;
   private connectionTesterInst: ConnectionTester | undefined;
+  private agentPluginsSvc: AgentPluginsService | undefined;
 
   private discoveryPorts(): { omniroute: number; magpie: number; ollama: number; lmstudio: number } {
     return {
@@ -2250,12 +2262,45 @@ export class ServeHandler implements TaskCommandHandler {
         // the live values are refreshed by scan-time snapshot reads below.
         device: () => this.lastDiscoveryDevice,
         ports: this.discoveryPorts(),
+        // M10-01 (ADR-042): symlink recognition for the OpenCode
+        // TokenEconomizer plugin file (existence is probed via fileExists).
+        isSymlinkRecognized: (p: string) => tokenEconomizerPathIsSymlink(p),
       });
     }
     return this.discoverySvc;
   }
 
   private lastDiscoveryDevice: { cpuCores: number; memoryGb: number; gpu: string | null; recommendedWorkers: number } = { cpuCores: 0, memoryGb: 0, gpu: null, recommendedWorkers: 0 };
+
+  /**
+   * Controller-owned agent plugins service (M10-01, ADR-042): catalogue,
+   * consent-gated install and the TokenEconomizer report over the real
+   * argv runner. Per-agent detection state comes from the latest
+   * discovery scan (scanning once when cold).
+   */
+  agentPluginsService(): AgentPluginsService {
+    this.agentPluginsSvc ??= createAgentPluginsService({
+      commandRunner: createProcessCommandRunner(),
+      fileSystem: {
+        exists: (p) => { try { return existsSync(p); } catch { return false; } },
+        isSymlink: (p) => tokenEconomizerPathIsSymlink(p),
+        symlink: (target, link) => symlinkSync(target, link),
+        mkdirp: (p) => mkdirSync(p, { recursive: true }),
+      },
+      dataRoot: this.dataRootPath,
+      homeDir: process.env.HOME ?? '',
+      ...(process.env.XDG_CONFIG_HOME ? { xdgConfigHome: process.env.XDG_CONFIG_HOME } : {}),
+      discoveryState: () => {
+        const report = this.discoveryService().cached();
+        if (!report) return [];
+        return report.agents.map((a) => ({
+          agent: a.id as 'claude-code' | 'codex' | 'opencode',
+          plugins: (a.plugins ?? []) as Array<{ id: 'tokeneconomizer' | 'egm'; installed: boolean | null }>,
+        }));
+      },
+    });
+    return this.agentPluginsSvc;
+  }
 
   /** Controller-owned connection tester (ADR-041 decision 5). No vault yet (M9-01). */
   connectionTester(): ConnectionTester {
@@ -2315,6 +2360,16 @@ export class ServeHandler implements TaskCommandHandler {
     recentEscalations: Array<{ taskId: string; at: string; reason: string }>;
     freeRuns: number;
     paidRuns: number;
+    tokenEconomizer?: Array<{
+      projectId: string;
+      host: string;
+      sessions: number;
+      effectiveTokens: number;
+      overheadTokens: number;
+      factsInjected: number;
+      nudges: number;
+      toolpruneProposal: string[];
+    }>;
   }> {
     const now = Date.now();
     const projects = this.store.listProjects();
@@ -2410,7 +2465,38 @@ export class ServeHandler implements TaskCommandHandler {
       else if (cls === 'paid') paidRuns += 1;
     }
 
-    return { agents, taskCounts: sortedCounts, providers, recentEscalations, freeRuns, paidRuns };
+    // M10-01 (ADR-042): TokenEconomizer's own measurements per project ×
+    // host, read locally via `te status --json` (cached 60 s by the
+    // reporter). Omitted entirely when nothing answered; a failure here
+    // never breaks the dashboard.
+    let tokenEconomizer: Array<{
+      projectId: string;
+      host: string;
+      sessions: number;
+      effectiveTokens: number;
+      overheadTokens: number;
+      factsInjected: number;
+      nudges: number;
+      toolpruneProposal: string[];
+    }> | undefined;
+    try {
+      const rows = await this.agentPluginsService().tokenEconomizerReport(
+        projects.map((p) => ({ id: p.id, repositoryPath: p.repositoryPath })),
+      );
+      if (rows.length > 0) tokenEconomizer = rows;
+    } catch {
+      tokenEconomizer = undefined;
+    }
+
+    return {
+      agents,
+      taskCounts: sortedCounts,
+      providers,
+      recentEscalations,
+      freeRuns,
+      paidRuns,
+      ...(tokenEconomizer ? { tokenEconomizer } : {}),
+    };
   }
 
   async handleCommand(request: TaskCommandRequest): Promise<TaskCommandResult> {
@@ -3766,6 +3852,25 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       },
       dashboard: {
         dashboard: () => activeHandler.dashboardView(),
+      },
+      // M10-01 (ADR-042): agent plugin catalogue + consent-gated install.
+      // The api layer already refused remote/under-scoped principals;
+      // the seam re-checks the human gate before running anything.
+      agentPlugins: {
+        catalogue: async () => {
+          await activeHandler.discoveryService().scan(false);
+          return activeHandler.agentPluginsService().catalogue();
+        },
+        install: async (input: {
+          pluginId: string;
+          agent: string;
+          confirm: boolean;
+          principalKind: string;
+          principalScopes: readonly string[];
+        }) => {
+          await activeHandler.discoveryService().scan(false);
+          return activeHandler.agentPluginsService().install(input);
+        },
       },
       connectionTest: {
         test: (input: { providerId: string; model?: string | undefined; keyId?: string | undefined }) =>

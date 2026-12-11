@@ -131,11 +131,71 @@ export interface LearningSeam {
   };
 }
 
+/**
+ * Injected discovery seam (M9-03, ADR-041 decision 5; ADR-017/018): serve
+ * passes the controller-owned discovery service through `createApiServer`
+ * options. The api module never imports the discovery module and probes
+ * nothing itself. `scan(false)` returns the cached report (scanning once
+ * when cold); `scan(true)` rescans. Absent ⇒ 501, failing ⇒ 503.
+ */
+export interface DiscoveryReportSeam {
+  scannedAt: string;
+  agents: Array<{
+    id: string;
+    name: string;
+    installed: boolean;
+    path: string | null;
+    version: string | null;
+    signedIn: boolean | null;
+    models: string[];
+  }>;
+  gateways: Array<{ id: string; name: string; url: string | null; reachable: boolean; models: string[] }>;
+  localServers: Array<{ id: string; url: string | null; reachable: boolean; models: Array<{ id: string; sizeGb: number | null }> }>;
+  envKeys: Array<{ variable: string; provider: string }>;
+  device: { cpuCores: number; memoryGb: number; gpu: string | null; recommendedWorkers: number };
+}
+
+export interface DiscoverySeam {
+  scan(refresh: boolean): Promise<DiscoveryReportSeam>;
+}
+
+/**
+ * Injected dashboard seam (M9-03, DW-003/DW-006; ADR-017/018/021): serve
+ * builds the summary read-only from the store, supervision view and quota
+ * view. Unknown health/quota stays `null`; unknown-price runs count in
+ * neither free nor paid. Absent ⇒ 501, failing ⇒ 503.
+ */
+export interface DashboardSeam {
+  dashboard(): Promise<{
+    agents: Array<{ taskId: string; title: string; model: string; role: string | null; state: string; startedAt: string | null; attempt: number }>;
+    taskCounts: Record<string, number>;
+    providers: Array<{ id: string; healthy: boolean | null; quotaUsedPct: number | null }>;
+    recentEscalations: Array<{ taskId: string; at: string; reason: string }>;
+    freeRuns: number;
+    paidRuns: number;
+  }>;
+}
+
+/**
+ * Injected provider connection-test seam (M9-03, ADR-041 decision 5): serve
+ * passes the controller-owned tester (one minimal call, 10 s, key from the
+ * vault seam or environment). Response content is never stored by the seam.
+ * Absent ⇒ 501, failing ⇒ 503.
+ */
+export interface ConnectionTestSeam {
+  test(input: { providerId: string; model?: string | undefined; keyId?: string | undefined }): Promise<{
+    ok: boolean;
+    latencyMs: number | null;
+    detail: string;
+    checkedAt: string;
+  }>;
+}
+
 interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test';
 }
 
 const ROUTES: readonly Route[] = [
@@ -199,6 +259,18 @@ const ROUTES: readonly Route[] = [
   // scope, served from the injected live-probe seam — the api module
   // probes nothing itself.
   { method: 'GET', segments: ['v1', 'device'], scope: 'read', kind: 'device' },
+  // Automatic local discovery (M9-03, ADR-041 decision 5; DW-005): the read
+  // returns the cached scan (scanning once when cold); the refresh is
+  // local-scope and rescans. Both are served from the injected
+  // controller-owned discovery seam — the api module probes nothing itself.
+  { method: 'GET', segments: ['v1', 'setup', 'discovery'], scope: 'read', kind: 'discovery' },
+  { method: 'POST', segments: ['v1', 'setup', 'discovery', 'refresh'], scope: 'local', kind: 'discovery-refresh' },
+  // Dashboard summary (M9-03, DW-003/DW-006): read scope, built read-only
+  // from the store, supervision view and quota view by the injected seam.
+  { method: 'GET', segments: ['v1', 'dashboard'], scope: 'read', kind: 'dashboard' },
+  // Provider connection test (M9-03, ADR-041 decision 5): local scope; one
+  // minimal list-models call through the injected tester seam.
+  { method: 'POST', segments: ['v1', 'providers', ':id', 'test'], scope: 'local', kind: 'provider-test' },
   // Learning aids (M6-04, DW-021; ADR-017/018/025): reads are read-scope and
   // served from the injected controller-owned learning seam — the api module
   // opens no index and imports no learning module. The explain write is
@@ -434,6 +506,12 @@ interface ApiInternals {
   learning?: LearningSeam | undefined;
   /** Injected licences seam (M5-02); absent ⇒ route answers 501. */
   licences?: LicencesSeam | undefined;
+  /** Injected discovery seam (M9-03); absent ⇒ route answers 501. */
+  discovery?: DiscoverySeam | undefined;
+  /** Injected dashboard seam (M9-03); absent ⇒ route answers 501. */
+  dashboard?: DashboardSeam | undefined;
+  /** Injected connection-test seam (M9-03); absent ⇒ route answers 501. */
+  connectionTest?: ConnectionTestSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -619,7 +697,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -639,6 +717,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     quota: options.quota,
     learning: options.learning,
     licences: options.licences,
+    discovery: options.discovery,
+    dashboard: options.dashboard,
+    connectionTest: options.connectionTest,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -1266,6 +1347,98 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               }, redactor);
             } catch {
               writeEnvelope(res, 503, 'device-unavailable', 'device profile unavailable', redactor);
+            }
+            return;
+          }
+          case 'discovery': {
+            // Read-scope admission already ran (ADR-018). The seam is the
+            // controller-owned discovery service (ADR-017/041); the api
+            // module probes nothing itself. Unwired -> 501, failing -> 503.
+            if (!internals.discovery) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const report = await internals.discovery.scan(false);
+              writeJson(res, 200, report, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'discovery-unavailable', 'discovery report unavailable', redactor);
+            }
+            return;
+          }
+          case 'discovery-refresh': {
+            // Local-scope admission already ran. The seam rescans and
+            // replaces the cache. Unwired -> 501, failing -> 503.
+            if (!internals.discovery) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const report = await internals.discovery.scan(true);
+              writeJson(res, 200, report, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'discovery-unavailable', 'discovery report unavailable', redactor);
+            }
+            return;
+          }
+          case 'dashboard': {
+            // Read-scope admission already ran (ADR-018). The seam builds
+            // the summary read-only from the store, supervision view and
+            // quota view. Unwired -> 501, failing -> 503.
+            if (!internals.dashboard) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const dashboard = await internals.dashboard.dashboard();
+              writeJson(res, 200, dashboard, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'dashboard-unavailable', 'dashboard unavailable', redactor);
+            }
+            return;
+          }
+          case 'provider-test': {
+            // Local-scope admission already ran (ADR-018). The tester seam
+            // makes exactly one minimal list-models call; response content
+            // is never stored by the seam. Absent -> 501, failing -> 503,
+            // malformed body -> 400 before any network call.
+            if (!internals.connectionTest) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const raw = await readBody(req);
+            let body: unknown = null;
+            if (raw.trim() !== '') {
+              try {
+                body = JSON.parse(raw) as unknown;
+              } catch {
+                writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                return;
+              }
+            }
+            const obj = body !== null && typeof body === 'object' && !Array.isArray(body)
+              ? (body as Record<string, unknown>)
+              : null;
+            if (obj !== null) {
+              if (obj.model !== undefined && typeof obj.model !== 'string') {
+                writeEnvelope(res, 400, 'bad-request', 'model must be a string', redactor);
+                return;
+              }
+              if (obj.keyId !== undefined && typeof obj.keyId !== 'string') {
+                writeEnvelope(res, 400, 'bad-request', 'keyId must be a string', redactor);
+                return;
+              }
+            }
+            const providerId = decodeURIComponent(params.id as string);
+            try {
+              const result = await internals.connectionTest.test({
+                providerId,
+                ...(obj?.model !== undefined ? { model: obj.model as string } : {}),
+                ...(obj?.keyId !== undefined ? { keyId: obj.keyId as string } : {}),
+              });
+              writeJson(res, 200, result, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'provider-test-unavailable', 'provider connection test unavailable', redactor);
             }
             return;
           }

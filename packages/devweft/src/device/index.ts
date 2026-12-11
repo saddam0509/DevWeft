@@ -11,6 +11,8 @@ import type { DeviceProbe } from './types.ts';
 export { detectDeviceProfile } from './detect.ts';
 export { recommendWorkers, recommendSandboxLevel, clampWorkerOverride } from './recommend.ts';
 export { DEFAULT_RESERVE_MB, DEFAULT_PER_WORKER_MB, NEARLY_FULL_DISK_MB } from './recommend.ts';
+export { createLoadCapTracker, DEFAULT_LOAD_CAP_WINDOW_MS } from './load-cap.ts';
+export type { LoadCapOptions, LoadCapReading, LoadCapTracker } from './load-cap.ts';
 export type {
   Confidence,
   Reading,

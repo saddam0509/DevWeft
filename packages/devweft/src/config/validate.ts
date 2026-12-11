@@ -55,6 +55,13 @@ function valueIssue(file: string, spec: KeySpec, value: unknown): ConfigIssue | 
     if (spec.key === 'stallMinutes' && !Number.isInteger(value)) {
       return bad(spec.key, 'must be a positive integer number of minutes');
     }
+    // M9-03: discovery probe ports are whole TCP ports in 1-65535.
+    if (
+      (spec.key === 'discoveryOmniroutePort' || spec.key === 'discoveryMagpiePort' || spec.key === 'discoveryOllamaPort' || spec.key === 'discoveryLmstudioPort') &&
+      (!Number.isInteger(value) || value < 1 || value > 65535)
+    ) {
+      return bad(spec.key, 'must be an integer TCP port between 1 and 65535');
+    }
     return undefined;
   }
   if (spec.kind === 'string-enum') {

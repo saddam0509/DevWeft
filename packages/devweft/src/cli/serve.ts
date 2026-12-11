@@ -72,11 +72,12 @@ import type { SpecialistActivator } from '../specialists/index.ts';
 import {
   clampWorkerOverride,
   createLiveProbe,
+  createLoadCapTracker,
   detectDeviceProfile,
   recommendSandboxLevel,
   recommendWorkers,
 } from '../device/index.ts';
-import type { DeviceProbe, DeviceProfile, SandboxRecommendation, WorkerRecommendation } from '../device/index.ts';
+import type { DeviceProbe, DeviceProfile, LoadCapOptions, LoadCapTracker, SandboxRecommendation, WorkerRecommendation } from '../device/index.ts';
 import {
   AccountsError,
   addAccount,
@@ -105,6 +106,17 @@ import type { PluginHost } from '../plugins/index.ts';
 import type { StoredSkillRegistryEntry } from '../store/index.ts';
 import { createOnboardingService, OnboardingError } from '../onboarding/index.ts';
 import type { ImportSource, ManualDef, OnboardingChoice, OnboardingService } from '../onboarding/index.ts';
+import {
+  createConnectionTester,
+  createDiscoveryService,
+  createLoopbackHttpProbe,
+  createProcessCommandRunner,
+  discoveredEndpoints,
+  parseOpenCodeProviders,
+} from '../discovery/index.ts';
+import type { ConnectionTester, DiscoveryService } from '../discovery/index.ts';
+import { priceClass } from '../models/index.ts';
+import type { ModelEntry } from '../models/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -1235,6 +1247,21 @@ function architectEligibility(config: Config, now: number): EligibilityContext {
   };
 }
 
+/**
+ * M9-07 (#89): load1 override for the live probe, from
+ * `DEVWEFT_LOAD1_OVERRIDE` (the env family of `DEVWEFT_HOME` /
+ * `DEVWEFT_REMOTE_HOSTS` — never a config file, ADR-031). When set to a
+ * finite number ≥ 0 it pins the probe's load reading, so the real-serve
+ * e2e can simulate a loaded host without touching the real CPU. Absent
+ * or malformed ⇒ the live reading stands.
+ */
+export function load1OverrideFromEnv(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const raw = env.DEVWEFT_LOAD1_OVERRIDE;
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 export class ServeHandler implements TaskCommandHandler {
   private controller: Controller;
   /**
@@ -1297,6 +1324,12 @@ export class ServeHandler implements TaskCommandHandler {
   private readonly skillScanners: readonly SkillScannerPort[];
   /** M6-01 (ADR-023): live device probe factory; see constructor options. */
   private readonly deviceProbeFn: () => DeviceProbe;
+  /**
+   * M9-07 (#89): the load-cap hysteresis tracker fed by every
+   * `capacity()` call. Owned by the handler (not rebuilt with the
+   * controller) so candidate/project rebuilds never reset the window.
+   */
+  private readonly loadCapTracker: LoadCapTracker;
   /** M6-04 (DW-021): explanation model seam; undefined ⇒ always skipped. */
   private readonly explanationModel: ExplanationModel | undefined;
   /** M6-04: the controller-owned learning module, built lazily once. */
@@ -1336,6 +1369,13 @@ export class ServeHandler implements TaskCommandHandler {
        */
       deviceProbe?: () => DeviceProbe;
       /**
+       * M9-07 (#89): load-cap hysteresis policy (thresholds, window,
+       * clock) for the handler's tracker. Default: production defaults
+       * (0.9 engage / 0.75 release per CPU, 30 s window). Tests inject a
+       * fake clock and a short window.
+       */
+      loadCap?: LoadCapOptions;
+      /**
        * M6-04 (DW-021; ADR-021): explanation model seam for the learning
        * layer. Default: none — explanations are skipped with a reason and
        * no model is ever called. Tests inject a stub that records calls.
@@ -1368,7 +1408,14 @@ export class ServeHandler implements TaskCommandHandler {
     // the runServe registry when no record is injected.
     this.repositories = options?.repositories ?? (Object.create(null) as Record<string, string>);
     this.skillScanners = options?.skillScanners ?? [];
-    this.deviceProbeFn = options?.deviceProbe ?? (() => createLiveProbe(dataRootPath));
+    this.deviceProbeFn =
+      options?.deviceProbe ??
+      (() => {
+        const live = createLiveProbe(dataRootPath);
+        const override = load1OverrideFromEnv();
+        return override === undefined ? live : { ...live, load1: override };
+      });
+    this.loadCapTracker = createLoadCapTracker(options?.loadCap);
     this.explanationModel = options?.explanationModel;
     this.pluginHostOption = options?.pluginHost;
     this.reviewOverlayEntries = [...(options?.reviewOverlayEntries ?? [])];
@@ -1443,15 +1490,22 @@ export class ServeHandler implements TaskCommandHandler {
     // workers within the effective `maxWorkers` config cap. The tick
     // leases only while live attempts are below it and never stops a
     // running worker when it shrinks.
+    //
+    // M9-07 (#89): every reading also feeds the handler's hysteresis
+    // tracker, whose engagement (not the instantaneous load) drives the
+    // load bound — oscillating load inside the window changes nothing,
+    // and the engaged cap still allows one running attempt.
     const capacity = (): { workers: number; reasons: string[] } => {
       const probe = this.deviceProbeFn();
       const maxWorkers = this.config.get('maxWorkers') as number;
+      const loadCapEngaged = this.loadCapTracker.observe({ load1: probe.load1, cpus: probe.cpus });
       const rec = recommendWorkers({
         maxWorkers,
         freeRamMb: probe.freeRamMb,
         cpus: probe.cpus,
         load1: probe.load1,
         running: this.liveAttemptCount(),
+        loadCapEngaged,
       });
       return { workers: rec.workers, reasons: rec.reasons };
     };
@@ -2073,6 +2127,218 @@ export class ServeHandler implements TaskCommandHandler {
     return {
       quota: async () => (await this.quotaView()) as unknown as Array<Record<string, unknown>>,
     };
+  }
+
+  // --- M9-03 discovery, connection test and dashboard (ADR-041 decision 5) ---
+
+  private discoverySvc: DiscoveryService | undefined;
+  private connectionTesterInst: ConnectionTester | undefined;
+
+  private discoveryPorts(): { omniroute: number; magpie: number; ollama: number; lmstudio: number } {
+    return {
+      omniroute: this.config.get('discoveryOmniroutePort') as number,
+      magpie: this.config.get('discoveryMagpiePort') as number,
+      ollama: this.config.get('discoveryOllamaPort') as number,
+      lmstudio: this.config.get('discoveryLmstudioPort') as number,
+    };
+  }
+
+  /**
+   * CORRECTION 1: read OpenCode's config and map its providers to candidate
+   * gateway/local-server endpoints. Only provider ids/names and
+   * `options.baseURL` are extracted — apiKey/headers are dropped inside the
+   * parser and never stored. Non-loopback baseURLs never become candidates.
+   */
+  private openCodeDiscoveredEndpoints(): { omniroute?: string | undefined; magpie?: string | undefined; ollama?: string | undefined; lmstudio?: string | undefined } {
+    const configBase = process.env.XDG_CONFIG_HOME || join(process.env.HOME ?? '', '.config');
+    for (const name of ['opencode.jsonc', 'opencode.json']) {
+      const path = join(configBase, 'opencode', name);
+      try {
+        if (!existsSync(path)) continue;
+        const text = readFileSync(path, 'utf8');
+        const endpoints = discoveredEndpoints(parseOpenCodeProviders(text), this.discoveryPorts());
+        if (Object.keys(endpoints).length > 0) return endpoints;
+      } catch {
+        // Unreadable config: fall through to the next name / configured ports.
+      }
+    }
+    return {};
+  }
+
+  /** Controller-owned discovery service (ADR-017): real argv runner + loopback probe. */
+  discoveryService(): DiscoveryService {
+    if (!this.discoverySvc) {
+      this.discoverySvc = createDiscoveryService({
+        commandRunner: createProcessCommandRunner(),
+        httpProbe: createLoopbackHttpProbe(),
+        env: process.env,
+        homeDir: process.env.HOME ?? '',
+        fileExists: (p: string) => { try { return existsSync(p); } catch { return false; } },
+        // CORRECTION 1: OpenCode's config text for endpoint discovery. The
+        // scanner extracts only ids/names/baseURLs and drops all secrets.
+        readFile: (p: string) => { try { return readFileSync(p, 'utf8'); } catch { return null; } },
+        // Synchronous summary from the last cached snapshot when available;
+        // the live values are refreshed by scan-time snapshot reads below.
+        device: () => this.lastDiscoveryDevice,
+        ports: this.discoveryPorts(),
+      });
+    }
+    return this.discoverySvc;
+  }
+
+  private lastDiscoveryDevice: { cpuCores: number; memoryGb: number; gpu: string | null; recommendedWorkers: number } = { cpuCores: 0, memoryGb: 0, gpu: null, recommendedWorkers: 0 };
+
+  /** Controller-owned connection tester (ADR-041 decision 5). No vault yet (M9-01). */
+  connectionTester(): ConnectionTester {
+    if (!this.connectionTesterInst) {
+      this.connectionTesterInst = createConnectionTester({
+        httpProbe: createLoopbackHttpProbe(),
+        env: process.env,
+        gatewayBaseUrl: (this.config.get('gatewayBaseUrl') as string) || null,
+        ports: this.discoveryPorts(),
+        // CORRECTION 1: test the instance OpenCode is configured with.
+        discoveredEndpoints: this.openCodeDiscoveredEndpoints(),
+      });
+    }
+    return this.connectionTesterInst;
+  }
+
+  /** Discovery device summary from the live snapshot; never blocks on it hard. */
+  async discoveryDevice(): Promise<{ cpuCores: number; memoryGb: number; gpu: string | null; recommendedWorkers: number }> {
+    try {
+      const snap = await this.deviceSnapshot();
+      const profile = snap.profile;
+      const gpu = profile.gpusList && profile.gpusList.length > 0
+        ? String((profile.gpusList[0] as { model?: unknown }).model ?? '') || null
+        : null;
+      const summary = {
+        cpuCores: profile.cpus.value ?? profile.cpuCount ?? 0,
+        memoryGb: profile.totalRamMb.value !== null && profile.totalRamMb.value !== undefined
+          ? Math.round((profile.totalRamMb.value / 1024) * 10) / 10
+          : 0,
+        gpu,
+        recommendedWorkers: snap.recommendation.workers,
+      };
+      this.lastDiscoveryDevice = summary;
+      return summary;
+    } catch {
+      return this.lastDiscoveryDevice;
+    }
+  }
+
+  /** Refresh the cached discovery device slice before a scan (fire-and-forget safe). */
+  async refreshDiscoveryDevice(): Promise<void> {
+    await this.discoveryDevice();
+  }
+
+  /**
+   * Dashboard summary (M9-03, DW-003/DW-006): read-only assembly from the
+   * store, supervision view and quota view. Unknown health/quota stays
+   * `null`; unknown-price runs count in neither free nor paid runs.
+   */
+  async dashboardView(): Promise<{
+    agents: Array<{ taskId: string; title: string; model: string; role: string | null; state: string; startedAt: string | null; attempt: number }>;
+    taskCounts: Record<string, number>;
+    providers: Array<{ id: string; healthy: boolean | null; quotaUsedPct: number | null }>;
+    recentEscalations: Array<{ taskId: string; at: string; reason: string }>;
+    freeRuns: number;
+    paidRuns: number;
+  }> {
+    const now = Date.now();
+    const projects = this.store.listProjects();
+    const taskCounts: Record<string, number> = {};
+    const agents: Array<{ taskId: string; title: string; model: string; role: string | null; state: string; startedAt: string | null; attempt: number }> = [];
+    const allTasks: Array<{ id: string; projectId: string; title: string | null; status: string; attempt: number }> = [];
+    for (const project of projects) {
+      for (const row of this.store.listTasks(project.id)) {
+        taskCounts[row.status] = (taskCounts[row.status] ?? 0) + 1;
+        allTasks.push({ id: row.id, projectId: row.projectId, title: row.title ?? null, status: row.status, attempt: row.attempt ?? 0 });
+      }
+    }
+    const sortedCounts: Record<string, number> = {};
+    for (const key of Object.keys(taskCounts).sort()) sortedCounts[key] = taskCounts[key] as number;
+
+    // Launch events drive startedAt and the free/paid run counts.
+    const launched = this.store.listEvents({ limit: 100000 }).filter((e) => e.kind === 'attempt-launched');
+    const latestLaunchByTask = new Map<string, { at: number; attempt: number; owner: string }>();
+    for (const e of launched) {
+      if (e.taskId === null) continue;
+      const p = (e.payload ?? {}) as { attempt?: unknown; owner?: unknown };
+      const attempt = typeof p.attempt === 'number' ? p.attempt : 0;
+      const owner = typeof p.owner === 'string' ? p.owner : '';
+      const prev = latestLaunchByTask.get(e.taskId);
+      if (!prev || e.createdAt >= prev.at) latestLaunchByTask.set(e.taskId, { at: e.createdAt, attempt, owner });
+    }
+
+    for (const task of allTasks) {
+      if (task.status !== 'leased' && task.status !== 'running') continue;
+      const lease = this.store.currentLease(task.id);
+      const launch = latestLaunchByTask.get(task.id);
+      const owner = lease?.owner ?? launch?.owner ?? '';
+      const parts = owner.split('/');
+      const model = parts.length >= 2 ? `${parts[0]}/${parts[1]}` : owner;
+      agents.push({
+        taskId: task.id,
+        title: task.title ?? '',
+        model,
+        role: null,
+        state: task.status,
+        startedAt: launch ? new Date(launch.at).toISOString() : null,
+        attempt: task.attempt,
+      });
+    }
+    agents.sort((a, b) => (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0));
+
+    // Providers: healthy is false only on an active limit pause, true when
+    // signed in with no pause, else null. quotaUsedPct stays null: the
+    // quota view reports remaining, not a used percent (never derived).
+    const quotaRows = await this.quotaView();
+    const byAccount = new Map(quotaRows.map((r) => [r.id, r]));
+    const providerIds = [...new Set(this.store.listAccounts().map((a) => a.provider))].sort();
+    const providers = providerIds.map((providerId) => {
+      const accounts = this.store.listAccounts(providerId);
+      let healthy: boolean | null = null;
+      let paused = false;
+      let signedIn = false;
+      for (const acc of accounts) {
+        const pause = this.store.getLimitPause(acc.id);
+        if (pause !== null && pause.pausedUntil > now) paused = true;
+        if (acc.signedIn) signedIn = true;
+        void byAccount.get(acc.id);
+      }
+      if (paused) healthy = false;
+      else if (signedIn) healthy = true;
+      return { id: providerId, healthy, quotaUsedPct: null as number | null };
+    });
+
+    const supervision = buildSupervisionView(this.store, [], now);
+    const recentEscalations = supervision.recent
+      .filter((e) => e.kind === 'supervision.escalated')
+      .slice(0, 10)
+      .map((e) => ({ taskId: e.taskId ?? '', at: new Date(e.at).toISOString(), reason: e.reason }));
+
+    // Free/paid runs by priceClass over the catalogue snapshot + overlay.
+    const snapshot = new Map(this.store.listCatalogueSnapshot().map((r) => [`${r.provider}/${r.model}`, r.entry as ModelEntry]));
+    const overlays = new Map<string, string>();
+    for (const row of this.store.listOverlayRows()) {
+      if (row.model !== null) overlays.set(`${row.provider}/${row.model}`, row.access);
+      else overlays.set(row.provider, row.access);
+    }
+    let freeRuns = 0;
+    let paidRuns = 0;
+    for (const e of launched) {
+      const p = (e.payload ?? {}) as { owner?: unknown };
+      const owner = typeof p.owner === 'string' ? p.owner : '';
+      const parts = owner.split('/');
+      if (parts.length < 2) continue;
+      const key = `${parts[0]}/${parts[1]}`;
+      const access = overlays.get(key) ?? overlays.get(parts[0] ?? '') ?? undefined;
+      const cls = priceClass(snapshot.get(key), access);
+      if (cls === 'free') freeRuns += 1;
+      else if (cls === 'paid') paidRuns += 1;
+    }
+
+    return { agents, taskCounts: sortedCounts, providers, recentEscalations, freeRuns, paidRuns };
   }
 
   async handleCommand(request: TaskCommandRequest): Promise<TaskCommandResult> {
@@ -3413,6 +3679,22 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M2-09: read-scope quota view over the handler's readers (none by
       // default — serviced as unknown until an official reader is wired).
       quota: activeHandler.quotaSeam(),
+      // M9-03 (ADR-041 decision 5): discovery (cached scan + explicit
+      // refresh), the dashboard summary, and the one-call provider test —
+      // all controller-side behind injected seams; the api probes nothing.
+      discovery: {
+        scan: async (refresh: boolean) => {
+          await activeHandler.refreshDiscoveryDevice();
+          return activeHandler.discoveryService().scan(refresh);
+        },
+      },
+      dashboard: {
+        dashboard: () => activeHandler.dashboardView(),
+      },
+      connectionTest: {
+        test: (input: { providerId: string; model?: string | undefined; keyId?: string | undefined }) =>
+          activeHandler.connectionTester().test(input),
+      },
       // M9-04: read-scope roles view over the handler's resolved config
       // and live candidates; PUT delegates to the handler's human gate.
       roles: activeHandler.rolesSeam(),

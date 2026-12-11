@@ -1,8 +1,10 @@
 // Recommendations (ADR-023, DW-016/021; design decision 2): the worker
 // count is the minimum of the configured cap, the RAM budget and the CPU
-// bound; high load caps it at what already runs. Reasons name each
-// binding constraint. The sandbox recommendation reflects what the
-// sandbox capability actually reports available.
+// bound; an engaged load cap (M9-07 hysteresis tracker, or the
+// instantaneous rule as a fallback) holds it at what already runs — but
+// never below 1, so dispatch never starves on a busy machine. Reasons
+// name each binding constraint. The sandbox recommendation reflects what
+// the sandbox capability actually reports available.
 import type {
   ClampOverrideOutput,
   DeviceProfile,
@@ -17,13 +19,18 @@ export const DEFAULT_RESERVE_MB = 2048;
 export const DEFAULT_PER_WORKER_MB = 2048;
 /** Free-disk threshold (MB) at/below which the data root reads nearly full. */
 export const NEARLY_FULL_DISK_MB = 1024;
+/** Default instantaneous high-load threshold, per CPU (M9-07 fallback). */
+export const DEFAULT_LOAD_HIGH_PER_CPU = 0.9;
 
 /**
  * Recommend a worker count (design decision 2). Defaults: reserve 2048 MB
  * for the system/controller, 2048 MB per worker — 16384 MB free with cap 4
  * gives 4; 6144 MB free gives 2. CPU bound: at most `cpus - 1`, minimum 1.
- * `load1 / cpus >= 0.9` caps the result at `running`. Unknown RAM falls
- * back to 1 with a reason. Reasons name each binding constraint.
+ * Load bound: an engaged load cap (tracker-fed `loadCapEngaged`, or the
+ * instantaneous `load1 / cpus >= loadHighPerCpu` fallback) caps the result
+ * at `max(running, 1)` — never 0, so one attempt always runs (M9-07).
+ * Unknown RAM falls back to 1 with a reason. Reasons name each binding
+ * constraint.
  */
 export function recommendWorkers(input: RecommendWorkersInput): WorkerRecommendation {
   const maxWorkers = Math.max(1, Math.floor(input.maxWorkers));
@@ -62,13 +69,32 @@ export function recommendWorkers(input: RecommendWorkersInput): WorkerRecommenda
     reasons.push('CPU count unknown; no CPU bound applied');
   }
 
-  // High load: never recommend more than what already runs.
-  if (input.cpus !== null && input.cpus > 0 && input.load1 !== null) {
-    const perCpu = input.load1 / input.cpus;
-    if (perCpu >= 0.9 && workers > running) {
-      workers = running;
+  // Load bound (M9-07, #89): never recommend more than what already
+  // runs — but never below 1, so a busy shared machine still progresses
+  // (the cap limits *additional* parallel attempts). The hysteresis
+  // tracker's `loadCapEngaged` is authoritative when provided; without
+  // it, fall back to the instantaneous threshold rule.
+  const loadHighPerCpu = input.loadHighPerCpu ?? DEFAULT_LOAD_HIGH_PER_CPU;
+  let loadCapped = false;
+  if (input.loadCapEngaged !== undefined) {
+    loadCapped = input.loadCapEngaged;
+  } else if (input.cpus !== null && input.cpus > 0 && input.load1 !== null) {
+    loadCapped = input.load1 / input.cpus >= loadHighPerCpu;
+  }
+  if (loadCapped) {
+    const floor = Math.max(running, 1);
+    if (workers > floor) {
+      workers = floor;
+      const capped = `capped at ${floor} running attempt(s)`;
+      const minimum = running === 0 ? ' (minimum 1 so dispatch never starves)' : '';
+      const reading =
+        input.cpus !== null && input.cpus > 0 && input.load1 !== null
+          ? `CPU load ${input.load1.toFixed(2)} on ${input.cpus} CPUs (${(input.load1 / input.cpus).toFixed(2)} per CPU)`
+          : 'CPU load';
       reasons.push(
-        `CPU load ${input.load1.toFixed(2)} on ${input.cpus} CPUs (${perCpu.toFixed(2)} per CPU) is at or above 0.9; capped at ${running} running attempt(s)`,
+        input.loadCapEngaged !== undefined
+          ? `${reading}; load cap engaged (sustained high load); ${capped}${minimum}`
+          : `${reading} is at or above ${loadHighPerCpu}; ${capped}${minimum}`,
       );
     }
   }
@@ -81,7 +107,8 @@ export function recommendWorkers(input: RecommendWorkersInput): WorkerRecommenda
     reasons.push(`configured maxWorkers cap (${maxWorkers})`);
   }
 
-  return { workers: Math.min(workers, maxWorkers), reasons };
+  // Minimum 1 always (M9-07): the recommendation never starves dispatch.
+  return { workers: Math.max(1, Math.min(workers, maxWorkers)), reasons };
 }
 
 /**

@@ -18,6 +18,7 @@ import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
 import { runLeaderCommand } from './leader.ts';
+import { runRolesCommand } from './roles.ts';
 import { runKnowledgeCommand } from './knowledge.ts';
 import { runSuperviseCommand } from './supervise.ts';
 import { runRemoteCommand } from './remote.ts';
@@ -76,6 +77,7 @@ Commands:
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
   quota [--json]               read-only provider quota view
   leader show|set|auto --project <id> [candidates…]
+  roles show|set|enable|disable|preview [args]  roles designer (M9-04)
   knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
   supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
   device                     device profile and worker recommendation (M6-01)
@@ -444,6 +446,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017 single writer): the running
       // controller owns the store; leader commands go through its API.
       const code = await runLeaderCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'roles': {
+      // Loopback client only (ADR-017 single writer; M9-04): the running
+      // controller owns the store and config; roles commands go through
+      // its API and are gated server-side by the human-principal check.
+      const code = await runRolesCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'knowledge': {

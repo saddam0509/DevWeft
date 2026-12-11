@@ -1,6 +1,14 @@
 // The published v1 key inventory (ADR-031). This declaration is the single
 // source of truth: kinds, enums, bounds, defaults, wider directions, and the
 // generated JSON Schema document all come from here, so they cannot drift.
+//
+// M9-04 (ADR-041 decision 6): the `roles` key holds a RolesConfig object
+// (see ../roles/index.ts); its built-in default comes from the roles port.
+
+import { defaultRolesConfig } from '../roles/index.ts';
+import type { RolesConfig } from '../roles/index.ts';
+
+export type { RolesConfig };
 
 export const CONFIG_SCHEMA_ID = 'urn:devweft:schema:config:v1';
 
@@ -17,7 +25,8 @@ export type ConfigKey =
   | 'gatewayBaseUrl'
   | 'executionBackend'
   | 'stallMinutes'
-  | 'maxWorkers';
+  | 'maxWorkers'
+  | 'roles';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
@@ -28,14 +37,17 @@ export type TrustDirection =
   // early, so the lower direction is the widening that needs approval.
   | { kind: 'min-number' }
   | { kind: 'order'; order: readonly string[] }
+  // M9-04 (ADR-031/041): project roles may only tighten — no wider chain,
+  // looser rule, or re-enabled role. Compared structurally in resolve.ts.
+  | { kind: 'roles-tighten' }
   | { kind: 'user-only' };
 
 export interface KeySpec {
   readonly key: ConfigKey;
-  readonly kind: 'string' | 'number' | 'boolean' | 'string-enum' | 'string-array';
+  readonly kind: 'string' | 'number' | 'boolean' | 'string-enum' | 'string-array' | 'roles';
   readonly enumValues?: readonly string[];
   readonly minimum?: number;
-  readonly default: string | number | boolean | string[];
+  readonly default: string | number | boolean | string[] | RolesConfig;
   readonly trust?: TrustDirection;
 }
 
@@ -68,6 +80,10 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // M6-01: parallel-worker hard cap (DW-021, ADR-031). Positive integer,
   // default 2; a repository file may only lower it (max-number).
   { key: 'maxWorkers', kind: 'number', minimum: 1, default: 2, trust: { kind: 'max-number' } },
+  // M9-04 (ADR-041 decision 6, DW-011): roles designer. Object-valued
+  // RolesConfig; default reproduces today's ranked-eligible behaviour.
+  // Project files may only tighten (roles-tighten, resolve.ts D3).
+  { key: 'roles', kind: 'roles', default: defaultRolesConfig(), trust: { kind: 'roles-tighten' } },
 ];
 
 export const KEY_SPEC_MAP: ReadonlyMap<string, KeySpec> = new Map(KEY_SPECS.map((s) => [s.key, s]));
@@ -104,7 +120,10 @@ export function specFor(key: unknown): KeySpec | undefined {
 
 function jsonSchemaFor(spec: KeySpec): Record<string, unknown> {
   const base: Record<string, unknown> = {};
-  if (spec.kind === 'string') base['type'] = 'string';
+  if (spec.kind === 'roles') {
+    base['type'] = 'object';
+    base['x-devweft-roles'] = 'RolesConfig v1 (see docs/architecture/UX-API-CONTRACTS.md)';
+  } else if (spec.kind === 'string') base['type'] = 'string';
   else if (spec.kind === 'number') {
     base['type'] = 'number';
     if (spec.minimum !== undefined) base['minimum'] = spec.minimum;
@@ -116,6 +135,7 @@ function jsonSchemaFor(spec: KeySpec): Record<string, unknown> {
     if (spec.trust.kind === 'set-subset') base['x-devweft-wider'] = 'superset';
     else if (spec.trust.kind === 'max-number') base['x-devweft-wider'] = 'higher';
     else if (spec.trust.kind === 'min-number') base['x-devweft-wider'] = 'lower';
+    else if (spec.trust.kind === 'roles-tighten') base['x-devweft-wider'] = 'wider-chain-or-looser-rule';
     else if (spec.trust.kind === 'user-only') base['x-devweft-wider'] = 'user-only';
     else base['x-devweft-wider'] = [...spec.trust.order];
   }

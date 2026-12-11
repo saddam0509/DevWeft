@@ -96,6 +96,19 @@ export interface QuotaSeam {
 }
 
 /**
+ * Injected roles view (M9-04, ADR-041 decision 6; ADR-017/018): serve
+ * passes a reader over its resolved `roles` config, live candidates and
+ * preview computation through `createApiServer` options. The api module
+ * never imports the roles or config modules. Absent ⇒ the roles routes
+ * answer 501 like other unwired seams. Shapes are declared structurally
+ * here.
+ */
+export interface RolesSeam {
+  roles(): unknown;
+  preview(): unknown;
+}
+
+/**
  * Injected licences view (M5-02, DW-001; ADR-028): serve passes a reader
  * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
  * `devweft about --licences`) through `createApiServer` options. Absent
@@ -135,7 +148,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview';
 }
 
 const ROUTES: readonly Route[] = [
@@ -260,6 +273,15 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'remote', 'pair'], scope: 'read', kind: 'pair-redeem' },
   { method: 'POST', segments: ['v1', 'remote', 'revoke'], scope: 'local', kind: 'remote-revoke' },
   { method: 'GET', segments: ['v1', 'remote', 'access'], scope: 'local', kind: 'remote-access' },
+  // --- M9-04 roles designer backend (ADR-041 decision 6; DW-011) ---
+  // Literal `preview` segment is declared before any `:param` would be;
+  // reads are read-scope and served from the injected roles seam; the
+  // PUT is local-scope and delegates to the serve handler, which gates
+  // it with the human-principal check and writes through the config
+  // write path (ADR-017 single writer).
+  { method: 'GET', segments: ['v1', 'roles'], scope: 'read', kind: 'roles-get' },
+  { method: 'GET', segments: ['v1', 'roles', 'preview'], scope: 'read', kind: 'roles-preview' },
+  { method: 'PUT', segments: ['v1', 'roles'], scope: 'local', kind: 'command' },
 ];
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
@@ -434,6 +456,8 @@ interface ApiInternals {
   learning?: LearningSeam | undefined;
   /** Injected licences seam (M5-02); absent ⇒ route answers 501. */
   licences?: LicencesSeam | undefined;
+  /** Injected roles seam (M9-04); absent ⇒ roles routes answer 501. */
+  roles?: RolesSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -619,7 +643,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -639,6 +663,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     quota: options.quota,
     learning: options.learning,
     licences: options.licences,
+    roles: options.roles,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -670,7 +695,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     path: string,
     principal: Principal,
     scopes: readonly Scope[],
-    method: 'POST' | 'DELETE' = 'POST',
+    method: 'POST' | 'DELETE' | 'PUT' = 'POST',
   ): Promise<void> {
     if (!internals.handlers) {
       writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
@@ -1504,10 +1529,40 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             writeJson(res, 200, { projects }, redactor);
             return;
           }
+          case 'roles-get': {
+            // Roles configuration (M9-04; ADR-017/018): read scope,
+            // served from the injected roles seam (serve's resolved
+            // config). Unwired ⇒ 501, never a fabricated configuration.
+            if (!internals.roles) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, { roles: internals.roles.roles() }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'roles-unavailable', 'roles view unavailable', redactor);
+            }
+            return;
+          }
+          case 'roles-preview': {
+            // Roles preview (M9-04): who would run now, computed
+            // controller-side over the live candidate list. Read-only.
+            if (!internals.roles) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, { preview: internals.roles.preview() }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'roles-unavailable', 'roles preview unavailable', redactor);
+            }
+            return;
+          }
           case 'command': {
             // DELETE /v1/projects/:id is the one non-POST route that
             // delegates to the handler (M8-04); its route kind is `command`.
-            await handleCommand(req, res, url.pathname, principal, scopes, method === 'DELETE' ? 'DELETE' : 'POST');
+            // PUT /v1/roles (M9-04) delegates the same way.
+            await handleCommand(req, res, url.pathname, principal, scopes, method === 'DELETE' ? 'DELETE' : method === 'PUT' ? 'PUT' : 'POST');
             return;
           }
         }

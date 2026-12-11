@@ -16,7 +16,7 @@ import { openStore } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
-import { loadConfig } from '../config/index.ts';
+import { loadConfig, setConfigValue } from '../config/index.ts';
 import { checkOwnerOnlyFile, loadReviewedOverlay, overlayCandidates } from '../models/index.ts';
 import type { Config } from '../config/index.ts';
 import { createOpenCodeListing } from '../listing/index.ts';
@@ -44,7 +44,15 @@ export { reconcileStartup };
 export type { ReconcileOptions };
 import { createApiServer } from '../api/index.ts';
 import { noticesPathFor, parseNoticesEntries } from './about.ts';
-import type { ApiServer, DeviceSeam } from '../api/index.ts';
+import type { ApiServer, DeviceSeam, RolesSeam } from '../api/index.ts';
+import {
+  assignmentFor,
+  coerceRolesConfig,
+  defaultRolesConfig,
+  previewRoles,
+  validateRolesConfig,
+} from '../roles/index.ts';
+import type { RolesConfig, RolesPreview } from '../roles/index.ts';
 import type { TaskCommandHandler, TaskCommandRequest, TaskCommandResult } from '../api/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
 import { createBrowserManager, createBrowserRegistry, loadPlaywrightEngine } from '../browser/index.ts';
@@ -201,6 +209,14 @@ export interface ServeDispatcherOptions {
    * dispatch without a restart (an array stays supported for tests).
    */
   candidates: readonly Candidate[] | (() => readonly Candidate[]);
+  /**
+   * Roles designer (M9-04, ADR-041 decision 6; DW-011): effective roles
+   * config accessor. When the coder role has an enabled non-empty
+   * chain, dispatch launches the preview's active coder candidate;
+   * a blocked chain refuses the launch naming the role. Absent ⇒
+   * today's lease-owner resolution, untouched.
+   */
+  roles?: (() => RolesConfig) | undefined;
   /** Project repository paths. A leased task without one is not launched. */
   repositories: Record<string, string>;
   definitions?: AgentCliDefinition[];
@@ -550,11 +566,45 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
 
     // Candidate: the controller leased this task to the first eligible
     // candidate; resolve the same way for the execution launch.
+    // M9-04 (ADR-041 decision 6): when the coder role configures an
+    // enabled non-empty chain, the launch candidate is the preview's
+    // active coder model instead; a blocked chain refuses the launch
+    // naming the role. The lease owner (fencing) is unchanged in every
+    // case, and an empty chain keeps today's resolution exactly.
     const ownerParts = lease.owner.split('/');
     const candidatesAtDispatch = candidatesNow();
-    const candidate = candidatesAtDispatch.find(
+    let candidate = candidatesAtDispatch.find(
       (c) => c.provider === ownerParts[0] && c.model === ownerParts[1],
     ) ?? candidatesAtDispatch[0];
+    if (options.roles) {
+      const coder = assignmentFor(options.roles(), 'coder');
+      if (coder.enabled && coder.chain.length > 0) {
+        const preview = previewRoles(options.roles(), candidatesAtDispatch, {
+          role: 'worker',
+          minContext: 0,
+          now: now(),
+          policy: { spend: 'budget', approvedUnknown: new Set() },
+          project: { trainingConsent: true },
+        });
+        const coderRow = preview.roles.find((r) => r.role === 'coder');
+        const key = coderRow?.active ?? null;
+        if (key === null) {
+          store.appendEvent({
+            projectId: row.projectId,
+            taskId,
+            kind: 'attempt-refused',
+            actor: 'scheduler',
+            payload: { token: lease.token, attempt: row.attempt ?? 1, reason: 'no-eligible-candidate', role: 'coder' },
+          });
+          return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'no-eligible-candidate' };
+        }
+        const slash = key.indexOf('/');
+        const chosen = candidatesAtDispatch.find(
+          (c) => c.provider === key.slice(0, slash) && c.model === key.slice(slash + 1),
+        );
+        if (chosen) candidate = chosen;
+      }
+    }
     if (!candidate) {
       store.appendEvent({
         projectId: row.projectId,
@@ -1184,9 +1234,15 @@ function architectEligibility(config: Config, now: number): EligibilityContext {
 
 export class ServeHandler implements TaskCommandHandler {
   private controller: Controller;
+  /**
+   * Blocked-state signatures for the role-naming `no-eligible-candidate`
+   * event (M9-04 D6, M8-05): last signature per task id. Cleared when the
+   * coder chain stops blocking, so a later block emits afresh.
+   */
+  private readonly roleBlockedSignatures = new Map<string, string>();
   private readonly store: Store;
   private readonly projects = new Map<string, ProjectSettings>();
-  private readonly config: Config;
+  private config: Config;
   private readonly actor: string;
   private readonly dataRootPath: string;
   private fixedCandidates: readonly Candidate[] | undefined;
@@ -1383,11 +1439,11 @@ export class ServeHandler implements TaskCommandHandler {
     };
     return createController(this.store, {
       policy,
-      candidates,
+      candidates: this.schedulerCandidates(candidates),
       projects: [...this.projects.values()],
       capacity,
       leadership: {
-        candidates: () => architectCandidates(this.store, candidates),
+        candidates: () => this.leadershipCandidates(candidates),
         successorOrder: (eligibleCandidates: Candidate[]): Candidate[] => {
           const base = architectEligibility(this.config, Date.now());
           const ctx: RankContext = {
@@ -1413,9 +1469,146 @@ export class ServeHandler implements TaskCommandHandler {
     }
   }
 
+  // --- M9-04 roles designer (ADR-041 decision 6; DW-011) -------------------
+
+  /**
+   * The effective roles config from the user-level file serve loaded.
+   * `config.get('roles')` returns a deep copy; coercion fills omitted
+   * assignments with defaults and never throws (an invalid stored
+   * value was already refused at load).
+   */
+  currentRoles(): RolesConfig {
+    const value = this.config.get('roles') as unknown;
+    return coerceRolesConfig(value ?? defaultRolesConfig());
+  }
+
+  /** Chain-filtered scheduler pool (M9-04 D6): the coder chain when set. */
+  private schedulerCandidates(candidates: readonly Candidate[]): Candidate[] {
+    const coder = assignmentFor(this.currentRoles(), 'coder');
+    if (!coder.enabled || coder.chain.length === 0) return [...candidates];
+    const keys = new Set(coder.chain);
+    return candidates.filter((c) => keys.has(`${c.provider}/${c.model}`));
+  }
+
+  /** Leadership pool (M9-04 D4): the architect chain when set. */
+  private leadershipCandidates(candidates: readonly Candidate[]): Candidate[] {
+    const architect = assignmentFor(this.currentRoles(), 'architect');
+    const pool = architect.enabled && architect.chain.length > 0
+      ? candidates.filter((c) => architect.chain.includes(`${c.provider}/${c.model}`))
+      : [...candidates];
+    return architectCandidates(this.store, pool);
+  }
+
+  /** Roles preview over the handler's live candidates (M9-04). */
+  rolesPreview(): RolesPreview {
+    const candidates = this.fixedCandidates ?? this.rebuiltCandidates ?? candidatesFromConfig(this.config);
+    const spend = this.config.get('spendPolicy');
+    return previewRoles(this.currentRoles(), candidates, {
+      role: 'worker',
+      minContext: 0,
+      now: Date.now(),
+      policy: {
+        spend: spend === 'budget' ? 'budget' : 'free-only',
+        approvedUnknown: new Set(),
+      },
+      project: { trainingConsent: false },
+    });
+  }
+
+  /** Stable roles seam for the API routes (M9-04): delegates per call. */
+  rolesSeam(): RolesSeam {
+    return {
+      roles: () => this.currentRoles(),
+      preview: () => this.rolesPreview(),
+    };
+  }
+
+  /**
+   * PUT /v1/roles (M9-04): human-gated, validated, written through the
+   * config write path to the user file, then the handler reloads so
+   * the scheduler, dispatcher and leadership see the new chains
+   * without a restart. A refusal changes nothing.
+   */
+  private handleRolesPut(request: TaskCommandRequest, body: Record<string, unknown>): TaskCommandResult {
+    try {
+      requireHumanPrincipal(request.principal);
+    } catch (err) {
+      if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+      throw err;
+    }
+    const roles = body.roles;
+    const issues = validateRolesConfig(roles);
+    if (issues.length > 0) {
+      return envelope(400, 'bad-request', `invalid roles config: ${issues.join('; ')}`);
+    }
+    if (this.configRootPath === undefined) {
+      return envelope(501, 'not-implemented', 'roles writes are not wired on this controller');
+    }
+    try {
+      setConfigValue(join(this.configRootPath, 'config.json'), 'roles', roles as never);
+    } catch (err) {
+      return envelope(400, 'bad-request', err instanceof Error ? err.message : String(err));
+    }
+    // Reload the user layer and rebuild the controller so the new
+    // chains apply to the next tick/dispatch/leadership pass.
+    try {
+      this.config = loadConfig({ userFile: join(this.configRootPath, 'config.json') });
+    } catch { /* validated write just landed; keep serving the old view */ }
+    this.controller = this.buildController();
+    return { status: 200, body: { roles: this.currentRoles() } };
+  }
+
   /** Run one scheduler tick over the current controller. */
   tick(): void {
     this.controller.tick();
+    this.recordRoleBlocking();
+  }
+
+  /**
+   * M9-04 D6 (ADR-041 decision 6; M8-05 once-per-change): when the coder
+   * role chain is set and has no eligible member, scheduling emits
+   * exactly one `no-eligible-candidate` event naming the role per
+   * blocked state. The controller's own deduped event (chain-filtered
+   * pool, M8-05) predates roles and does not name one; serve appends
+   * the role-naming event here, deduped by signature like M8-05, and
+   * clears signatures when the chain stops blocking. Runs only on the
+   * serve path — the controller module is untouched.
+   *
+   * Candidates for the event are the stored tasks awaiting a lease
+   * (`ready`/`retryable`), read directly rather than from the tick's
+   * `noEligible` list: a capacity withhold (M6-01) can keep a task out
+   * of leasing evaluation without changing the fact that its role
+   * chain has no eligible member.
+   */
+  private recordRoleBlocking(): void {
+    const coder = assignmentFor(this.currentRoles(), 'coder');
+    if (!coder.enabled || coder.chain.length === 0) {
+      if (this.roleBlockedSignatures.size > 0) this.roleBlockedSignatures.clear();
+      return;
+    }
+    const preview = this.rolesPreview();
+    const row = preview.roles.find((r) => r.role === 'coder');
+    if (!row || row.reason !== 'chain-blocked') {
+      if (this.roleBlockedSignatures.size > 0) this.roleBlockedSignatures.clear();
+      return;
+    }
+    const reasons = row.fallbacks[0]?.reasons ?? [];
+    const candidateCount = this.schedulerCandidates(this.currentCandidates()).length;
+    const signature = `${reasons.join(',')}#coder#${candidateCount}`;
+    for (const projectId of this.projects.keys()) {
+      for (const task of this.store.listTasks(projectId)) {
+        if (task.status !== 'ready' && task.status !== 'retryable') continue;
+        if (this.roleBlockedSignatures.get(task.id) === signature) continue;
+        this.roleBlockedSignatures.set(task.id, signature);
+        this.store.appendEvent({
+          projectId: task.projectId,
+          taskId: task.id,
+          kind: 'no-eligible-candidate',
+          actor: 'scheduler',
+          payload: { reasons, candidateCount, role: 'coder' },
+        });
+      }
+    }
   }
 
   // --- M6-01 adaptive concurrency (ADR-023; design decisions 3, 5) -----------
@@ -1718,6 +1911,9 @@ export class ServeHandler implements TaskCommandHandler {
     }
     if (request.method === 'POST' && request.path === '/v1/ui/bootstrap') {
       return this.handleUiBootstrap(request);
+    }
+    if (request.method === 'PUT' && request.path === '/v1/roles') {
+      return this.handleRolesPut(request, body);
     }
     try {
       if (request.method === 'POST' && request.path === '/v1/catalogue/refresh') {
@@ -2933,6 +3129,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // a catalogue/account rebuild (or a fresh project registration)
       // reaches launching without a serve restart.
       candidates: () => activeHandler.currentCandidates(),
+      // M9-04: the coder role chain chooses the launch model per attempt.
+      roles: () => activeHandler.currentRoles(),
       repositories,
       definitions: injected.definitions ?? defaultDefinitions,
       ...(injected.defaultDefinitionId !== undefined ? { defaultDefinitionId: injected.defaultDefinitionId } : {}),
@@ -2992,6 +3190,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M2-09: read-scope quota view over the handler's readers (none by
       // default — serviced as unknown until an official reader is wired).
       quota: activeHandler.quotaSeam(),
+      // M9-04: read-scope roles view over the handler's resolved config
+      // and live candidates; PUT delegates to the handler's human gate.
+      roles: activeHandler.rolesSeam(),
       // M5-02 (DW-001; ADR-028): read-scope licence view over the shipped
       // notices file, parsed by the same logic as `devweft about
       // --licences`; a missing file reports null (⇒ 501), never [].

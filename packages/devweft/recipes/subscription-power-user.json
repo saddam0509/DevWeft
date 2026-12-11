@@ -1,0 +1,39 @@
+{
+  "id": "subscription-power-user",
+  "name": "Subscription power user",
+  "tagline": "Your existing subscriptions, parallel workers",
+  "description": "For users who already pay for coding subscriptions (Claude Code, Codex, Cursor and similar CLIs): budget spend policy, parallel workers, and ranked defaults across the installed agents. Subscription access is approved per model through the reviewed overlay at apply time; no per-token price is stated, so unknown prices stay unapproved until you confirm them.",
+  "audience": "professional",
+  "costClass": "paid",
+  "evidenceDate": "2026-12-11",
+  "requires": [
+    { "kind": "agent", "id": "claude-code", "optional": true },
+    { "kind": "agent", "id": "codex", "optional": true },
+    { "kind": "agent", "id": "cursor-agent", "optional": true }
+  ],
+  "config": {
+    "spendPolicy": "budget",
+    "maxWorkers": 4
+  },
+  "roles": {
+    "version": 1,
+    "assignments": [
+      { "role": "architect", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "planner", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "coder", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "reviewer", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } },
+      { "role": "tester", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": true } },
+      { "role": "docs", "enabled": true, "chain": [], "rules": { "freeOnly": false, "budgetCeiling": null, "requireToolCalls": false } }
+    ]
+  },
+  "overlayEntries": [
+    {
+      "provider": "claude-code",
+      "model": "subscription",
+      "access": "subscription-cli",
+      "claimedFree": false,
+      "evidence": "Subscription CLI access class (ADR-021): the owner reviews their own subscription terms at apply time. No per-token price is stated by this recipe.",
+      "evidenceUrl": null
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # DevWeft — session handover
 
-Updated: 2026-12-09. This is the continuity document for a new ChatGPT conversation or a future coding agent. Read it together with PROJECT-STATUS.md and the linked canonical documents. It supersedes any stale chat recollection about current project state.
+Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversation or a future coding agent. Read it together with PROJECT-STATUS.md and the linked canonical documents. It supersedes any stale chat recollection about current project state.
 
 ## 1. Project identity and authority
 
@@ -96,6 +96,20 @@ Option C: maximum practical source/component reuse with a DevWeft-owned modular 
 **Failover and waves 4–5, 2026-12-10.** Automatic architect failover and handback are live (ADR-040: watchdog lease file, epoch fencing, git guard; drill evidence in docs/research/evidence/agent-manager-architect-failover.md); after any interruption run `python3 scripts/ops/devweft_watchdog.py lease check` first. Integrated and reviewed: M2-09, M6-01, M3-09, M1-02 (CI, green), M2-07, M3-10, M5-01, M7-01. Baseline `docs/foundation` after these: 1201 tests, 35 strict specs, CI green. M6-03 transparency integrated (#58, ee374b4). Next tasks and in-flight ids: [ARCHITECT-HANDOVER](docs/operations/ARCHITECT-HANDOVER.md) "2026-12-10 — core rule, failover live, waves 4–5 integrated".
 
 **Waves 6–7, 2026-12-10.** Integrated: M1-15 (#60), M6-04 (#64), M7-03 (#63), M5-02 (#62), M7-02 part A (#61), M5-03 TUI (#65), M7-02b (#66), M6-06 SEA (#68), M1-16 lint (#70), M7-04 (#69), M7-04b (#71), M6-05 (#67, real-OS fixes in PR #72); licence gate amended for SPDX `OR` by owner decision. The queue is empty; the only open issue is #29 (owner-held release 0.1 gate). Next session: run the owner acceptance items when the owner is available and refresh Graphify after any change. Workers are spawned without a prompt and get their task only after the model line shows Coding Free Fallback OmniRoute (OpenCode sometimes starts on another model).
+
+**Wave 10 start, 2026-12-11 afternoon.**
+- **ADR-042:** plugins installed. Do not remove `~/.config/opencode/plugins/tokeneconomizer.ts`: it is owner-approved. Never run `te toolprune apply` without reviewing the proposal.
+- **Merged:** M10-01 (#91); security fix 572114f (`~/.tokeneconomizer` read-only in the sandbox).
+- **Running workers:**
+  - M9-01 correction 3 (session cbf26d2f; REVIEW 04320ec4 released);
+  - M9-06 correction 3 (session ba8def0a; REVIEW e6424d2b released);
+  - M10-06 protected executable paths (session c5ba1b22, #92; needs a draft PR for the macOS and Windows sandbox CI);
+  - M10-02 EGM review step (session 0b6f8092, #93).
+- **Queued for after the M9-01 merge:** M10-03, M10-04 and M10-05 (objective files in the architect's scratchpad; regenerate them from this paragraph if lost: setup wizard and providers hub; roles designer and recipes gallery; live dashboard with TokenEconomizer panel, and the vault page). All are web-only, since their backend routes exist.
+- **Cursor backup:** replaced by 2cdb5708; create a new one rather than reviving.
+- **Lesson:** the two project-e2e tests time out when three full suites run at once; rerun them alone before treating them as failures.
+
+**Wave 9, 2026-12-11.** Owner asked for a premium UI, guided provider setup, a roles designer, terminal mission control, presets and key saving; decisions in ADR-041 (OS keychain tools, UI-confirmed overlay writes, five recipes, loopback-only discovery, parallel waves). Integrated: M9-02 (#84), M9-03 (#85), M9-04 (#86), M9-05 (#88), M9-07 (#89). Open: M9-01 web (worker session cbf26d2f, correction 2: horizontal overflow at 1440, hover-only threads, '—' for unknown model/role, coloured diff) and M9-06 TUI (session e31a898c, correction 1 from the owner's Agent Manager screenshot spec); the architect holds REVIEW 04320ec4 and e6424d2b. Then wave 10 (UI screens over the merged backends) and wave 11 (learning panels, templates, accessibility audit, README screenshots, first-10-minutes guide). Lessons: new capabilities need their spec Purpose written after `openspec archive` or `--all --strict` fails; per-command help must cover every new command (the help test table enforces it); `git merge` refuses on a dirty worktree, so commit the worker's files first and check `merge-base --is-ancestor`; never use `git stash` (shared by every worktree); real Windows CI found DPAPI defects no fake could (PowerShell 7 module path, `(OI)(CI)` on files leaves no ACEs).
 
 **Wave 8, 2026-12-10 (late).** Integrated after a literal end-to-end test of the real product (CLI, API, web UI, TUI, runbook scenarios with a fake runner, and an MCP-driving fake agent at L1): M8-01 (#73), M8-02 (#74), M8-03 (#75), M8-04 (#76), M8-05 (#79), M8-06 (#80). The queue is empty; the only open issue is #29. The owner tests manually with [MANUAL-TEST-GUIDE](docs/operations/MANUAL-TEST-GUIDE.md) and reports feedback; fix it through the normal OpenSpec cycle. Lessons: chain every gate with `&&` and never hide a gate's exit code behind `tail`; tests must not depend on the host's home or `XDG_*` (GitHub's Ubuntu runners set `XDG_CONFIG_HOME`); macOS CI jobs are often cancelled for runner capacity, so re-request them rather than treating that as a failure.
 

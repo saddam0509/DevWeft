@@ -373,6 +373,44 @@ export function createController(store: Store, options: ControllerOptions = {}):
 
   function completeTask(taskId: string, owner: string, token: number): TaskRow {
     store.assertFenced(taskId, owner, token);
+    // Leak guard (M9-02, ADR-041 decision 2): scanned BEFORE the
+    // transition transaction, following the append-then-throw refusal
+    // pattern of `transition()` — an event appended inside a throwing
+    // transaction would roll back with it. A hit refuses completion:
+    // the task stays `running`, no review row is queued, and the refusal
+    // event names file and line only — never the secret.
+    if (options.leakGuard) {
+      const before = store.getTask(taskId);
+      if (!before) throw new ValidationError(`task ${taskId} not found`);
+      const checkoutPath = options.checkoutPathFor?.(before.projectId, taskId) ?? null;
+      const findings = options.leakGuard({
+        taskId,
+        projectId: before.projectId,
+        branch: before.branch ?? null,
+        baseRef: before.baseRef ?? null,
+        checkoutPath,
+      });
+      if (findings.length > 0) {
+        const first = findings[0] as { file: string; line: number; kind: string };
+        store.appendEvent({
+          projectId: before.projectId,
+          taskId,
+          kind: 'transition-refused',
+          actor: owner,
+          payload: {
+            from: before.status,
+            to: 'awaiting-review',
+            reason: 'secret-detected',
+            file: first.file,
+            line: first.line,
+            kind: first.kind,
+          },
+        });
+        throw new IllegalTransitionError(
+          `secret-detected: ${first.file}:${first.line} (${first.kind}) in task ${taskId} branch diff; remove the secret and try again`,
+        );
+      }
+    }
     // Queue the review in the store in the same transaction as the status
     // change, so `awaiting-review` never exists without its reviews row.
     return store.withTransaction(() => {

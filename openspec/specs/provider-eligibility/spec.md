@@ -81,7 +81,7 @@ The system SHALL report `not-listed` for a candidate whose live listing (`candid
 - **THEN** reasons include `not-listed`
 
 ### Requirement: Capability fits the role
-The system SHALL require `entry.tool_call === true` for role `worker` (`no-tool-calls`); SHALL require `(entry.limit.context ?? 0) >= ctx.minContext` (`context-too-small`); SHALL require `entry.reasoning === true` when `ctx.requireReasoning` is set (`no-reasoning`); architects SHALL NOT be rejected for lacking tool calls (ADR-021; DW-007, DW-008).
+The system SHALL require `entry.tool_call === true` for role `worker` (`no-tool-calls`); SHALL require `(entry.limit.context ?? 0) >= ctx.minContext` (`context-too-small`); SHALL require `entry.reasoning === true` when `ctx.requireReasoning` is set (`no-reasoning`); architects SHALL NOT be rejected for lacking tool calls by `eligible()` itself, though a role's `requireToolCalls` rule may exclude them in the roles composition (ADR-021; DW-007, DW-008).
 
 #### Scenario: Worker needs tool calls
 - **WHEN** `ctx.role` is `worker` and `entry.tool_call` is not true
@@ -183,7 +183,7 @@ The system SHALL implement `recoveryCandidates(failed, candidates, ctx)` returni
 - **THEN** the recovery set is empty and the scheduler reports all ineligible rather than failing over within the provider
 
 ### Requirement: Budget amounts and per-task cost ceilings are enforced outside eligible()
-The system SHALL NOT enforce budget amounts or per-task cost ceilings inside `eligible()`; `ctx.policy` carries only the spend mode and approved-unknown keys. Amount and ceiling enforcement is owned by the scheduler in change `task-lifecycle-controller` (ADR-021; DW-023).
+The system SHALL NOT enforce budget amounts or per-task cost ceilings inside `eligible()`; `ctx.policy` carries only the spend mode and approved-unknown keys. Amount and ceiling enforcement is owned by the scheduler and, for role chains, by the roles preview composition in change `m9-04-roles` (ADR-021; DW-023).
 
 #### Scenario: Paid model under budget has no spend reason regardless of ceiling
 - **WHEN** a paid candidate is evaluated under `budget`
@@ -197,7 +197,7 @@ The system SHALL NOT include merit scoring in `eligible()`; DW-008 merit ranking
 - **THEN** `eligible()` reports `denied` regardless of merit
 
 ### Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed
-DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-overlay.json` (never a project), never write it, and use an entry as owner-reviewed evidence (access, price, limit, tool calls, listing) where stored evidence is missing. It SHALL refuse the whole file (no overlay candidates, a `doctor` failure) if it is not owner-only, is invalid, lacks `reviewedBy`/`reviewedAt`/`evidence`, or declares a gateway route. (ADR-021, ADR-038; DW-006, DW-023)
+DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-overlay.json`, never a project; SHALL write it only after explicit UI or CLI confirmation; and SHALL use an entry as owner-reviewed evidence (access, price, limit, tools, listing) when stored evidence lacks it. It SHALL refuse the whole file (no overlay candidates; `doctor` fails) if it is not owner-only or valid, lacks `reviewedBy`/`reviewedAt`/`evidence`, or declares a gateway route. (ADR-021/038/041; DW-006/023)
 
 #### Scenario: Owner-only reviewed entry makes an allowed runner eligible
 - **WHEN** the owner-only file has a reviewed `local` entry with zero cost for a runner in `allowedRunners`
@@ -226,6 +226,14 @@ DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-o
 #### Scenario: Stored evidence wins over reviewed file evidence
 - **WHEN** stored catalogue or overlay-row evidence states a field for a runner AND the reviewed file entry states a different value for the same field
 - **THEN** the rebuilt candidate carries the stored value and the file value is ignored for that field
+
+#### Scenario: Confirmed write stores the entry owner-only and the controller reloads it
+- **WHEN** a user confirms an overlay entry through the UI or CLI write path
+- **THEN** the file is written atomically at owner-only permissions with `reviewedBy`, `reviewedAt` and `evidence` from the confirmation, and the running controller uses the entry on its next scheduling pass without a restart
+
+#### Scenario: Unconfirmed or gateway entries are never written
+- **WHEN** a write lacks the explicit acknowledgement, or the entry declares a gateway route
+- **THEN** nothing is written and the existing file is unchanged
 
 ### Requirement: Eligibility candidates are backed by provider evidence
 The resolver SHALL derive candidate capability, access and cost only from the catalogue, live listing and reviewed overlay evidence. A free-only gateway route SHALL be eligible only if each upstream member it can select is eligible under the current policy. (ADR-021, ADR-038; DW-005, DW-011, DW-023)
@@ -294,3 +302,29 @@ Live-listing evidence SHALL come from a `ListingSource` port: the runner's own m
 #### Scenario: Reviewed overlay entry still counts as listed
 - **WHEN** an allowed runner has a reviewed overlay entry and no runner listing
 - **THEN** the candidate has listing evidence with source `overlay`, so release 0.1 setups stay eligible
+
+### Requirement: API keys are accessed only through the settling keychain method
+Provider API keys SHALL be stored and read only through the OS keychain method settled by ADR-041 decision 2 (Linux `secret-tool`, macOS `/usr/bin/security`, Windows DPAPI via `powershell.exe`), invoked with argv arrays at absolute paths and secrets only on stdin, falling back to a warned AES-256-GCM encrypted file (scrypt, owner-only) with no new dependency. Only metadata is held in the database; detection is reported to the user. (ADR-021 as amended by ADR-041 decision 2; DW-006)
+
+#### Scenario: Keychain access method is detected and reported
+- **WHEN** the controller starts on a host with a usable OS keychain tool
+- **THEN** vault status reports that backend by name, and no fallback file is used
+
+#### Scenario: Fallback is warned, never silent
+- **WHEN** no OS keychain tool is usable and an encrypted-file fallback with a user passphrase is active
+- **THEN** vault status reports `encrypted-file` with a detail warning, and keys still round-trip
+
+#### Scenario: No backend means no storage
+- **WHEN** neither an OS keychain tool nor a fallback passphrase is available
+- **THEN** adding a key is refused, nothing is stored in the database or on disk, and eligibility evidence is unchanged
+
+### Requirement: Overlay writes reuse the loader rules atomically
+Every overlay write SHALL validate the entry with the same rules the loader enforces (authorised access, required review fields, finite costs, positive context), SHALL refuse gateway routes, and SHALL replace the file atomically (temp plus rename) keeping it owner-only. (ADR-041 decision 3; ADR-021; DW-006)
+
+#### Scenario: Malformed entry is refused without touching the file
+- **WHEN** an entry to write has a bad access class, a negative cost, or a missing review field
+- **THEN** the write is refused naming the field and the existing file stays byte-identical
+
+#### Scenario: Re-adding a provider/model replaces its entry in place
+- **WHEN** an entry for an already-stored provider/model is confirmed and written
+- **THEN** the file holds exactly one entry for that provider/model with the new values, and other entries are unchanged

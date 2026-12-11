@@ -1,0 +1,209 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createConnectionTester } from './test-connection.ts';
+import { createLoopbackHttpProbe } from './detect.ts';
+import type { HttpProbe } from './types.ts';
+
+// M9-03 (ADR-041 decision 5): the connection test makes exactly one minimal
+// list-models call, 10 s timeout, key from vault seam or env, and never
+// stores or returns response content. Fakes are in-test loopback servers.
+
+interface FakeHttp {
+  server: Server;
+  port: number;
+  hits: Array<{ url: string; auth: string | undefined }>;
+  close(): Promise<void>;
+}
+
+async function startFake(handler: (auth: string | undefined, res: ServerResponse) => void): Promise<FakeHttp> {
+  const hits: FakeHttp['hits'] = [];
+  const server = createServer((req, res) => {
+    hits.push({ url: req.url ?? '', auth: req.headers.authorization });
+    handler(req.headers.authorization, res);
+  });
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  const port = (server.address() as AddressInfo).port;
+  return {
+    server,
+    port,
+    hits,
+    close: () => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections?.(); }),
+  };
+}
+
+function json(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
+
+const BASE_PORTS = { omniroute: 20128, magpie: 3425, ollama: 11434, lmstudio: 1234 };
+
+test('2xx with a model list reports ok with latency and checkedAt; content absent', async () => {
+  const fake = await startFake((_auth, res) => json(res, 200, {
+    data: [{ id: 'model-a' }, { id: 'model-b' }],
+    secret_field: 'RESPONSE-SECRET-SHOULD-NEVER-APPEAR',
+  }));
+  try {
+    const tester = createConnectionTester({
+      httpProbe: createLoopbackHttpProbe(),
+      env: {},
+      ports: { ...BASE_PORTS, omniroute: fake.port },
+    });
+    const result = await tester.test({ providerId: 'omniroute' });
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(typeof result.latencyMs, 'number');
+    assert.ok((result.latencyMs as number) >= 0);
+    assert.match(result.checkedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.match(result.detail, /2 models listed/);
+    assert.ok(!JSON.stringify(result).includes('RESPONSE-SECRET'));
+    assert.equal(fake.hits.length, 1, 'exactly one call');
+    assert.equal(fake.hits[0]?.url, '/v1/models');
+  } finally {
+    await fake.close();
+  }
+});
+
+test('401 names the key as rejected and leaks neither key nor body', async () => {
+  const fake = await startFake((_auth, res) => json(res, 401, { error: 'BODY-SECRET' }));
+  try {
+    const tester = createConnectionTester({
+      httpProbe: createLoopbackHttpProbe(),
+      env: { OPENAI_API_KEY: 'sk-test-key-value' },
+      ports: BASE_PORTS,
+    });
+    // openai resolves to its hosted base; inject a probe that rewrites to the fake.
+    const rewriting: HttpProbe = {
+      async getJson(url, opts) {
+        return createLoopbackHttpProbe().getJson(`http://127.0.0.1:${fake.port}/v1/models`, opts);
+      },
+    };
+    const withProbe = createConnectionTester({ httpProbe: rewriting, env: { OPENAI_API_KEY: 'sk-test-key-value' }, ports: BASE_PORTS });
+    void tester;
+    const result = await withProbe.test({ providerId: 'openai' });
+    assert.equal(result.ok, false);
+    assert.match(result.detail, /rejected the key/);
+    assert.ok(!JSON.stringify(result).includes('sk-test-key-value'), 'key leaked into result');
+    assert.ok(!JSON.stringify(result).includes('BODY-SECRET'), 'response content leaked');
+    assert.equal(fake.hits[0]?.auth, 'Bearer sk-test-key-value', 'env key sent as bearer');
+  } finally {
+    await fake.close();
+  }
+});
+
+test('vault seam keyId wins over the environment key', async () => {
+  const fake = await startFake((_auth, res) => json(res, 200, { data: [{ id: 'm' }] }));
+  try {
+    const rewriting: HttpProbe = {
+      async getJson(url, opts) {
+        return createLoopbackHttpProbe().getJson(`http://127.0.0.1:${fake.port}/v1/models`, opts);
+      },
+    };
+    const tester = createConnectionTester({
+      httpProbe: rewriting,
+      env: { OPENAI_API_KEY: 'env-key-should-not-win' },
+      resolveKey: async (keyId) => (keyId === 'vault-1' ? 'vault-secret-key' : null),
+      ports: BASE_PORTS,
+    });
+    const result = await tester.test({ providerId: 'openai', keyId: 'vault-1' });
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(fake.hits[0]?.auth, 'Bearer vault-secret-key');
+  } finally {
+    await fake.close();
+  }
+});
+
+test('unreachable endpoint fails with null latency', async () => {
+  // Bind then close to get a refused loopback port.
+  const fake = await startFake((_a, res) => json(res, 200, { data: [] }));
+  const port = fake.port;
+  await fake.close();
+  const tester = createConnectionTester({
+    httpProbe: createLoopbackHttpProbe(),
+    env: {},
+    ports: { ...BASE_PORTS, magpie: port },
+  });
+  const result = await tester.test({ providerId: 'magpie' });
+  assert.equal(result.ok, false);
+  assert.equal(result.latencyMs, null);
+  assert.match(result.detail, /Could not reach/);
+});
+
+test('slow endpoint times out instead of hanging', async () => {
+  const fake = await startFake((_auth, res) => {
+    const t = setTimeout(() => { try { json(res, 200, { data: [] }); } catch { /* gone */ } }, 15_000);
+    t.unref?.();
+  });
+  try {
+    const tester = createConnectionTester({
+      httpProbe: createLoopbackHttpProbe(),
+      env: {},
+      ports: { ...BASE_PORTS, omniroute: fake.port },
+    });
+    const started = Date.now();
+    const result = await tester.test({ providerId: 'omniroute' });
+    assert.equal(result.ok, false);
+    assert.equal(result.latencyMs, null);
+    // 10s timeout is the contract; allow generous headroom for slow CI.
+    assert.ok(Date.now() - started < 15_000, 'did not hang past the timeout');
+  } finally {
+    await fake.close();
+  }
+});
+
+test('unknown provider makes no network call', async () => {
+  let calls = 0;
+  const counting: HttpProbe = {
+    async getJson() {
+      calls += 1;
+      return null;
+    },
+  };
+  const tester = createConnectionTester({ httpProbe: counting, env: {}, ports: BASE_PORTS });
+  const result = await tester.test({ providerId: 'no-such-provider' });
+  assert.equal(result.ok, false);
+  assert.equal(result.latencyMs, null);
+  assert.match(result.detail, /Unknown provider/);
+  assert.equal(calls, 0, 'no request issued');
+});
+
+test('ollama test reads /api/tags and counts models', async () => {
+  const fake = await startFake((_auth, res) => json(res, 200, {
+    models: [{ name: 'llama3.1:8b', size: 1 }, { name: 'qwen2.5:7b', size: 2 }],
+  }));
+  try {
+    const tester = createConnectionTester({
+      httpProbe: createLoopbackHttpProbe(),
+      env: {},
+      ports: { ...BASE_PORTS, ollama: fake.port },
+    });
+    const result = await tester.test({ providerId: 'ollama' });
+    assert.equal(result.ok, true, result.detail);
+    assert.match(result.detail, /2 models listed/);
+    assert.equal(fake.hits[0]?.url, '/api/tags');
+  } finally {
+    await fake.close();
+  }
+});
+
+// CORRECTION 1: `providers test omniroute` must reach the instance OpenCode
+// is configured with, not the documented port — the serve wiring passes the
+// discovered endpoints and they take precedence over the configured ports.
+test('config-discovered gateway endpoint wins over the configured port', async () => {
+  const fake = await startFake((_auth, res) => json(res, 200, { data: [{ id: 'omni/auto' }] }));
+  try {
+    const tester = createConnectionTester({
+      httpProbe: createLoopbackHttpProbe(),
+      env: {},
+      ports: BASE_PORTS, // documented 20128 — nothing is listening there in this test
+      discoveredEndpoints: { omniroute: `http://127.0.0.1:${fake.port}` },
+    });
+    const result = await tester.test({ providerId: 'omniroute' });
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(fake.hits.length, 1);
+    assert.equal(fake.hits[0]?.url, '/v1/models');
+  } finally {
+    await fake.close();
+  }
+});

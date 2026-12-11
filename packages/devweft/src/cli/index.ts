@@ -17,7 +17,11 @@ import { runLogs } from './logs.ts';
 import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
+import { runKeyCommand } from './keys.ts';
 import { runLeaderCommand } from './leader.ts';
+import { runRolesCommand } from './roles.ts';
+import { runOverlayCommand } from './overlay.ts';
+import { runRecipeCommand } from './recipe.ts';
 import { runKnowledgeCommand } from './knowledge.ts';
 import { runSuperviseCommand } from './supervise.ts';
 import { runRemoteCommand } from './remote.ts';
@@ -31,6 +35,8 @@ import { runLearnCommand } from './learn.ts';
 import { runQuotaCommand } from './quota.ts';
 import { runTuiCommand } from './tui.ts';
 import { runRemoteAccessCommand } from './remote-access.ts';
+import { runSetupCommand, SETUP_USAGE } from './setup.ts';
+import { runProvidersCommand, PROVIDERS_USAGE } from './providers.ts';
 import { runMcpStdio } from '../mcp/index.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
@@ -41,6 +47,12 @@ export interface CliIo {
   isTTY?: boolean;
   /** Read one line for a confirmation prompt; resolves '' on EOF. */
   prompt(question: string): Promise<string>;
+  /**
+   * Read one secret line without echoing it (M9-02 key vault): a TTY host
+   * supplies a hidden prompt; when absent there, the caller falls back to
+   * reading the secret from stdin (never argv). Resolves '' on EOF.
+   */
+  promptSecret?(question: string): Promise<string>;
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
   signal?: AbortSignal;
@@ -74,8 +86,12 @@ Commands:
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
+  key add|list|verify|rotate|remove|export|import <args>  OS-backed key vault (M9-02)
   quota [--json]               read-only provider quota view
   leader show|set|auto --project <id> [candidates…]
+  roles show|set|enable|disable|preview [args]  roles designer (M9-04)
+  overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] --evidence "<text>" [--yes]
+  recipe list|show <id>|plan <id>|apply <id> [--confirm-overlay]|import <file>|export --out <file>
   knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
   supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
   device                     device profile and worker recommendation (M6-01)
@@ -88,6 +104,9 @@ Commands:
   approve <gate-id>
   ui
   about --licences           third-party notices (name, version, licence)
+  setup detect [--refresh]    locally discovered agents, gateways, servers, key names, device (M9-03)
+  setup plugins|plugins install <id> --agent <a>  agent plugin catalogue + consent-gated install (M10-01)
+  providers test <id>         one-call provider connection test (M9-03)
   version
   help
 
@@ -100,6 +119,59 @@ Global options:
 Exit codes:
 ${EXIT_TABLE}
 `;
+
+/**
+ * Per-command usage lines (M9-03 bug fix): `devweft <command> --help`,
+ * `-h`, and `devweft help <command>` print only that command's usage plus
+ * the exit-code table — never the global listing. Mirrors the `USAGE`
+ * command lines (and the modules' own usage strings where they exist).
+ */
+const COMMAND_USAGE: Record<string, string> = {
+  serve: 'Usage: devweft serve [--remote-host <host>] [--port <n>]\n  Start the controller and loopback API (remote mode off by default).',
+  status: 'Usage: devweft status [--project <id>]\n  Controller status (version + task counts).',
+  tasks: 'Usage: devweft tasks --project <id>\n  List tasks (alias of `task list`).',
+  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge <args>\n  Task lifecycle commands.',
+  project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
+  logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
+  doctor: 'Usage: devweft doctor [--bundle]\n  Diagnose the installation.',
+  config: 'Usage: devweft config get|set|unset|explain <key> [value] [--project] [--all]\n  Read and edit configuration.',
+  account: 'Usage: devweft account add|status|list|sign-in|sign-out|pause|clear-pause <args>\n  Provider account commands.',
+  quota: 'Usage: devweft quota [--json]\n  Read-only provider quota view.',
+  leader: 'Usage: devweft leader show|set|auto --project <id> [candidates…]\n  Project leadership configuration.',
+  key: 'Usage: devweft key add|list|verify|rotate|remove|export|import [options]\n  Save provider API keys in the OS keychain (secrets are read from a hidden prompt or stdin, never argv).',
+  recipe: 'Usage: devweft recipe list | show <id> | plan <id> | apply <id> [--confirm-overlay] | import <file> | export --out <file>\n  Starter setups: plan shows every change first; apply writes config and roles, and overlay entries only with --confirm-overlay.',
+  overlay: 'Usage: devweft overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] --evidence "<text>" [--yes]\n  Add a reviewed overlay entry after you confirm you reviewed its evidence.',
+  roles: 'Usage: devweft roles show [--json] | set <role> <model…> [--free-only] [--budget <n>] [--tools] | enable|disable <role> | preview\n  Choose which model plays each role (architect, planner, coder, reviewer, tester, docs).',
+  knowledge: 'Usage: devweft knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>\n  Search project knowledge.',
+  supervise: 'Usage: devweft supervise [--json]\n  Read-only supervision view (running attempts, recent stalls/crashes/escalations).',
+  device: 'Usage: devweft device [--json]\n  Device profile and worker recommendation.',
+  learn: 'Usage: devweft learn status|explanation|explain|structure|aids [--project <id>] [--task <id>]\n  Learning aids and explanations.',
+  remote: 'Usage: devweft remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>\n  Remote (git/GitHub) commands.',
+  'remote-access': 'Usage: devweft remote-access pair|status|revoke <args>\n  Remote mode pairing + sessions.',
+  skill: 'Usage: devweft skill list|show|approve|override|reject <args>\n  Skill commands.',
+  plugin: 'Usage: devweft plugin add|list|show|approve|reject|revoke <args>\n  Plugin commands.',
+  onboard: 'Usage: devweft onboard --project <id> analyse|import|manual|skip|defer\n  Project onboarding.',
+  provider: 'Usage: devweft provider list|show [provider]\n  Read-only catalogue providers.',
+  model: 'Usage: devweft model list [--provider <p>]\n  Read-only catalogue models.',
+  catalogue: 'Usage: devweft catalogue refresh\n  Opt-in catalogue refresh (off by default).',
+  approve: 'Usage: devweft approve <gate-id>\n  Approve a gated action.',
+  about: 'Usage: devweft about --licences\n  Third-party notices (name, version, licence).',
+  ui: 'Usage: devweft ui\n  Print a fresh one-time web UI bootstrap URL.',
+  version: 'Usage: devweft version\n  Print the DevWeft version.',
+  tui: 'Usage: devweft tui [--project <id>]\n  Bounded live view (degrades to plain lines when not a TTY).',
+  setup: SETUP_USAGE.trimEnd(),
+  providers: PROVIDERS_USAGE.trimEnd(),
+};
+
+/** Print one command's usage plus the exit table; unknown ⇒ global help. */
+function printCommandHelp(io: CliIo, command: string): void {
+  const usage = COMMAND_USAGE[command];
+  if (usage === undefined) {
+    io.stdout(USAGE);
+    return;
+  }
+  io.stdout(`${usage}\n\n${EXIT_TABLE}\n`);
+}
 
 function rootsFor(io: CliIo, home: string | undefined): DataRoots {
   return Platform.paths({ home, env: io.env, cwd: io.cwd });
@@ -266,6 +338,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     return { code: EXIT_OK };
   }
   if (command === '' || command === 'help') {
+    // `devweft help` (no target) prints the global listing; `devweft help
+    // <command>` prints only that command's usage (M9-03 bug fix).
+    const target = (args[0] ?? '').trim();
+    if (COMMAND_USAGE[target] !== undefined) {
+      printCommandHelp(io, target);
+      return { code: EXIT_OK };
+    }
     if (args.includes('--help') || parsed.help) {
       io.stdout(USAGE);
       return { code: EXIT_OK };
@@ -273,11 +352,18 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     return { code: usageError(io, 'missing command') };
   }
   if (command === 'version' || command === '--version') {
+    // `devweft version --help`/`-h` shows the version usage (M9-03), not the
+    // version string itself.
+    if (args.includes('--help') || args.includes('-h')) {
+      printCommandHelp(io, 'version');
+      return { code: EXIT_OK };
+    }
     io.stdout(json ? `${jsonLine({ devweft: VERSION, api: `${EXPECTED_API_VERSION_MAJOR}.0.0` })}\n` : `devweft ${VERSION}\n`);
     return { code: EXIT_OK };
   }
   if (args.includes('--help') || args.includes('-h') || (parsed.help && command !== '' && command !== 'help')) {
-    io.stdout(`Usage: devweft ${command} [options]\n\n${USAGE}`);
+    // Per-command help (M9-03 bug fix): only this command's usage.
+    printCommandHelp(io, command);
     return { code: EXIT_OK };
   }
 
@@ -350,8 +436,27 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
           }
         }
       }
+      // M10-01 (ADR-042): TokenEconomizer's own measurements (read from
+      // the dashboard; never estimated). A failed dashboard read simply
+      // omits the lines — status stays exit 0 as before.
+      let teRows: Array<{
+        projectId: string;
+        host: string;
+        sessions: number;
+        effectiveTokens: number;
+        overheadTokens: number;
+        factsInjected: number;
+        nudges: number;
+        toolpruneProposal: string[];
+      }> = [];
+      try {
+        const dash = await client.request<{ tokenEconomizer?: typeof teRows }>('GET', '/v1/dashboard');
+        if (dash.ok && Array.isArray(dash.value.tokenEconomizer)) teRows = dash.value.tokenEconomizer;
+      } catch {
+        teRows = [];
+      }
       if (json) {
-        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} }, blockedAmbiguous } : {}) })}\n`);
+        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} }, blockedAmbiguous } : {}), ...(teRows.length > 0 ? { tokenEconomizer: teRows } : {}) })}\n`);
       } else {
         io.stdout(`controller: devweft ${client.devweftVersion} (api ${client.apiVersion})\n`);
         if (project) {
@@ -364,6 +469,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
           }
         } else {
           io.stdout('capabilities: tasks, events (SSE), config via devweft config\n');
+        }
+        for (const row of teRows) {
+          io.stdout(`tokeneconomizer ${sanitize(row.projectId)} ${sanitize(row.host)}: ${row.sessions} sessions · ${Math.round(row.effectiveTokens).toLocaleString("en-US")} effective tokens · ${Math.round(row.overheadTokens).toLocaleString("en-US")} overhead tokens · ${row.factsInjected} facts injected · ${row.nudges} nudges · toolprune proposals: ${row.toolpruneProposal.length}\n`);
         }
       }
       return { code: EXIT_OK };
@@ -426,6 +534,14 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       const code = await runAccountCommand({ roots, args, json, host, port }, io);
       return { code };
     }
+    case 'key': {
+      // Loopback client only (ADR-017 single writer; M9-02): the running
+      // controller owns the store and the OS keychain backend; the CLI
+      // sends the secret in the POST body only, read from a hidden prompt
+      // or stdin — never argv.
+      const code = await runKeyCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
     case 'skill': {
       // Loopback client only (ADR-017 single writer): the running
       // controller owns the store; skill decisions go through its API.
@@ -444,6 +560,29 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017 single writer): the running
       // controller owns the store; leader commands go through its API.
       const code = await runLeaderCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'roles': {
+      // Loopback client only (ADR-017 single writer; M9-04): the running
+      // controller owns the store and config; roles commands go through
+      // its API and are gated server-side by the human-principal check.
+      const code = await runRolesCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'overlay': {
+      // Loopback client only (ADR-017 single writer; M9-05): the running
+      // controller owns the reviewed-overlay file; the confirmed write
+      // goes through its API and is gated server-side by the
+      // human-principal check plus the user's prompt confirmation.
+      const code = await runOverlayCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'recipe': {
+      // Loopback client only (ADR-017 single writer; M9-05): the running
+      // controller owns recipes, plans, config and the overlay file;
+      // apply carries the plan id and writes overlay entries only under
+      // --confirm-overlay, gated server-side by the human check.
+      const code = await runRecipeCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'knowledge': {
@@ -472,6 +611,18 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // controller owns the store and the quota readers; the view is
       // read-only and goes through its API (read scope, ADR-018/021).
       const code = await runQuotaCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'setup': {
+      // Loopback client only (ADR-017 single writer; M9-03): the running
+      // controller owns discovery; the report is read through its API.
+      const code = await runSetupCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'providers': {
+      // Loopback client only (ADR-017 single writer; M9-03): the running
+      // controller makes the one explicit connection-test call.
+      const code = await runProvidersCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'tui': {

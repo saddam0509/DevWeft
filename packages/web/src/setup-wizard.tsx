@@ -1,0 +1,451 @@
+// Setup wizard container (M10-03, DW-003/DW-006; ADR-041/042): owns
+// fetches, single-flight guards, skipped-step state and localStorage
+// progress; renders the pure `SetupWizardView`. Every write goes
+// through the existing /v1 routes with the session cookie; write
+// controls render only with `local` scope (presentation gate — the
+// server stays authoritative). The typed secret is read from the form
+// field, sent once via `addVaultKey`, and never stored in state or
+// progress — only the returned last-4 fingerprint survives.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  addVaultKey,
+  applyRecipe,
+  getDiscovery,
+  getRecipe,
+  getRolesPreview,
+  installAgentPlugin,
+  listAgentPlugins,
+  listRecipes,
+  planRecipe,
+  refreshDiscovery,
+  sessionScopes,
+  testProvider,
+  type AgentPluginInstallResult,
+  type AgentPluginOffer,
+  type ConnectionTestResult,
+  type DiscoveryReport,
+  type RecipePlan,
+} from './api.ts';
+import type { Recipe, RecipeSummary, RolesPreview } from './setup-model.ts';
+import { SetupWizardView } from './setup-view.ts';
+import {
+  SETUP_STEP_ORDER,
+  defaultProgress,
+  isCurrentSelection,
+  nextStepIndex,
+  pluginInstallBody,
+  providerTestBody,
+  recordTested,
+  recipeApplyBody,
+  resolveProgress,
+  vaultKeyBody,
+  type SetupProgress,
+  type SetupStepId,
+  type StepState,
+} from './setup-model.ts';
+import { canApprove } from './scope.ts';
+import type { FailureState } from './failure.ts';
+import { loadProgress, saveProgress, clearProgress } from './setup-progress.ts';
+
+export interface SetupWizardProps {
+  /** Navigate to the Vault section (hub/key-step link). */
+  onOpenVault: () => void;
+  /** Toast/notice sink (shell toasts). */
+  onNotice: (text: string) => void;
+}
+
+function stepAt(index: number): SetupStepId {
+  return SETUP_STEP_ORDER[Math.min(SETUP_STEP_ORDER.length - 1, Math.max(0, index))]!;
+}
+
+export function SetupWizard({ onOpenVault, onNotice }: SetupWizardProps) {
+  const [progress, setProgressState] = useState<SetupProgress>(() => loadProgress());
+  // Live mirror of the selected recipe id, updated synchronously on
+  // every selection change so in-flight fetch callbacks can check
+  // currency against the CURRENT selection (React state alone lags a
+  // render — see `isCurrentSelection`).
+  const selectedRecipeRef = useRef<string | null>(null);
+  const [skipped, setSkipped] = useState<ReadonlySet<SetupStepId>>(new Set());
+  const [canWrite, setCanWrite] = useState(false);
+  const [discovery, setDiscovery] = useState<DiscoveryReport | null>(null);
+  const [discoveryFailure, setDiscoveryFailure] = useState<FailureState | null>(null);
+  const [discoveryLoading, setDiscoveryLoading] = useState(true);
+  const [recipes, setRecipes] = useState<RecipeSummary[] | null>(null);
+  const [recipesFailure, setRecipesFailure] = useState<FailureState | null>(null);
+  const [recipeDetail, setRecipeDetail] = useState<Recipe | null>(null);
+  const [plan, setPlan] = useState<RecipePlan | null>(null);
+  const [planFailure, setPlanFailure] = useState<FailureState | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [confirmingApply, setConfirmingApply] = useState(false);
+  const [confirmOverlay, setConfirmOverlay] = useState(false);
+  const [applyFailure, setApplyFailure] = useState<FailureState | null>(null);
+  const [applied, setApplied] = useState(false);
+  const [keyGatewayId, setKeyGatewayId] = useState<string | null>(null);
+  const [savedFingerprint, setSavedFingerprint] = useState<string | null>(null);
+  const [keyFailure, setKeyFailure] = useState<FailureState | null>(null);
+  const [keySucceeded, setKeySucceeded] = useState(false);
+  const [savedKeyId, setSavedKeyId] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<Record<string, ConnectionTestResult>>({});
+  const [testFailures, setTestFailures] = useState<Record<string, FailureState>>({});
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [plugins, setPlugins] = useState<AgentPluginOffer[] | null>(null);
+  const [pluginsFailure, setPluginsFailure] = useState<FailureState | null>(null);
+  const [confirmingInstall, setConfirmingInstall] = useState<{ pluginId: string; agent: string } | null>(null);
+  const [installResult, setInstallResult] = useState<AgentPluginInstallResult | null>(null);
+  const [installFailure, setInstallFailure] = useState<FailureState | null>(null);
+  const [preview, setPreview] = useState<RolesPreview | null>(null);
+  const [previewFailure, setPreviewFailure] = useState<FailureState | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const inFlightRef = useRef<Set<string>>(new Set());
+
+  const setProgress = useCallback((next: SetupProgress | ((p: SetupProgress) => SetupProgress)) => {
+    setProgressState((prev) => {
+      const value = resolveProgress(typeof next === 'function' ? next(prev) : next);
+      selectedRecipeRef.current = value.recipeId;
+      saveProgress(value);
+      return value;
+    });
+  }, []);
+
+  const say = useCallback((text: string) => {
+    setNotice(text);
+    onNotice(text);
+  }, [onNotice]);
+
+  // The viewed step is `currentStepIndex`; `stepIndex` stays the
+  // durable furthest-reached resume target. Revisiting an earlier
+  // step moves only the viewed step (see `goToStep`).
+  const step = stepAt(progress.currentStepIndex);
+
+  // Scope gate (presentation): cookie sessions are local today.
+  useEffect(() => {
+    void sessionScopes().then((scopes) => setCanWrite(canApprove(scopes) && scopes.includes('local')));
+  }, []);
+
+  const loadDiscovery = useCallback(async () => {
+    setDiscoveryLoading(true);
+    const result = await getDiscovery();
+    setDiscoveryLoading(false);
+    if (result.ok) {
+      setDiscovery(result.value);
+      setDiscoveryFailure(null);
+    } else {
+      setDiscoveryFailure(result.failure);
+    }
+  }, []);
+
+  useEffect(() => { void loadDiscovery(); }, [loadDiscovery]);
+
+  // Lazy per-step loads (recipes/plugins/preview fetch when their step opens).
+  useEffect(() => {
+    if (step !== 'recipe' || recipes !== null) return;
+    void (async () => {
+      const result = await listRecipes();
+      if (result.ok) {
+        setRecipes(result.value);
+        setRecipesFailure(null);
+      } else setRecipesFailure(result.failure);
+    })();
+  }, [step, recipes]);
+
+  useEffect(() => {
+    if (step !== 'plugins' || plugins !== null) return;
+    void (async () => {
+      const result = await listAgentPlugins();
+      if (result.ok) {
+        setPlugins(result.value);
+        setPluginsFailure(null);
+      } else setPluginsFailure(result.failure);
+    })();
+  }, [step, plugins]);
+
+  const loadPreview = useCallback(async () => {
+    setPreviewLoading(true);
+    const result = await getRolesPreview();
+    setPreviewLoading(false);
+    if (result.ok) {
+      setPreview(result.value);
+      setPreviewFailure(null);
+    } else setPreviewFailure(result.failure);
+  }, []);
+
+  useEffect(() => {
+    if (step === 'done') void loadPreview();
+  }, [step, loadPreview]);
+
+  const goToStep = useCallback((id: SetupStepId) => {
+    const index = SETUP_STEP_ORDER.indexOf(id);
+    // Revisit freely: moving the VIEWED step never rewinds the
+    // durable furthest step (`stepIndex`, the resume target) —
+    // `resolveProgress` clamps current <= furthest on this write.
+    // (The earlier `Math.max(p.stepIndex, index)` form pinned the
+    // view at the furthest step, so an enabled earlier step did
+    // nothing when clicked.)
+    setProgress((p) => ({ ...p, currentStepIndex: index }));
+    setConfirmingApply(false);
+    setConfirmingInstall(null);
+  }, [setProgress]);
+
+  const advance = useCallback((markSkipped: boolean) => {
+    setSkipped((prev) => {
+      const next = new Set(prev);
+      if (markSkipped) next.add(step);
+      else next.delete(step);
+      return next;
+    });
+    // Advance from the VIEWED step; the furthest step only grows.
+    setProgress((p) => {
+      const viewed = p.currentStepIndex;
+      const atLast = viewed >= SETUP_STEP_ORDER.length - 1;
+      return {
+        ...p,
+        currentStepIndex: nextStepIndex(viewed),
+        stepIndex: Math.max(p.stepIndex, nextStepIndex(viewed)),
+        done: atLast ? true : p.done,
+      };
+    });
+    setConfirmingApply(false);
+    setConfirmingInstall(null);
+  }, [step, setProgress]);
+
+  const startOver = useCallback(() => {
+    // Drop the currency mirror too, so any in-flight recipe response
+    // is stale on arrival and cannot resurrect the cleared selection.
+    selectedRecipeRef.current = null;
+    clearProgress();
+    setProgressState(defaultProgress());
+    saveProgress(defaultProgress());
+    setSkipped(new Set());
+    setPlan(null);
+    setRecipeDetail(null);
+    setConfirmingApply(false);
+    setConfirmingInstall(null);
+    setSavedFingerprint(null);
+    setKeySucceeded(false);
+    setApplied(false);
+    setNotice(null);
+  }, []);
+
+  const rescan = useCallback(async () => {
+    setDiscoveryLoading(true);
+    setDiscoveryFailure(null);
+    const result = await refreshDiscovery();
+    setDiscoveryLoading(false);
+    if (result.ok) {
+      setDiscovery(result.value);
+      say('Detection refreshed.');
+    } else {
+      setDiscoveryFailure(result.failure);
+    }
+  }, [say]);
+
+  const selectRecipe = useCallback(async (id: string) => {
+    // Currency is recorded synchronously BEFORE any await, so a late
+    // response for a prior selection can be dropped on arrival.
+    selectedRecipeRef.current = id;
+    setProgress((p) => ({ ...p, recipeId: id }));
+    setPlan(null);
+    setPlanFailure(null);
+    setApplied(false);
+    setConfirmingApply(false);
+    const result = await getRecipe(id);
+    if (result.ok && isCurrentSelection(id, selectedRecipeRef.current)) {
+      setRecipeDetail(result.value);
+    }
+  }, [setProgress]);
+
+  const doPlan = useCallback(async (id: string) => {
+    if (inFlightRef.current.has(`plan:${id}`)) return;
+    inFlightRef.current.add(`plan:${id}`);
+    setPlanLoading(true);
+    setPlanFailure(null);
+    try {
+      const result = await planRecipe(id);
+      // Stale-response guard: the user may have picked another recipe
+      // while this plan was computing. A late plan for the prior
+      // selection is dropped — it must never restore that recipe as
+      // the selection nor offer its plan for Apply.
+      if (result.ok) {
+        if (isCurrentSelection(id, selectedRecipeRef.current)) {
+          setPlan(result.value);
+          setProgress((p) => ({ ...p, recipeId: id }));
+        }
+      } else if (isCurrentSelection(id, selectedRecipeRef.current)) {
+        setPlanFailure(result.failure);
+      }
+    } finally {
+      inFlightRef.current.delete(`plan:${id}`);
+      setPlanLoading(false);
+    }
+  }, [setProgress]);
+
+  const doApply = useCallback(async () => {
+    if (!plan || inFlightRef.current.has('apply')) return;
+    inFlightRef.current.add('apply');
+    setPlanLoading(true);
+    setApplyFailure(null);
+    try {
+      const result = await applyRecipe(plan.recipeId, recipeApplyBody(plan, confirmOverlay));
+      if (result.ok) {
+        setApplied(true);
+        setConfirmingApply(false);
+        setProgress((p) => ({ ...p, appliedRecipeId: plan.recipeId, recipeId: plan.recipeId }));
+        say(`Recipe ${plan.recipeId} applied.`);
+        void loadPreview();
+      } else {
+        setApplyFailure(result.failure);
+      }
+    } finally {
+      inFlightRef.current.delete('apply');
+      setPlanLoading(false);
+    }
+  }, [plan, confirmOverlay, say, loadPreview, setProgress]);
+
+  const doSaveKey = useCallback(async (secret: string) => {
+    const gatewayId = keyGatewayId ?? discovery?.gateways.find((g) => g.authRequired === true)?.id;
+    if (!gatewayId || inFlightRef.current.has('key')) return;
+    inFlightRef.current.add('key');
+    setKeyFailure(null);
+    try {
+      const gateway = discovery?.gateways.find((g) => g.id === gatewayId);
+      const label = gateway?.name ?? gatewayId;
+      const result = await addVaultKey(vaultKeyBody(gatewayId, label, secret));
+      if (result.ok) {
+        setSavedFingerprint(result.value.fingerprint);
+        setSavedKeyId(result.value.id);
+        setKeySucceeded(true);
+        setProgress((p) => ({ ...p, keyProvider: gatewayId, keyFingerprint: result.value.fingerprint }));
+        say(`Key saved for ${label} (${result.value.fingerprint}).`);
+      } else {
+        setKeyFailure(result.failure);
+        setKeySucceeded(false);
+      }
+    } finally {
+      inFlightRef.current.delete('key');
+    }
+  }, [keyGatewayId, discovery, say, setProgress]);
+
+  const doTest = useCallback(async (providerId: string) => {
+    if (inFlightRef.current.has(`test:${providerId}`)) return;
+    inFlightRef.current.add(`test:${providerId}`);
+    setTestingId(providerId);
+    setTestFailures((prev) => {
+      const next = { ...prev };
+      delete next[providerId];
+      return next;
+    });
+    try {
+      const result = await testProvider(providerId, providerTestBody(savedKeyId ?? undefined));
+      if (result.ok) {
+        setTestResults((prev) => ({ ...prev, [providerId]: result.value }));
+        if (result.value.ok) setProgress((p) => recordTested(p, providerId));
+      } else {
+        setTestFailures((prev) => ({ ...prev, [providerId]: result.failure }));
+      }
+    } finally {
+      inFlightRef.current.delete(`test:${providerId}`);
+      setTestingId(null);
+    }
+  }, [savedKeyId, setProgress]);
+
+  const doConfirmInstall = useCallback(async () => {
+    if (!confirmingInstall || inFlightRef.current.has('install')) return;
+    inFlightRef.current.add('install');
+    setInstallFailure(null);
+    try {
+      const result = await installAgentPlugin(
+        confirmingInstall.pluginId,
+        pluginInstallBody(confirmingInstall.agent),
+      );
+      if (result.ok) {
+        setInstallResult(result.value);
+        say(result.value.detail);
+        // Refresh offers so installed state re-reads from the server.
+        const refreshed = await listAgentPlugins();
+        if (refreshed.ok) setPlugins(refreshed.value);
+      } else {
+        setInstallFailure(result.failure);
+      }
+      setConfirmingInstall(null);
+    } finally {
+      inFlightRef.current.delete('install');
+    }
+  }, [confirmingInstall, say]);
+
+  // Focus the wizard heading when the step changes (keyboard users land
+  // on the new step, not on the consumed Continue button) — the sticky
+  // nav plus footer keep full keyboard parity.
+  const headingRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    headingRef.current?.querySelector<HTMLElement>('[data-setup-heading]')?.focus();
+  }, [step]);
+
+  const stepStateOf = (s: StepState): StepState => s;
+
+  return (
+    <div ref={headingRef} data-setup-step={step} data-step-state={stepStateOf('current')}>
+      <SetupWizardView
+        step={step}
+        progress={progress}
+        skipped={skipped}
+        canWrite={canWrite}
+        discovery={discovery}
+        discoveryFailure={discoveryFailure}
+        discoveryLoading={discoveryLoading}
+        recipes={recipes}
+        recipesFailure={recipesFailure}
+        selectedRecipeId={progress.recipeId}
+        recipeDetail={recipeDetail}
+        plan={plan}
+        planFailure={planFailure}
+        planLoading={planLoading}
+        keyGatewayId={keyGatewayId}
+        savedFingerprint={savedFingerprint ?? progress.keyFingerprint}
+        keyFailure={keyFailure}
+        keySucceeded={keySucceeded}
+        testResults={testResults}
+        testFailures={testFailures}
+        testingId={testingId}
+        plugins={plugins}
+        pluginsFailure={pluginsFailure}
+        confirmingInstall={confirmingInstall}
+        installResult={installResult}
+        installFailure={installFailure}
+        preview={preview}
+        previewFailure={previewFailure}
+        previewLoading={previewLoading}
+        confirmingApply={confirmingApply}
+        confirmOverlay={confirmOverlay}
+        applyFailure={applyFailure}
+        applied={applied}
+        notice={notice}
+        onGoToStep={goToStep}
+        onSkip={() => advance(true)}
+        onContinue={() => advance(false)}
+        onStartOver={startOver}
+        onRescan={() => void rescan()}
+        onToggleSection={(section) =>
+          setProgress((p) => ({
+            ...p,
+            collapsedSections: p.collapsedSections.includes(section)
+              ? p.collapsedSections.filter((s) => s !== section)
+              : [...p.collapsedSections, section],
+          }))}
+        onSelectRecipe={(id) => void selectRecipe(id)}
+        onPlanRecipe={(id) => void doPlan(id)}
+        onBeginApply={() => { setConfirmOverlay(false); setConfirmingApply(true); }}
+        onConfirmApply={() => void doApply()}
+        onCancelApply={() => setConfirmingApply(false)}
+        onConfirmOverlayChange={setConfirmOverlay}
+        onSelectKeyGateway={setKeyGatewayId}
+        onSaveKey={(secret) => void doSaveKey(secret)}
+        onTestProvider={(id) => void doTest(id)}
+        onBeginInstall={(pluginId, agent) => setConfirmingInstall({ pluginId, agent })}
+        onConfirmInstall={() => void doConfirmInstall()}
+        onCancelInstall={() => setConfirmingInstall(null)}
+        onOpenVault={onOpenVault}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,130 @@
+// Task detail sheet container (M9-01 correction 1): owns the sheet's
+// data (task detail fetch, recorded diff, lifecycle events over SSE)
+// and its dialog behaviour — focus moved into the sheet on open,
+// trapped while open, Escape closes, focus restored on close. The
+// markup itself is the JSX-free `TaskSheet` in tasks-view.ts.
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { getTask, getTaskDiff, type StoredEventView, type TaskSummary } from './api.ts';
+import { classifyFailure, type FailureState } from './failure.ts';
+import { classifyDiff, diffSummary } from './diff.ts';
+import { TaskSheet } from './tasks-view.ts';
+
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+export interface TaskSheetContainerProps {
+  task: TaskSummary;
+  onClose: () => void;
+  /** Extra action controls (approve/reject flows stay in main.tsx). */
+  children?: ReactNode;
+}
+
+export function TaskSheetContainer({ task, onClose, children }: TaskSheetContainerProps): ReactElement | null {
+  const [detail, setDetail] = useState<TaskSummary | null>(null);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [events, setEvents] = useState<StoredEventView[]>([]);
+  const [diff, setDiff] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const returnFocusRef = useRef<Element | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const result = await getTask(task.id);
+      if (cancelled) return;
+      if (result.ok) { setDetail(result.value); setFailure(null); }
+      else setFailure(result.failure);
+    })();
+    void (async () => {
+      const result = await getTaskDiff(task.id);
+      if (cancelled) return;
+      if (result.ok) setDiff(result.value);
+      else setDiff('');
+    })();
+    const source = new EventSource('/v1/events');
+    source.onmessage = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.data) as StoredEventView;
+        if (parsed.taskId === task.id) {
+          setEvents((prev) => [...prev.slice(-199), parsed]);
+        }
+      } catch { /* malformed frame: ignore, stay inert */ }
+    };
+    source.onerror = () => {
+      if (!cancelled) setFailure(classifyFailure({ kind: 'network' }));
+    };
+    return () => { cancelled = true; source.close(); };
+  }, [task.id]);
+
+  // Focus management: move focus in on open, trap Tab, Escape closes,
+  // restore focus to the opener on unmount.
+  useEffect(() => {
+    returnFocusRef.current = document.activeElement;
+    const root = rootRef.current;
+    const focusables = root
+      ? Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.hasAttribute('disabled'))
+      : [];
+    const first = focusables[0];
+    if (first) first.focus();
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !root) return;
+      const els = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
+        .filter((el) => !el.hasAttribute('disabled'));
+      if (els.length === 0) return;
+      const head = els[0]!;
+      const tail = els[els.length - 1]!;
+      if (e.shiftKey && document.activeElement === head) {
+        e.preventDefault();
+        tail.focus();
+      } else if (!e.shiftKey && document.activeElement === tail) {
+        e.preventDefault();
+        head.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      const target = returnFocusRef.current;
+      if (target instanceof HTMLElement) target.focus();
+      returnFocusRef.current = null;
+    };
+  }, [task.id]);
+
+  const shown = detail ?? task;
+
+  const diffContent = diff === null ? (
+    <p role="status">Loading diff…</p>
+  ) : diff === '' ? (
+    <p>No diff recorded for this task yet.</p>
+  ) : (
+    <div>
+      <p role="status">+{diffSummary(diff).added} added, −{diffSummary(diff).removed} removed</p>
+      <div className="diff-viewer" aria-label={`Diff for ${shown.id}`}>
+        {classifyDiff(diff).map((line, i) => (
+          <div key={i} className={`diff-line diff-${line.kind}`}>{line.text}</div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const close = useCallback(() => onClose(), [onClose]);
+
+  return (
+    <div ref={rootRef}>
+      {TaskSheet({
+        task: shown,
+        diff,
+        diffContent: failure ? <p role="status">{failure.message}</p> : diffContent,
+        events,
+        onClose: close,
+        children,
+      })}
+    </div>
+  );
+}

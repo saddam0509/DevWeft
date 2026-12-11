@@ -1,0 +1,30 @@
+D E V W E F T v0.1.0           ◐ 0 running demo ● connected 01:16:43 PM
+tabs: [tasks]  detail  log  events
+demo
+▸ ○ contrib ready · ? · ? · attempt 0                         1h 37m ago
+❯ Contribute a small demo change
+↳ · contrib no-eligible-candidate
+  ○ greet ready · ? · ? · attempt 0                           1h 37m ago
+❯ Greet the world
+↳ · greet no-eligible-candidate
+  ○ showoff ready · ? · ? · attempt 0                            52m ago
+❯ Show the mission control
+↳ · showoff no-eligible-candidate
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Mission  · a approve · r review · Tab pane · q quit       · received 85

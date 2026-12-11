@@ -19,6 +19,10 @@ process.env['CONTINUOUS_INTEGRATION'] = 'false';
 const inkMissing = await import('./index.ts').then((m) => { renderTui = m.renderTui; return false as const; }, () => 'ink and react are not installed (run npm ci)');
 import type { TuiApprovalItem, TuiConnection, TuiTaskRow } from './index.ts';
 
+function stripAnsi(text: string): string {
+  return text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
+}
+
 interface Harness {
   stdout: PassThrough & { columns: number; rows: number; isTTY: boolean };
   stdin: PassThrough & { isTTY: boolean; setRawMode: (mode: boolean) => void };
@@ -87,14 +91,16 @@ test('renders bounded events, status bar and help line (scenario: Flood of lines
     for (let i = 1; i <= 500; i += 1) burst.push({ id: i, kind: 'log', payload: { line: `event line ${i}` } });
     source.emit(burst);
     await tick(200);
+    // Events tab shows the folded window with the received counter (item 3).
+    h.write('4');
+    await tick(200);
     const out = h.output();
     assert.match(out, /connected/);
     assert.match(out, /received 500/);
     assert.match(out, /event line 500/);
     // Bounded: an early line has left the pane (it is not re-rendered as a
     // fresh `<Static>` accumulation — the frame only ever draws the window).
-    assert.match(out, /q quit/);
-  } finally {
+    assert.match(out, /q quit/);  } finally {
     inst.unmount();
   }
 });
@@ -131,12 +137,14 @@ test('pane switching shows the focused pane marker (scenario: Pane switching by 
   }, { stdout: h.stdout, stdin: h.stdin });
   try {
     await tick(200);
-    h.write('2');
+    // CORRECTION 1 item 7: 1 jumps to the Tasks tab (focused marker).
+    h.write('1');
     await tick(200);
-    const out = h.output();
-    assert.match(out, /▸ tasks/);
+    const out = stripAnsi(h.output());
+    assert.match(out, /\[tasks\]/);
     assert.match(out, /t1/);
-    assert.match(out, /pane tasks/);
+    // Focus is textual only with the addendum (statusLine kept for tests).
+    assert.match(out, /running/);
   } finally {
     inst.unmount();
   }
@@ -184,6 +192,9 @@ test('resize re-renders at new dimensions without losing the tail (scenario: Res
     source.emit([{ id: 1, kind: 'log', payload: { line: 'tail line here' } }]);
     await tick(150);
     h.resize(40, 12);
+    await tick(200);
+    // The events tab survives the resize (Enter/Esc + Tab state preserved).
+    h.write('4');
     await tick(200);
     const out = h.output();
     assert.match(out, /tail line here/);
@@ -238,6 +249,297 @@ test('approval refusal envelope is shown, gate unchanged (scenario: Approval ref
     h.write('y');
     await tick(250);
     assert.match(h.output(), /insufficient-scope/);
+  } finally {
+    inst.unmount();
+  }
+});
+
+const MC_TASKS: TuiTaskRow[] = [
+  { id: 't1', status: 'running', projectId: 'p1', branch: 'feat/a', attempt: 2, title: 'Build widget', model: 'omniroute/free', role: 'coder', quotaUsedPct: 42, startedAt: '2026-12-11T09:58:00Z' },
+  { id: 't2', status: 'awaiting-review', projectId: 'p1', branch: 'feat/b', attempt: 1 },
+];
+
+test('wide layout shows tree, detail, machine and runs (scenario: Wide terminal shows all panes)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 45);
+  const source = fakeSource();
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => MC_TASKS },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+    now: () => Date.parse('2026-12-11T10:00:00Z'),
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(250);
+    source.emit([
+      { id: 1, kind: 'transition', taskId: 't1', createdAt: Date.parse('2026-12-11T09:59:00Z'), payload: { from: 'ready', to: 'running', attempt: 2 } },
+      { id: 2, kind: 'attempt-launched', taskId: 't1', createdAt: Date.parse('2026-12-11T09:59:30Z'), payload: { attempt: 2, pid: 121145 } },
+    ]);
+    await tick(250);
+    const out = h.output();
+    assert.match(stripAnsi(out), /D E V W E F T/);
+    assert.match(stripAnsi(out), /Build widget/);
+    assert.match(stripAnsi(out), /omniroute\/free · coder · attempt 2/);
+    assert.match(stripAnsi(out), /machine/);
+    assert.match(stripAnsi(out), /runs/);
+    assert.match(stripAnsi(out), /providers?/);
+    assert.match(stripAnsi(out), /needs you|t2/);
+    // Item 2/3: human sentences in the timeline; scheduler noise folds.
+    assert.match(stripAnsi(out), /t1 ready → running/);
+    assert.match(stripAnsi(out), /attempt 2 launched · pid 121145/);
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('narrow layout shows one pane with a tab bar (scenario: Narrow terminal shows one pane)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(72, 30);
+  const source = fakeSource();
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => MC_TASKS },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(250);
+    const out = h.output();
+    assert.match(out, /tabs:/);
+    assert.match(out, /\[tasks\]/);
+    // Item 7: Tab walks the four tabs Tasks→Detail→Log→Events; 1–4 jump.
+    h.write('\t');
+    await tick(200);
+    assert.match(stripAnsi(h.output()), /\[detail\]/);
+    h.write('4');
+    await tick(200);
+    assert.match(stripAnsi(h.output()), /\[events\]/);
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('every layout fits its terminal (scenario: Frame fits the terminal at every size)', { skip: inkMissing }, async () => {
+  for (const [cols, rows] of [[160, 45], [110, 35], [80, 24], [72, 30]] as const) {
+    const h = makeHarness();
+    h.resize(cols, rows);
+    const source = fakeSource();
+    const inst = renderTui({
+      events: source,
+      tasks: { listTasks: async () => MC_TASKS },
+      approver: { approve: async () => ({ ok: true }) },
+      scopes: ['local'],
+      now: () => Date.parse('2026-12-11T10:00:00Z'),
+    }, { stdout: h.stdout, stdin: h.stdin });
+    try {
+      await tick(250);
+      source.emit([
+        { id: 1, kind: 'transition', taskId: 't1', createdAt: Date.parse('2026-12-11T09:59:00Z'), payload: { from: 'ready', to: 'running', attempt: 2 } },
+        { id: 2, kind: 'concurrency-changed', actor: 'scheduler', createdAt: Date.parse('2026-12-11T09:59:10Z'), payload: { from: 2, to: 0, reasons: ['CPU load 8.21 on 8 CPUs'] } },
+        { id: 3, kind: 'concurrency-changed', actor: 'scheduler', createdAt: Date.parse('2026-12-11T09:59:20Z'), payload: { from: 0, to: 2, reasons: ['configured maxWorkers cap (2) is the binding constraint'] } },
+      ]);
+      await tick(250);
+      // At medium/narrow the folded line shows on the Events tab (item 3/7);
+      // jump there before measuring the visible frame.
+      if (cols < 140) {
+        h.write('4');
+        await tick(200);
+      }
+      const plain = stripAnsi(h.output());
+      // The harness buffer accumulates every redrawn frame back-to-back
+      // (Ink's real terminal clears in place). The LAST frame is the one
+      // the terminal shows: it starts at the last wordmark header and
+      // must fit exactly — at most `rows` lines, none wider than `cols`
+      // (CORRECTION 1 item 1).
+      const headerAt = plain.lastIndexOf('D E V W E F T');
+      const lastFrame = headerAt >= 0 ? plain.slice(headerAt) : plain;
+      const frameLines = lastFrame.split('\n');
+      assert.ok(frameLines.length <= rows, `${cols}x${rows}: last frame ${frameLines.length} lines > ${rows}`);
+      assert.match(lastFrame, /scheduler: capacity|workers cap/);
+      for (const line of frameLines) {
+        // Ink truncates at `cols` display columns; wide glyphs (arrows,
+        // box-draw) count 1 here but the model guarantees the same budget.
+        assert.ok([...line].length <= cols + 1, `${cols}x${rows}: line wider than cols: ${JSON.stringify(line)}`);
+      }
+    } finally {
+      inst.unmount();
+    }
+  }
+});
+
+test('palette opens on colon and lists actions (scenario: Palette approve calls the approve route)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 40);
+  const source = fakeSource();
+  let approvals = 0;
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => MC_TASKS },
+    approver: { approve: async () => { approvals += 1; return { ok: true }; } },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(250);
+    h.write(':');
+    await tick(200);
+    const out = h.output();
+    assert.match(out, /palette:/);
+    assert.match(out, /Approve task \(approve\)/);
+    assert.match(out, /Switch project/);
+    assert.match(out, /Filter tasks/);
+    // Typing filters the list; Enter on approve asks for confirmation.
+    h.write('app');
+    await tick(200);
+    h.write('\r');
+    await tick(300);
+    assert.match(h.output(), /Approve t1/);
+    assert.equal(approvals, 0, 'nothing sent before the y confirmation');
+    h.write('y');
+    await tick(300);
+    assert.equal(approvals, 1);
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('help overlay and theme key (scenarios: Help overlay lists every binding; Theme cycles on t)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 40);
+  const source = fakeSource();
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => MC_TASKS },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(250);
+    h.write('?');
+    await tick(200);
+    assert.match(h.output(), /Help — DevWeft mission control/);
+    assert.match(h.output(), /theme: dark/);
+    h.write('t');
+    await tick(200);
+    assert.match(h.output(), /theme: light/);
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('Enter opens task detail, Esc closes (scenario: Task detail opens and closes)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 40);
+  const source = fakeSource();
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => MC_TASKS },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(250);
+    h.write('1');
+    await tick(150);
+    h.write('\r');
+    await tick(250);
+    const out = h.output();
+    assert.match(out, /detail:/);
+    assert.match(out, /status:/);
+    h.write('\x1b');
+    await tick(200);
+  } finally {
+    inst.unmount();
+  }
+});
+
+// CORRECTION 2 item 1: without `--project`, the app lists every project and
+// loads each one's tasks; both project groups show, and the needs-you lane
+// holds the review tasks from both (each row naming its project).
+const TWO_PROJECT_TASKS: Record<string, TuiTaskRow[]> = {
+  alpha: [
+    { id: 'a1', status: 'awaiting-review', projectId: 'alpha', branch: 'feat/a1', attempt: 1 },
+    { id: 'a2', status: 'ready', projectId: 'alpha', branch: null, attempt: 0 },
+  ],
+  beta: [
+    { id: 'b1', status: 'awaiting-review', projectId: 'beta', branch: 'feat/b1', attempt: 1 },
+    { id: 'b2', status: 'running', projectId: 'beta', branch: 'feat/b2', attempt: 1 },
+  ],
+};
+
+test('all projects: both groups and needs-you lane from both (CORRECTION 2 item 1)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 45);
+  const source = fakeSource();
+  const inst = renderTui({
+    events: source,
+    projects: { listProjects: async () => [{ id: 'alpha' }, { id: 'beta' }] },
+    tasks: { listTasks: async (pid) => TWO_PROJECT_TASKS[pid ?? ''] ?? [] },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(350);
+    const out = stripAnsi(h.output());
+    // The harness accumulates every redrawn frame back-to-back; the LAST
+    // frame (from the last header) is what the terminal shows.
+    const headerAt = out.lastIndexOf('D E V W E F T');
+    const frame = headerAt >= 0 ? out.slice(headerAt) : out;
+    assert.match(frame, /all projects/);
+    assert.match(frame, /^alpha/m);
+    assert.match(frame, /^beta/m);
+    assert.ok(!frame.includes('(no tasks)'), 'all-projects view must not strand on (no tasks)');
+    assert.match(frame, /◆ needs you \(2\)/);
+    assert.match(frame, /a1/);
+    assert.match(frame, /b1/);
+    // Each needs-you row names its project.
+    const lane = frame.slice(frame.indexOf('needs you'), frame.indexOf('needs you') + 600);
+    assert.match(lane, /alpha/);
+    assert.match(lane, /beta/);
+    assert.match(frame, /a2/);
+    assert.match(frame, /b2/);
+  } finally {
+    inst.unmount();
+  }
+});
+
+// CORRECTION 3: stream-open shows connected with zero events received, and
+// the connected poll picks up a task planned elsewhere within one interval
+// (selection kept by id). A fake task source gains the row between polls.
+test('CONNECTED on stream-open; poll picks up externally-planned task, selection kept (CORRECTION 3)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 45);
+  // This source reports connected on open and never emits an event.
+  const silent: { follow: (handlers: { onStatus: (s: TuiConnection) => void; onEvents: (e: readonly Record<string, unknown>[]) => void }) => () => void } = {
+    follow: (handlers) => {
+      handlers.onStatus('connected');
+      return () => { /* nothing to stop */ };
+    },
+  };
+  let live: TuiTaskRow[] = [{ id: 't1', status: 'ready', projectId: 'demo', branch: 'feat/t1', attempt: 0, title: 'First task' }];
+  const inst = renderTui({
+    project: 'demo',
+    events: silent,
+    tasks: { listTasks: async () => live },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+    pollMs: 120,
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(300);
+    let out = stripAnsi(h.output());
+    let frame = out.slice(out.lastIndexOf('D E V W E F T'));
+    assert.match(frame, /connected/, 'stream-open shows connected with no event delivered');
+    assert.match(frame, /received 0/, 'received N counts events only');
+    assert.match(frame, /t1/);
+    assert.ok(!frame.includes('late-task'));
+    // A task is planned from another shell between polls (no SSE event).
+    live = [...live, { id: 'late-task', status: 'ready', projectId: 'demo', branch: 'feat/late', attempt: 0, title: 'Planned elsewhere' }];
+    await tick(500); // > one poll interval (120 ms), well under 5 s
+    out = stripAnsi(h.output());
+    frame = out.slice(out.lastIndexOf('D E V W E F T'));
+    assert.match(frame, /late-task/, 'the next poll surfaces the externally-planned task');
+    assert.match(frame, /▸ .*t1/, 'selection stays on t1 by id');
   } finally {
     inst.unmount();
   }

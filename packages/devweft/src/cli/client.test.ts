@@ -150,6 +150,33 @@ test('readEventsOnce reports interruption when the stream ends before replay-com
   }
 });
 
+test('followEvents invokes onOpen when the stream opens, before any event (CORRECTION 3 item 1)', async () => {
+  const order: string[] = [];
+  const rec = await recordingClient((_req, res) => {
+    // Headers only, no frame: the stream is open (HTTP 200) but no event
+    // has been delivered — onOpen must already have fired.
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+    setTimeout(() => res.write(frame(1)), 150);
+  });
+  try {
+    const controller = new AbortController();
+    const done = rec.client.followEvents({
+      lastId: 0,
+      signal: controller.signal,
+      onOpen: () => { order.push('open'); },
+      onEvent: (e) => {
+        order.push(`event:${e.id as number}`);
+        controller.abort();
+      },
+    });
+    const outcome = await done;
+    assert.equal(outcome.interrupted, false);
+    assert.deepEqual(order, ['open', 'event:1'], 'onOpen precedes the first delivered event');
+  } finally {
+    await rec.close();
+  }
+});
+
 test('followEvents ignores the replay-complete marker and keeps following', async () => {
   const received: Array<Record<string, unknown>> = [];
   const rec = await recordingClient((_req, res) => {

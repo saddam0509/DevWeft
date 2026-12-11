@@ -1,0 +1,133 @@
+// Tasks table model (M9-01 correction 1): state filter chips with
+// counts, search over id/title/objective, and honest display fields.
+// The task API carries no model/role yet — those read as unknown.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  filterTasks,
+  modelFromEvents,
+  normalizeStateFilter,
+  stateFacets,
+  taskAgeSource,
+  taskAttemptLabel,
+  taskModel,
+  taskRole,
+  taskTimeline,
+  taskTitle,
+  tasksEmptyCopy,
+} from '../src/tasks-model.ts';
+import type { StoredEventView, TaskSummary } from '../src/api.ts';
+
+const NOW = Date.parse('2026-12-11T12:00:00Z');
+
+const tasks: TaskSummary[] = [
+  { id: 't-1', projectId: 'p', status: 'running', title: 'Wire the CLI', objective: 'add commands', attempt: 2, updatedAt: NOW - 12 * 60_000 },
+  { id: 't-2', projectId: 'p', status: 'awaiting-review', title: 'Key vault', attempt: 1, createdAt: NOW - 3600_000 },
+  { id: 't-3', projectId: 'p', status: 'running', objective: 'Objective-only task', attempt: 0 },
+  { id: 't-4', projectId: 'p', status: 'done', title: 'Ship it', attempt: 3 },
+];
+
+test('state facets carry counts, most populous first, with human labels', () => {
+  const facets = stateFacets(tasks);
+  assert.deepEqual(facets.map((f) => [f.state, f.label, f.count]), [
+    ['running', 'Running', 2],
+    ['awaiting-review', 'Awaiting review', 1],
+    ['done', 'Done', 1],
+  ]);
+});
+
+test('the all filter keeps every task', () => {
+  assert.equal(filterTasks(tasks, 'all', '').length, 4);
+});
+
+test('a state filter keeps only that state', () => {
+  assert.deepEqual(filterTasks(tasks, 'running', '').map((t) => t.id), ['t-1', 't-3']);
+});
+
+test('search matches id, title, objective, status, case-insensitively', () => {
+  assert.deepEqual(filterTasks(tasks, 'all', 'VAULT').map((t) => t.id), ['t-2']);
+  assert.deepEqual(filterTasks(tasks, 'all', 'objective-only').map((t) => t.id), ['t-3']);
+  assert.deepEqual(filterTasks(tasks, 'all', 't-4').map((t) => t.id), ['t-4']);
+  assert.deepEqual(filterTasks(tasks, 'all', 'running').map((t) => t.id), ['t-1', 't-3']);
+});
+
+test('state filter and search compose', () => {
+  assert.deepEqual(filterTasks(tasks, 'running', 'cli').map((t) => t.id), ['t-1']);
+  assert.deepEqual(filterTasks(tasks, 'done', 'cli'), []);
+});
+
+test('no match returns an empty list (the view shows its empty state)', () => {
+  assert.deepEqual(filterTasks(tasks, 'all', 'zzz-nothing'), []);
+});
+
+test('normalizeStateFilter keeps a board state verbatim; blank means all (M10-05 correction: view in Tasks)', () => {
+  assert.equal(normalizeStateFilter('draft'), 'draft');
+  assert.equal(normalizeStateFilter('awaiting-review'), 'awaiting-review');
+  assert.equal(normalizeStateFilter('all'), 'all');
+  assert.equal(normalizeStateFilter(''), 'all');
+  assert.equal(normalizeStateFilter(null), 'all');
+  assert.equal(normalizeStateFilter(undefined), 'all');
+});
+
+test('display title falls back title → objective → id', () => {
+  assert.equal(taskTitle(tasks[0]!), 'Wire the CLI');
+  assert.equal(taskTitle(tasks[2]!), 'Objective-only task');
+  assert.equal(taskTitle({ id: 't-x', projectId: 'p', status: 'queued' }), 't-x');
+});
+
+test('model and role are null (rendered as a muted dash) until the API carries them', () => {
+  assert.equal(taskModel(tasks[0]!), null);
+  assert.equal(taskRole(tasks[0]!), null);
+  assert.equal(taskModel({ ...tasks[0]!, model: 'omniroute/x' }), 'omniroute/x');
+});
+
+const ev = (kind: string, payload: unknown): StoredEventView => ({
+  id: 1, projectId: 'p', taskId: 't-1', kind, actor: 'scheduler', payload, createdAt: NOW,
+});
+
+test('modelFromEvents reads the latest attempt-launched owner, ignoring malformed payloads', () => {
+  const events = [
+    ev('attempt-launched', { owner: 'omniroute/old-model', attempt: 1 }),
+    ev('attempt-completed', { owner: 'someone-else' }),
+    ev('attempt-launched', { owner: 'omniroute/coding-free-fallback', attempt: 2 }),
+  ];
+  assert.equal(modelFromEvents(events), 'omniroute/coding-free-fallback');
+  // A malformed or blank owner is skipped and the scan continues back.
+  assert.equal(modelFromEvents([ev('attempt-launched', { owner: '  ' }), ev('attempt-launched', { owner: 'm/ok' })]), 'm/ok');
+  assert.equal(modelFromEvents([ev('attempt-launched', 'not-an-object'), ev('task.created', {})]), null);
+  assert.equal(modelFromEvents([]), null);
+});
+
+test('taskModel prefers the summary model, then the events owner, then null', () => {
+  const launched = [ev('attempt-launched', { owner: 'acme/m1' })];
+  assert.equal(taskModel(tasks[0]!, launched), 'acme/m1');
+  assert.equal(taskModel({ ...tasks[0]!, model: 'summary/m' }, launched), 'summary/m');
+  assert.equal(taskModel(tasks[0]!, []), null);
+  assert.equal(taskModel(tasks[0]!), null);
+});
+
+test('age source prefers updatedAt, then createdAt', () => {
+  assert.equal(taskAgeSource(tasks[0]!), NOW - 12 * 60_000);
+  assert.equal(taskAgeSource(tasks[1]!), NOW - 3600_000);
+  assert.equal(taskAgeSource(tasks[2]!), null);
+});
+
+test('contextual empty-state copy names the project and its CLI (correction 3)', () => {
+  assert.deepEqual(tasksEmptyCopy('demo'), {
+    message: 'No tasks in demo yet',
+    hint: 'devweft task plan --project demo "<title>"',
+  });
+  assert.deepEqual(tasksEmptyCopy(''), {
+    message: 'No projects yet',
+    hint: 'devweft project add <name> <path>',
+  });
+});
+
+test('attempt label and timeline are honest about what is known', () => {
+  assert.equal(taskAttemptLabel(tasks[0]!), 'attempt 2');
+  assert.equal(taskAttemptLabel({ id: 't-y', projectId: 'p', status: 'queued' }), '—');
+  const timeline = taskTimeline(tasks[0]!);
+  assert.equal(timeline[0]?.label, 'Planned');
+  assert.equal(timeline[1]?.current, true);
+  assert.equal(timeline[1]?.label, 'Running');
+});

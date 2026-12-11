@@ -1,0 +1,803 @@
+// Setup wizard markup (M10-03, DW-003/DW-006; ADR-041/042): pure
+// JSX-free presentation like `plugins-view.ts`, so `node --test` can
+// server-render every state. The container (`setup-wizard.tsx`) owns
+// fetches, single-flight guards and progress persistence; this module
+// renders props only. Every server-supplied string is a React text
+// child (inert), the key field is type=password, and no secret is ever
+// a prop — only the returned last-4 fingerprint.
+import { createElement, type ReactElement, type ReactNode } from 'react';
+import type { FailureState } from './failure.ts';
+import {
+  SETUP_STEP_LABELS,
+  failureHeading,
+  formatPlanValue,
+  gatewaysNeedingKey,
+  planWritesOverlay,
+  setupStepStates,
+  testOutcome,
+  type AgentPluginInstallResult,
+  type AgentPluginOffer,
+  type ConnectionTestResult,
+  type DiscoveryReport,
+  type Recipe,
+  type RecipePlan,
+  type RecipeSummary,
+  type RolesPreview,
+  type SetupProgress,
+  type SetupStepId,
+} from './setup-model.ts';
+import { wizardSteps } from './setup-model.ts';
+
+export interface SetupWizardViewProps {
+  step: SetupStepId;
+  progress: SetupProgress;
+  skipped: ReadonlySet<SetupStepId>;
+  /** Wizard writes (rescan/plan/apply/key/test/install) need local scope. */
+  canWrite: boolean;
+  discovery: DiscoveryReport | null;
+  discoveryFailure: FailureState | null;
+  discoveryLoading: boolean;
+  recipes: RecipeSummary[] | null;
+  recipesFailure: FailureState | null;
+  selectedRecipeId: string | null;
+  recipeDetail: Recipe | null;
+  plan: RecipePlan | null;
+  planFailure: FailureState | null;
+  planLoading: boolean;
+  /** Gateway the user picked in the Key step (id), or null. */
+  keyGatewayId: string | null;
+  /** Last-4 fingerprint shown after a successful save; never the secret. */
+  savedFingerprint: string | null;
+  keyFailure: FailureState | null;
+  keySucceeded: boolean;
+  /** Provider test results by provider id (wizard key step + hub reuse). */
+  testResults: Record<string, ConnectionTestResult>;
+  testFailures: Record<string, FailureState>;
+  testingId: string | null;
+  plugins: AgentPluginOffer[] | null;
+  pluginsFailure: FailureState | null;
+  /** Install whose confirm dialog is open: { pluginId, agent }. */
+  confirmingInstall: { pluginId: string; agent: string } | null;
+  installResult: AgentPluginInstallResult | null;
+  installFailure: FailureState | null;
+  preview: RolesPreview | null;
+  previewFailure: FailureState | null;
+  previewLoading: boolean;
+  /** Recipe apply confirmation: plan summary + overlay checkbox. */
+  confirmingApply: boolean;
+  confirmOverlay: boolean;
+  applyFailure: FailureState | null;
+  applied: boolean;
+  notice: string | null;
+  onGoToStep: (step: SetupStepId) => void;
+  onSkip: () => void;
+  onContinue: () => void;
+  onStartOver: () => void;
+  onRescan: () => void;
+  onToggleSection: (section: string) => void;
+  onSelectRecipe: (id: string) => void;
+  onPlanRecipe: (id: string) => void;
+  onBeginApply: () => void;
+  onConfirmApply: () => void;
+  onCancelApply: () => void;
+  onConfirmOverlayChange: (value: boolean) => void;
+  onSelectKeyGateway: (id: string) => void;
+  onSaveKey: (secret: string) => void;
+  onTestProvider: (id: string) => void;
+  onBeginInstall: (pluginId: string, agent: string) => void;
+  onConfirmInstall: () => void;
+  onCancelInstall: () => void;
+  onOpenVault: () => void;
+}
+
+const h = createElement;
+
+function failureBlock(failure: FailureState, onRetry?: (() => void) | undefined, retryLabel = 'Retry'): ReactElement {
+  const children: ReactNode[] = [
+    h('h3', { key: 'h' }, failureHeading(failure)),
+    h('p', { key: 'm' }, failure.message),
+  ];
+  if (failure.retryable && onRetry) {
+    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, retryLabel));
+  }
+  return h('div', { className: 'setup-failure', role: 'status' }, children);
+}
+
+function skeleton(label: string): ReactElement {
+  return h(
+    'div',
+    { 'aria-hidden': 'true', className: 'setup-skeleton' },
+    h('div', { className: 'skeleton skeleton-row' }),
+    h('div', { className: 'skeleton skeleton-row' }),
+    h('span', { className: 'sr-only', role: 'status' }, label),
+  );
+}
+
+function stepNav(props: SetupWizardViewProps): ReactElement {
+  const index = wizardSteps().indexOf(props.step);
+  const states = setupStepStates(index, props.skipped, props.progress.done);
+  const items = states.map((s) =>
+    h(
+      'li',
+      { key: s.id },
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'setup-step-nav-item',
+          'aria-current': s.state === 'current' ? 'step' : undefined,
+          'aria-label': `${s.label} (${s.state})`,
+          disabled: s.state === 'current',
+          onClick: () => props.onGoToStep(s.id),
+        },
+        h('span', { className: `setup-step-state setup-step-${s.state}`, 'aria-hidden': 'true' },
+          s.state === 'done' ? '✓' : s.state === 'skipped' ? '→' : s.state === 'current' ? '●' : '○'),
+        ' ',
+        s.label,
+      ),
+    ),
+  );
+  return h(
+    'nav',
+    { className: 'setup-step-nav', 'aria-label': 'Setup progress' },
+    h('ol', { className: 'setup-step-list' }, items),
+  );
+}
+
+function stepFooter(props: SetupWizardViewProps, children: ReactNode[]): ReactElement {
+  return h(
+    'div',
+    { className: 'setup-step-footer' },
+    ...children,
+    h('button', { key: 'skip', type: 'button', onClick: props.onSkip }, 'Skip for now'),
+    h('button', { key: 'continue', type: 'button', className: 'btn-primary', onClick: props.onContinue }, 'Continue'),
+    h('button', { key: 'start', type: 'button', onClick: props.onStartOver }, 'Start over'),
+  );
+}
+
+function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
+  const report = props.discovery;
+  if (!report) return [];
+  const collapsed = new Set(props.progress.collapsedSections);
+  const section = (
+    key: string,
+    title: string,
+    rows: ReactNode[],
+    toggleLabel: string,
+  ): ReactElement => {
+    const isCollapsed = collapsed.has(key);
+    return h(
+      'section',
+      { key, className: 'setup-group', 'aria-labelledby': `setup-group-${key}` },
+      h(
+        'div',
+        { className: 'setup-group-head' },
+        h('h3', { id: `setup-group-${key}`, className: 'section-label' }, title),
+        h(
+          'button',
+          {
+            type: 'button',
+            'aria-expanded': !isCollapsed,
+            'aria-controls': `setup-group-body-${key}`,
+            onClick: () => props.onToggleSection(key),
+          },
+          isCollapsed ? `Show ${toggleLabel}` : `Hide ${toggleLabel}`,
+        ),
+      ),
+      isCollapsed
+        ? null
+        : h('div', { id: `setup-group-body-${key}` }, h('ul', { className: 'setup-cards' }, rows)),
+    );
+  };
+
+  const agentRows = report.agents.map((a) =>
+    h(
+      'li',
+      { key: a.id, className: 'setup-card' },
+      h('p', { className: 'setup-card-title' }, a.name),
+      h(
+        'p',
+        { className: 'setup-card-meta' },
+        a.installed
+          ? `${a.version ?? 'version unknown'}${a.path ? ` — ${a.path}` : ''}${a.signedIn === true ? ' — signed in' : a.signedIn === false ? ' — not signed in' : ''}`
+          : 'Not installed',
+      ),
+      a.models.length > 0
+        ? h('p', { className: 'setup-card-meta' }, `Models: ${a.models.join(', ')}`)
+        : null,
+    ),
+  );
+
+  const gatewayRows = report.gateways.map((g) => {
+    const needsKey = g.authRequired === true;
+    const result = props.testResults[g.id];
+    const failure = props.testFailures[g.id];
+    return h(
+      'li',
+      { key: g.id, className: 'setup-card' },
+      h('p', { className: 'setup-card-title' }, g.name),
+      h(
+        'p',
+        { className: 'setup-card-meta' },
+        needsKey
+          ? 'Reachable — needs a key'
+          : g.reachable
+            ? `Reachable${g.url ? ` — ${g.url}` : ''} · ${g.models.length} model${g.models.length === 1 ? '' : 's'}`
+            : 'Not reachable',
+      ),
+      needsKey
+        ? h('p', { className: 'setup-card-badge' }, 'Needs a key')
+        : null,
+      props.canWrite
+        ? h(
+            'button',
+            {
+              type: 'button',
+              disabled: props.testingId === g.id,
+              onClick: () => props.onTestProvider(g.id),
+              'aria-label': props.testingId === g.id ? `Testing ${g.name}…` : `Test ${g.name}`,
+            },
+            props.testingId === g.id ? 'Testing…' : `Test ${g.name}`,
+          )
+        : null,
+      result
+        ? h('p', { className: 'setup-test-result', role: 'status' }, `${testOutcome(result).label}: ${result.detail}`)
+        : null,
+      failure ? h('p', { className: 'setup-test-result', role: 'status' }, failure.message) : null,
+    );
+  });
+
+  const localRows = report.localServers.map((s) => {
+    const name = s.id === 'ollama' ? 'Ollama (local)' : s.id === 'lmstudio' ? 'LM Studio (local)' : s.id;
+    const result = props.testResults[s.id];
+    return h(
+      'li',
+      { key: s.id, className: 'setup-card' },
+      h('p', { className: 'setup-card-title' }, name),
+      h(
+        'p',
+        { className: 'setup-card-meta' },
+        s.reachable
+          ? `Reachable${s.url ? ` — ${s.url}` : ''} · ${s.models.length} model${s.models.length === 1 ? '' : 's'}`
+          : 'Not reachable',
+      ),
+      s.models.length > 0
+        ? h('p', { className: 'setup-card-meta' }, `Models: ${s.models.map((m) => m.id).join(', ')}`)
+        : null,
+      props.canWrite
+        ? h(
+            'button',
+            {
+              type: 'button',
+              disabled: props.testingId === s.id,
+              onClick: () => props.onTestProvider(s.id),
+              'aria-label': props.testingId === s.id ? `Testing ${name}…` : `Test ${name}`,
+            },
+            props.testingId === s.id ? 'Testing…' : `Test ${name}`,
+          )
+        : null,
+      result
+        ? h('p', { className: 'setup-test-result', role: 'status' }, `${testOutcome(result).label}: ${result.detail}`)
+        : null,
+    );
+  });
+
+  return [
+    section('agents', 'Agents detected', agentRows, 'agents'),
+    section('gateways', 'Gateways on this machine', gatewayRows, 'gateways'),
+    section('local', 'Local model servers', localRows, 'local servers'),
+    h(
+      'p',
+      { key: 'device', className: 'note' },
+      `Device: ${report.device.cpuCores} cores · ${report.device.memoryGb} GB${report.device.gpu ? ` · ${report.device.gpu}` : ''} · recommended workers ${report.device.recommendedWorkers}. Scanned ${report.scannedAt}.`,
+    ),
+  ];
+}
+
+function detectStep(props: SetupWizardViewProps): ReactElement {
+  const children: ReactNode[] = [
+    h(
+      'div',
+      { key: 'head', className: 'setup-step-head' },
+      h('h2', { id: 'setup-heading' }, 'Detect what is on this machine'),
+      props.canWrite
+        ? h(
+            'button',
+            {
+              key: 'rescan',
+              type: 'button',
+              disabled: props.discoveryLoading,
+              onClick: props.onRescan,
+              'aria-label': props.discoveryLoading ? 'Rescanning…' : 'Rescan this machine',
+            },
+            props.discoveryLoading ? 'Rescanning…' : 'Rescan',
+          )
+        : null,
+    ),
+    h('p', { key: 'intro' }, 'DevWeft looks only on this machine (loopback). Nothing leaves your computer during detection.'),
+  ];
+  if (props.discoveryFailure) {
+    children.push(h('div', { key: 'fail' }, failureBlock(props.discoveryFailure, props.onRescan, 'Retry detection')));
+  } else if (props.discoveryLoading && !props.discovery) {
+    children.push(h('div', { key: 'load' }, skeleton('Loading detection results…')));
+  } else if (!props.discovery) {
+    children.push(
+      h(
+        'div',
+        { key: 'empty', className: 'empty-state', role: 'status' },
+        h('p', null, 'No detection results yet.'),
+        h('p', { className: 'empty-hint' }, h('code', null, 'devweft serve')),
+        h('p', { className: 'empty-hint' }, h('code', null, 'devweft setup detect --refresh')),
+      ),
+    );
+  } else if (
+    props.discovery.agents.every((a) => !a.installed)
+    && props.discovery.gateways.every((g) => !g.reachable)
+    && props.discovery.localServers.every((s) => !s.reachable)
+  ) {
+    children.push(
+      h(
+        'div',
+        { key: 'none', className: 'empty-state', role: 'status' },
+        h('p', null, 'Nothing was detected on this machine yet — no agent CLIs, gateways or local servers answered.'),
+        h('p', { className: 'empty-hint' }, h('code', null, 'devweft setup detect --refresh')),
+      ),
+    );
+    children.push(...discoveryCards(props));
+  } else {
+    children.push(...discoveryCards(props));
+  }
+  return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
+}
+
+function planView(props: SetupWizardViewProps): ReactElement | null {
+  const plan = props.plan;
+  if (!plan) return null;
+  const writesOverlay = planWritesOverlay(plan);
+  const changeRows = plan.changes.map((c, i) =>
+    h(
+      'li',
+      { key: `change-${i}`, className: `setup-plan-change setup-plan-${c.kind}` },
+      h('span', { className: 'setup-plan-kind' }, c.kind === 'config' ? 'Config' : c.kind === 'roles' ? 'Roles' : 'Reviewed overlay'),
+      ' ',
+      h('code', null, c.key),
+      ' ',
+      h('span', { className: 'setup-plan-from' }, formatPlanValue(c.from)),
+      ' → ',
+      h('span', { className: 'setup-plan-to' }, formatPlanValue(c.to)),
+    ),
+  );
+  const missingRows = plan.missing.map((m, i) =>
+    h(
+      'li',
+      { key: `missing-${i}`, className: 'setup-plan-missing' },
+      h('span', { className: 'setup-plan-kind' }, `Missing ${m.kind}: ${m.id}`),
+      ' — ',
+      m.fix,
+    ),
+  );
+  const children: ReactNode[] = [
+    h('h3', { key: 'h3' }, `Plan for ${plan.recipeId}`),
+    h('ul', { key: 'changes', className: 'setup-plan-list', 'aria-label': 'Planned changes' }, changeRows),
+  ];
+  if (missingRows.length > 0) {
+    children.push(h('h4', { key: 'mh' }, 'Still missing'), h('ul', { key: 'missing', className: 'setup-plan-list' }, missingRows));
+  }
+  if (plan.unverifiedFree.length > 0) {
+    children.push(
+      h(
+        'p',
+        { key: 'unverified', className: 'note' },
+        `Unverified free claims (treated as paid): ${plan.unverifiedFree.join(', ')}`,
+      ),
+    );
+  }
+  const hints = plan.hints ?? [];
+  for (const [i, hint] of hints.entries()) {
+    children.push(h('p', { key: `hint-${i}`, className: 'note' }, hint));
+  }
+  if (!props.canWrite) {
+    children.push(h('p', { key: 'readonly', className: 'note' }, 'Your session is read-only — applying a recipe needs local scope. The plan above is shown for review only.'));
+  } else if (props.applied) {
+    children.push(h('p', { key: 'applied', role: 'status' }, `Recipe ${plan.recipeId} applied.`));
+  } else if (props.confirmingApply) {
+    const confirmChildren: ReactNode[] = [
+      h(
+        'p',
+        { key: 'prompt' },
+        `Apply recipe ${plan.recipeId}? ${plan.changes.length} change${plan.changes.length === 1 ? '' : 's'} will be written.`
+          + (writesOverlay
+            ? ' This also writes reviewed overlay entries — only if you tick the box below confirming you reviewed them.'
+            : ' No reviewed overlay entries will be written.'),
+      ),
+    ];
+    if (writesOverlay) {
+      confirmChildren.push(
+        h(
+          'label',
+          { key: 'ack', className: 'setup-confirm-overlay' },
+          h('input', {
+            type: 'checkbox',
+            id: 'setup-confirm-overlay',
+            checked: props.confirmOverlay,
+            onChange: (e: { target: { checked: boolean } }) => props.onConfirmOverlayChange(e.target.checked),
+          }),
+          ' I reviewed these overlay entries and confirm writing them',
+        ),
+      );
+    }
+    confirmChildren.push(
+      h('button', { key: 'confirm', type: 'button', className: 'btn-primary', disabled: props.planLoading, onClick: props.onConfirmApply }, props.planLoading ? 'Applying…' : 'Confirm apply'),
+      h('button', { key: 'cancel', type: 'button', onClick: props.onCancelApply }, 'Cancel'),
+    );
+    children.push(h('div', { key: 'confirm', className: 'setup-confirm', role: 'group', 'aria-label': 'Confirm recipe apply' }, confirmChildren));
+  } else {
+    children.push(
+      h(
+        'button',
+        { key: 'apply', type: 'button', className: 'btn-primary', disabled: props.planLoading, onClick: props.onBeginApply, 'aria-label': `Apply recipe ${plan.recipeId}` },
+        props.planLoading ? 'Applying…' : `Apply ${plan.recipeId}`,
+      ),
+    );
+  }
+  if (props.applyFailure) {
+    children.push(h('div', { key: 'applyfail' }, failureBlock(props.applyFailure)));
+  }
+  return h('div', { className: 'setup-plan' }, children);
+}
+
+function recipeStep(props: SetupWizardViewProps): ReactElement {
+  const children: ReactNode[] = [
+    h('h2', { id: 'setup-heading' }, 'Pick a recipe'),
+    h('p', { key: 'intro' }, 'A recipe is a ready-made setup. You see every change it would make before anything is written.'),
+  ];
+  if (props.recipesFailure) {
+    children.push(h('div', { key: 'fail' }, failureBlock(props.recipesFailure, () => props.onGoToStep('recipe'), 'Retry recipes')));
+  } else if (props.recipes === null) {
+    children.push(h('div', { key: 'load' }, skeleton('Loading recipes…')));
+  } else if (props.recipes.length === 0) {
+    children.push(
+      h(
+        'div',
+        { key: 'empty', className: 'empty-state', role: 'status' },
+        h('p', null, 'No recipes are available from the controller yet.'),
+        h('p', { className: 'empty-hint' }, h('code', null, 'devweft recipe list')),
+      ),
+    );
+  } else {
+    const rows = props.recipes.map((r) =>
+      h(
+        'li',
+        { key: r.id, className: 'setup-card' },
+        h(
+          'p',
+          { className: 'setup-card-title' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'setup-recipe-pick',
+              'aria-pressed': props.selectedRecipeId === r.id,
+              'aria-label': `Select recipe ${r.name}`,
+              onClick: () => props.onSelectRecipe(r.id),
+            },
+            r.name,
+          ),
+        ),
+        h('p', { className: 'setup-card-meta' }, `${r.tagline} · ${r.audience} · ${r.costClass} · evidence ${r.evidenceDate}`),
+        props.selectedRecipeId === r.id
+          ? h(
+              'button',
+              {
+                type: 'button',
+                disabled: props.planLoading || !props.canWrite,
+                onClick: () => props.onPlanRecipe(r.id),
+                'aria-label': `Preview plan for ${r.name}`,
+              },
+              props.planLoading ? 'Planning…' : `Preview plan`,
+            )
+          : null,
+        props.selectedRecipeId === r.id && props.recipeDetail
+          ? h('p', { className: 'setup-card-meta' }, props.recipeDetail.description)
+          : null,
+      ),
+    );
+    children.push(h('ul', { key: 'list', className: 'setup-cards' }, rows));
+  }
+  if (props.planLoading && !props.plan) {
+    children.push(h('div', { key: 'planload' }, skeleton('Computing the recipe plan…')));
+  }
+  if (props.planFailure) {
+    children.push(h('div', { key: 'planfail' }, failureBlock(props.planFailure)));
+  }
+  const plan = planView(props);
+  if (plan) children.push(h('div', { key: 'plan' }, plan));
+  return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
+}
+
+function keyStep(props: SetupWizardViewProps): ReactElement {
+  const children: ReactNode[] = [h('h2', { id: 'setup-heading' }, 'Add a key')];
+  const report = props.discovery;
+  const needing = report ? gatewaysNeedingKey(report) : [];
+  if (needing.length === 0) {
+    children.push(
+      h(
+        'div',
+        { key: 'none', className: 'empty-state', role: 'status' },
+        h('p', null, 'No gateway needs a key right now — everything detected is reachable without one.'),
+        h('p', { className: 'empty-hint' }, h('code', null, 'devweft key add <provider>')),
+      ),
+    );
+  } else {
+    children.push(h('p', { key: 'intro' }, 'A gateway answered but needs a key. The key is stored by your operating system keychain and is never shown again — only its last 4 characters.'));
+    const options = needing.map((g) =>
+      h(
+        'label',
+        { key: g.id, className: 'setup-key-gateway' },
+        h('input', {
+          type: 'radio',
+          name: 'setup-key-gateway',
+          value: g.id,
+          checked: props.keyGatewayId === g.id || (props.keyGatewayId === null && needing[0]?.id === g.id),
+          onChange: () => props.onSelectKeyGateway(g.id),
+        }),
+        ` ${g.name}${g.url ? ` (${g.url})` : ''}`,
+      ),
+    );
+    children.push(h('fieldset', { key: 'fs', className: 'setup-key-fieldset' }, h('legend', null, 'Gateway'), ...options));
+    const selected = needing.find((g) => g.id === (props.keyGatewayId ?? needing[0]?.id)) ?? needing[0]!;
+    children.push(
+      h(
+        'form',
+        {
+          key: 'form',
+          className: 'setup-key-form',
+          onSubmit: (e: { preventDefault: () => void; currentTarget: HTMLFormElement }) => {
+            e.preventDefault();
+            const input = e.currentTarget.querySelector<HTMLInputElement>('#setup-key-secret');
+            const secret = input?.value ?? '';
+            if (input) input.value = '';
+            if (secret.trim() !== '') props.onSaveKey(secret);
+          },
+        },
+        h('label', { htmlFor: 'setup-key-secret' }, `Key for ${selected.name}`),
+        h('input', {
+          id: 'setup-key-secret',
+          name: 'secret',
+          type: 'password',
+          autoComplete: 'off',
+          placeholder: 'Paste the provider key',
+          'aria-describedby': 'setup-key-help',
+        }),
+        h('p', { key: 'help', id: 'setup-key-help', className: 'note' }, 'Sent once to this controller and stored in your OS keychain. Never shown again.'),
+        props.canWrite
+          ? h('button', { key: 'save', type: 'submit', className: 'btn-primary' }, `Save key for ${selected.name}`)
+          : h('p', { key: 'readonly', className: 'note' }, 'Your session is read-only — saving a key needs local scope.'),
+      ),
+    );
+    if (props.keyFailure) {
+      children.push(h('div', { key: 'keyfail' }, failureBlock(props.keyFailure)));
+    }
+    if (props.savedFingerprint) {
+      children.push(
+        h(
+          'p',
+          { key: 'saved', role: 'status', className: 'setup-key-saved' },
+          `Key saved for ${selected.name} (${props.savedFingerprint}).`,
+        ),
+      );
+    }
+    const testChildren: ReactNode[] = [
+      h(
+        'button',
+        {
+          key: 'test',
+          type: 'button',
+          disabled: !props.canWrite || props.testingId === selected.id,
+          onClick: () => props.onTestProvider(selected.id),
+          'aria-label': `Test ${selected.name} connection`,
+        },
+        props.testingId === selected.id ? 'Testing…' : `Test ${selected.name}`,
+      ),
+    ];
+    const result = props.testResults[selected.id];
+    if (result) {
+      const o = testOutcome(result);
+      testChildren.push(h('p', { key: 'outcome', role: 'status', className: `setup-test-outcome setup-test-${o.kind}` }, `${o.label}: ${o.detail}`));
+    }
+    const tf = props.testFailures[selected.id];
+    if (tf) testChildren.push(h('p', { key: 'tfail', role: 'status' }, tf.message));
+    children.push(h('div', { key: 'testrow', className: 'setup-key-test' }, testChildren));
+    children.push(
+      h(
+        'button',
+        { key: 'vault', type: 'button', onClick: props.onOpenVault },
+        'Manage keys in the Vault',
+      ),
+    );
+  }
+  return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
+}
+
+function pluginStep(props: SetupWizardViewProps): ReactElement {
+  const children: ReactNode[] = [
+    h('h2', { id: 'setup-heading' }, 'Agent plugins'),
+    h('p', { key: 'intro' }, 'Optional plugins for your coding agents. DevWeft never installs silently — each install asks first and shows exactly what changes.'),
+  ];
+  if (props.pluginsFailure) {
+    children.push(h('div', { key: 'fail' }, failureBlock(props.pluginsFailure, () => props.onGoToStep('plugins'), 'Retry plugins')));
+  } else if (props.plugins === null) {
+    children.push(h('div', { key: 'load' }, skeleton('Loading agent plugin offers…')));
+  } else if (props.plugins.length === 0) {
+    children.push(
+      h(
+        'div',
+        { key: 'empty', className: 'empty-state', role: 'status' },
+        h('p', null, 'No agent plugins are offered right now.'),
+        h('p', { className: 'empty-hint' }, h('code', null, 'devweft setup plugins')),
+      ),
+    );
+  } else {
+    for (const offer of props.plugins) {
+      const cardChildren: ReactNode[] = [
+        h('p', { key: 'title', className: 'setup-card-title' }, `${offer.name} (${offer.licence})`),
+        h('p', { key: 'summary', className: 'setup-card-meta' }, offer.summary),
+        h(
+          'p',
+          { key: 'changes-label', className: 'section-label' },
+          'What installing changes',
+        ),
+        h(
+          'ul',
+          { key: 'changes', className: 'setup-changes' },
+          offer.changes.map((c, i) => h('li', { key: i }, c)),
+        ),
+      ];
+      for (const row of offer.agents) {
+        const state = row.installed === true ? 'Installed' : row.installed === false ? 'Not installed' : 'State unknown';
+        cardChildren.push(
+          h(
+            'p',
+            { key: `agent-${row.agent}`, className: 'setup-plugin-agent' },
+            `${row.agent}: ${state}${row.installable ? '' : ` — not installable${row.reason ? ` (${row.reason})` : ''}`}`,
+          ),
+        );
+        if (props.canWrite && row.installable && row.installed !== true) {
+          cardChildren.push(
+            h(
+              'button',
+              {
+                key: `install-${row.agent}`,
+                type: 'button',
+                onClick: () => props.onBeginInstall(offer.id, row.agent),
+                'aria-label': `Install ${offer.name} for ${row.agent}`,
+              },
+              `Install for ${row.agent}`,
+            ),
+          );
+        }
+      }
+      children.push(h('div', { key: offer.id, className: 'setup-card setup-plugin-card' }, cardChildren));
+    }
+  }
+  if (props.confirmingInstall) {
+    const offer = (props.plugins ?? []).find((p) => p.id === props.confirmingInstall!.pluginId);
+    const dialogChildren: ReactNode[] = [
+      h('h3', { key: 'h' }, `Install ${offer?.name ?? props.confirmingInstall.pluginId} for ${props.confirmingInstall.agent}?`),
+      h('p', { key: 'prompt' }, 'DevWeft will run the agent’s own install commands. Nothing is installed until you confirm.'),
+    ];
+    if (offer) {
+      dialogChildren.push(
+        h(
+          'ul',
+          { key: 'changes', className: 'setup-changes' },
+          offer.changes.map((c, i) => h('li', { key: i }, c)),
+        ),
+      );
+    }
+    dialogChildren.push(
+      h('button', { key: 'confirm', type: 'button', className: 'btn-primary', onClick: props.onConfirmInstall }, 'Confirm install'),
+      h('button', { key: 'cancel', type: 'button', onClick: props.onCancelInstall }, 'Cancel'),
+    );
+    children.push(
+      h(
+        'div',
+        { key: 'dialog', className: 'setup-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Confirm plugin install' },
+        dialogChildren,
+      ),
+    );
+  }
+  if (props.installResult) {
+    const r = props.installResult;
+    children.push(
+      h(
+        'div',
+        { key: 'result', className: 'setup-install-result', role: 'status' },
+        h('p', null, r.ok ? `Install finished: ${r.detail}` : `Install stopped: ${r.detail}`),
+        r.commands.length > 0
+          ? h(
+              'p',
+              { className: 'note' },
+              `Commands run: ${r.commands.map((argv) => argv.join(' ')).join(' · ')}`,
+            )
+          : null,
+      ),
+    );
+  }
+  if (props.installFailure) {
+    children.push(h('div', { key: 'installfail' }, failureBlock(props.installFailure)));
+  }
+  return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
+}
+
+function doneStep(props: SetupWizardViewProps): ReactElement {
+  const children: ReactNode[] = [
+    h('h2', { id: 'setup-heading' }, 'You are set up'),
+    h('p', { key: 'intro' }, 'Here is which model each role will use now — and why any role is blocked.'),
+  ];
+  if (props.previewFailure) {
+    children.push(h('div', { key: 'fail' }, failureBlock(props.previewFailure, () => props.onGoToStep('done'), 'Retry preview')));
+  } else if (props.previewLoading || !props.preview) {
+    children.push(h('div', { key: 'load' }, skeleton('Computing the roles preview…')));
+  } else {
+    const rows = props.preview.roles.map((r) =>
+      h(
+        'li',
+        { key: r.role, className: 'setup-role-row' },
+        h('p', { className: 'setup-card-title' }, r.role),
+        h(
+          'p',
+          { className: 'setup-card-meta' },
+          r.active ? `Will use ${r.active}` : 'Blocked — no model available',
+        ),
+        h('p', { className: 'setup-card-meta' }, r.reason),
+        r.fallbacks.length > 0
+          ? h(
+              'ul',
+              { className: 'setup-fallbacks' },
+              r.fallbacks.map((f, i) =>
+                h(
+                  'li',
+                  { key: i },
+                  `${f.model}: ${f.eligible ? 'eligible' : `not eligible (${f.reasons.join('; ')})`}`,
+                ),
+              ),
+            )
+          : null,
+      ),
+    );
+    children.push(h('ul', { key: 'roles', className: 'setup-roles' }, rows));
+    children.push(h('p', { key: 'computed', className: 'note' }, `Computed ${props.preview.computedAt}.`));
+  }
+  if (props.progress.appliedRecipeId) {
+    children.push(h('p', { key: 'applied', role: 'status' }, `Recipe applied: ${props.progress.appliedRecipeId}.`));
+  }
+  return h('section', { className: 'setup-step', 'aria-labelledby': 'setup-heading' }, ...children, stepFooter(props, []));
+}
+
+/** The full wizard view: sticky step nav + the current step body. */
+export function SetupWizardView(props: SetupWizardViewProps): ReactElement {
+  const body = (() => {
+    switch (props.step) {
+      case 'detect': return detectStep(props);
+      case 'recipe': return recipeStep(props);
+      case 'key': return keyStep(props);
+      case 'plugins': return pluginStep(props);
+      case 'done': return doneStep(props);
+    }
+  })();
+  const rootChildren: ReactNode[] = [
+    h('h2', { key: 'title', className: 'page-title' }, 'Setup'),
+    stepNav(props),
+  ];
+  if (props.notice) {
+    rootChildren.push(h('p', { key: 'notice', role: 'status', className: 'setup-notice' }, props.notice));
+  }
+  rootChildren.push(h('div', { key: 'body' }, body));
+  return h('div', { className: 'setup-wizard' }, rootChildren);
+}
+
+/** Step heading helper for tests/containers (mirrors SETUP_STEP_LABELS). */
+export function setupStepHeading(step: SetupStepId): string {
+  return SETUP_STEP_LABELS[step];
+}

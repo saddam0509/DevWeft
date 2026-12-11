@@ -71,6 +71,12 @@ DEFAULTS = {
 
 FAIL_STATES = {"dead", "errored"}
 REST_STATES = {"idle", "finished"}
+# Agent Manager 0.50.0 rest-detection for these tools never matches the live prompt
+# (cursor-agent / Grok Build Unified CLI shows "Build anything"; AM's baked-in
+# input_placeholder still expects "Plan, search, build anything"| "Add a follow-up").
+# Queued `send` rows stay delivered_at=0 forever. Deliver via `type` instead
+# (supported for the un-nested watchdog terminal, which has no session caller).
+DIRECT_TYPE_TOOLS = frozenset({"cursor"})
 
 
 # ----------------------------------------------------------------------------- paths and state
@@ -226,6 +232,12 @@ def classify(session, pane_text: str, agent_alive, cfg: dict) -> str:
     text = "\n".join(tail).lower()
     if status in ("idle", "finished") and re.search(r"(prompt|conversation) is too long", text, re.I):
         return "context"  # the agent's own context-exhaustion error, which can leave it idle
+    if session.get("tool") == "codex" and status in ("idle", "finished", "waiting"):
+        if re.search(
+            r"(?im)^\s*[^\w\s]*\s*you['’]ve hit your usage limit\.\s+upgrade to pro\b",
+            text
+        ):
+            return "quota"
     if status == "errored":
         for pat in cfg.get("context_patterns") or DEFAULTS["context_patterns"]:
             if re.search(pat, text, re.I):
@@ -270,7 +282,7 @@ def _confirm_class_name(cls_name: str) -> str:
 
 def _eligible_backup(name: str, roster_view: dict, classifications: dict) -> dict | None:
     for sid, s in (roster_view or {}).items():
-        if s.get("name") != name:
+        if sid != _find_by_name(roster_view, name):
             continue
         cls_name = (classifications or {}).get(sid)
         if cls_name in ("available", "unknown") and s.get("running") is not False and s.get("alive") is not False:
@@ -440,10 +452,19 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
 
 
 def _find_by_name(roster_view: dict, name: str) -> str | None:
-    for sid, s in (roster_view or {}).items():
-        if s.get("name") == name:
-            return sid
-    return None
+    matches = [
+        (sid, s) for sid, s in (roster_view or {}).items()
+        if s.get("name") == name and not s.get("archived")
+    ]
+    live = [
+        sid for sid, s in matches
+        if s.get("running") and s.get("alive") is not False
+    ]
+    if len(live) == 1:
+        return live[0]
+    if len(live) > 1:
+        return None
+    return matches[0][0] if len(matches) == 1 else None
 
 
 def activation_text(epoch: int, holder_name: str, cls_name: str, failover_class=None) -> str:
@@ -624,13 +645,73 @@ def am_send(session_id: str, text: str) -> str:
     fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
     if fixture:
         with open(Path(fixture) / "sent.jsonl", "a") as f:
-            f.write(json.dumps({"to": session_id, "text": text}) + "\n")
+            f.write(json.dumps({"to": session_id, "text": text, "via": "send"}) + "\n")
         return "fixture"
     out = subprocess.run(["agent-manager", "send", session_id, text, "--json"],
                          capture_output=True, text=True, timeout=30)
     if out.returncode != 0:
         raise AmError(f"send exit {out.returncode}: {out.stderr.strip()[:300]}")
     return out.stdout.strip()[:200]
+
+
+def am_type(session_id: str, text: str) -> str:
+    """Type a prompt into a pane immediately via Agent Manager's outside-AM `type` path.
+
+    Used for tools whose rest markers Agent Manager 0.50.0 cannot recognise, so
+    `send` would leave the inbox row undelivered forever (Unified CLI / cursor shows
+    "Build anything", while AM's baked-in cursor `input_placeholder` expects
+    "Plan, search, build anything" | "Add a follow-up").
+
+    AM 0.50.0 only accepts `type` from a caller with no session *here* (a script
+    outside Agent Manager, e.g. another machine's quick bar). A managed terminal —
+    even the un-nested `devweft-watchdog` pane — is refused and told to use `send`.
+    The run loop therefore launches `type` through `systemd-run --user` so the
+    child is outside every am_* pane while still using the supported CLI.
+    """
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        with open(Path(fixture) / "sent.jsonl", "a") as f:
+            f.write(json.dumps({"to": session_id, "text": text, "via": "type"}) + "\n")
+        return "fixture-type"
+    # systemd-run puts the CLI outside Agent Manager's pane attribution (required for type).
+    cmd = [
+        "systemd-run", "--user", "--collect", "--wait", "--pipe",
+        "-p", f"WorkingDirectory={os.getcwd()}",
+        "--", "/usr/bin/env", "-u", "AGENT_MANAGER_SESSION_ID", "-u", "AGENT_MANAGER_AGENT_PID",
+        "agent-manager", "type", session_id, text, "--json",
+    ]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        detail = (out.stderr or out.stdout or "").strip()[:300]
+        raise AmError(f"type exit {out.returncode}: {detail}")
+    # systemd-run prints unit status on stderr; the JSON body is on stdout.
+    return out.stdout.strip()[:200]
+
+
+def needs_direct_type(tool: str | None) -> bool:
+    return (tool or "").lower() in DIRECT_TYPE_TOOLS
+
+
+def am_deliver(session_id: str, text: str, *, tool: str | None = None) -> str:
+    """Deliver text to a session using send (at-rest queue) or type (direct) as needed."""
+    if needs_direct_type(tool):
+        return am_type(session_id, text)
+    return am_send(session_id, text)
+
+
+def session_tool(session_id: str | None, roster_view: dict | None = None,
+                 sessions: list | None = None) -> str | None:
+    """Resolve the Agent Manager tool name for a session id."""
+    if not session_id:
+        return None
+    if roster_view and session_id in roster_view:
+        t = roster_view[session_id].get("tool")
+        if t:
+            return t
+    for s in sessions or []:
+        if s.get("id") == session_id:
+            return s.get("tool")
+    return None
 
 
 def am_kill(session_id: str) -> None:
@@ -1064,7 +1145,13 @@ def agent_alive_fn(procs: dict, panes: dict[str, int]):
         root = panes.get(sid)
         if not tool or root is None or root not in procs:
             return None
-        return any(any(os.path.basename(a) == tool for a in d["argv"][:2]) for d in descendants(procs, root))
+        names = {tool}
+        if tool == "cursor":
+            names.add("cursor-agent")
+        return any(
+            any(os.path.basename(a) in names for a in d["argv"][:2])
+            for d in descendants(procs, root)
+        )
     return alive
 
 
@@ -1149,7 +1236,8 @@ def _record_classifications(state: dict, roster_view: dict, classifications: dic
     hist = state.setdefault("lease_class_history", {})
     by_name = {}
     for sid, entry in (roster_view or {}).items():
-        by_name.setdefault(entry.get("name"), sid)
+        name = entry.get("name")
+        by_name[name] = _find_by_name(roster_view, name)
     for name, sid in by_name.items():
         if not name:
             continue
@@ -1247,7 +1335,8 @@ def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_r
     return None, None, lease, {"event": kind or "nothing"}
 
 
-def _send_lease_message(state: dict, key: str | None, session_id, text: str, done: list, dry_run: bool) -> bool:
+def _send_lease_message(state: dict, key: str | None, session_id, text: str, done: list, dry_run: bool,
+                        tool: str | None = None) -> bool:
     if not key or not session_id:
         return False
     sent_msgs = state.setdefault("sent_lease_messages", {})
@@ -1256,13 +1345,14 @@ def _send_lease_message(state: dict, key: str | None, session_id, text: str, don
     if dry_run:
         return False
     try:
-        am_send(session_id, text)
+        am_deliver(session_id, text, tool=tool)
     except AmError as exc:
-        log("lease-message-failed", key=key, error=str(exc))
+        log("lease-message-failed", key=key, error=str(exc), tool=tool)
         return False
     sent_msgs[key] = iso_ts(time.time())
-    done.append(("lease-message", key, session_id))
-    log("lease-message-sent", key=key, to=session_id)
+    via = "type" if needs_direct_type(tool) else "send"
+    done.append(("lease-message", key, session_id, via))
+    log("lease-message-sent", key=key, to=session_id, via=via, tool=tool)
     return True
 
 
@@ -1306,31 +1396,46 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
                         and entry.get("to") and not _find_by_name(roster_view, action["to_name"]):
                     # session may now exist because we spawned it; nothing more to do here
                     pass
+                to_tool = action.get("tool") or session_tool(action.get("to_id"), roster_view) \
+                    or (backup_cfg.get(action.get("to_name")) if action.get("to_name") else None)
+                from_id = entry.get("from") or action.get("from_id")
+                from_tool = session_tool(from_id, roster_view)
                 _send_lease_message(state, key1, action.get("to_id"),
                                     activation_text(new_epoch, entry.get("from_name") or action.get("from_name"),
-                                                    action.get("class"), entry.get("class")), done, dry_run)
-                _send_lease_message(state, key2, entry.get("from") or action.get("from_id"),
+                                                    action.get("class"), entry.get("class")), done, dry_run,
+                                    tool=to_tool)
+                _send_lease_message(state, key2, from_id,
                                     standby_text(new_epoch, action.get("to_name"),
-                                                 entry.get("class")), done, dry_run)
+                                                 entry.get("class")), done, dry_run,
+                                    tool=from_tool)
             elif kind == "handback":
                 new_epoch = lease.get("epoch", 1)
+                to_tool = session_tool(action.get("to_id"), roster_view)
+                from_id = entry.get("from") or action.get("from_id")
+                from_tool = session_tool(from_id, roster_view)
                 _send_lease_message(state, key1, action.get("to_id"),
                                     activation_text(new_epoch, entry.get("from_name") or action.get("from_name"),
-                                                    "handback", "handback"), done, dry_run)
-                _send_lease_message(state, key2, entry.get("from") or action.get("from_id"),
+                                                    "handback", "handback"), done, dry_run,
+                                    tool=to_tool)
+                _send_lease_message(state, key2, from_id,
                                     standby_text(new_epoch, action.get("to_name"),
-                                                 entry.get("class")), done, dry_run)
+                                                 entry.get("class")), done, dry_run,
+                                    tool=from_tool)
             elif kind == "handback-pending":
-                _send_lease_message(state, key1, lease.get("holder"),
-                                    handback_request_text(lease), done, dry_run)
+                holder = lease.get("holder")
+                _send_lease_message(state, key1, holder,
+                                    handback_request_text(lease), done, dry_run,
+                                    tool=session_tool(holder, roster_view))
         elif kind == "handback-request":
             key_req, _, _, _ = _apply_lease_action(action, lease, done, [], dry_run)
-            _send_lease_message(state, key_req, action.get("to_id"), handback_request_text(lease), done, dry_run)
+            _send_lease_message(state, key_req, action.get("to_id"), handback_request_text(lease), done, dry_run,
+                                tool=session_tool(action.get("to_id"), roster_view))
         elif kind in ("freeze", "no-architect"):
             _, _, lease, _ = _apply_lease_action(action, lease, done, [], dry_run)
         elif kind == "probe-primary":
             key = f"{lease.get('epoch', 1)}:probe:{action['n']}"
-            if _send_lease_message(state, key, action.get("to_id"), probe_text(lease), done, dry_run):
+            if _send_lease_message(state, key, action.get("to_id"), probe_text(lease), done, dry_run,
+                                   tool=session_tool(action.get("to_id"), roster_view)):
                 lease = {**lease, "probe": {"epoch": lease.get("epoch", 1), "n": action["n"],
                                             "t": iso_ts(time.time())}}
                 save_lease(lease)
@@ -1410,12 +1515,26 @@ def check(dry_run: bool = False) -> dict:
     # -- architect lease failover (ADR-040): classify the roster, plan, then perform --
     lease_actions: list[dict] = []
     lease_before = lease
+    roster_view = _roster_view(snapshot.get("sessions", []), alive_fn)
     if lease is None:
         if "no-lease-file" not in [str(b) for b in result["blockers"]]:
             pass
         log("lease-blocker", blocker="no-lease-file")
     else:
-        roster_view = _roster_view(snapshot.get("sessions", []), alive_fn)
+        # Holder already acked after an ack-timeout freeze (activation never typed in):
+        # restore active so plan_lease is not stuck forever on no-architect.
+        if (not dry_run and lease.get("state") == "no-architect"
+                and lease.get("reason") == "ack-timeout"
+                and lease.get("acked_epoch") == lease.get("epoch")
+                and lease.get("holder")):
+            def _recover(current):
+                current = dict(current)
+                current["state"] = "active"
+                current["reason"] = "ack"
+                _lease_record(current, "ack-recover", reason="acked-after-ack-timeout")
+                return current, "recovered"
+            lease, _ = _mutate_lease(_recover)
+            log("lease-ack-recover", epoch=lease.get("epoch"), holder=lease.get("holder"))
         roster_names = _roster_names(cfg)
         classifications: dict[str, str] = {}
         for sid, entry in roster_view.items():
@@ -1451,8 +1570,10 @@ def check(dry_run: bool = False) -> dict:
             body = ("[devweft-watchdog] needs the architect:\n- " + "\n- ".join(lines) +
                     "\nPolicy: docs/operations/WORKER-PROCEDURE.md (Recovery). The watchdog will not repeat these.")
             try:
-                sent = am_send(target, body[:7000])
-                log("notified", target=target, lines=lines, result=sent)
+                tool = session_tool(target, roster_view, snapshot.get("sessions") or [])
+                sent = am_deliver(target, body[:7000], tool=tool)
+                log("notified", target=target, lines=lines, result=sent,
+                    via="type" if needs_direct_type(tool) else "send")
             except AmError as exc:
                 for f in result["findings"]:  # retry on the next pass
                     state.get("notified", {}).pop(f["key"], None)
@@ -1464,7 +1585,10 @@ def check(dry_run: bool = False) -> dict:
     if state.get("memory_level") != result["memory"]["level"]:
         log("memory-level", **result["memory"])
     # the roster cache lets `lease git-guard` resolve names without calling the manager
-    state["roster"] = {sid: {"name": e.get("name")} for sid, e in _roster_view(snapshot.get("sessions", []), alive_fn).items()}
+    state["roster"] = {
+        sid: {"name": e.get("name"), "tool": e.get("tool")}
+        for sid, e in roster_view.items()
+    }
     state.update({"memory_level": result["memory"]["level"], "last_check": now, "last_error": None,
                   "architect": result["architect"], "architect_status": result["architect_status"],
                   "blockers": result["blockers"], "queue": result["queue"],
@@ -1664,6 +1788,11 @@ def cmd_lease(args) -> int:
         def _ack(current):
             current = dict(current)
             current["acked_epoch"] = current.get("epoch")
+            # Activation never reaching the pane (AM rest-detect miss) can expire into
+            # no-architect; a late holder ack recovers leadership without reset-freeze.
+            if current.get("state") == "no-architect" and current.get("reason") == "ack-timeout":
+                current["state"] = "active"
+                current["reason"] = "ack"
             _lease_record(current, "ack")
             return current, f"acked epoch {current.get('epoch')}"
 

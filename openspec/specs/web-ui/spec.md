@@ -31,7 +31,7 @@ Every web UI response SHALL carry a strict Content-Security-Policy: `default-src
 
 ### Requirement: Views cover control surface
 
-The UI SHALL provide views for projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, each backed only by the consumed `client-api` and existing capability endpoints (task, provider, skill, doctor, version). (DW-003, DW-024; ADR-019).
+The UI SHALL provide views for dashboard, projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, each backed only by the consumed `client-api` and existing capability endpoints (task, provider, skill, doctor, version); sections without a backend yet SHALL show a labelled coming-next placeholder bound to the contract fixtures. (DW-003, DW-024; ADR-019, ADR-041).
 
 #### Scenario: Each view loads its data
 - **WHEN** a user navigates to each of the nine views while admitted
@@ -40,6 +40,14 @@ The UI SHALL provide views for projects, tasks, the review queue, logs, diffs, e
 #### Scenario: Doctor view mirrors the CLI doctor capability
 - **WHEN** a user opens the doctor view
 - **THEN** it shows the `platform` capability doctor checks (paths, ok/warn/fail, outbound destinations) without restating their logic
+
+#### Scenario: Placeholder section renders contract fixture
+- **WHEN** a user opens a section with no backend yet (Providers, Roles, Vault, Recipes, Settings)
+- **THEN** a coming-next placeholder names the section and shows its contract fixture summary as inert text
+
+#### Scenario: Setup wizard and providers hub load their data
+- **WHEN** a user opens the Setup or Providers section while admitted
+- **THEN** each renders its endpoint data (discovery, recipes, plugins, roles preview, overlay) or an explicit loading, empty or error state, never a blank screen
 
 ### Requirement: Markdown rendered with HTML disabled
 
@@ -87,7 +95,7 @@ The logs view SHALL virtualise rendering so only the visible window of lines is 
 
 ### Requirement: Accessibility baseline
 
-Every view SHALL provide labelled controls, landmark regions (header/nav/main), live regions (`aria-live`) for streamed content, visible focus, and full keyboard operation (Tab/Shift-Tab, Enter/Space, Escape) with state never conveyed by colour alone; automated axe-core checks are part of implementation verification. (DW-021, DW-003; ADR-019).
+Every view SHALL provide labelled controls, landmark regions (header/nav/main), live regions (`aria-live`) for streamed content, visible focus, and full keyboard operation (Tab/Shift-Tab, Enter/Space, Escape, Ctrl/Cmd-K) with state never conveyed by colour alone; automated axe-core checks are part of implementation verification. (DW-021, DW-003; ADR-019, ADR-041).
 
 #### Scenario: Keyboard-only task approval path
 - **WHEN** a keyboard-only user tabs to the review queue, opens an item, and activates Approve
@@ -319,3 +327,351 @@ Plugin-supplied text in the Plugins view (name, source name, warnings, finding m
 #### Scenario: Plugin list failure is explicit, not blank
 - **WHEN** `GET /v1/plugins` fails at the network level or with an error envelope
 - **THEN** the Plugins view shows the classified failure state with a retry control, never a blank screen
+
+### Requirement: Design-token system with checked contrast
+
+The web UI SHALL style itself through semantic CSS custom-property tokens (dark-first indigo-night base, light theme, aurora accents violet→cyan→teal, glass surfaces, 8 px grid) in light and dark themes, with an automated contrast check asserting WCAG 2.2 AA ratios for the text/background pairs used; state SHALL never be conveyed by colour alone (icon plus label). (DW-003, DW-021; ADR-041, ADR-019).
+
+#### Scenario: Token pairs meet AA contrast
+- **WHEN** the token contrast test runs over the shipped token table
+- **THEN** every text pair reports at least 4.5:1 and every non-text/large pair at least 3:1
+
+#### Scenario: Dark theme is the default, light theme selectable
+- **WHEN** the UI loads without a stored preference
+- **THEN** the dark theme applies, and the theme toggle switches to the light theme and back
+
+### Requirement: Responsive shell with bottom bar
+
+The app shell SHALL provide a collapsible sidebar with the twelve sections (Dashboard, Tasks, Providers, Roles, Vault, Recipes, Logs, Approvals, Skills, Plugins, Settings, About) on wide screens and a bottom bar on phones (≤720 px), with tables becoming cards on narrow screens; every section SHALL remain keyboard reachable at 360 px and at 2560 px. (DW-003, DW-021; ADR-041, ADR-019).
+
+#### Scenario: Bottom bar replaces sidebar on phones
+- **WHEN** the viewport is 390 px wide
+- **THEN** the bottom bar is shown with the primary sections and the sidebar is hidden, both landmarks remaining labelled
+
+#### Scenario: Sidebar collapses on desktop
+- **WHEN** a desktop user activates the collapse control
+- **THEN** the sidebar shrinks to an icon rail and the same sections stay reachable by keyboard
+
+### Requirement: Command palette
+
+`Ctrl/Cmd-K` SHALL open a command palette (modal dialog with focus trap) that navigates sections, searches tasks by id/title, and runs actions (theme toggle, retry), operable entirely by keyboard with arrow keys, Enter, and Escape; reduced-motion SHALL leave it fully functional. (DW-003, DW-021; ADR-041, ADR-019).
+
+#### Scenario: Palette opens on shortcut and navigates
+- **WHEN** the user presses Ctrl/Cmd-K and selects a section with Enter
+- **THEN** the palette closes and that section is shown with focus managed into the dialog correctly
+
+#### Scenario: Palette searches tasks client-side
+- **WHEN** the user types a task id fragment in the palette after tasks have loaded
+- **THEN** matching tasks are listed and selecting one opens the Tasks view on that task
+
+### Requirement: Motion respects reduced-motion
+
+Animations (staggered entry, layout moves, animated threads and counters) SHALL use spring physics capped at 400 ms for navigation and SHALL be disabled or reduced to instant under `prefers-reduced-motion`; no animation SHALL exceed 400 ms on navigation. (DW-021; ADR-041, ADR-019).
+
+#### Scenario: Reduced motion disables animation
+- **WHEN** the user prefers reduced motion and navigates or a list renders
+- **THEN** transitions are instant or absent and counters show their final values with no tween
+
+#### Scenario: Navigation animation stays within budget
+- **WHEN** navigation animation constants are inspected
+- **THEN** every navigation duration is at most 400 ms
+
+### Requirement: Dashboard with fixtures and live detection
+
+The Dashboard view SHALL render live agent cards (motion-animated SVG threads flowing while an agent runs), a task board grouped by state, provider health, free vs paid runs, and recent escalations from `GET /v1/dashboard`; while the route is absent (404) it SHALL render contract fixtures with a visible fixture banner, and when the route returns 200 it SHALL render the live data with no banner. (DW-003, DW-024; ADR-041, ADR-018).
+
+#### Scenario: Fixture banner while the route is absent
+- **WHEN** `GET /v1/dashboard` returns 404
+- **THEN** the dashboard renders the fixture agents, board, providers and escalations with a visible fixture-data banner
+
+#### Scenario: Live data replaces fixtures without the banner
+- **WHEN** `GET /v1/dashboard` returns 200 with dashboard data
+- **THEN** the same widgets render the returned data and no fixture banner is shown
+
+### Requirement: Premium shell chrome
+
+The top bar SHALL show a project switcher, a connection status pill, and a theme toggle; decision outcomes SHALL appear as toasts alongside their live-region announcements, and loading states SHALL use skeleton placeholders that keep the `role="status"` summaries screen-reader equivalent. (DW-003, DW-021; ADR-041, ADR-019).
+
+#### Scenario: Connection pill reflects controller reachability
+- **WHEN** a fetch fails at the network level
+- **THEN** the pill shows the unreachable state with an icon and label, and recovers when a fetch succeeds
+
+#### Scenario: Skeleton keeps the live summary
+- **WHEN** a view loads its data
+- **THEN** skeleton placeholder blocks render while the existing status summary text remains available to assistive technology
+
+### Requirement: Live dashboard refresh and honest absence
+
+While the route answers 200 the dashboard SHALL refresh on task events over `/v1/events` and every 10 s; only 404 or 501 SHALL show fixtures with the banner, a network failure SHALL show the classified unreachable state, and unknown values SHALL render `—`. (DW-003, DW-024; ADR-041, ADR-018).
+
+#### Scenario: Task event refreshes live data
+- **WHEN** an `/v1/events` message carries a task or attempt event
+- **THEN** the dashboard reloads `GET /v1/dashboard` without a manual retry
+
+#### Scenario: Ten-second poll refreshes live data
+- **WHEN** ten seconds elapse with the dashboard open
+- **THEN** the dashboard reloads `GET /v1/dashboard` and shows the latest counts
+
+#### Scenario: 501 shows fixtures with the banner
+- **WHEN** `GET /v1/dashboard` returns 501 (unwired seam)
+- **THEN** the dashboard renders contract fixtures with the visible fixture-data banner
+
+#### Scenario: Network failure is unreachable, never fixtures
+- **WHEN** fetching `GET /v1/dashboard` fails at the network level
+- **THEN** the dashboard shows the controller-unreachable state with retry and no fixture data
+
+### Requirement: TokenEconomizer panel
+
+The dashboard SHALL render `dashboard.tokenEconomizer` rows verbatim (project, host, sessions, effective/overhead tokens, facts injected, nudges, tool-prune proposal count) with "proposals are never applied automatically", SHALL never estimate savings, and when absent SHALL show an empty state naming Setup > Agent plugins. (DW-006; ADR-042, ADR-041).
+
+#### Scenario: Rows render verbatim with the propose-only text
+- **WHEN** `GET /v1/dashboard` returns tokenEconomizer rows
+- **THEN** each row's fields render as returned, the proposal count is shown, and the text "proposals are never applied automatically" is visible with no savings figure
+
+#### Scenario: Absent field shows the calm empty state
+- **WHEN** `GET /v1/dashboard` omits `tokenEconomizer` or returns it empty
+- **THEN** the panel shows an empty state naming Setup > Agent plugins and the `devweft setup plugins` hint, with no estimated savings
+
+### Requirement: Count-only board states link to Tasks
+
+A board column whose state has a task count but no agent cards SHALL show the count with a "view in Tasks" link filtered to that state, and SHALL show "No tasks in this state." only when the count is zero. (DW-003, DW-024; ADR-041).
+
+#### Scenario: Draft count links instead of claiming empty
+- **WHEN** `taskCounts` reports `draft: 2` and no agent cards exist for draft
+- **THEN** the column shows `2` with a "view in Tasks" link for the draft state and does not say "No tasks in this state."
+
+#### Scenario: View in Tasks opens the matching state filter
+- **WHEN** a user activates "view in Tasks" on a count-only column
+- **THEN** the Tasks view opens with that state selected as its filter so only tasks in that state are listed
+
+#### Scenario: Zero count keeps the honest empty text
+- **WHEN** a state column has count zero and no agents
+- **THEN** the column shows "No tasks in this state."
+
+### Requirement: Vault page over the vault routes
+
+The UI SHALL provide a Vault view backed by `GET /v1/vault/status` and `GET /v1/vault/keys` showing backend kind, locked state, and per-key provider, label, last-4 fingerprint and added time, with explicit loading, empty, error and success states. (DW-006, DW-003; ADR-041, ADR-018).
+
+#### Scenario: Status and keys render from the routes
+- **WHEN** an admitted user opens Vault and both routes return 200
+- **THEN** the backend kind and locked state show, and each key's provider, label, fingerprint and added time render as metadata only
+
+#### Scenario: Empty vault is contextual with a CLI hint
+- **WHEN** `GET /v1/vault/keys` returns an empty list
+- **THEN** the view shows "No keys in the vault yet" with the `devweft key add` hint, never a blank screen
+
+#### Scenario: Vault failure shows the server message
+- **WHEN** a vault route fails with an error envelope
+- **THEN** the view shows the server message with retry where meaningful
+
+### Requirement: Vault mutations never echo a secret
+
+Add, verify, remove, export and import SHALL send exactly one request each through the existing `/v1/` routes (secret and passphrase only in password fields and POST bodies, cleared after send), remove SHALL require confirmation, export/import SHALL require the passphrase field, and no secret or bundle content SHALL be echoed except the export bundle text for saving. (DW-006, DW-022; ADR-041, ADR-018, ADR-033).
+
+#### Scenario: Add sends the secret once and shows last-4 only
+- **WHEN** a scoped user submits the add form with a password-field secret
+- **THEN** exactly one `POST /v1/vault/keys` carries the secret in its body, the field clears, and the list shows only the returned fingerprint
+
+#### Scenario: Verify sends the key command without a secret
+- **WHEN** a scoped user activates Verify on a key
+- **THEN** exactly one `POST /v1/vault/keys/:id/commands` with `{command:'verify'}` is sent and the returned result detail is shown
+
+#### Scenario: Remove requires confirmation before DELETE
+- **WHEN** a scoped user activates Remove on a key
+- **THEN** a confirmation naming the key is shown first, and confirming sends exactly one `DELETE /v1/vault/keys/:id`
+
+#### Scenario: Export requires the passphrase and shows the bundle
+- **WHEN** a scoped user submits export with a passphrase
+- **THEN** exactly one `POST /v1/vault/export` is sent and only the returned bundle text is shown for saving
+
+#### Scenario: Unscoped session sees the vault read-only
+- **WHEN** the session lacks `local` scope
+- **THEN** no add, verify, remove, export or import control is rendered and no vault mutation is sent
+
+### Requirement: Guided setup wizard walks a new user to a working setup
+
+The UI SHALL provide a setup wizard in five steps — Detect (discovery cards with rescan), Recipe (plan view, apply only after explicit confirmation), Key (only when a gateway reports `authRequired`), Plugins (ADR-042 offers after a confirm dialog), Done (roles preview) — skippable and resumable from `localStorage` progress that never contains a secret. (DW-003, DW-006; ADR-041 decisions 1–6; ADR-042).
+
+#### Scenario: Recipe plan shows changes, missing items and unverified free models before apply
+- **WHEN** a user picks a recipe and views its plan
+- **THEN** every config/roles/overlay change (from → to), every missing item with its fix, and every unverified-free model is shown, and nothing is applied yet
+
+#### Scenario: Apply is sent only after explicit confirmation with the planned ids
+- **WHEN** a scoped user confirms applying a viewed plan
+- **THEN** exactly one apply POST is sent carrying that `planId` and the explicit `confirmOverlay` value, and the server refusal (if any) is shown verbatim
+
+#### Scenario: Wizard progress resumes without secrets
+- **WHEN** the wizard is reloaded mid-flow
+- **THEN** the furthest step, chosen recipe and tested providers are restored from `localStorage`, and no secret value exists in the stored progress
+
+#### Scenario: Done step shows which model each role will use and why any role is blocked
+- **WHEN** a user reaches the Done step
+- **THEN** the roles preview is rendered per role with its active model, or its blocked reason and fallback reasons as inert text
+
+### Requirement: First-run banner points to the wizard when no usable provider exists
+
+The Dashboard SHALL show a first-run setup banner linking to the wizard when discovery reports no usable provider — no reachable gateway or local server exposing models; an auth-required gateway counts as not usable, and while discovery is loading or failed no banner is shown. (DW-003, DW-006; ADR-041).
+
+#### Scenario: No usable provider shows the banner
+- **WHEN** discovery returns no reachable gateway or local server with models (auth-required included)
+- **THEN** the dashboard shows the setup banner and its button opens the wizard
+
+#### Scenario: Usable provider hides the banner
+- **WHEN** discovery reports a reachable gateway or local server with at least one model and no auth required
+- **THEN** no first-run banner is shown on the dashboard
+
+### Requirement: Wizard key step never exposes a secret
+
+When a discovered gateway reports `authRequired`, the wizard SHALL offer a labelled password field that posts the secret once to `POST /v1/vault/keys`, clears the field, and shows only the returned last-4 fingerprint; the secret SHALL never be rendered, logged, stored in progress, or re-sent. A following Test (`POST /v1/providers/:id/test`) SHALL show ok, rejected or unreachable outcomes from the server detail. (DW-006, DW-022; ADR-041 decision 2).
+
+#### Scenario: Key is sent once and shown as last-4 only
+- **WHEN** a user saves a key for an auth-required gateway
+- **THEN** exactly one vault POST carries the typed secret, the field clears, and only the server fingerprint (last-4) is displayed
+
+#### Scenario: Test outcome distinguishes ok, rejected and unreachable
+- **WHEN** a user tests a provider after (or without) saving a key
+- **THEN** the result names the outcome — ok with latency, rejected (401/403 detail), or unreachable — from the server response, never from a guess
+
+#### Scenario: Key step is skipped without an auth-required gateway
+- **WHEN** discovery reports no gateway with `authRequired: true`
+- **THEN** the key step states no key is needed and offers Continue, with no password field rendered
+
+### Requirement: Agent plugin offers disclose changes and install only after consent
+
+The wizard SHALL list `GET /v1/setup/plugins` offers with their licence, summary and disclosed `changes`, and SHALL send an install (`POST /v1/setup/plugins/:id/install` with `{ agent, confirm: true }`) only for the chosen agent after a confirm dialog naming the plugin and agent; the argv commands that ran SHALL be shown verbatim. (DW-005, DW-006; ADR-042).
+
+#### Scenario: Install requires the confirm dialog
+- **WHEN** a user activates Install for a plugin and agent
+- **THEN** a dialog names the plugin, agent and disclosed changes first, and no install request is sent until it is confirmed
+
+#### Scenario: Confirmed install shows the commands that ran
+- **WHEN** a confirmed install returns
+- **THEN** the outcome detail and every returned argv array are shown as inert text, and a failure names the failed step without claiming success
+
+### Requirement: Providers hub combines discovery and overlay with health and tests
+
+The Providers hub SHALL list gateways and local servers from discovery with health (reachable/unreachable/unknown) and needs-key badges, reviewed-overlay providers from `GET /v1/overlay`, a per-provider Test button (`POST /v1/providers/:id/test`), and a link to the Vault section; unknown values SHALL render as honest unknowns, never guesses. (DW-003, DW-006; ADR-041).
+
+#### Scenario: Hub rows carry health, needs-key and overlay badges
+- **WHEN** the hub loads discovery and overlay
+- **THEN** each provider row shows its reachable/needs-key state with icon plus label, and a provider with a matching overlay row is badged reviewed
+
+#### Scenario: Per-provider Test reports the server outcome
+- **WHEN** a user activates Test on a hub row
+- **THEN** exactly one test POST is sent for that provider and the ok/rejected/unreachable outcome is shown on the row
+
+#### Scenario: Hub empty and error states are contextual
+- **WHEN** discovery is empty, unreachable, or refused admission
+- **THEN** the hub shows the contextual empty state (with the `devweft setup detect` hint), the classified failure message, or the not-admitted state — never a blank panel
+
+### Requirement: Setup surfaces render explicit states at every width and theme
+
+The wizard and hub SHALL render loading (skeleton), empty (contextual copy with a CLI hint), error (the server message via the classified failure state) and success views; every control SHALL be labelled and keyboard-reachable with visible focus, state SHALL never be colour alone, and layout SHALL hold at 390, 1024 and 1440 px in both themes under `prefers-reduced-motion`. (DW-003, DW-021; ADR-041 decision 1).
+
+#### Scenario: Loading keeps a screen-reader summary
+- **WHEN** discovery, recipes, plugins or preview data is loading
+- **THEN** skeleton placeholders render while a `role="status"` summary names what is loading
+
+#### Scenario: Keyboard-only wizard completion path
+- **WHEN** a keyboard-only user tabs through the wizard steps, confirms a plan, and reaches Done
+- **THEN** every control is reachable and operable by keyboard with visible focus, and dialogs trap and restore focus
+
+#### Scenario: Reduced motion leaves the wizard fully operable
+- **WHEN** the user prefers reduced motion
+- **THEN** step transitions are instant or absent and every control remains operable
+
+### Requirement: Roles designer in the UI
+
+The Roles view SHALL load `GET /v1/roles` and show each of the six roles with its ordered model chain and rules; chains SHALL be editable by reorder, add and remove, with candidates from discovery and overlay models. (DW-003; ADR-041).
+
+#### Scenario: Roles load with chains and rules
+- **WHEN** an admitted user opens Roles and `GET /v1/roles` returns a config
+- **THEN** each role shows its chain order, enabled state and rules as inert text
+
+#### Scenario: Chain reorder and edit update the draft
+- **WHEN** the user moves a chain entry up or down, adds a picked model, or removes one
+- **THEN** the draft chain reflects the new order/membership and the view is dirty until saved
+
+#### Scenario: Keyboard reorder without drag
+- **WHEN** a keyboard user activates a chain entry's Move up or Move down control
+- **THEN** the entry moves exactly one position with focus retained on a labelled control
+
+### Requirement: Roles live preview
+
+The Roles view SHALL show a live preview from `GET /v1/roles/preview`, debounced after edits and refetched after save, naming the resolved model per role and blocked reasons when none resolves; the pane SHALL state it previews the saved roles. (DW-003; ADR-041).
+
+#### Scenario: Preview names the resolved model per role
+- **WHEN** the preview returns an active model for a role
+- **THEN** the pane shows that role, the active model and the reason as inert text
+
+#### Scenario: Blocked role shows its reasons
+- **WHEN** the preview returns `active: null` for a role with fallback reasons
+- **THEN** the pane shows the role as blocked with each member's reasons, never a blank row
+
+### Requirement: Roles save refusal and unsaved guard
+
+Saving SHALL send one `PUT /v1/roles`; a server refusal SHALL be shown verbatim with the draft preserved; unsaved edits SHALL guard section navigation, and reset SHALL restore the saved config. (DW-003, DW-006; ADR-041, ADR-018).
+
+#### Scenario: Human-only refusal is shown, draft kept
+- **WHEN** `PUT /v1/roles` returns an error envelope
+- **THEN** the server message is shown and the draft edits remain in place, unsaved
+
+#### Scenario: Navigation away with unsaved edits is guarded
+- **WHEN** the user selects another section while the roles draft is dirty
+- **THEN** an inline guard offers Save or Reset before leaving, and Reset restores the saved chains and rules
+
+### Requirement: Recipes gallery and detail
+
+The Recipes view SHALL list `GET /v1/recipes` as cards (name, tagline, audience, cost class, required items) and show one recipe's detail from `GET /v1/recipes/:id`, with an explicit empty state naming the CLI import path. (DW-003, DW-005; ADR-041).
+
+#### Scenario: Gallery cards render summaries
+- **WHEN** an admitted user opens Recipes and the list returns summaries
+- **THEN** each card shows name, tagline, audience, cost class and required items as inert text
+
+#### Scenario: Detail shows what the recipe sets up
+- **WHEN** the user opens one recipe card
+- **THEN** the detail shows its description, requirements, config keys, roles and overlay entries
+
+#### Scenario: Empty gallery names the CLI path
+- **WHEN** the recipe list is empty
+- **THEN** the view shows a contextual empty state with the import CLI hint, never a blank panel
+
+### Requirement: Recipe plan diff then confirmed apply
+
+Applying a recipe SHALL first render its plan diff from `POST /v1/recipes/:id/plan` (changes, missing items, unverified free models) and, only after confirmation, send one `POST /v1/recipes/:id/apply` with the plan id and overlay choice. (DW-003; ADR-041 decisions 3–4).
+
+#### Scenario: Plan diff is shown before any write
+- **WHEN** the user plans a recipe
+- **THEN** every planned change, missing item and unverified free model is shown and nothing is applied yet
+
+#### Scenario: Confirmed apply sends plan id once
+- **WHEN** the user confirms the shown plan
+- **THEN** exactly one apply POST carries the plan id, with `confirmOverlay` true only when ticked
+
+#### Scenario: Stale plan refusal is surfaced
+- **WHEN** apply returns an error envelope (expired or unknown plan)
+- **THEN** the server message is shown, nothing is claimed applied, and re-planning is offered
+
+### Requirement: Recipe import preview before importing
+
+Importing a recipe SHALL parse the chosen file and preview its summary before sending one `POST /v1/recipes/import`; unparseable files SHALL show an explicit error and send nothing. (DW-003, DW-005; ADR-041).
+
+#### Scenario: File is previewed before import sends
+- **WHEN** the user chooses a recipe JSON file
+- **THEN** the parsed summary is previewed first, and import sends the recipe only on confirmation
+
+#### Scenario: Unparseable file sends nothing
+- **WHEN** the chosen file is not valid JSON
+- **THEN** an explicit error names the file problem and no import request is sent
+
+### Requirement: Roles and Recipes views are explicit, inert and accessible
+
+The Roles and Recipes views SHALL render explicit loading, empty (with a CLI hint), error (server message) and success states, inert server text, and labelled keyboard-operable controls with visible focus under reduced motion. (DW-021, DW-022; ADR-041, ADR-019).
+
+#### Scenario: Malicious server text stays inert
+- **WHEN** a role chain entry, rule value or recipe field contains `<script>` markup
+- **THEN** the text renders escaped as data, no script executes, and no DOM injection occurs
+
+#### Scenario: Failure states are explicit with retry
+- **WHEN** a roles or recipes request fails at the network level or with an error envelope
+- **THEN** the classified failure and server message show with a retry control, never a blank screen

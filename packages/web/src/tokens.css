@@ -1,0 +1,108 @@
+/* DevWeft "Weft" design tokens (M9-01, ADR-041 decision 1; premium
+   correction 1): semantic CSS custom properties, dark-first deep
+   indigo night with a light theme. External stylesheet only — the
+   strict CSP forbids inline style. Hex values here mirror
+   `tokens-contrast.ts`, whose test asserts WCAG 2.2 AA over the pairs
+   the views render; keep them in step. State colours are semantic
+   tokens and are always paired with an icon and a label in markup —
+   never colour-only.
+
+   Correction-1 premium surfaces: glass panels are a translucent fill
+   (≈4% white in dark, frosted white in light) over the aurora blobs,
+   16 px backdrop blur, a 1 px hairline border and a soft shadow with
+   a top-edge highlight. `--glass` below is the translucent fill used
+   by `.panel` and friends; `--glass-blur` is the shared blur radius.
+   Chrome bars (topbar, phone bottom bar) use `--glass-bar`: a near-
+   opaque frosted fill so scrolling content never bleeds through the
+   nav text, still blurred over the aurora. */
+
+:root {
+  color-scheme: light;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 8 px grid */
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  /* Type scale (correction 1): page title 28/600, section labels
+     small uppercase letterspaced, stat numerals 32/600 tabular. */
+  --text-page: 28px;
+  --text-section: 0.72rem;
+  --text-stat: 32px;
+
+  /* Motion budget: navigation never animates longer than 400 ms. */
+  --dur-nav: 400ms;
+  --dur-fast: 160ms;
+  --dur-med: 240ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Aurora accent thread stops (soft violet → cyan → teal). */
+  --accent-1: #7c6cf0;
+  --accent-2: #22d3ee;
+  --accent-3: #2dd4bf;
+  --thread-gradient: linear-gradient(90deg, var(--accent-1), var(--accent-2) 55%, var(--accent-3));
+
+  /* Aurora blob colours (fixed background layer, styles.css). */
+  --aurora-violet: rgb(124 108 240 / 0.32);
+  --aurora-teal: rgb(45 212 191 / 0.26);
+
+  /* Light theme (default palette; [data-theme="dark"] overrides).
+     Glass = frosted white over the aurora. */
+  --bg-base: #f6f7fc;
+  --bg-surface: #ffffff;
+  --bg-raised: #ffffff;
+  --glass: rgb(255 255 255 / 0.62);
+  --glass-bar: rgb(255 255 255 / 0.82);
+  --glass-blur: 16px;
+  --border-hairline: #d9dcea;
+  --border-strong: #b9c0d8;
+  --text-primary: #161a33;
+  --text-muted: #4b5170;
+  --focus-ring: #b45309;
+  --state-running: #0369a1;
+  --state-running-tint: #e0f2fe;
+  --state-review: #92400e;
+  --state-review-tint: #fef3c7;
+  --state-failed: #b91c1c;
+  --state-failed-tint: #fee2e2;
+  --state-done: #065f46;
+  --state-done-tint: #d1fae5;
+  --shadow-panel: 0 1px 2px rgb(22 26 51 / 0.06), 0 8px 24px rgb(22 26 51 / 0.08);
+  --edge-highlight: rgb(255 255 255 / 0.65);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-base: #0b0d1a;
+  --bg-surface: #141838;
+  --bg-raised: #1b2044;
+  /* ≈4% white over the indigo night; the aurora blobs show through. */
+  --glass: rgb(255 255 255 / 0.04);
+  /* Chrome bars: indigo-night at 88% — frosted, but nav text stays
+     legible over scrolling content. */
+  --glass-bar: rgb(11 13 26 / 0.88);
+  --glass-blur: 16px;
+  --border-hairline: rgb(255 255 255 / 0.08);
+  --border-strong: #3d4476;
+  --text-primary: #eef0ff;
+  --text-muted: #aeb4dd;
+  --focus-ring: #facc15;
+  --state-running: #7dd3fc;
+  --state-running-tint: #0e2a3d;
+  --state-review: #fbbf24;
+  --state-review-tint: #33240a;
+  --state-failed: #fca5a5;
+  --state-failed-tint: #3a1620;
+  --state-done: #6ee7b7;
+  --state-done-tint: #0d2f24;
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
+  --edge-highlight: rgb(255 255 255 / 0.12);
+}

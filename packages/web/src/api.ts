@@ -1,10 +1,53 @@
 // Same-origin client for the consumed /v1 contract (M5-01, ADR-018).
 // Every failure is classified into an explicit UI state (failure.ts);
 // the session cookie is HttpOnly — this code never reads it.
-import { classifyFailure, type FailureInput, type FailureState } from './failure.ts';
+import { classifyFailure, type FailureState } from './failure.ts';
 import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
 
 export type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
+
+import type {
+  AgentPluginInstallResult,
+  AgentPluginOffer,
+  ConnectionTestResult,
+  DiscoveryReport,
+  OverlayEntryView,
+  Recipe,
+  RecipePlan,
+  RecipeSummary,
+  RolesPreview,
+} from './setup-model.ts';
+
+export type {
+  AgentPluginInstallResult,
+  AgentPluginOffer,
+  ConnectionTestResult,
+  DiscoveryReport,
+  OverlayEntryView,
+  RecipePlan,
+  RolesPreview,
+} from './setup-model.ts';
+
+// Shared recipe reads below return the setup-model shapes (the
+// narrower, wizard-canonical types). The M10-04 recipes surface
+// (recipes-view.ts) accepts them structurally: its view-model types
+// widen audience/costClass and do not read `roles` beyond presence.
+
+// M10-04 roles/recipes shapes (roles.ts / recipes.ts): the same wire
+// payloads the setup wizard reads through setup-model.ts above.
+import type {
+  DiscoveryModelsView as DiscoveryModelsForRoles,
+  OverlayRowsView as OverlayRowsForRoles,
+  RolesConfig,
+} from './roles.ts';
+
+export type {
+  DiscoveryModelsView,
+  OverlayRowsView,
+  RoleModelCandidate,
+  RolesConfig,
+} from './roles.ts';
+export type { Recipe, RecipeSummary } from './recipes.ts';
 
 export interface TaskSummary {
   id: string;
@@ -12,7 +55,18 @@ export interface TaskSummary {
   status: string;
   title?: string | null;
   objective?: string | null;
+  /**
+   * Model/role chips for the Tasks table (M9-01 correction 1). The
+   * task routes do not carry these yet (store `TaskRow` has no model
+   * or role field), so they are absent on real responses and the
+   * table shows "unknown" instead of guessing.
+   */
+  model?: string | null;
+  role?: string | null;
   attempt?: number;
+  /** Epoch ms from the store row (`created_at`/`updated_at`). */
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface TaskDetail extends TaskSummary {
@@ -32,7 +86,11 @@ export interface StoredEventView {
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: FailureState };
 
-const EMPTY_TASKS: FailureInput = { kind: 'empty' };
+// Correction 3: an empty collection is a VALID result, not a failure —
+// each view renders its own contextual empty state (project name +
+// CLI hint). The generic 'empty' failure classification stays for
+// views that have no contextual copy, but list endpoints no longer
+// force every view through "Empty / Nothing here yet".
 
 async function getJson(path: string): Promise<ApiResult<unknown>> {
   let res: Response;
@@ -60,9 +118,7 @@ export async function listTasks(projectId: string): Promise<ApiResult<TaskSummar
   const result = await getJson(`/v1/tasks?project=${encodeURIComponent(projectId)}`);
   if (!result.ok) return result;
   const body = result.value as { tasks?: TaskSummary[] };
-  const tasks = body.tasks ?? [];
-  if (tasks.length === 0) return { ok: false, failure: classifyFailure(EMPTY_TASKS) };
-  return { ok: true, value: tasks };
+  return { ok: true, value: body.tasks ?? [] };
 }
 
 export async function getTask(id: string): Promise<ApiResult<TaskDetail>> {
@@ -98,9 +154,7 @@ export async function listReviewSkills(): Promise<ApiResult<SkillIntakeView[]>> 
   const result = await getJson('/v1/skills?status=review');
   if (!result.ok) return result;
   const body = result.value as { skills?: SkillIntakeView[] };
-  const skills = body.skills ?? [];
-  if (skills.length === 0) return { ok: false, failure: classifyFailure(EMPTY_TASKS) };
-  return { ok: true, value: skills };
+  return { ok: true, value: body.skills ?? [] };
 }
 
 /** POST one skill decision; the server envelope is authoritative. */
@@ -138,9 +192,7 @@ export async function listPlugins(): Promise<ApiResult<PluginIntakeView[]>> {
   const result = await getJson('/v1/plugins');
   if (!result.ok) return result;
   const body = result.value as { plugins?: PluginIntakeView[] };
-  const plugins = body.plugins ?? [];
-  if (plugins.length === 0) return { ok: false, failure: classifyFailure(EMPTY_TASKS) };
-  return { ok: true, value: plugins };
+  return { ok: true, value: body.plugins ?? [] };
 }
 
 /** One plugin's approval detail (M8-03): declared capabilities + findings. */
@@ -189,6 +241,312 @@ export async function getLicences(): Promise<ApiResult<LicenceEntryView[]>> {
   if (!result.ok) return result;
   const body = result.value as { licences?: LicenceEntryView[] };
   return { ok: true, value: body.licences ?? [] };
+}
+
+// --- Key vault (M10-05, DW-006; ADR-041/018/033): same-origin calls
+// to the existing /v1/vault routes. Secrets travel once, in POST
+// bodies; responses carry metadata (last-4 fingerprint) only.
+
+export type VaultBackendKindView =
+  | 'secret-service' | 'keychain' | 'dpapi' | 'encrypted-file' | 'unavailable';
+
+export interface VaultStatusView {
+  backend: VaultBackendKindView;
+  detail: string;
+  locked: boolean;
+}
+
+export interface VaultKeyView {
+  id: string;
+  provider: string;
+  label: string;
+  account: string | null;
+  fingerprint: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  lastVerifiedAt: string | null;
+  lastVerifiedOk: boolean | null;
+  expiresAt: string | null;
+  remindAt: string | null;
+  usedBy: string[];
+}
+
+export interface VaultConnectionTestView {
+  ok: boolean | null;
+  latencyMs: number | null;
+  detail: string;
+  checkedAt: string;
+}
+
+export interface VaultCommandOutcomeView {
+  key: VaultKeyView;
+  result?: VaultConnectionTestView | undefined;
+}
+
+/**
+ * One same-origin JSON send for every non-GET caller (vault POST/DELETE,
+ * roles PUT, recipes POST): envelope failures ride along with the
+ * verbatim server message so refusals reach the user unrewritten.
+ */
+async function sendJson(
+  path: string,
+  method: string,
+  body?: unknown,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
+  }
+  let parsed: unknown = null;
+  try {
+    parsed = await res.json();
+  } catch {
+    parsed = null;
+  }
+  const envelope = parsed as { error?: { code?: string; message?: string } } | null;
+  if (!res.ok || envelope?.error) {
+    const code = envelope?.error?.code ?? 'unknown';
+    const message = envelope?.error?.message ?? `request failed (${res.status})`;
+    return {
+      ok: false,
+      failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }),
+      serverMessage: envelope?.error?.message,
+    };
+  }
+  return { ok: true, value: parsed };
+}
+
+/** PUT one JSON body (roles save); the refusal message rides along verbatim (M10-04 D4). */
+export async function putJson(
+  path: string,
+  body: unknown,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson(path, 'PUT', body);
+}
+
+/** POST one JSON command (recipes plan/apply/import); envelope is authoritative. */
+export async function postJson(
+  path: string,
+  body: unknown,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson(path, 'POST', body);
+}
+
+/** `GET /v1/vault/status` (read scope): backend kind + locked state. */
+export async function getVaultStatus(): Promise<ApiResult<VaultStatusView>> {
+  const result = await getJson('/v1/vault/status');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as VaultStatusView };
+}
+
+/** `GET /v1/vault/keys` (read scope): metadata rows only, never secrets. */
+export async function listVaultKeys(): Promise<ApiResult<VaultKeyView[]>> {
+  const result = await getJson('/v1/vault/keys');
+  if (!result.ok) return result;
+  const body = result.value as { keys?: VaultKeyView[] };
+  return { ok: true, value: body.keys ?? [] };
+}
+
+/** `POST /v1/vault/keys` (local): the secret is sent once, in the body. */
+export async function postVaultKey(body: Record<string, string>): Promise<ApiResult<VaultKeyView>> {
+  const result = await sendJson('/v1/vault/keys', 'POST', body);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { key: VaultKeyView }).key };
+}
+
+/** `POST /v1/vault/keys/:id/commands` (local): verify/rotate/set-reminder. */
+export async function postVaultKeyCommand(
+  id: string,
+  body: { command: string; secret?: string | undefined; remindAt?: string | undefined },
+): Promise<ApiResult<VaultCommandOutcomeView>> {
+  const result = await sendJson(`/v1/vault/keys/${encodeURIComponent(id)}/commands`, 'POST', body);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as VaultCommandOutcomeView };
+}
+
+/** `DELETE /v1/vault/keys/:id` (local): removes the key and its secret. */
+export async function deleteVaultKey(id: string): Promise<ApiResult<{ removed: boolean }>> {
+  const result = await sendJson(`/v1/vault/keys/${encodeURIComponent(id)}`, 'DELETE');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as { removed: boolean } };
+}
+
+/** `POST /v1/vault/export` (local): returns the encrypted bundle text. */
+export async function postVaultExport(passphrase: string): Promise<ApiResult<{ file: string }>> {
+  const result = await sendJson('/v1/vault/export', 'POST', { passphrase });
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as { file: string } };
+}
+
+/** `POST /v1/vault/import` (local): imports a bundle under its passphrase. */
+export async function postVaultImport(
+  file: string,
+  passphrase: string,
+): Promise<ApiResult<{ imported: number; skipped: number }>> {
+  const result = await sendJson('/v1/vault/import', 'POST', { file, passphrase });
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as { imported: number; skipped: number } };
+}
+
+// --- Setup wizard + providers hub (M10-03, DW-003/DW-006;
+// ADR-041/042): same-origin calls to the existing setup/recipe/
+// provider/vault routes. Secrets travel once, in POST bodies.
+
+/** Cached discovery report (M10-03): scans once only when none exists. */
+export async function getDiscovery(): Promise<ApiResult<DiscoveryReport>> {
+  const result = await getJson('/v1/setup/discovery');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as DiscoveryReport };
+}
+
+/** Rescan discovery now (local scope; the server refuses otherwise). */
+export async function refreshDiscovery(): Promise<ApiResult<DiscoveryReport>> {
+  const result = await postJson('/v1/setup/discovery/refresh', {});
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as DiscoveryReport };
+}
+
+// --- Roles designer + recipes gallery (M10-04, DW-003/DW-005;
+// ADR-041 decisions 3–4/6): same routes; the roles view reads the
+// narrow candidate/preview shapes in roles.ts and the recipes shapes
+// in recipes.ts, while the setup wizard above uses setup-model.ts.
+// Both type families describe the same wire payloads.
+
+/** Saved roles config (M10-04): `GET /v1/roles` → `{ roles }`. */
+export async function getRoles(): Promise<ApiResult<RolesConfig>> {
+  const result = await getJson('/v1/roles');
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { roles: RolesConfig }).roles };
+}
+
+/** Save the roles draft (M10-04): one PUT; the refusal message rides along verbatim. */
+export async function putRoles(body: { roles: RolesConfig }): Promise<ApiResult<RolesConfig> & { serverMessage?: string | undefined }> {
+  const result = await putJson('/v1/roles', body);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { roles: RolesConfig }).roles };
+}
+
+/** Discovery report narrowed for the chain picker (M10-04). */
+export async function getDiscoveryModels(): Promise<ApiResult<DiscoveryModelsForRoles>> {
+  const result = await getJson('/v1/setup/discovery');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as DiscoveryModelsForRoles };
+}
+
+/** Reviewed overlay rows narrowed for the chain picker (M10-04). */
+export async function getOverlayEntries(): Promise<ApiResult<OverlayRowsForRoles[]>> {
+  const result = await getJson('/v1/overlay');
+  if (!result.ok) return result;
+  const body = result.value as { overlay?: OverlayRowsForRoles[] };
+  return { ok: true, value: body.overlay ?? [] };
+}
+
+/** Recipe summaries (M10-04): `GET /v1/recipes` → `{ recipes }`. */
+export async function listRecipes(): Promise<ApiResult<RecipeSummary[]>> {
+  const result = await getJson('/v1/recipes');
+  if (!result.ok) return result;
+  const body = result.value as { recipes?: RecipeSummary[] };
+  return { ok: true, value: body.recipes ?? [] };
+}
+
+/** One recipe's full detail (M10-03/M10-04): `GET /v1/recipes/:id` → `{ recipe }`. */
+export async function getRecipe(id: string): Promise<ApiResult<Recipe>> {
+  const result = await getJson(`/v1/recipes/${encodeURIComponent(id)}`);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { recipe: Recipe }).recipe };
+}
+
+/** Dry-run a recipe against this machine (M10-03/M10-04): writes nothing. */
+export async function planRecipe(id: string): Promise<ApiResult<RecipePlan> & { serverMessage?: string | undefined }> {
+  const result = await postJson(`/v1/recipes/${encodeURIComponent(id)}/plan`, {});
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { plan: RecipePlan }).plan };
+}
+
+/** Apply a planned recipe (M10-03/M10-04): server requires a live planId. */
+export async function applyRecipe(
+  id: string,
+  body: { planId: string; confirmOverlay: boolean },
+): Promise<ApiResult<RecipePlan> & { serverMessage?: string | undefined }> {
+  const result = await postJson(`/v1/recipes/${encodeURIComponent(id)}/apply`, body);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { applied: RecipePlan }).applied };
+}
+
+/**
+ * Save a provider key to the vault (M10-03). The secret is sent once
+ * in this POST body and never echoed back by the server — only the
+ * last-4 fingerprint returns. Callers must not persist the secret.
+ */
+export async function addVaultKey(body: {
+  provider: string;
+  label: string;
+  secret: string;
+}): Promise<ApiResult<VaultKeyView>> {
+  const result = await postJson('/v1/vault/keys', body);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { key: VaultKeyView }).key };
+}
+
+/** One minimal connection test (M10-03): never stores response content. */
+export async function testProvider(
+  id: string,
+  body: { keyId?: string } = {},
+): Promise<ApiResult<ConnectionTestResult>> {
+  const result = await postJson(`/v1/providers/${encodeURIComponent(id)}/test`, body);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as ConnectionTestResult };
+}
+
+/** Agent plugin offers with disclosed changes (M10-03, ADR-042). */
+export async function listAgentPlugins(): Promise<ApiResult<AgentPluginOffer[]>> {
+  const result = await getJson('/v1/setup/plugins');
+  if (!result.ok) return result;
+  const body = result.value as { plugins?: AgentPluginOffer[] };
+  return { ok: true, value: body.plugins ?? [] };
+}
+
+/** Install one agent plugin after consent (M10-03, ADR-042): body carries confirm:true. */
+export async function installAgentPlugin(
+  id: string,
+  body: { agent: string; confirm: true },
+): Promise<ApiResult<AgentPluginInstallResult>> {
+  const result = await postJson(`/v1/setup/plugins/${encodeURIComponent(id)}/install`, body);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as AgentPluginInstallResult };
+}
+
+/**
+ * Roles preview: which model each role will use now, and why not
+ * (M10-03/M10-04). setup-model's shape is the richer wire type; the
+ * roles designer's narrower shape (roles.ts) is structurally
+ * compatible — one function serves both surfaces.
+ */
+export async function getRolesPreview(): Promise<ApiResult<RolesPreview>> {
+  const result = await getJson('/v1/roles/preview');
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { preview: RolesPreview }).preview };
+}
+
+/** Reviewed overlay entries (M10-03): provider/model/access rows. */
+export async function listOverlay(): Promise<ApiResult<OverlayEntryView[]>> {
+  const result = await getJson('/v1/overlay');
+  if (!result.ok) return result;
+  const body = result.value as { overlay?: OverlayEntryView[] };
+  return { ok: true, value: body.overlay ?? [] };
+}
+
+/** Import a recipe (M10-04): `POST /v1/recipes/import` → `{ recipe }` summary. */
+export async function importRecipe(recipe: unknown): Promise<ApiResult<RecipeSummary> & { serverMessage?: string | undefined }> {
+  const result = await postJson('/v1/recipes/import', { recipe });
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { recipe: RecipeSummary }).recipe };
 }
 
 /** POST an approval decision; the server envelope is authoritative. */

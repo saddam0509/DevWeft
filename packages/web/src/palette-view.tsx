@@ -1,0 +1,184 @@
+// Command palette (M9-01, DW-003/DW-021; ADR-041/019/028): a modal
+// dialog (focus trap, escape, focus restore, aria-modal) over the
+// pure result model in `palette.ts`. Ctrl/Cmd-K opens it; arrow keys
+// + Enter operate the list (roving highlight with
+// aria-activedescendant); Escape and selection close it. Hand-rolled
+// instead of `@radix-ui/react-dialog`: radix's scroll-lock chain
+// bundles `tslib` (0BSD), outside the ADR-028 allowlist, and licence
+// exceptions are owner-recorded only (design.md D5). No inline
+// scripts/styles — overlay and content are styled from the external
+// stylesheet, so the strict CSP is untouched.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Command, Search, X } from 'lucide-react';
+import { buildPaletteResults, type PaletteItem } from './palette.ts';
+import type { TaskSummary } from './api.ts';
+import { SECTION_LABELS } from './palette.ts';
+import type { SectionId } from './sections.ts';
+
+export interface PaletteActions {
+  goToSection: (id: SectionId) => void;
+  openTask: (taskId: string) => void;
+  toggleTheme: () => void;
+  retryView: () => void;
+}
+
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+export function CommandPalette({
+  open, onOpenChange, tasks, actions,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  tasks: readonly TaskSummary[] | null;
+  actions: PaletteActions;
+}) {
+  const [query, setQuery] = useState('');
+  const [highlight, setHighlight] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const returnFocusRef = useRef<Element | null>(null);
+
+  const results = useMemo(
+    () => buildPaletteResults({ query, tasks }),
+    [query, tasks],
+  );
+
+  const close = useCallback(() => {
+    onOpenChange(false);
+    const target = returnFocusRef.current;
+    if (target instanceof HTMLElement) target.focus();
+    returnFocusRef.current = null;
+  }, [onOpenChange]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    returnFocusRef.current = document.activeElement;
+    setQuery('');
+    setHighlight(0);
+    const t = setTimeout(() => inputRef.current?.focus(), 30);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('keydown', onKey);
+      const target = returnFocusRef.current;
+      if (target instanceof HTMLElement) target.focus();
+      returnFocusRef.current = null;
+    };
+  }, [open, close]);
+
+  // Keep Tab inside the dialog while it is open (focus trap).
+  const onTabTrap = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab') return;
+    const root = dialogRef.current;
+    if (!root) return;
+    const focusable = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
+      .filter((el) => !el.hasAttribute('disabled'));
+    if (focusable.length === 0) return;
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  const activate = useCallback((item: PaletteItem) => {
+    if (item.kind === 'section') {
+      actions.goToSection(item.id as SectionId);
+    } else if (item.kind === 'task') {
+      if (item.id === '__tasks-not-loaded__') {
+        actions.goToSection('tasks');
+      } else {
+        actions.openTask(item.id);
+      }
+    } else if (item.id === 'toggle-theme') {
+      actions.toggleTheme();
+    } else if (item.id === 'retry-view') {
+      actions.retryView();
+    } else if (item.id === 'open-palette') {
+      return; // already open
+    }
+    close();
+  }, [actions, close]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlight((h) => Math.min(results.length - 1, h + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlight((h) => Math.max(0, h - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const item = results[highlight];
+      if (item) activate(item);
+    }
+  };
+
+  if (!open) return null;
+
+  return (
+    <>
+      <div className="palette-overlay" onClick={close} aria-hidden="true" />
+      <div
+        ref={dialogRef}
+        className="palette-content"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
+        onKeyDown={(e) => { onTabTrap(e); onKeyDown(e); }}
+      >
+        <h2 className="sr-only">Command palette</h2>
+        <p className="sr-only">Search sections, tasks and actions. Use arrow keys and Enter.</p>
+        <div className="palette-head">
+          <Search size={18} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            className="palette-input"
+            type="search"
+            value={query}
+            placeholder="Jump to a section, search tasks, run an action…"
+            aria-label="Command palette search"
+            aria-activedescendant={results[highlight] ? `palette-item-${highlight}` : undefined}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-list"
+            onChange={(e) => { setQuery(e.target.value); setHighlight(0); }}
+          />
+          <button type="button" aria-label="Close command palette" onClick={close}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {results.length === 0 ? (
+          <p role="status">No matches.</p>
+        ) : (
+          <ul className="palette-list" id="palette-list" role="listbox" aria-label="Results">
+            {results.map((item, i) => (
+              <li
+                key={`${item.kind}-${item.id}`}
+                id={`palette-item-${i}`}
+                role="option"
+                aria-selected={i === highlight}
+                className="palette-item"
+                data-highlighted={i === highlight ? 'true' : 'false'}
+                onMouseEnter={() => setHighlight(i)}
+                onClick={() => activate(item)}
+              >
+                <Command size={14} aria-hidden="true" />
+                <span>{item.kind === 'section' ? `${SECTION_LABELS[item.id as SectionId] ?? item.label}` : item.label}</span>
+                <span className="palette-kind">{item.detail}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="note">Tip: arrow keys + Enter; Escape closes. Sections without a backend show a coming-next placeholder.</p>
+      </div>
+    </>
+  );
+}

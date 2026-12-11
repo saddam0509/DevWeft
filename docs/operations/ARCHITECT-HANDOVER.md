@@ -152,3 +152,38 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - In flight (one worker each): M9-01 web foundation (#83), M9-02 key vault (#84), M9-03 discovery, connection test, dashboard, command help (#85), M9-04 roles (#86), M9-06 terminal mission control (#87).
 - Next: M9-05 recipes and confirmed overlay writes once M9-04 is merged (objective written by the architect). Then wave 10 UI screens on the M9-01 shell, one per backend as it lands: Providers hub and setup wizard (M9-03, M9-05), Vault (M9-02), Roles designer (M9-04), Recipes gallery (M9-05). Then wave 11: learning panels, task templates, accessibility audit, README screenshots and a "first 10 minutes" guide.
 - Review focus: M9-02 is security-critical (secrets never returned, logged or on argv); M9-01 must keep the strict CSP and the licence gate; every UI change needs screenshots at phone and desktop sizes.
+
+## 2026-12-11 — epoch 5: Cursor activation delivery fix
+
+- Watchdog transferred leadership to `architect-backup-cursor` (`2cdb5708`) at epoch 5. Activation message id 234 stayed in `session_inbox` with `delivered_at=0` until ack timeout → `no-architect`.
+- **Root cause:** Agent Manager 0.50.0 `send` delivers only when the pane matches the tool's baked-in rest marker. Cursor's `input_placeholder` expects `Plan, search, build anything` | `Add a follow-up`, but Grok Build Unified CLI (`cursor-agent` → `[unified]`) shows a different composer (e.g. empty prompt / "Build anything"). Codex: 25/25 inbox delivered; Cursor: 0/1. No AM upgrade or install was performed.
+- **Fix (watchdog only):** `am_deliver` routes `tool=cursor` through `agent-manager type` launched via `systemd-run --user` (AM accepts `type` only from a caller outside every managed pane; local un-nested terminals are refused). Codex and others keep queued `send`. `lease ack` / `check` recover `no-architect`+`ack-timeout` when the holder has already acked the epoch.
+- **Validation:** 61/61 `test_devweft_watchdog` pass; live `am_type` via systemd-run typed into an idle OpenCode session; lease epoch 5 active (`lease check` → `5`); watchdog restarted on pid with the new code; systemd `devweft-watchdog-health.timer` unchanged.
+- Holder: `2cdb5708` / `architect-backup-cursor`, state `active`, acked epoch 5.
+
+## 2026-12-11 — epoch 4 review claim
+
+- Codex standby acknowledged lease epoch 4 after the primary hit quota. Agent Manager still shows the primary session (92f67aac) running with status `errored` and holding REVIEW M10-06 (`f7f40df3`).
+- Recovery is blocked on the original claim holder releasing the task with `agent-manager task release f7f40df3`. Release only relinquishes the claim. The returning architect must pass `lease check` before reviewing, approving or integrating.
+- **Recovery 2/2 (2026-12-11):** watchdog reported `worker-failed` on `92f67aac` holding `f7f40df3`. `revive_session` refused (still running). Outside-AM `type` delivered the release instruction again; screen still shows weekly limit until Dec 13 15:00 Asia/Dhaka. Escalated to [OA-20](OWNER-ACTIONS.md); no further revive/replace loops. Other M10 reviews continue under the epoch-5 holder.
+- M10-06 strict validation passed. The Linux host sandbox suite passed 48 tests with 16 skips, and the targeted execution paths, Seatbelt and doctor suites passed. The review remains open until the claim is released.
+
+### M10-02 review checkpoint
+
+- Strict OpenSpec validation, diff whitespace check and 13 targeted EGM tests passed in the worker worktree.
+- Correction required before approval: `startPendingEgmReviews` only examines draft and ready tasks and skips an existing started event. A controller restart after the automatic review blocks the task can strand it in `blocked` with no review process. A restart after recording a clean result but before clearing the hold can strand it as well. Reconcile interrupted EGM holds on startup and cover both windows with regression tests. Preserve a completed blocker hold for human acknowledgement.
+- Verify the durable deduplication is scoped to an automatic review's ready generation. The current event check skips on any latest finished review for that task, including a manual review, without checking the trigger or generation.
+
+### Wave 10 correction dispatch
+
+- M10-02: correction session `4e56d85e` launched in the saved worktree. Its model line confirmed Coding Free Fallback OmniRoute before dispatch. It will cover restart reconciliation, blocker acknowledgement and automatic review deduplication with regression tests.
+- M10-03 (#94): requested correction for wizard navigation to earlier steps and stale recipe responses. M10-04 (#95): requested correction for stale recipe responses, duplicate Apply, and task navigation bypassing the unsaved roles guard. M10-05 (#96): requested correction for the dashboard task-state link dropping its filter. All three review claims were released pending corrections. Independent web suites and strict specs passed before correction. The combined changes still need integration checks because they edit shared web files.
+- M10-06: queued a release-only request to the primary. Agent Manager refused revive because the primary process is still running. The original review claim remains the blocker.
+
+## 2026-12-11 — M10-05 integrated (epoch 5)
+
+- REVIEW `87782fe9` finished by `2cdb5708`. Merged `task/m10-05-live-dashboard-vault-ui` → `docs/foundation` as `4c3f3c5`. OpenSpec archived `2026-12-11-m10-05-live-dashboard-vault-ui`. GitHub #96 closed via `gh` (completed).
+- Gates: `npm run web:test` 187/187; `npm run check` 1917 pass / 0 fail / 26 skipped; `openspec validate --all --strict` 40/40.
+- Correction covered: board "view in Tasks" seeds Tasks filter via `tasksStateRequest` / `normalizeStateFilter` / remount key.
+- Next: M10-02 in-flight reconcile correction; rebase M10-03/04 onto foundation; M10-06 still OA-20.
+

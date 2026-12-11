@@ -1,0 +1,45 @@
+D E V W E F T v0.1.0                                                      ◐ 1 running · ◆ 3 review · ● 0 done · ✖ 0 failed all projects ● connected 01:38:20 PM
+◆ needs you (3)                                                       │ ○ build-alpha  [ready]
+  ◆ review-alpha review · alpha · attempt 1                       1m ago│ project alpha
+❯ Wire the alpha widget into the shell with a very thorough objective ……│ branch —
+↳ ◆ review-alpha running → awaiting-review, attempt 1 (scheduler)     │ checkout /tmp/opencode/m9-06-corr2/home/data/checkouts/alpha/build-alpha
+  ◆ late-beta review · beta · attempt 1                           4s ago│ model —
+❯ Arrived over SSE while the TUI was open                             │ role —
+↳ ◆ late-beta running → awaiting-review, attempt 1 (scheduler)        │ [ready]  started 1m ago
+  ◆ review-beta review · beta · attempt 1                         1m ago│ timeline
+❯ Wire the beta widget into the shell                                 │ ● · build-alpha no-eligible-candidate · 01:37 PM
+↳ ◆ review-beta running → awaiting-review, attempt 1 (scheduler)      │ live log — build-alpha
+alpha                                                                 │ ⟳ build-beta attempt 2 launched · pid 4242 · omniroute/coding-free-fallback
+▸ ○ build-alpha ready · attempt 0                                 1m ago│ ◆ review-alpha running → awaiting-review, attempt 1 (scheduler)
+❯ Build the alpha shell increment                                     │ ◆ review-beta running → awaiting-review, attempt 1 (scheduler)
+↳ · build-alpha no-eligible-candidate                                 │ · build-alpha no-eligible-candidate
+beta                                                                  │ ◆ late-beta running → awaiting-review, attempt 1 (scheduler)
+  ◐ build-beta running · omniroute/coding-free-fallback · attempt 2 1m……│
+❯ Build the beta shell increment                                      │
+↳ ⟳ build-beta attempt 2 launched · pid 4242 · omniroute/coding-free-f……│
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+machine                                                               │ runs
+cpu   █░░░░░░░░░ 10% · load 0.81                                      │ free —
+mem   ████░░░░░░ 43% · 13.2 GB / 30.5 GB                              │ paid —
+swap  —————————— —                                                    │ agent time —
+disk  █░░░░░░░░░ 11% · 13.6 GB free / 15.3 GB                         │ providers —
+workers cap ?↔?                                                       │
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█▂                                 │
+ Mission  · Enter detail · a approve · r review · R retry · p pause · : palette
+↑/k ↓/j move · Tab pane · / filter · t theme · ? keys · q quit · received 5

@@ -24,6 +24,18 @@ The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`,
 - **WHEN** a user runs `devweft serve` with `DEVWEFT_HOME` set to a temp folder
 - **THEN** the store opens in the data root, the loopback API listens, `<data>/livedata.json` names the bound port, and client subcommands succeed against it
 
+#### Scenario: `setup detect` prints the discovery report
+- **WHEN** a user runs `devweft setup detect` while admitted and the controller is reachable
+- **THEN** the CLI prints the readable discovery report (agents, gateways, local servers, environment key names, device) to stdout and exits `0`, never opening the store itself
+
+#### Scenario: Human setup output summarises model counts
+- **WHEN** a user runs `devweft setup detect` without `--json` and an agent lists many models
+- **THEN** the CLI prints the model count broken down by provider prefix plus a `--json for the full list` hint, never one long joined line, and `--json` keeps the full arrays
+
+#### Scenario: `providers test` runs the connection test
+- **WHEN** a user runs `devweft providers test <id>` while admitted
+- **THEN** the CLI posts the test through the loopback client, prints the plain-language result, and exits `0` on success or `1` when the test ran and failed
+
 ### Requirement: CLI exit codes
 CLI exit codes SHALL be `0` ok, `1` failure, `2` usage error, `3` not admitted, `4` controller unreachable, and SHALL be documented in `--help` output for every subcommand. (DW-003, DW-022; ADR-020)
 
@@ -42,6 +54,10 @@ CLI exit codes SHALL be `0` ok, `1` failure, `2` usage error, `3` not admitted, 
 #### Scenario: Controller unreachable exits 4
 - **WHEN** the loopback controller cannot be reached (connection refused or timeout)
 - **THEN** the CLI prints a controller-unreachable message naming the expected endpoint and exits `4`
+
+#### Scenario: Per-command help prints only that command's usage
+- **WHEN** a user runs `devweft <command> --help`, `devweft <command> -h`, or `devweft help <command>` for any command
+- **THEN** stdout carries only that command's usage line(s) plus the exit-code table, the global command listing does not appear, and the exit code is `0`
 
 ### Requirement: `--json` machine output
 With `--json`, every command SHALL emit exactly one JSON object per line to stdout, with field names matching the API responses verbatim; human output SHALL be the default when `--json` is absent. (DW-003, DW-022; ADR-020)

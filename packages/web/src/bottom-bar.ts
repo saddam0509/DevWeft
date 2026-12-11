@@ -19,9 +19,11 @@ export interface BottomBarProps {
   onSelect: (id: SectionId) => void;
   /** Opens the More sheet (remaining sections + palette). */
   onMore: () => void;
+  /** M11-02: More-sheet state, so aria-expanded tracks the sheet. */
+  moreOpen?: boolean;
 }
 
-export function BottomBar({ current, onSelect, onMore }: BottomBarProps): ReactElement {
+export function BottomBar({ current, onSelect, onMore, moreOpen = false }: BottomBarProps): ReactElement {
   const items: ReactNode[] = BOTTOM_BAR_PRIMARY.map((id) => {
     const Icon = SECTION_ICONS[id];
     return h(
@@ -46,7 +48,7 @@ export function BottomBar({ current, onSelect, onMore }: BottomBarProps): ReactE
         type: 'button',
         className: 'nav-item',
         'aria-haspopup': 'dialog',
-        'aria-expanded': 'false',
+        'aria-expanded': moreOpen ? 'true' : 'false',
         onClick: onMore,
       },
       h(MoreIcon, { size: 20, 'aria-hidden': 'true' }),

@@ -85,7 +85,7 @@ input, select {
 }
 
 .btn-primary {
-  background: var(--accent-1);
+  background: var(--btn-primary-bg);
   border-color: transparent;
   color: #ffffff;
   font-weight: 600;

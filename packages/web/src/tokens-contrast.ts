@@ -185,6 +185,16 @@ export const TOKEN_PAIRS: readonly TokenPair[] = [
     light: { foreground: '#065f46', background: '#d1fae5' },
   },
   {
+    // M11-02: white `.btn-primary` label on --btn-primary-bg. The old
+    // fill (--accent-1 #7c6cf0) with white text measured 3.99:1, below
+    // AA for normal button text; the tabled fills keep the violet
+    // identity in both themes.
+    name: 'primary button text on button fill',
+    kind: 'text',
+    dark: { foreground: '#ffffff', background: '#6453db' },
+    light: { foreground: '#ffffff', background: '#4338ca' },
+  },
+  {
     name: 'diff removed text on removed tint',
     kind: 'text',
     dark: { foreground: '#fca5a5', background: '#3a1620' },

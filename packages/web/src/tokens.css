@@ -75,6 +75,11 @@
   --state-failed-tint: #fee2e2;
   --state-done: #065f46;
   --state-done-tint: #d1fae5;
+  /* Primary-button fill (M11-02): white text on --accent-1 (#7c6cf0)
+     measured 3.99:1 — below AA for normal button text. The light fill
+     is the accent-text colour the contrast table already proves
+     (7.90:1); both fills are tabled in tokens-contrast.ts. */
+  --btn-primary-bg: #4338ca;
   --shadow-panel: 0 1px 2px rgb(22 26 51 / 0.06), 0 8px 24px rgb(22 26 51 / 0.08);
   --edge-highlight: rgb(255 255 255 / 0.65);
 }
@@ -103,6 +108,9 @@
   --state-failed-tint: #3a1620;
   --state-done: #6ee7b7;
   --state-done-tint: #0d2f24;
+  /* Darker violet than --accent-1 so white button text meets AA
+     (5.52:1; accent-1 gave 3.99:1) — see tokens-contrast.ts. */
+  --btn-primary-bg: #6453db;
   --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
   --edge-highlight: rgb(255 255 255 / 0.12);
 }

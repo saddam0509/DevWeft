@@ -57,7 +57,7 @@ export function TokenEconomizerPanel({ rows }: { rows: TokenEconomizerRow[] | un
       h('p', { key: 'propose', className: 'note' }, 'Tool-prune proposals are never applied automatically.'),
     );
   }
-  return h('div', { className: 'panel', 'aria-labelledby': 'tokeneconomizer-heading' },
+  return h('div', { className: 'panel', role: 'group', 'aria-labelledby': 'tokeneconomizer-heading' },
     h('h3', { id: 'tokeneconomizer-heading', className: 'section-label' },
       h(Leaf as never, { size: 16, 'aria-hidden': 'true' }),
       ' TokenEconomizer',

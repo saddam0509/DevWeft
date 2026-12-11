@@ -478,7 +478,7 @@ export function DashboardView({
           {data.agents.length === 0 ? <p>No agents are running.</p> : null}
         </div>
 
-        <div className="board" aria-label="Task board by state" ref={boardRef}>
+        <div className="board" role="group" aria-label="Task board by state" ref={boardRef}>
           {columns.map((column) => {
             const { state, count: total, agents, kind } = column;
             const isDone = state === 'done' || state === 'completed';

@@ -166,7 +166,7 @@ function detailBlock(detail: Recipe, props: RecipesViewProps): ReactElement {
     );
   }
   children.push(h('button', { key: 'close', type: 'button', onClick: () => props.onCloseDetail?.() }, 'Close details'));
-  return h('div', { className: 'recipe-detail', 'aria-label': `Details for ${detail.id}` }, children);
+  return h('div', { className: 'recipe-detail', role: 'group', 'aria-label': `Details for ${detail.id}` }, children);
 }
 
 function importBlock(props: RecipesViewProps): ReactElement {

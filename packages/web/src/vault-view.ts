@@ -140,7 +140,7 @@ export function VaultView(props: VaultViewProps): ReactElement {
       ),
     );
   }
-  body.push(h('div', { key: 'status-panel', className: 'panel', 'aria-labelledby': 'vault-status-heading' }, statusChildren));
+  body.push(h('div', { key: 'status-panel', className: 'panel', role: 'group', 'aria-labelledby': 'vault-status-heading' }, statusChildren));
 
   // Keys list.
   const keysChildren: ReactNode[] = [h('h3', { key: 'h', id: 'vault-keys-heading', className: 'section-label' }, 'Keys')];
@@ -181,14 +181,14 @@ export function VaultView(props: VaultViewProps): ReactElement {
       return h('li', { key: key.id }, row);
     })));
   }
-  body.push(h('div', { key: 'keys-panel', className: 'panel', 'aria-labelledby': 'vault-keys-heading' }, keysChildren));
+  body.push(h('div', { key: 'keys-panel', className: 'panel', role: 'group', 'aria-labelledby': 'vault-keys-heading' }, keysChildren));
 
   if (allowed) {
     const f = form ?? { provider: '', label: '', account: '', secret: '', expiresAtIso: '', exportPassphrase: '', importFile: '', importPassphrase: '' };
     const addDisabled = sending || f.provider.trim() === '' || f.label.trim() === '' || f.secret === '';
     const exportDisabled = sending || f.exportPassphrase === '';
     const importDisabled = sending || f.importFile === '' || f.importPassphrase === '';
-    body.push(h('div', { key: 'add-panel', className: 'panel', 'aria-labelledby': 'vault-add-heading' },
+    body.push(h('div', { key: 'add-panel', className: 'panel', role: 'group', 'aria-labelledby': 'vault-add-heading' },
       h('h3', { key: 'h', id: 'vault-add-heading', className: 'section-label' }, 'Add a key'),
       h('form', {
         key: 'form',
@@ -204,7 +204,7 @@ export function VaultView(props: VaultViewProps): ReactElement {
       h('p', { key: 'note', className: 'note' }, 'The secret is sent once to the vault and never shown again — only its last 4 characters are listed.'),
     ));
 
-    body.push(h('div', { key: 'transfer-panel', className: 'panel', 'aria-labelledby': 'vault-transfer-heading' },
+    body.push(h('div', { key: 'transfer-panel', className: 'panel', role: 'group', 'aria-labelledby': 'vault-transfer-heading' },
       h('h3', { key: 'h', id: 'vault-transfer-heading', className: 'section-label' }, 'Export and import'),
       h('p', { key: 'export-note', className: 'note' }, 'Export returns an encrypted bundle: anyone with the bundle and the passphrase can read your keys. Save it somewhere safe, or use the CLI instead.'),
       field({ id: 'vault-export-passphrase', label: 'Export passphrase', type: 'password', value: f.exportPassphrase, autoComplete: 'new-password', onChange: set('exportPassphrase') }),

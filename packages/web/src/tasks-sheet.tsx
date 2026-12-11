@@ -120,7 +120,7 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
   ) : (
     <div>
       <p role="status">+{diffSummary(diff).added} added, −{diffSummary(diff).removed} removed</p>
-      <div className="diff-viewer" aria-label={`Diff for ${shown.id}`}>
+      <div className="diff-viewer" role="group" aria-label={`Diff for ${shown.id}`}>
         {classifyDiff(diff).map((line, i) => (
           <div key={i} className={`diff-line diff-${line.kind}`}>{line.text}</div>
         ))}

@@ -269,20 +269,27 @@ export function TopBar({
 }
 
 export function SkeletonRows({ count = 3, label }: { count?: number; label: string }) {
+  // M11-02: the loading label must sit OUTSIDE the aria-hidden
+  // decoration — inside it, assistive tech never reaches the status.
   return (
-    <div aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="skeleton skeleton-row" />
-      ))}
+    <>
+      <div aria-hidden="true">
+        {Array.from({ length: count }, (_, i) => (
+          <div key={i} className="skeleton skeleton-row" />
+        ))}
+      </div>
       <span className="sr-only" role="status">{label}</span>
-    </div>
+    </>
   );
 }
 
 export function ToastStack({ toasts }: { toasts: readonly ToastItem[] }) {
   if (toasts.length === 0) return null;
+  // M11-02: toasts carry save/load notices, so they must announce —
+  // a polite live region that never moves focus (no focusable
+  // content inside). Previously aria-hidden: visual-only feedback.
   return (
-    <div className="toast-stack" aria-hidden="true">
+    <div className="toast-stack" role="status" aria-live="polite" aria-label="Notifications">
       {toasts.map((t) => (
         <div key={t.id} className="toast">{t.text}</div>
       ))}
@@ -349,6 +356,8 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
+const SHEET_FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
 /** Right-side sheet listing the sections the bottom bar does not show. */
 export function MoreSheet({
   current, onSelect, onClose, onOpenPalette,
@@ -369,6 +378,23 @@ export function MoreSheet({
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+        return;
+      }
+      // M11-02: aria-modal="true" must hold focus — trap Tab inside
+      // the sheet exactly like the palette and the task sheet do,
+      // instead of tabbing into the page behind the overlay.
+      if (e.key !== 'Tab' || !root) return;
+      const els = Array.from(root.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE))
+        .filter((el) => !el.hasAttribute('disabled'));
+      if (els.length === 0) return;
+      const head = els[0]!;
+      const tail = els[els.length - 1]!;
+      if (e.shiftKey && document.activeElement === head) {
+        e.preventDefault();
+        tail.focus();
+      } else if (!e.shiftKey && document.activeElement === tail) {
+        e.preventDefault();
+        head.focus();
       }
     };
     document.addEventListener('keydown', onKey);
@@ -484,7 +510,7 @@ export function AppShell({
         onSelect={onSelectSection}
       />
       <main className="shell-main">{children}</main>
-      <BottomBar current={section} onSelect={onSelectSection} onMore={() => setMoreOpen(true)} />
+      <BottomBar current={section} onSelect={onSelectSection} onMore={() => setMoreOpen(true)} moreOpen={moreOpen} />
       {moreOpen ? (
         <MoreSheet
           current={section}

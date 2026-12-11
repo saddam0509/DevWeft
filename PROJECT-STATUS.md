@@ -6,7 +6,7 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 - **Standing continuous-development mandate** recorded in [AGENTS.md](AGENTS.md), [SESSION-HANDOVER](SESSION-HANDOVER.md), [ARCHITECT-HANDOVER](docs/operations/ARCHITECT-HANDOVER.md), [WORKER-PROCEDURE](docs/operations/WORKER-PROCEDURE.md): lease holder runs plan→…→push→next without routine approval pauses; empty queue ≠ done.
 - **Skill inventory and enforcement:** [SKILLS.md](docs/technology-register/SKILLS.md) taxonomy + mandatory `skills:` / `Skills applied:`; TE/EGM project-enabled (OA-21 for optional Unified CLI). Evidence: [skill-compat-2026-12-11](docs/research/evidence/skill-compat-2026-12-11/).
 - **Wave 10** integrated except REVIEW M10-06 (**OA-20**); independent pre-review note in `docs/research/evidence/m10-06-pre-review/` (1932 pass with uncommitted sandbox test).
-- **Wave 11 in progress:** M11-03 merged (#100) — FIRST-10-MINUTES guide + README screenshots. M11-01 IMPL `56055ca0` held by `9b7b72d5` (recovery continuation after context exhaustion); REVIEW `a19e27fd` pending. M11-02 OpenSpec ready; IMPL `d8ff4479` blocked on M11-01 REVIEW. M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
+- **Wave 11:** M11-01 (#98) and M11-03 (#100) merged into `docs/foundation`. Next: spawn M11-02 a11y IMPL `d8ff4479` (OpenSpec `m11-02-web-a11y`). M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
 
 **Previous (2026-12-11, afternoon):**
 - **Plugins:** TokenEconomizer and Elephant-Goldfish Model are installed for development (project scope; TokenEconomizer also for OpenCode by owner exception, tool pruning propose-only), [ADR-042](docs/decisions/ADR-042-TOKENECONOMIZER-AND-EGM.md).

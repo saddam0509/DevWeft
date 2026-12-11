@@ -6,7 +6,7 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 - **Standing continuous-development mandate** recorded in [AGENTS.md](AGENTS.md), [SESSION-HANDOVER](SESSION-HANDOVER.md), [ARCHITECT-HANDOVER](docs/operations/ARCHITECT-HANDOVER.md), [WORKER-PROCEDURE](docs/operations/WORKER-PROCEDURE.md): lease holder runs plan→…→push→next without routine approval pauses; empty queue ≠ done.
 - **Skill inventory and enforcement:** [SKILLS.md](docs/technology-register/SKILLS.md) taxonomy + mandatory `skills:` / `Skills applied:`; TE/EGM project-enabled (OA-21 for optional Unified CLI). Evidence: [skill-compat-2026-12-11](docs/research/evidence/skill-compat-2026-12-11/).
 - **Wave 10** integrated except REVIEW M10-06 (**OA-20**); independent pre-review note in `docs/research/evidence/m10-06-pre-review/` (1932 pass with uncommitted sandbox test).
-- **Wave 11 started:** OpenSpec `m11-01-learning-panels` proposed+validated (#98); IMPL `56055ca0` / REVIEW `a19e27fd`; worker `impl-m11-01-learning` (`d58983c0`). Issues #99 (a11y), #100 (first-10-minutes) queued next. Lease epoch 5 = `2cdb5708`.
+- **Wave 11 in progress:** M11-01 IMPL `56055ca0` held by `impl-m11-01-learning` (`d58983c0`); REVIEW `a19e27fd` pending. M11-03 OpenSpec `m11-03-first-ten-minutes` proposed (#100); IMPL `88a64a87` / REVIEW `ea9d6e73`; worktree `m11-03-first-ten`. M11-02 (#99) next after M11-01 file conflicts clear. M10-06 REVIEW still OA-20. Lease epoch 5 = `2cdb5708`.
 
 **Previous (2026-12-11, afternoon):**
 - **Plugins:** TokenEconomizer and Elephant-Goldfish Model are installed for development (project scope; TokenEconomizer also for OpenCode by owner exception, tool pruning propose-only), [ADR-042](docs/decisions/ADR-042-TOKENECONOMIZER-AND-EGM.md).

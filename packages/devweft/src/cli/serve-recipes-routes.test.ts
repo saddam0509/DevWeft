@@ -74,16 +74,17 @@ interface Fixture {
   nowRef: { now: number };
 }
 
-async function setup(opts: { wireRecipes?: boolean; now?: number; configSeed?: Record<string, unknown> } = {}): Promise<Fixture> {
+async function setup(opts: { wireRecipes?: boolean; now?: number; configSeed?: Record<string, unknown>; discoveryReport?: import('../discovery/index.ts').DiscoveryReport | null | undefined } = {}): Promise<Fixture> {
   const home = mkdtempSync(join(tmpdir(), 'devweft-api-recipes-'));
   const roots = Platform.paths({ home, env: {}, cwd: home });
   Platform.ensureRoots(roots);
-  writeFileSync(join(roots.config, 'config.json'), JSON.stringify({ $schema: 'urn:devweft:schema:config:v1', ...(opts.configSeed ?? {}) }) + '\n', 'utf8');
+  writeFileSync(join(roots.config, 'config.json'), JSON.stringify({ $schema: 'urn:devweft:schema:config:v1', ...opts.configSeed }) + '\n', 'utf8');
   const store = openStore(join(roots.data, 'devweft.db'));
   const config = loadConfig({ userFile: join(roots.config, 'config.json') });
   const nowRef = { now: opts.now ?? Date.parse('2026-12-11T10:00:00Z') };
   const handler = new ServeHandler(store, config, 'cli', roots.data, roots.config, {
     now: () => nowRef.now,
+    ...(opts.discoveryReport !== undefined ? { discoveryReport: opts.discoveryReport } : {}),
   });
   const tokenFile = join(roots.config, 'api-token');
   const server = createApiServer({
@@ -263,8 +264,9 @@ test('recipe plan is a dry run; apply writes exactly the planned changes', async
     assert.equal(loaded.refused, undefined);
     assert.deepEqual(loaded.entries.map((e) => `${e.provider}/${e.model}`).sort(), ['lmstudio/local-model', 'ollama/llama3.1']);
     for (const entry of loaded.entries) {
-      assert.equal(entry.reviewedBy, 'owner');
+      assert.equal(entry.reviewedBy, 'cli');
       assert.equal(entry.reviewedAt, '2026-12-11T10:00:00.000Z');
+      assert.match(entry.evidence, /recipe:offline-private/);
     }
 
     // Single use: replaying the same plan id is refused.
@@ -289,6 +291,104 @@ test('apply without overlay confirmation writes config but no overlay entries', 
     const config = JSON.parse(readFileSync(join(f.roots.config, 'config.json'), 'utf8')) as Record<string, unknown>;
     assert.equal(config.spendPolicy, 'free-only');
     assert.equal(existsSync(join(f.roots.config, 'reviewed-overlay.json')), false);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('CORRECTION 1: plan uses the discovered gateway URL; apply writes it and stamps the confirmation', async () => {
+  const report: import('../discovery/index.ts').DiscoveryReport = {
+    scannedAt: '2026-12-11T09:55:00.000Z',
+    agents: [],
+    gateways: [{ id: 'omniroute', name: 'OmniRoute', url: 'http://127.0.0.1:8080', reachable: true, authRequired: true, models: [] }],
+    localServers: [],
+    envKeys: [],
+    device: { cpuCores: 4, memoryGb: 16, gpu: null, recommendedWorkers: 2 },
+  };
+  const f = await setup({ discoveryReport: report });
+  try {
+    const planned = await request(f.port, 'POST', '/v1/recipes/omniroute-gateway/plan', { token: f.token, body: {} });
+    assert.equal(planned.status, 200, planned.body);
+    const plan = planned.json.plan as Record<string, unknown>;
+    const changes = plan.changes as Array<Record<string, unknown>>;
+    const gw = changes.find((c) => c.kind === 'config' && c.key === 'gatewayBaseUrl');
+    assert.equal(gw?.to, 'http://127.0.0.1:8080', 'plan carries the discovered URL, not the recipe default');
+    assert.deepEqual(plan.missing, [], 'reachable gateway is not missing');
+    assert.ok((plan.hints as string[]).includes('needs a key: devweft key add omniroute'), 'authRequired hint rides the plan');
+
+    const applied = await request(f.port, 'POST', '/v1/recipes/omniroute-gateway/apply', {
+      token: f.token, body: { planId: plan.planId, confirmOverlay: true },
+    });
+    assert.equal(applied.status, 200, applied.body);
+    const config = JSON.parse(readFileSync(join(f.roots.config, 'config.json'), 'utf8')) as Record<string, unknown>;
+    assert.equal(config.gatewayBaseUrl, 'http://127.0.0.1:8080', 'apply writes the discovered URL');
+
+    const loaded = loadReviewedOverlay(join(f.roots.config, 'reviewed-overlay.json'));
+    assert.equal(loaded.refused, undefined);
+    assert.equal(loaded.entries.length, 1);
+    const entry = loaded.entries[0] as unknown as Record<string, unknown>;
+    assert.equal(entry.reviewedBy, 'cli', 'stamp carries the confirming principal');
+    assert.equal(entry.reviewedAt, '2026-12-11T10:00:00.000Z', 'stamp equals the injected clock (never the epoch)');
+    assert.match(String(entry.evidence), /recipe:omniroute-gateway/);
+
+    // A second plan+apply has no gatewayBaseUrl change and must keep the discovered URL.
+    const again = await request(f.port, 'POST', '/v1/recipes/omniroute-gateway/plan', { token: f.token, body: {} });
+    const againPlan = again.json.plan as Record<string, unknown>;
+    const reapplied = await request(f.port, 'POST', '/v1/recipes/omniroute-gateway/apply', {
+      token: f.token, body: { planId: againPlan.planId },
+    });
+    assert.equal(reapplied.status, 200, reapplied.body);
+    const config2 = JSON.parse(readFileSync(join(f.roots.config, 'config.json'), 'utf8')) as Record<string, unknown>;
+    assert.equal(config2.gatewayBaseUrl, 'http://127.0.0.1:8080', 'second apply keeps the discovered URL');
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('CORRECTION 1: unreachable discovered gateway keeps the recipe default and the missing entry', async () => {
+  const report: import('../discovery/index.ts').DiscoveryReport = {
+    scannedAt: '2026-12-11T09:55:00.000Z',
+    agents: [],
+    gateways: [{ id: 'omniroute', name: 'OmniRoute', url: null, reachable: false, models: [] }],
+    localServers: [],
+    envKeys: [],
+    device: { cpuCores: 4, memoryGb: 16, gpu: null, recommendedWorkers: 2 },
+  };
+  const f = await setup({ discoveryReport: report });
+  try {
+    const planned = await request(f.port, 'POST', '/v1/recipes/omniroute-gateway/plan', { token: f.token, body: {} });
+    assert.equal(planned.status, 200, planned.body);
+    const plan = planned.json.plan as Record<string, unknown>;
+    const changes = plan.changes as Array<Record<string, unknown>>;
+    assert.equal(changes.find((c) => c.key === 'gatewayBaseUrl')?.to, 'http://127.0.0.1:20128');
+    const missing = plan.missing as Array<Record<string, unknown>>;
+    assert.ok(missing.some((m) => m.kind === 'gateway' && m.id === 'omniroute'), 'missing entry kept beside the default');
+    assert.equal(plan.hints, undefined);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('CORRECTION 1: refused overlay confirmation writes no overlay entry', async () => {
+  const f = await setup();
+  try {
+    // No confirmOverlay: config lands, the overlay file stays absent.
+    const planned = await request(f.port, 'POST', '/v1/recipes/offline-private/plan', { token: f.token, body: {} });
+    const plan = planned.json.plan as Record<string, unknown>;
+    const refused = await request(f.port, 'POST', '/v1/recipes/offline-private/apply', {
+      token: f.token, body: { planId: plan.planId, confirmOverlay: false },
+    });
+    assert.equal(refused.status, 200, refused.body);
+    assert.equal(existsSync(join(f.roots.config, 'reviewed-overlay.json')), false);
+
+    // Truthy-but-not-true is refused the same way (=== true only).
+    const planned2 = await request(f.port, 'POST', '/v1/recipes/offline-private/plan', { token: f.token, body: {} });
+    const plan2 = planned2.json.plan as Record<string, unknown>;
+    const refused2 = await request(f.port, 'POST', '/v1/recipes/offline-private/apply', {
+      token: f.token, body: { planId: plan2.planId, confirmOverlay: 'yes' },
+    });
+    assert.equal(refused2.status, 200, refused2.body);
+    assert.equal(existsSync(join(f.roots.config, 'reviewed-overlay.json')), false, 'non-boolean confirmation writes nothing');
   } finally {
     await teardown(f);
   }

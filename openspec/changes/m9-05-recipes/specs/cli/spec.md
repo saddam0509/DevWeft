@@ -11,6 +11,10 @@ The CLI SHALL provide `overlay add <provider/model> --access <a> --cost-input <n
 - **WHEN** a user runs `recipe apply <id>`
 - **THEN** the plan is shown, apply carries the returned `planId`, and overlay entries are written only with `--confirm-overlay`
 
+#### Scenario: Human-readable plan prints one line per change (Correction 1)
+- **WHEN** a user runs `recipe plan <id>` or `recipe apply <id>` without `--json`
+- **THEN** each config change, each changed role and each overlay entry prints on its own line (overlay lines name the access, cost and `--confirm-overlay`), hints are printed, and `--json` keeps the full plan structure
+
 #### Scenario: Overlay and recipe commands with no controller are unreachable
 - **WHEN** a user runs any `overlay` or `recipe` command with no controller running
 - **THEN** the command exits `4` with the standard unreachable message and opens no store

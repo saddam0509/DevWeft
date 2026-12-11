@@ -161,6 +161,119 @@ test('unverified free claims fall back to unknown cost, never zero', () => {
   assert.deepEqual(builtLocal.cost, { input: 0, output: 0 });
 });
 
+test('CORRECTION 1: planner takes the gateway URL from discovery (20128 fallback only when unreachable)', () => {
+  const recipe = bundledRecipes().find((r) => r.id === 'omniroute-gateway') as Recipe;
+  const base = (discovery: MachineState['discovery']): MachineState => ({
+    config: { gatewayBaseUrl: '' },
+    roles: defaultRolesConfig(),
+    overlayKeys: [],
+    present: new Set<string>(),
+    discovery,
+  });
+  const report = (gateway: { reachable: boolean; authRequired?: boolean; url: string | null }): MachineState['discovery'] => ({
+    scannedAt: '2026-12-11T10:00:00.000Z',
+    agents: [],
+    gateways: [{ id: 'omniroute' as const, name: 'OmniRoute', models: [], ...gateway }],
+    localServers: [],
+    envKeys: [],
+    device: { cpuCores: 4, memoryGb: 16, gpu: null, recommendedWorkers: 2 },
+  });
+
+  // Reachable: discovered URL, no missing entry, no hint.
+  const reachable = planRecipe(recipe, base(report({ reachable: true, url: 'http://127.0.0.1:8080' })), {});
+  const gwChange = reachable.changes.find((c) => c.kind === 'config' && c.key === 'gatewayBaseUrl');
+  assert.equal(gwChange?.to, 'http://127.0.0.1:8080', 'discovered URL replaces the recipe default');
+  assert.equal(gwChange?.from, '', 'current (unset) value is named');
+  assert.equal(reachable.missing.length, 0, 'reachable gateway satisfies the requirement');
+  assert.equal(reachable.hints, undefined, 'no hint without authRequired');
+
+  // Auth-required: still discovered URL, no missing, plus the key hint.
+  const authed = planRecipe(recipe, base(report({ reachable: true, authRequired: true, url: 'http://127.0.0.1:8080' })), {});
+  assert.equal(authed.changes.find((c) => c.key === 'gatewayBaseUrl')?.to, 'http://127.0.0.1:8080');
+  assert.equal(authed.missing.length, 0);
+  assert.deepEqual(authed.hints, ['needs a key: devweft key add omniroute']);
+
+  // Unreachable: recipe default stands and the missing entry stays.
+  const down = planRecipe(recipe, base(report({ reachable: false, url: null })), {});
+  assert.equal(down.changes.find((c) => c.key === 'gatewayBaseUrl')?.to, 'http://127.0.0.1:20128', 'fallback to the recipe default');
+  assert.ok(down.missing.some((m) => m.kind === 'gateway' && m.id === 'omniroute'));
+  assert.equal(down.hints, undefined);
+
+  // No discovery report at all: the pre-correction behaviour.
+  const noReport = planRecipe(recipe, base(null), {});
+  assert.equal(noReport.changes.find((c) => c.key === 'gatewayBaseUrl')?.to, 'http://127.0.0.1:20128');
+  assert.ok(noReport.missing.some((m) => m.id === 'omniroute'));
+});
+
+test('CORRECTION 1: Magpie and local servers resolve through discovery too', () => {
+  const magpie = bundledRecipes().find((r) => r.id === 'magpie-gateway') as Recipe;
+  const offline = bundledRecipes().find((r) => r.id === 'offline-private') as Recipe;
+  const machineState = (discovery: MachineState['discovery']): MachineState => ({
+    config: { gatewayBaseUrl: '' },
+    roles: defaultRolesConfig(),
+    overlayKeys: [],
+    present: new Set<string>(),
+    discovery,
+  });
+  const report = {
+    scannedAt: '2026-12-11T10:00:00.000Z',
+    agents: [],
+    gateways: [{ id: 'magpie' as const, name: 'Magpie', url: 'http://127.0.0.1:3425', reachable: true, authRequired: true, models: [] }],
+    localServers: [
+      { id: 'ollama' as const, url: 'http://127.0.0.1:11434', reachable: false, models: [] },
+      { id: 'lmstudio' as const, url: 'http://127.0.0.1:1234', reachable: true, authRequired: true, models: [] },
+    ],
+    envKeys: [],
+    device: { cpuCores: 4, memoryGb: 16, gpu: null, recommendedWorkers: 2 },
+  } satisfies MachineState['discovery'];
+
+  const magpiePlan = planRecipe(magpie, machineState(report), {});
+  assert.equal(magpiePlan.changes.find((c) => c.key === 'gatewayBaseUrl')?.to, 'http://127.0.0.1:3425', 'discovered Magpie URL is carried');
+  assert.equal(magpiePlan.missing.length, 0);
+  assert.deepEqual(magpiePlan.hints, ['needs a key: devweft key add magpie']);
+
+  // offline-private's local servers are optional: an unreachable Ollama
+  // is not missing, a reachable auth-required LM Studio adds its hint.
+  const offlinePlan = planRecipe(offline, machineState(report), {});
+  assert.deepEqual(offlinePlan.hints, ['needs a key: devweft key add lmstudio']);
+  assert.equal(offlinePlan.missing.length, 0);
+
+  // A required local server: reachable satisfies, unreachable is missing.
+  const needsOllama: Recipe = {
+    ...offline,
+    id: 'needs-ollama',
+    requires: [{ kind: 'local-server', id: 'ollama', optional: false }],
+  };
+  const down = planRecipe(needsOllama, machineState(report), {});
+  assert.ok(down.missing.some((m) => m.id === 'ollama'), 'unreachable local server stays missing');
+  const up = planRecipe(needsOllama, machineState({
+    ...report,
+    localServers: [{ id: 'ollama', url: 'http://127.0.0.1:11434', reachable: true, models: [] }],
+  }), {});
+  assert.equal(up.missing.length, 0, 'reachable local server satisfies');
+});
+
+test('CORRECTION 1: buildOverlayEntry stamps the confirmation, never the recipe', () => {
+  const entry = {
+    provider: 'omniroute', model: 'coding-free-fallback', access: 'local',
+    claimedFree: true, evidence: 'register fact', evidenceUrl: null,
+  };
+  const stamped = buildOverlayEntry(entry, {
+    reviewedBy: 'owner',
+    reviewedAt: '2026-12-11T10:00:00.000Z',
+    recipeId: 'omniroute-gateway',
+  });
+  assert.equal(stamped.reviewedBy, 'owner');
+  assert.equal(stamped.reviewedAt, '2026-12-11T10:00:00.000Z');
+  assert.match(stamped.evidence, /recipe:omniroute-gateway/);
+  assert.match(stamped.evidence, /register fact/);
+  // Unstamped (plan preview / schema probe) keeps its placeholders and
+  // is never written by the confirmed writer.
+  const preview = buildOverlayEntry(entry);
+  assert.equal(preview.reviewedBy, 'recipe');
+  assert.equal(preview.reviewedAt, '1970-01-01T00:00:00.000Z');
+});
+
 test('export contains no secrets and validates as a recipe', () => {
   const exported = buildExportRecipe({
     config: { spendPolicy: 'free-only', allowedRunners: ['acme/x'] },

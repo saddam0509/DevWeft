@@ -11,6 +11,7 @@
 import { KEY_SPECS, validateConfigObject } from '../config/index.ts';
 import type { ReviewedOverlayEntry } from '../models/index.ts';
 import { validateOverlayEntry } from '../models/index.ts';
+import type { DiscoveryReport } from '../discovery/index.ts';
 import { validateRolesConfig } from '../roles/index.ts';
 import type { RolesConfig } from '../roles/index.ts';
 import { BUNDLED_RECIPES } from './bundled.ts';
@@ -25,6 +26,15 @@ export interface MachineState {
   overlayKeys: readonly string[];
   /** Present requirement keys, `kind:id` (built by the caller). */
   present: ReadonlySet<string>;
+  /**
+   * Cached discovery report (CORRECTION 1): gateway/local-server
+   * endpoints come from here, not from a recipe's default port. Absent
+   * (or a nullish report) means no discovery has run: the planner falls
+   * back to each recipe's configured defaults and keeps the missing
+   * entries. Pure input — the caller injects a report; the planner
+   * never probes the network itself.
+   */
+  discovery?: DiscoveryReport | null | undefined;
 }
 
 export type RecipeAudience = 'student' | 'learner' | 'professional' | 'team';
@@ -81,6 +91,14 @@ export interface RecipePlan {
   changes: RecipePlanChange[];
   missing: RecipePlanMissing[];
   unverifiedFree: string[];
+  /**
+   * Plain-language hints carried with the plan (CORRECTION 1): a
+   * discovered gateway that answered but needs a vault key. Serialised
+   * on the wire (`RecipePlan` contract shape is extended, not broken:
+   * every older field keeps its meaning). Absent/empty when nothing
+   * applies.
+   */
+  hints?: string[] | undefined;
 }
 
 export interface PlanRecipeOptions {
@@ -274,11 +292,22 @@ export function isVerifiedFree(entry: RecipeOverlayEntry): boolean {
 /**
  * Build the stored overlay entry for a recipe overlay entry (M9-05 D4):
  * verified-free entries get zero cost; every other entry gets unknown
- * cost (absent), never zero. Review fields are placeholders — the
- * confirmed writer stamps them from the confirmation and clock.
+ * cost (absent), never zero.
+ *
+ * Review fields stay truthful (CORRECTION 1): when the caller stamps
+ * the entry with the confirming principal and the apply-time clock,
+ * `reviewedBy`/`reviewedAt` carry that stamp and the recipe id lives
+ * in the evidence text (`recipe:<id>`), because the stored shape has
+ * no source field. Called without a stamp (schema probing, plan
+ * preview), the review fields stay as the recipe's own placeholders —
+ * such an entry is never written; only the confirmed writer stamps it.
  */
-export function buildOverlayEntry(entry: RecipeOverlayEntry): ReviewedOverlayEntry {
+export function buildOverlayEntry(
+  entry: RecipeOverlayEntry,
+  stamp?: { reviewedBy: string; reviewedAt: string; recipeId: string },
+): ReviewedOverlayEntry {
   const verified = isVerifiedFree(entry);
+  const evidence = stamp ? `${entry.evidence}\nrecipe:${stamp.recipeId}` : entry.evidence;
   return {
     provider: entry.provider,
     model: entry.model,
@@ -287,9 +316,9 @@ export function buildOverlayEntry(entry: RecipeOverlayEntry): ReviewedOverlayEnt
     limit: undefined,
     toolCall: true,
     trainsOnPrompts: undefined,
-    reviewedBy: 'recipe',
-    reviewedAt: '1970-01-01T00:00:00.000Z',
-    evidence: entry.evidence,
+    reviewedBy: stamp ? stamp.reviewedBy : 'recipe',
+    reviewedAt: stamp ? stamp.reviewedAt : '1970-01-01T00:00:00.000Z',
+    evidence,
   };
 }
 
@@ -298,13 +327,81 @@ function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * One discovered endpoint for a requirement id, from the cached
+ * discovery report (CORRECTION 1). `null` when discovery has no
+ * reachable endpoint for it. Pure: reads only `report`.
+ */
+export function discoveredEndpoint(
+  report: DiscoveryReport | null | undefined,
+  kind: string,
+  id: string,
+): { url: string; authRequired: boolean } | null {
+  if (!report) return null;
+  const browse = (id: string, url: string | null, reachable: boolean, authRequired: boolean | undefined): { url: string; authRequired: boolean } | null => {
+    if (!id || !url || !reachable) return null;
+    return { url, authRequired: authRequired === true };
+  };
+  if (kind === 'gateway') {
+    for (const g of report.gateways ?? []) {
+      if (g.id !== id) continue;
+      const hit = browse(g.id, g.url, g.reachable, g.authRequired);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  if (kind === 'local-server') {
+    for (const s of report.localServers ?? []) {
+      if (s.id !== id) continue;
+      const hit = browse(s.id, s.url, s.reachable, s.authRequired);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  return null;
+}
+
+/** The discovered gateway URL a plan should carry, or `null` (fall back to the recipe default). */
+function discoveredGatewayUrl(report: DiscoveryReport | null | undefined, id: string): { url: string; authRequired: boolean } | null {
+  return discoveredEndpoint(report, 'gateway', id);
+}
+
+/**
  * Pure dry run (M9-05 D4): diff the recipe against the machine state,
  * name each missing requirement with a fix, and list unverified free
  * claims. Writes nothing and mutates nothing.
+ *
+ * Endpoint URLs come from the injected discovery report (CORRECTION 1):
+ * a reachable gateway/local server replaces the recipe's configured
+ * `gatewayBaseUrl` default and satisfies that requirement; an
+ * auth-required endpoint adds a key hint. Without a reachable
+ * discovered endpoint the recipe default stands and the requirement
+ * stays missing.
  */
 export function planRecipe(recipe: Recipe, machine: MachineState, options: PlanRecipeOptions = {}): RecipePlan {
   const changes: RecipePlanChange[] = [];
-  for (const [key, to] of Object.entries(recipe.config)) {
+  const hints: string[] = [];
+  const report = machine.discovery ?? null;
+  const effectiveConfig: Record<string, unknown> = { ...recipe.config };
+
+  // Gateway endpoints: the discovered URL wins over the recipe's
+  // configured default; the requirement is satisfied by reachability.
+  for (const req of recipe.requires) {
+    if (req.kind !== 'gateway') continue;
+    const hit = discoveredGatewayUrl(report, req.id);
+    if (hit) {
+      effectiveConfig.gatewayBaseUrl = hit.url;
+      if (hit.authRequired) hints.push(`needs a key: devweft key add ${req.id}`);
+    }
+  }
+  // Local servers: an offline recipe names a server, not a config key —
+  // a reachable one satisfies the requirement and auth adds its hint.
+  for (const req of recipe.requires) {
+    if (req.kind !== 'local-server') continue;
+    const hit = discoveredEndpoint(report, 'local-server', req.id);
+    if (hit && hit.authRequired) hints.push(`needs a key: devweft key add ${req.id}`);
+  }
+
+  for (const [key, to] of Object.entries(effectiveConfig)) {
     const from = machine.config[key];
     if (!deepEqual(from, to)) changes.push({ kind: 'config', key, from: from ?? null, to });
   }
@@ -321,7 +418,15 @@ export function planRecipe(recipe: Recipe, machine: MachineState, options: PlanR
   const missing: RecipePlanMissing[] = [];
   for (const req of recipe.requires) {
     if (req.optional) continue;
-    if (!machine.present.has(`${req.kind}:${req.id}`)) {
+    // CORRECTION 1: with a discovery report present, gateway/local-server
+    // satisfaction is reachability alone — an unreachable discovered
+    // endpoint keeps the missing entry beside the recipe default URL.
+    // Without a report, the caller's `present` set decides (the
+    // pre-correction behaviour, kept for direct planner use).
+    const discovered = discoveredEndpoint(report, req.kind, req.id) !== null;
+    const fromDiscovery = report !== null && (req.kind === 'gateway' || req.kind === 'local-server');
+    const satisfied = fromDiscovery ? discovered : (discovered || machine.present.has(`${req.kind}:${req.id}`));
+    if (!satisfied) {
       missing.push({ kind: req.kind, id: req.id, fix: fixFor(req) });
     }
   }
@@ -330,7 +435,9 @@ export function planRecipe(recipe: Recipe, machine: MachineState, options: PlanR
     .map((e) => `${e.provider}/${e.model}`);
   const now = (options.now ?? Date.now)();
   const planId = (options.planId ?? (() => `${recipe.id}-${now}`))();
-  return { planId, recipeId: recipe.id, changes, missing, unverifiedFree };
+  const plan: RecipePlan = { planId, recipeId: recipe.id, changes, missing, unverifiedFree };
+  if (hints.length > 0) plan.hints = hints;
+  return plan;
 }
 
 /**

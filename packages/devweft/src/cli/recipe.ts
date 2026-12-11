@@ -138,6 +138,20 @@ function printRecipe(io: CliIo, recipe: Recipe, json: boolean): void {
   }
 }
 
+function renderValue(value: unknown): string {
+  if (value === null || value === undefined) return '(unset)';
+  if (typeof value === 'string') return value === '' ? '(unset)' : value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return JSON.stringify(value);
+}
+
+/**
+ * Human plan rendering (CORRECTION 1): one line per change instead of
+ * the whole roles JSON. Roles expand per assignment — only roles that
+ * differ from the current ones are shown. Overlay lines stay on
+ * separate lines naming the model, access, cost and confirmation.
+ * `--json` keeps the full structure (handled by the caller).
+ */
 function printPlan(io: CliIo, plan: RecipePlan, json: boolean, verb: string): void {
   if (json) {
     io.stdout(`${jsonLine(plan)}\n`);
@@ -149,7 +163,38 @@ function printPlan(io: CliIo, plan: RecipePlan, json: boolean, verb: string): vo
   } else {
     io.stdout('  changes:\n');
     for (const c of plan.changes) {
-      io.stdout(`    ${sanitize(c.kind)} ${sanitize(c.key)}: ${sanitize(JSON.stringify(c.from))} -> ${sanitize(JSON.stringify(c.to))}\n`);
+      if (c.kind === 'roles') {
+        const from = c.from as RolesConfig | null;
+        const to = c.to as RolesConfig;
+        const fromByRole = new Map((from?.assignments ?? []).map((a) => [a.role, a]));
+        for (const assignment of to.assignments) {
+          const before = fromByRole.get(assignment.role);
+          const same = JSON.stringify(before) === JSON.stringify(assignment);
+          if (same) continue;
+          const chain = assignment.chain.length > 0 ? assignment.chain.join(', ') : 'ranked default';
+          const rules: string[] = [];
+          if (assignment.rules.freeOnly) rules.push('free-only');
+          if (assignment.rules.requireToolCalls) rules.push('tools required');
+          if (assignment.rules.budgetCeiling !== null) rules.push(`budget ≤ ${assignment.rules.budgetCeiling}`);
+          const suffix = rules.length > 0 ? ` · ${rules.join(', ')}` : '';
+          io.stdout(`    role    ${sanitize(assignment.role)}  ${sanitize(chain)}${sanitize(suffix)}\n`);
+        }
+        continue;
+      }
+      if (c.kind === 'overlay') {
+        const to = c.to as { provider: string; model: string; access: string; cost?: { input?: number; output?: number } } | null;
+        const subject = sanitize(c.key);
+        if (to && typeof to === 'object') {
+          const costText = to.cost && typeof to.cost.input === 'number' && typeof to.cost.output === 'number'
+            ? (to.cost.input === 0 && to.cost.output === 0 ? 'free' : `cost ${to.cost.input}/${to.cost.output}`)
+            : 'unknown cost';
+          io.stdout(`    overlay ${subject}  new · ${sanitize(to.access)} · ${sanitize(costText)} · needs --confirm-overlay\n`);
+        } else {
+          io.stdout(`    overlay ${subject}  ${sanitize(renderValue(c.from))} → ${sanitize(renderValue(c.to))}\n`);
+        }
+        continue;
+      }
+      io.stdout(`    config  ${sanitize(c.key)}  ${sanitize(renderValue(c.from))} → ${sanitize(renderValue(c.to))}\n`);
     }
   }
   if (plan.missing.length === 0) {
@@ -158,6 +203,11 @@ function printPlan(io: CliIo, plan: RecipePlan, json: boolean, verb: string): vo
     io.stdout('  missing:\n');
     for (const m of plan.missing) {
       io.stdout(`    ${sanitize(m.kind)}:${sanitize(m.id)} — fix: ${sanitize(m.fix)}\n`);
+    }
+  }
+  if (plan.hints && plan.hints.length > 0) {
+    for (const hint of plan.hints) {
+      io.stdout(`  hint: ${sanitize(hint)}\n`);
     }
   }
   if (plan.unverifiedFree.length > 0) {

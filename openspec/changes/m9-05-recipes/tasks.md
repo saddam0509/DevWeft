@@ -56,3 +56,26 @@
   with `CI=true`); `openspec validate m9-05-recipes --strict` green;
   tick completed tasks here except 6.2
 - [ ] 6.2 Lead architect reviews, archives and updates status
+
+## Correction 1 (post-merge review, owner's machine run)
+
+- [x] C1.1 Planner takes gateway/local-server endpoints from the
+  injected cached discovery report: reachable (incl. authRequired)
+  ⇒ discovered URL + no missing entry; authRequired ⇒
+  `needs a key: devweft key add <id>` hint; unreachable/absent ⇒
+  recipe default + missing entry. Serve passes
+  `discoveryService().cached()` (injected-report seam for tests).
+- [x] C1.2 Human CLI plan prints one line per change (config,
+  changed roles expanded per assignment, overlay annotated with
+  `--confirm-overlay`); `--json` keeps the full structure.
+- [x] C1.3 Overlay entries written from recipes are stamped truthfully:
+  `reviewedBy` = confirming principal, `reviewedAt` = apply-time
+  clock, recipe id appended to the evidence (`recipe:<id>`); never
+  written without `confirmOverlay === true`. Tests assert the stamp
+  equals the injected clock and a refused confirmation writes nothing.
+- [x] C1.4 Lint: remove the empty fallback in the spread at
+  `serve-recipes-routes.test.ts:81`
+  (`unicorn/no-useless-fallback-in-spread`).
+- [x] C1.5 Gates: `npx tsc --noEmit -p .` (0), `npm run lint` (0),
+  `CI=true npm run check` green,
+  `openspec validate m9-05-recipes --strict` green.

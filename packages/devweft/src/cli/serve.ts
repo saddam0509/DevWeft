@@ -114,7 +114,7 @@ import {
   discoveredEndpoints,
   parseOpenCodeProviders,
 } from '../discovery/index.ts';
-import type { ConnectionTester, DiscoveryService } from '../discovery/index.ts';
+import type { ConnectionTester, DiscoveryReport, DiscoveryService } from '../discovery/index.ts';
 import { priceClass } from '../models/index.ts';
 import type { ModelEntry } from '../models/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
@@ -1300,6 +1300,12 @@ export class ServeHandler implements TaskCommandHandler {
   /** M9-05: injectable clock (epoch ms) for review stamps and plan expiry. */
   private readonly nowFn: () => number;
   /**
+   * CORRECTION 1 (M9-05): injected cached discovery report for recipe
+   * plans; `null` until a scan caches one. `recipeMachineState` prefers
+   * the live discovery service cache when present and falls back here.
+   */
+  private readonly injectedDiscoveryReport: DiscoveryReport | null;
+  /**
    * M9-05 (ADR-041 decision 4): recipes known to this controller —
    * bundled plus imported this session — and live plans keyed by
    * planId with their expiry (10 minutes, single use).
@@ -1394,6 +1400,13 @@ export class ServeHandler implements TaskCommandHandler {
       reviewOverlayEntries?: ReadonlyArray<import('../models/index.ts').ReviewedOverlayEntry>;
       /** M9-05: injectable clock; defaults to Date.now. */
       now?: (() => number) | undefined;
+      /**
+       * CORRECTION 1: the cached discovery report for recipe plans.
+       * Default `null` (no discovery yet): the planner then falls back
+       * to recipe defaults. Tests inject a report; production passes
+       * `discoveryService().cached()` through `recipeMachineState`.
+       */
+      discoveryReport?: DiscoveryReport | null | undefined;
     },
   ) {
     this.store = store;
@@ -1420,6 +1433,7 @@ export class ServeHandler implements TaskCommandHandler {
     this.pluginHostOption = options?.pluginHost;
     this.reviewOverlayEntries = [...(options?.reviewOverlayEntries ?? [])];
     this.nowFn = options?.now ?? Date.now;
+    this.injectedDiscoveryReport = options?.discoveryReport ?? null;
     for (const recipe of bundledRecipes()) this.recipeRegistry.set(recipe.id, recipe);
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
@@ -1717,11 +1731,17 @@ export class ServeHandler implements TaskCommandHandler {
     if ((this.config.get('gatewayBaseUrl') as string) !== '') {
       present.add('gateway:omniroute');
     }
+    // CORRECTION 1: gateways/local servers come from the cached
+    // discovery report when one exists (serve passes it in); the
+    // planner reads reachability + authRequired from it and never
+    // probes. No cached report ⇒ the recipe defaults stand.
+    const cached = this.discoverySvc?.cached() ?? this.injectedDiscoveryReport;
     return {
       config,
       roles: this.currentRoles(),
       overlayKeys: this.reviewOverlayKeys(),
       present,
+      discovery: cached,
     };
   }
 
@@ -1793,7 +1813,12 @@ export class ServeHandler implements TaskCommandHandler {
     const recipe = stored.recipe;
     const file = join(this.configRootPath as string, 'config.json');
     try {
-      for (const [key, value] of Object.entries(recipe.config)) {
+      // Pin every recipe key. A key the plan does not change already holds its planned
+      // value, so write the current value, not the raw recipe default (which would
+      // reinstall the default port over a discovered gateway URL on a second apply).
+      const planned = new Map(stored.plan.changes.filter((c) => c.kind === 'config').map((c) => [c.key, c.to]));
+      for (const key of Object.keys(recipe.config)) {
+        const value = planned.has(key) ? planned.get(key) : this.config.get(key as never);
         setConfigValue(file, key as never, value as never);
       }
       setConfigValue(file, 'roles', recipe.roles as never);
@@ -1802,13 +1827,19 @@ export class ServeHandler implements TaskCommandHandler {
     }
     const confirmOverlay = body.confirmOverlay === true;
     if (confirmOverlay) {
+      // CORRECTION 1: truthful review stamp — reviewedBy is the
+      // confirming (human-gated) principal, reviewedAt is the apply-time
+      // clock, and the recipe id rides in the evidence (the stored
+      // entry shape has no source field). Never written without
+      // confirmOverlay === true (checked above).
       const nowIso = new Date(this.nowFn()).toISOString();
+      const reviewer = request.principal.id && request.principal.id.trim() !== '' ? request.principal.id : 'owner';
       for (const entry of recipe.overlayEntries) {
-        const built = buildOverlayEntry(entry);
+        const built = buildOverlayEntry(entry, { reviewedBy: reviewer, reviewedAt: nowIso, recipeId: recipe.id });
         const result = appendOverlayEntry(path, built, {
-          reviewedBy: 'owner',
+          reviewedBy: reviewer,
           acknowledged: true,
-          evidence: entry.evidence,
+          evidence: built.evidence,
         }, nowIso);
         if (!result.ok) {
           return envelope(400, 'bad-request', `overlay entry refused: ${result.reason}`);

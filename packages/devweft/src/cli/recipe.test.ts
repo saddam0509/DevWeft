@@ -119,6 +119,37 @@ test('recipe plan prints changes and missing items without writing', async () =>
   }
 });
 
+test('CORRECTION 1: human plan prints one line per change (no roles JSON dump); --json keeps the structure', async () => {
+  const f = await setupLive();
+  try {
+    const plan = await run(f.home, ['recipe', 'plan', 'omniroute-gateway']);
+    assert.equal(plan.code, EXIT_OK, plan.err);
+    assert.match(plan.out, /config\s+gatewayBaseUrl\s+\(unset\)\s*→\s*http:\/\/127\.0\.0\.1:20128/);
+    assert.match(plan.out, /role\s+coder\s+omniroute\/coding-free-fallback\s+·\s+tools required/);
+    assert.match(plan.out, /overlay\s+omniroute\/coding-free-fallback\s+new\s+·\s+local/);
+    assert.match(plan.out, /needs --confirm-overlay/);
+    // The roles block is expanded per role instead of dumped: no raw
+    // assignment objects, no version/assignments keys on the wire.
+    assert.doesNotMatch(plan.out, /"version"\s*:\s*1/);
+    assert.doesNotMatch(plan.out, /\{\s*"role"/);
+    assert.doesNotMatch(plan.out, /assignments/);
+
+    const json = await run(f.home, ['recipe', 'plan', 'omniroute-gateway', '--json']);
+    assert.equal(json.code, EXIT_OK, json.err);
+    const parsed = JSON.parse(json.out.trim().split('\n').pop() as string) as {
+      planId: string;
+      changes: Array<{ kind: string; key: string }>;
+      missing: Array<{ id: string }>;
+    };
+    assert.equal(typeof parsed.planId, 'string');
+    assert.ok(parsed.changes.some((c) => c.kind === 'config' && c.key === 'gatewayBaseUrl'));
+    assert.ok(parsed.changes.some((c) => c.kind === 'roles'));
+    assert.ok(parsed.changes.some((c) => c.kind === 'overlay'));
+  } finally {
+    await teardown(f);
+  }
+});
+
 test('recipe apply plans then applies; overlay written only with --confirm-overlay', async () => {
   const f = await setupLive();
   try {

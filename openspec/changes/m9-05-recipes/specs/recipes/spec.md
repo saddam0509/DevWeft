@@ -33,6 +33,14 @@ Planning SHALL compute config, roles and overlay changes against the effective c
 - **WHEN** the same recipe is planned twice against unchanged machine state
 - **THEN** both plans name the same changes, missing items and unverified free models
 
+#### Scenario: Gateway endpoint comes from discovery, not a recipe port (Correction 1)
+- **WHEN** a recipe names a gateway requirement and the cached discovery report shows that gateway reachable (including auth-required)
+- **THEN** the plan carries the discovered loopback URL as the `gatewayBaseUrl` change, the requirement is not missing, and an auth-required gateway adds a `needs a key: devweft key add <id>` hint
+
+#### Scenario: Unreachable discovered gateway keeps the recipe default (Correction 1)
+- **WHEN** discovery has no reachable endpoint for a recipe's gateway or local server
+- **THEN** the plan falls back to the recipe's configured default URL and the requirement stays in `missing` with its fix
+
 ### Requirement: Recipe apply requires a live plan and confirms overlay separately
 Apply SHALL require a `planId` issued by plan within 10 minutes, SHALL write config and roles through the validated setters, and SHALL write overlay entries only when `confirmOverlay` is true. (ADR-041 decisions 3–4; ADR-031; ADR-017)
 
@@ -47,6 +55,14 @@ Apply SHALL require a `planId` issued by plan within 10 minutes, SHALL write con
 #### Scenario: Recipe cannot confirm overlay on the user's behalf
 - **WHEN** a plan is applied without overlay confirmation
 - **THEN** no overlay entry is written, while the planned overlay changes remain named in the result
+
+#### Scenario: Recipe overlay entries carry the confirming principal and apply time (Correction 1)
+- **WHEN** a plan is applied with `confirmOverlay: true`
+- **THEN** each stored overlay entry records `reviewedBy` as the confirming principal, `reviewedAt` as the apply-time controller clock (never an epoch placeholder), and the recipe id in its evidence text
+
+#### Scenario: Refused overlay confirmation writes no overlay entry (Correction 1)
+- **WHEN** a plan is applied without `confirmOverlay === true`
+- **THEN** config and roles are written but the reviewed overlay file is untouched
 
 ### Requirement: Recipes import and export without secrets
 Import SHALL accept a recipe only after full schema validation; export SHALL write the current effective config, roles and overlay entries as a recipe containing no secret, token or credential value. (ADR-041 decision 4; ADR-031; DW-005)

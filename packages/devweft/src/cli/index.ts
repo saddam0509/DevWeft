@@ -17,6 +17,7 @@ import { runLogs } from './logs.ts';
 import { runConfigCommand } from './config.ts';
 import { runAbout } from './about.ts';
 import { runAccountCommand } from './accounts.ts';
+import { runKeyCommand } from './keys.ts';
 import { runLeaderCommand } from './leader.ts';
 import { runKnowledgeCommand } from './knowledge.ts';
 import { runSuperviseCommand } from './supervise.ts';
@@ -41,6 +42,12 @@ export interface CliIo {
   isTTY?: boolean;
   /** Read one line for a confirmation prompt; resolves '' on EOF. */
   prompt(question: string): Promise<string>;
+  /**
+   * Read one secret line without echoing it (M9-02 key vault): a TTY host
+   * supplies a hidden prompt; when absent there, the caller falls back to
+   * reading the secret from stdin (never argv). Resolves '' on EOF.
+   */
+  promptSecret?(question: string): Promise<string>;
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
   signal?: AbortSignal;
@@ -74,6 +81,7 @@ Commands:
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
+  key add|list|verify|rotate|remove|export|import <args>  OS-backed key vault (M9-02)
   quota [--json]               read-only provider quota view
   leader show|set|auto --project <id> [candidates…]
   knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
@@ -424,6 +432,14 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // Loopback client only (ADR-017 single writer): the running
       // controller owns the store; account commands go through its API.
       const code = await runAccountCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'key': {
+      // Loopback client only (ADR-017 single writer; M9-02): the running
+      // controller owns the store and the OS keychain backend; the CLI
+      // sends the secret in the POST body only, read from a hidden prompt
+      // or stdin — never argv.
+      const code = await runKeyCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'skill': {

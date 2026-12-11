@@ -106,6 +106,23 @@ export interface ControllerOptions {
   capacity?: () => { workers: number; reasons: string[] };
   /** Architect-leadership wiring (M2-06). Absent: no leadership reconciliation. */
   leadership?: ControllerLeadershipOptions;
+  /**
+   * Secret leak guard (M9-02, ADR-041 decision 2): scanned before
+   * `running → awaiting-review`; a hit refuses the transition with reason
+   * `secret-detected`. The guard receives the task branch's base ref and
+   * its checkout path (both may be absent/null — then it scans nothing)
+   * and returns findings naming file and line only, never a secret value.
+   * Absent: no scan (existing behaviour).
+   */
+  leakGuard?: ((input: {
+    taskId: string;
+    projectId: string;
+    branch: string | null;
+    baseRef: string | null;
+    checkoutPath: string | null;
+  }) => Array<{ file: string; line: number; kind: string }>) | undefined;
+  /** Task checkout locator for the leak guard (M9-02): `<data>/checkouts/<project>/<task>` by default in serve. */
+  checkoutPathFor?: ((projectId: string, taskId: string) => string | null) | undefined;
 }
 
 /** Options for the transition chokepoint. */

@@ -13,11 +13,13 @@ import { VERSION } from '../index.ts';
 import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
 import { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from '../store/index.ts';
-import type { Store, StoredAccount, StoredEvent, StoredSkillIntake } from '../store/index.ts';
+import type { Store, StoredAccount, StoredEvent, StoredSkillIntake, StoredVaultKey } from '../store/index.ts';
 import { catalogueStatus } from '../catalogue/index.ts';
 import { skillPathsFor, verdictFor } from '../skills/index.ts';
 import type { SkillPathPlatform } from '../skills/index.ts';
 import { describeForApproval } from '../plugins/index.ts';
+import { serializeVaultKey, VaultError } from '../vault/index.ts';
+import type { VaultStatus } from '../vault/index.ts';
 import { admit } from './admit.ts';
 import { requireBearerToken } from './token.ts';
 import { ApiError } from './types.ts';
@@ -114,6 +116,23 @@ export interface LicencesSeam {
 }
 
 /**
+ * Injected key-vault service (M9-02, ADR-041 decision 2): serve passes the
+ * controller-owned vault service through `createApiServer` options. The api
+ * module reads metadata from the store for the read routes and delegates
+ * every secret-bearing write through the seam, registering each accepted
+ * secret with the shared redactor so it can never be echoed (ADR-033).
+ * Absent ⇒ the vault routes answer 501 like other unwired seams.
+ */
+export interface VaultSeam {
+  status(): VaultStatus;
+  addKey(input: { provider: string; label: string; account?: string | undefined; secret: string; expiresAt?: number | undefined }): import('../vault/index.ts').VaultKey;
+  applyCommand(id: string, input: { command: string; secret?: string | undefined; remindAt?: number | undefined }): Promise<{ key: import('../vault/index.ts').VaultKey; result?: import('../vault/index.ts').ConnectionTestResult | undefined }>;
+  removeKey(id: string): boolean;
+  exportBundle(passphrase: string): string;
+  importBundle(file: string, passphrase: string): { imported: number; skipped: number };
+}
+
+/**
  * Injected learning aids view (M6-04, DW-021; ADR-017/018/025): serve passes
  * the controller-owned learning module's aids (structure view, Git command
  * equivalents, checklist entry point) through `createApiServer` options. The
@@ -135,7 +154,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'vault-status' | 'vault-keys' | 'vault-command';
 }
 
 const ROUTES: readonly Route[] = [
@@ -260,6 +279,19 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'remote', 'pair'], scope: 'read', kind: 'pair-redeem' },
   { method: 'POST', segments: ['v1', 'remote', 'revoke'], scope: 'local', kind: 'remote-revoke' },
   { method: 'GET', segments: ['v1', 'remote', 'access'], scope: 'local', kind: 'remote-access' },
+  // --- M9-02 key vault (ADR-041 decision 2; DW-006/DW-023) ---
+  // Status and list are read-scope and store-backed (metadata only — the
+  // secret value never enters the store); every mutation is local-scope and
+  // delegates to the vault seam, gated server-side by the human-principal
+  // check in the serve handler. Secrets are accepted only in POST bodies,
+  // registered with the redactor, and never returned.
+  { method: 'GET', segments: ['v1', 'vault', 'status'], scope: 'read', kind: 'vault-status' },
+  { method: 'GET', segments: ['v1', 'vault', 'keys'], scope: 'read', kind: 'vault-keys' },
+  { method: 'POST', segments: ['v1', 'vault', 'keys'], scope: 'local', kind: 'vault-command' },
+  { method: 'POST', segments: ['v1', 'vault', 'keys', ':id', 'commands'], scope: 'local', kind: 'vault-command' },
+  { method: 'DELETE', segments: ['v1', 'vault', 'keys', ':id'], scope: 'local', kind: 'vault-command' },
+  { method: 'POST', segments: ['v1', 'vault', 'export'], scope: 'local', kind: 'vault-command' },
+  { method: 'POST', segments: ['v1', 'vault', 'import'], scope: 'local', kind: 'vault-command' },
 ];
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
@@ -434,6 +466,8 @@ interface ApiInternals {
   learning?: LearningSeam | undefined;
   /** Injected licences seam (M5-02); absent ⇒ route answers 501. */
   licences?: LicencesSeam | undefined;
+  /** Injected vault seam (M9-02); absent ⇒ vault routes answer 501. */
+  vault?: VaultSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -619,7 +653,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; vault?: VaultSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -639,6 +673,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     quota: options.quota,
     learning: options.learning,
     licences: options.licences,
+    vault: options.vault,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -697,6 +732,142 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
       const code = typeof e.code === 'string' && e.code !== '' ? e.code : (status === 500 ? 'internal' : 'bad-request');
       const message = typeof e.message === 'string' && e.message !== '' ? e.message : errorMessageFor(code);
       writeEnvelope(res, status, code, message, redactor);
+    }
+  }
+
+  /**
+   * Vault mutations (M9-02, ADR-041 decision 2): the body is parsed here,
+   * every secret-shaped field is registered with the redactor before use,
+   * then the injected vault seam (controller-owned) applies the operation
+   * after the human-principal check the serve handler performs. Responses
+   * carry metadata only — a secret is never returned or echoed, and the
+   * request body is never logged.
+   */
+  async function handleVaultCommand(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    path: string,
+    principal: Principal,
+    scopes: readonly Scope[],
+    method: 'POST' | 'DELETE',
+  ): Promise<void> {
+    if (!internals.vault) {
+      writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+      return;
+    }
+    // Human-principal gate (ADR-017/018): scope admission alone never
+    // authorises a vault mutation; a remote/agent/architect principal is
+    // refused before the body is even read.
+    if (principal.kind === 'remote' || !scopes.includes('local')) {
+      writeEnvelope(res, 403, 'insufficient-scope', 'a human principal at the local CLI/TUI/UI is required to change vault state', redactor);
+      return;
+    }
+    let body: Record<string, unknown> = {};
+    if (method === 'POST') {
+      const raw = await readBody(req);
+      if (raw.trim() !== '') {
+        try {
+          const parsed = JSON.parse(raw) as unknown;
+          if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            body = parsed as Record<string, unknown>;
+          }
+        } catch {
+          writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+          return;
+        }
+      }
+    }
+    // Register every secret-shaped field with the redactor BEFORE any use,
+    // so neither an error message nor a stored event can echo it.
+    for (const field of ['secret', 'passphrase']) {
+      const value = body[field];
+      if (typeof value === 'string' && value !== '') redactor.registerSecret(value);
+    }
+    const vault = internals.vault;
+    const fail = (err: unknown): void => {
+      if (err instanceof VaultError) {
+        const status = err.code === 'not-found' ? 404 : err.code === 'unavailable' ? 503 : 400;
+        writeEnvelope(res, status, err.code === 'not-found' ? 'not-found' : err.code, err.message, redactor);
+        return;
+      }
+      const message = err instanceof Error ? err.message : 'internal error';
+      writeEnvelope(res, 500, 'internal', message, redactor);
+    };
+    try {
+      if (method === 'DELETE') {
+        const m = /^\/v1\/vault\/keys\/([^/]+)$/.exec(path);
+        const id = m ? decodeURIComponent(m[1] as string) : '';
+        if (id === '') {
+          writeEnvelope(res, 400, 'bad-request', 'vault key id is required', redactor);
+          return;
+        }
+        if (!vault.removeKey(id)) {
+          writeEnvelope(res, 404, 'not-found', `unknown vault key "${id}"`, redactor);
+          return;
+        }
+        writeJson(res, 200, { removed: true }, redactor);
+        return;
+      }
+      if (path === '/v1/vault/keys') {
+        const provider = typeof body.provider === 'string' ? body.provider : '';
+        const label = typeof body.label === 'string' ? body.label : '';
+        const secret = typeof body.secret === 'string' ? body.secret : '';
+        if (secret.trim() === '') {
+          writeEnvelope(res, 400, 'bad-request', 'secret is required', redactor);
+          return;
+        }
+        const expiresAt = typeof body.expiresAt === 'string' ? Date.parse(body.expiresAt) : NaN;
+        const key = vault.addKey({
+          provider,
+          label,
+          ...(typeof body.account === 'string' && body.account !== '' ? { account: body.account } : {}),
+          secret,
+          ...(Number.isFinite(expiresAt) ? { expiresAt } : {}),
+        });
+        writeJson(res, 201, { key }, redactor);
+        return;
+      }
+      const commandsMatch = /^\/v1\/vault\/keys\/([^/]+)\/commands$/.exec(path);
+      if (commandsMatch) {
+        const id = decodeURIComponent(commandsMatch[1] as string);
+        const command = typeof body.command === 'string' ? body.command : '';
+        if (command !== 'verify' && command !== 'rotate' && command !== 'set-reminder') {
+          writeEnvelope(res, 400, 'bad-request', `unknown vault command "${command}"`, redactor);
+          return;
+        }
+        const remindAt = typeof body.remindAt === 'string' ? Date.parse(body.remindAt) : NaN;
+        const outcome = await vault.applyCommand(id, {
+          command,
+          ...(typeof body.secret === 'string' ? { secret: body.secret } : {}),
+          ...(Number.isFinite(remindAt) ? { remindAt } : {}),
+        });
+        writeJson(res, 200, outcome.result !== undefined ? { key: outcome.key, result: outcome.result } : { key: outcome.key }, redactor);
+        return;
+      }
+      if (path === '/v1/vault/export') {
+        const passphrase = typeof body.passphrase === 'string' ? body.passphrase : '';
+        if (passphrase.trim() === '') {
+          writeEnvelope(res, 400, 'bad-request', 'passphrase is required', redactor);
+          return;
+        }
+        const file = vault.exportBundle(passphrase);
+        writeJson(res, 200, { file }, redactor);
+        return;
+      }
+      if (path === '/v1/vault/import') {
+        const file = typeof body.file === 'string' ? body.file : '';
+        const passphrase = typeof body.passphrase === 'string' ? body.passphrase : '';
+        if (file === '' || passphrase.trim() === '') {
+          writeEnvelope(res, 400, 'bad-request', 'file and passphrase are required', redactor);
+          return;
+        }
+        const result = vault.importBundle(file, passphrase);
+        writeJson(res, 200, result, redactor);
+        return;
+      }
+      writeEnvelope(res, 404, 'not-found', 'unknown vault path', redactor);
+    } catch (err) {
+      fail(err);
     }
   }
 
@@ -1502,6 +1673,36 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               createdAt: p.createdAt,
             }));
             writeJson(res, 200, { projects }, redactor);
+            return;
+          }
+          case 'vault-status': {
+            // M9-02 (ADR-041 decision 2): detection from the injected vault
+            // seam; metadata never carries a secret. Absent seam ⇒ 501.
+            if (!internals.vault) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            writeJson(res, 200, internals.vault.status(), redactor);
+            return;
+          }
+          case 'vault-keys': {
+            // M9-02: metadata rows only (fingerprint = last 4 chars). The
+            // secret value is not in the store and never returned.
+            if (!internals.vault) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const keys = internals.store.listVaultKeys().map((row: StoredVaultKey) => serializeVaultKey(row));
+            writeJson(res, 200, { keys }, redactor);
+            return;
+          }
+          case 'vault-command': {
+            // M9-02: secret-bearing mutations. Admission (`local` scope)
+            // already ran; the serve handler re-gates with the
+            // human-principal check before any write. Every accepted
+            // secret is registered with the redactor first, so no error,
+            // event or response can echo it (ADR-033).
+            await handleVaultCommand(req, res, url.pathname, principal, scopes, method === 'DELETE' ? 'DELETE' : 'POST');
             return;
           }
           case 'command': {

@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { VERSION } from '../index.ts';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXPECTED_API_MAJOR } from './client.ts';
+import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXIT_NOT_ADMITTED, EXIT_FAILURE, EXPECTED_API_MAJOR } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import { runServe, parseServeRemoteHosts } from './serve.ts';
 import { runDoctor } from './doctor.ts';
@@ -130,7 +130,7 @@ const COMMAND_USAGE: Record<string, string> = {
   serve: 'Usage: devweft serve [--remote-host <host>] [--port <n>]\n  Start the controller and loopback API (remote mode off by default).',
   status: 'Usage: devweft status [--project <id>]\n  Controller status (version + task counts).',
   tasks: 'Usage: devweft tasks --project <id>\n  List tasks (alias of `task list`).',
-  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n  Task lifecycle commands.',
+  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n  Task lifecycle commands. `task plan` accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold.',
   project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
   doctor: 'Usage: devweft doctor [--bundle]\n  Diagnose the installation.',
@@ -804,25 +804,47 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
   const sub = args[0] ?? '';
   const rest = args.slice(1);
   if (sub === '' || sub === '--help') {
-    io.stdout(`Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n\nExit codes:\n${EXIT_TABLE}\n`);
+    io.stdout(`Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n  \`task plan\` accepts \`--template <id>\` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold.\n\nExit codes:\n${EXIT_TABLE}\n`);
     return sub === '' ? EXIT_USAGE : EXIT_OK;
   }
 
   if (sub === 'plan') {
-    const p = parseSub(rest, ['project', 'id', 'title', 'objective', 'acceptance', 'scope-in', 'scope-out', 'depends-on', 'branch', 'base-ref', 'source-requirement']);
+    const p = parseSub(rest, ['project', 'id', 'title', 'objective', 'acceptance', 'scope-in', 'scope-out', 'depends-on', 'branch', 'base-ref', 'source-requirement', 'template']);
     if ('error' in p) return usageError(io, p.error);
     const project = p.values.project as string | undefined;
     const id = (p.values.id as string | undefined) ?? p.positionals[0];
-    if (!project || !id) return subUsage(io, 'task plan', '--project <id> --id <id> [--objective …] [--acceptance …]');
+    if (!project || !id) return subUsage(io, 'task plan', '--project <id> --id <id> [--template <id>] [--objective …] [--acceptance …]');
     const clientOrCode = await connect(io, roots, opts.host, opts.port);
     const client = asClient(clientOrCode);
     if (!client) return clientOrCode as number;
+    // M11-04: `--template <id>` pre-fills scaffold fields from the
+    // bundled catalogue (GET /v1/task-templates/:id); explicit flags
+    // win over the scaffold. An unknown id is refused here, before
+    // any create is sent. `--id` stays required (no silent ids).
+    let scaffold: { title?: string; objective?: string; acceptanceCriteria?: string; scopeIn?: string; scopeOut?: string } | undefined;
+    const templateId = p.values.template as string | undefined;
+    if (templateId) {
+      const fetched = await client.request<{ template: { title: string; objective: string; acceptanceCriteria: string; scopeIn?: string; scopeOut?: string } }>('GET', `/v1/task-templates/${encodeURIComponent(templateId)}`);
+      if (!fetched.ok) {
+        // A not-found envelope for this id is a usage error (scenario:
+        // Unknown template id is refused); other failures keep their
+        // mapped exit code (3 not-admitted, 4 unreachable, 1 failure).
+        io.stderr(`devweft task plan: ${fetched.message}\n`);
+        return /unknown task template/.test(fetched.message) ? EXIT_USAGE : fetched.exitCode;
+      }
+      scaffold = fetched.value.template;
+    }
     const body: Record<string, unknown> = { projectId: project, id };
     if (p.values.title) body.title = p.values.title;
+    else if (scaffold?.title) body.title = scaffold.title;
     if (p.values.objective) body.objective = p.values.objective;
+    else if (scaffold?.objective) body.objective = scaffold.objective;
     if (p.values.acceptance) body.acceptanceCriteria = p.values.acceptance;
+    else if (scaffold?.acceptanceCriteria) body.acceptanceCriteria = scaffold.acceptanceCriteria;
     if (p.values['scope-in']) body.scopeIn = p.values['scope-in'];
+    else if (scaffold?.scopeIn) body.scopeIn = scaffold.scopeIn;
     if (p.values['scope-out']) body.scopeOut = p.values['scope-out'];
+    else if (scaffold?.scopeOut) body.scopeOut = scaffold.scopeOut;
     if (p.values.branch) body.branch = p.values.branch;
     if (p.values['base-ref']) body.baseRef = p.values['base-ref'];
     if (p.values['source-requirement']) body.sourceRequirement = p.values['source-requirement'];

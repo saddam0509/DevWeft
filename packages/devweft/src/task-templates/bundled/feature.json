@@ -1,0 +1,10 @@
+{
+  "id": "feature",
+  "title": "Feature",
+  "description": "Implement a new capability: state the outcome, build it behind the existing interfaces, and cover it with tests.",
+  "objective": "Implement the requested capability end to end, following the existing patterns and interfaces of the surrounding code.",
+  "acceptanceCriteria": "The capability works as described; tests cover the new behaviour including failure paths; existing tests keep passing; user-facing text is complete.",
+  "scopeIn": "The requested capability and the tests that prove it.",
+  "scopeOut": "Out-of-scope polish, unrelated refactors, and follow-up features.",
+  "version": 1
+}

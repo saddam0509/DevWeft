@@ -1,0 +1,10 @@
+{
+  "id": "investigate",
+  "title": "Investigate",
+  "description": "Research a question or problem and report findings with evidence, without changing product behaviour.",
+  "objective": "Investigate the question, gather primary-source evidence, and report what is known, what is uncertain, and what should happen next.",
+  "acceptanceCriteria": "Findings are stated with their evidence and limits; alternatives are considered; a clear recommendation or next step is recorded; no product code changes.",
+  "scopeIn": "Reading, searching, and reproducing the problem locally; writing up the findings.",
+  "scopeOut": "Implementing fixes or features; changing product behaviour.",
+  "version": 1
+}

@@ -20,6 +20,8 @@ export interface PaletteActions {
   openTask: (taskId: string) => void;
   toggleTheme: () => void;
   retryView: () => void;
+  /** M11-04: opens the New-task dialog on the Tasks view. */
+  openNewTask: () => void;
 }
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -101,6 +103,8 @@ export function CommandPalette({
       actions.toggleTheme();
     } else if (item.id === 'retry-view') {
       actions.retryView();
+    } else if (item.id === 'new-task') {
+      actions.openNewTask();
     } else if (item.id === 'open-palette') {
       return; // already open
     }

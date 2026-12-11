@@ -985,6 +985,65 @@ tbody tr:nth-child(even) {
   margin-bottom: var(--space-2);
 }
 
+/* New-task dialog (M11-04): centred modal dialog in the shell
+   pattern (overlay + raised panel, focus trap, Escape). */
+.new-task-content {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(34rem, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  z-index: 71;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-panel), inset 0 1px 0 var(--edge-highlight);
+  padding: var(--space-3);
+}
+
+.new-task-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: var(--space-2);
+}
+
+.new-task-field label {
+  font-weight: 600;
+}
+
+.new-task-field textarea {
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font: inherit;
+  color: inherit;
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.new-task-error {
+  color: var(--danger, #e5484d);
+  border: 1px solid var(--danger, #e5484d);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.7rem;
+}
+
+.new-task-actions {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+}
+
+.tasks-new-row {
+  margin-bottom: var(--space-2);
+}
+
 .filter-chips {
   display: flex;
   flex-wrap: wrap;

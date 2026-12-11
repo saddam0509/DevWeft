@@ -18,12 +18,13 @@ export interface PaletteItem {
   detail: string;
 }
 
-export type PaletteActionId = 'toggle-theme' | 'retry-view' | 'open-palette';
+export type PaletteActionId = 'toggle-theme' | 'retry-view' | 'open-palette' | 'new-task';
 
 const ACTION_LABELS: Record<PaletteActionId, string> = {
   'toggle-theme': 'Toggle theme (dark / light)',
   'retry-view': 'Retry current view',
   'open-palette': 'Open command palette',
+  'new-task': 'New task',
 };
 
 /** Section labels as shown in the sidebar (kept in sync by test). */

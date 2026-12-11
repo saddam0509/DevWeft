@@ -349,7 +349,7 @@ export function resolveAgentHomeFolders(
  *
  * Delivered through the spec's ordinary `writablePaths` /
  * `readOnlyPaths` (never the L1-only `agent*Paths` fields), so at L1
- * the state folder is writable while at sealed L2 the sandbox's own
+ * both folders are read-only; at sealed L2 the sandbox's own
  * rules make every listed path read-only and drop only home-covering
  * mounts — the scoped state folder survives as read-only.
  */

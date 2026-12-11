@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "tokeneconomizer@tokeneconomizer": true,
+    "egm@egm": true
+  }
+}

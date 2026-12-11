@@ -24,7 +24,14 @@ import { SECTION_LABELS } from './palette.ts';
 import { SECTION_ICONS } from './section-icons.ts';
 import { BottomBar } from './bottom-bar.ts';
 import { ProjectSwitcher } from './project-switcher.ts';
-import { loadProjects, readStoredProject, resolveProjectSelection, type ProjectSummary } from './projects.ts';
+import { registerProject } from './api.ts';
+import {
+  loadProjects,
+  readStoredProject,
+  resolveProjectSelection,
+  type ProjectRegistrationInput,
+  type ProjectSummary,
+} from './projects.ts';
 import { initialTheme, nextTheme, storeTheme, type ThemeName } from './theme.ts';
 
 export { SECTION_ICONS };
@@ -211,7 +218,7 @@ export function AuroraLayer() {
 }
 
 export function TopBar({
-  projects, currentProject, projectsLoading, onSelectProject, onAddProject, onSubmitNewProject, showAddProjectForm,
+  projects, currentProject, projectsLoading, onSelectProject, onAddProject, onRegisterProject, registerError, registering, registrationInput, onRegistrationChange, projectRegistrationDisabledReason, showAddProjectForm, onCloseAddProjectForm,
   connection, theme, onToggleTheme, onOpenPalette,
 }: {
   projects: readonly ProjectSummary[];
@@ -219,14 +226,25 @@ export function TopBar({
   projectsLoading: boolean;
   onSelectProject: (id: string) => void;
   onAddProject: () => void;
-  onSubmitNewProject: (id: string) => void;
+  /** Register through the controller (m12 task 1.1); the shell selects only the confirmed row. */
+  onRegisterProject: (input: ProjectRegistrationInput) => void;
+  /** Verbatim controller refusal for the open form, if any (m12 task 1.1). */
+  registerError: string | null;
+  /** True while the registration POST is in flight (single-flight). */
+  registering: boolean;
+  /** Controlled form values — preserved across refusals (m12 task 1.1). */
+  registrationInput: ProjectRegistrationInput;
+  onRegistrationChange: (input: ProjectRegistrationInput) => void;
+  /** Why the register action is unavailable (scope/locked), if it is (m12 task 1.1). */
+  projectRegistrationDisabledReason: string | null;
   showAddProjectForm: boolean;
+  onCloseAddProjectForm: () => void;
   connection: ConnectionState;
   theme: ThemeName;
   onToggleTheme: () => void;
   onOpenPalette: () => void;
 }) {
-  const newProjectRef = useRef<HTMLInputElement | null>(null);
+  const registrationDisabled = projectRegistrationDisabledReason !== null || registering;
   return (
     <header className="topbar">
       <h1>DevWeft</h1>
@@ -239,16 +257,54 @@ export function TopBar({
       />
       {showAddProjectForm ? (
         <form
-          className="project-switcher"
+          className="project-register-form"
+          aria-describedby={registerError ? 'project-register-error' : undefined}
           onSubmit={(e) => {
             e.preventDefault();
-            const id = newProjectRef.current?.value.trim();
-            if (id) onSubmitNewProject(id);
+            if (!registrationDisabled) onRegisterProject(registrationInput);
           }}
         >
-          <label htmlFor="project-id">Project</label>
-          <input id="project-id" ref={newProjectRef} autoFocus placeholder="project id" />
-          <button type="submit">Load project</button>
+          <span className="project-register-field">
+            <label htmlFor="project-register-id">Project id</label>
+            <input
+              id="project-register-id"
+              autoFocus
+              placeholder="project id"
+              value={registrationInput.id}
+              disabled={registering}
+              onChange={(e) => onRegistrationChange({ ...registrationInput, id: e.target.value })}
+            />
+          </span>
+          <span className="project-register-field">
+            <label htmlFor="project-register-path">Repository path</label>
+            <input
+              id="project-register-path"
+              placeholder="/absolute/path/to/repo"
+              value={registrationInput.repositoryPath}
+              disabled={registering}
+              onChange={(e) => onRegistrationChange({ ...registrationInput, repositoryPath: e.target.value })}
+            />
+          </span>
+          <span className="project-register-field">
+            <label htmlFor="project-register-branch">Target branch</label>
+            <input
+              id="project-register-branch"
+              placeholder="main"
+              value={registrationInput.targetBranch}
+              disabled={registering}
+              onChange={(e) => onRegistrationChange({ ...registrationInput, targetBranch: e.target.value })}
+            />
+          </span>
+          <button type="submit" className="btn-primary" disabled={registrationDisabled} aria-describedby={projectRegistrationDisabledReason ? 'project-register-scope-note' : undefined}>
+            {registering ? 'Registering…' : 'Register project'}
+          </button>
+          <button type="button" onClick={onCloseAddProjectForm}>Cancel</button>
+          {projectRegistrationDisabledReason ? (
+            <p id="project-register-scope-note" className="project-register-note" role="note">{projectRegistrationDisabledReason}</p>
+          ) : null}
+          {registerError ? (
+            <p id="project-register-error" className="project-register-error" role="alert">{registerError}</p>
+          ) : null}
         </form>
       ) : null}
       <ConnectionPill state={connection} />
@@ -348,6 +404,12 @@ export interface AppShellProps {
   /** Loaded project id (the Tasks/Approvals views read this project). */
   projectId: string;
   onSelectProject: (id: string) => void;
+  /**
+   * Why project registration is unavailable in this session (no local
+   * scope, m12 task 1.1), or null when registration may be offered.
+   * Presentation only — the controller still authorises every POST.
+   */
+  projectRegistrationDisabledReason?: string | null;
   connection: ConnectionState;
   onOpenPalette: () => void;
   /** Theme state lifted to App so the palette's toggle shares one path. */
@@ -443,7 +505,7 @@ export function MoreSheet({
 }
 
 export function AppShell({
-  section, onSelectSection, projectId, onSelectProject,
+  section, onSelectSection, projectId, onSelectProject, projectRegistrationDisabledReason,
   connection, onOpenPalette, theme: themeProp, onToggleTheme: onToggleThemeProp,
   children,
 }: AppShellProps) {
@@ -455,6 +517,17 @@ export function AppShell({
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [showAddProjectForm, setShowAddProjectForm] = useState(false);
+  // m12 task 1.1: controlled registration form. Values survive a
+  // refusal so the user edits and retries; only a controller-confirmed
+  // row (exactly validated in projects.ts) is ever selected.
+  const [registrationInput, setRegistrationInput] = useState<ProjectRegistrationInput>({
+    id: '',
+    repositoryPath: '',
+    targetBranch: '',
+  });
+  const [registerError, setRegisterError] = useState<string | null>(null);
+  const [registering, setRegistering] = useState(false);
+  const registeringRef = useRef(false);
 
   const reloadProjects = useCallback(async (): Promise<void> => {
     setProjectsLoading(true);
@@ -484,8 +557,51 @@ export function AppShell({
 
   const currentProject = projectId;
   const addProject = useCallback((): void => {
+    setRegisterError(null);
     setShowAddProjectForm((v) => !v);
   }, []);
+
+  const closeAddProjectForm = useCallback((): void => {
+    setShowAddProjectForm(false);
+    setRegisterError(null);
+  }, []);
+
+  const handleRegistrationChange = useCallback((input: ProjectRegistrationInput): void => {
+    setRegistrationInput(input);
+    setRegisterError(null);
+  }, []);
+
+  const register = useCallback(async (input: ProjectRegistrationInput): Promise<void> => {
+    // Single-flight (m12 task 1.1): a second submit while the POST is
+    // pending sends nothing — the form's button is also disabled.
+    if (registeringRef.current) return;
+    registeringRef.current = true;
+    setRegistering(true);
+    setRegisterError(null);
+    try {
+      const result = await registerProject(input);
+      if (!result.ok) {
+        // Refusal (scope, duplicate, malformed input, network): show
+        // the verbatim controller message, keep every field, and
+        // select nothing — entered ids are never trusted locally.
+        setRegisterError(result.serverMessage ?? result.failure.message);
+        return;
+      }
+      const confirmed = result.value;
+      // Merge the canonical row into the registry (dedup by id), then
+      // select exactly the returned id. The reconciliation effect
+      // above sees the id in the registry and keeps it; a reload that
+      // fails afterwards cannot un-confirm this registration.
+      setProjects((prev) => [...prev.filter((p) => p.id !== confirmed.id), confirmed]);
+      setShowAddProjectForm(false);
+      setRegisterError(null);
+      setRegistrationInput({ id: '', repositoryPath: '', targetBranch: '' });
+      onSelectProject(confirmed.id);
+    } finally {
+      registeringRef.current = false;
+      setRegistering(false);
+    }
+  }, [onSelectProject]);
 
   return (
     <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
@@ -497,10 +613,16 @@ export function AppShell({
         projects={projects}
         currentProject={currentProject}
         projectsLoading={projectsLoading}
-        onSelectProject={(id) => { onSelectProject(id); setShowAddProjectForm(false); }}
+        onSelectProject={(id) => { onSelectProject(id); closeAddProjectForm(); }}
         onAddProject={addProject}
-        onSubmitNewProject={(id) => { onSelectProject(id); setShowAddProjectForm(false); }}
+        onRegisterProject={(input) => void register(input)}
+        registerError={registerError}
+        registering={registering}
+        registrationInput={registrationInput}
+        onRegistrationChange={handleRegistrationChange}
+        projectRegistrationDisabledReason={projectRegistrationDisabledReason ?? null}
         showAddProjectForm={showAddProjectForm}
+        onCloseAddProjectForm={closeAddProjectForm}
         connection={connection}
         theme={theme}
         onToggleTheme={toggleTheme}

@@ -180,6 +180,44 @@ export async function sessionScopes(): Promise<readonly string[]> {
   return result.ok ? ['local'] : [];
 }
 
+// --- Project registration (m12-web-project-registration task 1.1;
+// DW-003, ADR-019/041): the existing local-scope `POST /v1/projects`
+// route (api.ts route table, kind `command`) — the server validates
+// slug, absolute existing git work tree and duplicates, canonicalises
+// the path, and returns `{ project }`. The shell selects only that
+// confirmed row; refusals ride along verbatim so entered fields stay.
+
+import { parseRegisteredProject, registrationBody, type ProjectRegistrationInput, type ProjectSummary } from './projects.ts';
+
+export type { ProjectRegistrationInput, ProjectSummary } from './projects.ts';
+
+/**
+ * Register one project (`POST /v1/projects`, local scope). A 2xx with a
+ * malformed body is a failure, never a selection — `{ project }` must
+ * pass the exact row validation in projects.ts. The refusal message
+ * rides along verbatim (`serverMessage`) so the form can show exactly
+ * what the controller said while keeping the user's edits.
+ */
+export async function registerProject(
+  input: ProjectRegistrationInput,
+): Promise<ApiResult<ProjectSummary> & { serverMessage?: string | undefined }> {
+  const result = await sendJson('/v1/projects', 'POST', registrationBody(input));
+  if (!result.ok) return result;
+  const project = parseRegisteredProject(result.value);
+  if (project === null) {
+    return {
+      ok: false,
+      failure: classifyFailure({
+        kind: 'envelope',
+        status: 502,
+        code: 'malformed-response',
+        message: 'The controller responded without a confirmed project; nothing was selected. Reload the project list and try again.',
+      }),
+    };
+  }
+  return { ok: true, value: project };
+}
+
 /** The recorded diff text for a task (M5-02): '' when none is recorded. */
 export async function getTaskDiff(taskId: string): Promise<ApiResult<string>> {
   const result = await getJson(`/v1/tasks/${encodeURIComponent(taskId)}/diff`);

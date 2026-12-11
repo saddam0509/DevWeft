@@ -947,3 +947,63 @@ test('logs --task -f flood of 10,000 lines is consumed in order without stalling
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+// M10-02 (ADR-042; DW-005/DW-011): `task egm-review` posts the command
+// through the loopback client only. Against a fresh serve (no
+// candidates at all) the reviewer is unavailable and the CLI prints
+// the reason — no agent and no paid model is ever substituted. The
+// completed-path rendering (counts/review folder) is covered by the
+// in-process serve tests and the fake-claude machine check (9.2).
+test('task egm-review prints unavailable with reason, and --json carries it (scenario: EGM review prints the outcome)', async () => {
+  const home = tempHome();
+  const serve = await startServe(home);
+  const env = envFor(home);
+  try {
+    const plan = await runCli([
+      'task', 'plan', '--project', 'p1', '--id', 't1',
+      '--objective', 'Ship the thing', '--acceptance', 'Tests pass',
+    ], { env });
+    assert.equal(plan.code, 0, plan.stderr);
+
+    const res = await runCli(['task', 'egm-review', 't1'], { env });
+    assert.equal(res.code, 0, `${res.stdout} ${res.stderr}`);
+    assert.match(res.stdout, /egm-review t1: unavailable/);
+    assert.match(res.stdout, /Claude Code|reviewer/);
+
+    const json = await runCli(['task', 'egm-review', 't1', '--json'], { env });
+    assert.equal(json.code, 0, json.stderr);
+    const outcome = JSON.parse(json.stdout.trim()) as Record<string, unknown>;
+    assert.equal(outcome.outcome, 'unavailable');
+    assert.equal(outcome.blockers, null);
+
+    // Task detail carries the finished summary; status line renders it.
+    const detail = await runCli(['task', 'status', 't1'], { env });
+    assert.equal(detail.code, 0, detail.stderr);
+    assert.match(detail.stdout, /egm-review: unavailable/);
+
+    const status = await runCli(['status'], { env });
+    assert.equal(status.code, 0, status.stderr);
+    assert.match(status.stdout, /egm-review t1: unavailable/);
+
+    // Command help mentions egm-review.
+    const help = await runCli(['task', '--help'], { env });
+    assert.equal(help.code, 0, help.stderr);
+    assert.ok(help.stdout.includes('egm-review'), help.stdout);
+  } finally {
+    await serve.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('task egm-review with no controller exits 4 and opens no store (scenario: EGM review subcommand with no controller is unreachable)', async () => {
+  const home = tempHome();
+  try {
+    const res = await runCli(['task', 'egm-review', 't1'], { env: envFor(home) });
+    assert.equal(res.code, 4, `${res.stdout} ${res.stderr}`);
+    assert.match(res.stderr, /controller unreachable/);
+    // No store was opened by the CLI: no data/db artifacts beyond config.
+    assert.ok(!existsSync(join(home, 'data', 'devweft.db')), 'CLI must never open the store');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

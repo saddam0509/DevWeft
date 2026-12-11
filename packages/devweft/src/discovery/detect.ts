@@ -68,13 +68,43 @@ function unknownPlugins(): DiscoveryPlugin[] {
   return AGENT_PLUGIN_IDS.map(unknownPlugin);
 }
 
+/** Known marketplaces (M10-02 D-N3): plugin name ↔ its one true marketplace. */
+const KNOWN_MARKETPLACES: Readonly<Record<string, string>> = {
+  tokeneconomizer: 'tokeneconomizer',
+  egm: 'egm',
+};
+
+export interface PluginListParseOptions {
+  /** Pinned local clone dirs whose entries count as the real plugin (source/path inside). */
+  knownCloneDirs?: readonly string[] | undefined;
+}
+
+/** True when an entry's source/path sits inside a pinned clone directory. */
+function inKnownClone(e: { source?: unknown; path?: unknown }, pid: string, opts?: PluginListParseOptions): boolean {
+  const dirs = opts?.knownCloneDirs ?? [];
+  if (dirs.length === 0) return false;
+  const candidates = [e.source, e.path].filter((v): v is string => typeof v === 'string' && v.length > 0);
+  return candidates.some((c) =>
+    dirs.some((d) => {
+      const base = `${d.replace(/[\\/]+$/, '')}`;
+      const under = c.startsWith(`${base}/`) || c.startsWith(`${base}\\`) || c === base;
+      if (!under) return false;
+      // The clone for this plugin id ends with the plugin name segment.
+      const tail = base.split(/[\\/]/).filter(Boolean).pop();
+      return tail === pid;
+    }),
+  );
+}
+
 /**
- * Parse a `claude plugin list --json` payload (M10-01): a JSON array of
- * `{ id: "<name>@<marketplace>", enabled?, version? }`. Entries whose id
- * starts with `tokeneconomizer@`/`egm@` map to the contract rows; any
+ * Parse a `claude plugin list --json` payload (M10-01; look-alike-safe
+ * since M10-02 D-N3): a JSON array of `{ id: "<name>@<marketplace>",
+ * enabled?, version? }`. An entry counts as the real plugin only from
+ * its known marketplace (or a pinned local clone source); any other
+ * marketplace is reported as a look-alike, never counted. Any
  * malformed payload ⇒ both unknown.
  */
-export function parseClaudePluginList(stdout: string): DiscoveryPlugin[] {
+export function parseClaudePluginList(stdout: string, opts?: PluginListParseOptions): DiscoveryPlugin[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout) as unknown;
@@ -83,30 +113,46 @@ export function parseClaudePluginList(stdout: string): DiscoveryPlugin[] {
   }
   if (!Array.isArray(parsed)) return unknownPlugins();
   const byId = new Map<string, DiscoveryPlugin>();
+  const lookAlikes = new Set<string>();
   for (const entry of parsed) {
     if (typeof entry !== 'object' || entry === null) continue;
-    const e = entry as { id?: unknown; enabled?: unknown; version?: unknown };
+    const e = entry as { id?: unknown; enabled?: unknown; version?: unknown; source?: unknown; path?: unknown };
     if (typeof e.id !== 'string') continue;
     for (const pid of AGENT_PLUGIN_IDS) {
-      if (e.id === pid || e.id.startsWith(`${pid}@`)) {
-        byId.set(pid, {
-          id: pid,
-          installed: true,
-          enabled: typeof e.enabled === 'boolean' ? e.enabled : null,
-          version: typeof e.version === 'string' && e.version.length > 0 ? e.version.slice(0, MAX_VERSION_CHARS) : null,
-        });
+      const at = e.id.indexOf('@');
+      const name = at >= 0 ? e.id.slice(0, at) : e.id;
+      const marketplace = at >= 0 ? e.id.slice(at + 1) : null;
+      if (name !== pid) continue;
+      const known = marketplace === KNOWN_MARKETPLACES[pid] || marketplace === null || inKnownClone(e, pid, opts);
+      if (!known) {
+        lookAlikes.add(pid);
+        continue;
       }
+      byId.set(pid, {
+        id: pid,
+        installed: true,
+        enabled: typeof e.enabled === 'boolean' ? e.enabled : null,
+        version: typeof e.version === 'string' && e.version.length > 0 ? e.version.slice(0, MAX_VERSION_CHARS) : null,
+      });
     }
   }
-  return AGENT_PLUGIN_IDS.map((pid) => byId.get(pid) ?? { id: pid, installed: false, enabled: null, version: null });
+  return AGENT_PLUGIN_IDS.map((pid) => {
+    const hit = byId.get(pid);
+    if (hit) return hit;
+    if (lookAlikes.has(pid)) return { id: pid, installed: false, enabled: null, version: null, lookAlike: true };
+    return { id: pid, installed: false, enabled: null, version: null };
+  });
 }
 
 /**
- * Parse a `codex plugin list --json` payload (M10-01): `{ installed:
- * [{ pluginId, name?, enabled?, version? }] }`. Matched by `pluginId`
- * prefix or bare `name`; any malformed payload ⇒ both unknown.
+ * Parse a `codex plugin list --json` payload (M10-01; look-alike-safe
+ * since M10-02 D-N3): `{ installed: [{ pluginId, name?, enabled?,
+ * version? }] }`. A `name@marketplace` pluginId counts only from its
+ * known marketplace (or a pinned clone source); a bare `name` match
+ * keeps counting (Codex ids carry no marketplace in the recorded
+ * shape). Any malformed payload ⇒ both unknown.
  */
-export function parseCodexPluginList(stdout: string): DiscoveryPlugin[] {
+export function parseCodexPluginList(stdout: string, opts?: PluginListParseOptions): DiscoveryPlugin[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout) as unknown;
@@ -117,14 +163,26 @@ export function parseCodexPluginList(stdout: string): DiscoveryPlugin[] {
   const installedRaw = (parsed as { installed?: unknown }).installed;
   if (!Array.isArray(installedRaw)) return unknownPlugins();
   const byId = new Map<string, DiscoveryPlugin>();
+  const lookAlikes = new Set<string>();
   for (const entry of installedRaw) {
     if (typeof entry !== 'object' || entry === null) continue;
-    const e = entry as { pluginId?: unknown; name?: unknown; enabled?: unknown; version?: unknown };
+    const e = entry as { pluginId?: unknown; name?: unknown; enabled?: unknown; version?: unknown; source?: unknown; path?: unknown };
     for (const pid of AGENT_PLUGIN_IDS) {
-      const matches =
-        (typeof e.pluginId === 'string' && (e.pluginId === pid || e.pluginId.startsWith(`${pid}@`))) ||
-        (typeof e.name === 'string' && e.name === pid);
-      if (!matches) continue;
+      let known: boolean | null = null;
+      if (typeof e.pluginId === 'string') {
+        const at = e.pluginId.indexOf('@');
+        const namePart = at >= 0 ? e.pluginId.slice(0, at) : e.pluginId;
+        const marketplace = at >= 0 ? e.pluginId.slice(at + 1) : null;
+        if (namePart === pid) {
+          known = marketplace === KNOWN_MARKETPLACES[pid] || marketplace === null || inKnownClone(e, pid, opts);
+        }
+      }
+      if (known === null && typeof e.name === 'string' && e.name === pid) known = true;
+      if (known === null) continue;
+      if (!known) {
+        lookAlikes.add(pid);
+        continue;
+      }
       byId.set(pid, {
         id: pid,
         installed: true,
@@ -133,7 +191,12 @@ export function parseCodexPluginList(stdout: string): DiscoveryPlugin[] {
       });
     }
   }
-  return AGENT_PLUGIN_IDS.map((pid) => byId.get(pid) ?? { id: pid, installed: false, enabled: null, version: null });
+  return AGENT_PLUGIN_IDS.map((pid) => {
+    const hit = byId.get(pid);
+    if (hit) return hit;
+    if (lookAlikes.has(pid)) return { id: pid, installed: false, enabled: null, version: null, lookAlike: true };
+    return { id: pid, installed: false, enabled: null, version: null };
+  });
 }
 
 /** Known provider environment variables (names only; values never read here). */
@@ -596,12 +659,12 @@ export function createDiscoveryService(options: DiscoveryOptions): DiscoveryServ
       if (spec.id === 'claude-code') {
         const res = await runner.run(spec.binary, ['plugin', 'list', '--json'], { timeoutMs: VERSION_TIMEOUT_MS });
         if (!res || res.code !== 0) return unknownPlugins();
-        return parseClaudePluginList(res.stdout);
+        return parseClaudePluginList(res.stdout, { knownCloneDirs: options.knownCloneDirs });
       }
       if (spec.id === 'codex') {
         const res = await runner.run(spec.binary, ['plugin', 'list', '--json'], { timeoutMs: VERSION_TIMEOUT_MS });
         if (!res || res.code !== 0) return unknownPlugins();
-        return parseCodexPluginList(res.stdout);
+        return parseCodexPluginList(res.stdout, { knownCloneDirs: options.knownCloneDirs });
       }
       if (spec.id === 'opencode') {
         const configBase = options.env.XDG_CONFIG_HOME || join(options.homeDir, '.config');

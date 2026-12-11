@@ -17,10 +17,20 @@ export const ROLE_IDS = ['architect', 'planner', 'coder', 'reviewer', 'tester', 
 
 export type RoleId = (typeof ROLE_IDS)[number];
 
+/** M10-02 (ADR-042): when an EGM review runs for the reviewer role. */
+export type EgmReviewMode = 'off' | 'before-start';
+
 export interface RoleRules {
   freeOnly: boolean;
   budgetCeiling: number | null;
   requireToolCalls: boolean;
+  /**
+   * M10-02: `before-start` on the reviewer auto-runs an EGM review when
+   * a task becomes startable; `off` (default) never auto-starts. This
+   * one rule is optional in stored configs (absent ⇒ `off`) so configs
+   * written before the rule stay valid; coercion fills it.
+   */
+  egmReview: EgmReviewMode;
 }
 
 export interface RoleAssignment {
@@ -60,7 +70,7 @@ export const ROLE_RULE_REASONS = {
   priceUnknown: 'price-unknown',
 } as const;
 
-const PERMISSIVE_RULES: RoleRules = { freeOnly: false, budgetCeiling: null, requireToolCalls: false };
+const PERMISSIVE_RULES: RoleRules = { freeOnly: false, budgetCeiling: null, requireToolCalls: false, egmReview: 'off' };
 
 function defaultAssignment(role: RoleId): RoleAssignment {
   return { role, enabled: true, chain: [], rules: { ...PERMISSIVE_RULES } };
@@ -86,7 +96,8 @@ export function assignmentFor(config: RolesConfig, role: RoleId): RoleAssignment
     role: found.role,
     enabled: found.enabled,
     chain: [...found.chain],
-    rules: { ...found.rules },
+    // Stored configs predating M10-02 omit egmReview; fill the default.
+    rules: { ...found.rules, egmReview: found.rules?.egmReview ?? 'off' },
   };
 }
 
@@ -156,9 +167,14 @@ export function validateRolesConfig(value: unknown): string[] {
     }
     const r = rules as Record<string, unknown>;
     for (const key of Object.keys(r)) {
-      if (key !== 'freeOnly' && key !== 'budgetCeiling' && key !== 'requireToolCalls') {
+      if (key !== 'freeOnly' && key !== 'budgetCeiling' && key !== 'requireToolCalls' && key !== 'egmReview') {
         issues.push(`unknown rule "${key}" in ${at}.rules`);
       }
+    }
+    // egmReview is the one optional rule (M10-02): absent ⇒ 'off';
+    // present but unknown value ⇒ named issue, nothing becomes effective.
+    if ('egmReview' in r && r.egmReview !== 'off' && r.egmReview !== 'before-start') {
+      issues.push(`${at}.rules.egmReview must be "off" or "before-start"`);
     }
     if (typeof r.freeOnly !== 'boolean') issues.push(`${at}.rules.freeOnly must be a boolean`);
     if (typeof r.requireToolCalls !== 'boolean') issues.push(`${at}.rules.requireToolCalls must be a boolean`);

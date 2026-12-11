@@ -47,6 +47,7 @@ export {
   stripTrailingCommas,
   tildePath,
 } from './detect.ts';
+export type { PluginListParseOptions } from './detect.ts';
 
 export {
   PROVIDER_BASE_URLS,

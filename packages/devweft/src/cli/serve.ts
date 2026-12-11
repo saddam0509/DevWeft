@@ -8,12 +8,12 @@
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { isAbsolute, join, resolve } from 'node:path';
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { openStore } from '../store/index.ts';
-import type { Store } from '../store/index.ts';
+import type { Store, StoredEvent } from '../store/index.ts';
 import { createLogger } from '../log/index.ts';
 import type { Logger } from '../log/index.ts';
 import { loadConfig, setConfigValue, KEY_SPECS } from '../config/index.ts';
@@ -126,8 +126,10 @@ import {
   parseOpenCodeProviders,
 } from '../discovery/index.ts';
 import type { ConnectionTester, DiscoveryReport, DiscoveryService, KeyResolver } from '../discovery/index.ts';
-import { createAgentPluginsService } from '../agentplugins/index.ts';
-import type { AgentPluginsService } from '../agentplugins/index.ts';
+import { createAgentPluginsService, egmCloneDir, tokenEconomizerCloneDir } from '../agentplugins/index.ts';
+import type { AgentPluginsCommandRunner, AgentPluginsService } from '../agentplugins/index.ts';
+import { resolveReviewerAgent, runEgmReview } from '../egmreview/index.ts';
+import type { EgmReviewDeps, EgmReviewResult, ReviewerResolution } from '../egmreview/index.ts';
 import { priceClass } from '../models/index.ts';
 import type { ModelEntry } from '../models/index.ts';
 import { EXIT_OK, EXIT_FAILURE } from './client.ts';
@@ -1363,6 +1365,29 @@ export class ServeHandler implements TaskCommandHandler {
   private readonly pluginHostOption: PluginHost | undefined;
   private pluginHostInstance: PluginHost | undefined;
   /**
+   * M10-02 (ADR-042): the injected EGM sandbox backend and `claude`
+   * resolution (see constructor options). The review service is built
+   * lazily per run so the configured level/env track the handler.
+   */
+  private readonly egmSandbox: SandboxBackend;
+  private readonly claudeExecutableOption: string | null | undefined;
+  private readonly egmCommandRunnerOption: AgentPluginsCommandRunner | undefined;
+  /**
+   * M10-02 (ADR-042): tasks with an EGM review already started this
+   * serve session (manual or before-start), keyed by task id. Cleared
+   * when the task leaves `ready`, so a later generation reviews again.
+   */
+  private readonly egmReviewStarted = new Set<string>();
+  /**
+   * M10-02 (ADR-042): in-flight review promises by task id
+   * (fire-and-forget safe). A task with a live entry here has a run in
+   * flight IN THIS PROCESS: the before-start trigger must never treat
+   * its pending hold as a restart-interrupted one (the hold stays, no
+   * duplicate run) — restart reconciliation applies only when no run
+   * for the task is live here.
+   */
+  private readonly egmReviewsInFlight = new Map<string, Set<Promise<unknown>>>();
+  /**
    * M9-02 (ADR-041 decision 2; ADR-017 single writer): the controller-owned
    * key-vault service. Built once over the store; the OS backend is
    * detected at startup (secret-tool / keychain / DPAPI / encrypted-file
@@ -1433,6 +1458,23 @@ export class ServeHandler implements TaskCommandHandler {
        * Default: detected at startup over `dataRootPath`.
        */
       vaultService?: VaultService;
+      /**
+       * M10-02 (ADR-042): sandbox backend for EGM review runs. Default:
+       * the system sandbox backend. Tests inject a fake that writes the
+       * five stage reports — no tokens, no network.
+       */
+      egmSandbox?: SandboxBackend;
+      /**
+       * M10-02 (ADR-042): `claude` executable for reviews; `null` forces
+       * unavailable. Default: resolved from PATH (`which claude`).
+       */
+      claudeExecutable?: string | null | undefined;
+      /**
+       * M10-02 (ADR-042): argv runner for the review's git steps
+       * (clone re-pin, `git init`). Default: the process runner. Tests
+       * inject a recording fake — never a real git in a fixture dir.
+       */
+      egmCommandRunner?: AgentPluginsCommandRunner;
     },
   ) {
     this.store = store;
@@ -1457,6 +1499,9 @@ export class ServeHandler implements TaskCommandHandler {
     this.loadCapTracker = createLoadCapTracker(options?.loadCap);
     this.explanationModel = options?.explanationModel;
     this.pluginHostOption = options?.pluginHost;
+    this.egmSandbox = options?.egmSandbox ?? createSandboxBackend();
+    this.claudeExecutableOption = options?.claudeExecutable;
+    this.egmCommandRunnerOption = options?.egmCommandRunner;
     this.reviewOverlayEntries = [...(options?.reviewOverlayEntries ?? [])];
     this.nowFn = options?.now ?? Date.now;
     this.injectedDiscoveryReport = options?.discoveryReport ?? null;
@@ -1656,6 +1701,432 @@ export class ServeHandler implements TaskCommandHandler {
       roles: () => this.currentRoles(),
       preview: () => this.rolesPreview(),
     };
+  }
+
+  // --- M10-02 EGM review step (ADR-042; DW-005, DW-011) -------------------
+
+  /**
+   * Known review-summary shape surfaced by the dashboard and task
+   * detail (M10-02): derived from the `egm-review-finished` event
+   * payload only; counts are `null` when the report did not yield them
+   * (never invented).
+   */
+  private egmReviewSummaryFromPayload(taskId: string, payload: unknown): {
+    taskId: string;
+    outcome: string;
+    reviewerAgent: string | null;
+    blockers: number | null;
+    majors: number | null;
+    nits: number | null;
+    reviewDir: string | null;
+    reports: string[];
+    reason?: string;
+  } {
+    const p = (payload ?? {}) as Record<string, unknown>;
+    const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    return {
+      taskId,
+      outcome: typeof p.outcome === 'string' ? p.outcome : 'failed',
+      reviewerAgent: typeof p.reviewerAgent === 'string' ? p.reviewerAgent : null,
+      blockers: n(p.blockers),
+      majors: n(p.majors),
+      nits: n(p.nits),
+      reviewDir: typeof p.reviewDir === 'string' ? p.reviewDir : null,
+      reports: Array.isArray(p.reports) ? p.reports.filter((r): r is string => typeof r === 'string') : [],
+      ...(typeof p.reason === 'string' && p.reason !== '' ? { reason: p.reason } : {}),
+    };
+  }
+
+  /** Latest finished-review summary per task, derived from the event stream. */
+  private latestEgmReviews(): Map<string, ReturnType<ServeHandler['egmReviewSummaryFromPayload']>> {
+    const latest = new Map<string, ReturnType<ServeHandler['egmReviewSummaryFromPayload']>>();
+    for (const e of this.store.listEvents({ limit: 100000 })) {
+      if (e.kind !== 'egm-review-finished' || e.taskId === null) continue;
+      latest.set(e.taskId, this.egmReviewSummaryFromPayload(e.taskId, e.payload));
+    }
+    return latest;
+  }
+
+  /** Latest finished-review summary for one task (task detail surface). */
+  egmReviewForTask(taskId: string): ReturnType<ServeHandler['egmReviewSummaryFromPayload']> | null {
+    return this.latestEgmReviews().get(taskId) ?? null;
+  }
+
+  /**
+   * Reviewer resolution through the roles preview (M10-02): only a
+   * Claude Code reviewer can run EGM; anything else is unavailable
+   * with a reason — no fallback agent is ever substituted.
+   */
+  private reviewerResolution(): ReviewerResolution {
+    const spend = this.config.get('spendPolicy');
+    return resolveReviewerAgent({
+      roles: this.currentRoles(),
+      candidates: this.currentCandidates(),
+      quota: {
+        role: 'reviewer',
+        minContext: 0,
+        now: Date.now(),
+        policy: {
+          spend: spend === 'budget' ? 'budget' : 'free-only',
+          approvedUnknown: new Set(),
+        },
+        project: { trainingConsent: false },
+      },
+    });
+  }
+
+  /** Source root for change-document copies: the task checkout, else the repository. */
+  private egmSourceRootFor(task: { projectId: string; id: string }): string | null {
+    const checkoutPath = join(this.dataRootPath, 'checkouts', task.projectId, task.id);
+    if (existsSync(checkoutPath)) return checkoutPath;
+    const repository = this.repositories[task.projectId];
+    return typeof repository === 'string' && repository !== '' ? repository : null;
+  }
+
+  /** Runner dependencies for one review (M10-02): real seams, injected sandbox. */
+  private egmReviewDeps(): EgmReviewDeps {
+    const claudeExecutable = this.claudeExecutableOption !== undefined
+      ? this.claudeExecutableOption
+      : resolveCliCommand('claude');
+    return {
+      sandbox: this.egmSandbox,
+      commandRunner: this.egmCommandRunnerOption ?? createProcessCommandRunner(),
+      evidence: createEvidenceStore({ store: this.store, dataRoot: this.dataRootPath }),
+      fileSystem: {
+        exists: (p) => { try { return existsSync(p); } catch { return false; } },
+        readFile: (p) => { try { return readFileSync(p, 'utf8'); } catch { return null; } },
+        writeFile: (p, content) => { writeFileSync(p, content); },
+        mkdirp: (p) => { mkdirSync(p, { recursive: true }); },
+        listDir: (p) => {
+          try { return readdirSync(p); } catch { return []; }
+        },
+      },
+      dataRoot: this.dataRootPath,
+      level: 'L0',
+      now: this.nowFn,
+      ...(claudeExecutable !== null ? { claudeExecutable } : { claudeExecutable: null }),
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        USER: process.env.USER,
+        ...(process.env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY } : {}),
+        ...(process.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR } : {}),
+      },
+    };
+  }
+
+  /**
+   * Run one EGM review end to end (M10-02): append the started event,
+   * run the runner, append the finished event, and hold the task when
+   * a before-start review found blockers. Serve owns the store events;
+   * the runner owns evidence and the process. Never throws into the
+   * tick; the manual command awaits the same promise.
+   */
+  private async runEgmReviewTracked(
+    task: { id: string; projectId: string },
+    trigger: 'manual' | 'before-start',
+    reviewer: ReviewerResolution,
+  ): Promise<EgmReviewResult> {
+    const fresh = this.store.getTask(task.id) ?? { ...task, status: 'ready' };
+    this.store.appendEvent({
+      projectId: task.projectId,
+      taskId: task.id,
+      kind: 'egm-review-started',
+      actor: this.actor,
+      payload: { reviewerAgent: reviewer.agent, trigger },
+    });
+    let result: EgmReviewResult;
+    try {
+      result = await runEgmReview(
+        { task: fresh, sourceRoot: this.egmSourceRootFor(fresh), trigger, reviewer },
+        this.egmReviewDeps(),
+      );
+    } catch (err) {
+      result = {
+        outcome: 'failed',
+        reviewerAgent: reviewer.agent,
+        blockers: null,
+        majors: null,
+        nits: null,
+        reviewDir: null,
+        reports: [],
+        reason: `review run failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    const hold = trigger === 'before-start' && result.outcome === 'completed' && (result.blockers ?? 0) > 0;
+    this.store.appendEvent({
+      projectId: task.projectId,
+      taskId: task.id,
+      kind: 'egm-review-finished',
+      actor: this.actor,
+      payload: {
+        outcome: result.outcome,
+        reviewerAgent: result.reviewerAgent,
+        blockers: result.blockers,
+        majors: result.majors,
+        nits: result.nits,
+        reviewDir: result.reviewDir,
+        reports: result.reports,
+        trigger,
+        ...(result.reason ? { reason: result.reason } : {}),
+        ...(hold ? { acknowledgement: 'resume' } : {}),
+      },
+    });
+    if (trigger === 'before-start') {
+      const current = this.store.getTask(task.id);
+      if (current?.status === 'blocked') {
+        if (hold) {
+          // The pending hold becomes the acknowledgement hold: the
+          // task stays blocked until a human resumes it (resume is
+          // the acknowledgement; no new command kind).
+        } else {
+          // Clean (or unavailable/failed) finish: release the hold so
+          // scheduling proceeds; the finished event carries the counts.
+          try { this.controller.transition(task.id, 'ready', { actor: 'scheduler', reason: 'egm-review-clear' }); } catch { /* scheduler owns the edges */ }
+        }
+      } else if (hold && current?.status === 'ready') {
+        try { this.controller.blockReady(task.id, 'egm-review-blockers'); } catch { /* racing transitions are recorded by the scheduler */ }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Start a tracked review. The in-memory started set dedupes only
+   * the automatic before-start trigger *within this session*: a
+   * manual review must never suppress the automatic one (the durable
+   * trigger-scoped dedupe in `startPendingEgmReviews` decides), so
+   * only `before-start` starts are marked here.
+   */
+  private startEgmReview(
+    task: { id: string; projectId: string },
+    trigger: 'manual' | 'before-start',
+    reviewer: ReviewerResolution,
+  ): Promise<EgmReviewResult> {
+    if (trigger === 'before-start') this.egmReviewStarted.add(task.id);
+    const promise = this.runEgmReviewTracked(task, trigger, reviewer)
+      .finally(() => { this.egmReviewUntrack(task.id, promise); });
+    this.egmReviewTrack(task.id, promise);
+    return promise;
+  }
+
+  /** Mark one live review run for `taskId` (see `egmReviewsInFlight`). */
+  private egmReviewTrack(taskId: string, promise: Promise<unknown>): void {
+    let live = this.egmReviewsInFlight.get(taskId);
+    if (!live) {
+      live = new Set();
+      this.egmReviewsInFlight.set(taskId, live);
+    }
+    live.add(promise);
+  }
+
+  /** Drop one finished review run for `taskId` from the live map. */
+  private egmReviewUntrack(taskId: string, promise: Promise<unknown>): void {
+    const live = this.egmReviewsInFlight.get(taskId);
+    if (!live) return;
+    live.delete(promise);
+    if (live.size === 0) this.egmReviewsInFlight.delete(taskId);
+  }
+
+  /** True while a review run for `taskId` is live in this process. */
+  private egmReviewInFlight(taskId: string): boolean {
+    return (this.egmReviewsInFlight.get(taskId)?.size ?? 0) > 0;
+  }
+
+  /**
+   * Whether a draft row would promote this tick (mirrors the
+   * controller's phase-2 rule: objective + acceptance criteria present
+   * and every dependency satisfied). The trigger promotes such drafts
+   * itself so the review can start — and hold the task — before the
+   * controller's leasing phase in the same tick ever sees it `ready`.
+   */
+  private egmPromotable(row: { objective?: string | null; acceptanceCriteria?: string | null; dependencies?: unknown }): boolean {
+    if ((row.objective?.trim().length ?? 0) === 0) return false;
+    if ((row.acceptanceCriteria?.trim().length ?? 0) === 0) return false;
+    const deps = Array.isArray(row.dependencies) ? (row.dependencies as string[]) : [];
+    const satisfied = new Set(['reviewed', 'integrated', 'approved-merge']);
+    for (const dep of deps) {
+      const depRow = this.store.getTask(dep);
+      if (!depRow || !satisfied.has(depRow.status)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * The durable ready-generation anchor for a task (M10-02 correction
+   * 1): the event id of the latest transition INTO `ready` — the
+   * generation the correct automatic review belongs to. Automatic
+   * review results recorded before that anchor belong to an earlier
+   * generation and never dedupe a later one. `null` when the task has
+   * no recorded entry into `ready` (still `draft`, or a pre-event
+   * legacy row) — then the whole stream is in scope.
+   */
+  private egmGenerationAnchor(taskEvents: readonly StoredEvent[]): number | null {
+    let anchor: number | null = null;
+    for (const e of taskEvents) {
+      if (e.kind !== 'transition') continue;
+      const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown };
+      // A generation starts at a genuine entry into `ready` from a
+      // non-`blocked` status (draft promotion here; checkpointed and
+      // retryable re-entries are also genuine new generations). The
+      // hold-release transitions out of `blocked` (`egm-review-clear`,
+      // `egm-review-restart-reconcile`, and the human `cli-resume`
+      // acknowledgement) return to the SAME ready-generation whose
+      // review result already landed, so they never re-anchor it.
+      if (p.to === 'ready' && p.reason !== 'egm-review-clear' && p.reason !== 'egm-review-restart-reconcile' && p.reason !== 'cli-resume') anchor = e.id;
+    }
+    return anchor;
+  }
+
+  /** Whether an egm event payload names the automatic before-start trigger. */
+  private egmIsAutomatic(payload: unknown): boolean {
+    return (payload as { trigger?: unknown } | null)?.trigger === 'before-start';
+  }
+
+  /**
+   * Before-start trigger (M10-02, ADR-042): when the reviewer rule is
+   * `egmReview: before-start` and enabled, every task that becomes
+   * startable gets one automatic review per ready-generation —
+   * deduped in memory and by the event stream, so restarts and extra
+   * ticks never re-run it. Manual results never dedupe the automatic
+   * review (only `trigger: 'before-start'` events count). The task is
+   * held `blocked` (reason `egm-review-pending`, the existing
+   * `ready → blocked` edge) from the moment its review starts, so
+   * scheduling can never lease it mid-review; the tracked run clears
+   * the hold on a clean finish and turns it into the acknowledgement
+   * hold on blockers (see `runEgmReviewTracked`). Runs before the
+   * controller tick.
+   *
+   * Startup reconciliation (correction 1): a restart can interrupt
+   * the hold in two windows. (1) During a pending review — `blocked`
+   * with a `before-start` started and no finished: release the hold
+   * and re-run the automatic review. (2) After a clean result was
+   * recorded but before releasing the hold — `blocked` with a clean
+   * `before-start` finished after the pending hold: release the hold
+   * without re-running. A completed blocker hold (`blockers > 0`
+   * finished, task `blocked`) is preserved for human acknowledgement.
+   * All decisions read durable task events and the declared
+   * transition edges only — EXCEPT the in-flight owner check
+   * (correction 2, #93): a task whose run is still live in this
+   * process is skipped before any event-stream decision, so neither
+   * window above can fire for it (no hold release, no duplicate run)
+   * while its review is running here. True restart state (no live
+   * run for the task in this process) reconciles exactly as before.
+   */
+  private startPendingEgmReviews(): void {
+    const reviewerRule = assignmentFor(this.currentRoles(), 'reviewer');
+    if (!reviewerRule.enabled || reviewerRule.rules.egmReview !== 'before-start') return;
+    const resolution = this.reviewerResolution();
+    for (const projectId of this.projects.keys()) {
+      for (const row of this.store.listTasks(projectId)) {
+        if (row.status !== 'ready' && row.status !== 'draft' && row.status !== 'blocked') {
+          if (this.egmReviewStarted.has(row.id) && row.status !== 'blocked') {
+            this.egmReviewStarted.delete(row.id);
+          }
+          continue;
+        }
+        // Correction 2 (#93 verify FAIL): a run in flight in THIS
+        // process owns the task — never restart-reconcile or re-run it.
+        // Serve ticks ~1s while a real review takes minutes, so the
+        // durable stream alone (`blocked` + started, no finished)
+        // would otherwise look exactly like a restart-interrupted
+        // pending review on every later tick: the hold would clear,
+        // the task would lease, and a second reviewer spend would run.
+        // The in-flight live set is the only thing that distinguishes
+        // "live here" from "interrupted by a restart" — consult it
+        // before ANY event-stream decision for this task.
+        if (this.egmReviewInFlight(row.id)) continue;
+        if (this.egmReviewStarted.has(row.id)) continue;
+        const taskEvents = this.store.listEvents({ projectId: row.projectId, limit: 100000 })
+          .filter((e) => e.taskId === row.id);
+        const anchor = this.egmGenerationAnchor(taskEvents);
+        // Generation membership: an automatic event belongs to the
+        // current ready-generation when it was recorded after the
+        // anchor, OR when there is no anchor and the event precedes
+        // any `egm-review-pending` hold in this generation... In
+        // practice the anchor is the latest non-hold-release entry
+        // into `ready`; hold-release transitions return to the same
+        // generation and never move it, so membership is `id > anchor`
+        // (or the whole stream when no anchor exists yet — the task
+        // has never entered `ready` durably).
+        const inGeneration = (e: StoredEvent): boolean => anchor === null || e.id > anchor;
+        const autoEvents = taskEvents.filter(
+          (e) => (e.kind === 'egm-review-started' || e.kind === 'egm-review-finished')
+            && this.egmIsAutomatic(e.payload),
+        );
+        const latestAuto = autoEvents[autoEvents.length - 1];
+        // Generation-scoped dedupe over the full automatic stream of
+        // this task: `autoEvents` is ordered ascending, so the latest
+        // finished/started below are this generation's when the
+        // anchor check in `dedupeFinished` passes. A reconciled hold
+        // re-enters `ready` without moving the anchor, so the
+        // generation is the stream segment after the anchor; when no
+        // anchor exists the whole stream is one generation.
+        const latestFinished = [...autoEvents].reverse().find((e) => e.kind === 'egm-review-finished');
+        const latestStarted = [...autoEvents].reverse().find((e) => e.kind === 'egm-review-started');
+        const holdIndex = taskEvents.findLastIndex((e) => {
+          if (e.kind !== 'transition') return false;
+          const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown };
+          return p.to === 'blocked' && p.reason === 'egm-review-pending';
+        });
+        const cleanFinished = (e: StoredEvent | undefined): boolean => {
+          if (!e) return false;
+          const p = (e.payload ?? {}) as { outcome?: unknown; blockers?: unknown };
+          return p.outcome === 'completed' && (p.blockers === 0 || p.blockers === null);
+        };
+
+        if (row.status === 'blocked') {
+          // Completed blocker hold: a finished review with blockers
+          // is the human acknowledgement hold — preserved as-is.
+          const finishedPayload = (latestFinished?.payload ?? {}) as { blockers?: unknown };
+          if (latestFinished && inGeneration(latestFinished) && typeof finishedPayload.blockers === 'number' && finishedPayload.blockers > 0) {
+            continue;
+          }
+          // Window 2: a clean result was recorded before the process
+          // died, the pending hold was never released. Release it
+          // from the durable result — no re-run.
+          if (latestFinished !== undefined && inGeneration(latestFinished) && cleanFinished(latestFinished)) {
+            try { this.controller.transition(row.id, 'ready', { actor: 'scheduler', reason: 'egm-review-clear' }); } catch { /* scheduler owns the edges */ }
+            continue;
+          }
+          // Window 1: a pending automatic review was interrupted by
+          // the restart (started, never finished, hold in place).
+          // Release the hold and fall through to the re-run below.
+          const interrupted = latestStarted !== undefined
+            && (latestFinished === undefined || latestStarted.id > latestFinished.id)
+            && holdIndex !== -1;
+          if (!interrupted) continue;
+          try {
+            this.controller.transition(row.id, 'ready', { actor: 'scheduler', reason: 'egm-review-restart-reconcile' });
+          } catch { continue; }
+          const released = this.store.getTask(row.id);
+          if (!released || released.status !== 'ready') continue;
+          this.startEgmReview(released, 'before-start', resolution);
+          continue;
+        }
+
+        // One automatic review per generation: a finished automatic
+        // result anywhere in this generation dedupes — the latest
+        // event may be a re-start from a reconciled hold handled above.
+        // `inGeneration` scopes the automatic stream to the segment
+        // after the anchor (the latest entry into `ready`); when no
+        // anchor exists the whole stream is one generation.
+        if (latestFinished !== undefined && inGeneration(latestFinished)) continue;
+        if (latestAuto?.kind === 'egm-review-started' && latestAuto !== undefined && inGeneration(latestAuto)) continue;
+        if (row.status === 'draft') {
+          if (!this.egmPromotable(row)) continue;
+          try {
+            this.controller.transition(row.id, 'ready', { actor: 'scheduler', reason: 'draft-complete' });
+          } catch { continue; }
+        }
+        // Hold first (ready → blocked), then start: a task under review
+        // is never leasable by the controller's phase 4 this tick.
+        try {
+          this.controller.blockReady(row.id, 'egm-review-pending');
+        } catch { continue; }
+        this.startEgmReview(row, 'before-start', resolution);
+      }
+    }
   }
 
   /**
@@ -1903,8 +2374,34 @@ export class ServeHandler implements TaskCommandHandler {
 
   /** Run one scheduler tick over the current controller. */
   tick(): void {
+    // M10-02 (ADR-042): before-start EGM reviews start before the
+    // controller leases anything (a reviewer-blocked task must not be
+    // leased first); the hold itself lands in the tracked run on finish.
+    this.startPendingEgmReviews();
     this.controller.tick();
     this.recordRoleBlocking();
+    // Tasks that left `ready` (leased/blocked/…) reset their dedupe so
+    // a later ready-generation is reviewed again. The reset is
+    // per-task (a review in flight for one task must not keep another
+    // task's stale entry suppressing its automatic review), and the
+    // automatic trigger's own generation scope (durable events after
+    // the ready-generation anchor) is authoritative: a manual mark
+    // left in this set for a task that has since left `ready` must
+    // not block the automatic review when the task re-enters.
+    //
+    // Exception (correction 2, #93): a task `blocked` by the pending
+    // hold of its OWN live review keeps its mark. `blocked` counts as
+    // "left ready" by the status test below, so without this guard
+    // the mark would clear on the first tick and the durable stream
+    // would misread the live run as restart-interrupted on the next.
+    // The live-set check in `startPendingEgmReviews` is the primary
+    // guard; keeping the mark is belt-and-suspenders so the two
+    // dedupe layers never disagree about a live run.
+    for (const projectId of this.projects.keys()) {
+      for (const row of this.store.listTasks(projectId)) {
+        if (row.status !== 'ready' && row.status !== 'draft' && !this.egmReviewInFlight(row.id)) this.egmReviewStarted.delete(row.id);
+      }
+    }
   }
 
   /**
@@ -2265,6 +2762,10 @@ export class ServeHandler implements TaskCommandHandler {
         // M10-01 (ADR-042): symlink recognition for the OpenCode
         // TokenEconomizer plugin file (existence is probed via fileExists).
         isSymlinkRecognized: (p: string) => tokenEconomizerPathIsSymlink(p),
+        // M10-02 D-N3 (ADR-042): pinned clone dirs whose plugins count
+        // as the real TokenEconomizer/EGM; anything else with their
+        // names is a look-alike, reported but never counted.
+        knownCloneDirs: [tokenEconomizerCloneDir(this.dataRootPath), egmCloneDir(this.dataRootPath)],
       });
     }
     return this.discoverySvc;
@@ -2488,6 +2989,25 @@ export class ServeHandler implements TaskCommandHandler {
       tokenEconomizer = undefined;
     }
 
+    // M10-02 (ADR-042): the latest finished EGM review per task,
+    // derived from the durable event stream (read-only; TUI/web later
+    // read the same events). Omitted entirely when no review finished.
+    const egmLatest = this.latestEgmReviews();
+    const egmReview = [...egmLatest.values()]
+      .sort((a, b) => (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0))
+      .slice(0, 10)
+      .map((s) => ({
+        taskId: s.taskId,
+        outcome: s.outcome,
+        reviewerAgent: s.reviewerAgent,
+        blockers: s.blockers,
+        majors: s.majors,
+        nits: s.nits,
+        reviewDir: s.reviewDir,
+        reports: s.reports,
+        ...(s.reason ? { reason: s.reason } : {}),
+      }));
+
     return {
       agents,
       taskCounts: sortedCounts,
@@ -2496,6 +3016,7 @@ export class ServeHandler implements TaskCommandHandler {
       freeRuns,
       paidRuns,
       ...(tokenEconomizer ? { tokenEconomizer } : {}),
+      ...(egmReview.length > 0 ? { egmReview } : {}),
     };
   }
 
@@ -2644,6 +3165,91 @@ export class ServeHandler implements TaskCommandHandler {
             // the scheduler re-leases on the next tick.
             const moved = this.controller.transition(taskId, 'ready', { actor: this.actor, reason: 'cli-resume' });
             return { status: 200, body: { task: serializeTask(moved) } };
+          }
+          case 'egm-review': {
+            // M10-02 (ADR-042): human-gated manual review. The human
+            // check runs before any folder or process; the run itself
+            // is fire-and-forget tracked (reviews take minutes — the
+            // loopback client's 10 s ceiling cannot wait), and the
+            // finished event + task detail carry the outcome. When the
+            // reviewer is not Claude Code the runner answers
+            // unavailable synchronously with the reason.
+            try {
+              requireHumanPrincipal(request.principal);
+            } catch (err) {
+              if (err instanceof AccountsError) return envelope(403, 'insufficient-scope', err.message);
+              throw err;
+            }
+            const resolution = this.reviewerResolution();
+            if (resolution.kind !== 'claude-code') {
+              const result: EgmReviewResult = {
+                outcome: 'unavailable',
+                reviewerAgent: resolution.agent,
+                blockers: null,
+                majors: null,
+                nits: null,
+                reviewDir: null,
+                reports: [],
+                reason: resolution.reason ?? 'the reviewer agent is not Claude Code; EGM runs only under Claude Code',
+              };
+              this.store.appendEvent({
+                projectId: task.projectId,
+                taskId: task.id,
+                kind: 'egm-review-started',
+                actor: this.actor,
+                payload: { reviewerAgent: resolution.agent, trigger: 'manual' },
+              });
+              this.store.appendEvent({
+                projectId: task.projectId,
+                taskId: task.id,
+                kind: 'egm-review-finished',
+                actor: this.actor,
+                payload: {
+                  outcome: result.outcome,
+                  reviewerAgent: result.reviewerAgent,
+                  blockers: result.blockers,
+                  majors: result.majors,
+                  nits: result.nits,
+                  reviewDir: result.reviewDir,
+                  reports: result.reports,
+                  trigger: 'manual',
+                  reason: result.reason,
+                },
+              });
+              return {
+                status: 200,
+                body: {
+                  task: serializeTask(task),
+                  egmReview: {
+                    outcome: result.outcome,
+                    reviewerAgent: result.reviewerAgent,
+                    blockers: result.blockers,
+                    majors: result.majors,
+                    nits: result.nits,
+                    reviewDir: result.reviewDir,
+                    reports: result.reports,
+                    reason: result.reason,
+                  },
+                },
+              };
+            }
+            const promise = this.startEgmReview({ id: task.id, projectId: task.projectId }, 'manual', resolution);
+            void promise.catch(() => undefined);
+            return {
+              status: 200,
+              body: {
+                task: serializeTask(task),
+                egmReview: {
+                  outcome: 'started',
+                  reviewerAgent: resolution.agent,
+                  blockers: null,
+                  majors: null,
+                  nits: null,
+                  reviewDir: null,
+                  reports: [],
+                },
+              },
+            };
           }
           case 'checkout': {
             const checkoutPath = join(this.dataRootPath, 'checkouts', task.projectId, task.id);

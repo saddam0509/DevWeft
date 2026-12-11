@@ -39,7 +39,7 @@ const withSchema = (o: object) => ({ $schema: SCHEMA, ...o });
 
 /** Full RoleRules with the permissive defaults filled in. */
 function rules(over: Partial<RoleRules> = {}): RoleRules {
-  return { freeOnly: false, budgetCeiling: null, requireToolCalls: false, ...over };
+  return { freeOnly: false, budgetCeiling: null, requireToolCalls: false, egmReview: 'off', ...over };
 }
 
 function withCoder(base: RolesConfig, patch: Partial<RolesConfig['assignments'][number]>): RolesConfig {

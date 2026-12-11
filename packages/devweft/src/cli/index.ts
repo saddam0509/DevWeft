@@ -79,7 +79,7 @@ Commands:
   catalogue refresh          opt-in catalogue refresh (off by default)
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
-  task plan|list|status|review|resume|checkout|approve-merge <args>
+  task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
   project add|list|remove <args> register, list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
   tui [--project <id>]         bounded live view (degrades to plain lines when not a TTY)
@@ -130,7 +130,7 @@ const COMMAND_USAGE: Record<string, string> = {
   serve: 'Usage: devweft serve [--remote-host <host>] [--port <n>]\n  Start the controller and loopback API (remote mode off by default).',
   status: 'Usage: devweft status [--project <id>]\n  Controller status (version + task counts).',
   tasks: 'Usage: devweft tasks --project <id>\n  List tasks (alias of `task list`).',
-  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge <args>\n  Task lifecycle commands.',
+  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n  Task lifecycle commands.',
   project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
   doctor: 'Usage: devweft doctor [--bundle]\n  Diagnose the installation.',
@@ -312,6 +312,22 @@ interface TaskView {
   title?: string | null;
 }
 
+/**
+ * Latest finished EGM review for a task (M10-02, ADR-042), as carried
+ * by `GET /v1/tasks/:id` and the dashboard. Counts are `null` when the
+ * report did not yield them — rendered `unknown`, never invented.
+ */
+interface EgmReviewSummary {
+  outcome: string;
+  reviewerAgent?: string | null;
+  blockers: number | null;
+  majors: number | null;
+  nits: number | null;
+  reviewDir?: string | null;
+  reports?: string[];
+  reason?: string;
+}
+
 async function connect(io: CliIo, roots: DataRoots, host?: string, port?: number): Promise<LoopbackClient | number> {
   const connected = await LoopbackClient.connect({ roots, host, port });
   if (!connected.ok) {
@@ -449,14 +465,20 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
         nudges: number;
         toolpruneProposal: string[];
       }> = [];
+      // M10-02 (ADR-042): latest finished EGM reviews (dashboard slice;
+      // counts unknown ⇒ `unknown`, never invented). A failed read
+      // omits the lines — status stays exit 0 as before.
+      let egmRows: Array<EgmReviewSummary & { taskId: string }> = [];
       try {
-        const dash = await client.request<{ tokenEconomizer?: typeof teRows }>('GET', '/v1/dashboard');
+        const dash = await client.request<{ tokenEconomizer?: typeof teRows; egmReview?: typeof egmRows }>('GET', '/v1/dashboard');
         if (dash.ok && Array.isArray(dash.value.tokenEconomizer)) teRows = dash.value.tokenEconomizer;
+        if (dash.ok && Array.isArray(dash.value.egmReview)) egmRows = dash.value.egmReview;
       } catch {
         teRows = [];
+        egmRows = [];
       }
       if (json) {
-        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} }, blockedAmbiguous } : {}), ...(teRows.length > 0 ? { tokenEconomizer: teRows } : {}) })}\n`);
+        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} }, blockedAmbiguous } : {}), ...(teRows.length > 0 ? { tokenEconomizer: teRows } : {}), ...(egmRows.length > 0 ? { egmReview: egmRows } : {}) })}\n`);
       } else {
         io.stdout(`controller: devweft ${client.devweftVersion} (api ${client.apiVersion})\n`);
         if (project) {
@@ -472,6 +494,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
         }
         for (const row of teRows) {
           io.stdout(`tokeneconomizer ${sanitize(row.projectId)} ${sanitize(row.host)}: ${row.sessions} sessions · ${Math.round(row.effectiveTokens).toLocaleString("en-US")} effective tokens · ${Math.round(row.overheadTokens).toLocaleString("en-US")} overhead tokens · ${row.factsInjected} facts injected · ${row.nudges} nudges · toolprune proposals: ${row.toolpruneProposal.length}\n`);
+        }
+        for (const row of egmRows) {
+          io.stdout(`egm-review ${sanitize(row.taskId)}: ${sanitize(row.outcome)} — blockers ${row.blockers ?? 'unknown'}, majors ${row.majors ?? 'unknown'}, nits ${row.nits ?? 'unknown'}${row.reviewDir ? ` — ${sanitize(row.reviewDir)}` : ''}${row.reason ? ` — ${sanitize(row.reason)}` : ''}\n`);
         }
       }
       return { code: EXIT_OK };
@@ -779,7 +804,7 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
   const sub = args[0] ?? '';
   const rest = args.slice(1);
   if (sub === '' || sub === '--help') {
-    io.stdout(`Usage: devweft task plan|list|status|review|resume|checkout|approve-merge <args>\n\nExit codes:\n${EXIT_TABLE}\n`);
+    io.stdout(`Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n\nExit codes:\n${EXIT_TABLE}\n`);
     return sub === '' ? EXIT_USAGE : EXIT_OK;
   }
 
@@ -841,6 +866,10 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
       io.stdout(`${task.id}  ${task.status}  attempt ${task.attempt ?? 0}\n`);
       if (task.leaseToken !== undefined && task.leaseToken !== null) {
         io.stdout(`  lease token: ${task.leaseToken} (expiry ${task.expiry ?? '?'})\n`);
+      }
+      const egm = (task as TaskView & { egmReview?: EgmReviewSummary }).egmReview;
+      if (egm) {
+        io.stdout(`  egm-review: ${egm.outcome} — blockers ${egm.blockers ?? 'unknown'}, majors ${egm.majors ?? 'unknown'}, nits ${egm.nits ?? 'unknown'}${egm.reviewDir ? ` — ${egm.reviewDir}` : ''}${egm.reason ? ` — ${egm.reason}` : ''}\n`);
       }
     }
     return EXIT_OK;
@@ -919,6 +948,59 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
     }
     if (opts.json) io.stdout(`${jsonLine(res.value.task)}\n`);
     else io.stdout(`${res.value.task.id}  ${res.value.task.status}\n`);
+    return EXIT_OK;
+  }
+
+  if (sub === 'egm-review') {
+    // M10-02 (ADR-042): post the human-gated `egm-review` command
+    // through the loopback client only (never the store), then poll
+    // the task detail for the finished summary — reviews take minutes
+    // and the loopback request ceiling is 10 s, so the command answers
+    // `started` and the outcome lands in the events the poll reads.
+    const p = parseSub(rest, ['project']);
+    if ('error' in p) return usageError(io, p.error);
+    const id = p.positionals[0];
+    if (!id) return subUsage(io, 'task egm-review', '<id> [--project <id>]');
+    void p.values.project;
+    const clientOrCode = await connect(io, roots, opts.host, opts.port);
+    const client = asClient(clientOrCode);
+    if (!client) return clientOrCode as number;
+    const res = await client.request<{ task: TaskView; egmReview?: EgmReviewSummary }>(
+      'POST',
+      `/v1/tasks/${encodeURIComponent(id)}/commands`,
+      { command: 'egm-review' },
+    );
+    if (!res.ok) {
+      io.stderr(`devweft task egm-review: ${res.message}\n`);
+      return res.exitCode;
+    }
+    const ack = res.value.egmReview;
+    if (ack?.outcome === 'unavailable') {
+      if (opts.json) io.stdout(`${jsonLine(ack)}\n`);
+      else io.stdout(`egm-review ${id}: unavailable — ${ack.reason ?? 'reviewer is not Claude Code'}\n`);
+      return EXIT_OK;
+    }
+    // Poll task detail for the finished summary (bounded; a review
+    // that outlives the poll is reported as still running with its
+    // started state — the finished event remains the record).
+    const deadline = Date.now() + 30 * 60 * 1000;
+    let summary: EgmReviewSummary | undefined;
+    while (Date.now() < deadline) {
+      const got = await client.request<TaskView & { egmReview?: EgmReviewSummary }>('GET', `/v1/tasks/${encodeURIComponent(id)}`);
+      if (!got.ok) {
+        io.stderr(`devweft task egm-review: ${got.message}\n`);
+        return got.exitCode;
+      }
+      if (got.value.egmReview) { summary = got.value.egmReview; break; }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    if (opts.json) {
+      io.stdout(`${jsonLine(summary ?? ack ?? { outcome: 'started' })}\n`);
+    } else if (summary) {
+      io.stdout(`egm-review ${id}: ${summary.outcome} — blockers ${summary.blockers ?? 'unknown'}, majors ${summary.majors ?? 'unknown'}, nits ${summary.nits ?? 'unknown'}${summary.reviewDir ? ` — ${summary.reviewDir}` : ''}${summary.reason ? ` — ${summary.reason}` : ''}\n`);
+    } else {
+      io.stdout(`egm-review ${id}: started — review running; check devweft task status ${id} for the outcome\n`);
+    }
     return EXIT_OK;
   }
 

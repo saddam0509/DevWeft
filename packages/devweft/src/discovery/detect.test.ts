@@ -59,6 +59,8 @@ function makeService(over: Partial<DiscoveryOptions> & { runner: CommandRunner }
     commandRunner: over.runner,
     ...(over.httpProbe ? { httpProbe: over.httpProbe } : {}),
     ...(over.readFile ? { readFile: over.readFile } : {}),
+    ...(over.isSymlinkRecognized ? { isSymlinkRecognized: over.isSymlinkRecognized } : {}),
+    ...(over.knownCloneDirs ? { knownCloneDirs: over.knownCloneDirs } : {}),
     env: over.env ?? {},
     homeDir: over.homeDir ?? HOME,
     fileExists: over.fileExists ?? (() => false),
@@ -511,6 +513,59 @@ test('codex plugin list --json maps pluginId entries; unsupported degrades to nu
   report = await svc.scan(false);
   const codex2 = report.agents.find((a) => a.id === 'codex');
   for (const p of codex2?.plugins ?? []) assert.equal(p.installed, null, `${p.id} null when --json unsupported`);
+});
+
+test('claude plugin list from an unknown marketplace is a look-alike, not counted (D-N3)', async () => {
+  const { runner } = scriptedRunner({
+    'which claude': ok(`${HOME}/.local/bin/claude\n`),
+    'claude --version': ok('2.0.0\n'),
+    'claude plugin list --json': ok(JSON.stringify([
+      { id: 'egm@someone-else', version: '9.9.9', enabled: true },
+      { id: 'tokeneconomizer@fork', version: '0.0.1', enabled: true },
+    ])),
+  });
+  const svc = makeService({ runner });
+  const report = await svc.scan(false);
+  const claude = report.agents.find((a) => a.id === 'claude-code');
+  assert.deepEqual(claude?.plugins, [
+    { id: 'tokeneconomizer', installed: false, enabled: null, version: null, lookAlike: true },
+    { id: 'egm', installed: false, enabled: null, version: null, lookAlike: true },
+  ]);
+});
+
+test('claude plugin list from a pinned local clone source counts as the real plugin (D-N3)', async () => {
+  const cloneDir = `${HOME}/.local/share/devweft/agent-plugins/egm`;
+  const { runner } = scriptedRunner({
+    'which claude': ok(`${HOME}/.local/bin/claude\n`),
+    'claude --version': ok('2.0.0\n'),
+    'claude plugin list --json': ok(JSON.stringify([
+      { id: 'egm@local', version: '0.2.0', enabled: true, source: cloneDir },
+    ])),
+  });
+  const svc = makeService({ runner, knownCloneDirs: [cloneDir] });
+  const report = await svc.scan(false);
+  const claude = report.agents.find((a) => a.id === 'claude-code');
+  const egm = claude?.plugins?.find((p) => p.id === 'egm');
+  assert.equal(egm?.installed, true, 'pinned clone source counts');
+  assert.equal(egm?.lookAlike, undefined);
+});
+
+test('codex pluginId from an unknown marketplace is a look-alike, not counted (D-N3)', async () => {
+  const { runner } = scriptedRunner({
+    'which codex': ok(`${HOME}/.local/bin/codex\n`),
+    'codex --version': ok('0.50.0\n'),
+    'codex plugin list --json': ok(JSON.stringify({
+      installed: [
+        { pluginId: 'egm@someone-else', name: 'egm', version: '9.9.9', installed: true, enabled: true },
+      ],
+    })),
+  });
+  const svc = makeService({ runner });
+  const report = await svc.scan(false);
+  const codex = report.agents.find((a) => a.id === 'codex');
+  const egm = codex?.plugins?.find((p) => p.id === 'egm');
+  assert.equal(egm?.installed, false, 'look-alike never counts as installed');
+  assert.equal(egm?.lookAlike, true);
 });
 
 test('opencode tokeneconomizer.ts presence maps to installed; egm stays null', async () => {

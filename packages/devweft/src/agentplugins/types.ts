@@ -92,6 +92,8 @@ export interface AgentPluginsOptions {
   discoveryState(): readonly AgentPluginDiscoveryState[];
   /** Clock (epoch ms); default `Date.now`. Report cache key. */
   now?: (() => number) | undefined;
+  /** Fresh TE report overall budget (ms); default 15 s (M10-02). Test seam. */
+  reportBudgetMs?: number | undefined;
 }
 
 /** One TokenEconomizer dashboard row (contract shape, verbatim numbers). */

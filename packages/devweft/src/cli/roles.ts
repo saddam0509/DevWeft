@@ -76,11 +76,12 @@ function printConfig(io: CliIo, config: RolesConfig, json: boolean): void {
     if (a.rules.freeOnly) rules.push('free-only');
     if (a.rules.budgetCeiling !== null) rules.push(`budget<=${a.rules.budgetCeiling}`);
     if (a.rules.requireToolCalls) rules.push('tools-required');
+    if (a.rules.egmReview === 'before-start') rules.push('egmReview:before-start');
     io.stdout(`${label} [${state}] ${chain}${rules.length > 0 ? ` (${rules.join(', ')})` : ''}\n`);
   }
 }
 
-function printPreview(io: CliIo, preview: RolesPreview, json: boolean): void {
+function printPreview(io: CliIo, preview: RolesPreview, json: boolean, reviewerEgmReview?: 'off' | 'before-start'): void {
   if (json) {
     io.stdout(`${jsonLine(preview)}\n`);
     return;
@@ -88,6 +89,11 @@ function printPreview(io: CliIo, preview: RolesPreview, json: boolean): void {
   for (const row of preview.roles) {
     const active = row.active !== null ? sanitize(row.active) : '(none)';
     io.stdout(`${sanitize(row.role)}: ${active} — ${sanitize(row.reason)}\n`);
+    if (row.role === 'reviewer' && reviewerEgmReview !== undefined) {
+      // M10-02 (ADR-042): surface the EGM review rule next to the
+      // reviewer row; eligibility itself is unchanged by the rule.
+      io.stdout(`  egmReview: ${reviewerEgmReview}\n`);
+    }
     for (const fb of row.fallbacks) {
       if (fb.eligible) continue;
       io.stdout(`  ${sanitize(fb.model)}: ineligible (${fb.reasons.map((r) => sanitize(r)).join(', ')})\n`);
@@ -197,7 +203,15 @@ export async function runRolesCommand(options: RolesCommandOptions, io: CliIo): 
   if (sub === 'preview') {
     const res = await client.request<RolesPreviewResponse>('GET', '/v1/roles/preview');
     if (!res.ok) return fail(io, sub, res);
-    printPreview(io, res.value.preview, options.json);
+    // M10-02 (ADR-042): the reviewer egmReview rule rides the roles
+    // read; a failed read simply omits the line (preview unchanged).
+    let reviewerEgmReview: 'off' | 'before-start' | undefined;
+    const rolesRes = await client.request<RolesResponse>('GET', '/v1/roles');
+    if (rolesRes.ok) {
+      const reviewer = assignmentFor(rolesRes.value.roles, 'reviewer');
+      reviewerEgmReview = reviewer?.rules.egmReview === 'before-start' ? 'before-start' : 'off';
+    }
+    printPreview(io, res.value.preview, options.json, reviewerEgmReview);
     return EXIT_OK;
   }
 
@@ -215,7 +229,7 @@ export async function runRolesCommand(options: RolesCommandOptions, io: CliIo): 
       role: targetRole,
       enabled: true,
       chain: [],
-      rules: { freeOnly: false, budgetCeiling: null, requireToolCalls: false },
+      rules: { freeOnly: false, budgetCeiling: null, requireToolCalls: false, egmReview: 'off' },
     };
     config.assignments.push(target);
   }

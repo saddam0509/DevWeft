@@ -17,6 +17,14 @@ export const TE_STATUS_TIMEOUT_MS = 10_000;
 /** Report cache lifetime (ms). */
 export const TE_REPORT_CACHE_MS = 60_000;
 
+/**
+ * Overall budget for one fresh report build (ms; M10-02 fold-in): every
+ * `te status` call starts concurrently and the batch is raced against
+ * this budget, so one hanging host can no longer delay the dashboard by
+ * 10 s per project×host pair. Rows still pending at expiry are omitted.
+ */
+export const TE_REPORT_BUDGET_MS = 15_000;
+
 export type TeHost = TokenEconomizerRow['host'];
 
 const HOST_BY_AGENT: Readonly<Record<string, TeHost>> = {
@@ -33,6 +41,8 @@ export interface TeReportOptions {
   /** Agents with TokenEconomizer installed (discovery state). */
   installedAgents(thread?: undefined): readonly string[];
   now?: (() => number) | undefined;
+  /** Overall fresh-build budget (ms); default `TE_REPORT_BUDGET_MS`. Test seam. */
+  budgetMs?: number | undefined;
 }
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -148,18 +158,39 @@ export function createTokenEconomizerReporter(options: TeReportOptions): {
         if (host && !hosts.includes(host)) hosts.push(host);
       }
       if (hosts.length === 0 || projects.length === 0) return [];
-      const rows: TokenEconomizerRow[] = [];
+      // M10-02 fold-in: every cache-missing call starts concurrently and
+      // the whole batch races one 15 s budget — a hanging host omits
+      // only its own row instead of delaying all the others.
+      const jobs: Array<{ project: { id: string; repositoryPath: string }; host: TeHost }> = [];
       for (const project of projects) {
-        for (const host of hosts) {
-          try {
-            const row = await fetchRow(project, host);
-            if (row !== null) rows.push(row);
-          } catch {
-            // One failing lookup never breaks the rest of the report.
-          }
-        }
+        for (const host of hosts) jobs.push({ project, host });
       }
-      return rows;
+      const budgetMs = options.budgetMs ?? TE_REPORT_BUDGET_MS;
+      const slots: Array<{ row: TokenEconomizerRow | null }> = jobs.map(() => ({ row: null }));
+      const pending = jobs.map(async ({ project, host }, i) => {
+        try {
+          const row = await fetchRow(project, host);
+          (slots[i] as { row: TokenEconomizerRow | null }).row = row;
+          return row;
+        } catch {
+          // One failing lookup never breaks the rest of the report.
+          return null;
+        }
+      });
+      await Promise.race([
+        Promise.allSettled(pending),
+        new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, budgetMs);
+          timer.unref?.();
+        }),
+      ]);
+      // Rows that answered inside the budget (or were already cached)
+      // are returned; still-pending rows are omitted — their fetchRow
+      // continues in the background and caches on landing, so the next
+      // read within 60 s serves them without another process run.
+      return slots
+        .map((s) => s.row)
+        .filter((r): r is TokenEconomizerRow => r !== null);
     },
   };
 }

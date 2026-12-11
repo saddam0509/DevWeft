@@ -1,0 +1,35 @@
+[1m[36m[44mD E V W E F T[0m[90m[44m v0.1.0            [1m[33m◐ [37m0 [0m[90m[44mrunning · [1m[35m◆ [37m0 [0m[90m[44mreview · [1m[32m● [37m0 [0m[90m[44mdone · [1m[31m✖ [37m0 [0m[90m[44mfailed demo [1m[32m● [0m[32m[44mconnected[90m 01:16:43 PM[39m
+[90mtabs: [1m[36m[tasks][0m[90m[44m  detail  log  events[39m
+[1m[90mdemo[0m[44m
+[36m▸ [1m[90m○ [37mcontrib[0m[90m[44m [1mready[0m[90m[44m · ? · ? · attempt 0                                                               1h 37m ago
+[36m❯ [90mContribute a small demo change[39m
+[90m↳ · contrib no-eligible-candidate[39m
+[36m  [1m[90m○ [37mgreet[0m[90m[44m [1mready[0m[90m[44m · ? · ? · attempt 0                                                                 1h 37m ago
+[36m❯ [90mGreet the world[39m
+[90m↳ · greet no-eligible-candidate[39m
+[36m  [1m[90m○ [37mshowoff[0m[90m[44m [1mready[0m[90m[44m · ? · ? · attempt 0                                                                  52m ago
+[36m❯ [90mShow the mission control[39m
+[90m↳ · showoff no-eligible-candidate[39m
+
+
+
+
+
+[1m[90m○ [37mcontrib[0m[90m[44m  [1m[ready][0m[44m
+[90mproject [37mdemo[39m
+[90mbranch [37mtask/contrib-contrib[39m
+[90mcheckout [37m/tmp/opencode/m9-06-evidence/home/data/checkouts/demo/contrib[39m
+[90mmodel [37m—[39m
+[90mrole [37m—[39m
+[1m[90m[ready][0m[90m[44m  started 1h 37m ago[39m
+[1m[90mtimeline[0m[44m
+[1m[90m● [0m[37m[44m· contrib no-eligible-candidate[90m · 01:10 PM[39m
+[1m[90mlive log — contrib[0m[44m
+[37mworker: cloning repo[39m
+[37mworker: patch applied[39m
+[37mworker: checks green[39m
+
+
+
+[90mcpu 11% · mem 44% · workers cap 0↔2 · [1m[33m◐ [37m0 [0m[90m[44mrunning · [1m[35m◆ [37m0 [0m[90m[44mreview · [1m[32m● [37m0 [0m[90m[44mdone · [1m[31m✖ [37m0 [0m[90m[44mfailed[39m
+[90m [1m[36mMission[0m[90m[44m  · [1m[36mEnter[0m[90m[44m detail · [1m[36ma[0m[90m[44m approve · [1m[36mr[0m[90m[44m review · [1m[36mTab[0m[90m[44m pane · [1m[36mq[0m[90m[44m quit                              · received 85

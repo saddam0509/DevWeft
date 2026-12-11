@@ -1,7 +1,7 @@
 // Same-origin client for the consumed /v1 contract (M5-01, ADR-018).
 // Every failure is classified into an explicit UI state (failure.ts);
 // the session cookie is HttpOnly — this code never reads it.
-import { classifyFailure, type FailureInput, type FailureState } from './failure.ts';
+import { classifyFailure, type FailureState } from './failure.ts';
 import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
 
 export type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
@@ -12,7 +12,18 @@ export interface TaskSummary {
   status: string;
   title?: string | null;
   objective?: string | null;
+  /**
+   * Model/role chips for the Tasks table (M9-01 correction 1). The
+   * task routes do not carry these yet (store `TaskRow` has no model
+   * or role field), so they are absent on real responses and the
+   * table shows "unknown" instead of guessing.
+   */
+  model?: string | null;
+  role?: string | null;
   attempt?: number;
+  /** Epoch ms from the store row (`created_at`/`updated_at`). */
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface TaskDetail extends TaskSummary {
@@ -32,7 +43,11 @@ export interface StoredEventView {
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: FailureState };
 
-const EMPTY_TASKS: FailureInput = { kind: 'empty' };
+// Correction 3: an empty collection is a VALID result, not a failure —
+// each view renders its own contextual empty state (project name +
+// CLI hint). The generic 'empty' failure classification stays for
+// views that have no contextual copy, but list endpoints no longer
+// force every view through "Empty / Nothing here yet".
 
 async function getJson(path: string): Promise<ApiResult<unknown>> {
   let res: Response;
@@ -60,9 +75,7 @@ export async function listTasks(projectId: string): Promise<ApiResult<TaskSummar
   const result = await getJson(`/v1/tasks?project=${encodeURIComponent(projectId)}`);
   if (!result.ok) return result;
   const body = result.value as { tasks?: TaskSummary[] };
-  const tasks = body.tasks ?? [];
-  if (tasks.length === 0) return { ok: false, failure: classifyFailure(EMPTY_TASKS) };
-  return { ok: true, value: tasks };
+  return { ok: true, value: body.tasks ?? [] };
 }
 
 export async function getTask(id: string): Promise<ApiResult<TaskDetail>> {
@@ -98,9 +111,7 @@ export async function listReviewSkills(): Promise<ApiResult<SkillIntakeView[]>> 
   const result = await getJson('/v1/skills?status=review');
   if (!result.ok) return result;
   const body = result.value as { skills?: SkillIntakeView[] };
-  const skills = body.skills ?? [];
-  if (skills.length === 0) return { ok: false, failure: classifyFailure(EMPTY_TASKS) };
-  return { ok: true, value: skills };
+  return { ok: true, value: body.skills ?? [] };
 }
 
 /** POST one skill decision; the server envelope is authoritative. */
@@ -138,9 +149,7 @@ export async function listPlugins(): Promise<ApiResult<PluginIntakeView[]>> {
   const result = await getJson('/v1/plugins');
   if (!result.ok) return result;
   const body = result.value as { plugins?: PluginIntakeView[] };
-  const plugins = body.plugins ?? [];
-  if (plugins.length === 0) return { ok: false, failure: classifyFailure(EMPTY_TASKS) };
-  return { ok: true, value: plugins };
+  return { ok: true, value: body.plugins ?? [] };
 }
 
 /** One plugin's approval detail (M8-03): declared capabilities + findings. */

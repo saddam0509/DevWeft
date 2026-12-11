@@ -9,10 +9,11 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
-import { runTuiCommand } from './tui.ts';
+import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks } from './tui.ts';
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
 import type { ClientOutcome } from './client.ts';
+import { createTuiModel, setTasks, viewText } from '../tui/index.ts';
 
 function tempRoots(): { roots: DataRoots; home: string } {
   const home = mkdtempSync(join(tmpdir(), 'devweft-tui-'));
@@ -51,6 +52,7 @@ function fakeClient(events: Array<Record<string, unknown>>): TuiApiClient {
       return { ok: false, exitCode: 1, message: 'not found' };
     },
     followEvents: async (opts) => {
+      opts.onOpen?.();
       for (const e of events) opts.onEvent(e);
       return { lastId: typeof events[events.length - 1]?.id === 'number' ? (events[events.length - 1]?.id as number) : 0, interrupted: false };
     },
@@ -174,4 +176,77 @@ test('malicious lines stay inert in degraded output (scenario: Malicious line co
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+// CORRECTION 2 item 1: without `--project`, the wiring lists
+// `GET /v1/projects` and loads each project's tasks (the same
+// `GET /v1/tasks?project=…` calls the `--project` path uses). The tasks
+// endpoint requires `?project=`, so a bare `/v1/tasks` 400s — the old code
+// stranded the board on "(no tasks)" under "all projects".
+interface FakeProjectData {
+  projects: Array<{ id: string }>;
+  tasks: Record<string, Array<Record<string, unknown>>>;
+}
+
+function projectClient(data: FakeProjectData, calls: string[]): TuiApiClient {
+  return {
+    request: async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
+      calls.push(`${method} ${path}`);
+      if (path === '/v1/projects') return { ok: true, value: { projects: data.projects } as unknown as T };
+      const match = /^\/v1\/tasks\?project=([^&]+)$/.exec(path);
+      if (match) {
+        const pid = decodeURIComponent(match[1] as string);
+        return { ok: true, value: { tasks: data.tasks[pid] ?? [] } as unknown as T };
+      }
+      if (/^\/v1\/tasks\/[^/]+\/commands$/.test(path)) {
+        return { ok: true, value: { checkoutPath: '/tmp/checkout' } as unknown as T };
+      }
+      if (path === '/v1/tasks') return { ok: false, exitCode: 400, message: 'project query parameter is required' };
+      return { ok: false, exitCode: 404, message: 'not found' };
+    },
+    followEvents: async () => ({ lastId: 0, interrupted: false }),
+  };
+}
+
+const TWO_PROJECTS: FakeProjectData = {
+  projects: [{ id: 'alpha' }, { id: 'beta' }],
+  tasks: {
+    alpha: [
+      { id: 'a1', status: 'awaiting-review', projectId: 'alpha', branch: 'feat/a1', attempt: 1, title: 'Alpha review' },
+      { id: 'a2', status: 'ready', projectId: 'alpha', branch: null, attempt: 0, title: 'Alpha queued' },
+    ],
+    beta: [
+      { id: 'b1', status: 'awaiting-review', projectId: 'beta', branch: 'feat/b1', attempt: 1, title: 'Beta review' },
+      { id: 'b2', status: 'running', projectId: 'beta', branch: 'feat/b2', attempt: 1, title: 'Beta running' },
+    ],
+  },
+};
+
+test('without --project every project loads and groups (CORRECTION 2 item 1)', async () => {
+  const calls: string[] = [];
+  const client = projectClient(TWO_PROJECTS, calls);
+  assert.deepEqual(await listProjectIds(client), ['alpha', 'beta']);
+  const rows = await loadAllProjectTasks(client);
+  assert.deepEqual(rows.map((r) => r.id).sort(), ['a1', 'a2', 'b1', 'b2']);
+  assert.ok(calls.includes('GET /v1/projects'), calls.join(' | '));
+  assert.ok(calls.includes('GET /v1/tasks?project=alpha'), calls.join(' | '));
+  assert.ok(calls.includes('GET /v1/tasks?project=beta'), calls.join(' | '));
+  assert.ok(!calls.includes('GET /v1/tasks'), 'never the bare endpoint that 400s');
+  // The model groups both projects and the lane holds both review tasks.
+  let state = createTuiModel();
+  state = setTasks(state, rows);
+  const text = viewText(state, 160, Date.parse('2026-12-11T10:00:00Z'), 45);
+  assert.match(text, /^alpha/m);
+  assert.match(text, /^beta/m);
+  assert.match(text, /◆ needs you \(2\)/);
+  assert.match(text, /all projects/);
+});
+
+test('single-project load keeps the --project behaviour (CORRECTION 2 item 1)', async () => {
+  const calls: string[] = [];
+  const client = projectClient(TWO_PROJECTS, calls);
+  const rows = await loadProjectTasks(client, 'alpha');
+  assert.deepEqual(rows.map((r) => r.id), ['a1', 'a2']);
+  assert.ok(calls.includes('GET /v1/tasks?project=alpha'));
+  assert.ok(!calls.some((c) => c.includes('project=beta')));
 });

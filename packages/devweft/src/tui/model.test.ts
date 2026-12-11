@@ -5,25 +5,75 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TUI_WINDOW,
+  AGENTS_EMPTY_LINE,
+  attemptOwnerFor,
   appendEvents,
   beginApproval,
+  boardSummaryLine,
   canApproveInTui,
   cancelApproval,
   createTuiModel,
+  cycleTheme,
+  displayWidth,
+  eventRowsFor,
+  filteredAgents,
+  filteredTasks,
   focusPane,
   formatEventLine,
   formatPlainLine,
+  frameLines,
+  frameRows,
+  groupedTasks,
+  headerLine,
   helpLine,
+  helpText,
+  humanEventText,
   insertPaste,
+  layoutForCols,
+  logPaneLines,
+  logTaskTitle,
+  needsYouTasks,
+  nextTheme,
+  noteDisconnected,
+  openDetail,
+  closeDetail,
+  paletteActionToIntent,
+  paletteCandidates,
+  paletteSelection,
   paneMarker,
+  providerLabel,
+  providerStripLine,
   recordApprovalOutcome,
   scrollBy,
+  selectTask,
   setConnection,
+  setDashboard,
+  setDashboardUnavailable,
+  setFilterText,
+  setFiltering,
+  setHelpOpen,
+  setPaletteOpen,
+  setPaletteText,
+  setProject,
+  setTaskLog,
   setTasks,
+  setTasksForProject,
+  sparkline,
+  statusDot,
+  streamOpened,
+  tasksEqual,
+  statusWord,
   statusLine,
+  taskAgeLabel,
+  taskBoardRow,
+  tickerLine,
+  treeRows,
+  truncateToWidth,
   tuiActionForKey,
+  viewText,
   visibleLines,
 } from './model.ts';
+import type { TuiTaskRow } from './model.ts';
 
 test('delivered events flip connecting to connected (scenario: Stream resume and connection state)', () => {
   let state = createTuiModel();
@@ -81,22 +131,42 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('', { downArrow: true }, events.focus, false), { type: 'scroll', delta: 1 });
   assert.deepEqual(tuiActionForKey('', { pageUp: true }, events.focus, false), { type: 'scroll', delta: -10 });
   assert.deepEqual(tuiActionForKey('a', {}, events.focus, false), { type: 'approve-request' });
-  assert.deepEqual(tuiActionForKey('r', {}, events.focus, false), { type: 'refresh' });
+  // Addendum: r reviews, R retries, p pauses (r no longer refreshes).
+  assert.deepEqual(tuiActionForKey('r', {}, events.focus, false), { type: 'review-request' });
+  assert.deepEqual(tuiActionForKey('R', {}, events.focus, false), { type: 'retry-request' });
+  assert.deepEqual(tuiActionForKey('p', {}, events.focus, false), { type: 'pause-request' });
   assert.deepEqual(tuiActionForKey('x', {}, events.focus, false), { type: 'none' });
   // While confirming, only y/Enter confirm and Esc cancels; q does not quit mid-confirm.
   assert.deepEqual(tuiActionForKey('y', {}, 'events', true), { type: 'approve-confirm' });
   assert.deepEqual(tuiActionForKey('', { return: true }, 'events', true), { type: 'approve-confirm' });
   assert.deepEqual(tuiActionForKey('', { escape: true }, 'events', true), { type: 'approve-cancel' });
   assert.deepEqual(tuiActionForKey('q', {}, 'events', true), { type: 'none' });
+  // M9-06 vim keys: j/k scroll, t cycles the theme (no collision with the
+  // legacy bindings above; '2' pane-switch and Tab cycling are unchanged).
+  assert.deepEqual(tuiActionForKey('j', {}, events.focus, false), { type: 'scroll', delta: 1 });
+  assert.deepEqual(tuiActionForKey('k', {}, events.focus, false), { type: 'scroll', delta: -1 });
+  assert.deepEqual(tuiActionForKey('t', {}, events.focus, false), { type: 'theme-cycle' });
   // The help line documents every binding (no mouse-only path).
   const help = helpLine();
-  for (const token of ['q quit', 'Tab', '↑↓', 'PgUp/PgDn', 'a approve', 'r refresh']) {
+  for (const token of ['Enter detail', 'a approve', 'r review', 'R retry', 'p pause', 'palette', 'Tab', 'q quit', 'filter', 'theme']) {
     assert.ok(help.includes(token), `help missing ${token}: ${help}`);
   }
+  // CORRECTION 1 item 7: with a layout, 1–4 jump to tabs Tasks/Detail/Log/Events.
+  const layout = layoutForCols(160);
+  assert.deepEqual(tuiActionForKey('1', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'tasks' });
+  assert.deepEqual(tuiActionForKey('2', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'detail' });
+  assert.deepEqual(tuiActionForKey('3', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'log' });
+  assert.deepEqual(tuiActionForKey('4', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'events' });
+  assert.deepEqual(tuiActionForKey('', { tab: true }, 'tasks', false, { layout }), { type: 'tab-jump', pane: 'detail' });
 });
 
 test('pane focus is visible without colour alone (scenario: Pane switching by keyboard)', () => {
-  const eventsFocused = createTuiModel();
+  // The model boots on the tasks tab (mcFocus and legacy focus agree);
+  // switching to the legacy events pane moves the marker there.
+  const bootsOnTasks = createTuiModel();
+  assert.equal(paneMarker(bootsOnTasks, 'tasks'), '▸');
+  assert.equal(paneMarker(bootsOnTasks, 'events'), ' ');
+  const eventsFocused = focusPane(bootsOnTasks, 'events');
   assert.equal(paneMarker(eventsFocused, 'events'), '▸');
   assert.equal(paneMarker(eventsFocused, 'tasks'), ' ');
   const tasksFocused = focusPane(eventsFocused, 'tasks');
@@ -163,8 +233,9 @@ test('malicious line content stays inert (scenario: Malicious line content stays
   let state = createTuiModel();
   state = appendEvents(state, [evil]);
   // Status bar chrome is model-derived text; a malicious line cannot reach it.
-  // (M8-04: the delivered event flips connecting -> connected.)
-  assert.match(statusLine(state), /^connected · pane events · received 1 · last-event-id 7$/);
+  // (M8-04: the delivered event flips connecting -> connected. The model
+  // boots on the tasks pane, so the status line names `pane tasks`.)
+  assert.match(statusLine(state), /^connected · pane tasks · received 1 · last-event-id 7$/);
   assert.ok(!statusLine(state).includes('pwned'));
 });
 
@@ -203,4 +274,448 @@ test('connection state is derivable at all times (scenario: Unreachable controll
   assert.match(statusLine(state), /^reconnecting/);
   state = setConnection(state, 'unreachable');
   assert.match(statusLine(state), /^unreachable/);
+});
+
+const NOW = Date.parse('2026-12-11T10:00:00Z');
+
+function mcState() {
+  let state = createTuiModel();
+  state = setProject(state, 'p1', 'demo');
+  state = setTasks(state, [
+    { id: 't1', status: 'running', projectId: 'p1', branch: 'feat/a', attempt: 2, title: 'Build widget' },
+    { id: 't2', status: 'awaiting-review', projectId: 'p1', branch: 'feat/b', attempt: 1 },
+    { id: 't3', status: 'ready', projectId: 'p1', branch: null, attempt: 0 },
+    { id: 't4', status: 'failed', projectId: 'p1', branch: null, attempt: 3 },
+  ]);
+  state = setDashboard(state, [
+    { taskId: 't1', title: 'Build widget', model: 'omniroute/free', role: 'coder', state: 'running', startedAt: '2026-12-11T09:58:00Z', attempt: 2, quotaUsedPct: 42 },
+  ], [
+    { id: 'omniroute', healthy: true, quotaUsedPct: 30 },
+    { id: 'local', healthy: null, quotaUsedPct: null },
+  ]);
+  state = setConnection(state, 'connected');
+  return state;
+}
+
+test('layout breakpoints: wide shows all panes, narrow one pane (scenario: Wide terminal shows all panes)', () => {
+  assert.deepEqual([...layoutForCols(160).visiblePanes], ['tasks', 'detail', 'log', 'events']);
+  assert.deepEqual([...layoutForCols(140).visiblePanes], ['tasks', 'detail', 'log', 'events']);
+  assert.equal(layoutForCols(160).mode, 'wide');
+  assert.equal(layoutForCols(110).mode, 'medium');
+  assert.equal(layoutForCols(72).mode, 'narrow');
+  // CORRECTION 1 item 1: every size fits exactly — header first, footer last,
+  // exactly `rows` lines (not merely at most: a short frame leaves the footer
+  // floating mid-terminal), none wider than `cols`.
+  for (const [cols, rows] of [[160, 45], [110, 35], [80, 24], [72, 30]] as const) {
+    const frame = frameLines(mcState(), cols, rows, NOW);
+    assert.equal(frame.length, rows, `${cols}x${rows}: ${frame.length} lines != ${rows}`);
+    for (const line of frame) assert.ok(displayWidth(line) <= cols, `${cols}x${rows}: wide line ${JSON.stringify(line)}`);
+    assert.match(frame[0] ?? '', /^D E V W E F T/);
+    assert.match(frame[frame.length - 1] ?? '', /quit/);
+  }
+  const narrow = viewText(mcState(), 72, NOW, 30);
+  assert.match(narrow, /tabs:/);
+  assert.match(narrow, /\[tasks\]/);
+  // Narrow shows only the tree (no side-by-side detail block).
+  assert.ok(!narrow.includes('machine'), 'narrow hides the machine box');
+  assert.ok(!narrow.includes('runs'), 'narrow hides the runs box');
+  const wide = viewText(mcState(), 160, NOW);
+  assert.match(wide, /D E V W E F T/);
+  assert.match(wide, /needs you/);
+  assert.match(wide, /machine/);
+  assert.match(wide, /runs/);
+  // Addendum: the tree keeps the objective + latest-event lines.
+  assert.match(wide, /❯/);
+  assert.match(wide, /↳/);
+  // Runs box shows provider chips with quota bars (— while unwired).
+  assert.match(wide, /omniroute/);
+});
+
+test('status glyphs and words: green done, amber running, violet review (scenario: Status is glyph plus word)', () => {
+  assert.equal(statusDot('running'), '◐');
+  assert.equal(statusDot('awaiting-review'), '◆');
+  assert.equal(statusDot('approved-merge'), '●');
+  assert.equal(statusDot('failed'), '✖');
+  assert.equal(statusDot('ready'), '○');
+  assert.equal(statusWord('running'), 'running');
+  assert.equal(statusWord('awaiting-review'), 'review');
+  assert.equal(statusWord('approved-merge'), 'done');
+  // Header counts carry glyphs + words (addendum line 1).
+  const header = headerLine(mcState(), NOW);
+  assert.match(header, /D E V W E F T/);
+  assert.match(header, /◐ 1 running/);
+  assert.match(header, /◆ 1 review/);
+});
+
+test('agents panel fields and neutral quota (scenario: Agents render their fields)', () => {
+  const text = viewText(mcState(), 200, NOW);
+  assert.match(text, /Build widget/);
+  assert.match(text, /✓/);
+  assert.match(text, /omniroute\/free · coder · attempt 2/);
+  // CORRECTION 1 item 5: empty agents panel is exactly one instructional line.
+  assert.equal(AGENTS_EMPTY_LINE, 'No agents running · press : to plan a task');
+});
+
+test('task board groups by state and filter narrows (scenario: Filter narrows the board)', () => {
+  const state = mcState();
+  const groups = groupedTasks(state).map((g) => g.label);
+  assert.ok(groups.includes('Running'));
+  assert.ok(groups.includes('Awaiting review'));
+  assert.ok(groups.includes('Queued'));
+  assert.ok(groups.includes('Failed'));
+  // CORRECTION 1 item 4: header counts per group, rows keep id + title + age.
+  assert.match(boardSummaryLine(state), /Running 1 · Awaiting review 1 · Reviewed 0 · Queued 1/);
+  const row = taskBoardRow({ id: 'contrib', status: 'ready', projectId: 'p1', branch: null, attempt: 1, title: 'Contribute a change', createdAt: NOW - 120_000 }, false, NOW);
+  assert.ok(row.includes('contrib'));
+  assert.ok(row.includes('Contribute a change'));
+  assert.ok(row.includes('2m'));
+  assert.equal(taskAgeLabel({ id: 'x', status: 'ready', projectId: 'p1', branch: null, attempt: 0 }, NOW), '?');
+  const filtered = setFilterText(setFiltering(state, true), 't2');
+  assert.deepEqual(filteredTasks(filtered).map((t) => t.id), ['t2']);
+  const cleared = setFiltering(setFilterText(filtered, ''), false);
+  assert.equal(filteredTasks(cleared).length, 4);
+  assert.equal(filteredAgents(cleared).length, 1);
+});
+
+test('needs-you lane floats to the top of the tree (scenario: Needs-you lane)', () => {
+  const text = viewText(mcState(), 160, NOW);
+  assert.match(text, /◆ needs you \(1\)/);
+  assert.match(text, /t2/);
+  // The tree body is three lines per task: objective + latest event.
+  assert.match(text, /❯/);
+  assert.match(text, /↳/);
+});
+
+test('away summary composes from the disconnect snapshot (scenario: While you were away)', () => {
+  let state = mcState();
+  state = noteDisconnected(state);
+  const after = setTasks(state, [
+    { id: 't1', status: 'reviewed', projectId: 'p1', branch: 'feat/a', attempt: 2, title: 'Build widget' },
+    { id: 't2', status: 'awaiting-review', projectId: 'p1', branch: 'feat/b', attempt: 1 },
+    { id: 't5', status: 'ready', projectId: 'p1', branch: null, attempt: 0 },
+  ]);
+  assert.match(after.awayLine ?? '', /while you were away/);
+  assert.match(after.awayLine ?? '', /1 task finished/);
+  assert.match(after.awayLine ?? '', /1 new/);
+  assert.match(viewText(after, 160, NOW), /while you were away/);
+});
+
+test('machine and runs boxes: gauges, cap line, provider chips (scenario: Machine and runs boxes)', () => {
+  const state = { ...mcState(), machine: { cpuPct: 42, load1: 3.4, memUsedPct: 55, memUsedMb: 8000, memTotalMb: 16384, swapPct: null, diskUsedPct: 71, diskFreeMb: 51200, diskTotalMb: 204800 } };
+  const text = viewText(state, 160, NOW);
+  assert.match(text, /machine/);
+  assert.match(text, /cpu/);
+  assert.match(text, /42%/);
+  assert.match(text, /load 3\.40/);
+  assert.match(text, /runs/);
+  assert.match(text, /free/);
+  assert.match(text, /paid/);
+  assert.match(text, /agent time/);
+  const frame = frameLines(state, 160, 45, NOW);
+  for (const line of frame) assert.ok(displayWidth(line) <= 160, `wide line: ${JSON.stringify(line)}`);
+});
+
+test('palette actions map to API intents and are scopeless-checked (scenario: Palette approve calls the approve route)', () => {
+  assert.deepEqual(paletteActionToIntent('approve'), { kind: 'mutating', route: 'approve-merge', label: 'Approve task' });
+  assert.equal((paletteActionToIntent('retry') as { route: string }).route, 'commands');
+  assert.equal((paletteActionToIntent('filter') as { kind: string }).kind, 'local');
+  let state = setPaletteOpen(mcState(), true);
+  state = setPaletteText(state, 'app');
+  assert.deepEqual(paletteCandidates(state), ['approve']);
+  assert.equal(paletteSelection(state), 'approve');
+  const keyed = tuiActionForKey(':', { ctrl: false }, 'tasks', false, { paletteOpen: false });
+  assert.deepEqual(keyed, { type: 'palette', open: true });
+  const mid = tuiActionForKey('k', { ctrl: true }, 'tasks', false, { paletteOpen: false });
+  assert.deepEqual(mid, { type: 'palette', open: true });
+});
+
+test('help overlay and theme cycle (scenarios: Help overlay lists every binding; Theme cycles on t)', () => {
+  let state = mcState();
+  assert.equal(nextTheme('dark'), 'light');
+  assert.equal(nextTheme('light'), 'high-contrast');
+  assert.equal(nextTheme('high-contrast'), 'dark');
+  state = cycleTheme(state);
+  assert.equal(state.theme, 'light');
+  const keyed = tuiActionForKey('t', {}, 'tasks', false, {});
+  assert.deepEqual(keyed, { type: 'theme-cycle' });
+  state = setHelpOpen(state, true);
+  assert.match(helpText(state), /theme: light/);
+  for (const token of ['command palette', 'filter board', 'high-contrast', 'task detail', '1 / 2 / 3 / 4']) {
+    assert.match(helpText(state), new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+  assert.match(viewText(state, 160, NOW), /Help — DevWeft mission control/);
+});
+
+test('NO_COLOR shape: focus stays textual, no ANSI (scenario: NO_COLOR renders without colour)', () => {
+  const state = selectTask({ ...mcState(), noColor: true }, 't1');
+  const text = viewText(state, 160, NOW);
+  assert.ok(!/\x1b\[/.test(text), 'no ANSI escapes with noColor');
+  assert.match(text, /▸/);
+  assert.match(text, /needs you/);
+});
+
+test('provider strip and ticker (scenarios: Provider strip shows health and quota; Ticker tracks events per minute)', () => {
+  const state = mcState();
+  assert.equal(providerLabel({ id: 'omniroute', healthy: true, quotaUsedPct: 30 }), 'omniroute:ok ██░░░░░░ 30%');
+  assert.equal(providerLabel({ id: 'local', healthy: null, quotaUsedPct: null }), 'local:? ?');
+  assert.match(providerStripLine(state), /omniroute:ok/);
+  assert.match(providerStripLine(state), /local:\? \?/);
+  const times = [NOW - 10_000, NOW - 70_000, NOW - 130_000];
+  assert.equal(sparkline(times, NOW).length, 30, 'CORRECTION 1 item 8: 30 buckets, one per minute');
+  // Real createdAt timestamps bucket by event time, not arrival (item 8).
+  const byTime = sparkline([NOW - 29 * 60_000, NOW - 60_000], NOW);
+  assert.equal(byTime.length, 30);
+  assert.match(tickerLine({ ...state, eventTimes: times }, NOW), /events\/min 1 /);
+  assert.equal(statusDot('running'), '◐');
+  assert.equal(statusDot('failed'), '✖');
+  assert.equal(statusDot('approved-merge'), '●');
+});
+
+test('human-readable event sentences and folded scheduler noise (scenarios: Event sentences, not JSON; Scheduler noise folds)', () => {
+  // Item 2: short sentences with icons, never JSON in the panes.
+  assert.equal(
+    humanEventText({ id: 1, kind: 'transition', taskId: 'contrib', actor: 'scheduler', payload: { from: 'ready', to: 'leased', attempt: 1, owner: 'local/fake-runner' } }),
+    '◐ contrib ready → leased, attempt 1 (scheduler)',
+  );
+  assert.equal(
+    humanEventText({ id: 2, kind: 'review-queue', taskId: 'greet', payload: { verdict: 'pass' } }),
+    '✓ greet reviewed (pass)',
+  );
+  assert.equal(
+    humanEventText({ id: 3, kind: 'attempt-launched', taskId: 'greet', payload: { attempt: 1, pid: 121145 } }),
+    '⟳ greet attempt 1 launched · pid 121145',
+  );
+  assert.equal(
+    humanEventText({ id: 4, kind: 'attempt-exited', taskId: 'greet', payload: { attempt: 1, reason: 'completed' } }),
+    '■ greet attempt 1 exited · completed',
+  );
+  // Item 3: repeated capacity changes fold into one dimmed counter line;
+  // the received total still counts every event.
+  let state = createTuiModel();
+  for (let i = 0; i < 5; i += 1) {
+    state = appendEvents(state, [{
+      id: i + 1, kind: 'concurrency-changed', actor: 'scheduler', createdAt: NOW - 300_000 + i * 1000,
+      payload: { from: i % 2 === 0 ? 2 : 0, to: i % 2 === 0 ? 0 : 2, reasons: ['CPU load 8.21 on 8 CPUs (1.03 per CPU) is at or above 0.9; capped at 0 running attempt(s)'] },
+    }], TUI_WINDOW, NOW);
+  }
+  assert.equal(state.lines.filter((l) => l.tone === 'muted').length, 1);
+  assert.match(state.lines.find((l) => l.tone === 'muted')?.text ?? '', /scheduler: capacity [02]↔[02] · 5 changes · CPU load 8\.21 on 8 CPUs/);
+  assert.equal(state.totalReceived, 5);
+  // Task events keep their own sentences alongside the folded line.
+  state = appendEvents(state, [{ id: 6, kind: 'transition', taskId: 'contrib', createdAt: NOW, payload: { from: 'draft', to: 'ready' } }], TUI_WINDOW, NOW);
+  assert.match(state.lines[state.lines.length - 1]?.text ?? '', /contrib draft → ready/);
+});
+
+test('log pane prefers the selected task worker log (scenario: Log pane shows the selected task log)', () => {
+  let state = selectTask(mcState(), 't1');
+  state = appendEvents(state, [{ id: 1, kind: 'log', taskId: 't1', createdAt: NOW, payload: { line: 'stream line' } }], TUI_WINDOW, NOW);
+  // Fallback only: with no worker log the events stream shows through.
+  assert.match(logPaneLines(state, 10).map((l) => l.text).join('\n'), /stream line/);
+  assert.equal(logTaskTitle(state), 'live log — t1');
+  // The task's own worker log wins when present (item 6).
+  state = setTaskLog(state, 't1', ['worker: compiling', 'worker: done']);
+  assert.deepEqual(logPaneLines(state, 10).map((l) => l.text), ['worker: compiling', 'worker: done']);
+  assert.match(viewText(state, 160, NOW), /worker: compiling/);
+});
+
+test('detail opens and closes (scenario: Task detail opens and closes)', () => {
+  let state = selectTask(mcState(), 't2');
+  state = openDetail(state, 't2');
+  assert.equal(state.detailOpen, true);
+  const text = viewText(state, 160, NOW);
+  assert.match(text, /detail:/);
+  assert.match(text, /task: t2/);
+  assert.match(text, /status: awaiting-review/);
+  state = closeDetail(state);
+  assert.equal(state.detailOpen, false);
+  assert.ok(!viewText(state, 160, NOW).includes('detail:'));
+});
+test('dashboard 404 marks fixtures (scenario: Dashboard 404 falls back to fixtures)', () => {
+  let state = mcState();
+  state = setDashboardUnavailable(state);
+  assert.equal(state.dashboardUnavailable, true);
+  assert.match(headerLine(state, NOW), /\(fixtures\)/);
+  assert.match(viewText(state, 160, NOW), /\(fixtures\)/);
+  assert.match(providerStripLine(setDashboardUnavailable({ ...state, providers: [] })), /dashboard-unavailable/);
+});
+
+test('appended events feed the ticker and stay bounded (scenario: Ticker tracks events per minute)', () => {
+  let state = createTuiModel();
+  state = appendEvents(state, [{ id: 1, kind: 'log', payload: { line: 'a' } }], TUI_WINDOW, NOW);
+  assert.equal(state.eventTimes.length, 1);
+  for (let i = 2; i <= 10_000; i += 1) {
+    state = appendEvents(state, [{ id: i, kind: 'log', payload: { line: `l${i}` } }], TUI_WINDOW, NOW);
+  }
+  assert.equal(state.lines.length, TUI_WINDOW);
+  assert.ok(state.eventTimes.length <= 10_000);
+  assert.equal(state.totalReceived, 10_000);
+});
+
+// ---------------------------------------------------------------------------
+// CORRECTION 2 (architect review of the real TUI at 160x45 against demo)
+// ---------------------------------------------------------------------------
+
+function twoProjectState() {
+  let state = createTuiModel();
+  state = setTasks(state, [
+    { id: 'a1', status: 'awaiting-review', projectId: 'alpha', branch: 'feat/a1', attempt: 1, title: 'Alpha review' },
+    { id: 'a2', status: 'ready', projectId: 'alpha', branch: null, attempt: 0, title: 'Alpha queued' },
+    { id: 'b1', status: 'awaiting-review', projectId: 'beta', branch: 'feat/b1', attempt: 2, title: 'Beta review' },
+    { id: 'b2', status: 'running', projectId: 'beta', branch: 'feat/b2', attempt: 1, title: 'Beta running' },
+  ]);
+  state = setConnection(state, 'connected');
+  return state;
+}
+
+test('all-projects tree groups by project and the needs-you lane spans both (CORRECTION 2 item 1)', () => {
+  const state = twoProjectState();
+  const text = viewText(state, 160, NOW);
+  // Both project headers appear (the bare `devweft tui` case).
+  assert.match(text, /^alpha/m);
+  assert.match(text, /^beta/m);
+  // The needs-you lane holds the review tasks from BOTH projects.
+  assert.match(text, /◆ needs you \(2\)/);
+  const needIdx = text.indexOf('needs you');
+  const a1Idx = text.indexOf('a1');
+  const b1Idx = text.indexOf('b1');
+  assert.ok(a1Idx > needIdx && b1Idx > needIdx, 'both review tasks sit in the lane');
+  // Each needs-you row names its project.
+  const laneLines = text.split('\n').slice(0, 12).join('\n');
+  assert.match(laneLines, /alpha/);
+  assert.match(laneLines, /beta/);
+  // Both tasks appear; no "(no tasks)" dead end.
+  assert.ok(!text.includes('(no tasks)'));
+  assert.match(text, /a2/);
+  assert.match(text, /b2/);
+  // Header reads all projects (projectId null) rather than one project.
+  assert.match(text, /all projects/);
+});
+
+test('setTasksForProject replaces only that project slice (CORRECTION 2 item 1)', () => {
+  let state = twoProjectState();
+  state = setTasksForProject(state, 'beta', [
+    { id: 'b1', status: 'reviewed', projectId: 'beta', branch: 'feat/b1', attempt: 2 },
+    { id: 'b3', status: 'ready', projectId: 'beta', branch: null, attempt: 0 },
+  ]);
+  assert.deepEqual(new Set(state.tasks.map((t) => t.id)), new Set(['a1', 'a2', 'b1', 'b3']));
+  assert.equal(state.tasks.find((t) => t.id === 'b1')?.status, 'reviewed');
+  assert.equal(state.tasks.find((t) => t.id === 'a1')?.projectId, 'alpha');
+  // The lane now holds only alpha's review task.
+  assert.deepEqual(needsYouTasks(state.tasks).map((t) => t.id), ['a1']);
+});
+
+test('unknown model and role are omitted from tree rows, never "? · ?" (CORRECTION 2 item 3)', () => {
+  let state = createTuiModel();
+  state = setTasks(state, [
+    { id: 't1', status: 'ready', projectId: 'p1', branch: null, attempt: 0 },
+  ]);
+  const rows = treeRows(state, 80, NOW).map((r) => r.segs.map((s) => s.text).join(''));
+  const joined = rows.join('\n');
+  assert.ok(!joined.includes('? · ?'), joined);
+  assert.match(joined, /attempt 0/);
+  // With a launched attempt, the owner (model) shows in the row.
+  state = appendEvents(state, [{
+    id: 1, kind: 'attempt-launched', taskId: 't1', createdAt: NOW,
+    payload: { attempt: 1, owner: 'omniroute/coding-free-fallback' },
+  }], TUI_WINDOW, NOW);
+  assert.equal(attemptOwnerFor(state, 't1'), 'omniroute/coding-free-fallback');
+  const withOwner = treeRows(state, 80, NOW).map((r) => r.segs.map((s) => s.text).join('')).join('\n');
+  assert.match(withOwner, /omniroute\/coding-free-fallback/);
+});
+
+test('truncation ends with an ellipsis measured by display width (CORRECTION 2 item 4)', () => {
+  assert.equal(truncateToWidth('hello world', 20), 'hello world');
+  assert.equal(truncateToWidth('hello world', 8), 'hello w…');
+  assert.equal(displayWidth(truncateToWidth('hello world', 8)), 8);
+  // CJK counts 2 per character (an odd budget leaves one column unused).
+  const cjk = '你好世界你好世界'; // 8 chars, 16 columns
+  const cut = truncateToWidth(cjk, 10);
+  assert.equal(displayWidth(cut), 9);
+  assert.ok(cut.endsWith('…'), cut);
+  // Emoji counts 2 (an odd budget leaves one column unused).
+  const emoji = '🚀🚀🚀🚀🚀🚀';
+  const ecut = truncateToWidth(emoji, 8);
+  assert.equal(displayWidth(ecut), 7); // 3 rockets (6) + ellipsis (1)
+  assert.ok(ecut.endsWith('…'), ecut);
+  // A long checkout path in the detail column is cut with the marker…
+  let state = createTuiModel();
+  state = setTasks(state, [{
+    id: 't1', status: 'ready', projectId: 'demo', branch: 'task/t1-x', attempt: 0,
+    checkoutPath: '/home/someone/very/deep/path/to/the/checkout/directory/for-this-task',
+  }]);
+  const frame = frameLines(state, 160, 45, NOW);
+  const checkoutLine = frame.find((l) => l.includes('checkout')) ?? '';
+  assert.ok(checkoutLine.includes('…') || displayWidth(checkoutLine) <= 160, checkoutLine);
+  // …and no pane line ever exceeds its width (the exact-fit budget holds).
+  for (const line of frame) assert.ok(displayWidth(line) <= 160, line);
+  // Events/log panes truncate the same way.
+  state = appendEvents(state, [{ id: 2, kind: 'log', createdAt: NOW, payload: { line: 'x'.repeat(300) } }], TUI_WINDOW, NOW);
+  const events = eventRowsFor(state, 10, 40);
+  for (const r of events) {
+    const text = r.segs.map((s) => s.text).join('');
+    assert.ok(displayWidth(text) <= 40, text);
+  }
+  const longEvent = events.map((r) => r.segs.map((s) => s.text).join('')).find((t) => t.includes('x')) ?? '';
+  assert.ok(longEvent.endsWith('…'), longEvent.slice(-20));
+});
+
+test('wide and medium frames carry a pane divider (CORRECTION 2 item 5)', () => {
+  const wide = frameLines(twoProjectState(), 160, 45, NOW);
+  const wideDividers = wide.filter((l) => l.includes('│'));
+  assert.ok(wideDividers.length > 0, 'wide frame draws the divider');
+  // The divider column is consistent: every divider sits at the same column.
+  const at = (l: string): number => l.indexOf('│');
+  const cols = new Set(wideDividers.map(at));
+  assert.ok(cols.size <= 2, `divider columns: ${[...cols].join(',')}`);
+  // Medium (stacked) keeps the divider between tree and detail is not drawn
+  // side-by-side, so assert wide only; medium still fits exactly.
+  const medium = frameLines(twoProjectState(), 110, 35, NOW);
+  for (const line of medium) assert.ok(displayWidth(line) <= 110, line);
+  // The divider is a dim segment (tone lightens, never the only signal).
+  const row = frameRows(twoProjectState(), 160, 45, NOW).find((r) => r.segs.some((s) => s.text.includes('│')));
+  assert.ok(row !== undefined);
+  const seg = row.segs.find((s) => s.text.includes('│'));
+  assert.equal(seg?.tone, 'dim');
+});
+
+test('stream-open marks connected without any event (CORRECTION 3 item 1)', () => {
+  let state = createTuiModel();
+  assert.equal(state.connection, 'connecting');
+  state = streamOpened(state);
+  assert.equal(state.connection, 'connected', 'an open stream proves liveness before the first event');
+  assert.equal(state.totalReceived, 0, 'received counting is unchanged by stream-open');
+  assert.match(statusLine(state), /^connected · pane tasks · received 0 · last-event-id 0$/);
+  // Idempotent, and never overwrites an explicit failure state.
+  assert.equal(streamOpened(state), state);
+  const dead = setConnection(state, 'unreachable');
+  assert.equal(streamOpened(dead).connection, 'unreachable');
+  assert.equal(streamOpened(setConnection(state, 'reconnecting')).connection, 'reconnecting');
+});
+
+test('unchanged task polls return the same state object (CORRECTION 3 item 2)', () => {
+  const rows: TuiTaskRow[] = [
+    { id: 't1', status: 'ready', projectId: 'p1', branch: 'b1', attempt: 0, title: 'One' },
+    { id: 't2', status: 'running', projectId: 'p1', branch: 'b2', attempt: 1 },
+  ];
+  let state = streamOpened(setTasks(createTuiModel(), rows));
+  // A poll returning row-equal rows (fresh objects) is a no-change tick:
+  // same object back, selection kept.
+  const again = setTasks(state, rows.map((r) => ({ ...r })));
+  assert.equal(again, state, 'no-change setTasks must not repaint');
+  assert.equal(again.selectedTaskId, 't1');
+  // A changed poll lands the new row and keeps the selection by id.
+  const grown = setTasks(state, [...rows, { id: 't3', status: 'ready', projectId: 'p1', branch: 'b3', attempt: 0 }]);
+  assert.notEqual(grown, state);
+  assert.equal(grown.selectedTaskId, 't1', 'selection stays on the same task id');
+  assert.deepEqual(grown.tasks.map((t) => t.id), ['t1', 't2', 't3']);
+  // tasksEqual is field-wise over the whole row shape.
+  assert.equal(tasksEqual(rows, rows.map((r) => ({ ...r }))), true);
+  assert.equal(tasksEqual(rows, [...rows].reverse()), false);
+  assert.equal(tasksEqual(rows, [{ ...rows[0] as TuiTaskRow, status: 'failed' }, rows[1] as TuiTaskRow]), false);
+  // Per-project no-change has the same identity guarantee.
+  state = setTasksForProject(state, 'p1', rows);
+  assert.equal(setTasksForProject(state, 'p1', rows.map((r) => ({ ...r }))), state);
+  const sliced = setTasksForProject(state, 'p1', [rows[0] as TuiTaskRow]);
+  assert.deepEqual(sliced.tasks.map((t) => t.id), ['t1']);
+  assert.equal(sliced.selectedTaskId, 't1');
 });

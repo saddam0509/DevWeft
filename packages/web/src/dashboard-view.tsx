@@ -218,9 +218,16 @@ function useThreadPaths(
 export function DashboardView({
   onOpenTask,
   onViewTasksInState,
+  onOpenSetupStep,
   setupBanner,
 }: {
   onOpenTask: (taskId: string) => void;
+  /**
+   * Open Setup on the given wizard step (M12-01 deep-link from the
+   * TokenEconomizer empty state). Optional: when absent the panel's
+   * control is inert and only the CLI hint acts.
+   */
+  onOpenSetupStep?: (step: import('./setup-model.ts').SetupStepId) => void;
   /**
    * Navigate to Tasks filtered to a board state (M10-05). Optional:
    * when absent the count-only columns link via `?state=` in the URL
@@ -583,7 +590,10 @@ export function DashboardView({
         )}
       </div>
 
-      <TokenEconomizerPanel rows={data.tokenEconomizer} />
+      <TokenEconomizerPanel
+        rows={data.tokenEconomizer}
+        onOpenAgentPlugins={onOpenSetupStep ? () => onOpenSetupStep('plugins') : undefined}
+      />
 
       <div className="panel">
         <h3 className="section-label">

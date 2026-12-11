@@ -3,10 +3,13 @@
 // sessions, effective/overhead tokens, facts injected, nudges and the
 // tool-prune proposal count. Savings are NEVER estimated or derived;
 // the propose-only text is always shown. When the field is absent the
-// panel is a calm empty state naming Setup > Agent plugins (there is
-// no Setup web section yet, so the CLI hint carries the action —
-// design D5). JSX-free like plugins-view.ts so node --test can
-// server-render it; every value is inert React text.
+// panel is a calm empty state naming Setup > Agent plugins; the
+// control opens the Setup wizard on the Agent plugins step via the
+// `onOpenAgentPlugins` callback (M12-01 — the Setup section exists
+// since M10-03, so the old dead hash link is gone),
+// and the CLI hint stays as the terminal alternative. JSX-free like
+// plugins-view.ts so node --test can server-render it; every value is
+// inert React text.
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import { Leaf } from 'lucide-react';
 import type { TokenEconomizerRow } from './dashboard.ts';
@@ -22,14 +25,32 @@ function textCell(value: unknown): string {
   return typeof value === 'string' && value !== '' ? value : '—';
 }
 
-export function TokenEconomizerPanel({ rows }: { rows: TokenEconomizerRow[] | undefined | null }): ReactElement {
+export function TokenEconomizerPanel({
+  rows,
+  onOpenAgentPlugins,
+}: {
+  rows: TokenEconomizerRow[] | undefined | null;
+  /**
+   * Open Setup on the Agent plugins step (M12-01). When present the
+   * empty-state control is a `<button>` that invokes it; when absent
+   * the label renders as inert text and only the CLI hint acts.
+   */
+  onOpenAgentPlugins?: () => void;
+}): ReactElement {
   const list = Array.isArray(rows) ? rows : [];
   const body: ReactNode[] = [];
   if (list.length === 0) {
     body.push(
       h('p', { key: 'empty' },
         'TokenEconomizer is not reporting yet. Enable it under ',
-        h('a', { key: 'link', href: '#tokeneconomizer-setup' }, 'Setup > Agent plugins'),
+        onOpenAgentPlugins
+          ? h('button', {
+              key: 'link',
+              type: 'button',
+              className: 'task-link',
+              onClick: () => onOpenAgentPlugins(),
+            }, 'Setup > Agent plugins')
+          : 'Setup > Agent plugins',
         ', then its own measurements for each project appear here.',
       ),
       h('p', { key: 'hint', className: 'note' },

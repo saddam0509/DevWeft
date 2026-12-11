@@ -97,7 +97,7 @@ import { relativeTime, absoluteTime } from './time.ts';
 import { sectionFixture } from './fixtures.ts';
 import { isLiveSection, type SectionId } from './sections.ts';
 import { getDiscovery } from './api.ts';
-import { firstRunBannerVisible, type DiscoveryReport } from './setup-model.ts';
+import { firstRunBannerVisible, type DiscoveryReport, type SetupStepId } from './setup-model.ts';
 import { SetupWizard } from './setup-wizard.tsx';
 import { ProvidersHub } from './providers-hub.tsx';
 import { initialTheme } from './theme.ts';
@@ -1221,13 +1221,22 @@ function App() {
   const [pendingSection, setPendingSection] = useState<SectionId | null>(null);
   // Task the user asked to open while the guard was up (palette/dashboard).
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
+  // M12-01 deep-link: the Setup step a dashboard control asked for
+  // (e.g. TokenEconomizer → Agent plugins). Consumed by SetupWizard
+  // as `initialStep` on mount; cleared once spent so ordinary Setup
+  // visits resume at the durable progress step. Guarded navigation
+  // defers it via `pendingSetupStep` like `pendingTaskId`.
+  const [setupStepRequest, setSetupStepRequest] = useState<SetupStepId | null>(null);
+  const [pendingSetupStep, setPendingSetupStep] = useState<SetupStepId | null>(null);
   const stableRolesDirty = useCallback((dirty: boolean) => setRolesDirty(dirty), []);
   const selectSectionForce = useCallback((id: SectionId) => {
     setSection(id);
     setSelectedTaskId(null);
     // A forced/internal navigation never inherits a stale dashboard
-    // "view in Tasks in state" request (M10-05).
+    // "view in Tasks in state" request (M10-05) or setup deep-link.
     setTasksStateRequest(null);
+    setSetupStepRequest(null);
+    setPendingSetupStep(null);
     setRolesGuardOpen(false);
     setPendingSection(null);
     setPendingTaskId(null);
@@ -1330,6 +1339,23 @@ function App() {
 
   const panelTransition = transitionFor(SPRING_PRESETS.panel!, reducedMotion);
 
+  // M12-01: the TokenEconomizer empty-state control. Same
+  // unsaved-roles guard as every other navigation — a dirty Roles
+  // draft defers the deep-link to the guard banner instead of
+  // silently discarding it; otherwise switch to Setup viewed on the
+  // Agent plugins step. The wizard preserves durable progress
+  // (see `viewProgressAtStep`).
+  const openSetupStep = useCallback((step: SetupStepId) => {
+    if (rolesGuardNeeded('setup', rolesDirty)) {
+      setPendingSection('setup');
+      setPendingSetupStep(step);
+      setRolesGuardOpen(true);
+      return;
+    }
+    setSetupStepRequest(step);
+    setSection('setup');
+  }, [rolesDirty]);
+
   const viewInTasksInState = useCallback((state: string) => {
     // Same unsaved-roles guard as openTask/selectSection: never bypass
     // a dirty draft with a direct setSection (M10-04 correction). The
@@ -1365,6 +1391,7 @@ function App() {
           key={`dash-${reloadNonce}`}
           onOpenTask={openTask}
           onViewTasksInState={viewInTasksInState}
+          onOpenSetupStep={openSetupStep}
           setupBanner={showSetupBanner ? { onOpenSetup: () => setSection('setup') } : null}
         />
       );
@@ -1384,7 +1411,12 @@ function App() {
     if (section === 'setup') {
       return (
         <SetupWizard
-          key={`setup-${reloadNonce}`}
+          key={`setup-${reloadNonce}-${setupStepRequest ?? 'resume'}`}
+          initialStep={setupStepRequest ?? undefined}
+          // The request is spent on mount: clear it so a remount
+          // (reloadNonce) resumes at the durable step instead of
+          // re-jumping to the deep-linked one (M12-01).
+          onMounted={() => setSetupStepRequest(null)}
           onOpenVault={() => setSection('vault')}
           onNotice={stableNotice}
         />
@@ -1414,18 +1446,29 @@ function App() {
           onNotice={stableNotice}
           onDirtyChange={stableRolesDirty}
           guardOpen={rolesGuardOpen}
-          onStay={() => setRolesGuardOpen(false)}
-          onLeave={() => {
-            const next = pendingSection;
-            const task = pendingTaskId;
+          onStay={() => {
+            // Staying discards any deferred destination (M12-01
+            // setup deep-link included), mirroring pendingTaskId.
             setRolesGuardOpen(false);
             setPendingSection(null);
             setPendingTaskId(null);
+            setPendingSetupStep(null);
+          }}
+          onLeave={() => {
+            const next = pendingSection;
+            const task = pendingTaskId;
+            const setupStep = pendingSetupStep;
+            setRolesGuardOpen(false);
+            setPendingSection(null);
+            setPendingTaskId(null);
+            setPendingSetupStep(null);
             setRolesDirty(false);
             if (next) {
               selectSectionForce(next);
               // Honour the task the user actually asked to open.
               if (task !== null) setSelectedTaskId(task);
+              // Honour a deferred M12-01 setup deep-link.
+              if (setupStep !== null) setSetupStepRequest(setupStep);
             }
           }}
         />

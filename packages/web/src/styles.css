@@ -310,6 +310,45 @@ tbody tr:nth-child(even) {
   white-space: nowrap;
 }
 
+/* Skip link (M12-01, WCAG 2.2 Bypass Blocks): the first tab stop in
+   the shell, visually hidden until focused. On focus it pins to the
+   top-left with the AA primary-button fill (white on
+   --btn-primary-bg — the pair tokens-contrast.ts tables for both
+   themes) and keeps the global 3px focus ring. No animation, so
+   reduced-motion needs no special case. */
+.skip-link {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  position: fixed;
+  top: var(--space-1);
+  left: var(--space-1);
+  z-index: 100;
+  width: auto;
+  height: auto;
+  padding: 0.5rem 1rem;
+  overflow: visible;
+  clip: auto;
+  background: var(--btn-primary-bg);
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+/* <main> takes focus from the skip link; it is a landmark, not a
+   control, so it paints no ring of its own. */
+.shell-main:focus {
+  outline: none;
+}
+
 /* === M9-01 app shell === */
 
 .app-shell {

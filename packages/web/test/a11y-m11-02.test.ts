@@ -87,9 +87,61 @@ test('shell landmarks: header, labelled navs, main (M11-02)', () => {
   const shell = src('shell.tsx');
   assert.match(shell, /<header className="topbar">/);
   assert.match(shell, /<nav className="sidebar"[^>]*aria-label="Primary"/);
-  assert.match(shell, /<main className="shell-main">/);
+  // M12-01: <main> now carries the skip-link target id + tabindex.
+  assert.match(shell, /<main id="main-content" className="shell-main"[^>]*>/);
   const bottom = src('bottom-bar.ts');
   assert.match(bottom, /'aria-label': 'Primary mobile'/, 'phone nav labelled distinctly from sidebar nav');
+});
+
+// --- M12-01 skip-link (DW-021; ADR-019/041; WCAG 2.2 Bypass Blocks):
+// the skip link is the first focusable in the shell, targets the
+// stable `#main-content` id on `<main>`, and only becomes visible on
+// focus — the pairing is pinned at source level like the landmarks.
+test('skip link targets #main-content and main carries that id (M12-01)', () => {
+  const shell = src('shell.tsx');
+  assert.match(shell, /<a className="skip-link" href="#main-content">Skip to main content<\/a>/);
+  assert.match(shell, /<main id="main-content" className="shell-main"[^>]*tabIndex=\{-1\}/);
+  // The skip link precedes every other shell control (first tab stop):
+  // it must appear before the TopBar and Sidebar in AppShell.
+  const appShell = shell.slice(shell.indexOf('export function AppShell'));
+  const skipAt = appShell.indexOf('skip-link');
+  const topBarAt = appShell.search(/<TopBar\s/);
+  const sidebarAt = appShell.search(/<Sidebar\s/);
+  assert.ok(skipAt >= 0 && topBarAt >= 0 && sidebarAt >= 0);
+  assert.ok(skipAt < topBarAt, 'skip link must come before the top bar');
+  assert.ok(skipAt < sidebarAt, 'skip link must come before the sidebar');
+});
+
+test('skip-link CSS is hidden until focus and meets AA on its tokens (M12-01)', () => {
+  const styles = src('styles.css');
+  const baseStart = styles.indexOf('.skip-link {');
+  assert.ok(baseStart >= 0, '.skip-link base rule missing');
+  const base = styles.slice(baseStart, styles.indexOf('}', baseStart));
+  assert.match(base, /position:\s*absolute/);
+  assert.match(base, /width:\s*1px/);
+  assert.match(base, /height:\s*1px/);
+  assert.match(base, /overflow:\s*hidden/);
+  // Visible on focus/focus-visible with the AA primary-button fill
+  // (white on --btn-primary-bg passes the same pair M11-02 tables).
+  const focusStart = styles.indexOf('.skip-link:focus');
+  assert.ok(focusStart >= 0, '.skip-link:focus rule missing');
+  const focusBlock = styles.slice(focusStart, styles.indexOf('}', focusStart));
+  assert.match(focusBlock, /position:\s*fixed/);
+  assert.match(focusBlock, /width:\s*auto/);
+  assert.match(focusBlock, /height:\s*auto/);
+  assert.match(focusBlock, /background:\s*var\(--btn-primary-bg\)/);
+  assert.match(focusBlock, /color:\s*#fff(?:fff)?/i);
+  // The global focus ring still applies (no outline removal).
+  assert.doesNotMatch(focusBlock, /outline:\s*(none|0)\b/);
+  // `main` must not paint an outline when it receives skip-link focus.
+  assert.match(styles, /\.shell-main:focus\s*\{\s*outline:\s*none\s*;/);
+  // And the primary pair it reuses is tabled at AA in both themes.
+  const pair = TOKEN_PAIRS.find((p) => p.name === 'primary button text on button fill');
+  assert.ok(pair);
+  for (const theme of ['dark', 'light'] as const) {
+    const { foreground, background } = pair[theme];
+    assert.ok(contrastRatio(foreground, background) >= REQUIRED_RATIOS.text);
+  }
 });
 
 // --- Generic-element naming (task 2.1): aria-label/labelledby on a
@@ -157,7 +209,13 @@ test('bottom-bar More button reports aria-expanded from sheet state (M11-02)', {
 test('visible focus ring and reduced-motion contracts present (M11-02)', () => {
   const styles = src('styles.css');
   assert.match(styles, /:focus-visible\s*\{\s*outline:\s*3px solid var\(--focus-ring\)/);
-  assert.doesNotMatch(styles, /outline:\s*(none|0)\b/, 'no rule may remove the focus outline');
+  // No rule may remove the focus outline from interactive/post-insertion
+  // controls; the single sanctioned exception is M12-01's
+  // `.shell-main:focus`, where the main landmark takes skip-link
+  // focus itself and is not a control. Every other outline removal
+  // still fails here.
+  const withoutMain = styles.replace(/\.shell-main:focus\s*\{[^}]*\}/, '');
+  assert.doesNotMatch(withoutMain, /outline:\s*(none|0)\b/, 'no rule may remove the focus outline');
   const reduced = styles.slice(styles.indexOf('@media (prefers-reduced-motion: reduce)'));
   assert.match(reduced, /animation-duration:\s*0\.01ms !important/);
   assert.match(reduced, /transition-duration:\s*0\.01ms !important/);

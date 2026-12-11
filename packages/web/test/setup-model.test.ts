@@ -23,6 +23,7 @@ import {
   setupStepStates,
   testOutcome,
   vaultKeyBody,
+  viewProgressAtStep,
   wizardSteps,
   type ConnectionTestResult,
   type DiscoveryReport,
@@ -204,6 +205,51 @@ test('parseProgress preserves furthest + current and defaults current from stepI
   // A current beyond the stored furthest is clamped on parse.
   const ahead = parseProgress('{"stepIndex":1,"currentStepIndex":4}');
   assert.equal(ahead.currentStepIndex, 1);
+});
+
+test('viewProgressAtStep opens the plugins step without wiping durable progress (M12-01)', () => {
+  // Durable progress mid-wizard: furthest = key (2), viewed = key.
+  const stored = resolveProgress({
+    ...defaultProgress(),
+    stepIndex: 2,
+    currentStepIndex: 2,
+    recipeId: 'free-student',
+    appliedRecipeId: 'free-student',
+    keyProvider: 'omniroute',
+    keyFingerprint: '…a9F2',
+    testedProviders: ['omniroute'],
+    collapsedSections: ['agents'],
+  });
+  const viewed = viewProgressAtStep(stored, 'plugins');
+  // The viewed step becomes plugins (index 3) and the furthest step
+  // grows to reach it so `resolveProgress` does not clamp it back.
+  assert.equal(viewed.currentStepIndex, 3);
+  assert.equal(viewed.stepIndex, 3);
+  // Every durable answer survives the deep-link jump.
+  assert.equal(viewed.recipeId, 'free-student');
+  assert.equal(viewed.appliedRecipeId, 'free-student');
+  assert.equal(viewed.keyProvider, 'omniroute');
+  assert.equal(viewed.keyFingerprint, '…a9F2');
+  assert.deepEqual(viewed.testedProviders, ['omniroute']);
+  assert.deepEqual(viewed.collapsedSections, ['agents']);
+  assert.equal(viewed.done, false);
+  // Serializes through the existing shape (no new fields, no secrets).
+  const roundTripped = parseProgress(serializeProgress(viewed));
+  assert.equal(roundTripped.currentStepIndex, 3);
+  assert.equal(roundTripped.recipeId, 'free-student');
+});
+
+test('viewProgressAtStep from a fresh start and backwards preserves answers (M12-01)', () => {
+  const fresh = viewProgressAtStep(defaultProgress(), 'plugins');
+  assert.equal(fresh.currentStepIndex, 3);
+  assert.equal(fresh.stepIndex, 3);
+  assert.equal(fresh.recipeId, null);
+  // Jumping back to an earlier step never rewinds the furthest step.
+  const ahead = resolveProgress({ ...defaultProgress(), stepIndex: 4, currentStepIndex: 4, recipeId: 'r1' });
+  const back = viewProgressAtStep(ahead, 'detect');
+  assert.equal(back.currentStepIndex, 0);
+  assert.equal(back.stepIndex, 4);
+  assert.equal(back.recipeId, 'r1');
 });
 
 test('isCurrentSelection guards async recipe responses against stale requests (correction: stale plan/detail must not restore a prior selection)', () => {

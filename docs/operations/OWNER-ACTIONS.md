@@ -31,3 +31,7 @@ Core rule, 2026-12-10: the owner pre-approved the open owner actions so that dev
 ## Recording a blocked decision
 
 Include the reference, linked task and worker, exact question, reason owner authority is needed, recommended decision and alternatives, affected dependencies, saved worktree and progress, exact resume instruction and current status. Preserve the outstanding Agent Manager task and review dependency. Keep independent work moving. Update the same entry when the owner resolves it.
+
+### OA-22 — Agent Manager native Grok visibility
+
+Resolved on 2026-12-12. The owner enabled the native Grok CLI in Agent Manager and authorised migration after priority-based architect recovery is integrated. Follow `ops-am-grok-status-delivery`. Verify local conversation resume, status and delivery before archiving the existing Cursor session. Preserve its history and inbox, skills and account configuration.

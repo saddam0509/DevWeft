@@ -105,6 +105,7 @@ Commands:
   ui
   about --licences           third-party notices (name, version, licence)
   setup detect [--refresh]    locally discovered agents, gateways, servers, key names, device (M9-03)
+  setup plugins|plugins install <id> --agent <a>  agent plugin catalogue + consent-gated install (M10-01)
   providers test <id>         one-call provider connection test (M9-03)
   version
   help
@@ -435,8 +436,27 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
           }
         }
       }
+      // M10-01 (ADR-042): TokenEconomizer's own measurements (read from
+      // the dashboard; never estimated). A failed dashboard read simply
+      // omits the lines — status stays exit 0 as before.
+      let teRows: Array<{
+        projectId: string;
+        host: string;
+        sessions: number;
+        effectiveTokens: number;
+        overheadTokens: number;
+        factsInjected: number;
+        nudges: number;
+        toolpruneProposal: string[];
+      }> = [];
+      try {
+        const dash = await client.request<{ tokenEconomizer?: typeof teRows }>('GET', '/v1/dashboard');
+        if (dash.ok && Array.isArray(dash.value.tokenEconomizer)) teRows = dash.value.tokenEconomizer;
+      } catch {
+        teRows = [];
+      }
       if (json) {
-        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} }, blockedAmbiguous } : {}) })}\n`);
+        io.stdout(`${jsonLine({ api: client.apiVersion, devweft: client.devweftVersion, ...(project ? { project, tasks: { total, byStatus: counts ?? {} }, blockedAmbiguous } : {}), ...(teRows.length > 0 ? { tokenEconomizer: teRows } : {}) })}\n`);
       } else {
         io.stdout(`controller: devweft ${client.devweftVersion} (api ${client.apiVersion})\n`);
         if (project) {
@@ -449,6 +469,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
           }
         } else {
           io.stdout('capabilities: tasks, events (SSE), config via devweft config\n');
+        }
+        for (const row of teRows) {
+          io.stdout(`tokeneconomizer ${sanitize(row.projectId)} ${sanitize(row.host)}: ${row.sessions} sessions · ${Math.round(row.effectiveTokens).toLocaleString("en-US")} effective tokens · ${Math.round(row.overheadTokens).toLocaleString("en-US")} overhead tokens · ${row.factsInjected} facts injected · ${row.nudges} nudges · toolprune proposals: ${row.toolpruneProposal.length}\n`);
         }
       }
       return { code: EXIT_OK };

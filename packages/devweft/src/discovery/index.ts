@@ -12,6 +12,7 @@ export type {
   DiscoveryGateway,
   DiscoveryLocalServer,
   DiscoveryOptions,
+  DiscoveryPlugin,
   DiscoveryPorts,
   DiscoveryReport,
   DiscoveryService,
@@ -21,6 +22,7 @@ export type {
 } from './types.ts';
 
 export {
+  AGENT_PLUGIN_IDS,
   KNOWN_ENV_KEYS,
   MAX_MODELS,
   MAX_VERSION_CHARS,
@@ -33,6 +35,8 @@ export {
   discoveredEndpoints,
   isLoopbackProbeUrl,
   normalizeLoopbackBaseUrl,
+  parseClaudePluginList,
+  parseCodexPluginList,
   parseModelLines,
   parseOllamaModels,
   parseOpenAiModelIds,

@@ -3,6 +3,15 @@
 // that keep this module free of real process/network defaults. Other
 // modules import only `index.ts`; this file holds the shared shapes.
 
+/** One agent plugin as detected for an agent (M10-01, ADR-042). */
+export interface DiscoveryPlugin {
+  id: 'tokeneconomizer' | 'egm';
+  /** `null` when it cannot be told locally (never guessed). */
+  installed: boolean | null;
+  enabled: boolean | null;
+  version: string | null;
+}
+
 /** One agent CLI as discovered (contract order is the scan order). */
 export interface DiscoveryAgent {
   id: 'opencode' | 'claude-code' | 'codex' | 'gemini-cli' | 'cursor-agent';
@@ -12,6 +21,8 @@ export interface DiscoveryAgent {
   version: string | null;
   signedIn: boolean | null;
   models: string[];
+  /** TokenEconomizer / EGM detection (ADR-042); absent when not checked. */
+  plugins?: DiscoveryPlugin[];
 }
 
 /** One loopback gateway (OmniRoute, Magpie) as probed on 127.0.0.1 only. */
@@ -111,6 +122,12 @@ export interface DiscoveryOptions {
   homeDir: string;
   /** Existence-only check (contents never read) for locally provable sign-in. */
   fileExists(path: string): boolean;
+  /**
+   * Optional symlink recognition seam (M10-01, ADR-042): true when the
+   * path is a symlink. Used by the TokenEconomizer sandbox/report
+   * wiring; absent seam ⇒ treated as "not a symlink".
+   */
+  isSymlinkRecognized?(path: string): boolean;
   /**
    * Optional text reader for OpenCode's config (CORRECTION 1): returns the
    * file text or `null` when unreadable. Only provider ids/names and

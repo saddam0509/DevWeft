@@ -453,6 +453,11 @@ export function humanEventText(event: Record<string, unknown>): string {
       const note = capacityNoteFromPayload(payload);
       return `scheduler: capacity ${from ?? '?'}↔${to ?? '?'}${note ? ` · ${note}` : ''}`;
     }
+    case 'learning.explanation': {
+      const diffRef = str('diffRef');
+      const model = str('model');
+      return `${'◆'}${who} (generated${diffRef ? ` · ${diffRef}` : ''}${model ? ` · by ${model}` : ''}) explanation: ${str('text')}`;
+    }
     case 'log': {
       const line = str('line');
       return line || `${'·'}${who} log`;
@@ -511,6 +516,35 @@ function sanitizePayload(value: unknown): string {
 export function formatPlainLine(event: Record<string, unknown>): string {
   return formatEventLine(event).text;
 }
+
+/** Learning aids as shown in the detail pane (M11-01, DW-021; ADR-020/041). */
+export interface TuiLearningGitAid {
+  action: string;
+  command: string;
+  effect: string;
+}
+
+export interface TuiLearningAids {
+  projectId: string;
+  learningOn: boolean;
+  state: 'indexed' | 'not-indexed';
+  entries: Array<{ path: string; kind: string }>;
+  git: TuiLearningGitAid[];
+  checklistEntryPoint: { id: string; label: string } | null;
+}
+
+/** One stored labelled explanation (M11-01): same record both surfaces show. */
+export interface TuiLearningExplanation {
+  taskId: string;
+  diffRef: string;
+  model: string;
+  generatedAt: number;
+  text: string;
+  label: 'generated';
+}
+
+/** Bounded store for the detail pane (ADR-020 bounded view memory). */
+export const LEARNING_EXPLANATIONS_CAP = 5;
 
 export interface TuiModelState {
   connection: TuiConnection;
@@ -595,6 +629,11 @@ export interface TuiModelState {
   awayLine: string | null;
   /** Package version shown after the wordmark (addendum header). */
   version: string;
+  /** Learning aids for the detail pane; null hides every learning line (M11-01). */
+  learningAids: TuiLearningAids | null;
+  /** Bounded labelled explanations for `learningTaskId` only (M11-01). */
+  learningExplanations: readonly TuiLearningExplanation[];
+  learningTaskId: string | null;
 }
 
 export function createTuiModel(): TuiModelState {
@@ -646,6 +685,9 @@ export function createTuiModel(): TuiModelState {
     awaySnapshot: null,
     awayLine: null,
     version: '0.1.0',
+    learningAids: null,
+    learningExplanations: [],
+    learningTaskId: null,
   };
 }
 
@@ -792,6 +834,33 @@ export function focusPane(state: TuiModelState, pane: TuiPaneId): TuiModelState 
 
 export function setConnection(state: TuiModelState, connection: TuiConnection): TuiModelState {
   return state.connection === connection ? state : { ...state, connection };
+}
+
+/**
+ * Set the learning aids for the detail pane (M11-01). Learning off
+ * (or a cleared seam) stores null, so every learning line disappears.
+ */
+export function setLearningAids(state: TuiModelState, aids: TuiLearningAids | null): TuiModelState {
+  if (aids === null || aids.learningOn !== true) {
+    return state.learningAids === null && state.learningExplanations.length === 0
+      ? state
+      : { ...state, learningAids: null, learningExplanations: [], learningTaskId: null };
+  }
+  return { ...state, learningAids: aids };
+}
+
+/**
+ * Set the bounded labelled explanations for one task (M11-01). Another
+ * task's records are dropped; when learning is off nothing is stored.
+ */
+export function setLearningExplanations(
+  state: TuiModelState,
+  taskId: string,
+  explanations: readonly TuiLearningExplanation[],
+): TuiModelState {
+  if (state.learningAids?.learningOn !== true) return { ...state, learningExplanations: [], learningTaskId: null };
+  const kept = explanations.filter((e) => e.taskId === taskId).slice(0, LEARNING_EXPLANATIONS_CAP);
+  return { ...state, learningExplanations: kept, learningTaskId: kept.length > 0 ? taskId : null };
 }
 
 export function setTasks(state: TuiModelState, tasks: readonly TuiTaskRow[]): TuiModelState {
@@ -1731,6 +1800,38 @@ export function detailColumnRows(state: TuiModelState, width: number, budgetRows
       { text: `  started ${started}`, tone: 'dim' },
     ],
   });
+  // M11-01 learning rows (bounded): shown only when learning is on.
+  const learningRows: TuiRow[] = [];
+  if (state.learningAids?.learningOn === true) {
+    learningRows.push({ segs: [{ text: 'learning', tone: 'label', bold: true }] });
+    if (state.learningTaskId === task.id) {
+      for (const e of state.learningExplanations) {
+        learningRows.push({
+          segs: truncateSegs([
+            { text: '◆', tone: 'label', bold: true },
+            { text: ` (generated · ${sanitize(e.taskId)} · ${sanitize(e.diffRef)}) ${sanitize(e.text)}`, tone: 'plain' },
+          ], width),
+        });
+      }
+    }
+    for (const g of state.learningAids.git ?? []) {
+      learningRows.push({
+        segs: truncateSegs([
+          { text: 'git: ', tone: 'label' },
+          { text: `${sanitize(g.command)} — ${sanitize(g.effect)}`, tone: 'plain' },
+        ], width),
+      });
+    }
+    if (state.learningAids.checklistEntryPoint) {
+      learningRows.push({
+        segs: truncateSegs([
+          { text: 'checklist: ', tone: 'label' },
+          { text: sanitize(state.learningAids.checklistEntryPoint.label), tone: 'plain' },
+        ], width),
+      });
+    }
+  }
+  for (const r of learningRows) lines.push(r);
   const logLines = logPaneLines(state, TUI_WINDOW);
   const logBudget = Math.max(0, budgetRows - lines.length - 2);
   const timeline = timelineRowsFor(state, task.id, Math.max(0, budgetRows - lines.length - logBudget - 1));

@@ -27,6 +27,8 @@ import {
 } from './tasks-model.ts';
 import { StateChip } from './state-chip.ts';
 import { relativeTime, absoluteTime } from './time.ts';
+import { LearningPanel } from './learning-view.ts';
+import { failedCheckIdFromEvents, type LearningAidsView, type LearningExplanationView } from './learning.ts';
 
 const h = createElement;
 
@@ -197,6 +199,11 @@ export interface TaskSheetProps {
   onClose: () => void;
   /** Action buttons rendered by the container (approve/reject flows stay in main.tsx). */
   children?: ReactNode;
+  /** M11-01 learning data; absent/off hides the embedded aids panel. */
+  learningAids?: LearningAidsView | null;
+  learningExplanations?: readonly LearningExplanationView[];
+  gitAction?: string;
+  failedCheckId?: string | null;
 }
 
 /**
@@ -205,7 +212,7 @@ export interface TaskSheetProps {
  * lifecycle timeline, diff, evidence, and the caller's actions.
  * All task text is inert.
  */
-export function TaskSheet({ task, diff, diffContent, events, now, onClose, children }: TaskSheetProps): ReactElement {
+export function TaskSheet({ task, diff, diffContent, events, now, onClose, children, learningAids, learningExplanations, gitAction, failedCheckId }: TaskSheetProps): ReactElement {
   const stamp = now ?? Date.now();
   const timeline = taskTimeline(task);
   const age = taskAgeSource(task);
@@ -323,6 +330,12 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
               ),
             ),
       ),
+      h(LearningPanel, {
+        aids: learningAids ?? null,
+        explanations: learningExplanations ?? [],
+        gitAction,
+        failedCheckId: failedCheckId ?? failedCheckIdFromEvents(events),
+      }),
       children
         ? h('section', { className: 'sheet-section sheet-actions', 'aria-label': 'Task actions' }, children)
         : null,

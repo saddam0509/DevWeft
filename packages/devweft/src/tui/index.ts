@@ -18,7 +18,10 @@ export {
   layoutForCols,
   mcLayoutFor,
   nextMcPane,
+  LEARNING_EXPLANATIONS_CAP,
   setConnection,
+  setLearningAids,
+  setLearningExplanations,
   setTasks,
   setDashboard,
   setDashboardUnavailable,
@@ -142,6 +145,9 @@ export type {
   TuiRunsReading,
   TuiSeg,
   TuiRow,
+  TuiLearningAids,
+  TuiLearningExplanation,
+  TuiLearningGitAid,
 } from './model.ts';
 export { TuiApp, renderTui } from './app.ts';
 export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiMachineSource, TuiTaskCommands, TuiAppProps } from './app.ts';

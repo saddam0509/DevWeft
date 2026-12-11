@@ -205,7 +205,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 - Owner standing mandate: continuous autonomous roadmap completion while lease held; routine commit/push/continue authorised; empty queue is not a stop.
 - Next product wave after Wave 10 remainder (M10-06 / OA-20): **Wave 11** — learning panels (learning-support UI), task templates, accessibility audit (WCAG 2.2 AA), README screenshots, “first 10 minutes” guide (ADR-041 delivery note).
-- **Wave 11 in flight (2026-12-11):** M11-01 `56055ca0` / `d58983c0` in `m11-01-learning-panels`. M11-03 OpenSpec `m11-03-first-ten-minutes` (`6d0bed6`); IMPL `88a64a87` / REVIEW `ea9d6e73`; worker `65bec398` (`impl-m11-03-first-ten`) in `m11-03-first-ten`. M11-02 (#99) after M11-01. M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
+- **Wave 11 (2026-12-11):** M11-03 merged into `docs/foundation` (#100). M11-01 continuing under `9b7b72d5` [recovery after context limit]. M11-02 OpenSpec `m11-02-web-a11y` queued behind M11-01 REVIEW. M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
 
 ## 2026-12-11 — Skill compatibility and usage enforcement (epoch 5)
 

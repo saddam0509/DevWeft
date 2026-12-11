@@ -187,3 +187,12 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - Correction covered: board "view in Tasks" seeds Tasks filter via `tasksStateRequest` / `normalizeStateFilter` / remount key.
 - Next: M10-02 in-flight reconcile correction; rebase M10-03/04 onto foundation; M10-06 still OA-20.
 
+## 2026-12-11 — M10-02/03/04 integrated (epoch 5)
+
+- Holder `2cdb5708` finished REVIEW `63afd23a` (M10-03), `d1476151` (M10-04), `d3e97bc4` (M10-02). Issues #94, #95, #93 closed via `gh`.
+- Merges on `docs/foundation`: M10-03 `c2c1b81`, M10-04 `f9f14a1`, M10-02 `62e67db` (tip). Archives: `2026-12-11-m10-03-setup-wizard`, `2026-12-11-m10-04-roles-recipes-ui`, `2026-12-11-m10-02-egm-review-step`.
+- M10-02 correction 2: `egmReviewsInFlight` is `Map<taskId, Set<promise>>`; `startPendingEgmReviews` skips live in-process runs; tick keeps the started mark while the run is live; gated sandbox regression in `serve-egm-review.test.ts`. Independent verify PASS (`7715670f`).
+- Gates after M10-02: `npm run check` 1945 pass / 0 fail / 26 skipped; `openspec validate --all --strict` 41/41; EGM suites 18/18. After M10-04: `web:test` 271/271.
+- Watchdog Cursor delivery already on foundation as `9541302`.
+- Remaining Wave 10: only REVIEW M10-06 (`f7f40df3`) — OA-20; primary `92f67aac` must release. No further revive/replace.
+

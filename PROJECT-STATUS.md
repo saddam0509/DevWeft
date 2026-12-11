@@ -2,12 +2,12 @@
 
 Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic architect failover live
 
-**Latest (2026-12-11, evening — Cursor backup epoch 5):**
-- **M10-05 merged (#96), baseline `4c3f3c5`:** live dashboard on `GET /v1/dashboard` (SSE + 10 s refresh), TokenEconomizer panel (verbatim measurements, no savings estimates), vault page over the vault routes (secrets never echoed), and board "view in Tasks" seeding the Tasks state filter. Independent verify PASS; `npm run web:test` 187/187; `npm run check` 1917 pass / 0 fail / 26 skipped; 40 strict specs.
-- **Still in review (backup claims):** M10-02 EGM review step (#93) — verify FAIL: window-1 reconcile while a review is in flight can unblock and duplicate the run; correction needed. M10-03 setup wizard (#94) and M10-04 roles/recipes UI (#95) — corrections requested earlier; shared `main.tsx`/`api.ts` with M10-05, rebase onto foundation before re-review.
-- **Blocked on primary (OA-20):** REVIEW M10-06 (#92) held by errored primary `92f67aac` (quota); do not revive/retry — owner release required.
-- **Failover:** lease epoch 5 held by `architect-backup-cursor` (`2cdb5708`); Unified CLI activation delivery fixed via `am_type`/`systemd-run` in the watchdog (uncommitted with handover/OA-20).
-- **Checks:** 1917 tests pass, 40 strict specs.
+**Latest (2026-12-11, late evening — Cursor backup epoch 5):**
+- **Wave 10 UI/EGM integrated (except M10-06):** M10-05 (#96, `4c3f3c5`), M10-03 setup wizard + providers hub (#94, merge `c2c1b81`), M10-04 roles designer + recipes gallery (#95, merge `f9f14a1`), M10-02 EGM review step (#93, merge `62e67db`) including in-flight reconcile skip (`egmReviewsInFlight` Map). Baseline tip `62e67db` on `docs/foundation`.
+- **Gates:** `npm run check` 1945 pass / 0 fail / 26 skipped; `openspec validate --all --strict` 41/41 (new `egm-review` spec); `npm run web:test` 271/271 after M10-03/04.
+- **Watchdog Cursor delivery:** committed `9541302` — `am_deliver` routes `tool=cursor` through `agent-manager type` via `systemd-run --user`; 61/61 watchdog tests.
+- **Blocked on primary (OA-20):** REVIEW M10-06 (#92) still held by errored primary `92f67aac` (quota until Dec 13 15:00 Asia/Dhaka); owner must `task release f7f40df3`. No other eligible Wave 10 work.
+- **Failover:** lease epoch 5 held by `architect-backup-cursor` (`2cdb5708`), acked.
 
 **Previous (2026-12-11, afternoon):**
 - **Plugins:** TokenEconomizer and Elephant-Goldfish Model are installed for development (project scope; TokenEconomizer also for OpenCode by owner exception, tool pruning propose-only), [ADR-042](docs/decisions/ADR-042-TOKENECONOMIZER-AND-EGM.md).

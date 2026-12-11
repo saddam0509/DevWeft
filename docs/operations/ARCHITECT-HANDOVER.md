@@ -227,3 +227,9 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - OpenSpec `m11-04-task-templates` validated and committed (`234bf3c`).
 - IMPL `7e064901` / worker `50674dc9` (`impl-m11-04-templates`) in worktree `m11-04-task-templates`; REVIEW `96c61eba`.
 - M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.
+
+## 2026-12-11 — M11-04 merged; Wave 11 complete; ESCALATE re-ack (#101)
+
+- Reviewed worker `50674dc9`: catalogue/API/CLI/web New-task; archive `2026-12-11-m11-04-task-templates`; living `task-templates` Purpose fixed; merge `2dd29a4` / feat `7dd6f5b`; pushed `71cbef6`; #101 closed via `gh`; worker kill→archive. REVIEW `96c61eba` finished.
+- **Watchdog ESCALATE (`f7f40df3`) re-acked ~22:19 Asia/Dhaka:** recovery 2/2 exhausted; OA-20 already filed; no revive/replace; do not kill primary `92f67aac`. Continue independent work.
+- **Wave 12 next:** setup deep-link (TE empty state → Setup > Agent plugins step) + skip-link a11y (deferred from M11-02 checklist). M10-06 still OA-20. Lease epoch 5 = `2cdb5708`.

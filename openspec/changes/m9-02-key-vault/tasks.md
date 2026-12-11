@@ -54,4 +54,4 @@
 - [x] 7.1 `npx tsc --noEmit -p .` — 0 errors
 - [x] 7.2 `npm run check` green (also with `CI=true`)
 - [x] 7.3 `openspec validate m9-02-key-vault --strict` green
-- [ ] 7.4 Lead architect reviews, archives and updates status
+- [x] 7.4 Lead architect reviews, archives and updates status

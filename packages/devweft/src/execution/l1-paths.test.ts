@@ -538,7 +538,7 @@ test('guard: every bin/node_modules folder inside a writable agent folder is unw
     mkdirSync(join(home, '.config', 'agent-manager'), { recursive: true });
 
     const executableName = (name: string): boolean =>
-      name === 'bin' || name === 'node_modules' || /\.node$/.test(name) || /\.so$/.test(name);
+      name === 'bin' || name === 'node_modules' || name.endsWith('.node') || name.endsWith('.so');
 
     for (const def of [opencodeDefinition(), agentManagerDefinition()]) {
       const folders = resolveAgentHomeFolders(def, { home, env: {} });

@@ -200,8 +200,8 @@ export function createDpapiStore(
     put(id, secret) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       // Owner-only ACLs via the platform module (M8-02): the directory
-      // first (recursive `(OI)(CI)F` covers children), then the file
-      // itself after writing. A failed ACL application is reported,
+      // first (recursive `(OI)(CI)F` covers children), then the file's
+      // inherited ACL is verified after writing. A failed ACL application is reported,
       // never silently downgraded to chmod.
       const dirAcl = Platform.applyOwnerOnlyAcl(dir, { runner });
       if (!dirAcl.ok) throw new VaultError(`DPAPI directory ACL not applied: ${dirAcl.detail}`, 'unavailable');
@@ -220,8 +220,13 @@ export function createDpapiStore(
       ].join('; ');
       const res = runPs(script, Buffer.from(secret, 'utf8').toString('base64'));
       if (res.status !== 0) throw new VaultError(`DPAPI store failed${res.reason ? `: ${res.reason}` : ''}`, 'unavailable');
-      const fileAcl = Platform.applyOwnerOnlyAcl(file, { runner });
-      if (!fileAcl.ok) throw new VaultError(`DPAPI file ACL not applied: ${fileAcl.detail}`, 'unavailable');
+      // The file inherits the directory's owner-only ACE. Re-applying the directory
+      // recipe to a file drops the (OI)(CI) grant and leaves it with no ACEs at all.
+      const fileAcl = Platform.checkOwnerOnlyFile(file, dir, { runner });
+      if (!fileAcl.ok) {
+        rmSync(file, { force: true });
+        throw new VaultError(`DPAPI file ACL not verified: ${fileAcl.problems.join('; ')}`, 'unavailable');
+      }
     },
     get(id) {
       const file = dpapiFile(dataDir, id);

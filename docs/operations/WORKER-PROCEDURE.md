@@ -2,16 +2,18 @@
 
 For OpenCode workers implementing one `IMPL` task from the Agent Manager queue ([ADR-039](../decisions/ADR-039-DEVELOPMENT-OPERATIONS.md)). The task body gives the task-specific fields. This page gives the steps every task shares.
 
+Architects operate under the standing continuous-development mandate in [AGENTS.md](../../AGENTS.md): they keep opening the next eligible IMPL/REVIEW cycle after each integration. Workers still never commit, push, archive OpenSpec, or edit shared status/ADR files — that remains the lease holder's job after independent review.
+
 ## Steps
 
 1. **Check your place.**
    - Your directory is the task's worktree, on branch `task/<id>-<slug>`.
    - `git log -1 --oneline` matches the base commit in the task body. If it doesn't, stop and report.
 2. **Claim.** Call the Agent Manager `task` tool with `action: claim` and the task id. Never claim a `REVIEW` or `LEASE` task.
-3. **Orient.** Run `graphify query "<the task's starting queries>"` before you read any file. Then read:
-   - the living specs the task names (`openspec/specs/<capability>/spec.md`);
-   - the open questions in their archived `design.md`;
-   - `CONTRIBUTING.md` § Code layout.
+3. **Orient and load skills.**
+   - Run `graphify query "<the task's starting queries>"` before you read any file.
+   - Load only the skills named in the task body (`skills:`), from [SKILLS.md](../technology-register/SKILLS.md), by the source-qualified path. If the task says `skills: none`, do not load project skills beyond Graphify/OpenSpec when those steps still apply. Do not browse or load the host's full skill catalogue.
+   - Then read: the living specs the task names (`openspec/specs/<capability>/spec.md`); the open questions in their archived `design.md`; `CONTRIBUTING.md` § Code layout.
 4. **Specify.** Create an OpenSpec change named after the task: `openspec new change <id>-<slug>`. It holds:
    - a proposal;
    - a design that settles each open question it touches;
@@ -28,17 +30,20 @@ For OpenCode workers implementing one `IMPL` task from the Agent Manager queue (
    - Do not commit, push, archive, or edit ADRs, AGENTS.md, status, handover or `openspec/specs/` directly.
    - Leave your files saved in the worktree.
    - Call `task` with `action: finish` on your IMPL task.
-   - Report in this format:
+   - Report in this format (skills-applied is mandatory):
 
 ```
 TASK <id> DONE (or BLOCKED: <reason>)
 Change: <change name>
 Files: <list>
+Skills applied: <source-qualified name → one-line evidence; or none>
 npm run check: <tests/pass/fail line>
 openspec validate: <line>
 Open questions settled: <q → answer, one per line>
 Deviations or unknowns: <list or none>
 ```
+
+Skills-applied examples: `openspec-apply-change → followed tasks.md steps 1–4`; `graphify → query "store migrations" before reading store.ts`; `~/.agents/skills/test-driven-development → wrote failing test first`. Listing a skill that was not opened or followed is a reporting error.
 
 ## Architect lease (ADR-040)
 

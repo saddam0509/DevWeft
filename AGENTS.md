@@ -7,7 +7,7 @@ Start with [PROJECT-STATUS.md](PROJECT-STATUS.md) and [SESSION-HANDOVER.md](SESS
 No new feature, behaviour or architectural change starts without an approved OpenSpec change. This applies in every session, worktree and stage.
 
 1. **Propose:** `/opsx:propose` (Claude Code) or `/opsx-propose` (OpenCode) creates `openspec/changes/<name>/` with proposal, delta specs, design and tasks. Follow the rules in `openspec/config.yaml`: trace to PRD ids, ADRs, GitHub issue and EXECUTION.md scenarios.
-2. **Approve:** stop after proposing. Apply only once the lead architect has approved, plus the owner when the proposal requires it (new dependency, ADR change, spend, install, GitHub settings).
+2. **Approve:** the lease-holding lead architect approves routine proposals under the continuous-development mandate and continues. Owner approval is still required when the proposal needs a new dependency, spend, install, protected GitHub setting, or other [OWNER-ACTIONS](docs/operations/OWNER-ACTIONS.md) item — record it and keep independent work moving.
 3. **Apply:** `/opsx:apply` (`/opsx-apply`) in the change's own worktree and branch (`docs/spec-<change>` for specs, `task/<id>-<slug>` for code); targeted tests; tick tasks.
 4. **Validate and review:** `openspec validate <change> --strict`; the lead architect reviews against the specs and ADRs.
 5. **Archive:** `/opsx:archive` (`/opsx-archive`) after review; then `openspec validate --all --strict` must be clean.
@@ -16,20 +16,38 @@ Exempt: typo and link fixes, PROJECT-STATUS/SESSION-HANDOVER updates, research e
 
 Roles: Claude is lead architect, planner, coordinator and reviewer. Agent Manager delegates parallel sessions, one session and worktree per change. OpenCode workers draft specs, implement, test and correct, using the owner's existing OmniRoute/DSH free-model routing. GitHub holds history and issues. Do not modify OmniRoute, DSH or global OpenCode configuration, add paid fallback, or build another orchestration layer.
 
+## Continuous development (standing owner mandate)
+
+The owner authorises continuous autonomous development across all approved milestones while the active lease holder leads. This is a standing instruction for every eligible architect (Claude primary; Codex then Cursor standby).
+
+- **Cycle without pause:** plan → specify (OpenSpec) → delegate → implement → test → review → correct → approve → integrate → commit → push (never force) → update documentation → select next eligible task. Start the next cycle immediately. Do not stop after a task, milestone, worker report, green tests, docs update, infrastructure fix, context compaction, or an unrelated owner-action blocker.
+- **Do not ask** for routine approval to commit, push, continue, open the next milestone, or implement an already approved requirement. Those operations are authorised on the integration branch (`docs/foundation`) within existing Git/security policy.
+- **Architect role:** lead architect, planner, coordinator and independent reviewer — not the default implementer. Delegate routine IMPL/verify to OpenCode (`omniroute/coding-free-fallback`). Implement directly only for small architectural corrections when delegation is unsuitable.
+- **OpenSpec under this mandate:** still mandatory for applicable changes. The lease holder may approve routine proposals and proceed to apply/archive without waiting for a separate owner OK, except where the proposal requires owner-only items (new dependency, ADR change that needs spend/install, GitHub protected settings, paid services). Stop and record those in [OWNER-ACTIONS](docs/operations/OWNER-ACTIONS.md); continue all independent work.
+- **Empty queue ≠ done:** if Agent Manager shows no ready tasks, consult [DEVELOPMENT-PLAN](docs/planning/DEVELOPMENT-PLAN.md), living specs, open GitHub issues and [ARCHITECT-HANDOVER](docs/operations/ARCHITECT-HANDOVER.md) for unfinished eligible roadmap work; open the next wave of IMPL/REVIEW pairs. An empty queue alone is not a valid stop.
+- **Valid stops only:** all approved roadmap work verified complete; no independent eligible task remains and remaining items are genuine owner-only blockers (consolidated report); lease lost / quota forces failover; project-wide safety blocker; or the owner explicitly says stop.
+- **Preserve** TokenEconomizer/EGM/ECC/GateGuard/Ponytail policies in [SKILLS.md](docs/technology-register/SKILLS.md); do not enable unreviewed hooks or paid fallback.
+
 ## Development operating model (ADR-036, ADR-037)
 
-- **Cycle:** plan → specify (OpenSpec) → delegate → implement → test → review → correct → approve → integrate → next task. The lead architect reviews the actual diff and reruns the checks. A worker's report or a passing `openspec validate` is never enough to approve.
+- **Cycle:** plan → specify (OpenSpec) → delegate → implement → test → review → correct → approve → integrate → commit → push → update docs → next task. The lead architect reviews the actual diff and reruns the checks. A worker's report or a passing `openspec validate` is never enough to approve.
 - **Lead architect (Claude):** writes each phase's proposals, shared contracts and acceptance criteria, approves routine plans, delegates through Agent Manager, reviews, integrates, refreshes Graphify, maintains status, handover and GitHub issues, and pushes at checkpoints. Corrections are delegated to the worker; the architect fixes only small, precise items.
 - **Standby architects (Codex CLI, then Cursor CLI):** the watchdog fails over to them automatically and hands back to Claude ([ADR-040](docs/decisions/ADR-040-ARCHITECT-FAILOVER.md), drill evidence in [failover evidence](docs/research/evidence/agent-manager-architect-failover.md)). The single lease is the watchdog lease file; run `scripts/ops/devweft_watchdog.py lease check` before any authoritative action. Only one leader at a time.
 - **Queue (ADR-039):** the Agent Manager task list. Work is `IMPL <id>` (worker claims and finishes) plus `REVIEW <id>` (architect only, finished after review and integration); downstream tasks depend on the REVIEW task. One worker session per `IMPL` task, following [WORKER-PROCEDURE](docs/operations/WORKER-PROCEDURE.md). Owner items go to [OWNER-ACTIONS](docs/operations/OWNER-ACTIONS.md) and never stop other work.
 - **Model allocation (Claude Code subagents):** opus for architecture, security, hard debugging and high-risk review; sonnet for routine planning and review; haiku for logs, doc checks and admin; deterministic tools first. Workers use only `omniroute/coding-free-fallback`; any other model fails closed.
+- **Skill selection is mandatory ([SKILLS.md](docs/technology-register/SKILLS.md)):**
+  - The host may discover hundreds of skills (Unified CLI). Never load that catalogue into context. Choose only task-relevant approved skills.
+  - Architects must put an explicit `skills:` list (source-qualified names from the Approved table, or `skills: none` with a one-line reason) in every delegated task. Include the OpenSpec workflow skill when the task creates or applies a change, and `graphify` when the worker will explore code.
+  - Workers load exactly those skills, invoke colliding names only by the source-qualified path in SKILLS.md, and report `Skills applied:` with concise evidence in the finish report ([WORKER-PROCEDURE](docs/operations/WORKER-PROCEDURE.md)).
+  - Taxonomy: discovered | enabled | compatible | tested | applied | needs-review | hook-blocked | rejected-duplicate. Only **compatible** (or already **enabled** under ADR-042) skills go in task lists. Do not auto-enable hook-blocked plugins, install duplicates, or edit global OpenCode/OmniRoute/DSH config.
+  - Graphify before codebase exploration; OpenSpec for every applicable change (ADR-036).
 - **Workers (OpenCode, `omniroute/coding-free-fallback`):**
-  - Start from a worktree the architect created from the verified local integration baseline. Do not trust Agent Manager's default base.
+  - Start from a worktree the architect created from the verified local integration baseline (`docs/foundation`). Do not trust Agent Manager's default base (`origin/main` lacks OpenSpec, skills and the graph).
   - Edit only the files the task allows.
   - Load the skills the task names from [SKILLS.md](docs/technology-register/SKILLS.md).
   - Use `graphify query` or `graphify section` before reading files.
   - Save progress to disk as you go. Never commit, push or edit shared contracts, ADRs, status or handover files.
-- **Every delegated task states:** id; phase; objective and scope; OpenSpec change and spec references; PRD and ADR ids; GitHub issue; dependencies; files allowed; skills; Graphify starting queries; security and architecture constraints; tests or checks; acceptance criteria; deliverables; reporting format.
+- **Every delegated task states:** id; phase; objective and scope; OpenSpec change and spec references; PRD and ADR ids; GitHub issue; dependencies; files allowed; **skills** (mandatory); Graphify starting queries; security and architecture constraints; tests or checks; acceptance criteria; deliverables; reporting format (including skills-applied).
 - **Concurrency:** no fixed worker count ([ADR-039](docs/decisions/ADR-039-DEVELOPMENT-OPERATIONS.md)): start workers for the ready tasks, limited by free RAM and CPU, provider limits, worker context use and review load. Never spawn workers just to reach a count.
 - **Context and quota:**
   - When a worker nears context exhaustion, keep its saved files, record what remains, and continue in the same or a fresh session without repeating analysis.
@@ -52,7 +70,7 @@ Roles: Claude is lead architect, planner, coordinator and reviewer. Agent Manage
 ## General rules
 
 - Deliver the smallest change satisfying the task; do not repeat repository-wide analysis or expensive model tests without a concrete reason.
-- Use existing standards and scoped context. Select relevant skills only. Do not auto-install unreviewed skills or execute third-party setup scripts.
+- Use existing standards and scoped context. Select relevant skills only from [SKILLS.md](docs/technology-register/SKILLS.md). Do not auto-install unreviewed skills, enable unreviewed executable hooks, or execute third-party setup scripts.
 - Preserve project state and handovers; record exact task, scope, evidence, commits, blockers and unknowns. Do not claim unverified implementation.
 - Respect user-approved provider, billing, permissions and Git scopes. Never expose credentials, private logs or customer code in this public repo.
 - Work in dedicated branches/worktrees; no autonomous merge to main, destructive Git operations or production deploys.

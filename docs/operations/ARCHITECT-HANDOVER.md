@@ -2,6 +2,10 @@
 
 The single durable record an incoming architect (Claude Code primary; Codex, then Cursor CLI standby) reads before acting. Rules: [ADR-040](../decisions/ADR-040-ARCHITECT-FAILOVER.md), amending [ADR-039](../decisions/ADR-039-DEVELOPMENT-OPERATIONS.md) §5. Only the holder of the watchdog lease file writes here.
 
+## Continuous development (standing mandate)
+
+While you hold the lease, complete the approved roadmap continuously: plan → specify → delegate → implement → test → review → correct → approve → integrate → commit → push → update docs → next task. Do not stop for routine approvals, empty-queue assumptions, context compaction, or unrelated owner blockers. Reconcile older “ask before commit/continue” habits against [AGENTS.md](../../AGENTS.md) continuous-development section. Genuine security gates, protected `main`, paid spend and OWNER-ACTIONS items still apply. An empty Agent Manager queue is a signal to open the next eligible wave from DEVELOPMENT-PLAN / living specs / open issues, not to idle.
+
 ## Activation procedure (automatic failover, ADR-040)
 
 `W=python3 scripts/ops/devweft_watchdog.py`. The lease is the file `~/.local/state/devweft-watchdog/architect-lease.json`; the `LEASE architect` queue task is retired (finished 2026-12-10).
@@ -10,7 +14,7 @@ The single durable record an incoming architect (Claude Code primary; Codex, the
 2. If the watchdog activated you, run `$W lease ack` within 10 minutes, or the next backup is tried.
 3. Read this file, then PROJECT-STATUS.md, SESSION-HANDOVER.md, AGENTS.md, [OWNER-ACTIONS](OWNER-ACTIONS.md).
 4. `git status`, `git worktree list`, `openspec list`; review every IMPL task in state `done` whose REVIEW task is pending.
-5. Continue the cycle in AGENTS.md. Commits, merges and pushes by a roster architect that is not the holder are refused by the git guard.
+5. Continue the continuous cycle in AGENTS.md. Commits, merges and pushes by a roster architect that is not the holder are refused by the git guard.
 6. Handback is automatic: when the primary has been available for 10 minutes, the watchdog asks the backup holder to reach a safe checkpoint (no merge in progress, clean tree, own REVIEW claims finished or released) and run `$W lease handback-ready`; an idle backup with a clean tree and no REVIEW claims counts as that checkpoint.
 7. Planned absence: `$W lease hold --reason TEXT --until ISO-TIME` stops failover until then; `$W lease handover --to NAME` transfers cooperatively. Development pause: `$W pause "reason"` (no failover while paused).
 
@@ -196,4 +200,18 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 - Watchdog Cursor delivery already on foundation as `9541302`.
 - Remaining Wave 10: only REVIEW M10-06 (`f7f40df3`) — OA-20; primary `92f67aac` must release. No further revive/replace.
 - **Watchdog ESCALATE (`f7f40df3`) 2026-12-11:** recovery 2/2 already exhausted; lease holder acknowledged, did not revive/replace, confirmed OA-20. Independent queue empty (0 ready / 0 pending).
+
+## 2026-12-11 — Continuous mandate + skill enforcement (epoch 5)
+
+- Owner standing mandate: continuous autonomous roadmap completion while lease held; routine commit/push/continue authorised; empty queue is not a stop.
+- Next product wave after Wave 10 remainder (M10-06 / OA-20): **Wave 11** — learning panels (learning-support UI), task templates, accessibility audit (WCAG 2.2 AA), README screenshots, “first 10 minutes” guide (ADR-041 delivery note).
+
+## 2026-12-11 — Skill compatibility and usage enforcement (epoch 5)
+
+- Owner verified Unified CLI 2.0.15 (`grok inspect`: 808 skills, 134 agents, 27 plugins, 19 hooks). Targeted OpenCode probes (not full catalogue load):
+  - `probe-openspec-graphify` (`b9f8f0fe`): OpenSpec 1.16.1 + 6×3 project skills PASS; Graphify 0.9.120 query PASS; `origin/main` worktrees lack both — always base workers on `docs/foundation`.
+  - `probe-egm-te` (`3f7e1e36`): TE/EGM project-enabled (ADR-042); Unified CLI “disabled” = missing user `enabledPlugins`. Keep project scope. Do not double-enable TE. OA-21 for optional Grok enablement.
+  - `probe-named-skills` (`eb46568a`): Superpowers needs-review; Caveman rejected-duplicate/hook-blocked; Ponytail skills compatible (hooks not auto-enabled); ECC needs-review; GateGuard/Headroom hook-blocked; Playwright discovered (broken magpie symlinks).
+- Docs updated: [SKILLS.md](../technology-register/SKILLS.md), [AGENTS.md](../../AGENTS.md) (mandatory `skills:`), [WORKER-PROCEDURE](WORKER-PROCEDURE.md) (`Skills applied:`), [OWNER-ACTIONS](OWNER-ACTIONS.md) OA-21, PROJECT-STATUS, SESSION-HANDOVER §5. Evidence under [skill-compat-2026-12-11](../research/evidence/skill-compat-2026-12-11/).
+- Continuing rule for every architect/worker: task-specific skill selection only; Graphify before exploration; OpenSpec for applicable changes; report applied skills with evidence; no duplicate installs / paid services / unreviewed hooks.
 

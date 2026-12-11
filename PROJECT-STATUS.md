@@ -2,12 +2,10 @@
 
 Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic architect failover live
 
-**Latest (2026-12-11, late evening — Cursor backup epoch 5):**
-- **Wave 10 UI/EGM integrated (except M10-06):** M10-05 (#96, `4c3f3c5`), M10-03 setup wizard + providers hub (#94, merge `c2c1b81`), M10-04 roles designer + recipes gallery (#95, merge `f9f14a1`), M10-02 EGM review step (#93, merge `62e67db`) including in-flight reconcile skip (`egmReviewsInFlight` Map). Baseline tip `62e67db` on `docs/foundation`.
-- **Gates:** `npm run check` 1945 pass / 0 fail / 26 skipped; `openspec validate --all --strict` 41/41 (new `egm-review` spec); `npm run web:test` 271/271 after M10-03/04.
-- **Watchdog Cursor delivery:** committed `9541302` — `am_deliver` routes `tool=cursor` through `agent-manager type` via `systemd-run --user`; 61/61 watchdog tests.
-- **Blocked on primary (OA-20):** REVIEW M10-06 (#92) still held by errored primary `92f67aac` (quota until Dec 13 15:00 Asia/Dhaka); owner must `task release f7f40df3`. No other eligible Wave 10 work.
-- **Failover:** lease epoch 5 held by `architect-backup-cursor` (`2cdb5708`), acked.
+**Latest (2026-12-11, continuous mandate — Cursor backup epoch 5):**
+- **Standing continuous-development mandate** recorded in [AGENTS.md](AGENTS.md), [SESSION-HANDOVER](SESSION-HANDOVER.md), [ARCHITECT-HANDOVER](docs/operations/ARCHITECT-HANDOVER.md), [WORKER-PROCEDURE](docs/operations/WORKER-PROCEDURE.md): lease holder runs plan→…→push→next without routine approval pauses; empty queue ≠ done.
+- **Skill inventory and enforcement:** [SKILLS.md](docs/technology-register/SKILLS.md) taxonomy + mandatory `skills:` / `Skills applied:`; TE/EGM project-enabled (OA-21 for optional Unified CLI). Evidence: [skill-compat-2026-12-11](docs/research/evidence/skill-compat-2026-12-11/).
+- **Wave 10** integrated except REVIEW M10-06 (**OA-20**). Next eligible product wave: Wave 11 (learning panels, task templates, accessibility, first-10-minutes guide) per ADR-041 handover. Lease epoch 5 = `2cdb5708`.
 
 **Previous (2026-12-11, afternoon):**
 - **Plugins:** TokenEconomizer and Elephant-Goldfish Model are installed for development (project scope; TokenEconomizer also for OpenCode by owner exception, tool pruning propose-only), [ADR-042](docs/decisions/ADR-042-TOKENECONOMIZER-AND-EGM.md).

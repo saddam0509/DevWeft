@@ -63,3 +63,7 @@ Demonstrated 2026-12-10 with disposable sessions: [failover evidence](../researc
 ## Reversal
 
 Stop the watchdog's failover (`config failover: false`), remove the git hooks with `lease uninstall-git-hooks`, and recreate a `LEASE architect` queue task claimed by the active architect. ADR-039 §5 then applies again.
+
+## Ordered recovery amendment
+
+Automatic recovery considers Claude, Codex, then Cursor/Grok. A voluntary handback requires explicit readiness for the current epoch and exact target session, with fresh availability and a safe Git and review checkpoint. Recovery probes are bounded and activation remains subject to acknowledgement. Queued and answered messages do not replace lease acknowledgement.

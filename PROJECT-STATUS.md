@@ -102,3 +102,5 @@ Read the branch HEAD (not main) at the start of each new session. Confirm it bef
 ## Known limitations
 
 The research is selective source inspection and documentation review, not a complete audit of all repositories, security certification, compatibility test or runtime benchmark. The register is a candidate inventory, not a dependency lockfile. No application has been implemented. Exact source versions, integration costs, OS support and provider terms remain to be resolved. No private customer data, account details or logs are included in the public repository.
+
+Priority-recovery review passed 131 watchdog tests, including isolated planner and transition-writer fixtures. Native Grok cutover follows this integration.

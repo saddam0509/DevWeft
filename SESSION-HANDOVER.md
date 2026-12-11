@@ -152,6 +152,6 @@ Repair complete: `lease handover --to` now writes a real holder ID. Live transfe
 
 Start any new chat by opening the actual repository branch and these documents. Check latest commit and changes since this handover. Use confirmed requirements and approved ADRs as authority, not unsupported memory. At each decision checkpoint write status, evidence, owner approval, open issues and exact next action into Git; preserve history and update handover. Report any inability to read/write or verify Git. Avoid copying personal account details, customer project code, or sensitive operational logs into this public repository. 
 
-### 2026-12-12 non-blocking scheduling checkpoint
+### 2026-12-12 non-blocking scheduling and recovery checkpoint
 
-Epoch 6 remains acknowledged. M12-01 is integrated and #102 closed. Priority-recovery worker `1930bffd` has received the correction request. The native Grok migration stays in a separate investigation. The non-blocking policy is in AGENTS.md and WORKER-PROCEDURE. OpenSpec `ops-nonblocking-development` is validated and sequenced after priority recovery for shared watchdog files. Continue independent product evidence work while the watchdog correction runs. OA-20 remains owner-tracked.
+Epoch 6 remains acknowledged. M12-01 is integrated and #102 closed. Priority recovery passed 131 watchdog tests. Continue with native Grok migration under OA-22 while preserving the existing Cursor session until the replacement is verified. The non-blocking policy is in AGENTS.md and WORKER-PROCEDURE. OpenSpec `ops-nonblocking-development` is validated. Sequence its changes to shared watchdog files after native Grok compatibility. OA-20 remains owner-tracked.

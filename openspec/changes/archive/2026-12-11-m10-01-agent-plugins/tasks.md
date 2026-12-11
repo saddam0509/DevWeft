@@ -40,4 +40,4 @@
 - [x] 8.1 `npx tsc --noEmit -p .` zero errors; `npm run check` green, also with `CI=true`; `openspec validate m10-01-agent-plugins --strict` green
 - [x] 8.2 Real-machine evidence: from a scratch `DEVWEFT_HOME`, run `devweft serve` (background), then `devweft setup detect` and `devweft setup plugins`; paste output (plugins detected for Claude Code and OpenCode) in the task report; no real install performed
 - [x] 8.3 Tick every task above except 8.4; leave this box unticked:
-- [ ] 8.4 Lead architect reviews, archives and updates status
+- [x] 8.4 Lead architect reviews, archives and updates status

@@ -66,3 +66,18 @@ Linux/macOS/Windows considered: `where.exe` is already handled by discovery's re
 
 - Upstream `claude plugin` flag drift → commands fail with `ok: false` and recorded argv; detection degrades to `null`, never a scan failure.
 - Codex `plugin list --json` absent on older builds → `installed: null` rows; catalogue still renders.
+
+## Architect review (2026-12-11)
+
+Approved after the fixes below.
+- **Gates:** tsc 0, lint 0 (two worker lint errors fixed), `CI=true npm run check` 1881 passed and 0 failed, web test and build pass, the change validates strict.
+- **Architect fixes:**
+  - the TokenEconomizer clone is always checked out at the pinned commit, including an existing clone or one left by a failed checkout, so unreviewed upstream code never runs, with a test;
+  - the OpenCode install refuses an existing non-symlink file before cloning anything;
+  - token counts are rounded in `devweft status`.
+- **Real run on the owner's machine** (scratch `DEVWEFT_HOME`, nothing installed):
+  - `devweft setup plugins` lists both plugins with every change disclosed;
+  - discovery reports TokenEconomizer installed for Claude Code (0.1.0, enabled) and OpenCode, EGM installed for Claude Code (0.2.0), and Codex not installed;
+  - after `project add`, `devweft status` shows real TokenEconomizer figures for the claude host (2 sessions, 223,003 effective tokens, 10,035 overhead) and for the opencode host (1 session), which confirms the plugin is active in OpenCode workers.
+- **Security:** argv arrays only; install refused without `confirm: true` and for remote principals or those without local scope (same rule as `requireHumanPrincipal`); no upstream install scripts; tool pruning set to propose-only.
+- **Follow-ups:** EGM review step (M10-02); setup wizard and dashboard panels (wave 10).

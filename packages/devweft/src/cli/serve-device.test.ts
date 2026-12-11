@@ -37,10 +37,12 @@ interface Fixture {
   store: Store;
   handler: ServeHandler;
   setFreeRamMb(mb: number): void;
+  setLoad1(load1: number): void;
+  advanceClock(ms: number): void;
   cleanup(): void;
 }
 
-function setup(maxWorkers: number, freeRamMb: number): Fixture {
+function setup(maxWorkers: number, freeRamMb: number, loadCap?: { windowMs: number }): Fixture {
   const home = mkdtempSync(join(tmpdir(), 'devweft-serve-device-'));
   const roots = Platform.paths({ home, env: {}, cwd: home });
   Platform.ensureRoots(roots);
@@ -52,11 +54,16 @@ function setup(maxWorkers: number, freeRamMb: number): Fixture {
   const store = openStore(join(roots.data, 'devweft.db'));
   const config = loadConfig({ userFile: join(roots.config, 'config.json') });
   let ram = freeRamMb;
+  let load1 = 0.2;
+  let clockMs = 0;
   const handler = new ServeHandler(store, config, 'cli', roots.data, roots.config, {
     deviceProbe: () => {
       const live = createLiveProbe(roots.data);
-      return { ...live, freeRamMb: ram, cpus: live.cpus ?? 8, load1: 0.2 };
+      return { ...live, freeRamMb: ram, cpus: 8, load1 };
     },
+    // M9-07: fake clock + short window so sustained-load scenarios run in
+    // milliseconds; without loadCap the production defaults apply.
+    ...(loadCap ? { loadCap: { windowMs: loadCap.windowMs, now: () => clockMs } } : {}),
   }).withCandidates([freeWorker()]);
   handler.registerProject('p1');
   return {
@@ -65,8 +72,17 @@ function setup(maxWorkers: number, freeRamMb: number): Fixture {
     store,
     handler,
     setFreeRamMb(mb: number) { ram = mb; },
+    setLoad1(v: number) { load1 = v; },
+    advanceClock(ms: number) { clockMs += ms; },
     cleanup() { store.close(); rmSync(home, { recursive: true, force: true }); },
   };
+}
+
+function concurrencyEvents(store: Store): Array<{ from?: number; to?: number; reasons?: string[] }> {
+  return store
+    .listEvents({})
+    .filter((e) => e.kind === 'concurrency-changed')
+    .map((e) => e.payload as { from?: number; to?: number; reasons?: string[] });
 }
 
 function taskInput(id: string) {
@@ -124,4 +140,55 @@ test('recommendWorkers under the serve probe keeps the config cap (scenario: Amp
   const rec = recommendWorkers({ maxWorkers: 4, freeRamMb: 16384, cpus: 8, load1: 0.5, running: 0 });
   assert.equal(rec.workers, 4);
   assert.ok(rec.reasons.some((r) => /cap/i.test(r)));
+});
+
+// M9-07 (#89): the serve capacity path feeds the hysteresis tracker, so a
+// flapping probe load produces no events and never withholds the first
+// slot; sustained high load engages the cap exactly once.
+test('oscillating probe load produces no concurrency events and leasing proceeds (scenario: Oscillating load inside the window produces no cap change)', () => {
+  const f = setup(2, 16384, { windowMs: 30_000 });
+  try {
+    const c = f.handler.controllerForDispatch();
+    c.createTask(taskInput('t1'));
+    c.createTask(taskInput('t2'));
+    // Alternate 0.95 / 0.20 per CPU every tick — the pre-fix flap pattern.
+    for (let i = 0; i < 8; i++) {
+      f.setLoad1(i % 2 === 0 ? 7.6 : 1.6);
+      f.advanceClock(2000);
+      f.handler.tick();
+    }
+    assert.equal(concurrencyEvents(f.store).length, 0);
+    assert.equal(f.store.getTask('t1')?.status, 'leased');
+    assert.equal(f.store.getTask('t2')?.status, 'leased');
+  } finally { f.cleanup(); }
+});
+
+test('sustained high load engages the cap once and still leases the first slot (scenarios: Sustained high load lowers the cap once; The cap never falls below one running attempt)', () => {
+  const f = setup(2, 16384, { windowMs: 5_000 });
+  try {
+    const c = f.handler.controllerForDispatch();
+    // 0.95 per CPU sustained with nothing running: below the window
+    // nothing changes; at the window the tracker engages and exactly one
+    // event records 2 -> 1 (the floored cap).
+    f.setLoad1(7.6);
+    f.handler.tick(); // window starts; baseline cap 2 recorded silently
+    f.advanceClock(4_000);
+    f.handler.tick();
+    assert.equal(concurrencyEvents(f.store).length, 0);
+    f.advanceClock(1_000);
+    f.handler.tick();
+    const events = concurrencyEvents(f.store);
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.from, 2);
+    assert.equal(events[0]?.to, 1);
+    assert.ok((events[0]?.reasons ?? []).some((r) => /load/i.test(r)), JSON.stringify(events[0]));
+
+    // Dispatch never starved: the first slot still leases under the cap,
+    // further parallel attempts wait, and no second event fires.
+    for (const id of ['t1', 't2', 't3']) c.createTask(taskInput(id));
+    f.handler.tick();
+    assert.equal(f.store.getTask('t1')?.status, 'leased');
+    assert.equal(f.store.getTask('t2')?.status, 'ready');
+    assert.equal(concurrencyEvents(f.store).length, 1);
+  } finally { f.cleanup(); }
 });

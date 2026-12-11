@@ -69,11 +69,12 @@ import type { SpecialistActivator } from '../specialists/index.ts';
 import {
   clampWorkerOverride,
   createLiveProbe,
+  createLoadCapTracker,
   detectDeviceProfile,
   recommendSandboxLevel,
   recommendWorkers,
 } from '../device/index.ts';
-import type { DeviceProbe, DeviceProfile, SandboxRecommendation, WorkerRecommendation } from '../device/index.ts';
+import type { DeviceProbe, DeviceProfile, LoadCapOptions, LoadCapTracker, SandboxRecommendation, WorkerRecommendation } from '../device/index.ts';
 import {
   AccountsError,
   addAccount,
@@ -1243,6 +1244,21 @@ function architectEligibility(config: Config, now: number): EligibilityContext {
   };
 }
 
+/**
+ * M9-07 (#89): load1 override for the live probe, from
+ * `DEVWEFT_LOAD1_OVERRIDE` (the env family of `DEVWEFT_HOME` /
+ * `DEVWEFT_REMOTE_HOSTS` — never a config file, ADR-031). When set to a
+ * finite number ≥ 0 it pins the probe's load reading, so the real-serve
+ * e2e can simulate a loaded host without touching the real CPU. Absent
+ * or malformed ⇒ the live reading stands.
+ */
+export function load1OverrideFromEnv(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const raw = env.DEVWEFT_LOAD1_OVERRIDE;
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 export class ServeHandler implements TaskCommandHandler {
   private controller: Controller;
   /**
@@ -1294,6 +1310,12 @@ export class ServeHandler implements TaskCommandHandler {
   private readonly skillScanners: readonly SkillScannerPort[];
   /** M6-01 (ADR-023): live device probe factory; see constructor options. */
   private readonly deviceProbeFn: () => DeviceProbe;
+  /**
+   * M9-07 (#89): the load-cap hysteresis tracker fed by every
+   * `capacity()` call. Owned by the handler (not rebuilt with the
+   * controller) so candidate/project rebuilds never reset the window.
+   */
+  private readonly loadCapTracker: LoadCapTracker;
   /** M6-04 (DW-021): explanation model seam; undefined ⇒ always skipped. */
   private readonly explanationModel: ExplanationModel | undefined;
   /** M6-04: the controller-owned learning module, built lazily once. */
@@ -1333,6 +1355,13 @@ export class ServeHandler implements TaskCommandHandler {
        */
       deviceProbe?: () => DeviceProbe;
       /**
+       * M9-07 (#89): load-cap hysteresis policy (thresholds, window,
+       * clock) for the handler's tracker. Default: production defaults
+       * (0.9 engage / 0.75 release per CPU, 30 s window). Tests inject a
+       * fake clock and a short window.
+       */
+      loadCap?: LoadCapOptions;
+      /**
        * M6-04 (DW-021; ADR-021): explanation model seam for the learning
        * layer. Default: none — explanations are skipped with a reason and
        * no model is ever called. Tests inject a stub that records calls.
@@ -1363,7 +1392,14 @@ export class ServeHandler implements TaskCommandHandler {
     // the runServe registry when no record is injected.
     this.repositories = options?.repositories ?? (Object.create(null) as Record<string, string>);
     this.skillScanners = options?.skillScanners ?? [];
-    this.deviceProbeFn = options?.deviceProbe ?? (() => createLiveProbe(dataRootPath));
+    this.deviceProbeFn =
+      options?.deviceProbe ??
+      (() => {
+        const live = createLiveProbe(dataRootPath);
+        const override = load1OverrideFromEnv();
+        return override === undefined ? live : { ...live, load1: override };
+      });
+    this.loadCapTracker = createLoadCapTracker(options?.loadCap);
     this.explanationModel = options?.explanationModel;
     this.pluginHostOption = options?.pluginHost;
     this.reviewOverlayEntries = options?.reviewOverlayEntries ?? [];
@@ -1436,15 +1472,22 @@ export class ServeHandler implements TaskCommandHandler {
     // workers within the effective `maxWorkers` config cap. The tick
     // leases only while live attempts are below it and never stops a
     // running worker when it shrinks.
+    //
+    // M9-07 (#89): every reading also feeds the handler's hysteresis
+    // tracker, whose engagement (not the instantaneous load) drives the
+    // load bound — oscillating load inside the window changes nothing,
+    // and the engaged cap still allows one running attempt.
     const capacity = (): { workers: number; reasons: string[] } => {
       const probe = this.deviceProbeFn();
       const maxWorkers = this.config.get('maxWorkers') as number;
+      const loadCapEngaged = this.loadCapTracker.observe({ load1: probe.load1, cpus: probe.cpus });
       const rec = recommendWorkers({
         maxWorkers,
         freeRamMb: probe.freeRamMb,
         cpus: probe.cpus,
         load1: probe.load1,
         running: this.liveAttemptCount(),
+        loadCapEngaged,
       });
       return { workers: rec.workers, reasons: rec.reasons };
     };

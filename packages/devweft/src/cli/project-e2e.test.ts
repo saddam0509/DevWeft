@@ -96,6 +96,12 @@ test('runbook owner path (config set JSON spelling + reviewed overlay, no snapsh
     ...process.env,
     DEVWEFT_HOME: home,
     PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+    // M9-07 (#89): simulate a heavily loaded host through the injected
+    // probe seam, not the real CPU — load1 64 is ≥ 0.9 per CPU on any
+    // plausible host. The worker must still launch (the load cap never
+    // starves dispatch) and no flapping `concurrency-changed` pair may
+    // appear in the event stream.
+    DEVWEFT_LOAD1_OVERRIDE: '64',
   };
 
   // Runbook step 1, literally: JSON-array spelling through the real CLI.
@@ -213,6 +219,23 @@ test('runbook owner path (config set JSON spelling + reviewed overlay, no snapsh
     }
     assert.deepEqual([...settledAttempts].sort((a, b) => a - b), [1, 2, 3], 'launch count stays bounded (no relaunch loop)');
     assert.ok(sawFailed, 'the exhausted task reaches the terminal failed state within the window');
+
+    // M9-07 (#89): under the pinned sustained high load the worker still
+    // launched (above) and the event stream shows no 0↔cap flap — at most
+    // one `concurrency-changed` per effective-cap change, never a pair
+    // toggling to and from 0.
+    const capTos: number[] = [];
+    for (const line of settle.out.trim().split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const ev = JSON.parse(line) as { kind?: string; payload?: { to?: unknown } };
+        if (ev.kind === 'concurrency-changed' && typeof ev.payload?.to === 'number') capTos.push(ev.payload.to);
+      } catch { /* skip */ }
+    }
+    assert.ok(!capTos.includes(0), `load cap never starves dispatch to 0, got ${JSON.stringify(capTos)}`);
+    for (let i = 1; i < capTos.length; i++) {
+      assert.notEqual(capTos[i], capTos[i - 1], `no alternating flap in concurrency-changed: ${JSON.stringify(capTos)}`);
+    }
   } finally {
     child.kill('SIGTERM');
     await new Promise((r) => {

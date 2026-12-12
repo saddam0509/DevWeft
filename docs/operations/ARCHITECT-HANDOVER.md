@@ -287,8 +287,9 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 
 - Lease epoch **7**, holder `2cdb5708` (`architect-backup-cursor`), acked after watchdog activation. Prior Codex holder `4a0d0f77` quota-unavailable. Primary `92f67aac` remains errored; handback sticky — reach a safe checkpoint only when asked and primary is available.
 - Integrated non-blocking supervision (`ops-nonblocking-development`) at `a7d1bd8`: 162 unittest OK; living `development-architect-lease` updated; archive `2026-12-12-ops-nonblocking-development`.
-- REVIEW native Grok (`07dcbd0a`) and REVIEW M12 local review workflow (`5756e10b`) finished. Watchdog idle-claim notice for `5756e10b` was stale — task already `done` in Agent Manager; dry-run `notify_lines` empty.
-- Next: apply OpenSpec `m12-tui-setup-web-settings-doctor` (#103). M10-06 still OA-20. Grok live cutover still gated on resume continuity.
+- REVIEW native Grok (`07dcbd0a`) and REVIEW M12 local review workflow (`5756e10b`) finished. Watchdog idle-claim notice for `5756e10b` was stale — task already `done` in Agent Manager (reconfirmed 2026-12-12 when watchdog repeated the notice).
+- Integrated #103 (`m12-tui-setup-web-settings-doctor`) at `6c2d072` / merge `e406ac8`; REVIEW `0910bce9` finishing; worker `db9a9317` kill→archive after close.
+- Next: M12-01 REVIEW `a385d94d` (uncommitted worktree) or next eligible OpenSpec. M10-06 still OA-20. Grok live cutover still gated on resume continuity.
 
 ### M12 local review workflow integrated
 
@@ -298,7 +299,7 @@ TUI (`54ac51c` → merge `cb17435`) and web (`b3f61cd` → merge `b7d001d`) expo
 
 REVIEW `07dcbd0a` finished after re-running the 8 grok/tertiary watchdog tests on foundation (`568e91c`/`95b73cd` already merged). Living change `ops-am-grok-status-delivery` keeps tasks 1.2–1.4 open: confirm resume/entitlement, apply roster cutover, then archive Cursor only after verified delivery. Do not retire `2cdb5708` while it holds epoch 7. Probe `439adb6c` and staged `architect-backup-grok` `f1c1843a` remain for cutover verification.
 
-### Next product slice proposed (#103)
+### M12 TUI setup + web Settings/doctor integrated (#103)
 
-OpenSpec `m12-tui-setup-web-settings-doctor` (4/4 artifacts, `openspec validate --strict` clean): `GET /v1/doctor`, live web Settings hosting doctor, `devweft tui --setup` + palette Setup walk. Architect-approved under continuous mandate; IMPL/REVIEW queued.
+`GET /v1/doctor` (DoctorSeam over `Platform.doctor()`, live serve roots), web Settings live section (`settings-view.tsx` / `settings.ts`; no settings mutation controls), `devweft tui --setup` + palette Setup walk via `wizardStepsToTuiState` (404 → available after update; no secrets). OpenSpec archived `2026-12-12-m12-tui-setup-web-settings-doctor`. Architect recheck: doctor 5/5, settings 11/11, TUI focused 43/43, web 347/347, `openspec validate --all --strict` 44/44. Merge `e406ac8`.
 

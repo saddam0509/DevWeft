@@ -1,0 +1,117 @@
+// Landing contract (M13, DW-001/DW-003/DW-024; ADR-019/028/035):
+// brand-first hero, one main landmark, in-repo CTA, original assets,
+// no telemetry scripts. Node built-in test runner, no new deps.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const pkgDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+function read(rel: string): string {
+  return readFileSync(join(pkgDir, rel), 'utf8');
+}
+
+test('package manifest reuses the exact @devweft/web React/Vite pins', () => {
+  const site = JSON.parse(read('package.json')) as {
+    name: string; private: boolean; license: string;
+    engines: { node: string };
+    dependencies: Record<string, string>;
+    devDependencies: Record<string, string>;
+  };
+  const web = JSON.parse(
+    readFileSync(join(pkgDir, '..', 'web', 'package.json'), 'utf8'),
+  ) as typeof site;
+  assert.equal(site.name, '@devweft/website');
+  assert.equal(site.private, true);
+  assert.equal(site.license, 'Apache-2.0');
+  assert.equal(site.engines.node, '>=24');
+  for (const key of ['react', 'react-dom']) {
+    assert.equal(site.dependencies[key], web.dependencies[key], key);
+  }
+  for (const key of ['@types/react', '@types/react-dom', '@vitejs/plugin-react', 'typescript', 'vite']) {
+    assert.equal(site.devDependencies[key], web.devDependencies[key], key);
+  }
+  assert.deepEqual(Object.keys(site.dependencies).sort(), ['react', 'react-dom']);
+});
+
+test('vite config builds static output to dist', () => {
+  const cfg = read('vite.config.ts');
+  assert.match(cfg, /outDir:\s*['"]dist['"]/);
+  assert.match(cfg, /@vitejs\/plugin-react/);
+});
+
+test('document title contains DevWeft and there is exactly one main landmark', () => {
+  const html = read('index.html');
+  const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '';
+  assert.ok(title.includes('DevWeft'), `title: ${title}`);
+  const app = read('src/App.tsx');
+  const mains = app.match(/<main\b/g) ?? [];
+  assert.equal(mains.length, 1);
+});
+
+test('hero presents DevWeft as the primary brand signal with an original SVG', () => {
+  const app = read('src/App.tsx');
+  assert.match(app, /DevWeft/);
+  assert.match(app, /brand\/devweft-(?:mark|wordmark)\.svg/);
+  assert.match(app, /role="img"[^>]*aria-label="[^"]*DevWeft[^"]*"/);
+  const mark = read('public/brand/devweft-mark.svg');
+  assert.match(mark, /<svg\b[^>]*>/);
+  // No external references (the SVG xmlns namespace URI is not a fetch).
+  assert.doesNotMatch(mark, /(?:src|href|xlink:href)\s*=\s*["']https?:\/\//);
+  const wordmark = read('public/brand/devweft-wordmark.svg');
+  assert.match(wordmark, /<svg\b[^>]*>/);
+  assert.match(wordmark, /DevWeft/);
+});
+
+test('supporting sentence reflects the vision without a free-forever promise', () => {
+  const app = read('src/App.tsx');
+  assert.match(app, /local-first/i);
+  assert.match(app, /agents/i);
+  assert.doesNotMatch(app, /guaranteed free forever|free forever/i);
+  assert.doesNotMatch(app, /100%\s*free|always free/i);
+});
+
+test('primary CTA targets in-repo documentation', () => {
+  const app = read('src/App.tsx');
+  const cta = /href="([^"]+)"/.exec(app)?.[1] ?? '';
+  assert.ok(cta.length > 0, 'a CTA href exists');
+  assert.doesNotMatch(cta, /^https?:\/\//);
+  assert.match(cta, /README|docs\//);
+});
+
+test('no analytics or telemetry scripts ship in source or index', () => {
+  const index = read('index.html');
+  const app = read('src/App.tsx');
+  const main = read('src/main.tsx');
+  const banned = /gtag|google-analytics|googletagmanager|plausible|posthog|mixpanel|segment\.com|clarity\.ms/i;
+  for (const [label, text] of [['index.html', index], ['App.tsx', app], ['main.tsx', main]] as const) {
+    assert.doesNotMatch(text, banned, label);
+  }
+  assert.doesNotMatch(index + app + main, /<script[^>]*src\s*=\s*["']https?:\/\//i);
+});
+
+test('visual tokens live in package CSS, not purple-on-white AI defaults', () => {
+  const css = read('src/styles.css');
+  assert.match(css, /--[\w-]+:/);
+  const display = /--font-display:\s*([^;]+);/.exec(css)?.[1] ?? '';
+  assert.ok(display.length > 0, 'a display font token exists');
+  assert.doesNotMatch(display, /^\s*(Inter|Roboto|Arial)\b(?![^,]*,)/);
+  assert.match(display, /serif|Georgia|Iowan|Palatino|Charter|Book/i);
+});
+
+test('release asset selection names packages/website as excluded from the SEA (M13 fence)', () => {
+  const release = readFileSync(join(pkgDir, '..', '..', 'scripts', 'release.ts'), 'utf8');
+  assert.match(release, /WEBSITE_WORKSPACE_REL_PATH\s*=\s*'packages\/website'/);
+  assert.match(release, /NEVER selected as SEA\/release/);
+});
+
+test('free-host instructions name the artifact, the host, and owner publication', () => {
+  const deploy = read('docs/DEPLOY.md');
+  assert.match(deploy, /packages\/website\/dist/);
+  assert.match(deploy, /(GitHub Pages|Cloudflare Pages)/);
+  assert.match(deploy, /owner/i);
+  const readme = existsSync(join(pkgDir, 'README.md')) ? read('README.md') : '';
+  assert.match(readme + deploy, /DEPLOY\.md|free static host/i);
+});

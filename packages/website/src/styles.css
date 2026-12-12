@@ -1,0 +1,171 @@
+/* DevWeft marketing site design tokens (M13; ADR-019/035).
+   Deep pine + ochre on a cool paper ground. No purple-on-white,
+   no cream/terracotta, no glow or pill defaults. System serif
+   display stack so no font files (or telemetry) ship with the page. */
+:root {
+  --color-pine-900: #0e2a1d;
+  --color-pine-800: #123524;
+  --color-pine-700: #1b4630;
+  --color-ochre-600: #b8862f;
+  --color-ochre-500: #d9a441;
+  --color-paper: #eef2ec;
+  --color-paper-raised: #f7faf5;
+  --color-ink: #16241b;
+  --color-ink-soft: #3d4f42;
+  --color-line: #c4d2c2;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-body: "Charter", "Bitstream Charter", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2.5rem;
+  --radius-frame: 6px;
+  --radius-control: 4px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.site {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-3);
+}
+
+.hero {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-bottom: 3px double var(--color-line);
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.brand-mark {
+  display: block;
+  width: 72px;
+  height: 72px;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.hero h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 6vw, 4rem);
+  line-height: 1.05;
+  margin: 0;
+  max-width: 16ch;
+}
+
+.lede {
+  font-size: 1.25rem;
+  max-width: 44rem;
+  color: var(--color-ink-soft);
+  margin: 0;
+}
+
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.cta {
+  display: inline-block;
+  background: var(--color-pine-800);
+  color: var(--color-paper-raised);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-pine-900);
+}
+
+.cta:hover,
+.cta:focus-visible {
+  background: var(--color-pine-700);
+  outline: 2px solid var(--color-ochre-500);
+  outline-offset: 2px;
+}
+
+.cta-secondary {
+  color: var(--color-pine-700);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+}
+
+.dominant-visual {
+  background: var(--color-pine-800);
+  border-radius: var(--radius-frame);
+  padding: var(--space-3);
+  color: var(--color-paper);
+}
+
+.dominant-visual figcaption {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  margin-top: var(--space-1);
+  color: var(--color-ochre-500);
+}
+
+.weave-panel {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.proofs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.proofs h2 {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  border-top: 2px solid var(--color-ochre-600);
+  padding-top: var(--space-1);
+}
+
+.proofs p {
+  color: var(--color-ink-soft);
+  margin: 0;
+}
+
+.site-footer {
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--color-ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

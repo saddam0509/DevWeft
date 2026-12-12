@@ -16,3 +16,7 @@ node_modules/
 
 # SEA build output (M6-06)
 dist/
+
+# Marketing site build output (M13) — static-host artifact, never SEA-embedded
+packages/website/dist/
+packages/website/node_modules/

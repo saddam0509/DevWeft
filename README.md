@@ -84,6 +84,7 @@ Eligibility setup for real agents: [docs/operations/RELEASE-0.1-RUNBOOK.md](docs
 - [Research methodology](docs/research/EVALUATION.md)
 - [Roadmap](ROADMAP.md)
 - [Agent instructions](AGENTS.md)
+- [Website publishing (free static hosts)](packages/website/docs/DEPLOY.md) — owner-operated; the marketing site (`npm run website:build` → `packages/website/dist/`) is not embedded in the SEA binary
 
 ## Development
 

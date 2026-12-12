@@ -1,0 +1,77 @@
+# website Specification
+
+## Purpose
+
+Public marketing website and original brand assets for DevWeft: a private React static build suitable for free hosting, not embedded in the SEA product binary.
+
+## Requirements
+
+### Requirement: Private marketing package builds a static site
+
+The repository SHALL provide a private npm workspace package dedicated to the public marketing website whose production build emits static files suitable for free static hosting, and whose output SHALL NOT be copied into the SEA product binary. (DW-001, DW-024; ADR-019, ADR-028, ADR-029)
+
+#### Scenario: Production build succeeds locally
+
+- **WHEN** a developer runs the documented website production build command from a clean install of the workspace
+- **THEN** the command exits 0 and writes an `index.html` entry under that package's build output directory
+
+#### Scenario: SEA does not embed the marketing build
+
+- **WHEN** the SEA packaging path selects browser assets to embed
+- **THEN** it selects only the product web UI package output and does not include the marketing website build output
+
+### Requirement: Original brand assets ship with the site
+
+The marketing package SHALL include original SVG brand assets (at least a wordmark or mark identifying "DevWeft") under Apache-2.0 with no third-party trademarks, and the first viewport SHALL present the brand as a hero-level signal rather than nav-only text. (DW-001, DW-003; ADR-028)
+
+#### Scenario: Brand is visible without relying on navigation alone
+
+- **WHEN** the built landing page's first viewport markup is inspected
+- **THEN** the product name "DevWeft" appears as a primary brand element outside of a sole navigation label, backed by an inline or linked original SVG asset from the package
+
+#### Scenario: No third-party logo dependency
+
+- **WHEN** brand image sources on the landing page are listed
+- **THEN** every brand mark resolves to a path inside the marketing package (or its public assets), not an external logo CDN
+
+### Requirement: Landing claims stay accurate and scoped
+
+The landing page SHALL state only product claims consistent with the confirmed product vision and README (local-first, open source, multi-provider, no mandatory paid DevWeft subscription), and SHALL NOT promise permanent free third-party model availability or unverified capabilities. (DW-001, DW-003, DW-024; ADR-021)
+
+#### Scenario: Vision-aligned supporting copy
+
+- **WHEN** the landing page supporting sentence is read
+- **THEN** it reflects local-first multi-agent development without claiming guaranteed free forever provider access
+
+#### Scenario: CTA points at in-repo guidance
+
+- **WHEN** the primary CTA is activated or its href is read
+- **THEN** it targets in-repository documentation or install instructions (relative or documented path), not a paid upsell destination
+
+### Requirement: Free-host instructions without publication
+
+The repository SHALL document how to deploy the marketing build to at least one free static host (for example GitHub Pages or Cloudflare Pages) as owner-operated steps, without performing publication from CI or agents. (DW-024; ADR-028, ADR-035)
+
+#### Scenario: Documented deploy steps exist
+
+- **WHEN** an owner follows the free-host instructions after a successful website production build
+- **THEN** the document names the build artifact directory, the host option(s), and that publication remains an owner action
+
+#### Scenario: No telemetry on the marketing site
+
+- **WHEN** the marketing site source and built HTML are scanned for third-party analytics or telemetry scripts
+- **THEN** none are present (ADR-035)
+
+### Requirement: Accessible document structure
+
+The marketing landing page SHALL expose a single main landmark, a descriptive document title including "DevWeft", and text alternatives for meaningful brand images. (DW-003, DW-024; ADR-019)
+
+#### Scenario: Main landmark and title
+
+- **WHEN** the built landing page is inspected
+- **THEN** it has exactly one `main` landmark (or `role="main"`) and a `title` containing "DevWeft"
+
+#### Scenario: Brand image alternative text
+
+- **WHEN** a meaningful brand `<img>` is present
+- **THEN** it has non-empty alternative text; decorative SVGs MAY use an accessible name via `aria-label` or be marked decorative explicitly

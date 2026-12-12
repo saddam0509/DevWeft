@@ -25,6 +25,7 @@ C. One package per module (core, store, CLI, TUI, web, each adapter). Rejected f
 - `packages/devweft`: the published package and SEA entry. Holds core, CLI and TUI, Node types only. Modules are folders matching the §2 ports; a lint import rule forbids imports across modules except through their port files.
 - `packages/web`: private (`"private": true`), browser types only, built by Vite. Its build output is copied into `packages/devweft` as SEA assets; it is never imported as code.
 - Shared API types (request/response and event shapes) live in `packages/devweft` and are imported by `web` as type-only imports.
+- `packages/website`: private (`"private": true`), browser types only, built by Vite for the public marketing site (M13; ADR-019, ADR-028, ADR-035). It reuses the exact React/Vite pins of `packages/web` (OA-16) and shares no runtime code with it. Its `dist/` output is published to free static hosting by the owner (`packages/website/docs/DEPLOY.md`) and is **not** SEA-embedded: SEA/release asset selection stays `packages/web` only, and `scripts/release.ts` names `packages/website` as excluded (`WEBSITE_WORKSPACE_REL_PATH`). The original "two-package" title is retained for history; this is the core two plus one optional private marketing package.
 - `packages/plugin-api` is added only when M7 work starts (§7 question 6).
 - CI runs typecheck, lint, tests and the dependency licence check per package.
 

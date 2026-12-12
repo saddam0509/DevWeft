@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DevWeft mark">
+  <title>DevWeft</title>
+  <!-- Three warp threads converging into one woven band: many agents, one mission. Original to DevWeft, Apache-2.0. -->
+  <rect x="2" y="2" width="60" height="60" rx="10" fill="#123524"/>
+  <path d="M14 44 L32 20 L50 44" fill="none" stroke="#e8f0e9" stroke-width="5" stroke-linecap="square"/>
+  <path d="M20 50 L32 34 L44 50" fill="none" stroke="#d9a441" stroke-width="5" stroke-linecap="square"/>
+  <path d="M14 20 H50" stroke="#d9a441" stroke-width="5" stroke-linecap="square"/>
+</svg>

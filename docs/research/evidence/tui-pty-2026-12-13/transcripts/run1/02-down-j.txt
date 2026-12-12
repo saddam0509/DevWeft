@@ -1,0 +1,26 @@
+D E V W E F T v0.1.0              ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 03:03:26 AM
+tabs: [tasks]  detail  log  events
+demo
+▸ ○ t1 ready · attempt 0                                                                                      1h 36m ago
+❯ Add a greeting
+↳ · queue-reconciled
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+○ t1  [ready]
+project demo
+branch task/t1-t1
+checkout /tmp/devweft-tui-pty-sadi/home/data/checkouts/demo/t1
+model —
+role —

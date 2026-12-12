@@ -1,0 +1,6 @@
+D E V W E F T v0.1.0              ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 03:04:32 AM
+tabs: tasks  detail  [log]  events
+Discovery: 4 agent(s) installed · 2 gateway(s) · 2 local server(s) · Key vault: unavailable · locked · Recipes: 5 recip…
+live log — t1
+· queue-reconciled
+· t1 queue-blocker

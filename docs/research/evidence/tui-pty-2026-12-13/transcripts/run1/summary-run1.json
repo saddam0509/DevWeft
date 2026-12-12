@@ -1,0 +1,121 @@
+{
+  "binary": "/tmp/devweft-sea-reinstall-sadi/bin/devweft",
+  "home": "/tmp/devweft-tui-pty-sadi/home",
+  "argv": [
+    "/tmp/devweft-sea-reinstall-sadi/bin/devweft",
+    "tui"
+  ],
+  "rows": 40,
+  "cols": 120,
+  "exit_status": 0,
+  "killed": false,
+  "clean_exit": true,
+  "raw_bytes": 832135,
+  "wall_s": 106.22,
+  "steps": [
+    {
+      "step": "launch",
+      "name": "00-launch",
+      "wait_ok": false,
+      "elapsed_s": 15.04
+    },
+    {
+      "step": "01-initial",
+      "wait_ok": false,
+      "want": "Tasks",
+      "screen_has_want": false,
+      "bytes_since_send": 217220
+    },
+    {
+      "step": "02-down-j",
+      "wait_ok": false,
+      "want": "Tasks",
+      "screen_has_want": false,
+      "bytes_since_send": 100200
+    },
+    {
+      "step": "03-down-arrow",
+      "wait_ok": false,
+      "want": "Tasks",
+      "screen_has_want": false,
+      "bytes_since_send": 104824
+    },
+    {
+      "step": "04-up-k",
+      "wait_ok": false,
+      "want": "Tasks",
+      "screen_has_want": false,
+      "bytes_since_send": 102336
+    },
+    {
+      "step": "05-tab-cycle-1",
+      "wait_ok": false,
+      "want": "Tasks",
+      "screen_has_want": false,
+      "bytes_since_send": 80301
+    },
+    {
+      "step": "06-tab-cycle-2",
+      "wait_ok": false,
+      "want": "Tasks",
+      "screen_has_want": false,
+      "bytes_since_send": 77831
+    },
+    {
+      "step": "07-enter-detail",
+      "wait_ok": true,
+      "want": "t1",
+      "screen_has_want": true,
+      "bytes_since_send": 0
+    },
+    {
+      "step": "08-escape-close-detail",
+      "wait_ok": false,
+      "want": "Tasks",
+      "screen_has_want": false,
+      "bytes_since_send": 77831
+    },
+    {
+      "step": "09-help-open",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 4095
+    },
+    {
+      "step": "10-escape-close-help",
+      "wait_ok": true,
+      "want": "Tasks",
+      "screen_has_want": true,
+      "bytes_since_send": 0
+    },
+    {
+      "step": "11-palette-open",
+      "wait_ok": true,
+      "want": "setup",
+      "screen_has_want": true,
+      "bytes_since_send": 0
+    },
+    {
+      "step": "12-palette-type-setup",
+      "wait_ok": true,
+      "want": "Setup wizard",
+      "screen_has_want": true,
+      "bytes_since_send": 12285
+    },
+    {
+      "step": "13-palette-enter-setup",
+      "wait_ok": true,
+      "want": "Discovery",
+      "screen_has_want": true,
+      "bytes_since_send": 46154
+    },
+    {
+      "step": "14-quit-q",
+      "wait_ok": false,
+      "want": null,
+      "screen_has_want": null,
+      "bytes_since_send": 9058
+    }
+  ]
+}

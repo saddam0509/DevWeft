@@ -1,0 +1,40 @@
+D E V W E F T v0.1.0              ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 03:07:33 AM
+tabs: [tasks]  detail  log  events
+palette: (type to search)
+▸ Approve task (approve)
+  Integrate locally (integrate)
+  Review task (review)
+  Retry task (retry)
+  Pause task (pause)
+  Switch project (switch-project)
+  Filter tasks (filter)
+  Setup wizard (setup)
+  Quit (quit)
+demo
+▸ ○ pty-a ready · attempt 0                                                                                       2m ago
+❯ Objective for pty-a
+↳ · queue-reconciled
+  ○ pty-b ready · attempt 0                                                                                       2m ago
+❯ Objective for pty-b
+↳ · queue-reconciled
+  ○ pty-c ready · attempt 0                                                                                       2m ago
+❯ Objective for pty-c
+↳ · queue-reconciled
+
+
+
+○ pty-a  [ready]
+project demo
+branch task/pty-a-pty
+checkout /tmp/devweft-tui-pty-sadi/home/data/checkouts/demo/pty-a
+model —
+role —
+[ready]  started 2m ago
+timeline
+● · queue-reconciled · 03:05 AM
+live log — pty-a
+· pty-a queue-blocker
+· pty-b queue-blocker
+· pty-c queue-blocker
+cpu 14% · mem 43% · workers cap ?↔? · ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed
+↑↓ select · Enter run · Esc close palette

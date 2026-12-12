@@ -1,0 +1,40 @@
+tabs: tasks  detail  [log]  events
+Discovery: 4 agent(s) installed · 2 gateway(s) · 2 local server(s) · Key vault: unavailable · locked · Recipes: 5 recip…
+live log — t1
+37m· queue-reconciled
+
+· t1 queue-blocker
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Mission  · Enter detail · a approve · i integrate · r review · Tab pane · q quit                           · received 3

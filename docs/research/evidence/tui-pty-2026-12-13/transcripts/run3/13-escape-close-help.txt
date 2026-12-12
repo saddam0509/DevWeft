@@ -1,0 +1,40 @@
+D E V W E F T v0.1.0              ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 03:07:32 AM
+tabs: [tasks]  detail  log  events
+demo
+▸ ○ pty-a ready · attempt 0                                                                                       2m ago
+❯ Objective for pty-a
+↳ · queue-reconciled
+  ○ pty-b ready · attempt 0                                                                                       2m ago
+❯ Objective for pty-b
+↳ · queue-reconciled
+  ○ pty-c ready · attempt 0                                                                                       2m ago
+❯ Objective for pty-c
+↳ · queue-reconciled
+
+
+
+
+
+
+
+
+○ pty-a  [ready]
+project demo
+branch task/pty-a-pty
+checkout /tmp/devweft-tui-pty-sadi/home/data/checkouts/demo/pty-a
+model —
+role —
+[ready]  started 2m ago
+timeline
+● · queue-reconciled · 03:05 AM
+live log — pty-a
+· queue-reconciled
+· queue-reconciled
+· pty-a task-created
+· pty-b task-created
+· pty-c task-created
+· pty-a queue-blocker
+· pty-b queue-blocker
+· pty-c queue-blocker
+cpu 14% · mem 43% · workers cap ?↔? · ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed
+ Mission  · Enter detail · a approve · i integrate · r review · Tab pane · q quit                           · received 9

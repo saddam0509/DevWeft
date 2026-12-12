@@ -1,0 +1,213 @@
+{
+  "binary": "/tmp/devweft-sea-reinstall-sadi/bin/devweft",
+  "home": "/tmp/devweft-tui-pty-sadi/home",
+  "argv": [
+    "/tmp/devweft-sea-reinstall-sadi/bin/devweft",
+    "tui"
+  ],
+  "rows": 40,
+  "cols": 120,
+  "exit_status": 0,
+  "killed": false,
+  "clean_exit": true,
+  "raw_bytes": 220831,
+  "wall_s": 22.22,
+  "steps": [
+    {
+      "step": "launch",
+      "name": "00-launch",
+      "wait_ok": false,
+      "elapsed_s": 20.1
+    },
+    {
+      "step": "01-initial",
+      "wait_ok": true,
+      "want": "pty-a",
+      "screen_has_want": true,
+      "bytes_since_send": 157911,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "\u276f Alpha bravo task"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "02-down-j",
+      "wait_ok": true,
+      "want": "pty-b",
+      "screen_has_want": true,
+      "bytes_since_send": 0,
+      "contains_ok": false,
+      "not_contains_ok": false,
+      "missing": [
+        "\u25b8 \u25cb pty-b",
+        "\u276f Bravo charlie task"
+      ],
+      "unexpectedly_present": [
+        "\u25b8 \u25cb pty-a"
+      ]
+    },
+    {
+      "step": "03-down-arrow",
+      "wait_ok": true,
+      "want": "pty-c",
+      "screen_has_want": true,
+      "bytes_since_send": 0,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "\u25b8 \u25cb pty-c",
+        "\u276f Charlie delta task"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "04-up-k",
+      "wait_ok": true,
+      "want": "pty-b",
+      "screen_has_want": true,
+      "bytes_since_send": 0,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "\u25b8 \u25cb pty-b",
+        "\u276f Bravo charlie task"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "05-tab-cycle-1",
+      "wait_ok": true,
+      "want": "detail",
+      "screen_has_want": true,
+      "bytes_since_send": 0,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "06-tab-cycle-2",
+      "wait_ok": true,
+      "want": "log",
+      "screen_has_want": true,
+      "bytes_since_send": 0,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "07-tab-back-to-tasks",
+      "wait_ok": true,
+      "want": "pty-b",
+      "screen_has_want": true,
+      "bytes_since_send": 0,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "\u25b8 \u25cb pty-b"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "08-enter-detail",
+      "wait_ok": true,
+      "want": "pty-b",
+      "screen_has_want": true,
+      "bytes_since_send": 0,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "09-escape-close-detail",
+      "wait_ok": true,
+      "want": "pty-b",
+      "screen_has_want": true,
+      "bytes_since_send": 0,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "\u25b8 \u25cb pty-b"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "10-help-open",
+      "wait_ok": true,
+      "want": "command palette",
+      "screen_has_want": true,
+      "bytes_since_send": 23566,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "11-escape-close-help",
+      "wait_ok": true,
+      "want": "pty-b",
+      "screen_has_want": true,
+      "bytes_since_send": 8190,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "\u25b8 \u25cb pty-b"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "12-palette-open",
+      "wait_ok": true,
+      "want": "Setup wizard",
+      "screen_has_want": true,
+      "bytes_since_send": 4095,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "13-palette-type-setup",
+      "wait_ok": true,
+      "want": "Setup wizard",
+      "screen_has_want": true,
+      "bytes_since_send": 0,
+      "contains_ok": false,
+      "not_contains_ok": false,
+      "missing": [
+        "\u25b8 Setup wizard"
+      ],
+      "unexpectedly_present": [
+        "Approve task"
+      ]
+    },
+    {
+      "step": "14-palette-enter-setup",
+      "wait_ok": true,
+      "want": "Discovery",
+      "screen_has_want": true,
+      "bytes_since_send": 16380,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "Roles:"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "15-quit-q",
+      "wait_ok": false,
+      "want": null,
+      "screen_has_want": null,
+      "bytes_since_send": 10689,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    }
+  ]
+}

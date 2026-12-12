@@ -1,0 +1,40 @@
+D E V W E F T v0.1.0              ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 03:03:50 AM
+tabs: [tasks]  detail  log  events
+demo
+▸ ○ t1 ready · attempt 0                                                                                      1h 36m ago
+❯ Add a greeting
+↳ · queue-reconciled
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+○ t1  [ready]
+project demo
+branch task/t1-t1
+checkout /tmp/devweft-tui-pty-sadi/home/data/checkouts/demo/t1
+model —
+role —
+[ready]  started 1h 36m ago
+timeline
+● · queue-reconciled · 01:26 AM
+live log — t1
+· queue-reconciled
+· t1 queue-blocker
+
+
+
+
+
+
+cpu 17% · mem 63% · workers cap ?↔? · ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed
+ Mission  · Enter detail · a approve · i integrate · r review · Tab pane · q quit                           · received 3

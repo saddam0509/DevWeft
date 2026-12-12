@@ -1,4 +1,5 @@
-// Platforms route (M14 task 4.3; DW-001/DW-024; ADR-022/023; M15 task 3.2).
+// Platforms route (M14 task 4.3; DW-001/DW-024; ADR-022/023; M15 task 3.2;
+// M16 task 3.4 — dealt moment `os-matrix` on the section).
 // Linux, macOS and Windows are all considered targets. The Windows
 // card carries the README disclosure verbatim in substance: Windows
 // runs at sandbox level L0 with reduced isolation. Each card is a
@@ -41,7 +42,7 @@ export function Platforms() {
   const active = PLATFORM_CARDS.find((card) => card.id === activeId) ?? PLATFORM_CARDS[0]!;
 
   return (
-    <section className="page wrap platforms-page" aria-labelledby="page-title">
+    <section className="page wrap platforms-page" aria-labelledby="page-title" data-moment="os-matrix">
       <h1 id="page-title" tabIndex={-1}>
         Linux, macOS and Windows — honestly labelled.
       </h1>

@@ -1,15 +1,19 @@
-// Home route (M14 task 2.1; DESIGN.md layout deal): split hero with
+// Home route (M14 task 2.1; M16 task 3.1): split hero with
 // brand-level DevWeft signal, one h1, one hard fact from VISION/README,
 // absolute GitHub docs/foundation CTAs, and the verified dashboard
-// screenshot in an app-frame. Task 2.2 places TerminalStage below the
-// hero. Claims stay inside VISION.md/README.md — no invented metrics.
+// screenshot in an app-frame. The first viewport stays brand + headline
+// + one fact + CTA group + that one dominant visual; the hero carries
+// the one-shot enter marker, while TerminalStage, the live UiFragment
+// board, and the tasks screenshot each sit in their own section below
+// the fold. Claims stay inside VISION.md/README.md.
 import { PRODUCT_ASSETS } from '../assets.ts';
 import { TerminalStage } from '../components/TerminalStage.tsx';
+import { UiFragment } from '../components/UiFragment.tsx';
 
 export function Home() {
   return (
     <>
-      <section className="hero hero-split wrap" aria-labelledby="page-title">
+      <section className="hero hero-split wrap" aria-labelledby="page-title" data-enter>
         <div>
           <p className="brand-signal">
             <img
@@ -69,6 +73,41 @@ export function Home() {
           Work in progress, on your machine
         </h2>
         <TerminalStage />
+      </section>
+
+      <section className="wrap home-fragment-section" aria-labelledby="home-fragment-title">
+        <h2 id="home-fragment-title" className="home-fragment-heading">
+          The task board, in the local web UI
+        </h2>
+        <p className="page-copy home-fragment-lede">
+          Live HTML in the same app-frame chrome as the dashboard above — sample rows for
+          illustration, with one local controller owning the store.
+        </p>
+        <UiFragment />
+      </section>
+
+      <section className="wrap home-tasks-section" aria-labelledby="home-tasks-title">
+        <h2 id="home-tasks-title" className="home-tasks-heading">
+          Tasks, in the local web UI
+        </h2>
+        <p className="page-copy home-tasks-lede">
+          The verified tasks screen from the evidence pack, in its own section below the fold
+          so the hero keeps a single dominant visual.
+        </p>
+        <figure className="app-frame home-tasks-frame">
+          <div className="app-frame-bar" aria-hidden="true">
+            <span className="app-frame-title">DevWeft — tasks</span>
+            <span className="app-frame-status">
+              <span className="app-frame-live-dot" />
+              local · loopback
+            </span>
+          </div>
+          <img
+            src={PRODUCT_ASSETS.tasksDark}
+            alt="DevWeft tasks screen showing local tasks and their states"
+          />
+          <figcaption>DevWeft tasks — planned, running and awaiting-review work on your machine.</figcaption>
+        </figure>
       </section>
 
       <section className="wrap" aria-labelledby="home-weave-title">

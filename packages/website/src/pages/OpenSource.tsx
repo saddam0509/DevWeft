@@ -1,4 +1,5 @@
-// Open source route (M14 task 5.1; M15 task 3.4 craft pass — spine #6
+// Open source route (M14 task 5.1; M15 task 3.4 craft pass; M16 task 3.4
+// — dealt moment `licence-reveal` on the section; spine #6
 // made concrete: licence file, `dw doctor`, catalogue opt-in, Git
 // merge ownership). Claims stay inside README/VISION: Apache-2.0
 // licence, no telemetry (ADR-035), no mandatory paid DevWeft
@@ -7,7 +8,7 @@
 // nothing about their pricing.
 export function OpenSource() {
   return (
-    <section className="page wrap" aria-labelledby="page-title" data-page-id="open-source">
+    <section className="page wrap" aria-labelledby="page-title" data-page-id="open-source" data-moment="licence-reveal">
       <h1 id="page-title" tabIndex={-1}>
         Open source
       </h1>

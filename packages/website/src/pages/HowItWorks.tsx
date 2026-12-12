@@ -1,9 +1,13 @@
 // How it works (M14 task 3.1; M15 task 3.4 craft pass — chapter
-// progress strip + one idea per chapter, DESIGN.md messaging spine).
-// Four chapters only, copy traced to README.md "What it does today"
-// + Quick start and VISION.md principles 2/5/9. No scroll-jacking:
-// chapters stack in document order so every step stays visible under
+// progress strip + one idea per chapter, DESIGN.md messaging spine;
+// M16 task 3.2 — dealt moment below). Four chapters only, copy traced
+// to README.md "What it does today" + Quick start and VISION.md
+// principles 2/5/9, with the setup and tasks screenshots placed where
+// they reinforce serve (01) and plan (02). No scroll-jacking: chapters
+// stack in document order so every step stays visible under
 // prefers-reduced-motion (global kill-switch in styles.css).
+import { PRODUCT_ASSETS } from '../assets.ts';
+import { TuiStage } from '../components/TuiStage.tsx';
 
 interface Step {
   id: string;
@@ -12,6 +16,9 @@ interface Step {
   progressLabel: string;
   body: string;
   command?: string;
+  screenshot?: keyof typeof PRODUCT_ASSETS;
+  screenshotAlt?: string;
+  screenshotCaption?: string;
 }
 
 const STEPS: readonly Step[] = [
@@ -22,6 +29,9 @@ const STEPS: readonly Step[] = [
     progressLabel: 'Serve',
     body: 'A single writer, `devweft serve`, owns the store on your machine; every CLI command goes through the loopback client. Leave it running, then open the web or terminal UI served same-origin behind admission.',
     command: 'dw serve',
+    screenshot: 'setupDetectDark' as const,
+    screenshotAlt: 'DevWeft guided setup detecting the local install before serving',
+    screenshotCaption: 'Guided setup — detect your local install, then serve from the same machine.',
   },
   {
     id: 'plan-task',
@@ -30,6 +40,9 @@ const STEPS: readonly Step[] = [
     progressLabel: 'Plan',
     body: 'Add a project, then plan a task with an objective and acceptance criteria. Tasks move draft to ready; a task stays ready until a runner is eligible under the free-only spend policy.',
     command: 'dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "README greets"',
+    screenshot: 'tasksDark' as const,
+    screenshotAlt: 'DevWeft tasks screen showing a planned task and its state',
+    screenshotCaption: 'Planned tasks in the local web UI — draft to ready before a runner is eligible.',
   },
   {
     id: 'worker-checkout',
@@ -60,7 +73,7 @@ function jumpToStep(id: string) {
 
 export function HowItWorks() {
   return (
-    <section className="page wrap how-it-works" data-page-id="how-it-works" aria-labelledby="page-title">
+    <section className="page wrap how-it-works" data-page-id="how-it-works" data-moment="pinned-chapters" aria-labelledby="page-title">
       <h1 id="page-title" tabIndex={-1}>
         How it works
       </h1>
@@ -101,10 +114,25 @@ export function HowItWorks() {
               <h2>{step.title}</h2>
               <p>{step.body}</p>
               {step.command ? <code className="how-step-command">{step.command}</code> : null}
+              {step.screenshot ? (
+                <figure className="app-frame how-step-frame">
+                  <img src={PRODUCT_ASSETS[step.screenshot]} alt={step.screenshotAlt} />
+                  <figcaption>{step.screenshotCaption}</figcaption>
+                </figure>
+              ) : null}
             </div>
           </li>
         ))}
       </ol>
+
+      <div className="how-tui-section">
+        <h2 className="how-tui-heading">Serve, lease, review — in the terminal board</h2>
+        <p className="page-copy how-tui-lede">
+          The same loop in the terminal: one local controller running, a worker leased on its
+          own branch, work awaiting your review, and the merge held for you.
+        </p>
+        <TuiStage />
+      </div>
 
       <p className="page-copy how-closing">
         Full walkthrough:{' '}

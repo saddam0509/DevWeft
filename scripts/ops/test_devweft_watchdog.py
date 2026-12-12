@@ -2404,5 +2404,625 @@ class LeaseHooks(unittest.TestCase):
         self.assertFalse((hooks / "pre-push").exists())
 
 
+class ContinuationWakeup(unittest.TestCase):
+    """ops-nonblocking-development 1.1/1.2: finished-holder wake-up, durable delivery
+    tracking and no-repeat for unchanged conditions (isolated fixtures only)."""
+
+    def _status_fixture(self, doc):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        (Path(d.name) / "message-status.json").write_text(json.dumps(doc))
+        old = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = d.name
+
+        def restore():
+            if old is None:
+                os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+            else:
+                os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = old
+        self.addCleanup(restore)
+        return d.name
+
+    def _result(self, arch_status="finished", holder="arch", epoch=1, acked_epoch=1, now=10000.0):
+        sessions = [sess(holder, arch_status, tool="claude", name="architect"),
+                    sess("w1", "waiting", tool="opencode"),
+                    sess("w9", "finished", tool="opencode")]
+        tasks = [LEASE, task("T1", "w1"), task("T9", "w9", state="done", title="IMPL old"),
+                 task("T2", state="pending", title="IMPL next")]
+        lease = arch_lease(holder, "architect", epoch=epoch, acked_epoch=acked_epoch)
+        r, st = assess(sessions, tasks, now=now, lease=lease)
+        r, st = assess(sessions, tasks, st, now=now + 301, lease=lease)  # past stall for waiting paths
+        return r, st
+
+    def _cont_lines(self, lines):
+        return [l for l in lines if "roadmap completion" in l]
+
+    def test_finished_holder_ready_work_is_immediately_actionable(self):
+        sessions = [sess("arch", "finished", tool="claude"), sess("w1", "working")]
+        tasks = [LEASE, task("T1", "w1"), task("T2", state="pending", title="IMPL next")]
+        r, _ = assess(sessions, tasks, now=5000)   # first sighting: finished = actual turn end
+        self.assertIn("ready-not-started", kinds(r))
+        # idle alone is NOT enough: the stall threshold still applies
+        sessions = [sess("arch", "idle", tool="claude"), sess("w1", "working")]
+        r, st = assess(sessions, tasks, now=5000)
+        self.assertNotIn("ready-not-started", kinds(r))
+        r, _ = assess(sessions, tasks, st, now=5301)
+        self.assertIn("ready-not-started", kinds(r))
+        # a working holder is never woken for ready work it can see
+        r, _ = assess([sess("arch", "working", tool="claude"), sess("w1", "working")], tasks, now=9000)
+        self.assertNotIn("ready-not-started", kinds(r))
+
+    def test_blocked_worker_and_independent_ready_work_surface_together(self):
+        r, _ = self._result()
+        self.assertIn("worker-waiting", kinds(r))
+        self.assertIn("ready-not-started", kinds(r))
+        cont = r["continuation"]
+        self.assertEqual([x["task"] for x in cont["ready"]], ["T2"])
+        self.assertEqual(cont["blocked_workers"][0]["task"], "T1")
+        self.assertEqual([x["task"] for x in cont["completed"]], ["T9"])
+        lines, _ = w.plan_notifications(r, {}, cfg(), now=20000)
+        text = "\n".join(lines)
+        self.assertIn("T2", text)
+        self.assertIn("T1", text)
+        self.assertIn("T9", text)
+        self.assertIn("not roadmap completion", text)
+        self.assertIn("next eligible", text)
+
+    def test_empty_queue_roadmap_check_and_fully_blocked_suppression(self):
+        idle = [sess("arch", "idle", tool="claude")]
+        ev = {"checkpoint": "wave-13", "eligible": ["M13-01"]}
+        r, st = assess(idle, [LEASE], now=0, roadmap_evidence=ev)
+        self.assertNotIn("roadmap-check", kinds(r))  # below stall
+        r, _ = assess(idle, [LEASE], st, now=301, roadmap_evidence=ev)
+        self.assertEqual(kinds(r), ["roadmap-check"])
+        self.assertEqual(r["continuation"]["queue_state"], "empty")
+        self.assertEqual(r["continuation"]["checkpoint"], "wave-13")
+        blocked = [LEASE, task("T2", state="pending", blocked=True)]
+        r, st2 = assess(idle, blocked, now=0)
+        r, _ = assess(idle, blocked, st2, now=301)
+        self.assertEqual(kinds(r), ["queue-deadlock"])  # consolidated blocker, no roadmap check
+        self.assertEqual(r["continuation"]["queue_state"], "fully-blocked")
+
+    def test_delivered_wake_once_no_repeat_and_progress_ack(self):
+        fx = self._status_fixture({})
+        r, _ = self._result()
+        state = {}
+        lines, _ = w.plan_notifications(r, state, cfg(), now=30000)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        w._record_continuation_send(state, 42, "delivered", 30000)
+        lines, _ = w.plan_notifications(r, state, cfg(), now=30010)
+        self.assertEqual(self._cont_lines(lines), [])  # delivered receipt: never resent
+        # delivered is receipt, NOT acknowledgement (review): unknown refresh keeps it unacked
+        w._reconcile_continuations(state, r, cfg(), 30020, fixture=fx)
+        self.assertEqual(state["continuation"]["delivery"], "delivered")
+        self.assertFalse(state["continuation"].get("acked"))
+        lines, _ = w.plan_notifications(r, state, cfg(), now=30000 + 10 * 86400)
+        self.assertEqual(self._cont_lines(lines), [])
+        # answered is the acknowledgement
+        fx2 = self._status_fixture({"42": {"state": "answered",
+                                           "delivered_at": "2026-12-12T00:00:00Z"}})
+        w._reconcile_continuations(state, r, cfg(), 30030, fixture=fx2)
+        self.assertEqual(state["continuation"]["delivery"], "answered")
+        self.assertTrue(state["continuation"]["acked"])
+        lines, _ = w.plan_notifications(r, state, cfg(), now=30040)
+        self.assertEqual(self._cont_lines(lines), [])
+        # observed progress (holder working again) also acknowledges, without clearing the record
+        state2 = {"continuation": dict(state["continuation"], acked=False)}
+        working = {"architect_status": "working", "lease": r["lease"],
+                   "continuation": r["continuation"], "findings": r["findings"]}
+        w._reconcile_continuations(state2, working, cfg(), 30050, fixture=fx)
+        self.assertTrue(state2["continuation"]["progress_observed"])
+        self.assertTrue(state2["continuation"]["acked"])
+        self.assertIn("continuation", state2)  # receipt persists across turns
+        lines, _ = w.plan_notifications(r, state2, cfg(), now=30060)
+        self.assertEqual(self._cont_lines(lines), [])
+        # only when the condition itself is gone does the record clear
+        w.plan_notifications({"findings": [], "done_tasks": [], "lease": r["lease"]}, state2, cfg(), now=30070)
+        self.assertNotIn("continuation", state2)
+
+    def test_dropped_wake_retries_bounded_with_cooldown(self):
+        r, _ = self._result()
+        c = cfg(wake_cooldown_s=100, wake_max_retries=3)
+        state, sends, now = {}, 0, 40000.0
+        for _ in range(6):
+            lines, _ = w.plan_notifications(r, state, c, now=now)
+            if self._cont_lines(lines):
+                sends += 1
+                w._record_continuation_send(state, 100 + sends, "dropped", now)
+            now += 101
+        self.assertEqual(sends, 3)  # exactly the bounded retries, then terminal silence
+        self.assertEqual(state["continuation"]["attempts"], 3)
+
+    def test_epoch_fence_new_holder_gets_unchanged_condition_once(self):
+        fx = self._status_fixture({})
+        r1, _ = self._result(holder="arch1", epoch=1, acked_epoch=1)
+        state = {}
+        lines, _ = w.plan_notifications(r1, state, cfg(), now=50000)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        w._record_continuation_send(state, 55, "delivered", 50000)
+        # leadership moves: reconcile must not ack the old holder's record for the new epoch
+        r2, _ = self._result(holder="bak1", epoch=2, acked_epoch=2)
+        w._reconcile_continuations(state, r2, cfg(), 50010, fixture=fx)
+        self.assertFalse(state["continuation"].get("acked"))
+        lines, _ = w.plan_notifications(r2, state, cfg(), now=50020)
+        self.assertEqual(len(self._cont_lines(lines)), 1)  # new holder woken once
+        w._record_continuation_send(state, 56, "delivered", 50020)
+        lines, _ = w.plan_notifications(r2, state, cfg(), now=50030)
+        self.assertEqual(self._cont_lines(lines), [])
+
+    def test_restart_reconcile_queued_to_dropped_then_retry(self):
+        r, _ = self._result()
+        c = cfg(wake_cooldown_s=100, wake_max_retries=3)
+        state = {}
+        lines, _ = w.plan_notifications(r, state, c, now=60000)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        w._record_continuation_send(state, 288, "queued", 60000)
+        state = json.loads(json.dumps(state))  # watchdog restart: persisted state reloads
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "message-status.json").write_text(json.dumps({"288": "dropped"}))
+            w._reconcile_continuations(state, r, c, 60010, fixture=d)
+            self.assertEqual(state["continuation"]["delivery"], "dropped")
+            self.assertEqual(state["continuation"]["attempts"], 1)
+            lines, _ = w.plan_notifications(r, state, c, now=60020)
+            self.assertEqual(self._cont_lines(lines), [])  # cooldown
+            lines, _ = w.plan_notifications(r, state, c, now=60101)
+            self.assertEqual(len(self._cont_lines(lines)), 1)  # bounded retry
+
+    def test_held_and_unacked_delivered_go_stale_after_ack_timeout(self):
+        fx = self._status_fixture({})
+        r, _ = self._result()
+        # held wake-up: never duplicated while held, and never flipped to send-failed
+        # on the deadline alone (review): only a terminal dropped retries.
+        state = {}
+        w.plan_notifications(r, state, cfg(), now=70000)
+        w._record_continuation_send(state, 77, "held", 70000)
+        lines, _ = w.plan_notifications(r, state, cfg(), now=70010)
+        self.assertEqual(self._cont_lines(lines), [])
+        unacked = dict(r, lease=dict(r["lease"], acked_epoch=0))
+        w._reconcile_continuations(state, unacked, cfg(), 70000 + 601, fixture=fx)
+        self.assertEqual(state["continuation"]["delivery"], "held")  # unchanged, no duplicate send
+        lines, _ = w.plan_notifications(r, state, cfg(), now=70000 + 602)
+        self.assertEqual(self._cont_lines(lines), [])
+        # delivered -> answered refresh acknowledges; never stale afterwards
+        fx2 = self._status_fixture({"78": {"state": "answered",
+                                           "delivered_at": "2026-12-12T00:00:00Z"}})
+        state2 = {}
+        w.plan_notifications(r, state2, cfg(), now=71000)
+        w._record_continuation_send(state2, 78, "delivered", 71000)
+        self.assertFalse(state2["continuation"].get("acked"))  # delivered != acked
+        w._reconcile_continuations(state2, unacked, cfg(), 71010, fixture=fx2)
+        self.assertEqual(state2["continuation"]["delivery"], "answered")
+        self.assertTrue(state2["continuation"]["acked"])
+        w._reconcile_continuations(state2, unacked, cfg(), 71000 + 99999, fixture=fx2)
+        self.assertEqual(state2["continuation"]["delivery"], "answered")
+
+    def test_same_queue_across_repeated_turns_no_self_prompt_loop(self):
+        # Review regression: working->finished with the SAME ready ids must not re-wake.
+        r, _ = self._result()
+        state = {}
+        lines, _ = w.plan_notifications(r, state, cfg(), now=80000)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        w._record_continuation_send(state, 501, "delivered", 80000)
+        working = {"architect_status": "working", "lease": r["lease"],
+                   "continuation": r["continuation"], "findings": r["findings"]}
+        for turn in range(3):
+            w._reconcile_continuations(state, working, cfg(), 80010 + turn, fixture=None)
+            lines, _ = w.plan_notifications(r, state, cfg(), now=80020 + turn)
+            self.assertEqual(self._cont_lines(lines), [], turn)
+        # normal changed-work wake: a NEW ready id is a new condition and wakes afresh
+        changed = {"architect_status": "finished", "lease": r["lease"],
+                   "findings": [{"key": "ready-not-started:T2", "kind": "ready-not-started", "task": "T2", "text": "x"},
+                                {"key": "ready-not-started:T3", "kind": "ready-not-started", "task": "T3", "text": "y"}],
+                   "continuation": {"queue_state": "active",
+                                    "ready": [{"task": "T2", "title": "IMPL next", "kind": "ready-not-started"},
+                                              {"task": "T3", "title": "IMPL newer", "kind": "ready-not-started"}],
+                                    "blocked_workers": [], "completed": [], "roadmap_check": False}}
+        lines, _ = w.plan_notifications(changed, state, cfg(), now=81010)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        self.assertIn("T3", self._cont_lines(lines)[0])
+
+    def test_empty_roadmap_reminder_once_across_turns(self):
+        idle = [sess("arch", "idle", tool="claude")]
+        ev = {"checkpoint": "wave-13", "eligible": ["M13-01"]}
+        r, st = assess(idle, [LEASE], now=0, roadmap_evidence=ev)
+        r, _ = assess(idle, [LEASE], st, now=301, roadmap_evidence=ev)  # roadmap-check finding after stall
+        self.assertEqual(kinds(r), ["roadmap-check"])
+        state = {}
+        lines, _ = w.plan_notifications(r, state, cfg(), now=82000)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        self.assertIn("wave-13", self._cont_lines(lines)[0])
+        self.assertFalse(any("check DEVELOPMENT-PLAN" in l for l in lines))  # folded, no duplicate prose
+        w._record_continuation_send(state, 601, "answered", 82000)
+        for turn in range(2):
+            working = {"architect_status": "working", "lease": r["lease"],
+                       "continuation": r["continuation"], "findings": r["findings"]}
+            w._reconcile_continuations(state, working, cfg(), 82010 + turn, fixture=None)
+            lines, _ = w.plan_notifications(r, state, cfg(), now=82020 + turn)
+            self.assertEqual(self._cont_lines(lines), [], turn)
+
+    def test_continuation_gated_on_actionable_findings_not_blocked_alone(self):
+        # a blocked worker alone (holder still inside the stall threshold) must not wake
+        sessions = [sess("arch", "idle", tool="claude"), sess("w1", "waiting")]
+        tasks = [LEASE, task("T1", "w1")]
+        r, _ = assess(sessions, tasks, now=1000)
+        self.assertEqual(kinds(r), [])  # below stall: no actionable finding yet
+        lines, _ = w.plan_notifications(r, {}, cfg(), now=1000)
+        self.assertEqual(self._cont_lines(lines), [])
+        # empty queue inside the threshold: no roadmap wake either, even with evidence
+        ev = {"checkpoint": "wave-13", "eligible": ["M13-01"]}
+        r, _ = assess([sess("arch", "idle", tool="claude")], [LEASE], now=1000, roadmap_evidence=ev)
+        self.assertEqual(kinds(r), [])
+        lines, _ = w.plan_notifications(r, {}, cfg(), now=1000)
+        self.assertEqual(self._cont_lines(lines), [])
+        # fully blocked: consolidated blocker only, never a continuation wake (evidence or not)
+        r, st = assess([sess("arch", "idle", tool="claude")],
+                       [LEASE, task("T2", state="pending", blocked=True)], now=0, roadmap_evidence=ev)
+        r, _ = assess([sess("arch", "idle", tool="claude")],
+                      [LEASE, task("T2", state="pending", blocked=True)], st, now=301, roadmap_evidence=ev)
+        self.assertEqual(kinds(r), ["queue-deadlock"])
+        lines, _ = w.plan_notifications(r, {}, cfg(), now=2000)
+        self.assertEqual(self._cont_lines(lines), [])
+        self.assertTrue(any("all blocked" in l for l in lines))
+
+    def test_roadmap_wake_requires_explicit_checkpoint_evidence(self):
+        # Review (last pre-drill blocker): assess used to raise roadmap-check for
+        # EVERY empty queue after the stall - even when all roadmap work is
+        # owner-blocked or finished. Absent evidence means NO automatic empty-queue
+        # wake; the architect records eligible checkpoint evidence explicitly.
+        idle = [sess("arch", "idle", tool="claude")]
+
+        def past_stall(evidence):
+            kw = {} if evidence is None else {"roadmap_evidence": evidence}
+            r, st = assess(idle, [LEASE], now=0, **kw)
+            r, _ = assess(idle, [LEASE], st, now=301, **kw)
+            return r
+
+        # absent (default): silent, even well past the stall
+        r = past_stall(None)
+        self.assertEqual(kinds(r), [])
+        self.assertFalse(r["continuation"]["roadmap_check"])
+        self.assertIsNone(r["continuation"]["checkpoint"])
+        lines, _ = w.plan_notifications(r, {}, cfg(), now=2000)
+        self.assertEqual(self._cont_lines(lines), [])
+        # malformed/empty evidence is also absent: no checkpoint, no eligible ids
+        for bad in ({}, {"checkpoint": "wave-13", "eligible": []},
+                    {"eligible": ["M13-01"]}, {"checkpoint": "wave-13"}):
+            r = past_stall(bad)
+            self.assertEqual(kinds(r), [], bad)
+            self.assertFalse(r["continuation"]["roadmap_check"], bad)
+        # explicit active checkpoint: still stall-gated, then fires once per checkpoint
+        ev = {"checkpoint": "wave-13", "eligible": ["M13-01"]}
+        r, st = assess(idle, [LEASE], now=0, roadmap_evidence=ev)
+        self.assertNotIn("roadmap-check", kinds(r))  # below stall
+        r, _ = assess(idle, [LEASE], st, now=301, roadmap_evidence=ev)
+        self.assertEqual(kinds(r), ["roadmap-check"])
+        self.assertTrue(r["continuation"]["roadmap_check"])
+        self.assertEqual(r["continuation"]["checkpoint"], "wave-13")
+        self.assertEqual(r["continuation"]["eligible"], ["M13-01"])
+        self.assertIn("M13-01", {f["text"] for f in r["findings"] if f["kind"] == "roadmap-check"}.pop())
+        state = {}
+        lines, _ = w.plan_notifications(r, state, cfg(), now=3000)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        self.assertIn("wave-13", self._cont_lines(lines)[0])
+        self.assertIn("M13-01", self._cont_lines(lines)[0])
+        w._record_continuation_send(state, 701, "answered", 3000)
+        lines, _ = w.plan_notifications(r, state, cfg(), now=3100)
+        self.assertEqual(self._cont_lines(lines), [])  # same checkpoint: no repeat
+        # changed eligible checkpoint wakes afresh (checkpoint identity is in the fingerprint)
+        ev2 = {"checkpoint": "wave-14", "eligible": ["M14-01"]}
+        r2, st2 = assess(idle, [LEASE], now=3200, roadmap_evidence=ev2)
+        r2, _ = assess(idle, [LEASE], st2, now=3501, roadmap_evidence=ev2)
+        self.assertEqual(kinds(r2), ["roadmap-check"])
+        lines, _ = w.plan_notifications(r2, state, cfg(), now=3502)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        self.assertIn("M14-01", self._cont_lines(lines)[0])
+        # same checkpoint but a different eligible set is also a new condition
+        ev3 = {"checkpoint": "wave-14", "eligible": ["M14-02"]}
+        r3, st3 = assess(idle, [LEASE], now=3600, roadmap_evidence=ev3)
+        r3, _ = assess(idle, [LEASE], st3, now=3901, roadmap_evidence=ev3)
+        lines, _ = w.plan_notifications(r3, state, cfg(), now=3902)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        self.assertIn("M14-02", self._cont_lines(lines)[0])
+        # checkpoint withdrawn (complete/owner-blocked): record clears, silence
+        r4, _ = assess(idle, [LEASE], {}, now=4000)  # fresh state, absent evidence
+        self.assertEqual(kinds(r4), [])
+        lines, _ = w.plan_notifications(r4, state, cfg(), now=4001)
+        self.assertEqual(self._cont_lines(lines), [])
+        self.assertNotIn("continuation", state)
+        # normal queue-ready wake is unaffected by absent evidence (finished holder)
+        r5, _ = assess([sess("arch", "finished", tool="claude")],
+                       [LEASE, task("T2", state="pending", title="IMPL next")], now=4100)
+        self.assertIn("ready-not-started", kinds(r5))
+        lines, _ = w.plan_notifications(r5, {}, cfg(), now=4101)
+        self.assertEqual(len(self._cont_lines(lines)), 1)
+        self.assertIn("T2", self._cont_lines(lines)[0])
+
+    def test_roadmap_evidence_loader_reads_watchdog_home_register(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = os.environ.get("DEVWEFT_WATCHDOG_HOME")
+            os.environ["DEVWEFT_WATCHDOG_HOME"] = d
+            try:
+                self.assertIsNone(w.load_roadmap_evidence())  # absent means no wake
+                ev = {"checkpoint": "wave-13", "eligible": ["M13-01"], "t": "2026-12-12"}
+                w.ensure_home()
+                w.save_json(w.home() / w.ROADMAP_EVIDENCE_FILE, ev)
+                self.assertEqual(w.load_roadmap_evidence(), ev)
+            finally:
+                if old is None:
+                    os.environ.pop("DEVWEFT_WATCHDOG_HOME", None)
+                else:
+                    os.environ["DEVWEFT_WATCHDOG_HOME"] = old
+
+
+class ContinuationEndToEnd(unittest.TestCase):
+    """check() against fixture Manager documents: a finished holder is woken once with
+    aggregated ready/blocked/completed evidence, delivery is reconciled by message id,
+    and a working holder is not woken again (ops-nonblocking-development drill)."""
+
+    def setUp(self):
+        orig = w._git_state_for_integration
+        w._git_state_for_integration = lambda _cfg: {"merge_in_progress": False, "clean": True}
+        self.addCleanup(setattr, w, "_git_state_for_integration", orig)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.fx = Path(self.tmp.name) / "fx"
+        self.fx.mkdir()
+        self.env = {"DEVWEFT_WATCHDOG_HOME": str(Path(self.tmp.name) / "home"),
+                    "DEVWEFT_WATCHDOG_FIXTURE": str(self.fx)}
+        self.old = {k: os.environ.get(k) for k in self.env}
+        os.environ.update(self.env)
+        w.ensure_home()
+        w.save_json(w.home() / "config.json", {"stall_s": 0})
+        w.save_lease(arch_lease(holder="arch", name="architect", since=w.iso_ts(time.time())))
+        self._snapshot("finished")
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def _snapshot(self, arch_status):
+        snap = {"sessions": [sess("arch", arch_status, tool="claude", name="architect"),
+                             sess("w9", "finished", tool="opencode")], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "tasks.json").write_text(json.dumps(
+            [LEASE, task("R1", state="pending", title="REVIEW M12"),
+             task("T9", "w9", state="done", title="IMPL old")]))
+
+    def sent(self):
+        p = self.fx / "sent.jsonl"
+        return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
+
+    def cli(self, *argv):
+        import io, contextlib
+        old = dict(os.environ)
+        so, se = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
+                rc = w.main(list(argv))
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        return rc, so.getvalue(), se.getvalue()
+
+    def test_finished_holder_woken_once_then_working_no_repeat(self):
+        w.check()
+        sent = self.sent()
+        self.assertEqual(len(sent), 1, sent)
+        self.assertEqual(sent[0]["to"], "arch")
+        self.assertIn("R1", sent[0]["text"])
+        self.assertIn("not roadmap completion", sent[0]["text"])
+        self.assertIn("T9", sent[0]["text"])  # completed implementation surfaced
+        w.check()
+        self.assertEqual(len(self.sent()), 1)  # unchanged condition: no repeat
+        # Manager reports the wake-up delivered; reconciliation records it by message id.
+        # Delivered is receipt only (review): not yet acknowledged.
+        (self.fx / "message-status.json").write_text(json.dumps(
+            {"288": {"state": "delivered", "delivered_at": "2026-12-12T00:00:00Z"}}))
+        state = w.load_json(w.home() / "state.json", {})
+        state["continuation"]["last_message_id"] = 288
+        state["continuation"]["delivery"] = "queued"
+        w.save_json(w.home() / "state.json", state)
+        w.check()
+        self.assertEqual(len(self.sent()), 1)
+        state = w.load_json(w.home() / "state.json", {})
+        self.assertEqual(state["continuation"]["delivery"], "delivered")
+        self.assertFalse(state["continuation"].get("acked"))
+        # holder actually working: progress acknowledges; the record persists (no loop)
+        self._snapshot("working")
+        r = w.check()
+        self.assertEqual(r["architect_status"], "working")
+        self.assertEqual(len(self.sent()), 1)
+        state = w.load_json(w.home() / "state.json", {})
+        self.assertTrue(state["continuation"].get("acked"))
+        # turn ends again with the SAME work still ready: no self-prompt loop
+        self._snapshot("finished")
+        w.check()
+        w.check()
+        self.assertEqual(len(self.sent()), 1)
+        # new ready work is a new condition and wakes afresh
+        snap = json.loads((self.fx / "snapshot.json").read_text())
+        (self.fx / "tasks.json").write_text(json.dumps(
+            [LEASE, task("R1", state="pending", title="REVIEW M12"),
+             task("R2", state="pending", title="REVIEW M13"),
+             task("T9", "w9", state="done", title="IMPL old")]))
+        w.check()
+        self.assertEqual(len(self.sent()), 2)
+
+    def test_wake_suppressed_until_holder_acks_epoch(self):
+        lease = w.load_lease()
+        w.save_lease({**lease, "epoch": 2, "acked_epoch": 1})
+        w.check()
+        self.assertEqual(self.sent(), [])
+        self.assertIn("holder-unacked", (w.home() / "watchdog.log").read_text())
+        rc, _, err = self.cli("lease", "ack", "--session", "arch")
+        self.assertEqual(rc, 0, err)
+        w.check()
+        self.assertEqual(len(self.sent()), 1)
+
+    def test_empty_queue_never_wakes_without_roadmap_evidence(self):
+        # Empty queue + finished holder, no evidence register: nothing is sent
+        # (absent evidence means no automatic empty-queue wake - owner-blocked or
+        # finished roadmaps stay silent). Recording an active checkpoint wakes once.
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        w.check()
+        self.assertEqual(self.sent(), [])
+        w.save_json(w.home() / w.ROADMAP_EVIDENCE_FILE,
+                    {"checkpoint": "wave-13", "eligible": ["M13-01"], "t": "2026-12-12"})
+        w.check()
+        sent = self.sent()
+        self.assertEqual(len(sent), 1, sent)
+        self.assertIn("M13-01", sent[0]["text"])
+        w.check()
+        self.assertEqual(len(self.sent()), 1)  # same checkpoint: no repeat
+        # checkpoint withdrawn (roadmap complete/owner-blocked): silence, record cleared
+        w.save_json(w.home() / w.ROADMAP_EVIDENCE_FILE, {"checkpoint": "wave-13", "eligible": []})
+        w.check()
+        self.assertEqual(len(self.sent()), 1)
+        self.assertNotIn("continuation", w.load_json(w.home() / "state.json", {}))
+
+
+class CleanupCandidate(unittest.TestCase):
+    """Worker cleanup requires completion evidence (ops-nonblocking-development delta):
+    alert-only on matching architect-recorded integration/audit evidence with no
+    outstanding claim; finished alone never flags; archived-running cleanup preserved."""
+
+    EVIDENCE = {"w1": {"kind": "integration", "revision": "27477bf", "t": "2026-12-12"},
+                "w2": {"kind": "audit", "revision": "677e97d1", "t": "2026-12-12"}}
+
+    def _sessions(self):
+        return [sess("arch", "idle", tool="claude"),
+                sess("w1", "finished"),                 # evidence + no claim -> flagged
+                sess("w2", "idle"),                     # audit evidence + no claim -> flagged
+                sess("w3", "finished"),                 # finished, no evidence -> never flagged
+                sess("w4", "finished")]                 # evidence but outstanding claim -> preserved
+
+    def _tasks(self):
+        return [LEASE, task("T4", "w4"),                     # w4 still holds a claim
+                task("R1", state="pending", title="REVIEW w3")]  # w3 awaiting review
+
+    def _assess(self, evidence):
+        kw = {} if evidence is None else {"completion_evidence": evidence}
+        r, _ = assess(self._sessions(), self._tasks(), now=1000, **kw)
+        return r
+
+    def test_matching_evidence_no_claim_is_flagged(self):
+        r = self._assess(self.EVIDENCE)
+        flagged = sorted(f["session"] for f in r["findings"] if f["kind"] == "cleanup-candidate")
+        self.assertEqual(flagged, ["w1", "w2"])
+        self.assertEqual(sorted(c["session"] for c in r["cleanup_candidates"]), ["w1", "w2"])
+        text = {f["session"]: f["text"] for f in r["findings"] if f["kind"] == "cleanup-candidate"}
+        self.assertIn("27477bf", text["w1"])
+        self.assertIn("worker-lifecycle", text["w1"].lower())
+
+    def test_finished_without_evidence_and_claimed_workers_preserved(self):
+        r = self._assess(self.EVIDENCE)
+        flagged = {f["session"] for f in r["findings"] if f["kind"] == "cleanup-candidate"}
+        self.assertNotIn("w3", flagged)  # finished alone: never termination evidence
+        self.assertNotIn("w4", flagged)  # outstanding claim: preserved
+        # no evidence register at all -> nothing flagged, ever
+        r = self._assess(None)
+        self.assertNotIn("cleanup-candidate", kinds(r))
+        self.assertEqual(r["cleanup_candidates"], [])
+        # evidence for a different session must not match by proximity
+        r = self._assess({"w9": {"kind": "integration", "revision": "abc"}})
+        self.assertNotIn("cleanup-candidate", kinds(r))
+
+    def test_held_claim_by_other_task_blocks_flag(self):
+        tasks = [LEASE, task("T1", "w1")]  # w1 itself holds an (unfinished) claim
+        r, _ = assess(self._sessions(), tasks, now=1000, completion_evidence=self.EVIDENCE)
+        flagged = {f["session"] for f in r["findings"] if f["kind"] == "cleanup-candidate"}
+        self.assertNotIn("w1", flagged)
+        self.assertIn("w2", flagged)
+
+    def test_archived_running_cleanup_is_preserved_and_separate(self):
+        sessions = [sess("arch", "idle", tool="claude"),
+                    sess("old", "finished", archived=True),   # archived+running: native stop path
+                    sess("w1", "finished")]                    # unarchived + evidence: alert only
+        r, _ = assess(sessions, [LEASE], now=1000, completion_evidence=self.EVIDENCE)
+        self.assertEqual([s["id"] for s in r["archived_running"]], ["old"])
+        self.assertEqual([c["session"] for c in r["cleanup_candidates"]], ["w1"])
+        self.assertTrue(all(c["session"] != "old" for c in r["cleanup_candidates"]))
+
+    def test_evidence_loader_reads_watchdog_home_register(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = os.environ.get("DEVWEFT_WATCHDOG_HOME")
+            os.environ["DEVWEFT_WATCHDOG_HOME"] = d
+            try:
+                self.assertEqual(w.load_completion_evidence(), {})
+                w.ensure_home()
+                w.save_json(w.home() / "completion-evidence.json", self.EVIDENCE)
+                self.assertEqual(w.load_completion_evidence(), self.EVIDENCE)
+            finally:
+                if old is None:
+                    os.environ.pop("DEVWEFT_WATCHDOG_HOME", None)
+                else:
+                    os.environ["DEVWEFT_WATCHDOG_HOME"] = old
+
+
+class CleanupCandidateEndToEnd(unittest.TestCase):
+    """check() with a fixture evidence register: matching workers are alerted once,
+    never killed or archived by the watchdog; archived-running cleanup still works."""
+
+    def setUp(self):
+        orig = w._git_state_for_integration
+        w._git_state_for_integration = lambda _cfg: {"merge_in_progress": False, "clean": True}
+        self.addCleanup(setattr, w, "_git_state_for_integration", orig)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.fx = Path(self.tmp.name) / "fx"
+        self.fx.mkdir()
+        self.env = {"DEVWEFT_WATCHDOG_HOME": str(Path(self.tmp.name) / "home"),
+                    "DEVWEFT_WATCHDOG_FIXTURE": str(self.fx)}
+        self.old = {k: os.environ.get(k) for k in self.env}
+        os.environ.update(self.env)
+        w.ensure_home()
+        w.save_json(w.home() / "config.json", {"stall_s": 0, "mode": "active"})
+        w.save_lease(arch_lease(holder="arch", name="architect", since=w.iso_ts(time.time())))
+        snap = {"sessions": [sess("arch", "idle", tool="claude", name="architect"),
+                             sess("w1", "finished"), sess("w3", "finished")], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        w.save_json(w.home() / "completion-evidence.json",
+                    {"w1": {"kind": "integration", "revision": "27477bf", "t": "2026-12-12"}})
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def sent(self):
+        p = self.fx / "sent.jsonl"
+        return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
+
+    def test_alert_only_never_kills_unarchived_worker(self):
+        r = w.check()
+        sent = self.sent()
+        self.assertEqual(len(sent), 1, sent)
+        self.assertIn("27477bf", sent[0]["text"])
+        self.assertIn("verify", sent[0]["text"].lower())
+        self.assertFalse((self.fx / "killed.jsonl").exists())  # alert only: no automatic kill
+        self.assertEqual(r["cleanup_candidates"], ["w1"])
+        w.check()
+        self.assertEqual(len(self.sent()), 1)  # unchanged condition: no repeat alert
+        # evidence withdrawn: the finding clears and nothing further is sent
+        w.save_json(w.home() / "completion-evidence.json", {})
+        w.check()
+        self.assertEqual(len(self.sent()), 1)
+
+    def test_archived_running_still_stopped_natively(self):
+        snap = json.loads((self.fx / "snapshot.json").read_text())
+        snap["sessions"].append(sess("old", "finished", archived=True))
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        r = w.check()
+        self.assertTrue((self.fx / "killed.jsonl").exists())
+        self.assertEqual(json.loads((self.fx / "killed.jsonl").read_text())["id"], "old")
+        self.assertEqual(r["cleanup_candidates"], ["w1"])  # alert-only; only `old` was stopped
+
+
 if __name__ == "__main__":
     unittest.main()

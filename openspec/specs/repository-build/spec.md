@@ -71,7 +71,7 @@ CI SHALL run on `pull_request` and on `push` to `docs/foundation` with Node 24: 
 - **THEN** the OpenSpec version is exactly 1.16.1
 
 ### Requirement: A single executable is built where Node supports it, with the npm package as fallback
-Where Node 26 `--build-sea` supports it (Linux, Windows, macOS arm64), `npm run sea` SHALL build the `devweft` CLI as an unsigned SEA single executable with SHA-256 checksums beside it and nothing uploaded; elsewhere the npm package SHALL remain the first-class fallback (ADR-016; ADR-020; ADR-023; DW-022). Where the artefact is built, the packaged executable SHALL start its controller and loopback UI bootstrap handoff (and project setup) without optional packages installed, and CI SHALL prove that start on every pull request. UI handoff means the bootstrap ticket exchanges for a session cookie and authenticated API routes answer; embedding the web UI assets inside the SEA remains a separate packaging change, so packaged `GET /` MAY honestly return the API `not-found` envelope until that lands.
+Where Node 26 `--build-sea` supports it (Linux, Windows, macOS arm64), `npm run sea` SHALL build the `devweft` CLI as an unsigned SEA single executable with SHA-256 checksums beside it and nothing uploaded; elsewhere the npm package SHALL remain the first-class fallback (ADR-016; ADR-020; ADR-023; DW-022). The packaged executable SHALL start its controller and loopback UI bootstrap handoff without optional packages installed, and CI SHALL prove that start on every pull request.
 
 #### Scenario: SEA builds and its smoke test passes
 - **WHEN** a contributor on Linux runs `npm run sea` with Node 26 and dependencies installed

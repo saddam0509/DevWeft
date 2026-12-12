@@ -1,0 +1,126 @@
+{
+  "target": "http://127.0.0.1:44851",
+  "home": "/tmp/devweft-sea-reinstall-sadi/home",
+  "bin": "/tmp/devweft-sea-reinstall-sadi/bin/devweft",
+  "date": "2026-12-12T20:41:06.786Z",
+  "checks": [
+    {
+      "id": "unauthenticated-baseline-401",
+      "status": "PASS",
+      "detail": "GET / without session -> 401"
+    },
+    {
+      "id": "bootstrap-landing",
+      "status": "PASS",
+      "detail": "title=DevWeft url=http://127.0.0.1:44851/"
+    },
+    {
+      "id": "nav-setup",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "setup-rendered",
+      "status": "PASS",
+      "detail": "snippet=Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Setup | ● | Detect | ○ | Recipe | ○ | Add a key | ○ | Agent plugins | ○ | Done | Detect what is on this machine | Rescan |  | DevWeft looks only on this machine (loopba"
+    },
+    {
+      "id": "setup-rescan-click",
+      "status": "PASS",
+      "detail": "rescanFound=true refreshRequest=true stampBefore=2026-12-12T20:40:23.044Z. stampAfter=2026-12-12T20:40:46.070Z. newFailures=0"
+    },
+    {
+      "id": "nav-tasks",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "tasks-rendered",
+      "status": "PASS",
+      "detail": "snippet=Skip to main content | DevWeft | demo | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Tasks | All | 1 | Draft | 1 | New task | TASK\tSTATE\tMODEL\tROLE\tATTEMPT\tUPDATED | t1 — Add a greeting\t | Draft | \t—\tw"
+    },
+    {
+      "id": "tasks-search-fill",
+      "status": "PASS",
+      "detail": "found=true nomatchHidesT1=true"
+    },
+    {
+      "id": "tasks-search-clear-restores",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "newtask-dialog-open",
+      "status": "PASS",
+      "detail": "ctaFound=true inputs=8"
+    },
+    {
+      "id": "newtask-objective-fill",
+      "status": "PASS",
+      "detail": "filled=true (dialog NOT submitted)"
+    },
+    {
+      "id": "newtask-dialog-closed-nosubmit",
+      "status": "PASS",
+      "detail": "returned to task list; probe task never submitted"
+    },
+    {
+      "id": "nav-settings",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "settings-rendered",
+      "status": "PASS",
+      "detail": "snippet=Skip to main content | DevWeft | demo | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Settings | DEVICE |  | 8 cores · 30.5 GB · recommended workers 2 |  | PROJECT |  | demo |  | DOCTOR | Checks | execution-version: ok — /home"
+    },
+    {
+      "id": "mobile-tasks-rendered",
+      "status": "PASS",
+      "detail": "found=true snippet=Skip to main content | DevWeft | demo | Tasks | All | 1 | Draft | 1 | New task | TASK | STATE | MODEL | ROLE | ATTEMPT | UPDATED | t1 — Add a greeting | Draft | — | worker | attempt 0 | 1 hour ago |  | Dashboard | Tasks | Logs | Approvals | Skills | More"
+    }
+  ],
+  "failedRequests": [],
+  "consoleErrors": [],
+  "cookiesPresent": [
+    "dw_session"
+  ],
+  "screenshots": {
+    "01-desktop-landing.png": {
+      "bytes": 189417,
+      "sha256": "9df73d35d56f3f817330805dddda3ebc601651f97bc017d3341a4613704f17d8"
+    },
+    "02-desktop-setup.png": {
+      "bytes": 381452,
+      "sha256": "2e6971771c88fe462c2b4297c424d2312c73e65554b0f391da54c1478a3ebdfe"
+    },
+    "03-desktop-setup-after-rescan.png": {
+      "bytes": 388707,
+      "sha256": "3b919c4fe05b755f800c06939b98e5c7de61a8a93048e93c4418525c30eb1fce"
+    },
+    "04-desktop-tasks.png": {
+      "bytes": 142223,
+      "sha256": "fcc8361ac6c72e8a0456f882f658317394ef672b215e8e3d86f833624508123d"
+    },
+    "05-desktop-tasks-search-nomatch.png": {
+      "bytes": 134015,
+      "sha256": "91e7f339da7bdcd2b9a00b658321b696017e8ef0c75d70bedbb730a1c395ca90"
+    },
+    "06-desktop-newtask-dialog.png": {
+      "bytes": 111749,
+      "sha256": "31fcad9d888dccf48d01d4b210730db7847ccc61318d30580983de81e3a5568f"
+    },
+    "07-desktop-newtask-dialog-filled.png": {
+      "bytes": 118645,
+      "sha256": "5b543b1ff5b03d26e6789a7710ed0edc825a39d55e9740a874b018a4c4cd682d"
+    },
+    "08-desktop-settings.png": {
+      "bytes": 169446,
+      "sha256": "afd01cd6ba4fe61214845aeed3762b47682e93d7396b0e986c694a31c64c6739"
+    },
+    "09-mobile-tasks.png": {
+      "bytes": 68802,
+      "sha256": "d20408eab2311013fc09a05aa54088aea5111a3e1ffa53456d3b0d9d3a3d98d7"
+    }
+  }
+}

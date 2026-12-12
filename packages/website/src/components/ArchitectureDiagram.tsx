@@ -1,10 +1,14 @@
-// Interactive architecture weave/hub (M14 task 4.1; M15 task 3.3).
-// Hover, focus or the step buttons select a stage; the diagram node
-// highlights and the detail panel next to it changes. Step buttons
-// are real <button> elements: Tab reaches each one, Enter/Space
-// activates it, and aria-pressed exposes the active step. Under
-// prefers-reduced-motion only the decorative thread motion stops
-// (see styles.css /* M15-03 interactive */); selection still works.
+// Interactive architecture weave/hub (M14 task 4.1; M15 task 3.3;
+// M16-03 task 3.3). Hover, focus or the step buttons select a stage;
+// the diagram node highlights and the detail panel next to it changes.
+// Step buttons are real <button> elements: Tab reaches each one,
+// Enter/Space activates it, and aria-pressed exposes the active step.
+// Strengthened CSS-only hub pulse lives in the /* M16-03 arch/providers
+// */ block (per-thread flow delay + controller stroke pulse, both
+// gated on no-preference). Under prefers-reduced-motion every
+// animation there is forced to none and the full static diagram —
+// solid threads, nodes, labels, controls and live panel — stays
+// visible; selection still works instantly.
 import { useState } from 'react';
 
 type StepId = 'controller' | 'plan' | 'build' | 'review' | 'store';
@@ -65,17 +69,20 @@ export function ArchitectureDiagram() {
     <figure className="arch-hub" data-interactive="true">
       <svg
         className="arch-svg"
+        data-hub-pulse="true"
         viewBox="0 0 640 300"
         role="img"
         aria-label="Diagram: plan, build and review workers weave through one local controller into a single-writer store, ending with a human merge"
       >
-        {/* Threads from the three worker roles into the hub. */}
-        <path className="arch-thread" d="M156 62 C 210 62, 220 128, 268 140" fill="none" />
-        <path className="arch-thread" d="M156 150 C 200 150, 224 150, 268 150" fill="none" />
-        <path className="arch-thread" d="M156 238 C 210 238, 220 168, 268 160" fill="none" />
+        {/* Threads from the three worker roles into the hub. The thread
+            index lets the M16-03 CSS stagger the flow delay per thread
+            without any JS motion or extra DOM. */}
+        <path className="arch-thread" data-thread="1" d="M156 62 C 210 62, 220 128, 268 140" fill="none" />
+        <path className="arch-thread" data-thread="2" d="M156 150 C 200 150, 224 150, 268 150" fill="none" />
+        <path className="arch-thread" data-thread="3" d="M156 238 C 210 238, 220 168, 268 160" fill="none" />
         {/* Hub down to the store, and out to the human merge. */}
-        <path className="arch-thread" d="M343 196 C 343 220, 343 228, 343 246" fill="none" />
-        <path className="arch-thread" d="M418 150 C 446 150, 452 150, 472 150" fill="none" />
+        <path className="arch-thread" data-thread="4" d="M343 196 C 343 220, 343 228, 343 246" fill="none" />
+        <path className="arch-thread" data-thread="5" d="M418 150 C 446 150, 452 150, 472 150" fill="none" />
 
         <rect className={nodeClass(activeId, 'plan')} x="24" y="40" width="132" height="44" rx="4" />
         <text className="arch-label" x="90" y="67" textAnchor="middle">plan</text>
@@ -86,7 +93,7 @@ export function ArchitectureDiagram() {
         <rect className={nodeClass(activeId, 'review')} x="24" y="216" width="132" height="44" rx="4" />
         <text className="arch-label" x="90" y="243" textAnchor="middle">review</text>
 
-        <rect className={nodeClass(activeId, 'controller')} x="268" y="112" width="150" height="84" rx="4" />
+        <rect className={nodeClass(activeId, 'controller')} data-hub-node="controller" x="268" y="112" width="150" height="84" rx="4" />
         <text className="arch-label" x="343" y="145" textAnchor="middle">controller</text>
         <text className="arch-label arch-label-accent" x="343" y="170" textAnchor="middle">one writer</text>
 

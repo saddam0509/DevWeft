@@ -1,11 +1,15 @@
-// Providers route (M14 task 4.2; DW-001/DW-024; ADR-021; M15 task 3.1).
-// Provider-neutral lanes plus the deterministic merit ordering the
-// controller applies after eligibility filtering. The lane controls
-// are real <button> elements with aria-pressed driving one aria-live
-// detail panel, mirroring the architecture hub (M14-04): keyboard,
-// pointer and focus all select a lane. No promise is made that any
-// third-party model stays free, because eligibility is re-derived
-// for every run from price and access evidence.
+// Providers route (M14 task 4.2; DW-001/DW-024; ADR-021; M15 task 3.1;
+// M16-03 task 3.3). Provider-neutral lanes plus the deterministic
+// merit ordering the controller applies after eligibility filtering.
+// The lane controls are real <button> elements with aria-pressed
+// driving one aria-live detail panel, mirroring the architecture hub
+// (M14-04): keyboard, pointer and focus all select a lane. The page
+// carries the dealt moment data-moment="lane-focus"; the pressed
+// lane also marks its summary card is-active (/* M16-03 arch/providers
+// */ block), so button, detail panel and card stay in sync without
+// any extra motion. No promise is made that any third-party model
+// stays free, because eligibility is re-derived for every run from
+// price and access evidence.
 import { useState } from 'react';
 
 const LANES = [
@@ -55,7 +59,7 @@ export function Providers() {
   const laneIndex = LANES.findIndex((lane) => lane.id === activeId) + 1;
 
   return (
-    <section className="page wrap providers-page" aria-labelledby="page-title">
+    <section className="page wrap providers-page" data-moment="lane-focus" aria-labelledby="page-title">
       <h1 id="page-title" tabIndex={-1}>
         Provider-neutral. Your accounts, your call.
       </h1>
@@ -98,7 +102,12 @@ export function Providers() {
 
       <div className="provider-lanes">
         {LANES.map((lane) => (
-          <article key={lane.id} className="provider-lane" data-lane={lane.id}>
+          <article
+            key={lane.id}
+            className={activeId === lane.id ? 'provider-lane is-active' : 'provider-lane'}
+            data-lane={lane.id}
+            aria-current={activeId === lane.id ? 'true' : undefined}
+          >
             <h2>{lane.title}</h2>
             <p>{lane.body}</p>
           </article>

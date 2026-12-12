@@ -1,9 +1,12 @@
-// Get started route (M14 task 5.2; M15 task 3.4 craft pass — every
-// step names the exact command that proves it, spine #7).
+// Get started route (M14 task 5.2; M15 task 3.4 craft pass; M16 task 3.4
+// — dealt moment `cta-enter` on the CTA row + settings screenshot;
+// every step names the exact command that proves it, spine #7).
 // Short install outline only: the canonical walkthroughs live on
 // GitHub (README quick start + First 10 minutes guide), linked with
 // absolute URLs. The command sample is copied from the README quick
 // start — no secrets, no paid model call needed to follow it.
+import { PRODUCT_ASSETS } from '../assets.ts';
+
 const INSTALL_SAMPLE = `# In the DevWeft repository
 npm ci --ignore-scripts
 npm run web:build
@@ -14,7 +17,7 @@ dw serve                           # leave running in its own terminal`;
 
 export function GetStarted() {
   return (
-    <section className="page wrap" aria-labelledby="page-title" data-page-id="get-started">
+    <section className="page wrap" aria-labelledby="page-title" data-page-id="get-started" data-moment="cta-enter">
       <h1 id="page-title" tabIndex={-1}>
         Get started
       </h1>
@@ -77,6 +80,24 @@ export function GetStarted() {
         <pre tabIndex={0}>
           <code>{INSTALL_SAMPLE}</code>
         </pre>
+      </figure>
+
+      <figure className="app-frame get-started-settings">
+        <div className="app-frame-bar" aria-hidden="true">
+          <span className="app-frame-title">DevWeft — Settings</span>
+          <span className="app-frame-status">
+            <span className="app-frame-live-dot" />
+            local · loopback
+          </span>
+        </div>
+        <img
+          src={PRODUCT_ASSETS.settingsDark}
+          alt="DevWeft settings screen in the local web UI, shown after dw serve is running"
+        />
+        <figcaption>
+          Settings in the local web UI — what <code>dw serve</code> serves on this machine
+          once the steps above are running.
+        </figcaption>
       </figure>
 
       <div className="cta-row">

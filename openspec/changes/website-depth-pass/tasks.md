@@ -27,22 +27,22 @@ Work on branch `website/premium-redesign`. Base every worktree from that tip (or
 
 ## 3. Page craft + moments
 
-- [ ] **3.1** Home: ensure hero has `data-enter`; wire gallery PNGs where they fit without crowding the first viewport (first viewport stays brand + one headline + one sentence + CTA + one dominant visual).
+- [x] **3.1** Home: ensure hero has `data-enter`; wire gallery PNGs where they fit without crowding the first viewport (first viewport stays brand + one headline + one sentence + CTA + one dominant visual).
   - Files: `src/pages/Home.tsx`, `styles.css`
   - Check: first-viewport budget respected; tokens only
 
-- [ ] **3.2** HowItWorks + Audiences: add `data-moment` (`pinned-chapters` / `audience-rail`); use setup/tasks screenshots where they reinforce the story; keep claims ⊆ VISION/README.
+- [x] **3.2** HowItWorks + Audiences: add `data-moment` (`pinned-chapters` / `audience-rail`); use setup/tasks screenshots where they reinforce the story; keep claims ⊆ VISION/README.
   - Files: `src/pages/HowItWorks.tsx`, `Audiences.tsx`, `styles.css`
 
-- [ ] **3.3** Architecture + Providers: strengthen hub pulse / lane panels; set `data-moment` (`hub-pulse` / `lane-focus`); optional providers PNG in app-frame. No new deps.
+- [x] **3.3** Architecture + Providers: strengthen hub pulse / lane panels; set `data-moment` (`hub-pulse` / `lane-focus`); optional providers PNG in app-frame. No new deps.
   - Files: `Architecture.tsx`, `ArchitectureDiagram.tsx`, `Providers.tsx`, `styles.css`
 
-- [ ] **3.4** Platforms + OpenSource + GetStarted: `data-moment` (`os-matrix` / `licence-reveal` / `cta-enter`); settings or command-palette PNG on GetStarted if useful; CTAs remain absolute GitHub URLs.
+- [x] **3.4** Platforms + OpenSource + GetStarted: `data-moment` (`os-matrix` / `licence-reveal` / `cta-enter`); settings or command-palette PNG on GetStarted if useful; CTAs remain absolute GitHub URLs.
   - Files: `Platforms.tsx`, `OpenSource.tsx`, `GetStarted.tsx`, `styles.css`
 
 ## 4. Tests + validate
 
-- [ ] **4.1** Add `packages/website/test/depth-pass.test.ts` covering: ≥6 product PNGs on disk + in `assets.ts`; `data-ui-fragment` present; `data-tui-stage` present; every explainer page has `data-moment`; no `giphy|tenor|fonts.googleapis`; reduced-motion block still kills animations.
+- [x] **4.1** Add `packages/website/test/depth-pass.test.ts` covering: ≥6 product PNGs on disk + in `assets.ts`; `data-ui-fragment` present; `data-tui-stage` present; every explainer page has `data-moment`; no `giphy|tenor|fonts.googleapis`; reduced-motion block still kills animations.
   - Check: `npm run website:test` and `npm run website:build` exit 0
 
 - [ ] **4.2** `openspec validate website-depth-pass --strict` green; architect updates `PROJECT-STATUS.md` + `SESSION-HANDOVER.md` after integrate (workers do not edit those).

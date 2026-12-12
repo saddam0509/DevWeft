@@ -1,13 +1,16 @@
-// Architecture route (M14 task 4.1; DW-001/DW-024; ADR-017/018).
-// Interactive weave/hub over the local controller: hovering, focusing
-// or pressing a step button changes the visible diagram state and the
-// matching explanation. Under prefers-reduced-motion the styles kill
-// all transition/animation, leaving the same step control static.
+// Architecture route (M14 task 4.1; DW-001/DW-024; ADR-017/018;
+// M16-03 task 3.3). Interactive weave/hub over the local controller:
+// hovering, focusing or pressing a step button changes the visible
+// diagram state and the matching explanation. The page carries the
+// dealt moment data-moment="hub-pulse" (CSS-only thread flow + hub
+// stroke pulse in the /* M16-03 arch/providers */ block). Under
+// prefers-reduced-motion the styles kill all transition/animation,
+// leaving the same step control and full diagram static.
 import { ArchitectureDiagram } from '../components/ArchitectureDiagram.tsx';
 
 export function Architecture() {
   return (
-    <section className="page wrap arch-page" aria-labelledby="page-title">
+    <section className="page wrap arch-page" data-moment="hub-pulse" aria-labelledby="page-title">
       <h1 id="page-title" tabIndex={-1}>
         One local controller. Every agent. One writer.
       </h1>

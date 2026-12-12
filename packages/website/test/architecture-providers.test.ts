@@ -19,7 +19,8 @@ test('architecture page is a real page with hub landmark and step controls', () 
   // Real page content, not the M14-01 placeholder slot.
   assert.doesNotMatch(page, /PlaceholderPage/);
   assert.match(page, /data-page-id="architecture"/);
-  assert.match(page, /<section className="page wrap arch-page" aria-labelledby="page-title">/);
+  // M16-03: the section now also carries data-moment="hub-pulse".
+  assert.match(page, /<section className="page wrap arch-page" data-moment="hub-pulse" aria-labelledby="page-title">/);
   assert.match(page, /<ArchitectureDiagram \/>/);
 
   // Interactive contract: marked interactive, real <button> step

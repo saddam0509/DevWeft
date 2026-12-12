@@ -8,7 +8,7 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 - **Integrated:** M12 local review workflow TUI+web (`cb17435`/`b7d001d`; archive `2026-12-12-m12-review-workflow`). REVIEW `5756e10b` finished. 69 TUI + 8 web review tests green; protected merge stays fenced.
 - **Integrated:** M12 TUI setup + web Settings/doctor (#103) → `6c2d072` / merge `e406ac8`; archive `2026-12-12-m12-tui-setup-web-settings-doctor`. `GET /v1/doctor`, live Settings, `devweft tui --setup` + palette Setup. Architect recheck: doctor 5/5, settings 11/11, TUI 43/43, web 347/347, openspec 44/44.
 - **Verified:** native Grok watchdog compatibility (REVIEW `07dcbd0a` finished): 8 focused grok/tertiary tests green on foundation; OpenSpec `ops-am-grok-status-delivery` remains open for live cutover tasks 1.2–1.4 (conversation resume continuity still unresolved; Cursor holder preserved).
-- **Next:** continuous mandate — pick next eligible product/ops slice (M12-01 REVIEW `a385d94d` uncommitted worktree still pending; M10-06 OA-20). Watchdog idle-claim for `5756e10b` reconfirmed stale (`done`).
+- **Proposed / next:** OpenSpec `m12-retire-coming-next-fixtures` (#104) — remove obsolete section fixtures/`PlaceholderView` now that every shell section is live. IMPL `a8ffd210` / REVIEW `67dd10fc` delegated to `845cb368`. Watchdog idle-claim for `5756e10b` reconfirmed stale (`done`). M10-06 still OA-20.
 - **Owner:** OA-20 (M10-06 claim); OA-22 resolved (native Grok enabled). Continuous mandate continues.
 
 **Latest (2026-12-11, continuous mandate — Cursor backup epoch 5):**

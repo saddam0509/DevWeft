@@ -26,7 +26,7 @@ export function checkFile(file: string, text: string, srcRoot: string, deps: Rea
     if (spec.startsWith('.')) {
       const target = relative(srcRoot, resolve(dirname(file), spec)).split(sep);
       if (target[0] === '..' || target.length === 1) continue; // outside src, or a src/ root file
-      if (target[0] !== ownModule && !(target.length === 2 && target[1] === 'index.ts')) {
+      if (target[0] !== ownModule && !(target.length === 2 && (target[1] === 'index.ts' || target[1] === 'pure.ts'))) {
         out.push({ file, spec, reason: `imports module "${target[0]}" past its index.ts` });
       }
     } else if (!spec.startsWith('node:') && !builtinModules.includes(spec)) {

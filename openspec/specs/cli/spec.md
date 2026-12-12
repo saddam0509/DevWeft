@@ -246,3 +246,15 @@ The CLI SHALL provide `devweft task egm-review <id> [--project p]`, posting the 
 #### Scenario: EGM review subcommand with no controller is unreachable
 - **WHEN** a user runs `devweft task egm-review <id>` with no controller running
 - **THEN** the command exits `4` with the standard unreachable message and opens no store
+
+### Requirement: about licences without Ink
+
+`devweft about --licences` SHALL parse and print third-party notices without requiring Ink or `react` to be installed beside the CLI package. (DW-001, DW-003; ADR-020, ADR-028).
+
+#### Scenario: Scratch package about licences exits 0
+- **WHEN** `about --licences` runs from a temporary copy of the CLI `src/` and `package.json` with a fixture notices file and no `node_modules`
+- **THEN** the process exits `0` and lists the fixture licence entries (or the documented usage/error path), and MUST NOT fail with a missing `react` or Ink module
+
+#### Scenario: Real package about licences still works
+- **WHEN** `devweft about --licences` runs against the installed workspace notices file
+- **THEN** it exits `0` and lists NOTICE-carrying entries as today

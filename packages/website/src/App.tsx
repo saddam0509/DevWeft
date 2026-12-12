@@ -27,10 +27,10 @@ export function App() {
           </p>
 
           <div className="cta-row">
-            <a className="cta" href="../../README.md">
+            <a className="cta" href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md">
               Get started — read the README
             </a>
-            <a className="cta-secondary" href="../../docs/operations/FIRST-10-MINUTES.md">
+            <a className="cta-secondary" href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md">
               First 10 minutes guide
             </a>
           </div>

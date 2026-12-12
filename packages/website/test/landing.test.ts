@@ -73,12 +73,18 @@ test('supporting sentence reflects the vision without a free-forever promise', (
   assert.doesNotMatch(app, /100%\s*free|always free/i);
 });
 
-test('primary CTA targets in-repo documentation', () => {
+test('CTAs target hosted in-repo documentation on the integrated ref', () => {
   const app = read('src/App.tsx');
-  const cta = /href="([^"]+)"/.exec(app)?.[1] ?? '';
-  assert.ok(cta.length > 0, 'a CTA href exists');
-  assert.doesNotMatch(cta, /^https?:\/\//);
-  assert.match(cta, /README|docs\//);
+  const hrefs = [...app.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(hrefs, [
+    'https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md',
+    'https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md',
+  ]);
+  for (const href of hrefs) {
+    assert.doesNotMatch(href, /^\.\./, href);
+    assert.doesNotMatch(href, /^\//, href);
+    assert.match(href, /^https:\/\/github\.com\/saddam0509\/DevWeft\/blob\/docs\/foundation\//, href);
+  }
 });
 
 test('no analytics or telemetry scripts ship in source or index', () => {

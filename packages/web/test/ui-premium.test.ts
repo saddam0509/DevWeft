@@ -46,6 +46,31 @@ test('bottom-bar CSS pins it fixed to the viewport bottom with safe-area padding
   assert.match(css, /padding-bottom:\s*calc\(72px \+ env\(safe-area-inset-bottom/);
 });
 
+test('phone bottom-bar clearance: scrollable main reserves bar height and root scroll-padding matches', () => {
+  // IMPL-MOBILE-SETTINGS regression: the 72 px reservation lived only
+  // on the .app-shell grid container, which gains no document scroll
+  // room when content is shorter than the viewport — focus/scroll-
+  // into-view targets landed under the fixed bar (Providers measured
+  // 61 px under it at 390 px). The scrolling content itself must
+  // carry the clearance, and the root scroller must honour it.
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const phone = css.slice(css.indexOf('@media (max-width: 720px)'));
+  // .shell-main bottom padding >= bar height (72 px) + safe area,
+  // with the pre-existing --space-3 bottom padding preserved.
+  const mainStart = phone.indexOf('.shell-main {');
+  const mainRule = phone.slice(mainStart, phone.indexOf('}', mainStart));
+  assert.match(mainRule, /padding:\s*var\(--space-1\) var\(--space-1\)\s*calc\(72px \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--space-3\)\)/);
+  // Root scroller scroll padding carries the same clearance so
+  // keyboard focus and scrollIntoView stop above the bar.
+  const rootStart = phone.indexOf(':root {');
+  const rootRule = phone.slice(rootStart, phone.indexOf('}', rootStart));
+  assert.match(rootRule, /scroll-padding-bottom:\s*calc\(72px \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--space-3\)\)/);
+  // The established .app-shell reservation is unchanged.
+  const shellStart = phone.indexOf('.app-shell {');
+  const shellRule = phone.slice(shellStart, phone.indexOf('}', shellStart));
+  assert.match(shellRule, /padding-bottom:\s*calc\(72px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+});
+
 test('glass tokens ship the translucent fill, blur and hairline in both themes', () => {
   const css = readFileSync(new URL('../src/tokens.css', import.meta.url), 'utf8');
   assert.match(css, /--glass:/);

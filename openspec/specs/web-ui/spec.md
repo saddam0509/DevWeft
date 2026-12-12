@@ -380,6 +380,18 @@ The app shell SHALL provide a collapsible sidebar with the twelve sections (Dash
 - **WHEN** a desktop user activates the collapse control
 - **THEN** the sidebar shrinks to an icon rail and the same sections stay reachable by keyboard
 
+### Requirement: Phone bottom-bar content clearance
+
+On phone viewports the scrolling main content and the root scroller's scroll padding SHALL each reserve at least the fixed bottom bar's height plus any safe-area inset, so no content in any section (primary or More) is obscured by the bar. (DW-003, DW-021; ADR-041, ADR-019).
+
+#### Scenario: Last Settings content clears the bottom bar at 390 px
+- **WHEN** the viewport is 390 px wide, Settings is opened via More, and the page is scrolled to the bottom
+- **THEN** the final Settings content (the read-only note) sits fully above the fixed bottom bar with no overlap
+
+#### Scenario: Focus-scrolled control is not obscured
+- **WHEN** a control in a More-sheet section (e.g. Providers) receives keyboard focus at a 390 px viewport and the browser scrolls it into view
+- **THEN** the control's bottom edge is at or above the fixed bottom bar's top edge
+
 ### Requirement: Command palette
 
 `Ctrl/Cmd-K` SHALL open a command palette (modal dialog with focus trap) that navigates sections, searches tasks by id/title, and runs actions (theme toggle, retry), operable entirely by keyboard with arrow keys, Enter, and Escape; reduced-motion SHALL leave it fully functional. (DW-003, DW-021; ADR-041, ADR-019).

@@ -1610,8 +1610,21 @@ tbody tr:nth-child(even) {
     font-weight: 700;
   }
 
+  /* Bottom-bar clearance (IMPL-MOBILE-SETTINGS): the scrollable
+     main content itself must carry at least the bar's height, or
+     short pages gain no scroll room past the fixed bar and
+     focus/scroll-into-view targets land under it. The existing
+     bottom padding (--space-3) is preserved on top of the bar
+     reservation. */
   .shell-main {
-    padding: var(--space-1) var(--space-1) var(--space-3);
+    padding: var(--space-1) var(--space-1)
+      calc(72px + env(safe-area-inset-bottom, 0px) + var(--space-3));
+  }
+
+  /* Same clearance for programmatic scrolling: keyboard focus and
+     scrollIntoView respect the root scroller's scroll padding. */
+  :root {
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px) + var(--space-3));
   }
 
   /* Compact phone header (correction 1): logo, project switcher and

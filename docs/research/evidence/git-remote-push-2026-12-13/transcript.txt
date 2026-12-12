@@ -1,0 +1,86 @@
+IMPL-GIT-REMOTE-PUSH live evidence
+binary: /tmp/devweft-sea-reinstall-sadi/bin/devweft
+throwaway root: /tmp/opencode/git-remote-push-445979
+$ git rev-parse --short HEAD  (cwd=/home/sadi/Projects/DevWeft-worktrees/impl-git-remote-push)
+  c34555d
+baseline HEAD: c34555d
+$ git init -q --bare -b main /tmp/opencode/git-remote-push-445979/remote.git  (cwd=/tmp/opencode/git-remote-push-445979)
+$ git init -q -b main  (cwd=/tmp/opencode/git-remote-push-445979/work)
+$ git add .  (cwd=/tmp/opencode/git-remote-push-445979/work)
+$ git commit -q -m init main  (cwd=/tmp/opencode/git-remote-push-445979/work)
+$ git checkout -q -b task/t1-work  (cwd=/tmp/opencode/git-remote-push-445979/work)
+$ git add .  (cwd=/tmp/opencode/git-remote-push-445979/work)
+$ git commit -q -m task work  (cwd=/tmp/opencode/git-remote-push-445979/work)
+$ git rev-parse task/t1-work  (cwd=/tmp/opencode/git-remote-push-445979/work)
+  e3da6335e8e6512fbd32f978a37daace60d36bb6
+$ git rev-parse main  (cwd=/tmp/opencode/git-remote-push-445979/work)
+  ef9328cc15ab2a281eec51e8e6c83a0c27144938
+$ git push -q /tmp/opencode/git-remote-push-445979/remote.git main  (cwd=/tmp/opencode/git-remote-push-445979/work)
+$ git rev-parse --verify --quiet refs/heads/task/t1-work  (cwd=/tmp/opencode/git-remote-push-445979/remote.git)
+  exit=1 stderr=
+PASS [S0] local task=e3da6335e8e6512fbd32f978a37daace60d36bb6 main=ef9328cc15ab2a281eec51e8e6c83a0c27144938; bare task ref absent before push (expected)
+$ /tmp/devweft-sea-reinstall-sadi/bin/devweft serve (DEVWEFT_HOME=/tmp/opencode/git-remote-push-445979/home)
+serve listening on http://127.0.0.1:38479 (pid=446016)
+serve pid=446016 port=38479
+PASS [SERVE] serve port 38479 differs from preserved :4173/:44851
+$ devweft --json version -> {"devweft":"0.1.0","api":"1.0.0"}
+PASS [VERSION] exit=0
+$ devweft remote connect --project p1 --url /tmp/opencode/git-remote-push-445979/remote.git --auth gh --scopes push-task (exit=0)
+p1  url: /tmp/opencode/git-remote-push-445979/remote.git
+  auth: gh
+  scopes: push-task
+
+PASS [S1-connect] connect exit=0
+$ devweft --json remote push --project p1 --ref task/t1-work --repo /tmp/opencode/git-remote-push-445979/work (exit=0)
+{"ok":true,"ref":"task/t1-work","commit":"e3da6335e8e6512fbd32f978a37daace60d36bb6","attempts":1}
+
+PASS [S1-push] push json={"ok":true,"ref":"task/t1-work","commit":"e3da6335e8e6512fbd32f978a37daace60d36bb6","attempts":1}
+$ git rev-parse refs/heads/task/t1-work  (cwd=/tmp/opencode/git-remote-push-445979/remote.git)
+  e3da6335e8e6512fbd32f978a37daace60d36bb6
+PASS [S1-bare] bare task ref=e3da6335e8e6512fbd32f978a37daace60d36bb6 == local e3da6335e8e6512fbd32f978a37daace60d36bb6
+$ devweft remote push (human, second) exit=0: pushed: task/t1-work @ e3da6335e8e6512fbd32f978a37daace60d36bb6
+PASS [S1-push2] second push exit=0
+$ git rev-parse refs/heads/main  (cwd=/tmp/opencode/git-remote-push-445979/remote.git)
+  ef9328cc15ab2a281eec51e8e6c83a0c27144938
+$ devweft --json remote push --project p1 --ref main --repo /tmp/opencode/git-remote-push-445979/work (exit=0)
+{"ok":false,"reason":"protected-branch","attempts":0}
+
+$ git rev-parse refs/heads/main  (cwd=/tmp/opencode/git-remote-push-445979/remote.git)
+  ef9328cc15ab2a281eec51e8e6c83a0c27144938
+PASS [F1-protected] json={"ok":false,"reason":"protected-branch","attempts":0}; bare main unchanged=true
+$ devweft remote connect --project p2 --url /tmp/opencode/git-remote-push-445979/does-not-exist.git (missing) exit=0
+p2  url: /tmp/opencode/git-remote-push-445979/does-not-exist.git
+  auth: gh
+  scopes: push-task
+
+$ git rev-parse task/t1-work  (cwd=/tmp/opencode/git-remote-push-445979/work)
+  e3da6335e8e6512fbd32f978a37daace60d36bb6
+$ devweft --json remote push --project p2 --ref task/t1-work --repo /tmp/opencode/git-remote-push-445979/work (exit=0)
+{"ok":false,"kind":"network","detail":"fatal: '/tmp/opencode/git-remote-push-445979/does-not-exist.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.","attempts":1}
+
+$ git rev-parse task/t1-work  (cwd=/tmp/opencode/git-remote-push-445979/work)
+  e3da6335e8e6512fbd32f978a37daace60d36bb6
+PASS [F2-network] json={"ok":false,"kind":"network","detail":"fatal: '/tmp/opencode/git-remote-push-445979/does-not-exist.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.","attempts":1}; local intact=true
+$ devweft --json remote push --project p3 --ref task/t1-work --repo /tmp/opencode/git-remote-push-445979/work (exit=0)
+{"ok":false,"reason":"no-remote","attempts":0}
+
+PASS [F3-no-remote] json={"ok":false,"reason":"no-remote","attempts":0}
+$ devweft logs --events (exit=0)
+remote.connected 1 {"url":"/tmp/opencode/git-remote-push-445979/remote.git","scopes":"push-task","auth":"gh"}
+remote.push 2 {"ref":"task/t1-work","commit":"e3da6335e8e6512fbd32f978a37daace60d36bb6"}
+remote.push 3 {"ref":"task/t1-work","commit":"e3da6335e8e6512fbd32f978a37daace60d36bb6"}
+remote.push-refused 4 {"ref":"main","reason":"protected-branch"}
+remote.connected 5 {"url":"/tmp/opencode/git-remote-push-445979/does-not-exist.git","scopes":"push-task","auth":"gh"}
+remote.push-failed 6 {"ref":"task/t1-work","kind":"network","detail":"fatal: '/tmp/opencode/git-remote-push-445979/does-not-exist.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists."}
+remote.push-refused 7 {"ref":"task/t1-work","reason":"no-remote"}
+
+PASS [EV-connected] logs --events records remote.connected
+PASS [EV-push] logs --events records remote.push @ e3da6335e8e6512fbd32f978a37daace60d36bb6
+PASS [EV-protected] logs --events records remote.push-refused reason=protected-branch
+PASS [EV-network] logs --events records remote.push-failed kind=network
+PASS [EV-no-remote] logs --events records no-remote refusal
+$ devweft --json remote status --project p1 (exit=0): {"projectId":"p1","url":"/tmp/opencode/git-remote-push-445979/remote.git","scopes":["push-task"],"auth":"gh","keychainRef":null,"createdAt":1797108451316,"updatedAt":1797108451316}
+PASS [STATUS] status exit=0
+
+16/16 checks PASS
+throwaways removed: /tmp/opencode/git-remote-push-445979

@@ -78,6 +78,24 @@ The watchdog SHALL prefer Claude, Codex and Cursor/Grok in that order. A volunta
 - **WHEN** the acknowledged target fails fresh validation before the lease transition
 - **THEN** the watchdog preserves the current lease and invalidates the stale handback readiness
 
+#### Scenario: Failed backup transfers to verified higher-priority member
+
+- **WHEN** a backup holder is confirmed failed (`quota`, `context`, or `errored-sustained-candidate` after the confirmation window)
+- **AND** a higher-priority member is verified available
+- **THEN** the watchdog transfers leadership to that member without requiring a voluntary checkpoint acknowledgement from the failed holder
+
+#### Scenario: Recovery with expired quota banner and correlated probe acknowledgement
+
+- **WHEN** a target with quota history has an expired quota reset, is classified `quota` by the watchdog, and its Agent Manager session state is `idle` or `finished` (the two axes gate together at scripts/ops/devweft_watchdog.py:2632)
+- **AND** the target returns a correlated probe acknowledgement (`lease probe-ack` with matching session ID and nonce) for the current epoch at or after the reset time
+- **AND** the quota banner hash is unchanged and no later Agent Manager failure event postdates the acknowledgement
+- **THEN** the watchdog classifies the target as `available` and preserves the verification across the epoch change caused by handback
+
+#### Scenario: New quota error invalidates prior verification
+
+- **WHEN** a previously verified target shows a new quota banner with a different signature and reset time
+- **THEN** the watchdog SHALL discard the prior verification and classify the target according to the new error
+
 ### Requirement: Native Codex allocation stays within the subscription
 
 The architectural workflow SHALL use deterministic tools first, the approved free OpenCode route for routine implementation, and bounded native Codex delegation only for verified account models at sufficient reasoning effort. It SHALL preserve the leader session and avoid paid fallback (ADR-039, ADR-040).
@@ -143,3 +161,39 @@ The watchdog SHALL flag running workers with architect-verified integration or p
 
 - **WHEN** a worker is finished but awaiting review or has no matching completion evidence
 - **THEN** the watchdog preserves it for review or supported recovery
+
+### Requirement: Durable quota-reset deadline
+
+The watchdog SHALL anchor quota reset times to the first observation of a quota episode and SHALL NOT allow repeated polls to drift the deadline. It SHALL distinguish new errors from historical banners by tracking a hash of the banner text (ADR-040, DW-010).
+
+#### Scenario: Relative reset time is stable across polls
+
+- **WHEN** a quota banner states a relative reset (e.g., "resets in 45m")
+- **AND** the watchdog polls the target repeatedly
+- **THEN** the recorded reset time remains anchored to the episode start and does not drift forward
+
+#### Scenario: Distinct quota errors start new episodes
+
+- **WHEN** a target shows a second quota banner with different text and reset time
+- **THEN** the watchdog SHALL record the new reset time and discard prior verification for that target
+
+### Requirement: Correlated probe acknowledgement
+
+The watchdog SHALL require a correlated acknowledgement for recovering a target with quota history via a probe. The acknowledgement MUST match the target's session ID and a per-probe nonce for the current epoch, and SHALL NOT confer architect authority (ADR-040, DW-010).
+
+#### Scenario: Correlated probe acknowledgement records recovery
+
+- **WHEN** the watchdog issues a probe to a quota-history target for the current epoch
+- **AND** that exact session runs `lease probe-ack --nonce <nonce>`
+- **AND** the acknowledgement time is at or after the recorded reset time
+- **THEN** the watchdog SHALL record the acknowledgement and use it as evidence for availability
+
+#### Scenario: Non-target or wrong nonce is refused
+
+- **WHEN** a non-target session or the target with an incorrect nonce attempts `lease probe-ack`
+- **THEN** the command SHALL refuse without writing and SHALL NOT mark the target recovered
+
+#### Scenario: Probe acknowledgement does not grant authority
+
+- **WHEN** a probed target has acknowledged its probe but is not the lease holder
+- **THEN** `lease check` SHALL still refuse architect authority for that session

@@ -1,0 +1,177 @@
+// Integration contract (M14 task 6.1; DW-001/DW-003/DW-024;
+// ADR-019/028/035): the eight hash routes stay wired end-to-end
+// (Nav labels -> App components -> page markers), every external
+// href in website source is an absolute GitHub URL on the integrated
+// ref (hash/asset hrefs are the only internal exceptions), no
+// fonts.googleapis/analytics hosts appear in any source file or in
+// the built output when dist/ exists, DESIGN.md tokens are present
+// in both DESIGN.md and styles.css, verified screenshots reach the
+// bundle via assets.ts, and Shell owns the single <main> landmark
+// (no page or component under it declares another). Source-level
+// assertions only — `npm run website:build` covers dist green.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const pkgDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+function read(rel: string): string {
+  return readFileSync(join(pkgDir, rel), 'utf8');
+}
+
+function walk(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+const ROUTES = [
+  ['home', '/', 'Home', 'src/pages/Home.tsx'],
+  ['how-it-works', '/how-it-works', 'How it works', 'src/pages/HowItWorks.tsx'],
+  ['audiences', '/audiences', 'Audiences', 'src/pages/Audiences.tsx'],
+  ['architecture', '/architecture', 'Architecture', 'src/pages/Architecture.tsx'],
+  ['providers', '/providers', 'Providers', 'src/pages/Providers.tsx'],
+  ['platforms', '/platforms', 'Platforms', 'src/pages/Platforms.tsx'],
+  ['open-source', '/open-source', 'Open source', 'src/pages/OpenSource.tsx'],
+  ['get-started', '/get-started', 'Get started', 'src/pages/GetStarted.tsx'],
+] as const;
+
+const GITHUB_PREFIX = /^https:\/\/github\.com\/saddam0509\/DevWeft(?:\/|$)/;
+const BANNED_HOSTS =
+  /fonts\.googleapis\.com|fonts\.gstatic\.com|google-analytics\.com|googletagmanager\.com|plausible\.io|posthog\.com|mixpanel\.com|segment\.com|clarity\.ms/i;
+
+test('all eight routes wire nav label, app component and page marker', () => {
+  const app = read('src/App.tsx');
+  const shell = read('src/components/Shell.tsx');
+  for (const [id, path, label, file] of ROUTES) {
+    assert.match(app, new RegExp(`id:\\s*['"]${id}['"]`), id);
+    assert.match(app, new RegExp(`path:\\s*['"]${path.replace(/\//g, '\\/')}['"]`), id);
+    assert.match(app, new RegExp(`label:\\s*['"]${label}['"]`), id);
+    assert.match(app, /title:\s*['"]DevWeft —/, id);
+    const src = read(file);
+    assert.ok(existsSync(join(pkgDir, file)), file);
+    assert.doesNotMatch(src, /PlaceholderPage/, file);
+    assert.match(
+      src,
+      id === 'home'
+        ? /data-page-id="home"|className="[^"]*hero/
+        : new RegExp(`data-page-id="${id.replace(/-/g, '\\-')}"`),
+      file,
+    );
+  }
+  // Nav renders one hash link per ROUTES entry; Shell forwards them.
+  const nav = read('src/components/Nav.tsx');
+  assert.match(nav, /\{routes\.map\(/);
+  assert.match(nav, /href=\{`#\$\{route\.path\}`\}/);
+  assert.match(shell, /<Nav\b/);
+});
+
+test('every external href in website source is an absolute GitHub URL', () => {
+  const files = [
+    ...walk(join(pkgDir, 'src')).filter((f) => f.endsWith('.tsx') || f.endsWith('.ts')),
+    join(pkgDir, 'index.html'),
+  ];
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    for (const match of text.matchAll(/href="([^"]+)"/g)) {
+      const href = match[1]!;
+      if (href.startsWith('#') || href.startsWith('/')) continue; // in-site hash/asset refs
+      assert.match(href, GITHUB_PREFIX, `${file}: ${href}`);
+      assert.doesNotMatch(href, /^\.\.|^blob\/[^/]+\//.test(href) ? /$^/ : /$^/, href);
+    }
+  }
+  // The two pinned doc CTAs must each appear at least once site-wide.
+  const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+  for (const url of [
+    'https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md',
+    'https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md',
+    'https://github.com/saddam0509/DevWeft/blob/docs/foundation/LICENSE',
+  ]) {
+    assert.ok(all.includes(url), `CTA present: ${url}`);
+  }
+});
+
+test('no fonts.googleapis or analytics hosts in source, index, or dist', () => {
+  const sources = [
+    ...walk(join(pkgDir, 'src')),
+    join(pkgDir, 'index.html'),
+    join(pkgDir, 'vite.config.ts'),
+  ];
+  for (const file of sources) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), BANNED_HOSTS, file);
+  }
+  // When dist/ exists (built), the shipped HTML/CSS/JS carries none either.
+  const distFiles = walk(join(pkgDir, 'dist'));
+  if (distFiles.length > 0) {
+    for (const file of distFiles) {
+      if (/\.(js|css|html)$/.test(file)) {
+        assert.doesNotMatch(readFileSync(file, 'utf8'), BANNED_HOSTS, file);
+      }
+    }
+  }
+});
+
+test('DESIGN.md lists the locked tokens that styles.css defines', () => {
+  const design = read('docs/DESIGN.md');
+  const css = read('src/styles.css');
+  const tokens: Array<[string, string]> = [
+    ['--p-bg', '#0c1210'],
+    ['--p-surface', '#151c18'],
+    ['--p-ink', '#e8f0e9'],
+    ['--p-muted', '#8a9a8e'],
+    ['--p-accent', '#d9a441'],
+    ['--p-accent-ink', '#0c1210'],
+    ['--p-line', '#2a3830'],
+  ];
+  for (const [token, hex] of tokens) {
+    assert.ok(design.includes(token) && design.includes(hex), `${token} ${hex} in DESIGN.md`);
+    assert.match(css, new RegExp(`${token.replace(/-/g, '\\-')}:\\s*${hex}`), `${token} in CSS`);
+  }
+  assert.match(design, /No.*fonts\.googleapis\.com|fonts\.googleapis\.com.*no/i);
+  assert.match(css, /--radius-control:\s*4px/);
+  assert.match(css, /--radius-frame:\s*6px/);
+});
+
+test('verified product screenshots reach the bundle through assets.ts', () => {
+  const assets = read('src/assets.ts');
+  for (const [key, path] of [
+    ['dashboardDark', '/product/dashboard-1440-dark.png'],
+    ['setupDetectDark', '/product/setup-detect-1440-dark.png'],
+  ] as const) {
+    assert.match(assets, new RegExp(`${key}:\\s*'${path.replace(/\//g, '\\/')}'`), key);
+    const file = join(pkgDir, 'public', path);
+    assert.ok(existsSync(file) && readFileSync(file).length > 0, path);
+  }
+  // Home (or a how-it-works-adjacent route) renders the dashboard shot.
+  const home = read('src/pages/Home.tsx');
+  assert.match(home, /PRODUCT_ASSETS\.dashboardDark/);
+  assert.match(home, /<img[^>]*alt="[^"]+"/);
+});
+
+test('Shell owns the single main landmark; pages declare none of their own', () => {
+  const shell = read('src/components/Shell.tsx');
+  assert.equal((shell.match(/<main className=/g) ?? []).length, 1);
+  // Strip comments first: SkipLink/Shell headers name the landmark in prose.
+  const strip = (rel: string) =>
+    read(rel).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const [, , , file] of ROUTES) {
+    assert.doesNotMatch(strip(file), /<main\b/, file);
+  }
+  for (const file of [
+    'src/components/Nav.tsx',
+    'src/components/Footer.tsx',
+    'src/components/SkipLink.tsx',
+    'src/components/TerminalStage.tsx',
+    'src/components/ArchitectureDiagram.tsx',
+  ]) {
+    assert.doesNotMatch(strip(file), /<main\b/, file);
+  }
+  assert.doesNotMatch(strip('src/App.tsx'), /<main\b/);
+});

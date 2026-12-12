@@ -1,27 +1,24 @@
-/* DevWeft marketing site design tokens (M13; ADR-019/035).
-   Deep pine + ochre on a cool paper ground. No purple-on-white,
-   no cream/terracotta, no glow or pill defaults. System serif
-   display stack so no font files (or telemetry) ship with the page. */
+/* DevWeft marketing site design tokens (M14; locked in docs/DESIGN.md).
+   Dark terminal pine + shipped ochre accent. Sharp radius, IBM Plex
+   system stacks only — no Google Fonts, no analytics (ADR-028/035). */
 :root {
-  --color-pine-900: #0e2a1d;
-  --color-pine-800: #123524;
-  --color-pine-700: #1b4630;
-  --color-ochre-600: #b8862f;
-  --color-ochre-500: #d9a441;
-  --color-paper: #eef2ec;
-  --color-paper-raised: #f7faf5;
-  --color-ink: #16241b;
-  --color-ink-soft: #3d4f42;
-  --color-line: #c4d2c2;
-  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --font-body: "Charter", "Bitstream Charter", Georgia, serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --p-bg: #0c1210;
+  --p-surface: #151c18;
+  --p-ink: #e8f0e9;
+  --p-muted: #8a9a8e;
+  --p-accent: #d9a441;
+  --p-accent-ink: #0c1210;
+  --p-line: #2a3830;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --space-1: 0.5rem;
   --space-2: 1rem;
   --space-3: 1.5rem;
   --space-4: 2.5rem;
-  --radius-frame: 6px;
   --radius-control: 4px;
+  --radius-frame: 6px;
+  --max-width: 72rem;
 }
 
 * {
@@ -30,57 +27,241 @@
 
 body {
   margin: 0;
-  background: var(--color-paper);
-  color: var(--color-ink);
+  background: var(--p-bg);
+  color: var(--p-ink);
   font-family: var(--font-body);
   font-size: 1.0625rem;
   line-height: 1.6;
 }
 
-.site {
-  max-width: 72rem;
+::selection {
+  background: var(--p-accent);
+  color: var(--p-accent-ink);
+}
+
+/* Visible ochre focus everywhere interactive (DESIGN.md shape deal). */
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 2px;
+}
+
+/* Skip link: off-screen until keyboard focus lands on it. */
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: -4rem;
+  z-index: 10;
+  background: var(--p-accent);
+  color: var(--p-accent-ink);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  padding: 0.625rem 1rem;
+  border-radius: var(--radius-control);
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus-visible {
+  top: var(--space-2);
+}
+
+/* Shared chrome: full-bleed bands, equal left/right edges via .wrap. */
+.site-header {
+  background: var(--p-bg);
+  border-bottom: 1px solid var(--p-line);
+}
+
+.wrap {
+  max-width: var(--max-width);
   margin: 0 auto;
-  padding: var(--space-4) var(--space-3);
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+}
+
+.nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--p-ink);
+  text-decoration: none;
+  border-radius: var(--radius-control);
+}
+
+.brand-mark {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.5rem;
+  color: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  text-decoration: none;
+  border-radius: var(--radius-control);
+}
+
+.nav-links a:hover {
+  color: var(--p-ink);
+  background: var(--p-surface);
+}
+
+.nav-links a[aria-current="page"] {
+  color: var(--p-accent);
+  box-shadow: inset 0 -2px 0 var(--p-accent);
+}
+
+.nav-toggle {
+  display: none;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  color: var(--p-ink);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.site-main {
+  display: block;
+}
+
+.site-footer {
+  border-top: 1px solid var(--p-line);
+  background: var(--p-surface);
+  color: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+
+.footer-bar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.footer-bar p {
+  margin: 0;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.5rem;
+  color: var(--p-muted);
+  text-decoration: none;
+  border-radius: var(--radius-control);
+}
+
+.footer-links a:hover {
+  color: var(--p-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--p-accent);
+  text-underline-offset: 3px;
+}
+
+.footer-wordmark {
+  display: block;
+  height: 36px;
+  width: auto;
+  margin-bottom: var(--space-2);
+}
+
+/* Page sections (heroes, placeholders, later page workers). */
+.page {
+  padding-top: var(--space-4);
+  padding-bottom: var(--space-4);
 }
 
 .hero {
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4) 0;
-  border-bottom: 3px double var(--color-line);
+  border-bottom: 1px solid var(--p-line);
 }
 
-.brand-row {
-  display: flex;
+.hero-split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   align-items: center;
-  gap: var(--space-2);
-}
-
-.brand-mark {
-  display: block;
-  width: 72px;
-  height: 72px;
-}
-
-.brand-name {
-  font-family: var(--font-display);
-  font-size: 2rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
 }
 
 .hero h1 {
   font-family: var(--font-display);
   font-size: clamp(2.25rem, 6vw, 4rem);
+  font-weight: 500;
+  letter-spacing: -0.025em;
   line-height: 1.05;
   margin: 0;
   max-width: 16ch;
 }
 
+.page h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.875rem, 4vw, 2.75rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin: 0 0 var(--space-2);
+  max-width: 24ch;
+}
+
 .lede {
   font-size: 1.25rem;
   max-width: 44rem;
-  color: var(--color-ink-soft);
+  color: var(--p-muted);
+  margin: 0;
+}
+
+.page-copy {
+  max-width: 44rem;
+  color: var(--p-muted);
   margin: 0;
 }
 
@@ -92,54 +273,96 @@ body {
 }
 
 .cta {
-  display: inline-block;
-  background: var(--color-pine-800);
-  color: var(--color-paper-raised);
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  background: var(--p-accent);
+  color: var(--p-accent-ink);
   text-decoration: none;
   font-family: var(--font-mono);
   font-size: 0.9375rem;
+  font-weight: 600;
   padding: 0.75rem 1.25rem;
   border-radius: var(--radius-control);
-  border: 1px solid var(--color-pine-900);
+  border: 1px solid var(--p-accent);
+  transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
-.cta:hover,
-.cta:focus-visible {
-  background: var(--color-pine-700);
-  outline: 2px solid var(--color-ochre-500);
-  outline-offset: 2px;
+.cta:hover {
+  transform: translateY(-2px);
+  background: #c79336;
+}
+
+.cta:active {
+  transform: none;
+  background: #b8862f;
 }
 
 .cta-secondary {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  margin-left: -0.75rem;
-  color: var(--color-pine-700);
+  padding: 0.75rem 1rem;
+  color: var(--p-ink);
   font-family: var(--font-mono);
   font-size: 0.9375rem;
+  text-decoration: none;
+  border: 1px solid var(--p-line);
   border-radius: var(--radius-control);
+  background: var(--p-surface);
+  transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
 .cta-secondary:hover,
 .cta-secondary:focus-visible {
-  outline: 2px solid var(--color-ochre-500);
+  transform: translateY(-2px);
+  background: var(--p-line);
+  outline: 2px solid var(--p-accent);
   outline-offset: 2px;
 }
 
+.cta-secondary:active {
+  transform: none;
+}
+
+/* Product screenshot / terminal frames: 6px, hairline border. */
+.app-frame {
+  margin: 0;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  overflow: hidden;
+}
+
+.app-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.app-frame figcaption {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-muted);
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--p-line);
+}
+
+/* Home weave diagram (kept from M13 landing; dark ground). */
 .dominant-visual {
-  background: var(--color-pine-800);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
   border-radius: var(--radius-frame);
   padding: var(--space-3);
-  color: var(--color-paper);
+  color: var(--p-ink);
+  margin: 0;
 }
 
 .dominant-visual figcaption {
   font-family: var(--font-mono);
   font-size: 0.875rem;
   margin-top: var(--space-1);
-  color: var(--color-ochre-500);
+  color: var(--p-muted);
 }
 
 .weave-panel {
@@ -158,25 +381,73 @@ body {
 .proofs h2 {
   font-family: var(--font-display);
   font-size: 1.375rem;
-  border-top: 2px solid var(--color-ochre-600);
+  font-weight: 500;
+  border-top: 2px solid var(--p-accent);
   padding-top: var(--space-1);
+  margin-top: 0;
 }
 
 .proofs p {
-  color: var(--color-ink-soft);
+  color: var(--p-muted);
   margin: 0;
 }
 
-.site-footer {
-  border-top: 1px solid var(--color-line);
-  padding-top: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  color: var(--color-ink-soft);
+/* Placeholder pages for routes later workers fill (tasks 2.x–5.x). */
+.placeholder-panel {
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  padding: var(--space-3);
+}
+
+.placeholder-panel p {
+  color: var(--p-muted);
+  margin: 0;
+}
+
+@media (max-width: 64rem) {
+  .hero-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 48rem) {
+  .nav-toggle {
+    display: inline-flex;
+  }
+
+  .nav-bar {
+    flex-wrap: wrap;
+  }
+
+  /* Mobile menu: full-width panel under the bar, 44px targets. */
+  .nav-links {
+    display: none;
+    flex-basis: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-top: var(--space-1);
+    border-top: 1px solid var(--p-line);
+  }
+
+  .nav-links[data-open="true"] {
+    display: flex;
+  }
+
+  .nav-links a {
+    min-height: 2.75rem;
+    padding: 0.75rem 0.5rem;
+    font-size: 1rem;
+  }
+
+  .footer-bar {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 480px) {
-  /* D1: in-SVG labels render at ~4-6px on phones; hide them and rely on
+  /* In-SVG labels render at ~4-6px on phones; hide them and rely on
      the SVG aria-label + figcaption, which carry the same meaning. */
   .weave-panel .weave-label {
     display: none;
@@ -184,8 +455,612 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     transition: none !important;
     animation: none !important;
+    scroll-behavior: auto !important;
   }
+
+  .cta:hover,
+  .cta-secondary:hover {
+    transform: none;
+  }
+}
+
+/* --- integrated from web-home --- */
+/* M14-02: Home split hero additions + TerminalStage mock (tasks 2.1–2.2).
+   DESIGN.md tokens only: p-bg #0c1210 ground, accent #d9a441, Plex system
+   stacks, sharp 4–6px radius. Flat colour only; no decorative effects. */
+.hero .brand-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0 0 var(--space-2);
+  color: var(--p-ink);
+}
+
+.hero .brand-signal-mark {
+  display: block;
+  width: 2rem;
+  height: 2rem;
+}
+
+.hero .brand-signal-name {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.hero .hero-fact {
+  max-width: 44rem;
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--p-accent);
+  color: var(--p-ink);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+}
+
+.terminal-wrap {
+  padding-top: var(--space-4);
+  padding-bottom: var(--space-4);
+}
+
+.terminal-heading {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 0 0 var(--space-2);
+}
+
+.terminal-stage .terminal-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--p-line);
+  background: var(--p-bg);
+}
+
+.terminal-stage .terminal-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+  background: var(--p-line);
+}
+
+.terminal-stage .terminal-title {
+  margin-left: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+}
+
+.terminal-stage .terminal-body {
+  margin: 0;
+  padding: var(--space-2);
+  overflow-x: auto;
+  background: var(--p-bg);
+  color: var(--p-ink);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.terminal-stage .terminal-prompt {
+  color: var(--p-accent);
+}
+
+.terminal-stage .terminal-note {
+  color: var(--p-muted);
+}
+
+.terminal-stage .terminal-cursor {
+  display: inline-block;
+  width: 0.5625rem;
+  height: 1em;
+  vertical-align: text-bottom;
+  background: var(--p-accent);
+  animation: terminal-blink 1.1s steps(1) infinite;
+}
+
+@keyframes terminal-blink {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Terminal mock is static under reduced motion: no blink. */
+  .terminal-stage .terminal-cursor {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* --- integrated from web-how-audiences --- */
+/* M14-03 */
+/* HowItWorks pinned chapters: vertical rail, sharp frames, ochre
+   numerals. No sticky positioning or scroll effects — every chapter
+   is in normal flow, so reduced-motion shows all four steps static. */
+.how-it-works .lede {
+  margin-bottom: var(--space-4);
+}
+
+.how-steps {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border-top: 1px solid var(--p-line);
+}
+
+.how-step {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--p-line);
+}
+
+.how-step-numeral {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--p-accent);
+}
+
+.how-step-body h2 {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 0 0 var(--space-1);
+}
+
+.how-step-body p {
+  color: var(--p-muted);
+  margin: 0;
+  max-width: 44rem;
+}
+
+.how-step-command {
+  display: inline-block;
+  margin-top: var(--space-2);
+  padding: 0.375rem 0.625rem;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-control);
+  color: var(--p-ink);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.how-closing code {
+  font-family: var(--font-mono);
+  font-size: 0.9375em;
+  color: var(--p-ink);
+}
+
+/* Audiences: three stacked bands, ochre top rule like .proofs. */
+.audiences .lede {
+  margin-bottom: var(--space-4);
+}
+
+.audience-bands {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.audience-band {
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-top: 2px solid var(--p-accent);
+  border-radius: var(--radius-frame);
+  padding: var(--space-3);
+}
+
+.audience-band h2 {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 0 0 var(--space-1);
+}
+
+.audience-band p {
+  color: var(--p-muted);
+  margin: 0;
+  max-width: 44rem;
+}
+
+@media (max-width: 32rem) {
+  .how-step {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .how-step,
+  .audience-band {
+    transform: none;
+  }
+}
+
+/* --- integrated from web-arch-providers --- */
+/* M14-04 — Architecture hub, provider lanes, platform cards.
+   Pine/ochre tokens only; sharp radius; step control is a real
+   <button>, so keyboard and reduced-motion users keep full access. */
+.arch-page .lede {
+  margin-bottom: var(--space-3);
+}
+
+.arch-hub {
+  margin: 0 0 var(--space-4);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  padding: var(--space-3);
+}
+
+.arch-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.arch-thread {
+  stroke: var(--p-muted);
+  stroke-width: 2;
+}
+
+.arch-node {
+  fill: var(--p-bg);
+  stroke: var(--p-line);
+  stroke-width: 1.5;
+  transition: stroke 0.15s ease, fill 0.15s ease;
+}
+
+.arch-node.is-active {
+  fill: var(--p-line);
+  stroke: var(--p-accent);
+  stroke-width: 2.5;
+}
+
+.arch-label {
+  fill: var(--p-ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+}
+
+.arch-label-accent {
+  fill: var(--p-accent);
+  font-size: 12px;
+}
+
+.arch-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.arch-step-btn {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background: var(--p-bg);
+  color: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.arch-step-btn:hover {
+  color: var(--p-ink);
+  border-color: var(--p-muted);
+}
+
+.arch-step-btn[aria-pressed="true"] {
+  background: var(--p-accent);
+  border-color: var(--p-accent);
+  color: var(--p-accent-ink);
+  font-weight: 600;
+}
+
+.arch-detail {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--p-line);
+  padding-top: var(--space-2);
+  max-width: 44rem;
+}
+
+.arch-detail h3 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  margin: 0 0 var(--space-1);
+}
+
+.arch-detail p {
+  color: var(--p-muted);
+  margin: 0;
+}
+
+.arch-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-accent);
+  margin: 0 0 var(--space-1) !important;
+}
+
+.arch-proof-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.arch-proof-grid h2 {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 500;
+  border-top: 2px solid var(--p-accent);
+  padding-top: var(--space-1);
+  margin-top: 0;
+}
+
+.arch-proof-grid p,
+.arch-note {
+  color: var(--p-muted);
+}
+
+.arch-proof-grid code,
+.providers-page code,
+.platforms-page code {
+  font-family: var(--font-mono);
+  font-size: 0.9375em;
+  color: var(--p-ink);
+}
+
+.providers-page .lede,
+.platforms-page .lede {
+  margin-bottom: var(--space-3);
+}
+
+.provider-lanes,
+.platform-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.provider-lane,
+.platform-card {
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-top: 2px solid var(--p-accent);
+  border-radius: var(--radius-control);
+  padding: var(--space-2);
+}
+
+.provider-lane h2,
+.platform-card h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  margin: 0 0 var(--space-1);
+}
+
+.provider-lane p,
+.platform-card p {
+  color: var(--p-muted);
+  margin: 0;
+}
+
+.providers-h2 {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 500;
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.providers-page .page-copy {
+  margin-bottom: var(--space-2);
+}
+
+.merit-list {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-3);
+  color: var(--p-muted);
+  max-width: 44rem;
+}
+
+.merit-list li {
+  margin-bottom: var(--space-1);
+}
+
+.merit-list strong {
+  color: var(--p-ink);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.providers-note,
+.platforms-note {
+  background: var(--p-surface);
+  border: 1px solid var(--p-accent);
+  border-radius: var(--radius-frame);
+  padding: var(--space-3);
+  margin-bottom: var(--space-3);
+  max-width: 44rem;
+}
+
+.providers-note h2,
+.platforms-note h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  margin: 0 0 var(--space-1);
+}
+
+.providers-note p,
+.platforms-note p {
+  color: var(--p-muted);
+  margin: 0;
+}
+
+.platform-level {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-accent) !important;
+  margin: 0 0 var(--space-1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* M14-04: the hub stays fully usable but motionless — step buttons
+     still switch the active node and detail panel, instantly. */
+  .arch-node,
+  .arch-step-btn {
+    transition: none !important;
+  }
+}
+
+/* --- integrated from web-oss-start --- */
+/* M14-05: Open source principles + Get started install outline. */
+.oss-principles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.oss-principle {
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  padding: var(--space-3);
+}
+
+.oss-principle h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  border-top: 2px solid var(--p-accent);
+  padding-top: var(--space-1);
+  margin-top: 0;
+}
+
+.oss-principle p {
+  color: var(--p-muted);
+  margin: 0;
+}
+
+.oss-principle a {
+  color: var(--p-accent);
+  text-underline-offset: 3px;
+}
+
+.oss-principle code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--p-ink);
+  background: var(--p-bg);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-control);
+  padding: 0.0625rem 0.375rem;
+}
+
+.install-steps {
+  margin: var(--space-4) 0;
+  padding-left: var(--space-3);
+  max-width: 44rem;
+}
+
+.install-steps li {
+  margin-bottom: var(--space-3);
+}
+
+.install-steps h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  margin: 0 0 var(--space-1);
+}
+
+.install-steps p {
+  color: var(--p-muted);
+  margin: 0;
+}
+
+.install-steps code,
+.get-started-note code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--p-ink);
+}
+
+.install-sample {
+  margin: 0 0 var(--space-4);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  overflow: hidden;
+}
+
+.install-sample figcaption {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-muted);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--p-line);
+}
+
+.install-sample pre {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--p-ink);
+}
+
+.install-sample pre:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: -2px;
+}
+
+.get-started-note {
+  margin-top: var(--space-3);
+}
+
+/* Placeholder pages for routes later workers fill (tasks 2.x–5.x). */
+.placeholder-panel {
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  padding: var(--space-3);
+}
+
+.placeholder-panel p {
+  color: var(--p-muted);
+  margin: 0;
 }

@@ -1,0 +1,123 @@
+// Interactive architecture weave/hub (M14 task 4.1).
+// Hover, focus or the step buttons select a stage; the diagram node
+// highlights and the detail panel next to it changes. No animation
+// runs under prefers-reduced-motion (see styles.css /* M14-04 */).
+import { useState } from 'react';
+
+type StepId = 'controller' | 'plan' | 'build' | 'review' | 'store';
+
+interface ArchStep {
+  id: StepId;
+  label: string;
+  title: string;
+  body: string;
+}
+
+// Copy stays inside ARCHITECTURE.md / README.md: one local controller
+// is the single writer of a durable store; plan/build/review workers
+// run around it; a human owns protected-branch merges.
+const STEPS: readonly ArchStep[] = [
+  {
+    id: 'controller',
+    label: 'Local controller',
+    title: 'Local controller — the single writer',
+    body: 'devweft serve runs on your machine and owns the store. The CLI, TUI and web UI drive it over loopback; it holds leases and heartbeats and schedules deterministically, so approved work continues without an active model session.',
+  },
+  {
+    id: 'plan',
+    label: 'Plan',
+    title: 'Plan — ready work first',
+    body: 'Tasks are prepared ahead with their dependencies. The controller dispatches unblocked, already-approved work independently: an exhausted architect quota pauses new planning, it does not stop workers that are already eligible.',
+  },
+  {
+    id: 'build',
+    label: 'Build',
+    title: 'Build — an isolated checkout per task',
+    body: 'A worker adapter starts a native coding CLI, or a compatible harness, in a per-task clone on its own branch. Progress is checkpointed back to the controller, and the sandbox level follows your operating system — see Platforms.',
+  },
+  {
+    id: 'review',
+    label: 'Review',
+    title: 'Review — a human owns the merge',
+    body: 'Finished work lands in the review queue with its test evidence. Merging to a protected branch is yours to approve and do in Git; DevWeft never merges there automatically.',
+  },
+  {
+    id: 'store',
+    label: 'One-writer store',
+    title: 'One-writer store — durable truth',
+    body: 'Tasks and events live in a durable node:sqlite store behind a DevWeft Store port, with exactly one writer (ADR-017). Project state and Git hold the truth — not a chat transcript — so a restart reconciles leases instead of re-running finished work.',
+  },
+];
+
+function nodeClass(active: StepId, id: StepId): string {
+  return active === id ? 'arch-node is-active' : 'arch-node';
+}
+
+export function ArchitectureDiagram() {
+  const [activeId, setActiveId] = useState<StepId>('controller');
+  const active = STEPS.find((step) => step.id === activeId) ?? STEPS[0]!;
+  const stepIndex = STEPS.findIndex((step) => step.id === activeId) + 1;
+
+  return (
+    <figure className="arch-hub" data-interactive="true">
+      <svg
+        className="arch-svg"
+        viewBox="0 0 640 300"
+        role="img"
+        aria-label="Diagram: plan, build and review workers weave through one local controller into a single-writer store, ending with a human merge"
+      >
+        {/* Threads from the three worker roles into the hub. */}
+        <path className="arch-thread" d="M156 62 C 210 62, 220 128, 268 140" fill="none" />
+        <path className="arch-thread" d="M156 150 C 200 150, 224 150, 268 150" fill="none" />
+        <path className="arch-thread" d="M156 238 C 210 238, 220 168, 268 160" fill="none" />
+        {/* Hub down to the store, and out to the human merge. */}
+        <path className="arch-thread" d="M343 196 C 343 220, 343 228, 343 246" fill="none" />
+        <path className="arch-thread" d="M418 150 C 446 150, 452 150, 472 150" fill="none" />
+
+        <rect className={nodeClass(activeId, 'plan')} x="24" y="40" width="132" height="44" rx="4" />
+        <text className="arch-label" x="90" y="67" textAnchor="middle">plan</text>
+
+        <rect className={nodeClass(activeId, 'build')} x="24" y="128" width="132" height="44" rx="4" />
+        <text className="arch-label" x="90" y="155" textAnchor="middle">build</text>
+
+        <rect className={nodeClass(activeId, 'review')} x="24" y="216" width="132" height="44" rx="4" />
+        <text className="arch-label" x="90" y="243" textAnchor="middle">review</text>
+
+        <rect className={nodeClass(activeId, 'controller')} x="268" y="112" width="150" height="84" rx="4" />
+        <text className="arch-label" x="343" y="145" textAnchor="middle">controller</text>
+        <text className="arch-label arch-label-accent" x="343" y="170" textAnchor="middle">one writer</text>
+
+        <rect className={nodeClass(activeId, 'store')} x="268" y="246" width="150" height="40" rx="4" />
+        <text className="arch-label" x="343" y="271" textAnchor="middle">store</text>
+
+        <rect className={nodeClass(activeId, 'review')} x="472" y="122" width="144" height="56" rx="4" />
+        <text className="arch-label" x="544" y="147" textAnchor="middle">you merge</text>
+        <text className="arch-label arch-label-accent" x="544" y="168" textAnchor="middle">protected branches</text>
+      </svg>
+
+      <div className="arch-controls" role="group" aria-label="Architecture steps">
+        {STEPS.map((step) => (
+          <button
+            key={step.id}
+            type="button"
+            className="arch-step-btn"
+            aria-pressed={activeId === step.id}
+            onClick={() => setActiveId(step.id)}
+            onMouseEnter={() => setActiveId(step.id)}
+            onFocus={() => setActiveId(step.id)}
+          >
+            {step.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="arch-detail" aria-live="polite">
+        <p className="arch-kicker">
+          Step {stepIndex} of {STEPS.length}
+        </p>
+        <h3>{active.title}</h3>
+        <p>{active.body}</p>
+      </div>
+    </figure>
+  );
+}

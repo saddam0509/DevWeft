@@ -15,14 +15,17 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-13, epoch 9)
 
-Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`.
+Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`. **HEAD `fd06d0e`.**
 
 - **APP-E2E defects closed + SEA-RETEST PASS:** D1/D4/D2 integrated; bare-dir `about --licences` 54 entries; evidence `docs/research/evidence/sea-notices-retest-2026-12-13/`.
-- **BLA Reject integrated:** evidence `docs/research/evidence/bla-assessment-2026-12-13/REPORT.md`; REGISTER row → Rejected. No SEA hardening enablement. Worker `06f9dd08` kill→archive after REVIEW.
+- **BLA Reject integrated:** evidence `docs/research/evidence/bla-assessment-2026-12-13/REPORT.md`; REGISTER row → Rejected. No SEA hardening enablement.
 - **Live previews:** marketing **http://127.0.0.1:4173/** ; packaged app **http://127.0.0.1:44851/**. Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`.
+- **Browser click/form evidence:** `docs/research/evidence/browser-interact-2026-12-13/` (15/15 Playwright vs packaged SEA; headless; OA-17 not marked passed). Worker `dee6656f` kill→archive.
+- **Vault failure matrix:** `docs/research/evidence/vault-failure-matrix-2026-12-13/` + 7 new refusal tests; live 18/18 PASS; core vault suite 65 pass / 0 fail. Worker `9a904384` kill→archive.
+- **CI typecheck:** `TestExecutionHandle` fix integrated; CI all-green including typecheck on `3313248`.
 - **M10-06:** idle worker `c5ba1b22` preserved; REVIEW `f7f40df3` OA-20 — do not force-release.
-- **MATRIX refresh integrated:** IMPL-AUDIT-MATRIX (`969b6f17`) kill→archive; classifications refreshed at wave 02–08; `worker-sandbox` still defective; **no release accepted**.
-- **Next independent:** fix CI typecheck (`serve.test.ts` `__complete`); continue evidence for partial/unverified caps. Owner still holds OA-20, #29/OA-11/15/17, website publication.
+- **MATRIX:** `worker-sandbox` still defective (OA-20); **no release accepted**.
+- **Next independent:** mobile Settings bottom-bar overlay fix; git-remote disposable push evidence; provider bad-cred verify with local fake endpoint. Owner still holds OA-20, #29/OA-11/15/17, website publication.
 
 ## Current architect continuity (2026-12-12)
 

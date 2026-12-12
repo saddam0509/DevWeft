@@ -164,7 +164,7 @@ The watchdog SHALL flag running workers with architect-verified integration or p
 
 ### Requirement: Durable quota-reset deadline
 
-The watchdog SHALL anchor quota reset times to the first observation of a quota episode and SHALL NOT allow repeated polls to drift the deadline. It SHALL distinguish new errors from historical banners by tracking a hash of the banner text (ADR-040, DW-010). Reset times SHALL be held independently per roster name (Claude primary, Codex backup, native Grok tertiary) in durable state keyed by roster name, surviving a session respawn under the same roster name, so one architect's deadline never gates or ungates another architect's probe (ADR-040, DW-010).
+The watchdog SHALL anchor each quota reset time to the first observation of that episode and SHALL NOT let repeated polls drift the deadline. It SHALL track a banner-text hash so new errors start new episodes, and SHALL keep independent deadlines per roster name in durable state (ADR-040, DW-010).
 
 #### Scenario: Relative reset time is stable across polls
 
@@ -191,13 +191,15 @@ The watchdog SHALL anchor quota reset times to the first observation of a quota 
 
 ### Requirement: Correlated probe acknowledgement
 
-The watchdog SHALL require a correlated acknowledgement for recovering a target with quota history via a probe. The acknowledgement MUST match the target's session ID and a per-probe nonce for the current epoch, and SHALL NOT confer architect authority (ADR-040, DW-010). A probe-ack SHALL count as recovery evidence only when its time is at or after that architect's recorded reset time, the banner hash is unchanged since the episode anchor, and no later Agent Manager failure event postdates the acknowledgement.
+The watchdog SHALL require a correlated probe acknowledgement (matching session ID and per-probe nonce for the current epoch) before treating a quota-history target as recovered via probe, and that acknowledgement SHALL NOT confer architect authority (ADR-040, DW-010).
 
 #### Scenario: Correlated probe acknowledgement records recovery
 
 - **WHEN** the watchdog issues a probe to a quota-history target for the current epoch
 - **AND** that exact session runs `lease probe-ack --nonce <nonce>`
 - **AND** the acknowledgement time is at or after the recorded reset time
+- **AND** the banner hash is unchanged since the episode anchor
+- **AND** no later Agent Manager failure event for that session postdates the acknowledgement
 - **THEN** the watchdog SHALL record the acknowledgement and use it as evidence for availability
 
 #### Scenario: Non-target or wrong nonce is refused

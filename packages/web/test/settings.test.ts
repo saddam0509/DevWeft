@@ -1,8 +1,9 @@
 // Settings model (m12-tui-setup-web-settings-doctor, DW-003/DW-024;
 // ADR-019/028/032/041): Settings is live (LIVE_SECTION_IDS), the device
-// summary parses from discovery (or explicit unavailable), the doctor
-// report parses from /v1/doctor with checks/outbound/paths verbatim,
-// and no settings fixture remains. Stubbed fetch — no network.
+// summary parses from discovery (or explicit unavailable), and the
+// doctor report parses from /v1/doctor with checks/outbound/paths
+// verbatim. Stubbed fetch — no network. (Section-fixture retirement
+// is covered by sections-live.test.ts, M12 #104.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -61,11 +62,6 @@ test('settings is a live section (not the placeholder path)', async () => {
   const mod = await import('../src/sections.ts');
   assert.equal(mod.isLiveSection('settings'), true);
   assert.ok(mod.LIVE_SECTION_IDS.includes('settings'));
-});
-
-test('the settings coming-next fixture is gone', async () => {
-  const mod = await import('../src/fixtures.ts');
-  assert.equal(mod.sectionFixture('settings'), undefined);
 });
 
 test('parseDeviceSummary reads the discovery device block', async () => {

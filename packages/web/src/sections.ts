@@ -1,8 +1,9 @@
 // Shell sections (M9-01, ADR-041): the thirteen sidebar entries in
 // order. Every section now has a live backend (m12-tui-setup-web-
 // settings-doctor promoted Settings); settings renders the live
-// doctor-backed view and never the coming-next fixture. Pure data —
-// the palette and shell import it.
+// doctor-backed view. The wave-9 placeholder path is retired
+// (M12 #104 removed the section fixtures). Pure data — the palette
+// and shell import it.
 
 export type SectionId =
   | 'dashboard'
@@ -64,7 +65,11 @@ export const BOTTOM_BAR_REST: readonly SectionId[] = SECTION_IDS.filter(
   (id) => !(BOTTOM_BAR_PRIMARY as readonly SectionId[]).includes(id),
 );
 
-/** Sections with a live backend in this wave; the rest are placeholders. */
+/**
+ * Every shipped SectionId is live (M12 #104): a future section added
+ * without a backend MUST first land a deliberate non-live entry
+ * (with its own fixture) — until then no placeholder view ships.
+ */
 export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'dashboard',
   'tasks',

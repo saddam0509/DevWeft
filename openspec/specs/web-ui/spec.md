@@ -31,7 +31,7 @@ Every web UI response SHALL carry a strict Content-Security-Policy: `default-src
 
 ### Requirement: Views cover control surface
 
-The UI SHALL provide views for dashboard, projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, each backed only by the consumed `client-api` and existing capability endpoints (task, provider, skill, doctor, version); sections without a backend yet SHALL show a labelled coming-next placeholder bound to the contract fixtures. (DW-003, DW-024; ADR-019, ADR-041).
+The UI SHALL provide views for dashboard, projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, each backed only by the consumed `client-api` and existing capability endpoints (task, provider, skill, doctor, version). Every shipped shell sidebar/palette section id SHALL be a live view; a coming-next placeholder bound to section contract fixtures SHALL NOT ship for providers, roles, recipes, vault, settings, or any other current `SectionId`. Dashboard route-level fixtures on 404/501 for `GET /v1/dashboard` remain allowed and are not a shell-section placeholder. (DW-003, DW-024; ADR-019, ADR-041).
 
 #### Scenario: Each view loads its data
 - **WHEN** a user navigates to each of the nine views while admitted
@@ -42,8 +42,8 @@ The UI SHALL provide views for dashboard, projects, tasks, the review queue, log
 - **THEN** it shows the `platform` capability doctor checks (paths, ok/warn/fail, outbound destinations) without restating their logic
 
 #### Scenario: Placeholder section renders contract fixture
-- **WHEN** a user opens a section with no backend yet
-- **THEN** a coming-next placeholder names the section and shows its contract fixture summary as inert text (Settings is live and MUST NOT use this path)
+- **WHEN** a user opens providers, roles, recipes, vault, or settings
+- **THEN** the live view for that section renders and a coming-next placeholder with a section contract fixture summary is NOT shown (those sections are live; the placeholder path is retired)
 
 #### Scenario: Setup wizard and providers hub load their data
 - **WHEN** a user opens the Setup or Providers section while admitted

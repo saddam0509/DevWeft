@@ -5,7 +5,8 @@
 // toggle, Ctrl/Cmd-K command palette, toasts and skeleton loaders.
 // Views: dashboard, tasks (table + detail sheet), live logs,
 // approvals (with diff summary), skills, plugins, about (licences),
-// plus coming-next placeholders for the wave-9 sections. All
+// providers, roles, recipes, vault, settings and setup — every shell
+// section is live; there is no placeholder path (M12 #104). All
 // untrusted content renders as text; Markdown is the single
 // escaped-rendering exception, and Mermaid diagrams render as
 // non-executing source views. Strict CSP unchanged: no inline
@@ -95,8 +96,7 @@ import { NewTaskButton } from './task-dialog-view.ts';
 import type { StateFilter } from './tasks-model.ts';
 import { normalizeStateFilter, taskAgeSource, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
 import { relativeTime, absoluteTime } from './time.ts';
-import { sectionFixture } from './fixtures.ts';
-import { isLiveSection, type SectionId } from './sections.ts';
+import { type SectionId } from './sections.ts';
 import { getDiscovery } from './api.ts';
 import { firstRunBannerVisible, type DiscoveryReport, type SetupStepId } from './setup-model.ts';
 import { SetupWizard } from './setup-wizard.tsx';
@@ -1312,27 +1312,6 @@ function TaskSheetActions({
   );
 }
 
-function PlaceholderView({ section }: { section: SectionId }) {
-  const fixture = sectionFixture(section);
-  return (
-    <section className="panel" aria-labelledby={`${section}-heading`}>
-      <h2 id={`${section}-heading`}>
-        {section[0]!.toUpperCase()}{section.slice(1)}
-      </h2>
-      <div className="coming-next">
-        <p>Coming next in wave 9 — this section is bound to its contract fixture until the backend route lands.</p>
-        {fixture ? (
-          <>
-            <p>{fixture.summary}</p>
-            <p className="note">{fixture.route}</p>
-            <p><code>{fixture.example}</code></p>
-          </>
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
 function App() {
   const [section, setSection] = useState<SectionId>('dashboard');
   // Correction 3: seed from the remembered choice; AppShell reconciles
@@ -1634,7 +1613,10 @@ function App() {
     }
     if (section === 'recipes') return <RecipesContainer onNotice={stableNotice} />;
     if (section === 'about') return <AboutView />;
-    if (!isLiveSection(section)) return <PlaceholderView section={section} />;
+    // Every SectionId is live (M12 #104): the switch above is
+    // exhaustive, so an unknown section falls through to null rather
+    // than a placeholder. The sections-live regression test pins
+    // SECTION_IDS ⊆ LIVE_SECTION_IDS and the per-section mounts.
     return null;
   })();
 

@@ -24,7 +24,7 @@ Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), ac
 - **Evidence packs:** browser-interact, vault-failure-matrix, FF/WK, SEA upgrade/rollback, TUI PTY, continuous-scheduling isolation — recorded under `docs/research/evidence/`.
 - **M10-06:** idle worker preserved; REVIEW `f7f40df3` OA-20 — do not force-release.
 - **MATRIX:** `worker-sandbox` still defective (OA-20); **no release accepted**.
-- **Integrated:** tui-board-selection-keys (board j/k/arrows → select-move). **Next independent:** OA-20 still blocked. Owner holds OA-20, #29/OA-11/15/17, website publication.
+- **Integrated:** tui-board-selection-keys; M15 website-craft-polish (#109) on `website/premium-redesign` → foundation. Progressive terminal + interactive explainers; website:test 65/65. Preview http://127.0.0.1:4173/ . **Next independent:** OA-20 still blocked. Owner holds OA-20, #29/OA-11/15/17, website publication.
 
 ## Current architect continuity (2026-12-12)
 

@@ -392,19 +392,6 @@ button:focus-visible {
   margin: 0;
 }
 
-/* Placeholder pages for routes later workers fill (tasks 2.x–5.x). */
-.placeholder-panel {
-  background: var(--p-surface);
-  border: 1px solid var(--p-line);
-  border-radius: var(--radius-frame);
-  padding: var(--space-3);
-}
-
-.placeholder-panel p {
-  color: var(--p-muted);
-  margin: 0;
-}
-
 @media (max-width: 64rem) {
   .hero-split {
     grid-template-columns: 1fr;
@@ -1052,15 +1039,376 @@ button:focus-visible {
   margin-top: var(--space-3);
 }
 
-/* Placeholder pages for routes later workers fill (tasks 2.x–5.x). */
-.placeholder-panel {
+/* M15-02 terminal+home */
+/* Progressive terminal reveal + home app-frame chrome (M15-02, tasks
+   2.1–2.2). CSS-only stagger: each line fades/slides in with a delay
+   derived from --terminal-step, ending on a blinking cursor cue. The
+   full sequence is present in the DOM from first paint, so no-JS,
+   print, and screen-reader output are never gated on animation. Under
+   prefers-reduced-motion every line is forced visible and static.
+   No GIF hosts, no decorative blending, no halo effects — locked pine/ochre tokens only.
+   App-frame chrome is a muted status strip ("local · loopback"), a
+   neutral label, never invented counts or ratings. Reduced-motion
+   stills the live cue dots. */
+.terminal-stage[data-motion="progressive"] .terminal-line {
+  animation: terminal-line-in 0.45s ease both;
+  animation-delay: calc(var(--terminal-step, 1) * 0.55s);
+}
+
+.terminal-stage[data-motion="progressive"] .terminal-line-cursor {
+  animation-delay: calc(var(--terminal-step, 4) * 0.55s + 0.55s);
+}
+
+.terminal-stage .terminal-status-strip {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+  white-space: nowrap;
+}
+
+.terminal-stage .terminal-live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  background: var(--p-accent);
+  animation: terminal-live-pulse 1.6s ease-in-out infinite;
+}
+
+.terminal-stage .terminal-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem var(--space-2);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--p-line);
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+}
+
+.terminal-stage .terminal-step {
+  animation: terminal-line-in 0.45s ease both;
+  animation-delay: calc(var(--terminal-step, 1) * 0.55s);
+}
+
+@keyframes terminal-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes terminal-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.home-app-frame .app-frame-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--p-line);
+  background: var(--p-bg);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+}
+
+.home-app-frame .app-frame-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.home-app-frame .app-frame-live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  background: var(--p-accent);
+  animation: terminal-live-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Static full sequence: no reveal, no pulse, every line visible. */
+  .terminal-stage[data-motion="progressive"] .terminal-line,
+  .terminal-stage .terminal-step {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .terminal-stage .terminal-live-dot,
+  .home-app-frame .app-frame-live-dot {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* M15-03 interactive — providers lanes, platforms matrix, architecture hub polish.
+   Appended only (M14 sections above stay untouched). Pine/ochre tokens,
+   sharp radius (4px controls / 6px frames), no pill CTAs, no fake metrics. */
+.provider-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.provider-lane-btn {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background: var(--p-bg);
+  color: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.provider-lane-btn:hover {
+  color: var(--p-ink);
+  border-color: var(--p-muted);
+}
+
+.provider-lane-btn[aria-pressed="true"] {
+  background: var(--p-accent);
+  border-color: var(--p-accent);
+  color: var(--p-accent-ink);
+  font-weight: 600;
+}
+
+.provider-detail {
   background: var(--p-surface);
   border: 1px solid var(--p-line);
   border-radius: var(--radius-frame);
   padding: var(--space-3);
+  margin-bottom: var(--space-3);
+  max-width: 44rem;
 }
 
-.placeholder-panel p {
+.provider-detail h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  margin: 0 0 var(--space-1);
+}
+
+.provider-detail p {
   color: var(--p-muted);
+  margin: 0 0 var(--space-1);
+}
+
+.provider-detail p:last-child {
+  margin-bottom: 0;
+}
+
+.provider-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-accent) !important;
+  margin: 0 0 var(--space-1) !important;
+}
+
+.platform-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.platform-btn {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background: var(--p-bg);
+  color: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.platform-btn:hover {
+  color: var(--p-ink);
+  border-color: var(--p-muted);
+}
+
+.platform-btn[aria-pressed="true"] {
+  background: var(--p-accent);
+  border-color: var(--p-accent);
+  color: var(--p-accent-ink);
+  font-weight: 600;
+}
+
+.platform-btn-level {
+  color: inherit;
+}
+
+.platform-detail {
+  color: var(--p-muted);
+  margin: 0 0 var(--space-3);
+  max-width: 44rem;
+}
+
+.platform-card.is-active {
+  border-color: var(--p-accent);
+}
+
+.arch-hub .arch-thread {
+  stroke-dasharray: 6 4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arch-hub .arch-thread {
+    animation: arch-thread-flow 1.6s linear infinite;
+  }
+
+  @keyframes arch-thread-flow {
+    to {
+      stroke-dashoffset: -10;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* M15-03: decorative thread motion only — step selection, pressed
+     state and the live detail panel keep working instantly. */
+  .arch-hub .arch-thread {
+    animation: none !important;
+    stroke-dasharray: none;
+  }
+
+  .provider-lane-btn,
+  .platform-btn {
+    transition: none !important;
+  }
+}
+
+/* M15-04 pages */
+/* Task 3.4 craft pass (website-craft-polish): chapter progress strip
+   on How it works, audience verb kickers + next links, open-source
+   doctor note, and Get started proof lines. Existing tokens only —
+   sharp 4px controls match .arch-step-btn; buttons are real
+   <button>s so keyboard focus uses the global ochre ring. */
+.how-progress {
+  margin: 0 0 var(--space-3);
+}
+
+.how-progress-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  list-style: none;
   margin: 0;
+  padding: 0;
+}
+
+.how-progress-item {
+  margin: 0;
+}
+
+.how-progress-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background: var(--p-surface);
+  color: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.how-progress-link:hover {
+  color: var(--p-ink);
+  border-color: var(--p-muted);
+}
+
+.how-progress-numeral {
+  color: var(--p-accent);
+  font-weight: 600;
+}
+
+.how-progress-label {
+  color: inherit;
+}
+
+.audience-verb {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-accent);
+  margin: 0 0 var(--space-1);
+}
+
+.audience-link-row {
+  margin: var(--space-2) 0 0;
+}
+
+.audience-link {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  color: var(--p-accent);
+  text-underline-offset: 3px;
+}
+
+.audience-link:hover {
+  color: var(--p-ink);
+}
+
+.oss-doctor {
+  margin-bottom: var(--space-3);
+}
+
+.oss-doctor code {
+  font-family: var(--font-mono);
+  font-size: 0.9375em;
+  color: var(--p-ink);
+}
+
+.how-closing a {
+  color: var(--p-accent);
+  text-underline-offset: 3px;
+}
+
+.install-step-proof {
+  margin-top: var(--space-1);
+  color: var(--p-muted);
+  font-size: 0.9375rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* M15 task 3.4: progress buttons stay fully operable; only the
+     hover colour transition is removed (global kill-switch handles
+     the rest). */
+  .how-progress-link {
+    transition: none !important;
+  }
+
+  .how-progress-link:hover {
+    transform: none;
+  }
 }

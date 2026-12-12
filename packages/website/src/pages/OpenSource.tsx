@@ -1,8 +1,10 @@
-// Open source route (M14 task 5.1; DESIGN.md messaging spine #6).
-// Claims stay inside README/VISION: Apache-2.0 licence, no telemetry
-// (ADR-035), no mandatory paid DevWeft subscription, and human
-// ownership of protected-branch merges. Third-party providers set
-// their own terms — DevWeft promises nothing about their pricing.
+// Open source route (M14 task 5.1; M15 task 3.4 craft pass — spine #6
+// made concrete: licence file, `dw doctor`, catalogue opt-in, Git
+// merge ownership). Claims stay inside README/VISION: Apache-2.0
+// licence, no telemetry (ADR-035), no mandatory paid DevWeft
+// subscription, and human ownership of protected-branch merges.
+// Third-party providers set their own terms — DevWeft promises
+// nothing about their pricing.
 export function OpenSource() {
   return (
     <section className="page wrap" aria-labelledby="page-title" data-page-id="open-source">
@@ -59,6 +61,12 @@ export function OpenSource() {
         </article>
       </div>
 
+      <p className="page-copy oss-doctor">
+        Verify it on your own machine: run <code>dw doctor</code> to see the paths, sandbox
+        levels and overlay status DevWeft reports locally — nothing is uploaded to make that
+        check work.
+      </p>
+
       <div className="cta-row">
         <a className="cta" href="https://github.com/saddam0509/DevWeft">
           Browse the repository on GitHub
@@ -68,6 +76,12 @@ export function OpenSource() {
           href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md"
         >
           Read the README
+        </a>
+        <a
+          className="cta-secondary"
+          href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md"
+        >
+          First 10 minutes guide
         </a>
       </div>
     </section>

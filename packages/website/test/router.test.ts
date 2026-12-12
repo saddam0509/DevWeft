@@ -81,7 +81,10 @@ test('route page exists for every non-home route with page marker', () => {
     assert.doesNotMatch(src, /PlaceholderPage/, file);
   }
   assert.ok(existsSync(join(pkgDir, 'src/pages/Home.tsx')), 'home page');
-  assert.ok(existsSync(join(pkgDir, 'src/pages/PlaceholderPage.tsx')), 'placeholder shell');
+  // M15-01 hygiene: the placeholder scaffold module is deleted — every
+  // route renders its dedicated page and the router wires none of the
+  // dead shell that M14 shipped.
+  assert.ok(!existsSync(join(pkgDir, 'src/pages/PlaceholderPage.tsx')), 'no placeholder module');
 });
 
 test('DESIGN tokens: dark pine ground and ochre accent, sharp radius', () => {

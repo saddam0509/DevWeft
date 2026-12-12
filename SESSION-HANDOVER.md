@@ -15,12 +15,12 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-13, epoch 9)
 
-Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation` at **`d551b87`**.
+Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation` at **`ef7a1db`**.
 
-- **APP-E2E defects closed:** D1 tasks empty-state; D4 non-TTY `tui` one-shot (`fbac2a0`); D2 SEA embeds notices (`d551b87`). Workers `75c8142e`/`d6631a71`/`7e0d8fa8` kill→archive. Next: SEA-RETEST IMPL `aeeed0da` (bare-dir `about --licences` + licences API after rebuild).
-- **Live previews:** marketing **http://127.0.0.1:4173/** ; packaged app **http://127.0.0.1:44851/** (may need rebuild after D2 — do not kill until replacement ready). Bootstrap via `devweft ui` under `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home`.
+- **APP-E2E defects closed + SEA-RETEST PASS:** D1/D4/D2 integrated; bare-dir `about --licences` 54 entries; evidence `docs/research/evidence/sea-notices-retest-2026-12-13/`. Workers kill→archive.
+- **Live previews:** marketing **http://127.0.0.1:4173/** ; packaged app **http://127.0.0.1:44851/** (notices binary; terminal `devweft-app-preview-notices`). Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`.
 - **M10-06:** idle worker `c5ba1b22` preserved; REVIEW `f7f40df3` OA-20 — do not force-release.
-- BLA deferred until SEA-RETEST + regression. Native Grok cutover archived.
+- **In flight:** BLA assessment IMPL `a1c30da5` / worker `06f9dd08` (optional hardening only; no main-build enablement). Native Grok cutover archived.
 
 ## Current architect continuity (2026-12-12)
 

@@ -1,0 +1,37 @@
+{
+  "t": "2026-12-12T21:47:07.367991+00:00",
+  "issue": 111,
+  "openspec": "ops-watchdog-handback-recovery",
+  "defects": {
+    "deployment": {
+      "running_pid": 13954,
+      "started": "2026-12-12 22:27:07 +06 (before db5ecc4 2026-12-13 00:43)",
+      "tip_source_sha256": "db9e6c7872e4cc463f23d4d58a566ba2b8eb90aafb5ee13b2dcd9d5cf6a5f4e4",
+      "note": "Process must be restarted after integrate to load tip source"
+    },
+    "recovery_exclusion": {
+      "epoch": 9,
+      "holder_name": "architect-backup-grok",
+      "epoch9_transfer_tried": [
+        "architect-backup-cursor",
+        "architect-backup",
+        "architect-backup-grok"
+      ],
+      "handback_target": "architect-backup"
+    },
+    "unknown_reset": {
+      "codex_reset_ts": null,
+      "claude_reset_ts": 1797152400.0
+    },
+    "cross_architect_evidence": {
+      "grok_banner_hash_prefix": "264f1d7a55eb",
+      "codex_banner_hash_prefix": "264f1d7a55eb",
+      "match": true
+    }
+  },
+  "constraints": [
+    "no manual lease handover",
+    "preserve OA-20",
+    "restart watchdog only after integrate"
+  ]
+}

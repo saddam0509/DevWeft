@@ -1,0 +1,148 @@
+# Spec Delta: website
+
+## ADDED Requirements
+
+### Requirement: Multi-route product explainer
+
+The marketing site SHALL expose distinct navigable routes (or equivalent hash routes) that together teach what DevWeft is, who it is for, how it works, why local-first open source, supported platforms, providers/worker selection, and how to get started — without inventing capabilities absent from VISION.md or README.md. (DW-001, DW-003, DW-024; ADR-028)
+
+#### Scenario: Core explainer routes exist in the production build
+
+- **WHEN** the production website build output is inspected for route entry points or in-app route definitions
+- **THEN** at least the following destinations are reachable from the site chrome without a 404: home (what it is), how-it-works, audiences (for whom), architecture, providers, platforms (OS), open-source, and get-started
+
+#### Scenario: Navigation reaches each explainer without leaving the marketing origin
+
+- **WHEN** a visitor activates each primary nav link from the built site served alone from `packages/website/dist/`
+- **THEN** each link resolves inside the marketing origin (path or hash) and does not 404
+
+#### Scenario: Unverified capability claims are rejected
+
+- **WHEN** marketing copy on any route is scanned for promises of permanent free third-party models, automatic protected-branch merge, or mandatory cloud accounts
+- **THEN** none of those claims appear; tests fail if any are introduced
+
+### Requirement: Design system contract for the marketing site
+
+The marketing package SHALL ship a `DESIGN.md` that locks colour tokens, type stacks, radius, motion rules, and anti-slop constraints (no violet brand accents, no Google Fonts CDN, no telemetry fonts/analytics), and the built CSS SHALL use those tokens. (DW-001, DW-003; ADR-019, ADR-035)
+
+#### Scenario: DESIGN.md documents the locked tokens
+
+- **WHEN** `packages/website/docs/DESIGN.md` is read
+- **THEN** it lists background, surface, ink, muted, and accent hex values; display/body/mono font stacks; sharp radius; and an explicit ban on third-party font CDNs and analytics
+
+#### Scenario: Built CSS carries the design tokens
+
+- **WHEN** the production CSS for the marketing site is inspected
+- **THEN** it defines CSS custom properties matching the DESIGN.md background, surface, ink, and accent values (allowing equivalent hex/rgb notation)
+
+#### Scenario: No third-party font or analytics network calls in source
+
+- **WHEN** marketing HTML/CSS/JS sources and the production build are scanned for `fonts.googleapis.com`, `fonts.gstatic.com`, and common analytics script hosts
+- **THEN** none are present
+
+### Requirement: Real product and terminal visuals
+
+The marketing site SHALL show the product using verified local screenshots and/or CSS/SVG terminal and UI mock surfaces that depict coding or agent work in progress, and SHALL NOT invent customer logos, testimonials, fake metrics, or third-party trademarks. (DW-001, DW-003, DW-024; ADR-028, ADR-035)
+
+#### Scenario: At least one verified product screenshot ships
+
+- **WHEN** the marketing package public or src assets are listed
+- **THEN** at least one image file is present that is copied from a repository evidence path under `docs/research/evidence/` (or a documented derivative of such evidence), and the home or how-it-works route references it
+
+#### Scenario: Terminal or live-work visual is present
+
+- **WHEN** the how-it-works or home route markup is inspected
+- **THEN** it includes a terminal-styled or UI-frame visual (CSS/SVG/HTML mock or screenshot) whose accessible name describes ongoing development or agent work
+
+#### Scenario: Invented social proof is absent
+
+- **WHEN** marketing routes are scanned for testimonial quotes, star ratings, or customer company logos
+- **THEN** none are present
+
+### Requirement: Interactive architecture and provider education
+
+The marketing site SHALL include at least one interactive or animated infographic that explains the local controller weaving plan/build/review workers, and at least one section that explains provider-neutral / dynamic worker selection using only vision-aligned claims. (DW-001, DW-024; ADR-021, ADR-023)
+
+#### Scenario: Architecture explainer is interactive or animated
+
+- **WHEN** the architecture or how-it-works route is loaded with motion allowed
+- **THEN** the architecture visual exposes a user-visible state change (hover, step control, or CSS animation) that is disabled or static under `prefers-reduced-motion: reduce`
+
+#### Scenario: Provider section names neutrality without free-forever promises
+
+- **WHEN** the providers route supporting copy is read
+- **THEN** it states that free, subscription, metered, and local models are supported in principle and does not claim guaranteed permanent free third-party access
+
+#### Scenario: Platforms section names Linux, macOS, and Windows
+
+- **WHEN** the platforms route is read
+- **THEN** it names Linux, macOS, and Windows as considered targets and discloses Windows sandbox limits consistent with the README (L0 only / reduced isolation) without inventing unverified Mac hardware proof
+
+### Requirement: Open-source and get-started CTAs stay on GitHub docs
+
+Primary get-started and GitHub CTAs on the explainer SHALL remain absolute `https://github.com/saddam0509/DevWeft/...` URLs on the integrated `docs/foundation` ref (or the documented public default branch once publication policy changes), and SHALL NOT introduce paid upsell destinations. (DW-001, DW-024; ADR-028, ADR-035)
+
+#### Scenario: Get-started primary CTA is a public repo URL
+
+- **WHEN** the get-started route primary CTA href is read from the production build
+- **THEN** it is an absolute `https://github.com/saddam0509/DevWeft/` URL targeting in-repository guidance
+
+#### Scenario: GitHub repository link is present in chrome or footer
+
+- **WHEN** the site footer or primary nav is inspected in the production build
+- **THEN** it includes a link whose href is `https://github.com/saddam0509/DevWeft` or a documented subdirectory under that repository
+
+## MODIFIED Requirements
+
+### Requirement: Landing claims stay accurate and scoped
+
+The landing page and every explainer route SHALL state only product claims consistent with the confirmed product vision and README (local-first, open source, multi-provider, no mandatory paid DevWeft subscription), and SHALL NOT promise permanent free third-party model availability or unverified capabilities. Its CTAs SHALL target public in-repository docs that resolve from the standalone production build. (DW-001, DW-003, DW-024; ADR-021, ADR-028, ADR-029, ADR-035)
+
+#### Scenario: Vision-aligned supporting copy
+
+- **WHEN** the home route supporting sentence is read
+- **THEN** it reflects local-first multi-agent development without claiming guaranteed free forever provider access
+
+#### Scenario: CTA points at in-repo guidance
+
+- **WHEN** the primary CTA (Get started) is activated or its href is read from the built home or get-started route
+- **THEN** it is an absolute HTTPS URL in the public repository (`https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md`) targeting the in-repository README on the integrated `docs/foundation` ref, not a paid upsell destination
+
+#### Scenario: Secondary CTA points at in-repo guidance
+
+- **WHEN** the secondary CTA (First 10 minutes guide) is activated or its href is read from the built home or get-started route
+- **THEN** it is an absolute HTTPS URL in the public repository targeting `docs/operations/FIRST-10-MINUTES.md` on the same integrated `docs/foundation` ref, not a paid upsell destination
+
+#### Scenario: CTAs resolve from a dist-only hosted build
+
+- **WHEN** the production website build output (`packages/website/dist/`) is served alone — without the repository checkout, local Markdown files, or repo-relative asset paths — and either CTA href is resolved
+- **THEN** each CTA resolves to its public in-repository documentation URL on `github.com` and does not resolve to a same-origin 404 path such as `/README.md` or `/docs/operations/FIRST-10-MINUTES.md`
+
+#### Scenario: Relative or non-repo CTA hrefs are rejected
+
+- **WHEN** the landing CTA hrefs in source or built output are inspected
+- **THEN** neither CTA uses a repo-relative href (`../../README.md`, `../../docs/operations/FIRST-10-MINUTES.md`), a same-origin absolute path, or a non-`github.com` external destination; the documented test suite fails if either regresses
+
+#### Scenario: Explainer routes stay vision-scoped
+
+- **WHEN** copy on how-it-works, audiences, architecture, providers, platforms, and open-source routes is sampled
+- **THEN** each route’s claims remain within VISION.md/README.md and do not introduce unpaid-upsell destinations
+
+### Requirement: Accessible document structure
+
+The marketing site SHALL expose a single main landmark per document view, a descriptive document title including "DevWeft", text alternatives for meaningful brand and product images, and keyboard-reachable primary navigation. (DW-003, DW-024; ADR-019)
+
+#### Scenario: Main landmark and title
+
+- **WHEN** the built home document is inspected
+- **THEN** it has exactly one `main` landmark (or `role="main"`) and a `title` containing "DevWeft"
+
+#### Scenario: Brand image alternative text
+
+- **WHEN** a meaningful brand `<img>` is present
+- **THEN** it has non-empty alternative text; decorative SVGs MAY use an accessible name via `aria-label` or be marked decorative explicitly
+
+#### Scenario: Primary navigation is keyboard reachable
+
+- **WHEN** a keyboard user tabs through the home document
+- **THEN** primary nav links receive visible focus and can be activated without a pointer

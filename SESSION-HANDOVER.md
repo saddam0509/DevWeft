@@ -17,7 +17,9 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`. Website-only line: `website/premium-redesign`.
 
-- **M14 website premium redesign (#108):** DESIGN.md locked; hash explainer SPA (Home/How/Audiences/Architecture/Providers/Platforms/OpenSource/GetStarted); TerminalStage + architecture hub; product PNGs; pine/ochre anti-slop system. Branch tip `6b34b7a`; merged to `docs/foundation`. Gates: `website:test` 47/47; `website:build` ok; `openspec validate website-premium-redesign --strict` valid. Preview **http://127.0.0.1:4173/**. Public publish remains owner-only.
+- **M16 website depth pass (#110):** OpenSpec `website-depth-pass` proposed @ `e3588b8` (foundation + website branch). Gallery ≥6 PNGs, live `data-ui-fragment`, TuiStage, per-page `data-moment`. OpenCode IMPL wave in flight (`m16-website-depth` group). Preview **http://127.0.0.1:4173/**. Public publish owner-only.
+- **M15 website craft polish (#109):** archived; progressive TerminalStage + interactive lanes; `website:test` 65/65; #109 closed.
+- **M14 website premium redesign (#108):** DESIGN.md locked; hash explainer SPA; pine/ochre anti-slop. Merged to `docs/foundation`.
 - **APP-E2E defects closed + SEA-RETEST PASS:** D1/D4/D2 integrated; bare-dir `about --licences` 54 entries; evidence `docs/research/evidence/sea-notices-retest-2026-12-13/`.
 - **BLA Reject integrated:** evidence `docs/research/evidence/bla-assessment-2026-12-13/REPORT.md`; REGISTER row → Rejected. No SEA hardening enablement.
 - **Live previews:** marketing **http://127.0.0.1:4173/** ; packaged app **http://127.0.0.1:44851/**. Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`.

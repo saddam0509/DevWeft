@@ -4,7 +4,7 @@
 
 DevWeft is a local-first development platform that runs multiple AI agents together under a single controller. It manages tasks, enforces a safety model, and provides a web and terminal UI for students and independent developers.
 
-Status: release 0.1 candidate, source runnable with Node.js 24, owner acceptance (#29) pending, no published binary yet.
+Status: release 0.1 candidate, source runnable with Node.js 24, owner acceptance (#29) pending, no published binary yet. Owner-only acceptance still outstanding: scenarios 8–10 for 0.1 (#29/OA-11), 1–4 for 0.2 (#39/OA-15), 6–7 for 0.3 (#49/OA-17) — see [release readiness](docs/research/evidence/docs-release-reconcile-2026-12-14/RELEASE-READINESS.md) for what is verified locally vs. owner-only remaining. Note: the packaged single binary currently serves the API only — `GET /` returns the honest `not-found` envelope because web assets are not yet embedded (in-flight change `sea-embed-web-ui-assets`); use the source build above for the web UI today.
 
 ## What it does today
 

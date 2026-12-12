@@ -44,6 +44,17 @@ Open the URL `dw ui` prints. It is single-use: if you lose the tab or
 see a “run `devweft ui` again” page, mint a new one with `dw ui`. The
 dashboard is the landing view.
 
+> Packaged-binary note: this walkthrough uses the source build
+> (`npm run web:build` + `node …/main.ts`), which serves the web UI
+> from `packages/web/dist`. The single-file SEA binary
+> (`npm run sea`) does not yet embed those assets: its `GET /`
+> returns the honest API `not-found` envelope while the bootstrap
+> (303 + session cookie) and the authenticated API work normally
+> ([evidence](../../research/evidence/ubuntu-packaged-install-2026-12-12/EVIDENCE.md)
+> §4.1). Embedding web assets in the SEA is the in-flight change
+> `sea-embed-web-ui-assets`; until it lands and is reviewed, use the
+> source build for steps 1–3 above.
+
 ## 2. Glance at the dashboard (about 1 minute)
 
 ![Dashboard (desktop, dark)](../research/evidence/first-10-minutes-2026-12-11/dashboard-1440-dark.png)

@@ -291,7 +291,8 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 - Integrated #103 (`m12-tui-setup-web-settings-doctor`) at `6c2d072` / merge `e406ac8`; REVIEW `0910bce9` finishing; worker `db9a9317` kill→archive after close.
 - Next: ready queue empty after #103. Owner-gated: OA-20 (M10-06), Grok cutover (`ops-am-grok-status-delivery` 1.2–1.4). Propose next eligible product/ops OpenSpec under continuous mandate.
 - **Watchdog ESCALATE (`f7f40df3`) 2026-12-12 ~13:50 Asia/Dhaka:** recovery 2/2 exhausted; re-acked OA-20 under epoch 7 holder `2cdb5708`. Did **not** revive/replace primary `92f67aac` (WORKER-PROCEDURE §6 + OA-20).
-- **#104 integrated:** retire coming-next fixtures `530ac29` / merge `b4f0b4c`; living web-ui length fix `02be958`; archive `2026-12-12-m12-retire-coming-next-fixtures`; issue closed; worker `845cb368` kill→archive. Gates: web:test 356/356; openspec 44/44. Ready queue empty — propose next OpenSpec.
+- **#104 integrated:** retire coming-next fixtures `530ac29` / merge `b4f0b4c`; living web-ui length fix `02be958`; archive `2026-12-12-m12-retire-coming-next-fixtures`; issue closed; worker `845cb368` kill→archive. Gates: web:test 356/356; openspec 44/44.
+- **#105 integrated:** lazy Ink via `tui/pure.ts` `a23c2ce` / merge `a8d5a6a`; archive `2026-12-12-m12-cli-tui-lazy-ink`; issue closed; worker `18a3fcb8` kill→archive. Restores ADR-020 after #103 barrel import broke about scratch tests. Gates: about 7/7; focused 28/28; openspec 44/44; boundaries ok. Ready queue empty aside from OA-20.
 
 ### M12 local review workflow integrated
 

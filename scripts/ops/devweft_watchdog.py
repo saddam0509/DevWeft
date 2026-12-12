@@ -554,13 +554,38 @@ def _probe_acked(lease: dict | None, target_name: str) -> bool:
     return pr.get("ack_t") is not None and pr.get("ack_epoch") == lease.get("epoch", 1)
 
 
+def _quota_session_owner(state: dict, sid: str | None) -> str | None:
+    """Roster name that authoritatively owns session `sid`, or None when unknown."""
+    if not sid:
+        return None
+    roster = state.get("roster") or {}
+    entry = roster.get(sid) if isinstance(roster, dict) else None
+    if isinstance(entry, dict) and entry.get("name"):
+        return entry["name"]
+    # a by-name record whose session_id is this session names its owner;
+    # if several names claim the same session the ownership is ambiguous
+    owners = {owner for owner, rec in ((state.get("quota_evidence_by_name") or {}).items())
+              if isinstance(rec, dict) and rec.get("session_id") == sid}
+    return owners.pop() if len(owners) == 1 else None
+
+
 def _quota_evidence_by_name(state: dict) -> dict:
     """Authoritative name-keyed quota evidence {roster_name: rec} (design D3):
     lazily migrated from the legacy per-session-ID quota_evidence map. The legacy
-    map stays read-compatible (never deleted); the by-name record wins."""
+    map stays read-compatible (never deleted); the by-name record wins.
+
+    Handback-recovery D3: a by-name record whose session_id resolves (via the
+    roster cache or another by-name record) to a DIFFERENT roster name is
+    cross-contaminated, so its quota fields are dropped rather than shown
+    under the wrong architect."""
     by_name: dict = {}
     for name, rec in ((state.get("quota_evidence_by_name") or {}).items()):
-        by_name[name] = rec if isinstance(rec, dict) else {}
+        rec = rec if isinstance(rec, dict) else {}
+        owner = _quota_session_owner(state, rec.get("session_id"))
+        if owner and owner != name:
+            rec = {k: v for k, v in rec.items()
+                   if k in ("last_refusal",)}  # drop foreign quota fields
+        by_name[name] = rec
     for sid, ev in (state.get("quota_evidence") or {}).items():
         if sid in by_name or not isinstance(ev, dict):
             continue
@@ -579,22 +604,38 @@ def _quota_evidence_by_name(state: dict) -> dict:
 def _quota_evidence_for_name(state: dict, name: str | None,
                              sid: str | None = None) -> dict | None:
     """The durable quota record for one roster name (by-name first, then the legacy
-    per-session-ID record as fallback during transition)."""
+    per-session-ID record as fallback during transition).
+
+    Handback-recovery D3 (strict identity): never return another architect's
+    record. A legacy fallback requires a non-empty `sid`, the legacy record's
+    known owner (if any) must equal `name`, and a by-name record whose session
+    resolves to a different roster name is rejected outright."""
     if not name:
         return None
     by_name = _quota_evidence_by_name(state)
     rec = by_name.get(name)
     if isinstance(rec, dict) and rec:
-        return rec
+        # A by-name record bound to a session owned by another roster name is
+        # foreign evidence; `_quota_evidence_by_name` strips its quota fields,
+        # and when nothing identity-safe remains we fall through (never return it).
+        if rec.get("banner_hash") or rec.get("first_ts") is not None or rec.get("last_ts"):
+            return rec
+        if rec.get("reset_ts") is not None or rec.get("verified_ts") is not None:
+            return rec
     legacy = state.get("quota_evidence") or {}
-    if sid:
+    if sid and isinstance(sid, str) and sid.strip():
+        owner = _quota_session_owner(state, sid)
+        if owner and owner != name:
+            return None  # that session belongs to another architect
         ev = legacy.get(sid)
         if isinstance(ev, dict) and ev:
+            ev_owner = _quota_session_owner(state, ev.get("session_id")) or owner
+            if ev_owner and ev_owner != name:
+                return None
             return ev
-    # legacy record without a roster hint: session_id_at_anchor may name it
-    for ev in legacy.values():
-        if isinstance(ev, dict) and ev.get("session_id") == sid:
-            return ev
+    # No usable session identity: never guess a legacy record by matching a
+    # missing/None session_id (that indiscriminately returned Codex's record
+    # for Grok in epoch 9).
     return None
 
 
@@ -682,7 +723,7 @@ def _eligible_backup(name: str, roster_view: dict, classifications: dict) -> dic
     return None
 
 
-def _tried_names(lease: dict) -> list[str]:
+def _tried_names(lease: dict, *, sequence_only: bool = False) -> list[str]:
     epoch = lease.get("epoch", 1)
     tried: list[str] = []
     for rec in lease.get("history") or []:
@@ -692,10 +733,27 @@ def _tried_names(lease: dict) -> list[str]:
                     tried.append(n)
             if rec.get("to_name") and rec["to_name"] not in tried:
                 tried.append(rec["to_name"])
+    failed = lease.get("activation_failed") if isinstance(lease.get("activation_failed"), dict) else {}
+    failed_this_epoch = bool(failed) and failed.get("epoch") == epoch
+    if sequence_only:
+        # Handback-recovery D1: names recorded on a successful transfer that
+        # installed the current (acked) holder must not permanently exclude
+        # higher-priority recovery candidates for the rest of the epoch. Only
+        # the current undelivered/unacked activation sequence counts: this
+        # epoch's failed target, plus the unacked holder itself.
+        seq: list[str] = []
+        if failed_this_epoch and failed.get("to_name"):
+            seq.append(failed["to_name"])
+        holder_name = lease.get("holder_name")
+        if lease.get("acked_epoch", epoch) != epoch and holder_name and holder_name not in seq:
+            seq.append(holder_name)
+        return seq
     # the current holder was offered the lease this epoch and did not ack: tried
     holder_name = lease.get("holder_name")
     if holder_name and lease.get("acked_epoch", epoch) != epoch and holder_name not in tried:
         tried.append(holder_name)
+    if failed_this_epoch and failed.get("to_name") and failed["to_name"] not in tried:
+        tried.append(failed["to_name"])
     return tried
 
 
@@ -810,9 +868,12 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
     def _bounded_probe(names, allow_holder=True, surface_gated=False):
         """One bounded post-reset probe for the first quota/context/errored member in
         priority order: per target+epoch budget, gated until a known quota reset.
-        Hardening D4: gating is by roster NAME; missing deadline -> probe-gated refusal
-        (surfaced as an action only when surface_gated=True, i.e. the by-name production
-        path; legacy resets=None callers keep the historical nothing shape)."""
+        Hardening D4: gating is by roster NAME. Handback-recovery D2: a missing
+        deadline no longer permanently gates — it falls through to the same
+        bounded budget/interval verification; only a known future reset is
+        `probe-gated` (before-reset) (surfaced as an action only when
+        surface_gated=True, i.e. the by-name production path; legacy resets=None
+        callers keep the historical nothing shape)."""
         interval = int(cfg.get("probe_interval_s", DEFAULTS.get("probe_interval_s", 1800)))
         budget = int(cfg.get("max_probes", DEFAULTS.get("max_probes", 12)))
         by_name_supplied = quota_resets_by_name is not None
@@ -840,13 +901,15 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
                     continue
             # Only gate on deadline when a resets view was supplied (production check()
             # always supplies one); legacy tests passing resets=None keep old behaviour.
+            # Handback-recovery D2: a missing/unknown reset (e.g. Codex's live
+            # reset_ts=null) used to permanently gate this architect. Instead,
+            # fall through to the same bounded budget/interval verification
+            # used after a due reset; a KNOWN future deadline still hard-gates.
             if by_name_supplied or legacy_supplied:
                 reset_at = _name_reset(name)
                 if reset_at is None:
-                    gated.append({"kind": "probe-gated", "to_id": sid, "to_name": name,
-                                  "reason": "no-reset"})
-                    continue
-                if now < reset_at:
+                    reset_at = None  # unknown deadline: bounded periodic probe below
+                elif now < reset_at:
                     gated.append({"kind": "probe-gated", "to_id": sid, "to_name": name,
                                   "reason": "before-reset", "reset_ts": float(reset_at)})
                     continue
@@ -983,7 +1046,7 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
     #    probe bounded per target and epoch --
     probe = None
     if holder_role == "backup" and state == "active":
-        tried_names = _tried_names(lease)
+        tried_names = _tried_names(lease, sequence_only=True)
         probe = _bounded_probe([n for n in _candidates_above(holder_name, cfg)
                                 if n not in tried_names],
                                surface_gated=quota_resets_by_name is not None)

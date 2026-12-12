@@ -8,7 +8,7 @@ Do **not** run `lease handover` or mutate the live lease file. Tick boxes; repor
 
 ## 1. Reproduce + fix recovery exclusion
 
-- [ ] **1.1** Add a regression in `scripts/ops/test_devweft_watchdog.py` that builds an
+- [x] **1.1** Add a regression in `scripts/ops/test_devweft_watchdog.py` that builds an
   epoch-9-shaped lease: acked holder `architect-backup-grok`, history transfer with
   `tried` containing `architect-backup` / `architect-backup-grok`,
   `handback_requested` toward Codex. Assert today's planner incorrectly excludes Codex
@@ -17,7 +17,7 @@ Do **not** run `lease handover` or mutate the live lease file. Tick boxes; repor
   - Check: `python3 -m pytest scripts/ops/test_devweft_watchdog.py -q -k epoch9` (or
     `python3 scripts/ops/test_devweft_watchdog.py` focused runner used by this repo)
 
-- [ ] **1.2** Fix `_tried_names` / `plan_lease` so recovery-probe paths under an acked
+- [x] **1.2** Fix `_tried_names` / `plan_lease` so recovery-probe paths under an acked
   backup holder do **not** permanently exclude higher-priority names that only appear
   on the successful transfer that installed the current holder. Keep failed-activation /
   ack-timeout retry exclusions for that sequence only.
@@ -26,13 +26,13 @@ Do **not** run `lease handover` or mutate the live lease file. Tick boxes; repor
 
 ## 2. Unknown reset → bounded periodic verification
 
-- [ ] **2.1** Regression: quota-classified Codex with `reset_ts=None` is **not**
+- [x] **2.1** Regression: quota-classified Codex with `reset_ts=None` is **not**
   permanently `probe-gated`/`no-reset`; a bounded `probe-primary` (or equivalent) is
   allowed when budget/interval permit. Separate case: known **future** `reset_ts`
   still yields `before-reset` / no probe.
   - Files: `scripts/ops/test_devweft_watchdog.py`
 
-- [ ] **2.2** Fix `_bounded_probe` (~L810–863): when reset is None, use budget+interval
+- [x] **2.2** Fix `_bounded_probe` (~L810–863): when reset is None, use budget+interval
   path; when `now < reset_at`, keep hard gate. Update any status/refusal copy that
   claimed permanent no-reset if needed.
   - Files: `scripts/ops/devweft_watchdog.py`
@@ -40,12 +40,12 @@ Do **not** run `lease handover` or mutate the live lease file. Tick boxes; repor
 
 ## 3. Cross-architect evidence identity
 
-- [ ] **3.1** Regression: calling evidence lookup for Grok with `sid=None` must not
+- [x] **3.1** Regression: calling evidence lookup for Grok with `sid=None` must not
   return Codex's legacy record; status/quota_by_name must not display Codex
   `banner_hash` / first/last under Grok when those fields belong to Codex's session.
   - Files: `scripts/ops/test_devweft_watchdog.py`
 
-- [ ] **3.2** Fix `_quota_evidence_for_name` (~L579–598) and any status assembly that
+- [x] **3.2** Fix `_quota_evidence_for_name` (~L579–598) and any status assembly that
   copies fields without identity checks; add safe reconcile for contaminated by-name
   rows.
   - Files: `scripts/ops/devweft_watchdog.py`
@@ -53,12 +53,12 @@ Do **not** run `lease handover` or mutate the live lease file. Tick boxes; repor
 
 ## 4. Handback plan + suite gate
 
-- [ ] **4.1** Regression: with Grok holding, Codex verified available, valid
+- [x] **4.1** Regression: with Grok holding, Codex verified available, valid
   handback_ready_meta / requested target, planner emits the automatic handback /
   handback-request sequence (not `nothing` solely due to tried/no-reset/contamination).
   - Files: `scripts/ops/test_devweft_watchdog.py`
 
-- [ ] **4.2** Run the full watchdog unit suite; tick OpenSpec tasks; leave live
+- [x] **4.2** Run the full watchdog unit suite; tick OpenSpec tasks; leave live
   watchdog untouched. Document Skills applied + test command output in the finish report.
   - Check: `python3 -m pytest scripts/ops/test_devweft_watchdog.py -q` (or repo-standard
     invocation) exit 0; `openspec validate ops-watchdog-handback-recovery --strict`

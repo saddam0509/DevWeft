@@ -3349,7 +3349,8 @@ class QuotaPerNameEvidence(unittest.TestCase):
 
 
 class QuotaProbeGatingHardening(unittest.TestCase):
-    """Task 3.3: no probe before own reset; missing deadline -> probe-gated refusal."""
+    """Task 3.3, revised by ops-watchdog-handback-recovery D2: no probe before a
+    known future reset; missing deadline -> bounded periodic verification."""
 
     def backup_lease(self, **extra):
         lease = arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=7, acked_epoch=7)
@@ -3358,11 +3359,13 @@ class QuotaProbeGatingHardening(unittest.TestCase):
 
     def test_future_reset_gates_without_probe(self):
         lease = self.backup_lease()
-        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "quota")]}
+        # Codex is a brief-available idle standby here (not a probe candidate and
+        # not yet sustained-verified), isolating Claude's known future reset.
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 100, "available")]}
         entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "errored",
                                        "running": True, "archived": False, "alive": True})
         a = plan(lease=lease, entries=entries, hist=hist,
-                 cls=classes(arch1="quota", bak1="quota", cur1="available"),
+                 cls=classes(arch1="quota", bak1="available", cur1="available"),
                  resets_by_name={"architect": NOW + 3600})
         self.assertNotIn("probe-primary", kinds_of(a))
         self.assertIn("probe-gated", kinds_of(a))
@@ -3370,15 +3373,30 @@ class QuotaProbeGatingHardening(unittest.TestCase):
         self.assertTrue(any(x.get("reason") == "before-reset" for x in gated), gated)
 
     def test_missing_deadline_gates_no_reset(self):
+        # Revised (handback-recovery D2): a missing reset no longer permanently
+        # gates probing. Codex carries the live epoch-9 banner with reset_ts=null,
+        # so after the budget/interval permit it a bounded probe is issued.
         lease = self.backup_lease()
         hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "quota")]}
-        a = plan(lease=lease, hist=hist,
+        entries = live_entries(bak1={"name": "architect-backup", "tool": "codex",
+                                      "status": "idle", "running": True,
+                                      "archived": False, "alive": True})
+        a = plan(lease=lease, entries=entries, hist=hist,
                  cls=classes(arch1="quota", bak1="quota", cur1="available"),
                  resets_by_name={})
-        self.assertNotIn("probe-primary", kinds_of(a))
-        self.assertIn("probe-gated", kinds_of(a))
-        gated = [x for x in a if x.get("kind") == "probe-gated"]
-        self.assertTrue(any(x.get("reason") == "no-reset" for x in gated), gated)
+        probes = [x for x in a if x.get("kind") == "probe-primary"]
+        self.assertEqual(len(probes), 1, a)
+        self.assertEqual(probes[0].get("to_name"), "architect")
+        self.assertNotIn("probe-gated", kinds_of(a))
+        # The unknown-reset path is still budget/interval bounded: once both
+        # candidates were probed recently this epoch, neither re-probes.
+        spent = self.backup_lease(probe={
+            "architect": {"epoch": 7, "n": 1, "t": w.iso_ts(NOW - 60)},
+            "architect-backup": {"epoch": 7, "n": 1, "t": w.iso_ts(NOW - 60)}})
+        a2 = plan(lease=spent, entries=entries, hist=hist,
+                  cls=classes(arch1="quota", bak1="quota", cur1="available"),
+                  resets_by_name={})
+        self.assertNotIn("probe-primary", kinds_of(a2))
 
     def test_due_reset_yields_exactly_one_bounded_probe(self):
         lease = self.backup_lease()
@@ -3390,9 +3408,11 @@ class QuotaProbeGatingHardening(unittest.TestCase):
         self.assertEqual(len(probes), 1)
         self.assertEqual(probes[0].get("to_name"), "architect")
         self.assertEqual(probes[0].get("n"), 1)
-        # still bounded: same-epoch second pass inside the cooldown emits no fresh probe
-        # (probe sent AFTER the reset, i.e. not pre-reset; interval still applies)
-        spent = self.backup_lease(probe={"architect": {"epoch": 7, "n": 1, "t": w.iso_ts(NOW - 5)}})
+        # still bounded: same-epoch second pass inside the cooldown emits no fresh
+        # probe for the due target (Codex is quota here -> also recently spent)
+        spent = self.backup_lease(probe={
+            "architect": {"epoch": 7, "n": 1, "t": w.iso_ts(NOW - 5)},
+            "architect-backup": {"epoch": 7, "n": 1, "t": w.iso_ts(NOW - 5)}})
         a2 = plan(lease=spent, hist=hist,
                   cls=classes(arch1="quota", bak1="quota", cur1="available"),
                   resets_by_name={"architect": NOW - 10})
@@ -3773,6 +3793,111 @@ class QuotaHardeningEndToEnd(unittest.TestCase):
         # raw legacy fields preserved
         self.assertIn("quota_evidence", doc)
         self.assertIn("architect_classifications", doc)
+
+
+class HandbackRecoveryEpoch9(unittest.TestCase):
+    """ops-watchdog-handback-recovery (#111): live epoch-9 defects."""
+
+    GROK_CFG = None
+
+    def grok_cfg(self):
+        return cfg(architects={"primary": "architect",
+                                "backups": ["architect-backup", "architect-backup-grok"]},
+                   backup_tools={"architect-backup": "codex", "architect-backup-grok": "grok"})
+
+    def epoch9_entries(self):
+        return {
+            "arch1": {"name": "architect", "tool": "claude", "status": "errored",
+                      "running": True, "archived": False, "alive": True},
+            "bak1": {"name": "architect-backup", "tool": "codex", "status": "idle",
+                     "running": True, "archived": False, "alive": True},
+            "gro1": {"name": "architect-backup-grok", "tool": "grok", "status": "idle",
+                     "running": True, "archived": False, "alive": True},
+        }
+
+    def epoch9_lease(self, **extra):
+        lease = arch_lease(holder="gro1", holder_name="architect-backup-grok", role="backup",
+                           epoch=9, acked_epoch=9, state="active", reason="quota",
+                           handback_requested=True, handback_target="architect-backup",
+                           handback_target_id="bak1", history=[
+                               {"t": w.iso_ts(NOW - 100000), "epoch": 9, "event": "transfer",
+                                "from": "bak1", "from_name": "architect-backup",
+                                "to": "gro1", "to_name": "architect-backup-grok",
+                                "class": "quota", "reason": "quota",
+                                "tried": ["architect-backup-cursor", "architect-backup",
+                                          "architect-backup-grok"]}])
+        lease.update(extra)
+        return lease
+
+    def test_epoch9_regression(self):
+        # The successful Codex->Grok transfer recorded Codex in `tried`; recovery
+        # probing under acked Grok must still consider Codex (priority order puts
+        # Claude's unknown-reset quota candidate first, so this also pins D2).
+        hist = {"architect": [(NOW - 4000, "quota")],
+                "architect-backup": [(NOW - 4000, "quota")],
+                "architect-backup-grok": [(NOW - 4000, "available")]}
+        a = plan(lease=self.epoch9_lease(), entries=self.epoch9_entries(), hist=hist,
+                 cls={"arch1": "quota", "bak1": "quota", "gro1": "available"},
+                 cfgd=self.grok_cfg(), resets_by_name={})
+        probes = [x for x in a if x.get("kind") == "probe-primary"]
+        self.assertEqual(len(probes), 1, a)
+        self.assertEqual(probes[0].get("to_name"), "architect")  # Claude unknown reset: bounded probe (D2)
+        # Once Claude's probe is spent this epoch, Codex must not be skipped via tried.
+        spent = self.epoch9_lease(probe={"architect": {"epoch": 9, "n": 1, "t": w.iso_ts(NOW - 60)}})
+        a2 = plan(lease=spent, entries=self.epoch9_entries(), hist=hist,
+                  cls={"arch1": "quota", "bak1": "quota", "gro1": "available"},
+                  cfgd=self.grok_cfg(), resets_by_name={})
+        probes2 = [x for x in a2 if x.get("kind") == "probe-primary"]
+        self.assertEqual(len(probes2), 1, a2)
+        self.assertEqual(probes2[0].get("to_name"), "architect-backup")
+
+    def test_cross_architect_banner_not_under_grok(self):
+        codex_hash = "c0dexbannerhash00000000000000000000000000000"
+        first_ts = NOW - 9000
+        last_ts = NOW - 100
+        state = {
+            "roster": {"bak1": {"name": "architect-backup", "tool": "codex"},
+                       "gro1": {"name": "architect-backup-grok", "tool": "grok"}},
+            "quota_evidence": {"bak1": {"last_ts": last_ts, "reset_ts": None,
+                                         "banner_hash": codex_hash, "first_ts": first_ts}},
+            "quota_evidence_by_name": {"architect-backup-grok": {
+                "last_ts": last_ts, "reset_ts": None, "banner_hash": codex_hash,
+                "first_ts": first_ts, "session_id": "bak1"}},
+        }
+        # Defect 3a: sid=None Grok lookup must not return Codex's legacy record.
+        self.assertIsNone(w._quota_evidence_for_name(state, "architect-backup-grok", None))
+        # Defect 3b: a by-name record carrying another session's banner is reconciled.
+        rec = w._quota_evidence_for_name(state, "architect-backup-grok", "gro1") or {}
+        self.assertNotEqual(rec.get("banner_hash"), codex_hash)
+        self.assertNotEqual(rec.get("first_ts"), first_ts)
+        self.assertNotEqual(rec.get("last_ts"), last_ts)
+        # Codex's own authoritative record stays intact and resolvable.
+        codex = w._quota_evidence_for_name(state, "architect-backup", "bak1") or {}
+        self.assertEqual(codex.get("banner_hash"), codex_hash)
+        self.assertEqual(codex.get("first_ts"), first_ts)
+
+    def test_grok_to_codex_automatic_handback_plan(self):
+        # Grok acked holder, Codex verified available (correlated probe ack), valid
+        # readiness meta: planner must advance Grok->Codex, not strand in nothing.
+        lease = self.epoch9_lease(
+            state="handback-pending",
+            probe={"architect-backup": {"epoch": 9, "n": 1, "t": w.iso_ts(NOW - 1000),
+                                         "session_id": "bak1", "nonce": "n9",
+                                         "ack_t": w.iso_ts(NOW - 900), "ack_epoch": 9}},
+            handback_ready=True,
+            handback_ready_meta={"epoch": 9, "to_name": "architect-backup", "to_id": "bak1",
+                                 "from_name": "architect-backup-grok", "t": w.iso_ts(NOW - 60)})
+        hist = {"architect": [(NOW - 4000, "quota")],
+                "architect-backup": [(NOW - 4000, "quota"), (NOW - 900, "available")],
+                "architect-backup-grok": [(NOW - 4000, "available")]}
+        a = plan(lease=lease, entries=self.epoch9_entries(), hist=hist,
+                 cls={"arch1": "quota", "bak1": "available", "gro1": "available"},
+                 cfgd=self.grok_cfg(), git={"merge_in_progress": False, "clean": True},
+                 resets_by_name={"architect": NOW + 3600})
+        self.assertIn("handback", kinds_of(a))
+        hb = next(x for x in a if x.get("kind") == "handback")
+        self.assertEqual(hb.get("to_name"), "architect-backup")
+        self.assertEqual(hb.get("to_id"), "bak1")
 
 
 if __name__ == "__main__":

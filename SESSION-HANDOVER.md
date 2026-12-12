@@ -17,7 +17,7 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`. Website-only line: `website/premium-redesign`.
 
-- **M16 website depth pass (#110):** OpenSpec `website-depth-pass` proposed @ `e3588b8` (foundation + website branch). Gallery ≥6 PNGs, live `data-ui-fragment`, TuiStage, per-page `data-moment`. OpenCode IMPL wave in flight (`m16-website-depth` group). Preview **http://127.0.0.1:4173/**. Public publish owner-only.
+- **M16 website depth pass (#110):** OpenSpec `website-depth-pass` archived; living `website` spec gains gallery / UiFragment / TuiStage / data-moment requirements. Integrated `ee2bbad` on `website/premium-redesign` → `docs/foundation`. Gates: `website:test` 73/73; build green. Preview **http://127.0.0.1:4173/**. Public publish owner-only. Workers kill→archive after REVIEW finish.
 - **M15 website craft polish (#109):** archived; progressive TerminalStage + interactive lanes; `website:test` 65/65; #109 closed.
 - **M14 website premium redesign (#108):** DESIGN.md locked; hash explainer SPA; pine/ochre anti-slop. Merged to `docs/foundation`.
 - **APP-E2E defects closed + SEA-RETEST PASS:** D1/D4/D2 integrated; bare-dir `about --licences` 54 entries; evidence `docs/research/evidence/sea-notices-retest-2026-12-13/`.

@@ -223,6 +223,7 @@ export type TuiAction =
   | { type: 'tab-cycle' }
   | { type: 'tab-jump'; pane: TuiMcPaneId }
   | { type: 'select'; delta: number }
+  | { type: 'select-move'; delta: number }
   | { type: 'review-request' }
   | { type: 'retry-request' }
   | { type: 'pause-request' };
@@ -368,8 +369,21 @@ export function tuiActionForKey(input: string, key: {
     }
     return { type: 'focus', pane: focus === 'events' ? 'tasks' : 'events' };
   }
-  if (key.upArrow === true || input === 'k') return { type: 'scroll', delta: -1 };
-  if (key.downArrow === true || input === 'j') return { type: 'scroll', delta: 1 };
+  // Board-focused ↑/k ↓/j move the ▸ task selection (tui-board-selection-keys);
+  // in a scrollable pane (log/events) the same keys scroll the held window.
+  // Help/detail overlays keep their keys: no movement or scroll fires there.
+  if (key.upArrow === true || input === 'k') {
+    if (mc?.helpOpen || mc?.detailOpen) return { type: 'none' };
+    return (mc?.mcFocus ?? mcFocusOf(focus)) === 'tasks'
+      ? { type: 'select-move', delta: -1 }
+      : { type: 'scroll', delta: -1 };
+  }
+  if (key.downArrow === true || input === 'j') {
+    if (mc?.helpOpen || mc?.detailOpen) return { type: 'none' };
+    return (mc?.mcFocus ?? mcFocusOf(focus)) === 'tasks'
+      ? { type: 'select-move', delta: 1 }
+      : { type: 'scroll', delta: 1 };
+  }
   if (input === 'h' || input === 'l') return { type: 'none' };
   // Enter opens detail from the tree. Gate on the mission-control focus
   // (falling back to the legacy pane): the two can diverge because

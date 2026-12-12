@@ -609,6 +609,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         if (taskId) setState((s) => openDetail(s, taskId));
         break;
       }
+      case 'select-move':
+        setState((s) => moveTaskSelection(s, action.delta));
+        break;
       case 'approve-request': {
         const task = current.tasks.find((t) => t.id === current.selectedTaskId) ?? current.tasks[0];
         if (task) setState((s) => beginApproval(s, task.id, props.scopes));
@@ -647,12 +650,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         if (current.helpOpen && (key.escape === true || input === '?')) setState((s) => setHelpOpen(s, false));
         break;
     }
-    // Selection movement (M9-06): arrows already scroll; j/k move the cursor
-    // in the board/agents when those panes are focused.
-    if (action.type === 'none' && (input === 'j' || input === 'k')) {
-      const delta = input === 'j' ? 1 : -1;
-      if (current.mcFocus === 'tasks' || current.mcFocus === 'detail') setState((s) => moveTaskSelection(s, delta));
-    }
+    // Selection movement (tui-board-selection-keys): the model maps
+    // board-focused ↑/k ↓/j to `select-move` and scrollable-pane keys to
+    // `scroll`; no renderer-side key mapping remains to drift.
   });
 
   const toneProps = themeProps(state.theme, state.noColor);

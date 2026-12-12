@@ -49,6 +49,7 @@ import {
   recordApprovalOutcome,
   reviewCommandForStatus,
   setConfirmationVerdict,
+  moveTaskSelection,
   scrollBy,
   selectTask,
   setConnection,
@@ -132,8 +133,10 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('2', {}, events.focus, false), { type: 'focus', pane: 'tasks' });
   assert.deepEqual(tuiActionForKey('', { tab: true }, 'events', false), { type: 'focus', pane: 'tasks' });
   assert.deepEqual(tuiActionForKey('', { tab: true }, 'tasks', false), { type: 'focus', pane: 'events' });
-  assert.deepEqual(tuiActionForKey('', { upArrow: true }, events.focus, false), { type: 'scroll', delta: -1 });
-  assert.deepEqual(tuiActionForKey('', { downArrow: true }, events.focus, false), { type: 'scroll', delta: 1 });
+  // Arrows in the legacy events pane scroll; on the tasks board they move
+  // the selection (tui-board-selection-keys; full matrix below).
+  assert.deepEqual(tuiActionForKey('', { upArrow: true }, 'events', false), { type: 'scroll', delta: -1 });
+  assert.deepEqual(tuiActionForKey('', { downArrow: true }, 'events', false), { type: 'scroll', delta: 1 });
   assert.deepEqual(tuiActionForKey('', { pageUp: true }, events.focus, false), { type: 'scroll', delta: -10 });
   assert.deepEqual(tuiActionForKey('a', {}, events.focus, false), { type: 'approve-request' });
   assert.deepEqual(tuiActionForKey('i', {}, events.focus, false), { type: 'integrate-request' });
@@ -147,10 +150,11 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('', { return: true }, 'events', true), { type: 'approve-confirm' });
   assert.deepEqual(tuiActionForKey('', { escape: true }, 'events', true), { type: 'approve-cancel' });
   assert.deepEqual(tuiActionForKey('q', {}, 'events', true), { type: 'none' });
-  // M9-06 vim keys: j/k scroll, t cycles the theme (no collision with the
-  // legacy bindings above; '2' pane-switch and Tab cycling are unchanged).
-  assert.deepEqual(tuiActionForKey('j', {}, events.focus, false), { type: 'scroll', delta: 1 });
-  assert.deepEqual(tuiActionForKey('k', {}, events.focus, false), { type: 'scroll', delta: -1 });
+  // M9-06 vim keys: j/k scroll in a scrollable pane (legacy events here),
+  // t cycles the theme (no collision with the legacy bindings above;
+  // '2' pane-switch and Tab cycling are unchanged).
+  assert.deepEqual(tuiActionForKey('j', {}, 'events', false), { type: 'scroll', delta: 1 });
+  assert.deepEqual(tuiActionForKey('k', {}, 'events', false), { type: 'scroll', delta: -1 });
   assert.deepEqual(tuiActionForKey('t', {}, events.focus, false), { type: 'theme-cycle' });
   // The help line documents every binding (no mouse-only path).
   const help = helpLine();
@@ -164,6 +168,62 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('3', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'log' });
   assert.deepEqual(tuiActionForKey('4', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'events' });
   assert.deepEqual(tuiActionForKey('', { tab: true }, 'tasks', false, { layout }), { type: 'tab-jump', pane: 'detail' });
+});
+
+test('board-focused move keys move the selection, scrollable panes scroll (tui-board-selection-keys)', () => {
+  // Board focus: legacy `tasks` pane and explicit mcFocus `tasks` both move.
+  for (const mc of [undefined, { mcFocus: 'tasks' as const }]) {
+    const focus = mc === undefined ? 'tasks' : 'tasks';
+    assert.deepEqual(tuiActionForKey('', { downArrow: true }, focus, false, mc), { type: 'select-move', delta: 1 });
+    assert.deepEqual(tuiActionForKey('j', {}, focus, false, mc), { type: 'select-move', delta: 1 });
+    assert.deepEqual(tuiActionForKey('', { upArrow: true }, focus, false, mc), { type: 'select-move', delta: -1 });
+    assert.deepEqual(tuiActionForKey('k', {}, focus, false, mc), { type: 'select-move', delta: -1 });
+  }
+  // Applying select-move moves selectedTaskId over the filtered board and
+  // clamps at both ends; the event scroll offset is untouched.
+  let board = createTuiModel();
+  board = setTasks(board, [
+    { id: 'T1', status: 'running', projectId: 'p', branch: null, attempt: 1 },
+    { id: 'T2', status: 'running', projectId: 'p', branch: null, attempt: 1 },
+    { id: 'T3', status: 'running', projectId: 'p', branch: null, attempt: 1 },
+  ]);
+  assert.equal(board.selectedTaskId, 'T1', 'setTasks selects the first task');
+  assert.deepEqual(tuiActionForKey('j', {}, board.focus, false, { mcFocus: board.mcFocus }), { type: 'select-move', delta: 1 });
+  board = moveTaskSelection(board, 1);
+  assert.equal(board.selectedTaskId, 'T2');
+  assert.equal(board.scrollOffset, 0, 'selection movement never scrolls');
+  board = moveTaskSelection(board, 1);
+  assert.equal(board.selectedTaskId, 'T3');
+  assert.equal(moveTaskSelection(board, 1).selectedTaskId, 'T3', 'down clamps at the last task');
+  assert.equal(moveTaskSelection(board, -1).selectedTaskId, 'T2');
+  const first = moveTaskSelection(board, -10);
+  assert.equal(first.selectedTaskId, 'T1');
+  assert.equal(moveTaskSelection(first, -1).selectedTaskId, 'T1', 'up clamps at the first task');
+
+  // Scrollable panes keep scrolling: log/events mcFocus and legacy events.
+  for (const mc of [{ mcFocus: 'events' as const }, { mcFocus: 'log' as const }]) {
+    assert.deepEqual(tuiActionForKey('', { upArrow: true }, 'events', false, mc), { type: 'scroll', delta: -1 });
+    assert.deepEqual(tuiActionForKey('k', {}, 'events', false, mc), { type: 'scroll', delta: -1 });
+    assert.deepEqual(tuiActionForKey('', { downArrow: true }, 'events', false, mc), { type: 'scroll', delta: 1 });
+    assert.deepEqual(tuiActionForKey('j', {}, 'events', false, mc), { type: 'scroll', delta: 1 });
+  }
+  assert.deepEqual(tuiActionForKey('j', {}, 'events', false), { type: 'scroll', delta: 1 }, 'legacy events scrolls without mcFocus');
+  assert.deepEqual(tuiActionForKey('k', {}, 'events', false), { type: 'scroll', delta: -1 });
+
+  // Modals keep their keys: help/detail overlays swallow move keys; the
+  // palette and confirming paths are untouched; Page keys still scroll.
+  assert.deepEqual(tuiActionForKey('j', {}, 'tasks', false, { mcFocus: 'tasks', helpOpen: true }), { type: 'none' });
+  assert.deepEqual(tuiActionForKey('', { downArrow: true }, 'tasks', false, { mcFocus: 'tasks', detailOpen: true }), { type: 'none' });
+  assert.deepEqual(tuiActionForKey('j', {}, 'tasks', false, { paletteOpen: true }), { type: 'palette-query', text: 'j' });
+  assert.deepEqual(tuiActionForKey(':', {}, 'tasks', false, { paletteOpen: false }), { type: 'palette', open: true });
+  assert.deepEqual(tuiActionForKey('j', {}, 'tasks', true), { type: 'none' }, 'confirming swallows j');
+  assert.deepEqual(tuiActionForKey('', { escape: true }, 'tasks', false, { mcFocus: 'tasks', helpOpen: true }), { type: 'none' });
+  assert.deepEqual(tuiActionForKey('', { pageDown: true }, 'tasks', false, { mcFocus: 'tasks' }), { type: 'scroll', delta: 10 }, 'PageDown still scrolls on the board');
+  assert.deepEqual(tuiActionForKey('', { pageUp: true }, 'tasks', false, { mcFocus: 'tasks' }), { type: 'scroll', delta: -10 });
+  // Tab and pane jumps are preserved alongside the new branch.
+  const layout = layoutForCols(160);
+  assert.deepEqual(tuiActionForKey('', { tab: true }, 'tasks', false, { layout, mcFocus: 'tasks' }), { type: 'tab-jump', pane: 'detail' });
+  assert.deepEqual(tuiActionForKey('4', {}, 'tasks', false, { layout, mcFocus: 'tasks' }), { type: 'tab-jump', pane: 'events' });
 });
 
 test('pane focus is visible without colour alone (scenario: Pane switching by keyboard)', () => {

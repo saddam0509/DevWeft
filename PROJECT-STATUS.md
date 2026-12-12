@@ -9,6 +9,7 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 - **Packaged app preview:** http://127.0.0.1:44851/ (`devweft-app-preview`; rebuild after D2 notices embed in flight via SEA-RETEST). Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`.
 - **Integrated earlier:** continuous-scheduler; watchdog quota hardening (195 tests); Ubuntu packaged install evidence; SEA web-UI embed; capability audit matrix.
 - **M10-06:** evidence ready; REVIEW `f7f40df3` still OA-20 — do not force-release; idle worker `c5ba1b22` preserved.
+- **SEA-RETEST PASS:** evidence `docs/research/evidence/sea-notices-retest-2026-12-13/`; bare-dir `about --licences` 54 entries exit 0; GET /v1/about/licences 200 on :44872; non-TTY tui exits 0; binary refreshed under `/tmp/devweft-sea-reinstall-sadi/bin/devweft`.
 - **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Claude + Codex quota; **do not hand back**. BLA deferred until SEA-RETEST + regression pass.
 - **Owner blockers:** OA-20; #29 + OA-11/15/17; website publication; optional OA-21.
 

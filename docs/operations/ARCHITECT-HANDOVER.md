@@ -289,7 +289,8 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 - Integrated non-blocking supervision (`ops-nonblocking-development`) at `a7d1bd8`: 162 unittest OK; living `development-architect-lease` updated; archive `2026-12-12-ops-nonblocking-development`.
 - REVIEW native Grok (`07dcbd0a`) and REVIEW M12 local review workflow (`5756e10b`) finished. Watchdog idle-claim notice for `5756e10b` was stale — task already `done` in Agent Manager (reconfirmed 2026-12-12 when watchdog repeated the notice).
 - Integrated #103 (`m12-tui-setup-web-settings-doctor`) at `6c2d072` / merge `e406ac8`; REVIEW `0910bce9` finishing; worker `db9a9317` kill→archive after close.
-- Next: ready queue empty after #103. Owner-gated: OA-20 (M10-06), Grok cutover (`ops-am-grok-status-delivery` 1.2–1.4). Propose next eligible product/ops OpenSpec under continuous mandate.
+- **Watchdog idle-claim `67dd10fc` (#104) ~14:26 Asia/Dhaka:** stale — already `[done]`; no finish/release/correct (§4). Same pattern as `5756e10b`.
+- Next: ready=0 aside OA-20 after #107. Continuous mandate at owner-only stop. Owner-gated: OA-20 (M10-06), Grok cutover 1.2–1.4 (continuity gap; keep Cursor holder), #29 / OA-11/15/17, website publish.
 - **Watchdog ESCALATE (`f7f40df3`) 2026-12-12 ~13:50 Asia/Dhaka:** recovery 2/2 exhausted; re-acked OA-20 under epoch 7 holder `2cdb5708`. Did **not** revive/replace primary `92f67aac` (WORKER-PROCEDURE §6 + OA-20).
 - **#104 integrated:** retire coming-next fixtures `530ac29` / merge `b4f0b4c`; living web-ui length fix `02be958`; archive `2026-12-12-m12-retire-coming-next-fixtures`; issue closed; worker `845cb368` kill→archive. Gates: web:test 356/356; openspec 44/44.
 - **#105 integrated:** lazy Ink via `tui/pure.ts` `a23c2ce` / merge `a8d5a6a`; archive `2026-12-12-m12-cli-tui-lazy-ink`; issue closed; worker `18a3fcb8` kill→archive. Restores ADR-020 after #103 barrel import broke about scratch tests. Gates: about 7/7; focused 28/28; openspec 44/44; boundaries ok.
@@ -297,6 +298,8 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 - **#106 integrated:** M13 website/brand `2dc7dfc` / merge; archive `2026-12-12-m13-website-brand`; living `website` spec; ADR-029 amended for optional `packages/website`; SEA fence via `WEBSITE_WORKSPACE_REL_PATH`; free-host `packages/website/docs/DEPLOY.md`. Gates: website 10/10; openspec 45/45; check 1987/26 skip. #106 closed; worker `11fe48d1` kill→archive.
 - **ESCALATE `f7f40df3` re-acked ~14:22 Asia/Dhaka:** OA-20 only; no revive/replace (WORKER-PROCEDURE §6). Ready queue empty aside OA-20.
 - **#107 integrated:** M13b website CI + OG `5854090` / merge `f603d41`; archive `2026-12-12-m13-website-ci-og-metadata`; living `website` updated; ROADMAP website evidence row refreshed. Gates: website:test 12/12; openspec 45/45.
+- **ESCALATE `f7f40df3` re-acked ~14:27 Asia/Dhaka:** OA-20 only; no revive/replace (WORKER-PROCEDURE §6). Did not call `revive_session` on `92f67aac`.
+- **Safe checkpoint ~14:28 Asia/Dhaka:** integration worktree cleaned via docs checkpoint commit; all Cursor-held REVIEW claims already `[done]`; OA-20 claim left with primary; workers/worktrees preserved; no new task; no `lease handover`.
 
 ### M12 local review workflow integrated
 

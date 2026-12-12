@@ -69,12 +69,13 @@ The watchdog SHALL NOT send an availability probe to a quota-history architect b
 - **WHEN** an architect has a recorded future reset deadline
 - **THEN** the planner SHALL emit no probe for that architect in any pass before the deadline
 
-#### Scenario: Missing reset uses bounded periodic verification
+#### Scenario: Missing reset does not authorise an early probe
 
 - **WHEN** an architect is quota-classified with no recorded reset deadline
-- **THEN** the watchdog MAY issue a bounded recovery probe subject to per-target per-epoch budget and interval
+- **THEN** the watchdog SHALL NOT treat the missing deadline as unrestricted immediate availability
 - **AND** SHALL NOT permanently refuse all future probes solely because `reset_ts` is null
-- **AND** the verification outcome SHALL remain observable in `status`/logs
+- **AND** MAY issue a bounded recovery probe subject to per-target per-epoch budget and interval
+- **AND** the verification outcome SHALL remain observable as a refusal or probe result in `status`/logs
 
 #### Scenario: Probe budget remains bounded after reset
 

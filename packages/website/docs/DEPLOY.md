@@ -17,6 +17,20 @@ npm run website:build
 - Entry point: `packages/website/dist/index.html`
 - Brand assets: `packages/website/dist/brand/` (copied from
   `packages/website/public/brand/`)
+- Product screenshots: `packages/website/dist/product/` (copied from
+  `packages/website/public/product/`)
+
+## Hash routes (no rewrite rules needed)
+
+The marketing site is a single-page app: navigation uses **hash routes**
+(`#/`, `#/how-it-works`, `#/audiences`, `#/architecture`, `#/providers`,
+`#/platforms`, `#/open-source`, `#/get-started`). Every hash route resolves
+to the same served `index.html`; the in-page router swaps content without a
+full reload. Free static hosts therefore need **no SPA fallback rewrite, no
+clean-URL config, and no 404 page** — serving `dist/` as-is works, and deep
+links such as `<host>/#/architecture` load the right explainer. (A single
+`index.html` is also why there are no per-route server routes to configure
+on GitHub Pages or Cloudflare Pages.)
 
 ## GitHub Pages (owner-operated)
 

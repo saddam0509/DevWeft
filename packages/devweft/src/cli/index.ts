@@ -82,7 +82,7 @@ Commands:
   task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
   project add|list|remove <args> register, list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
-  tui [--project <id>]         bounded live view (degrades to plain lines when not a TTY)
+  tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
   doctor [--bundle]
   config get|set|unset|explain <key> [value] [--project] [--all]
   account add|status|list|sign-in|sign-out|pause|clear-pause <args>
@@ -158,7 +158,7 @@ const COMMAND_USAGE: Record<string, string> = {
   about: 'Usage: devweft about --licences\n  Third-party notices (name, version, licence).',
   ui: 'Usage: devweft ui\n  Print a fresh one-time web UI bootstrap URL.',
   version: 'Usage: devweft version\n  Print the DevWeft version.',
-  tui: 'Usage: devweft tui [--project <id>]\n  Bounded live view (degrades to plain lines when not a TTY).',
+  tui: 'Usage: devweft tui [--project <id>]\n  Bounded live view (a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0).',
   setup: SETUP_USAGE.trimEnd(),
   providers: PROVIDERS_USAGE.trimEnd(),
 };

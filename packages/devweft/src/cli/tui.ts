@@ -4,8 +4,13 @@
 // command connects through `LoopbackClient`, follows the consumed SSE
 // stream resumed by Last-Event-ID, and never opens the store itself.
 //
-// Non-TTY stdin/stdout (or an Ink initialisation failure) degrades to the
-// plain CLI line output of the same feed — no box-drawing, no ANSI
+// A non-TTY stdout (pipe, redirect, CI) degrades to a bounded one-shot
+// plain-lines replay of the stored events and exits 0 — the same
+// degradation `status --project` applies to its replay
+// (app-e2e-tui-non-tty-oneshot, D4) — so scripts can snapshot the feed
+// without a live follow that never ends. Non-interactive stdin with a TTY
+// stdout (and an Ink initialisation failure on a TTY) degrades to the
+// plain CLI line streaming of the same feed — no box-drawing, no ANSI
 // full-screen control, no keyboard block — the `logs -f` shape. Plain CLI
 // commands and `logs -f` stay first-class; the TUI is one more client.
 
@@ -16,7 +21,7 @@ import { parseArgs } from 'node:util';
 import { loadavg, totalmem, freemem, cpus as hostCpus } from 'node:os';
 import { detectDeviceProfile, createLiveProbe } from '../device/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { LoopbackClient, EXIT_OK, EXIT_USAGE } from './client.ts';
+import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXIT_FAILURE } from './client.ts';
 import type { ClientOutcome } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
@@ -66,6 +71,18 @@ export interface TuiApiClient {
     signal: AbortSignal;
     retryWindowMs?: number;
     roots?: DataRoots;
+  }): Promise<{ lastId: number; interrupted: boolean; message?: string }>;
+  /**
+   * Bounded one-shot replay (the `status --project` shape): stored events
+   * after `afterId`, ending deterministically on the server's
+   * `replay-complete` marker. The non-TTY `tui` branch reads through this
+   * and never follows live events (app-e2e-tui-non-tty-oneshot, D4).
+   */
+  readEventsOnce(opts: {
+    afterId: number;
+    onEvent: (event: Record<string, unknown>) => void;
+    signal?: AbortSignal | undefined;
+    roots?: DataRoots | undefined;
   }): Promise<{ lastId: number; interrupted: boolean; message?: string }>;
 }
 
@@ -160,7 +177,7 @@ export interface TuiCommandOptions {
 
 const TUI_USAGE =
   'Usage: devweft tui [--project <id>] [--json] [--setup]\n' +
-  '  tui   Ink bounded live view over the event stream (loopback client; degrades to plain lines when not a TTY)\n' +
+  '  tui   Ink bounded live view over the event stream (loopback client; a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0)\n' +
   '        --setup  walk the setup wizard once (discovery, vault, recipes, roles) and exit\n';
 
 interface TaskRowBody {
@@ -329,9 +346,57 @@ function readTaskLogLines(roots: DataRoots, taskId: string | null): string[] {
 }
 
 /**
+ * Non-TTY one-shot (app-e2e-tui-non-tty-oneshot, D4): print the bounded
+ * stored-event replay as plain lines (one JSON object per event with
+ * `--json`) and exit 0 without following live events — through
+ * `readEventsOnce`, the same bounded replay `status --project` uses, which
+ * ends on the server's `replay-complete` marker. A stream that drops before
+ * the marker keeps the lines already printed, names the interruption on
+ * stderr and exits 1 (the `logs --events` contract, #79): a partial replay
+ * is never reported as a successful snapshot. A caller abort is a clean
+ * stop, not an interruption.
+ */
+async function runNonTtyOnce(
+  options: TuiCommandOptions,
+  io: CliIo,
+  client: TuiApiClient,
+): Promise<number> {
+  const controller = new AbortController();
+  const signal = options.signal ?? controller.signal;
+  const onSig = (): void => controller.abort();
+  if (!options.signal) {
+    process.once('SIGINT', onSig);
+    process.once('SIGTERM', onSig);
+  }
+  try {
+    const outcome = await client.readEventsOnce({
+      afterId: 0,
+      signal,
+      roots: options.roots,
+      onEvent: (event) => {
+        if (options.json) io.stdout(`${jsonLine(event)}\n`);
+        else io.stdout(`${formatPlainLine(event)}\n`);
+      },
+    });
+    if (outcome.interrupted) {
+      io.stderr(`devweft tui: ${outcome.message ?? 'event stream interrupted before replay completed'} (last event id ${outcome.lastId})\n`);
+      return EXIT_FAILURE;
+    }
+    return EXIT_OK;
+  } finally {
+    if (!options.signal) {
+      process.removeListener('SIGINT', onSig);
+      process.removeListener('SIGTERM', onSig);
+    }
+  }
+}
+
+/**
  * Degraded plain streaming: print each event as one sanitised line (or one
  * JSON object with `--json`), following the same Last-Event-ID resume as
- * interactive `logs -f`. Never blocks on keyboard input.
+ * interactive `logs -f`. Never blocks on keyboard input. Reached only from
+ * a TTY stdout (non-interactive stdin, or an Ink initialisation failure):
+ * a non-TTY stdout takes the bounded one-shot above instead.
  */
 async function runDegraded(
   options: TuiCommandOptions,
@@ -468,9 +533,17 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
 
   const stdinTTY = options.stdinIsTTY ?? process.stdin.isTTY === true;
   const stdoutTTY = options.stdoutIsTTY ?? io.isTTY ?? process.stdout.isTTY === true;
-  const interactive = stdinTTY && stdoutTTY;
 
-  if (!interactive) {
+  if (!stdoutTTY) {
+    // Non-TTY stdout (app-e2e-tui-non-tty-oneshot, D4): a bounded one-shot
+    // plain-lines replay of the stored events, exiting 0 — never a live
+    // follow, which streams forever into a pipe. Scripts and CI can use it
+    // as a snapshot.
+    return runNonTtyOnce(options, io, client);
+  }
+  if (!stdinTTY) {
+    // TTY stdout but scripted stdin: degrade to plain streaming lines (the
+    // no-keyboard-block path); there is no terminal to drive the Ink view.
     return runDegraded(options, io, client);
   }
 

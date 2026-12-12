@@ -6,7 +6,7 @@ Plain-Node `devweft` subcommands (`status`, `tasks`, `logs -f`, `approve`, `ui`,
 ## Requirements
 
 ### Requirement: CLI subcommands
-The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`, `tasks`, `task`, `project`, `logs`, `approve`, `ui`, `doctor`, `config`, `tui` and `serve`. Client subcommands SHALL use only the `client-api` contracts, never the store; `serve` SHALL open the store, start the loopback API and the scheduler tick. (DW-003, DW-024; ADR-020 as amended by ADR-038; ADR-018)
+The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`, `tasks`, `task`, `project`, `logs`, `approve`, `ui`, `doctor`, `config`, `tui` and `serve`. Client subcommands SHALL use only the `client-api` contracts, never the store; `serve` SHALL open the store, start the loopback API and the scheduler tick. Non-TTY `tui` SHALL print a bounded plain-lines replay and exit 0. (DW-003, DW-024; ADR-020 as amended by ADR-038; ADR-018)
 
 #### Scenario: Happy-path subcommands succeed
 - **WHEN** a user runs `devweft status`, `tasks`, `doctor`, or `config` while admitted and the controller is reachable
@@ -51,6 +51,14 @@ The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`,
 #### Scenario: No completion marker degrades to counts without annotations
 - **WHEN** a user runs `devweft status --project <id>` and the peer holds the stream open but never sends the replay-completion marker
 - **THEN** the CLI prints the task counts with no ambiguous-attempt annotations and exits `0` in bounded time rather than following forever
+
+#### Scenario: Non-TTY tui is a one-shot
+- **WHEN** a user runs `devweft tui --project <id>` with stdout redirected to a file or pipe
+- **THEN** the command prints the bounded stored-event replay as plain lines and exits 0 within a bounded time, without following live events
+
+#### Scenario: TTY tui remains interactive
+- **WHEN** a user runs `devweft tui` in a terminal
+- **THEN** the Ink view opens, keyboard navigation works, and quit keys (q / Ctrl-C) exit 0
 
 ### Requirement: CLI exit codes
 CLI exit codes SHALL be `0` ok, `1` failure, `2` usage error, `3` not admitted, `4` controller unreachable, and SHALL be documented in `--help` output for every subcommand. (DW-003, DW-022; ADR-020)

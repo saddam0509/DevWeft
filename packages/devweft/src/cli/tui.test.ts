@@ -56,7 +56,47 @@ function fakeClient(events: Array<Record<string, unknown>>): TuiApiClient {
       for (const e of events) opts.onEvent(e);
       return { lastId: typeof events[events.length - 1]?.id === 'number' ? (events[events.length - 1]?.id as number) : 0, interrupted: false };
     },
+    readEventsOnce: async (opts) => {
+      for (const e of events) opts.onEvent(e);
+      return { lastId: typeof events[events.length - 1]?.id === 'number' ? (events[events.length - 1]?.id as number) : 0, interrupted: false };
+    },
   };
+}
+
+// Bounded-replay seam (app-e2e-tui-non-tty-oneshot, D4): records which read
+// the non-TTY branch takes. `followEvents` is modelled as a live follow that
+// never ends on its own — it only returns once the caller aborts, exactly
+// like the real SSE follow on an idle controller — so a regression to the
+// follow path hangs instead of silently passing. `readEventsOnce` replays
+// the stored events and ends at the server's replay-complete marker.
+function replayClient(events: Array<Record<string, unknown>>): TuiApiClient & { calls: { follow: number; once: number } } {
+  const calls = { follow: 0, once: 0 };
+  const client: TuiApiClient = {
+    request: async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
+      if (path.startsWith('/v1/tasks')) {
+        return { ok: true, value: { tasks: [] } as unknown as T };
+      }
+      void method;
+      return { ok: false, exitCode: 1, message: 'not found' };
+    },
+    followEvents: async (opts) => {
+      calls.follow += 1;
+      opts.onOpen?.();
+      for (const e of events) opts.onEvent(e);
+      // Live follow: stays open until aborted (the pre-fix hang).
+      await new Promise<void>((resolvePromise) => {
+        if (opts.signal.aborted) resolvePromise();
+        else opts.signal.addEventListener('abort', () => resolvePromise(), { once: true });
+      });
+      return { lastId: typeof events[events.length - 1]?.id === 'number' ? (events[events.length - 1]?.id as number) : 0, interrupted: false };
+    },
+    readEventsOnce: async (opts) => {
+      calls.once += 1;
+      for (const e of events) opts.onEvent(e);
+      return { lastId: typeof events[events.length - 1]?.id === 'number' ? (events[events.length - 1]?.id as number) : 0, interrupted: false };
+    },
+  };
+  return Object.assign(client, { calls });
 }
 
 test('non-TTY stdout degrades to plain lines with no ANSI (scenario: Non-TTY stdout degrades to plain lines)', async () => {
@@ -80,6 +120,104 @@ test('non-TTY stdout degrades to plain lines with no ANSI (scenario: Non-TTY std
     assert.match(text, /task-ready 2/);
     assert.ok(!/\x1b\[/.test(text), 'no ANSI escapes in degraded output');
     assert.ok(!/[┌┐└┘│─]/.test(text), 'no box-drawing in degraded output');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// app-e2e-tui-non-tty-oneshot (D4, DW-003/DW-024; ADR-020): piped `tui` is a
+// one-shot. It prints the bounded stored-event replay as plain lines and
+// exits 0 without subscribing to live events — the same degradation
+// `status --project` applies to its replay. Pre-fix the non-TTY branch called
+// the live follow and hung (evidence REPORT §27: timeout had to kill both
+// probes); the live-follow fake above never returns on its own, so this test
+// hangs pre-fix instead of passing.
+test('non-TTY tui is a one-shot bounded replay with no live follow (scenario: Non-TTY tui is a one-shot)', async () => {
+  const { roots, home } = tempRoots();
+  try {
+    const { io, stdout, stderr } = captureIo();
+    const client = replayClient([
+      { id: 1, kind: 'log', payload: { line: 'stored replay' } },
+      { id: 2, kind: 'task-ready', payload: { taskId: 't1' } },
+    ]);
+    const code = await runTuiCommand({
+      roots,
+      args: ['--project', 'e2eproj'],
+      json: false,
+      client,
+      stdinIsTTY: false,
+      stdoutIsTTY: false,
+    }, io);
+    assert.equal(code, 0, stderr.join(''));
+    assert.equal(client.calls.once, 1, 'non-TTY branch reads the bounded stored-event replay');
+    assert.equal(client.calls.follow, 0, 'non-TTY branch never subscribes to the live follow');
+    const lines = stdout.join('').trim().split('\n').filter(Boolean);
+    assert.equal(lines.length, 2, 'one plain line per replayed event, nothing more');
+    assert.match(stdout.join(''), /log 1/);
+    assert.match(stdout.join(''), /task-ready 2/);
+    assert.ok(!/\x1b\[/.test(stdout.join('')), 'no ANSI escapes in the one-shot output');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('non-TTY tui --json is a bounded one-shot too (scenario: Non-TTY tui is a one-shot)', async () => {
+  const { roots, home } = tempRoots();
+  try {
+    const { io, stdout, stderr } = captureIo();
+    const client = replayClient([{ id: 1, kind: 'log', payload: { line: 'x' } }]);
+    const code = await runTuiCommand({
+      roots,
+      args: ['--project', 'e2eproj', '--json'],
+      json: true,
+      client,
+      stdinIsTTY: false,
+      stdoutIsTTY: false,
+    }, io);
+    assert.equal(code, 0, stderr.join(''));
+    assert.equal(client.calls.once, 1);
+    assert.equal(client.calls.follow, 0, 'the --json one-shot never follows live events');
+    const lines = stdout.join('').trim().split('\n').filter(Boolean);
+    assert.equal(lines.length, 1);
+    assert.equal((JSON.parse(lines[0] as string) as Record<string, unknown>).kind, 'log');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('non-TTY tui exits non-zero when the bounded replay is interrupted (scenario: Non-TTY tui is a one-shot)', async () => {
+  // A stream that drops before its replay-complete marker must not be
+  // reported as a successful snapshot (the `logs --events` contract, #79):
+  // the partial lines already printed stay, the drop is named on stderr,
+  // and the exit is failure — never a silent 0 over a partial replay.
+  const { roots, home } = tempRoots();
+  try {
+    const { io, stdout, stderr } = captureIo();
+    const client: TuiApiClient = {
+      request: async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
+        void method;
+        void path;
+        return { ok: false, exitCode: 1, message: 'not found' } as ClientOutcome<T>;
+      },
+      followEvents: async () => {
+        throw new Error('non-TTY tui must not follow live events');
+      },
+      readEventsOnce: async (opts) => {
+        opts.onEvent({ id: 1, kind: 'log', payload: { line: 'partial' } });
+        return { lastId: 1, interrupted: true, message: 'event stream interrupted before replay completed: stream ended' };
+      },
+    };
+    const code = await runTuiCommand({
+      roots,
+      args: ['--project', 'e2eproj'],
+      json: false,
+      client,
+      stdinIsTTY: false,
+      stdoutIsTTY: false,
+    }, io);
+    assert.equal(code, 1, 'interrupted replay is a failure, not a successful snapshot');
+    assert.match(stdout.join(''), /partial/, 'lines replayed before the drop stay printed');
+    assert.match(stderr.join(''), /interrupted before replay completed/, stderr.join(''));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -205,6 +343,7 @@ function projectClient(data: FakeProjectData, calls: string[]): TuiApiClient {
       return { ok: false, exitCode: 404, message: 'not found' };
     },
     followEvents: async () => ({ lastId: 0, interrupted: false }),
+    readEventsOnce: async () => ({ lastId: 0, interrupted: false }),
   };
 }
 
@@ -254,6 +393,7 @@ function commandClient(handler: (method: string, path: string, body: unknown) =>
       return handler(method, path, body) as ClientOutcome<T>;
     },
     followEvents: async () => ({ lastId: 0, interrupted: false }),
+    readEventsOnce: async () => ({ lastId: 0, interrupted: false }),
   };
   return Object.assign(client, { calls });
 }
@@ -357,6 +497,7 @@ function setupClient(responses: Record<string, ClientOutcome<unknown>>): { clien
       return { ok: false, exitCode: 404, message: 'not found' } as ClientOutcome<T>;
     },
     followEvents: async () => ({ lastId: 0, interrupted: false }),
+    readEventsOnce: async () => ({ lastId: 0, interrupted: false }),
   };
   return { client, fixture };
 }

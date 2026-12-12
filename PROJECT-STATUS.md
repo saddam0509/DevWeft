@@ -11,7 +11,7 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 - **Integrated:** `sea-embed-web-ui-assets` — packaged `GET /` 200 from binary alone; REVIEW `4feb0a32` finished; `openspec validate --all --strict` 45/45 after living `repository-build` length fix (`baed9ab`).
 - **Capability audit:** `docs/research/evidence/product-capability-audit-2026-12-12/` — ROADMAP mostly `partial`; M10-06 defective on foundation until OA-20; no tags/releases.
 - **M10-06:** evidence ready (`m10-06-reconcile-2026-12-12/`); PR #97 CI green on committed SHA; +53 Seatbelt test uncommitted in worker `c5ba1b22` worktree; REVIEW `f7f40df3` still OA-20 (do not force-release).
-- **Next wave:** packaged SEA reinstall with embedded UI + human-style Playwright/CLI/TUI E2E (group `mandate-e2e`). BLA deferred until functional baseline.
+- **SEA reinstall PASS:** evidence `docs/research/evidence/ubuntu-sea-reinstall-2026-12-13/`; packaged GET / 200 from binary alone (architect recheck). Live preview: managed terminal `devweft-app-preview` on http://127.0.0.1:44851/ (use `devweft ui` for bootstrap). APP-E2E worker `e1cab11a` in progress. BLA deferred.
 - **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Primary Claude + Codex quota; **do not hand back** while they remain unavailable. Website preview: http://127.0.0.1:4173/
 - **Owner blockers:** OA-20; #29 + OA-11/15/17; website publication; optional OA-21.
 

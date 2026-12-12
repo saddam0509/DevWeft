@@ -2760,6 +2760,10 @@ class ContinuationEndToEnd(unittest.TestCase):
     and a working holder is not woken again (ops-nonblocking-development drill)."""
 
     def setUp(self):
+        # This fixture tests scheduling, not the host's unrelated RAM pressure.
+        original_memory = w.mem_available_gib
+        w.mem_available_gib = lambda: 16.0
+        self.addCleanup(setattr, w, "mem_available_gib", original_memory)
         orig = w._git_state_for_integration
         w._git_state_for_integration = lambda _cfg: {"merge_in_progress": False, "clean": True}
         self.addCleanup(setattr, w, "_git_state_for_integration", orig)
@@ -3023,6 +3027,128 @@ class CleanupCandidateEndToEnd(unittest.TestCase):
         self.assertEqual(json.loads((self.fx / "killed.jsonl").read_text())["id"], "old")
         self.assertEqual(r["cleanup_candidates"], ["w1"])  # alert-only; only `old` was stopped
 
+
+
+class ActualTerminalRecovery(unittest.TestCase):
+    """Regression fixtures transcribed from the Dec 12 Claude/Codex screenshots."""
+    ZONE = "Asia/Dhaka"
+    CLAUDE = "You've hit your weekly limit · resets Dec 13, 3pm (Asia/Dhaka)"
+    CODEX = ("■ You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), "
+             "visit https://chatgpt.com/settings/usage to purchase more credits or try again at\n"
+             "2:41 AM.\n⚠ 5h limit: 26% left · resets at 4:40 PM · /status\nAsk Codex to do anything")
+
+    @staticmethod
+    def dhaka(day, hour, minute=0):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        return datetime(2026, 12, day, hour, minute, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+
+    def test_actual_weekly_reset(self):
+        self.assertEqual(w.parse_quota_reset(self.CLAUDE, self.dhaka(12, 13, 43), self.ZONE),
+                         self.dhaka(13, 15))
+
+    def test_actual_wrapped_codex_error_ignores_footer(self):
+        self.assertEqual(w.parse_quota_reset(self.CODEX, self.dhaka(12, 2, 37), self.ZONE),
+                         self.dhaka(12, 2, 41))
+
+    def test_legacy_episode_reset_and_independent_probe(self):
+        now = self.dhaka(12, 13, 43)
+        entries = roster(live_entries(arch1={"name":"architect", "tool":"claude", "status":"errored", "running":True},
+                                       bak1={"name":"architect-backup", "tool":"codex", "status":"idle", "running":True}))
+        state = {"lease_class_history":{"architect":[[self.dhaka(12, 13, 20), "quota"]],
+                                       "architect-backup":[[self.dhaka(12, 2, 37), "quota"]]},
+                 "quota_evidence":{"arch1":{"last_ts":now-120}, "bak1":{"last_ts":now-120}}}
+        c = cfg(quota_timezone=self.ZONE)
+        cl = classes(arch1="quota", bak1="quota", cur1="available")
+        hist = w._record_classifications(state, entries, cl, now, {"arch1":self.CLAUDE, "bak1":self.CODEX}, c)
+        self.assertEqual(w._quota_resets(state), {"arch1":self.dhaka(13, 15), "bak1":self.dhaka(12, 2, 41)})
+        lease = arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=7, acked_epoch=7,
+                           probe={"epoch":7, "n":2, "t":w.iso_ts(self.dhaka(12,13,20))})
+        a = w.plan_lease(lease, entries, cl, hist, False, now, {}, [], c, quota_resets=w._quota_resets(state))
+        self.assertEqual(a[0].get("to_id"), "bak1", a)
+        self.assertEqual(a[0].get("n"), 1)
+        w._record_classifications(state, entries, cl, now+600, {"arch1":self.CLAUDE, "bak1":self.CODEX}, c)
+        self.assertEqual(w._quota_resets(state)["bak1"], self.dhaka(12, 2, 41))
+
+    def test_due_reset_bypasses_pre_reset_cooldown(self):
+        l = arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=7, acked_epoch=7,
+                       probe={"architect-backup":{"epoch":7,"n":12,"t":w.iso_ts(NOW-60)}})
+        a = plan(lease=l, cls=classes(arch1="quota",bak1="quota"),
+                 resets={"arch1":NOW+10000,"bak1":NOW-10})
+        self.assertEqual(a[0].get("to_name"),"architect-backup")
+        self.assertEqual(a[0].get("n"),13)
+
+    def test_role_matches_roster_for_both_transition_types(self):
+        l = arch_lease("cur1","architect-backup-cursor",role="backup",epoch=7,acked_epoch=7)
+        for kind, name, sid, role in (("handback","architect-backup","bak1","backup"),
+                                       ("transfer","architect","arch1","primary")):
+            _, _, new, _ = w._apply_lease_action({"kind":kind,"to_id":sid,"to_name":name}, l, [], [], True, cfg())
+            self.assertEqual(new["role"],role)
+            self.assertEqual(new["holder"],sid)
+
+    def test_failed_backup_transfers_to_verified_primary_without_checkpoint(self):
+        l=arch_lease("bak1","architect-backup",role="backup",epoch=7,acked_epoch=7)
+        a=plan(lease=l, cls=classes(arch1="available",bak1="quota"),
+               hist={"architect":[[NOW-1000,"available"]],"architect-backup":[[NOW-1000,"quota"]]})
+        self.assertEqual((a[0]["kind"],a[0]["to_name"]),("transfer","architect"))
+
+    def test_explicit_probe_ack_and_handback_without_working_sample(self):
+        from unittest.mock import patch
+        now=self.dhaka(12,13,43)
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); fx=root/"fx"; fx.mkdir()
+            with patch.dict(os.environ,{"DEVWEFT_WATCHDOG_HOME":str(root/"home"),"DEVWEFT_WATCHDOG_FIXTURE":str(fx)}), \
+                 patch.object(w,"mem_available_gib",return_value=16.0), \
+                 patch.object(w,"_git_state_for_integration",return_value={"merge_in_progress":False,"clean":True}), \
+                 patch.object(w.time,"time",return_value=now) as clock:
+                w.ensure_home()
+                w.save_json(w.home()/"config.json", {"quota_timezone":self.ZONE})
+                w.save_json(w.home()/"state.json", {"lease_class_history":{
+                    "architect":[[self.dhaka(12,13,20),"quota"]],"architect-backup":[[self.dhaka(12,2,37),"quota"]]},
+                    "quota_evidence":{"arch1":{"last_ts":now-120},"bak1":{"last_ts":now-120}}})
+                w.save_lease(arch_lease("cur1","architect-backup-cursor",role="backup",epoch=7,acked_epoch=7,
+                                       since=w.iso_ts(now-3600),probe={"epoch":7,"n":2,"t":w.iso_ts(now-1200)}))
+                (fx/"snapshot.json").write_text(json.dumps({"sessions":[
+                    sess("arch1","errored",tool="claude",name="architect"),
+                    sess("bak1","idle",tool="codex",name="architect-backup"),
+                    sess("cur1","idle",tool="cursor",name="architect-backup-cursor")]}))
+                (fx/"tasks.json").write_text("[]")
+                (fx/"pane-arch1.txt").write_text(self.CLAUDE)
+                (fx/"pane-bak1.txt").write_text(self.CODEX)
+                r=w.check(); self.assertEqual(r["lease_actions"][0].get("to_id"),"bak1")
+                pr=w.load_lease()["probe"]["architect-backup"]
+                self.assertEqual(pr["session_id"],"bak1")
+                clock.return_value=now+3
+                # Non-target and wrong nonce must never acknowledge.
+                with patch.dict(os.environ,{"AGENT_MANAGER_SESSION_ID":"cur1"}):
+                    self.assertEqual(w.main(["lease","probe-ack","--nonce",pr["nonce"]]),3)
+                with patch.dict(os.environ,{"AGENT_MANAGER_SESSION_ID":"bak1"}):
+                    self.assertEqual(w.main(["lease","probe-ack","--nonce","wrong"]),3)
+                    self.assertEqual(w.main(["lease","probe-ack","--nonce",pr["nonce"]]),0)
+                    self.assertEqual(w.main(["lease","check"]),3)  # still no authority
+                clock.return_value=now+120
+                r=w.check(); self.assertEqual(w.load_lease()["state"],"handback-pending",r)
+                self.assertEqual(w.load_lease()["holder"],"cur1")
+                with patch.dict(os.environ,{"AGENT_MANAGER_SESSION_ID":"cur1"}):
+                    self.assertEqual(w.main(["lease","handback-ready"]),0)
+                clock.return_value=now+240
+                w.check(); l=w.load_lease()
+                self.assertEqual((l["holder"],l["role"],l["epoch"]),("bak1","backup",8))
+                self.assertNotEqual(l["acked_epoch"],l["epoch"])
+                with patch.dict(os.environ,{"AGENT_MANAGER_SESSION_ID":"bak1"}):
+                    self.assertEqual(w.main(["lease","ack"]),0)
+                # Old quota banner must not immediately force another failover.
+                clock.return_value=now+480
+                w.check()
+                self.assertEqual(w.load_lease()["holder"],"bak1")
+                self.assertEqual(w.load_json(w.home()/"state.json",{})["architect_classifications"]["bak1"],"available")
+                # A genuinely new error with a different reset must invalidate the old ack.
+                (fx/"pane-bak1.txt").write_text("You've hit your usage limit. Upgrade to Pro or try again at 4:40 PM.")
+                clock.return_value=now+500
+                w.check()
+                state=w.load_json(w.home()/"state.json",{})
+                self.assertEqual(state["architect_classifications"]["bak1"],"quota")
+                self.assertEqual(state["quota_evidence"]["bak1"]["reset_ts"],self.dhaka(12,16,40))
 
 if __name__ == "__main__":
     unittest.main()

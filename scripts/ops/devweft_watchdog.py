@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import select
 import signal
 import subprocess
@@ -61,6 +62,7 @@ DEFAULTS = {
     "backup_tools": {"architect-backup": "codex", "architect-backup-cursor": "cursor"},
     "failover_confirm_s": {"dead": 180, "quota": 180, "context": 180, "errored-sustained": 900},
     "handback_stable_s": 600,
+    "quota_timezone": None,      # CLI local zone; configurable IANA name
     "probe_interval_s": 1800,       # bounded quota-recovery probes per target+epoch
     "max_probes": 12,
     "ack_timeout_s": 600,
@@ -281,8 +283,33 @@ def classify(session, pane_text: str, agent_alive, cfg: dict) -> str:
 # Quota reset banners: "You've hit your 5-hour limit · resets 3:10pm (Asia/Dhaka)" (Claude),
 # "You've hit your usage limit. ... try again in 2h 15m." (Codex, relative), "resets in 45m".
 _RESET_CLOCK_RE = re.compile(
-    r"resets?\s+(?:at\s+)?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([aApP][mM])?\s*(?:\(([^)]+)\))?",
-    re.I)
+    r"(?P<prefix>resets?\s+(?:at\s+)?|try\s+again\s+at\s+)"
+    r"(?:(?P<month>Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+"
+    r"(?P<day>\d{1,2})(?:,?\s+(?P<year>\d{4}))?,?\s+)?"
+    r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?(?::(?P<second>\d{2}))?\s*"
+    r"(?P<ampm>[aApP][mM])?\s*(?:\((?P<zone>[^)]+)\))?", re.I)
+_QUOTA_BANNER_RE = re.compile(
+    r"(?im)^\s*[^\w\s]*\s*(?:you['’]ve hit your [^\n]*?limit|you have reached your usage limit|quota (?:exceeded|exhausted)|rate limit exceeded)\b")
+
+
+def _quota_banner(pane_text: str) -> str:
+    """Last actual error, not an unrelated quota footer or the entire scrollback."""
+    text = pane_text or ""
+    matches = list(_QUOTA_BANNER_RE.finditer(text))
+    if not matches:
+        return ""
+    lines = text[matches[-1].start():].strip().splitlines()
+    # A terminal may wrap the reset onto its next line. Do not include unrelated
+    # output, changing token counters or the next user prompt in the fingerprint.
+    banner = lines[0].strip()
+    for line in lines[1:4]:
+        if re.match(r"^\s*(?:\d{1,2}:\d{2}\s*[aApP][mM]|(?:try again|resets?)\b|\(Asia/)", line, re.I):
+            banner += " " + line.strip()
+        else:
+            break
+    return banner
+
+
 _RESET_REL_RE = re.compile(
     r"(?:resets?\s+in|try\s+again\s+in)\s+"
     r"(?:(\d+)\s*h(?:\s|,)?\s*)?(?:(\d+)\s*m(?:in(?:utes?)?)?\s*)?(?:(\d+)\s*s\s*)?",
@@ -305,15 +332,9 @@ def _load_tz(name: str):
     return tz
 
 
-def parse_quota_reset(pane_text: str, now: float) -> float | None:
-    """Parse a quota reset time (epoch seconds) from a pane tail, or None.
-
-    Handles Claude's "resets 3:10pm (Asia/Dhaka)" (named zone via zoneinfo; a bare local time
-    is read as UTC offset unknown and is NOT guessed - returns None rather than a wrong instant)
-    and relative forms ("resets in 45m", "try again in 2h 15m"). A clock time already past today
-    is read as tomorrow. The caller passes its own reference `now` (fake-clock testable).
-    """
-    text = pane_text or ""
+def parse_quota_reset(pane_text: str, now: float, local_zone: str | None = None) -> float | None:
+    """Parse a reset anchored to the original error time, never to each poll."""
+    text = _quota_banner(pane_text) or (pane_text or "")
     m = _RESET_REL_RE.search(text)
     if m and any(g is not None for g in m.groups()):
         secs = int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3) or 0)
@@ -322,27 +343,39 @@ def parse_quota_reset(pane_text: str, now: float) -> float | None:
     m = _RESET_CLOCK_RE.search(text)
     if not m:
         return None
-    raw_hour = int(m.group(1))
-    minute = int(m.group(2))
-    second = int(m.group(3) or 0)
-    if raw_hour > 23 or minute > 59 or second > 59:
+    g = m.groupdict()
+    hour, minute, second = int(g["hour"]), int(g["minute"] or 0), int(g["second"] or 0)
+    ampm = (g["ampm"] or "").lower()
+    if hour > 23 or minute > 59 or second > 59 or (ampm and not 1 <= hour <= 12):
         return None
-    ampm = (m.group(4) or "").lower()
-    if ampm and not 1 <= raw_hour <= 12:
+    if not ampm and g["minute"] is None:
         return None
-    hour = raw_hour % 12
-    if ampm == "pm":
-        hour += 12
-    elif ampm == "" and hour < 12:
-        return None  # no meridiem and no zone: ambiguous local time, do not guess
-    tz_name = (m.group(5) or "").strip()
-    tz = _load_tz(tz_name) if tz_name else None
+    if ampm:
+        hour = hour % 12 + (12 if ampm == "pm" else 0)
+    zone = (g["zone"] or "").strip()
+    if zone:
+        tz = _load_tz(zone)
+    elif g["prefix"].lower().startswith("try") or (g["month"] and ampm):
+        tz = _load_tz(local_zone) if local_zone else datetime.fromtimestamp(now).astimezone().tzinfo
+    else:
+        return None
     if tz is None:
         return None
     ref = datetime.fromtimestamp(now, tz=tz)
-    candidate = ref.replace(hour=hour, minute=minute, second=second, microsecond=0)
-    if candidate.timestamp() <= now:
-        candidate += timedelta(days=1)
+    try:
+        if g["month"]:
+            month = "jan feb mar apr may jun jul aug sep oct nov dec".split().index(g["month"][:3].lower()) + 1
+            year = int(g["year"] or ref.year)
+            if not g["year"] and ref.month == 12 and month == 1:
+                year += 1
+            candidate = ref.replace(year=year, month=month, day=int(g["day"]), hour=hour,
+                                    minute=minute, second=second, microsecond=0)
+        else:
+            candidate = ref.replace(hour=hour, minute=minute, second=second, microsecond=0)
+            if candidate.timestamp() < now:
+                candidate += timedelta(days=1)
+    except ValueError:
+        return None
     return candidate.timestamp()
 
 
@@ -453,13 +486,18 @@ def _sustained_available(sid: str | None, name: str, roster_view: dict, classifi
         return _ordinary_idle_ok(sid, name, roster_view, classifications, history_of_classes, now, cfg)
     # quota history: positive post-probe evidence frame only
     if _probe_acked(lease, name):
-        return True
+        pr = _probe_entry(lease or {}, name)
+        ack_t = parse_ts(pr.get("ack_t"))
+        last_bad = max((item[0] for item in (history_of_classes or {}).get(name, [])
+                        if item[1] in ("quota", "context", "errored-sustained-candidate")), default=0)
+        if ack_t is not None and ack_t >= last_bad and (not pr.get("session_id") or pr["session_id"] == sid):
+            return True
     if entry.get("status") != "working":
         return False
     # working is evidence only when it post-dates a bounded probe for this epoch
     pr = _probe_entry(lease or {}, name) if lease is not None else {}
-    if not pr:
-        return False
+    if not pr or pr.get("nonce"):
+        return False  # new probes require explicit acknowledgement
     probe_t = parse_ts(pr.get("t"))
     if probe_t is None:
         return False
@@ -583,8 +621,8 @@ def _probe_entry(lease: dict, target_name: str) -> dict:
         rec = probes.get(target_name)
         if isinstance(rec, dict):
             return rec if rec.get("epoch") == lease.get("epoch") else {}
-    if isinstance(probes, dict) and probes.get("epoch") == lease.get("epoch"):
-        return probes  # legacy flat record
+    if isinstance(probes, dict) and probes.get("epoch") == lease.get("epoch") and target_name == "architect":
+        return probes  # old watchdog probed Claude only
     return {}
 
 
@@ -628,6 +666,7 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
     primary_name, backups = _lease_names(cfg)
     holder = lease.get("holder")
     holder_name = lease.get("holder_name")
+    holder_role = "primary" if holder_name == primary_name else "backup"
     holder_entry = (roster_view or {}).get(holder) if holder else None
     holder_class = (classifications or {}).get(holder) if holder else None
     if holder_class is None and holder_entry is not None:
@@ -637,6 +676,8 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
     merge = bool(git.get("merge_in_progress"))
     clean = git.get("clean", True)
     review_held = any((r.get("owner") == holder) for r in (review_claims or []))
+    holder_hist_name = (holder_entry or {}).get("name") or holder_name
+    holder_failed = _confirm_class(holder_class, _since_of(history_of_classes, holder_hist_name), now, cfg)
     failed_activation = lease.get("activation_failed") if isinstance(lease.get("activation_failed"), dict) else {}
     failed_this_epoch = bool(failed_activation) and failed_activation.get("epoch") == lease.get("epoch")
 
@@ -645,21 +686,27 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
         priority order: per target+epoch budget, gated until a known quota reset."""
         interval = int(cfg.get("probe_interval_s", DEFAULTS.get("probe_interval_s", 1800)))
         budget = int(cfg.get("max_probes", DEFAULTS.get("max_probes", 12)))
+        names = sorted(names, key=lambda name: (quota_resets or {}).get(_find_by_name(roster_view, name)) is None)
         for name in names:
             if not allow_holder and name == holder_name:
                 continue
             sid = _find_by_name(roster_view, name)
             if sid is None:
                 continue
-            if (classifications or {}).get(sid) not in ("quota", "context", "errored-sustained-candidate"):
-                continue
+            cls = (classifications or {}).get(sid)
+            if cls not in ("quota", "context", "errored-sustained-candidate"):
+                if not (cls == "available" and _had_quota_history(name, history_of_classes)
+                        and not _sustained_available(sid, name, roster_view, classifications, history_of_classes, now, cfg, lease)
+                        and (roster_view.get(sid) or {}).get("status") in ("idle", "finished")):
+                    continue
             reset_at = (quota_resets or {}).get(sid)
             if reset_at is not None and now < reset_at:
                 continue
             pr = _probe_entry(lease, name)
             n = pr.get("n", 0) if pr else 0
             last = parse_ts(pr.get("t")) if pr else None
-            if n < budget and (last is None or now - last >= interval):
+            newly_due = reset_at is not None and last is not None and last < reset_at <= now
+            if newly_due or (n < budget and (last is None or now - last >= interval)):
                 return {"kind": "probe-primary", "to_id": sid, "to_name": name, "n": n + 1}
         return None
 
@@ -725,7 +772,7 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
     # terminally failed), the involuntary failover path below must run - it owns the
     # advance/no-architect decision, so ack fencing never strands the planner.
     ack_unacked = lease.get("acked_epoch", lease.get("epoch")) != lease.get("epoch")
-    if (lease.get("role") == "backup" and state in ("active", "handback-pending") and ack_unacked
+    if (holder_role == "backup" and state in ("active", "handback-pending") and ack_unacked
             and not failed_this_epoch
             and not _ack_pending(lease, now, cfg)):
         # _ack_pending() is True once the deadline has expired: fall through so the
@@ -733,8 +780,8 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
         return [{"kind": "nothing", "reason": "ack-pending"}]
 
     # -- ordered recovery / explicit-checkpoint handback (holder is a backup) --
-    if (lease.get("role") == "backup" and state in ("active", "handback-pending")
-            and not ack_unacked and not failed_this_epoch):
+    if (holder_role == "backup" and state in ("active", "handback-pending")
+            and not ack_unacked and not failed_this_epoch and not holder_failed):
         try:
             candidate = _highest_priority_verified(
                 holder_name, roster_view, classifications, history_of_classes, now, cfg,
@@ -779,10 +826,10 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
     # -- a quota-stopped higher-priority member stays `errored` until a message wakes it:
     #    probe bounded per target and epoch --
     probe = None
-    if lease.get("role") == "backup" and state == "active":
+    if holder_role == "backup" and state == "active":
         tried_names = _tried_names(lease)
-        probe = _bounded_probe([n for n in _roster_names(cfg)
-                                if n != holder_name and n not in tried_names])
+        probe = _bounded_probe([n for n in _candidates_above(holder_name, cfg)
+                                if n not in tried_names])
 
     # -- ack pending / undelivered activation: try the next verified target once --
     # A confirmed terminal delivery failure advances immediately; a queued/held/unknown
@@ -839,12 +886,17 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
     if not holder:
         return [{"kind": "nothing", "reason": "no-holder"}]
     # class history is keyed by session name: trust the live roster name over the stored one
-    holder_hist_name = (holder_entry or {}).get("name") or holder_name
-    if not _confirm_class(holder_class, _since_of(history_of_classes, holder_hist_name), now, cfg):
+    if not holder_failed:
         return [probe] if probe else [{"kind": "nothing", "reason": "holder-available-or-brief"}]
     if _transfers_in_window(lease, now, cfg) >= int(cfg.get("max_transfers", DEFAULTS["max_transfers"])):
         return [{"kind": "freeze", "reason": "transfer-limit"}]
     tried = _tried_names(lease)
+    recovered = _highest_priority_verified(holder_name, roster_view, classifications,
+                                           history_of_classes, now, cfg, exclude=set(tried), lease=lease)
+    if recovered is not None:
+        recovered.update({"from_id": holder, "from_name": holder_name, "class": holder_class,
+                          "reason": holder_class, "tried": tried + [recovered["to_name"]]})
+        return [recovered]
     for name in backups:
         if name == holder_name or name in tried:
             continue
@@ -893,11 +945,12 @@ def standby_text(epoch: int, new_holder_name: str, cls_name=None) -> str:
             f"(python3 {script} lease check).")
 
 
-def probe_text(lease: dict) -> str:
+def probe_text(lease: dict, nonce: str | None = None) -> str:
     script = os.path.realpath(__file__)
+    cmd = f"python3 {script} lease probe-ack --nonce {nonce}" if nonce else f"python3 {script} lease check"
     return (f"[devweft-watchdog] Availability probe. Leadership is with {lease.get('holder_name')} at epoch "
             f"{lease.get('epoch')}; you are NOT the architect. Do not assign, approve or integrate. "
-            f"Run only: python3 {script} lease check  and then end your turn. "
+            f"Run only: {cmd} and then end your turn. "
             f"A checkpoint is requested only after bounded fresh verification.")
 
 
@@ -1925,7 +1978,7 @@ def _pane_text(session_id: str) -> str:
 
 
 def _record_classifications(state: dict, roster_view: dict, classifications: dict, now: float,
-                             pane_texts: dict | None = None) -> dict:
+                             pane_texts: dict | None = None, cfg: dict | None = None) -> dict:
     """Persist per-architect class history ({name: [(ts, class), ...]}) and return it.
 
     Also tracks durable quota evidence per session ID (state["quota_evidence"][sid] =
@@ -1955,10 +2008,27 @@ def _record_classifications(state: dict, roster_view: dict, classifications: dic
             series_before = hist.get(name) or []
             in_active_episode = bool(series_before and series_before[-1][1] == "quota"
                                       and ev.get("reset_ts") is not None)
+            prior_observed = ev.get("last_ts")
             ev["last_ts"] = now
-            reset = parse_quota_reset((pane_texts or {}).get(sid, ""), now)
-            if reset is not None and not in_active_episode:
+            pane = (pane_texts or {}).get(sid, "")
+            banner = _quota_banner(pane) or pane.strip()
+            signature = hashlib.sha256(banner.encode()).hexdigest() if banner else None
+            continuing = bool(series_before and series_before[-1][1] == "quota")
+            changed = bool(ev.get("banner_hash") and signature and ev["banner_hash"] != signature)
+            # Upgrade legacy state using the original episode time. A different
+            # valid error starts a new deadline; repeating the same error does not.
+            first = series_before[-1][0] if continuing and not changed and prior_observed is not None else now
+            reset = parse_quota_reset(pane, first, (cfg or {}).get("quota_timezone"))
+            if reset is not None and (not in_active_episode or changed):
+                ev.pop("verified_ts", None)
                 ev["reset_ts"] = reset
+                ev["banner_hash"] = signature
+                ev["first_ts"] = first
+            elif not ev.get("banner_hash") and signature:
+                ev["banner_hash"] = signature
+            if not continuing and reset is None:
+                ev.pop("verified_ts", None)
+                ev.pop("reset_ts", None)
         series = hist.setdefault(name, [])
         if series and series[-1][1] == cls_name:
             continue
@@ -1990,13 +2060,14 @@ def _revalidate_handback(current: dict, action: dict) -> tuple[dict | None, str]
     return current, "ok"
 
 
-def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_run: bool) -> None:
+def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_run: bool, cfg=None):
     """Perform one plan_lease action: mutate the lease file and message via am_send.
 
     Messages are de-duplicated per (epoch, kind): sent_lease_messages in state records them.
     """
     kind = action.get("kind")
     epoch = lease.get("epoch", 1)
+    role = "primary" if action.get("to_name") == _lease_names(cfg or DEFAULTS)[0] else "backup"
     if kind == "transfer":
         new_epoch = epoch + 1
         old_holder, old_name = lease.get("holder"), lease.get("holder_name")
@@ -2005,7 +2076,7 @@ def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_r
                  "class": action.get("class"), "reason": action.get("reason") or action.get("class"),
                  "tried": action.get("tried") or []}
         new_lease = {**lease, "epoch": new_epoch, "holder": action.get("to_id"),
-                     "holder_name": action.get("to_name"), "role": "backup", "state": "active",
+                     "holder_name": action.get("to_name"), "role": role, "state": "active",
                      "since": iso_ts(time.time()), "reason": action.get("reason") or action.get("class"),
                      "acked_epoch": lease.get("acked_epoch", epoch), "hold_until": lease.get("hold_until"),
                      "activation_failed": {}, "handback_ready": False, "handback_ready_meta": None}
@@ -2024,7 +2095,7 @@ def _apply_lease_action(action: dict, lease: dict, done: list, sent: list, dry_r
                  "from_name": old_name, "to": action.get("to_id"), "to_name": action.get("to_name"),
                  "class": "handback", "reason": "handback"}
         new_lease = {**lease, "epoch": new_epoch, "holder": action.get("to_id"),
-                     "holder_name": action.get("to_name"), "role": "primary", "state": "active",
+                     "holder_name": action.get("to_name"), "role": role, "state": "active",
                      "since": iso_ts(time.time()), "reason": "handback",
                      "acked_epoch": lease.get("acked_epoch", epoch), "handback_ready": False,
                      "handback_ready_meta": None, "activation_failed": {}}
@@ -2345,7 +2416,7 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
                         epoch=lease.get("epoch"), reason=message)
                     continue
                 lease = checked
-            key1, key2, new_lease, entry = _apply_lease_action(action, lease, done, [], dry_run)
+            key1, key2, new_lease, entry = _apply_lease_action(action, lease, done, [], dry_run, cfg)
             lease = new_lease
             if kind == "transfer":
                 new_epoch = lease.get("epoch", 1)
@@ -2394,26 +2465,37 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
                                     handback_request_text(lease), done, dry_run,
                                     tool=session_tool(holder, roster_view))
         elif kind == "handback-request":
-            key_req, _, _, _ = _apply_lease_action(action, lease, done, [], dry_run)
+            key_req, _, _, _ = _apply_lease_action(action, lease, done, [], dry_run, cfg)
             _send_lease_message(state, key_req, action.get("to_id"), handback_request_text(lease), done, dry_run,
                                 tool=session_tool(action.get("to_id"), roster_view))
         elif kind == "handback-cancel":
-            _, _, lease, _ = _apply_lease_action(action, lease, done, [], dry_run)
+            _, _, lease, _ = _apply_lease_action(action, lease, done, [], dry_run, cfg)
         elif kind in ("freeze", "no-architect"):
-            _, _, lease, _ = _apply_lease_action(action, lease, done, [], dry_run)
+            _, _, lease, _ = _apply_lease_action(action, lease, done, [], dry_run, cfg)
         elif kind == "probe-primary":
-            target_name = action.get("to_name") or "primary"
-            key = f"{lease.get('epoch', 1)}:probe:{target_name}:{action['n']}"
-            _accepted, _dstate = _send_lease_message(state, key, action.get("to_id"), probe_text(lease), done, dry_run,
-                                   tool=session_tool(action.get("to_id"), roster_view))
-            if _accepted:
-                probes = dict(lease.get("probe") or {})
-                if probes.get("epoch") is not None and target_name not in probes:
-                    probes = {}
-                probes[target_name] = {"epoch": lease.get("epoch", 1), "n": action["n"],
-                                       "t": iso_ts(time.time())}
-                lease = {**lease, "probe": probes}
-                save_lease(lease)
+            if dry_run:
+                continue
+            target_name, target_id = action["to_name"], action["to_id"]
+            epoch = lease.get("epoch", 1)
+            nonce = secrets.token_hex(16)
+            key = f"{epoch}:probe:{target_name}:{action['n']}"
+            def _reserve(current):
+                if not current or current.get("epoch") != epoch or current.get("holder") != lease.get("holder"):
+                    return None, "lease changed"
+                probes = dict(current.get("probe") or {})
+                if "epoch" in probes:
+                    probes = {"architect": probes}  # previous implementation probed Claude only
+                probes[target_name] = {"epoch": epoch, "n": action["n"], "t": iso_ts(time.time()),
+                                       "session_id": target_id, "nonce": nonce}
+                return {**current, "probe": probes}, "reserved"
+            reserved, _ = _mutate_lease(_reserve)
+            if reserved is None:
+                continue
+            lease = reserved
+            _send_lease_message(state, key, target_id, probe_text(lease, nonce), done, False,
+                                tool=session_tool(target_id, roster_view))
+            # A fast response may have written the ack before send returned.
+            lease = load_lease() or lease
     return lease
 
 
@@ -2491,6 +2573,7 @@ def check(dry_run: bool = False) -> dict:
 
     # -- architect lease failover (ADR-040): classify the roster, plan, then perform --
     lease_actions: list[dict] = []
+    classifications: dict[str, str] = {}
     lease_before = lease
     roster_view = _roster_view(snapshot.get("sessions", []), alive_fn)
     if lease is None:
@@ -2514,23 +2597,51 @@ def check(dry_run: bool = False) -> dict:
             lease, _ = _mutate_lease(_recover)
             log("lease-ack-recover", epoch=lease.get("epoch"), holder=lease.get("holder"))
         roster_names = _roster_names(cfg)
-        classifications: dict[str, str] = {}
         pane_texts: dict[str, str] = {}
         for sid, entry in roster_view.items():
             if entry.get("name") not in roster_names:
                 continue
-            pane = _pane_text(sid) if entry.get("status") in ("errored", "idle", "finished") else ""
+            pane = _pane_text(sid) if entry.get("status") in ("errored", "idle", "finished", "waiting") else ""
             pane_texts[sid] = pane
             classifications[sid] = classify(entry, pane, entry.get("alive"), cfg)
         lease = _reconcile_activation_delivery(lease, state, now, fixture=fixture)
-        hist_classes = _record_classifications(state, roster_view, classifications, now, pane_texts)
+        # A completed explicit probe is durable evidence even if the brief
+        # working state was missed. Only suppress an unchanged, expired banner
+        # with a newer acknowledgement and no later manager error event.
+        lease = load_lease() or lease
+        for name in roster_names:
+            sid = _find_by_name(roster_view, name)
+            if not sid:
+                continue
+            pr = _probe_entry(lease, name)
+            ev = state.get("quota_evidence", {}).get(sid, {})
+            ack_t = parse_ts(pr.get("ack_t")) if _probe_acked(lease, name) and pr.get("session_id") == sid else None
+            banner = _quota_banner(pane_texts.get(sid, ""))
+            sig = hashlib.sha256(banner.encode()).hexdigest() if banner else None
+            reset = ev.get("reset_ts")
+            last_fail = (state.get("sessions", {}).get(sid) or {}).get("last_fail", 0) or 0
+            # Preserve verification across the epoch change caused by handback.
+            # Never accept a changed error or a future deadline as recovered.
+            if ack_t is not None and isinstance(reset, (float, int)) and reset <= ack_t:
+                if sig and sig == ev.get("banner_hash") and last_fail <= ack_t:
+                    ev["verified_ts"] = ack_t
+            verified = ev.get("verified_ts", 0) or 0
+            if last_fail > verified and verified:
+                ev.pop("verified_ts", None)
+                verified = 0
+            if (classifications.get(sid) == "quota"
+                    and (roster_view.get(sid) or {}).get("status") in ("idle", "finished")
+                    and isinstance(reset, (float, int)) and reset <= verified
+                    and sig and sig == ev.get("banner_hash") and last_fail <= verified):
+                classifications[sid] = "available"
+        hist_classes = _record_classifications(state, roster_view, classifications, now, pane_texts, cfg)
         if not dry_run:
             # correlate a working observation on a freshly probed quota member with its probe
             for _name in _roster_names(cfg):
                 _sid = _find_by_name(roster_view, _name)
                 if _sid is None or (roster_view.get(_sid) or {}).get("status") != "working":
                     continue
-                if _probe_entry(lease, _name) and not _probe_acked(lease, _name):
+                if _probe_entry(lease, _name) and not _probe_entry(lease, _name).get("nonce") and not _probe_acked(lease, _name):
                     lease = _record_probe_ack(lease, _name) or lease
         review_claims = _review_claims(tasks)
         git_state = _git_state_for_integration(cfg)
@@ -2558,7 +2669,7 @@ def check(dry_run: bool = False) -> dict:
     sent = None
     if lines:
         target = result["architect"]
-        if paused or dry_run or not target or result["blockers"] or not holder_acked:
+        if paused or dry_run or not target or result["blockers"] or not holder_acked or target != (lease or {}).get("holder"):
             reason = "paused" if paused else "dry-run" if dry_run else \
                 "architect-unavailable" if not target or result["blockers"] else "holder-unacked"
             log("notify-suppressed", reason=reason, target=target, lines=lines)
@@ -2608,7 +2719,7 @@ def check(dry_run: bool = False) -> dict:
                   "lease": ({"epoch": (lease or {}).get("epoch"), "holder": (lease or {}).get("holder"),
                              "holder_name": (lease or {}).get("holder_name"), "state": (lease or {}).get("state")}
                             if lease else None),
-                  "lease_actions": lease_actions})
+                  "lease_actions": lease_actions, "architect_classifications": classifications})
     if not dry_run:
         save_json(home() / "state.json", state)
     return {k: v for k, v in result.items() if k not in ("archived_running", "abandoned", "unattributed", "cleanup_candidates")} | {
@@ -2874,6 +2985,25 @@ def cmd_lease(args) -> int:
               f"{lease.get('holder_name')} ({lease.get('holder')}) at epoch {lease.get('epoch')}",
               file=sys.stderr)
         return 3
+
+    if sub == "probe-ack":
+        sid = os.environ.get("AGENT_MANAGER_SESSION_ID")
+        def _accept(current):
+            if not current or not sid:
+                return None, "probe acknowledgement requires a managed session"
+            for name in _roster_names(cfg):
+                pr = _probe_entry(current, name)
+                if pr.get("session_id") == sid and pr.get("nonce") == args.nonce:
+                    probes = dict(current.get("probe") or {})
+                    if pr.get("ack_t") is None:
+                        probes[name] = {**pr, "ack_t": datetime.fromtimestamp(time.time(), timezone.utc).isoformat(), "ack_epoch": current["epoch"]}
+                    return {**current, "probe": probes}, "availability probe acknowledged"
+            return None, "no matching current probe"
+        updated, message = _mutate_lease(_accept)
+        print(message)
+        if updated is not None:
+            log("lease-probe-ack", session=sid, epoch=updated["epoch"])
+        return 0 if updated is not None else 3
 
     if sub == "ack":
         sid = _current_session(args)
@@ -3163,7 +3293,8 @@ def cmd_run(_args) -> int:
     signal.signal(signal.SIGTERM, _on_term)
     signal.signal(signal.SIGINT, _on_term)
     cfg = load_config()
-    log("start", pid=os.getpid(), mode=cfg["mode"], interval_s=cfg["interval_s"])
+    log("start", pid=os.getpid(), mode=cfg["mode"], interval_s=cfg["interval_s"],
+        source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
     print(f"devweft-watchdog pid {os.getpid()} mode {cfg['mode']}; stop with: {sys.argv[0]} stop", flush=True)
     next_check, due, size = 0.0, None, -1
     try:
@@ -3279,6 +3410,9 @@ def cmd_status(_args) -> int:
     print(json.dumps({"running_pid": running_pid(), "mode": cfg["mode"], "paused": load_json(home() / "paused.json", None),
                       "last_check": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last)) if last else None,
                       "last_error": state.get("last_error"), "architect": state.get("architect"),
+                      "lease_actions": state.get("lease_actions"),
+                      "quota_evidence": state.get("quota_evidence"),
+                      "architect_classifications": state.get("architect_classifications"),
                       "architect_status": state.get("architect_status"), "blockers": state.get("blockers"),
                       "queue": state.get("queue"), "open_findings": state.get("open_findings"),
                       "lease": ({"epoch": lease.get("epoch"), "holder": lease.get("holder"),
@@ -3325,6 +3459,7 @@ def main(argv=None) -> int:
     p_check = lease_sub.add_parser("check")
     p_check.add_argument("--session", required=False)
     lease_sub.add_parser("show")
+    lease_sub.add_parser("probe-ack").add_argument("--nonce", required=True)
     for _n in ("ack", "handback-ready", "reset-freeze"):
         lease_sub.add_parser(_n).add_argument("--session", required=False)
     p_rel = lease_sub.add_parser("release-hold")

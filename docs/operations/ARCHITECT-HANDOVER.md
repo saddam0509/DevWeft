@@ -294,7 +294,7 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 - **#104 integrated:** retire coming-next fixtures `530ac29` / merge `b4f0b4c`; living web-ui length fix `02be958`; archive `2026-12-12-m12-retire-coming-next-fixtures`; issue closed; worker `845cb368` kill→archive. Gates: web:test 356/356; openspec 44/44.
 - **#105 integrated:** lazy Ink via `tui/pure.ts` `a23c2ce` / merge `a8d5a6a`; archive `2026-12-12-m12-cli-tui-lazy-ink`; issue closed; worker `18a3fcb8` kill→archive. Restores ADR-020 after #103 barrel import broke about scratch tests. Gates: about 7/7; focused 28/28; openspec 44/44; boundaries ok.
 - **ESCALATE `f7f40df3` re-acked ~14:09 Asia/Dhaka:** OA-20 only; no revive/replace (WORKER-PROCEDURE §6). Primary still weekly-limited until Dec 13 15:00 Asia/Dhaka.
-- **Proposed M13 (#106):** OpenSpec `m13-website-brand` validated — private `packages/website`, original SVG brand, landing, ADR-029 amend, free-host docs; not SEA-embedded.
+- **#106 integrated:** M13 website/brand `2dc7dfc` / merge; archive `2026-12-12-m13-website-brand`; living `website` spec; ADR-029 amended for optional `packages/website`; SEA fence via `WEBSITE_WORKSPACE_REL_PATH`; free-host `packages/website/docs/DEPLOY.md`. Gates: website 10/10; openspec 45/45; check 1987/26 skip.
 
 ### M12 local review workflow integrated
 

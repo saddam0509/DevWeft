@@ -2056,3 +2056,95 @@ tbody tr:nth-child(even) {
     animation: none;
   }
 }
+
+/* Settings + doctor (m12-tui-setup-web-settings-doctor): stacked
+   labelled regions inside the glass panel. Check status is carried by
+   text in markup; colour only reinforces it. */
+.settings-device,
+.settings-project,
+.settings-doctor {
+  border-top: 1px solid var(--border-hairline);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+.settings-device h3,
+.settings-project h3,
+.settings-doctor h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-section);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.settings-doctor h4 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: 0.95rem;
+}
+
+.settings-doctor ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.settings-doctor li {
+  margin: 0.3rem 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-doctor-check {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.45rem 0.65rem;
+  list-style: none;
+}
+
+.settings-doctor-checks > ul {
+  padding-left: 0;
+}
+
+.settings-doctor-check-ok {
+  border-color: var(--state-done);
+}
+
+.settings-doctor-check-warn {
+  border-color: var(--state-review);
+  background: var(--state-review-tint);
+}
+
+.settings-doctor-check-fail {
+  border-color: var(--state-failed);
+  background: var(--state-failed-tint);
+}
+
+.settings-doctor-paths dl {
+  margin: 0;
+}
+
+.settings-doctor-paths dl > div {
+  display: grid;
+  grid-template-columns: minmax(5rem, 10rem) minmax(0, 1fr);
+  gap: var(--space-1);
+  margin: 0.35rem 0;
+}
+
+.settings-doctor-paths dt {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.settings-doctor-paths dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .settings-doctor-paths dl > div {
+    grid-template-columns: 1fr;
+  }
+}

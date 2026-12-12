@@ -730,3 +730,39 @@ test('CONNECTED on stream-open; poll picks up externally-planned task, selection
     inst.unmount();
   }
 });
+
+test('palette setup runs the walk seam and shows its line without secrets (m12 scenario: Palette Setup uses the same walk)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 40);
+  const source = fakeSource();
+  let walks = 0;
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => MC_TASKS },
+    approver: { approve: async () => ({ ok: true }) },
+    setup: {
+      runSetupWalk: async () => {
+        walks += 1;
+        return 'Discovery: 1 agent(s) installed · Key vault: secret-service · Recipes: available after update · Roles: 1 role(s) enabled';
+      },
+    },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(250);
+    h.write(':');
+    await tick(200);
+    assert.match(h.output(), /Setup wizard \(setup\)/);
+    // Filter to setup and confirm with Enter.
+    h.write('setup');
+    await tick(200);
+    h.write('\r');
+    await tick(400);
+    assert.equal(walks, 1, 'the setup walk seam ran exactly once');
+    const out = stripAnsi(h.output());
+    assert.match(out, /available after update/);
+    assert.ok(!out.includes('sk-'), 'no secret material rendered');
+  } finally {
+    inst.unmount();
+  }
+});

@@ -532,6 +532,16 @@ export async function getDiscovery(): Promise<ApiResult<DiscoveryReport>> {
   return { ok: true, value: result.value as DiscoveryReport };
 }
 
+/** Doctor report (m12-tui-setup-web-settings-doctor; DW-002/DW-023/
+ * DW-024; ADR-018/032/035): the read-scope `GET /v1/doctor` report the
+ * Settings view renders. A 404/501 (pre-update controller) classifies
+ * as a normal failure so Settings shows its doctor-unavailable state. */
+export async function getDoctor(): Promise<ApiResult<import('./settings.ts').DoctorReportView>> {
+  const result = await getJson('/v1/doctor');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as import('./settings.ts').DoctorReportView };
+}
+
 /** Rescan discovery now (local scope; the server refuses otherwise). */
 export async function refreshDiscovery(): Promise<ApiResult<DiscoveryReport>> {
   const result = await postJson('/v1/setup/discovery/refresh', {});

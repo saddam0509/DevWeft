@@ -293,6 +293,25 @@ export interface AgentPluginsSeam {
 }
 
 /**
+ * Injected doctor seam (m12-tui-setup-web-settings-doctor, DW-002/DW-023/
+ * DW-024; ADR-018/032/035): serve passes a reader over its live
+ * `Platform.doctor()` report through `createApiServer` options. The api
+ * module never imports the platform module; it serves the report verbatim.
+ * Absent ⇒ the route answers 501 like other unwired handlers; a throwing
+ * seam ⇒ 503. Read-scope only — the report never mutates settings or files.
+ */
+export interface DoctorSeam {
+  report(): {
+    supported: boolean;
+    refusal?: string | undefined;
+    paths: { config: string; data: string; logs: string; cache: string };
+    warnings: string[];
+    checks: Array<{ id: string; status: 'ok' | 'warn' | 'fail'; detail: string }>;
+    outboundDestinations: string[];
+  };
+}
+
+/**
  * Injected provider connection-test seam (M9-03, ADR-041 decision 5): serve
  * passes the controller-owned tester (one minimal call, 10 s, key from the
  * vault seam or environment). Response content is never stored by the seam.
@@ -311,7 +330,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install';
+  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor';
 }
 
 const ROUTES: readonly Route[] = [
@@ -384,6 +403,13 @@ const ROUTES: readonly Route[] = [
   // Dashboard summary (M9-03, DW-003/DW-006): read scope, built read-only
   // from the store, supervision view and quota view by the injected seam.
   { method: 'GET', segments: ['v1', 'dashboard'], scope: 'read', kind: 'dashboard' },
+  // --- Doctor report (m12-tui-setup-web-settings-doctor, DW-002/DW-023/
+  // DW-024; ADR-018/032/035) ---
+  // Read-scope `GET /v1/doctor` serves the injected DoctorSeam's
+  // `Platform.doctor()` report (supported flag, paths, warnings, checks,
+  // outbound destinations) read-only — the api module imports no platform
+  // code and invents no checks. Unwired ⇒ 501; a throwing seam ⇒ 503.
+  { method: 'GET', segments: ['v1', 'doctor'], scope: 'read', kind: 'doctor' },
   // Agent plugin catalogue + consent-gated install (M10-01, ADR-042;
   // DW-005): the catalogue is read scope; the install is local scope and
   // additionally human-gated in the handler (scope admission alone never
@@ -687,6 +713,8 @@ interface ApiInternals {
   recipes?: RecipesSeam | undefined;
   /** Injected task-templates seam (M11-04); absent ⇒ template routes answer 501. */
   taskTemplates?: TaskTemplatesSeam | undefined;
+  /** Injected doctor seam (m12-tui-setup-web-settings-doctor, DW-002/DW-023/DW-024; ADR-018/032/035); absent ⇒ route answers 501. */
+  doctor?: DoctorSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -872,7 +900,7 @@ function serveUiFile(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -900,6 +928,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     roles: options.roles,
     recipes: options.recipes,
     taskTemplates: options.taskTemplates,
+    doctor: options.doctor,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -1727,6 +1756,24 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             }
             return;
           }
+          case 'doctor': {
+            // Doctor report (m12-tui-setup-web-settings-doctor,
+            // DW-002/DW-023/DW-024; ADR-018/032/035): read scope, served
+            // from the injected DoctorSeam (serve binds Platform.doctor
+            // over its roots). Unwired ⇒ 501; a throwing seam ⇒ 503.
+            if (!internals.doctor) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const report = internals.doctor.report();
+              writeJson(res, 200, report, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'doctor-unavailable', 'doctor report unavailable', redactor);
+            }
+            return;
+          }
+
           case 'dashboard': {
             // Read-scope admission already ran (ADR-018). The seam builds
             // the summary read-only from the store, supervision view and

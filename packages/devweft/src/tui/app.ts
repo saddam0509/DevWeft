@@ -129,6 +129,18 @@ export interface TuiApprover {
   approve(item: TuiApprovalItem): Promise<{ ok: boolean; message?: string }>;
 }
 
+/**
+ * Setup-walk seam (m12-tui-setup-web-settings-doctor, DW-001/DW-003/
+ * DW-024; ADR-020, ADR-041 decision 7): the palette `setup` action runs
+ * the same non-interactive walk `devweft tui --setup` runs (discovery,
+ * vault, recipes, roles over the loopback client, projected through the
+ * wizard model). The seam returns one sanitised status line; secrets
+ * never reach it (step fields only). Absent ⇒ the action is a no-op.
+ */
+export interface TuiSetupSource {
+  runSetupWalk(): Promise<string>;
+}
+
 export interface TuiAppProps {
   project?: string | undefined;
   events: TuiEventSource;
@@ -146,6 +158,8 @@ export interface TuiAppProps {
   commands?: TuiTaskCommands | undefined;
   /** Worker-log seam (item 6): absent ⇒ events-stream fallback only. */
   taskLog?: TuiTaskLogSource | undefined;
+  /** Setup-walk seam (m12-tui-setup-web-settings-doctor): absent ⇒ palette `setup` is a no-op. */
+  setup?: TuiSetupSource | undefined;
   /** Scopes admitted for this principal (gates the approve control). */
   scopes: readonly string[];
   /** Injectable exit callback for tests; defaults to Ink's exit. */
@@ -459,6 +473,20 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             );
           }
           setState((s) => setPaletteOpen(s, false));
+        } else if (name === 'setup') {
+          // m12-tui-setup-web-settings-doctor: the palette Setup action
+          // runs the same live walk as `tui --setup` (404 steps degrade
+          // to "available after update") and shows the one-line result
+          // in the status overlay, without leaving the session or
+          // printing secrets. Absent seam ⇒ plain close (no-op).
+          const setup = props.setup;
+          setState((s) => setPaletteOpen(s, false));
+          if (setup) {
+            void setup.runSetupWalk().then(
+              (line) => setState((s) => recordApprovalOutcome(s, line)),
+              (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : 'setup walk refused')),
+            );
+          }
         } else if (name === 'switch-project') {
           setState((s) => setPaletteOpen(s, false));
         } else {

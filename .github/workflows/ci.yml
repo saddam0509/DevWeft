@@ -68,6 +68,14 @@ jobs:
       - name: SEA smoke test (packaged serve start + UI handoff)
         run: node scripts/sea-smoke.mjs ./dist/devweft
 
+  watchdog:
+    name: watchdog
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Watchdog unit tests (deterministic, zero-token)
+        run: python3 -m unittest scripts.ops.test_devweft_watchdog
+
   sandbox-os:
     name: sandbox-os (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

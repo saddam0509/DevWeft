@@ -1,0 +1,117 @@
+{
+  "task": "IMPL-AUDIT-05",
+  "date": "2026-12-13",
+  "playwrightVersion": "1.65.2",
+  "engineId": "playwright-chromium",
+  "fixtureOrigin": "http://127.0.0.1:35331",
+  "undeclaredOrigin": "http://127.0.0.1:45221",
+  "prodHits": 0,
+  "fixtureHits": 1,
+  "shots": [
+    {
+      "taskId": "audit05-loopback-visual",
+      "attempt": 1,
+      "bytes": 6375,
+      "sha256": "fe534e623994daf6027d4a3e534c313cd21183d028a3077d69b5367416e96ff0",
+      "file": "screenshot-audit05-loopback-visual-attempt1.png"
+    },
+    {
+      "taskId": "audit05-public-example",
+      "attempt": 1,
+      "bytes": 82613,
+      "sha256": "d417c24266429c9138024a736feccb590e05cab7bb86da042cb2e6270bef20d6",
+      "file": "screenshot-audit05-public-example-attempt1.png"
+    },
+    {
+      "taskId": "audit05-public-noapproval",
+      "attempt": 1,
+      "bytes": 4254,
+      "sha256": "3878570f4a62a0d65f57cf1754e0269e56ec797f4e36e26b44c172eb6e800401",
+      "file": "screenshot-audit05-public-noapproval-attempt1.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "loadPlaywrightEngine reports ready (real playwright package)",
+      "ok": true,
+      "detail": "ready"
+    },
+    {
+      "name": "visual/screenshot task routes to Playwright Chromium (full fidelity)",
+      "ok": true,
+      "detail": "playwright-chromium"
+    },
+    {
+      "name": "dom task routes to cheapest qualifying (light fake)",
+      "ok": true,
+      "detail": "light-fixture"
+    },
+    {
+      "name": "crossBrowser need honestly unsupported (no engine declares it)",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "detect() reports engines",
+      "ok": true,
+      "detail": "2 engine(s) installed"
+    },
+    {
+      "name": "loopback visual check passed via adapter",
+      "ok": true,
+      "detail": "{\"status\":\"passed\",\"engineId\":\"playwright-chromium\",\"check\":\"browser.check/visual-loopback\"}"
+    },
+    {
+      "name": "screenshot recorded with sha256 (real PNG)",
+      "ok": true,
+      "detail": "screenshot-audit05-loopback-visual-attempt1.png 6375 bytes sha256=fe534e623994daf6027d4a3e534c313cd21183d028a3077d69b5367416e96ff0"
+    },
+    {
+      "name": "manager wrapper: declared origin allowed",
+      "ok": true,
+      "detail": "allowed"
+    },
+    {
+      "name": "manager wrapper: undeclared origin aborted",
+      "ok": true,
+      "detail": "aborted"
+    },
+    {
+      "name": "no request reached the undeclared loopback server during adapter runs",
+      "ok": true,
+      "detail": "prodHits=0"
+    },
+    {
+      "name": "public https://example.com visual check passed via adapter (explicit approval)",
+      "ok": true,
+      "detail": "{\"status\":\"passed\",\"engineId\":\"playwright-chromium\",\"check\":\"browser.check/visual-public\"}"
+    },
+    {
+      "name": "public-site screenshot recorded with sha256",
+      "ok": true,
+      "detail": "screenshot-audit05-public-example-attempt1.png 82613 bytes sha256=d417c24266429c9138024a736feccb590e05cab7bb86da042cb2e6270bef20d6"
+    },
+    {
+      "name": "unapproved production origin: no navigation preloaded (navigationUrl null)",
+      "ok": true,
+      "detail": "navUrl='null'"
+    },
+    {
+      "name": "approved production origin: navigation preloaded to example.com",
+      "ok": true,
+      "detail": "navUrl='https://example.com'"
+    },
+    {
+      "name": "unapproved production origin still routed honestly (recorded, not hidden)",
+      "ok": true,
+      "detail": "{\"status\":\"passed\",\"engineId\":\"playwright-chromium\",\"check\":\"browser.check/visual-public-noapproval\"}"
+    },
+    {
+      "name": "per-task cookie isolation through adapter",
+      "ok": true,
+      "detail": "A='session=secret-A' B=''"
+    }
+  ],
+  "passed": 16,
+  "total": 16
+}

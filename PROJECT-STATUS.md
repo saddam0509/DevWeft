@@ -10,7 +10,7 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 - **Packaged app preview:** http://127.0.0.1:44851/ (notices-embed binary). Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`. GET `/v1/about/licences` 200 / 54 entries.
 - **Integrated earlier:** continuous-scheduler; watchdog quota hardening (195 tests); Ubuntu packaged install; SEA web-UI embed; capability audit matrix; SEA-RETEST.
 - **M10-06:** evidence ready; REVIEW `f7f40df3` still OA-20 — do not force-release; idle worker `c5ba1b22` preserved.
-- **Next eligible (non-owner):** IMPL-AUDIT-02 (`repository-build` install-claim OpenSpec fix); IMPL-AUDIT-04 (watchdog Python suite in CI); IMPL-AUDIT-03/05/06 release-prep evidence.
+- **Audit wave:** AUDIT-02 archived (`repository-build` install claim); AUDIT-04 CI `watchdog` job (195 tests); AUDIT-03 OA pack + AUDIT-05 browser real-run evidence integrated; AUDIT-06 in flight. Living specs now 46.
 - **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Claude + Codex quota; **do not hand back**.
 - **Owner blockers:** OA-20; #29 + OA-11/15/17; website publication; optional OA-21.
 

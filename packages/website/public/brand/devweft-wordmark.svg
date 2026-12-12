@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 72" role="img" aria-label="DevWeft">
+  <title>DevWeft</title>
+  <!-- Original hand-authored wordmark for DevWeft, Apache-2.0. Letterforms are simple strokes, not a third-party font. -->
+  <rect x="2" y="6" width="60" height="60" rx="10" fill="#123524"/>
+  <path d="M14 52 L32 28 L50 52" fill="none" stroke="#e8f0e9" stroke-width="5" stroke-linecap="square"/>
+  <path d="M20 58 L32 42 L44 58" fill="none" stroke="#d9a441" stroke-width="5" stroke-linecap="square"/>
+  <path d="M14 28 H50" stroke="#d9a441" stroke-width="5" stroke-linecap="square"/>
+  <text x="76" y="50" font-family="Georgia, 'Times New Roman', serif" font-size="38" font-weight="700" fill="#16241b">Dev<tspan fill="#b8862f">Weft</tspan></text>
+</svg>

@@ -14,6 +14,8 @@
     "check": "node scripts/check-boundaries.ts && npm test",
     "web:build": "npm run build --workspace=@devweft/web",
     "web:test": "npm run test --workspace=@devweft/web",
+    "website:build": "npm run build --workspace=@devweft/website",
+    "website:test": "npm run test --workspace=@devweft/website",
     "typecheck": "node scripts/typecheck.ts",
     "lint": "oxlint --deny-warnings packages/*/src scripts",
     "release:check": "node scripts/release.ts check",

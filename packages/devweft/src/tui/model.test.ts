@@ -9,12 +9,15 @@ import {
   attemptOwnerFor,
   appendEvents,
   beginApproval,
+  beginConfirmation,
   boardSummaryLine,
   canApproveInTui,
+  canConfirmLocalInTui,
   cancelApproval,
   createTuiModel,
   cycleTheme,
   displayWidth,
+  integrateCommandForStatus,
   eventRowsFor,
   filteredAgents,
   filteredTasks,
@@ -44,6 +47,8 @@ import {
   providerLabel,
   providerStripLine,
   recordApprovalOutcome,
+  reviewCommandForStatus,
+  setConfirmationVerdict,
   scrollBy,
   selectTask,
   setConnection,
@@ -131,6 +136,7 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('', { downArrow: true }, events.focus, false), { type: 'scroll', delta: 1 });
   assert.deepEqual(tuiActionForKey('', { pageUp: true }, events.focus, false), { type: 'scroll', delta: -10 });
   assert.deepEqual(tuiActionForKey('a', {}, events.focus, false), { type: 'approve-request' });
+  assert.deepEqual(tuiActionForKey('i', {}, events.focus, false), { type: 'integrate-request' });
   // Addendum: r reviews, R retries, p pauses (r no longer refreshes).
   assert.deepEqual(tuiActionForKey('r', {}, events.focus, false), { type: 'review-request' });
   assert.deepEqual(tuiActionForKey('R', {}, events.focus, false), { type: 'retry-request' });
@@ -148,7 +154,7 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('t', {}, events.focus, false), { type: 'theme-cycle' });
   // The help line documents every binding (no mouse-only path).
   const help = helpLine();
-  for (const token of ['Enter detail', 'a approve', 'r review', 'R retry', 'p pause', 'palette', 'Tab', 'q quit', 'filter', 'theme']) {
+  for (const token of ['Enter detail', 'a approve', 'i integrate', 'r review', 'R retry', 'p pause', 'palette', 'Tab', 'q quit', 'filter', 'theme']) {
     assert.ok(help.includes(token), `help missing ${token}: ${help}`);
   }
   // CORRECTION 1 item 7: with a layout, 1–4 jump to tabs Tasks/Detail/Log/Events.
@@ -239,22 +245,94 @@ test('malicious line content stays inert (scenario: Malicious line content stays
   assert.ok(!statusLine(state).includes('pwned'));
 });
 
+test('review and integrate confirmations show the item first and require local scope', () => {
+  let state = createTuiModel();
+  state = setTasks(state, [
+    { id: 't1', status: 'awaiting-review', projectId: 'p1', branch: 'task/t1-x', attempt: 1 },
+    { id: 't2', status: 'reviewed', projectId: 'p1', branch: 'task/t2-y', attempt: 1 },
+  ]);
+  // Review is supported only from awaiting-review -> reviewed (pass).
+  assert.deepEqual(reviewCommandForStatus('awaiting-review'), { command: 'review', verdict: 'pass' });
+  assert.equal(reviewCommandForStatus('reviewed'), null);
+  assert.equal(reviewCommandForStatus('running'), null);
+  assert.equal(reviewCommandForStatus('rejected'), null);
+  // Local integration is supported only from reviewed -> integrated.
+  assert.deepEqual(integrateCommandForStatus('reviewed'), { command: 'integrate' });
+  assert.equal(integrateCommandForStatus('awaiting-review'), null);
+  assert.equal(integrateCommandForStatus('integrated'), null);
+  assert.equal(integrateCommandForStatus('approved-merge'), null);
+  // Unscoped: nothing confirming, a message explains the scope requirement.
+  const refused = beginConfirmation(state, 't1', ['read'], { command: 'review', verdict: 'pass' });
+  assert.equal(refused.confirming, null);
+  assert.match(refused.approvalMessage ?? '', /local scope/);
+  // Scoped review: item shown with the exact command that will be sent.
+  const review = beginConfirmation(state, 't1', ['local'], { command: 'review', verdict: 'pass' });
+  assert.deepEqual(review.confirming, {
+    taskId: 't1', status: 'awaiting-review', branch: 'task/t1-x', actor: 'cli',
+    command: 'review', verdict: 'pass',
+  });
+  // Approve-only scope must never arm a local review (local scope required).
+  const approveOnly = beginConfirmation(state, 't1', ['approve'], { command: 'review', verdict: 'pass' });
+  assert.equal(approveOnly.confirming, null);
+  assert.match(approveOnly.approvalMessage ?? '', /local scope/);
+  assert.equal(canConfirmLocalInTui(['approve']), false);
+  // Fail verdict is selectable inside the same confirmation: f/p switch the
+  // armed verdict before y sends; pass/integrate confirmations ignore f/p.
+  const failArmed = setConfirmationVerdict(review, 'fail');
+  assert.equal(failArmed.confirming?.verdict, 'fail');
+  assert.match(viewText(failArmed, 160, NOW), /Review t1: fail/);
+  assert.equal(setConfirmationVerdict(failArmed, 'pass').confirming?.verdict, 'pass');
+  const integrate = beginConfirmation(state, 't2', ['local'], { command: 'integrate' });
+  assert.equal(setConfirmationVerdict(integrate, 'fail'), integrate, 'f/p only apply to review confirmations');
+  assert.deepEqual(tuiActionForKey('f', {}, 'events', true), { type: 'verdict-fail' });
+  assert.deepEqual(tuiActionForKey('p', {}, 'events', true), { type: 'verdict-pass' });
+  assert.deepEqual(tuiActionForKey('f', {}, 'events', false), { type: 'none' });
+  assert.match(viewText(review, 160, NOW), /p pass · f fail/);
+  const reviewText = viewText(review, 160, NOW);
+  assert.match(reviewText, /Review t1: pass/);
+  assert.match(reviewText, /Press y to confirm/);
+  assert.doesNotMatch(reviewText, /approve-merge/);
+  // Scoped integrate: item shown with the local-integrate command
+  // (reuses the `integrate` confirmation armed above).
+  assert.deepEqual(integrate.confirming, {
+    taskId: 't2', status: 'reviewed', branch: 'task/t2-y', actor: 'cli',
+    command: 'integrate', verdict: undefined,
+  });
+  const integrateText = viewText(integrate, 160, NOW);
+  assert.match(integrateText, /Integrate t2 locally/);
+  assert.doesNotMatch(integrateText, /approve-merge/);
+  // Unsupported status: no confirmation is armed, so no invalid command can be sent.
+  const unsupported = beginConfirmation(state, 't2', ['local'], { command: 'review', verdict: 'pass' });
+  assert.equal(unsupported.confirming, null);
+  assert.match(unsupported.approvalMessage ?? '', /not supported/);
+  // Cancel sends nothing and clears the confirmation (shared cancel path).
+  assert.equal(cancelApproval(review).confirming, null);
+  assert.equal(cancelApproval(integrate).confirming, null);
+});
+
 test('approval shows the item first and requires scope (scenarios: Approval shows the item first)', () => {
   let state = createTuiModel();
   state = setTasks(state, [
     { id: 't1', status: 'awaiting-review', projectId: 'p1', branch: 'task/t1-x', attempt: 1 },
   ]);
   assert.equal(canApproveInTui(['local']), true);
-  assert.equal(canApproveInTui(['approve']), true);
+  // m12-review-workflow: the confirmed approval sends the local
+  // review-pass command, so approve-only scope must not arm it.
+  assert.equal(canApproveInTui(['approve']), false);
   assert.equal(canApproveInTui(['read']), false);
   // Unscoped: control refused with a message, nothing confirming, nothing sent.
   const refused = beginApproval(state, 't1', ['read']);
   assert.equal(refused.confirming, null);
-  assert.match(refused.approvalMessage ?? '', /local or approve scope/);
+  assert.match(refused.approvalMessage ?? '', /local scope/);
+  // Approve-only: also refused — no confirmation arms, so y can send nothing.
+  const approveOnly = beginApproval(state, 't1', ['approve']);
+  assert.equal(approveOnly.confirming, null);
+  assert.match(approveOnly.approvalMessage ?? '', /local scope/);
   // Scoped: item shown (id/status/branch/actor), request not yet sent.
   const confirming = beginApproval(state, 't1', ['local']);
   assert.deepEqual(confirming.confirming, {
     taskId: 't1', status: 'awaiting-review', branch: 'task/t1-x', actor: 'cli',
+    command: 'pass', verdict: undefined,
   });
   // Cancel sends nothing and clears the confirmation.
   const cancelled = cancelApproval(confirming);
@@ -416,7 +494,8 @@ test('machine and runs boxes: gauges, cap line, provider chips (scenario: Machin
 });
 
 test('palette actions map to API intents and are scopeless-checked (scenario: Palette approve calls the approve route)', () => {
-  assert.deepEqual(paletteActionToIntent('approve'), { kind: 'mutating', route: 'approve-merge', label: 'Approve task' });
+  assert.deepEqual(paletteActionToIntent('approve'), { kind: 'mutating', route: 'commands', label: 'Approve task' });
+  assert.deepEqual(paletteActionToIntent('integrate'), { kind: 'mutating', route: 'commands', label: 'Integrate locally' });
   assert.equal((paletteActionToIntent('retry') as { route: string }).route, 'commands');
   assert.equal((paletteActionToIntent('filter') as { kind: string }).kind, 'local');
   let state = setPaletteOpen(mcState(), true);

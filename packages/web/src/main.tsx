@@ -70,10 +70,8 @@ import {
   parseRecipeImport,
   recipeApplyBody,
   recipeRequiresLabel,
-  type Recipe,
   type RecipeImportParse,
   type RecipePlan,
-  type RecipeSummary,
 } from './recipes.ts';
 import { RecipesView } from './recipes-view.ts';
 import { pluginCommandBody, sendPluginDecisionOnce, type PluginCommand } from './plugins.ts';

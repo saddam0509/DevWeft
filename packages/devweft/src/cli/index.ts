@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { VERSION } from '../index.ts';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXIT_NOT_ADMITTED, EXIT_FAILURE, EXPECTED_API_MAJOR } from './client.ts';
+import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXPECTED_API_MAJOR } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import { runServe, parseServeRemoteHosts } from './serve.ts';
 import { runDoctor } from './doctor.ts';

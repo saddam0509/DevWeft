@@ -92,7 +92,7 @@ import { TaskSheetContainer } from './tasks-sheet.tsx';
 import { NewTaskDialogContainer } from './task-dialog.tsx';
 import { NewTaskButton } from './task-dialog-view.ts';
 import type { StateFilter } from './tasks-model.ts';
-import { normalizeStateFilter, taskAgeSource, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
+import { loadTasks, normalizeStateFilter, taskAgeSource, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
 import { relativeTime, absoluteTime } from './time.ts';
 import { type SectionId } from './sections.ts';
 import { getDiscovery } from './api.ts';
@@ -126,13 +126,20 @@ interface TasksState {
 
 function useTasks(projectId: string, onLoaded?: (tasks: TaskSummary[]) => void) {
   const [state, setState] = useState<TasksState>({ tasks: null, failure: null, selected: null });
+  // Latest load callback, read inside reload so a no-project reload
+  // still reports the empty list (dashboard/palette counts stay 0)
+  // without re-subscribing the effect on every callback identity.
+  const onLoadedRef = useRef(onLoaded);
+  onLoadedRef.current = onLoaded;
   const reload = useCallback(async () => {
-    const result = await listTasks(projectId);
+    // D1: loadTasks short-circuits '' (no project selected) to the
+    // empty list with no request; the view renders the no-project
+    // guidance instead of the API's raw 400.
+    const result = await loadTasks(projectId, listTasks);
     if (result.ok) {
       setState((s) => ({ ...s, tasks: result.value, failure: null }));
-      onLoaded?.(result.value);
+      onLoadedRef.current?.(result.value);
     } else setState((s) => ({ ...s, tasks: null, failure: result.failure }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
   useEffect(() => { void reload(); }, [reload]);
   return { ...state, reload, setSelected: (t: TaskSummary | null) => setState((s) => ({ ...s, selected: t })) };
@@ -1442,7 +1449,10 @@ function App() {
     setSelectedTaskId(taskId);
     setTasksStateRequest(null);
     setSection('tasks');
-    if (knownTasks === null) {
+    // D1: with no project selected there is no list to fetch (the
+    // Tasks view shows its no-project guidance); never issue the
+    // doomed project-less request.
+    if (knownTasks === null && projectId !== '') {
       void listTasks(projectId).then((r) => {
         if (r.ok) setKnownTasks(r.value);
       });

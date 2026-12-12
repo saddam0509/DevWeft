@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   filterTasks,
+  loadTasks,
   modelFromEvents,
   normalizeStateFilter,
   stateFacets,
@@ -120,6 +121,43 @@ test('contextual empty-state copy names the project and its CLI (correction 3)',
   assert.deepEqual(tasksEmptyCopy(''), {
     message: 'No projects yet',
     hint: 'devweft project add <name> <path>',
+  });
+});
+
+test('loadTasks with no project selected issues no fetch and returns the empty list (D1)', async () => {
+  let calls = 0;
+  const result = await loadTasks('', async () => {
+    calls += 1;
+    return { ok: true as const, value: [] };
+  });
+  assert.equal(calls, 0);
+  assert.deepEqual(result, { ok: true, value: [] });
+  // The empty list is what lets TasksView render the no-project
+  // guidance (tasksEmptyCopy('')) instead of a raw API failure.
+  assert.deepEqual(tasksEmptyCopy(''), {
+    message: 'No projects yet',
+    hint: 'devweft project add <name> <path>',
+  });
+});
+
+test('loadTasks for a selected project fetches and passes the result through unchanged', async () => {
+  const seen: string[] = [];
+  const ok = await loadTasks('demo', async (projectId) => {
+    seen.push(projectId);
+    return { ok: true as const, value: tasks };
+  });
+  assert.deepEqual(seen, ['demo']);
+  assert.deepEqual(ok, { ok: true, value: tasks });
+
+  // A real request failure for a selected project still surfaces as a
+  // failure (the view's failure branch), never as an empty list.
+  const failed = await loadTasks('demo', async () => ({
+    ok: false as const,
+    failure: { kind: 'error' as const, message: 'boom', retryable: false as const },
+  }));
+  assert.deepEqual(failed, {
+    ok: false,
+    failure: { kind: 'error', message: 'boom', retryable: false },
   });
 });
 

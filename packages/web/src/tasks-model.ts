@@ -10,7 +10,7 @@
 // identity), that owner IS the model — see `modelFromEvents`. The
 // sheet holds the events; table rows stay summary-only (honest).
 
-import type { StoredEventView, TaskSummary } from './api.ts';
+import type { ApiResult, StoredEventView, TaskSummary } from './api.ts';
 import { stateMeta } from './dashboard.ts';
 
 export type StateFilter = 'all' | string;
@@ -96,6 +96,24 @@ export function tasksEmptyCopy(projectId: string): TasksEmptyCopy {
     message: 'No projects yet',
     hint: 'devweft project add <name> <path>',
   };
+}
+
+/**
+ * Load a project's tasks (D1, app-e2e-tasks-no-project-empty-state):
+ * with no project selected (`projectId === ''`) there is nothing to
+ * fetch — the API's 400 ("project query parameter is required") is
+ * correct API behaviour and the wrong UI timing — so resolve to the
+ * empty list without issuing any request. The Tasks view then renders
+ * {@link tasksEmptyCopy}('') guidance. A selected project fetches
+ * exactly as before (load, empty and failure unchanged). Pure apart
+ * from the injected fetcher, so the no-fetch rule is unit-testable.
+ */
+export async function loadTasks(
+  projectId: string,
+  fetchTasks: (projectId: string) => Promise<ApiResult<TaskSummary[]>>,
+): Promise<ApiResult<TaskSummary[]>> {
+  if (projectId === '') return { ok: true, value: [] };
+  return fetchTasks(projectId);
 }
 
 /** Relative-age source: last update wins, then creation, then null. */

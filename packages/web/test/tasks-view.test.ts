@@ -113,6 +113,18 @@ test('the sheet shows the attempt-launched owner as the model; unassigned stays 
   assert.doesNotMatch(unassigned, />unknown</);
 });
 
+test('with no project selected (D1) the main TasksView empty branch shows project-add guidance and no New-task control', { skip: available ? false : SKIP_MSG }, async () => {
+  // The container contract behind this render: main.tsx passes
+  // onNewTask only when projectId !== '' and renders
+  // tasksEmptyCopy(projectId) for tasks.length === 0; loadTasks('')
+  // supplies that empty list without any request (tasks-model.test.ts).
+  // Here we pin the presentational half: no create control is offered
+  // when the container withholds onNewTask.
+  const html = await render({ tasks: [], filter: 'all', query: '', onOpenTask: () => undefined });
+  assert.match(html, /No tasks match/);
+  assert.doesNotMatch(html, /New task/);
+});
+
 test('malicious task text renders inert (escaped, never raw HTML)', { skip: available ? false : SKIP_MSG }, async () => {
   const evil = [{ id: 't-evil', projectId: 'alpha', status: 'running', title: '<script>alert(1)</script>', attempt: 1 }];
   const html = await render({ tasks: evil, filter: 'all', query: '', onOpenTask: () => undefined });

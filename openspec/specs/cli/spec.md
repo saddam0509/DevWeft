@@ -36,6 +36,22 @@ The `devweft` CLI SHALL provide plain-Node (no UI library) subcommands `status`,
 - **WHEN** a user runs `devweft providers test <id>` while admitted
 - **THEN** the CLI posts the test through the loopback client, prints the plain-language result, and exits `0` on success or `1` when the test ran and failed
 
+#### Scenario: `status --project` is one-shot while the stream is live
+- **WHEN** a user runs `devweft status --project <id>` (with or without `--json`) against a reachable controller whose event stream stays open and idle
+- **THEN** the CLI prints the project task counts (and any annotations derived from the bounded stored-event replay) and exits `0` without following live events
+
+#### Scenario: `status --project` annotations come from the bounded replay
+- **WHEN** a user runs `devweft status --project <id>` and a leased or running task's latest stored attempt evidence is an unresolved `attempt-ambiguous` (no later `attempt-interrupted`/`attempt-exited` for that task)
+- **THEN** the report carries the blocked-ambiguous annotation for that task (token when the event carried one), exactly as today, and the command still exits `0`
+
+#### Scenario: Interrupted replay degrades to counts without annotations
+- **WHEN** a user runs `devweft status --project <id>` and the stored-event replay ends before its completion marker (stream drop or refusal)
+- **THEN** the CLI prints the task counts with no ambiguous-attempt annotations and still exits `0`; no annotation is invented from the partial replay
+
+#### Scenario: No completion marker degrades to counts without annotations
+- **WHEN** a user runs `devweft status --project <id>` and the peer holds the stream open but never sends the replay-completion marker
+- **THEN** the CLI prints the task counts with no ambiguous-attempt annotations and exits `0` in bounded time rather than following forever
+
 ### Requirement: CLI exit codes
 CLI exit codes SHALL be `0` ok, `1` failure, `2` usage error, `3` not admitted, `4` controller unreachable, and SHALL be documented in `--help` output for every subcommand. (DW-003, DW-022; ADR-020)
 

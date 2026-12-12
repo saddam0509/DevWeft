@@ -423,27 +423,45 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
         // from the durable event stream replay (display only): a task still
         // leased/running whose latest attempt event for its current token
         // is `attempt-ambiguous`.
+        // cli-status-project-oneshot (DW-024; ADR-018/020): one-shot status
+        // collects stored replay via readEventsOnce (ends at replay-complete,
+        // #79) instead of following the live stream forever. A 10 s caller
+        // bound covers a peer that never sends the marker; any non-completed
+        // replay degrades to counts with NO annotations.
         const ambiguousByTask = new Map<string, { id: number; token: number | null }>();
         const resolvedByTask = new Map<string, number>();
-        const controller = new AbortController();
-        await client.followEvents({
-          lastId: 0,
-          signal: controller.signal,
-          retryWindowMs: 1500,
-          onEvent: (event) => {
-            const kind = typeof event.kind === 'string' ? event.kind : '';
-            const taskId = typeof event.taskId === 'string' ? event.taskId : '';
-            const id = typeof event.id === 'number' ? event.id : 0;
-            if (!taskId) return;
-            const payload = (event.payload ?? {}) as { token?: number };
-            if (kind === 'attempt-ambiguous') {
-              ambiguousByTask.set(taskId, { id, token: typeof payload.token === 'number' ? payload.token : null });
-            } else if (kind === 'attempt-interrupted' || kind === 'attempt-exited') {
-              resolvedByTask.set(taskId, Math.max(resolvedByTask.get(taskId) ?? 0, id));
-            }
-          },
-        }).catch(() => { /* display only: a broken stream degrades to no annotation */ });
-        controller.abort();
+        const annotationAbort = new AbortController();
+        const onCallerAbort = (): void => annotationAbort.abort();
+        if (io.signal) {
+          if (io.signal.aborted) annotationAbort.abort();
+          else io.signal.addEventListener('abort', onCallerAbort, { once: true });
+        }
+        const boundTimer = setTimeout(() => annotationAbort.abort(), 10_000);
+        try {
+          const replay = await client.readEventsOnce({
+            afterId: 0,
+            signal: annotationAbort.signal,
+            onEvent: (event) => {
+              const kind = typeof event.kind === 'string' ? event.kind : '';
+              const taskId = typeof event.taskId === 'string' ? event.taskId : '';
+              const id = typeof event.id === 'number' ? event.id : 0;
+              if (!taskId) return;
+              const payload = (event.payload ?? {}) as { token?: number };
+              if (kind === 'attempt-ambiguous') {
+                ambiguousByTask.set(taskId, { id, token: typeof payload.token === 'number' ? payload.token : null });
+              } else if (kind === 'attempt-interrupted' || kind === 'attempt-exited') {
+                resolvedByTask.set(taskId, Math.max(resolvedByTask.get(taskId) ?? 0, id));
+              }
+            },
+          }).catch(() => null);
+          if (replay === null || replay.interrupted || annotationAbort.signal.aborted) {
+            ambiguousByTask.clear();
+            resolvedByTask.clear();
+          }
+        } finally {
+          clearTimeout(boundTimer);
+          io.signal?.removeEventListener('abort', onCallerAbort);
+        }
         for (const task of listed.value.tasks) {
           if (task.status !== 'leased' && task.status !== 'running') continue;
           const amb = ambiguousByTask.get(task.id);

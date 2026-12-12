@@ -3,6 +3,8 @@
 Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic architect failover live
 
 **Latest (2026-12-12, Grok tertiary epoch 9):**
+- **Integrated:** one-shot `status --project` (cli-status-project-oneshot) — bounded event replay; no hang on live SSE; archive `2026-12-12-cli-status-project-oneshot`; cli tests 31/31.
+
 - **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`), acked after Codex (`4a0d0f77`) quota failover (Cursor `2cdb5708` tried then skipped). Primary `92f67aac` still quota; `handback_requested=true` toward Codex — do **not** hand back while backups remain unavailable.
 - **Integrated:** foundation CI lint recovery (`6a22bde`) — unused import cleanup; `npm run lint` clean.
 - **Integrated:** M13 website hosted CTA links → `8630a43`; archive `2026-12-12-m13-website-hosted-links`. Absolute GitHub blob URLs on `docs/foundation`; website:test 12/12; openspec 45/45.

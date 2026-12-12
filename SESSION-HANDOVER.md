@@ -15,7 +15,7 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-12, epoch 9)
 
-Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked after Codex quota. Primary Claude and Codex remain quota-classed; do not run `lease handback-ready` until the handback target is available. Integrated on this activation: lint recovery `6a22bde`; website hosted CTAs `8630a43` (archive `2026-12-12-m13-website-hosted-links`); quota probe-ack OpenSpec `732dd8c` (archive `2026-12-12-ops-durable-quota-probe-ack`); SEA packaged serve `f3b3ed0`/`f9ca97f` (archive `2026-12-12-m13-sea-serve-browser-boundary`). OA-20 (`f7f40df3`) still primary-held — no revive/replace. Workers preserved; `verify-ci-lint-recovery` still working IMPL `fa4f344b`. `openspec validate --all --strict` 45/45.
+Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked after Codex quota. Primary Claude and Codex remain quota-classed; do not run `lease handback-ready` until the handback target is available. Integrated on this activation: lint recovery `6a22bde`; website hosted CTAs `8630a43` (archive `2026-12-12-m13-website-hosted-links`); quota probe-ack OpenSpec `732dd8c` (archive `2026-12-12-ops-durable-quota-probe-ack`); SEA packaged serve `f3b3ed0`/`f9ca97f` (archive `2026-12-12-m13-sea-serve-browser-boundary`). OA-20 (`f7f40df3`) still primary-held — no revive/replace. Integrated `cli-status-project-oneshot` (status --project one-shot). Workers preserved; `verify-ci-lint-recovery` still working IMPL `fa4f344b`. `openspec validate --all --strict` 45/45.
 
 ## Current architect continuity (2026-12-12)
 

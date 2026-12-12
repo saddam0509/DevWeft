@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import http from 'node:http';
+import type { CliIo } from './index.ts';
+import { runCli as runCliInProcess } from './index.ts';
 
 // CLI tests run the real entry as a child process against a real `serve`
 // (also a child process) on an ephemeral loopback port, with DEVWEFT_HOME in
@@ -1032,6 +1034,195 @@ test('task egm-review prints unavailable with reason, and --json carries it (sce
   } finally {
     await serve.stop();
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// cli-status-project-oneshot (release #29, #79; ADR-018/020): `status
+// --project` is one-shot even while the controller SSE stream stays open.
+// The annotation pass replays stored events via readEventsOnce (ends on
+// the server's `replay-complete` marker); a stream that ends before the
+// marker, or a caller abort with no marker (production bound: 10 s),
+// degrades to counts without fabricated annotations.
+//
+// These tests run the normal entry (runCli, same-process so the caller's
+// AbortSignal can be fired immediately — no long wall-clock sleep) against
+// a stub server; the held-open cases are also exercised through the real
+// process entry in the marker-present test (child killed if it hangs).
+
+interface StatusStubMime {
+  home: string;
+  port: number;
+  seen: string[];
+  close: () => Promise<void>;
+}
+
+function ambiguousFrame(id: number, taskId: string, token: number, kind = 'attempt-ambiguous'): string {
+  return `id: ${id}\ndata: ${JSON.stringify({ id, kind, taskId, payload: { token } })}\n\n`;
+}
+
+async function statusStubServer(eventsHandler: (req: http.IncomingMessage, res: http.ServerResponse) => void): Promise<StatusStubMime> {
+  const home = tempHome();
+  const seen: string[] = [];
+  const stub = http.createServer((req, res) => {
+    seen.push(`${req.method} ${req.url}`);
+    if (req.url === '/v1/version') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ api: '1.0.0', devweft: '0.1.0' }));
+      return;
+    }
+    if (req.url === '/v1/tasks?project=demo') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        tasks: [
+          { id: 't-amb', status: 'leased' },
+          { id: 't-ok', status: 'running' },
+          { id: 't-done', status: 'done' },
+        ],
+      }));
+      return;
+    }
+    if (req.url === '/v1/dashboard') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({}));
+      return;
+    }
+    if (req.url === '/v1/events') {
+      eventsHandler(req, res);
+      return;
+    }
+    res.writeHead(404, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { code: 'not-found', message: 'not found' } }));
+  });
+  await new Promise<void>((r) => stub.listen(0, '127.0.0.1', () => r()));
+  const addr = stub.address();
+  assert.ok(addr && typeof addr === 'object');
+  const port = addr.port;
+  mkdirSync(join(home, 'config'), { recursive: true });
+  writeFileSync(join(home, 'config', 'api-token'), 'stub-token\n');
+  mkdirSync(join(home, 'data'), { recursive: true });
+  writeFileSync(join(home, 'data', 'livedata.json'), JSON.stringify({ port, pid: 0 }));
+  return {
+    home,
+    port,
+    seen,
+    close: async () => {
+      await new Promise<void>((r) => stub.close(() => r()));
+    },
+  };
+}
+
+function statusIo(env: Record<string, string>, signal?: AbortSignal): { io: CliIo; out: () => string; err: () => string } {
+  let out = '';
+  let err = '';
+  const io: CliIo = {
+    stdout: (t) => { out += t; },
+    stderr: (t) => { err += t; },
+    cwd: REPO_ROOT,
+    env,
+    prompt: async () => '',
+    ...(signal !== undefined ? { signal } : {}),
+  };
+  return { io, out: () => out, err: () => err };
+}
+
+test('status --project exits at replay-complete with the stream held open: annotations preserved (text + --json, normal entry)', async () => {
+  // t-amb: ambiguous, unresolved → annotated. t-ok: ambiguous then a later
+  // attempt-interrupted → not annotated. t-done: ambiguous but not
+  // leased/running → not annotated. The stream then holds open idle; the
+  // old followEvents annotation pass hung here forever (exit 124 in the
+  // d240be1c replay).
+  const stub = await statusStubServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+    res.write(ambiguousFrame(1, 't-amb', 7));
+    res.write(ambiguousFrame(2, 't-ok', 3));
+    res.write(ambiguousFrame(3, 't-ok', 3, 'attempt-interrupted'));
+    res.write(ambiguousFrame(4, 't-done', 9));
+    res.write(`event: replay-complete\ndata: ${JSON.stringify({ lastId: 4 })}\n\n`);
+    // held open idle (live controller): never end the response
+  });
+  try {
+    const human = await runCli(['status', '--project', 'demo'], { env: envFor(stub.home), timeoutMs: 10000 });
+    assert.equal(human.code, 0, `${human.stdout} ${human.stderr}`);
+    assert.match(human.stdout, /project demo: 3 task\(s\)/);
+    assert.match(human.stdout, /blocked \(ambiguous attempt identity\): t-amb token 7/);
+    assert.ok(!human.stdout.includes('t-ok'), `resolved task must not be annotated:\n${human.stdout}`);
+    assert.ok(!human.stdout.includes('t-done'), `non-leased task must not be annotated:\n${human.stdout}`);
+
+    const jsonRes = await runCli(['status', '--project', 'demo', '--json'], { env: envFor(stub.home), timeoutMs: 10000 });
+    assert.equal(jsonRes.code, 0, `${jsonRes.stdout} ${jsonRes.stderr}`);
+    const body = JSON.parse(jsonRes.stdout.trim()) as {
+      project?: string;
+      tasks?: { total: number; byStatus: Record<string, number> };
+      blockedAmbiguous?: Array<{ taskId: string; token: number | null }>;
+    };
+    assert.equal(body.project, 'demo');
+    assert.deepEqual(body.tasks, { total: 3, byStatus: { leased: 1, running: 1, done: 1 } });
+    assert.deepEqual(body.blockedAmbiguous, [{ taskId: 't-amb', token: 7 }]);
+    // Exactly one bounded replay: version + tasks + events + dashboard,
+    // with no follow reconnect loop.
+    assert.equal(stub.seen.filter((s) => s === 'GET /v1/events').length, 2, `expected one events read per invocation: ${stub.seen.join(', ')}`);
+  } finally {
+    await stub.close();
+    rmSync(stub.home, { recursive: true, force: true });
+  }
+});
+
+test('status --project degrades to counts when the replay ends before replay-complete (no fabricated annotations)', async () => {
+  const stub = await statusStubServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+    res.write(ambiguousFrame(1, 't-amb', 7));
+    res.end(); // drops mid-replay: no marker ever arrives
+  });
+  try {
+    const { io, out } = statusIo(envFor(stub.home));
+    const res = await runCliInProcess(['status', '--project', 'demo', '--json'], io);
+    assert.equal(res.code, 0, `${out()} `);
+    const body = JSON.parse(out().trim()) as {
+      tasks?: { total: number; byStatus: Record<string, number> };
+      blockedAmbiguous?: Array<{ taskId: string; token: number | null }>;
+    };
+    assert.deepEqual(body.tasks, { total: 3, byStatus: { leased: 1, running: 1, done: 1 } });
+    assert.deepEqual(body.blockedAmbiguous, [], 'partial replay must not fabricate annotations');
+  } finally {
+    await stub.close();
+    rmSync(stub.home, { recursive: true, force: true });
+  }
+});
+
+test('status --project degrades to counts on caller abort with no marker, without waiting out the bound (no-marker peer)', async () => {
+  // The peer holds the stream open but never sends replay-complete. In
+  // production the caller's own 10 s bound aborts the read; here the
+  // in-process caller's AbortSignal is fired immediately on the first
+  // replayed frame, proving the same abort path (readEventsOnce abort ⇒
+  // non-completed ⇒ counts only) without a long wall-clock sleep.
+  const stub = await statusStubServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+    res.write(ambiguousFrame(1, 't-amb', 7));
+    // held open, marker never sent
+  });
+  try {
+    const caller = new AbortController();
+    const { io, out } = statusIo(envFor(stub.home), caller.signal);
+    const done = runCliInProcess(['status', '--project', 'demo', '--json'], io);
+    // Fire abort as soon as the replay has begun (the stub has served the
+    // events request) — deterministic, no sleep.
+    const deadline = Date.now() + 5000;
+    while (!stub.seen.includes('GET /v1/events') && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.ok(stub.seen.includes('GET /v1/events'), `stub never saw the events read: ${stub.seen.join(', ')}`);
+    caller.abort();
+    const res = await done;
+    assert.equal(res.code, 0, out());
+    const body = JSON.parse(out().trim()) as {
+      tasks?: { total: number; byStatus: Record<string, number> };
+      blockedAmbiguous?: Array<{ taskId: string; token: number | null }>;
+    };
+    assert.deepEqual(body.tasks, { total: 3, byStatus: { leased: 1, running: 1, done: 1 } });
+    assert.deepEqual(body.blockedAmbiguous, [], 'aborted replay must not fabricate annotations');
+  } finally {
+    await stub.close();
+    rmSync(stub.home, { recursive: true, force: true });
   }
 });
 

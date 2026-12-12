@@ -111,9 +111,21 @@ body {
 }
 
 .cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  margin-left: -0.75rem;
   color: var(--color-pine-700);
   font-family: var(--font-mono);
   font-size: 0.9375rem;
+  border-radius: var(--radius-control);
+}
+
+.cta-secondary:hover,
+.cta-secondary:focus-visible {
+  outline: 2px solid var(--color-ochre-500);
+  outline-offset: 2px;
 }
 
 .dominant-visual {
@@ -161,6 +173,14 @@ body {
   font-family: var(--font-mono);
   font-size: 0.875rem;
   color: var(--color-ink-soft);
+}
+
+@media (max-width: 480px) {
+  /* D1: in-SVG labels render at ~4-6px on phones; hide them and rely on
+     the SVG aria-label + figcaption, which carry the same meaning. */
+  .weave-panel .weave-label {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

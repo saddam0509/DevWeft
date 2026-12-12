@@ -161,3 +161,28 @@ test('free-host instructions name the artifact, the host, and owner publication'
   const readme = existsSync(join(pkgDir, 'README.md')) ? read('README.md') : '';
   assert.match(readme + deploy, /DEPLOY\.md|free static host/i);
 });
+
+test('weave SVG labels are hidden at phone widths (D1) but aria-label and figcaption remain', () => {
+  const app = read('src/App.tsx');
+  const css = read('src/styles.css');
+  // Every in-SVG text label carries the hook class the ≤480px rule hides.
+  const labels = [...app.matchAll(/<text\b[^>]*className="([^"]*)"[^>]*>([^<]+)<\/text>/g)];
+  assert.ok(labels.length >= 5, `expected >=5 weave labels, found ${labels.length}`);
+  for (const [, cls, text] of labels) {
+    assert.match(cls, /\bweave-label\b/, text);
+  }
+  assert.match(css, /@media\s*\(max-width:\s*480px\)\s*\{[^}]*\.weave-label\s*\{\s*display:\s*none/s);
+  // Meaning must survive without the on-canvas labels.
+  assert.match(app, /aria-label="Diagram: three agent threads/);
+  assert.match(app, /<figcaption>Plan, build and review threads pass through one local controller/);
+});
+
+test('secondary CTA has the ochre focus ring and a padded hit target (D2)', () => {
+  const css = read('src/styles.css');
+  const focus = /\.cta-secondary:focus-visible\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  assert.match(focus, /outline:\s*2px solid var\(--color-ochre-500\)/);
+  assert.match(focus, /outline-offset:\s*2px/);
+  const base = /\.cta-secondary\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  assert.match(base, /min-height:/);
+  assert.match(base, /padding:/);
+});

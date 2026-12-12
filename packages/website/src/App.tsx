@@ -47,11 +47,11 @@ export function App() {
               <path d="M40 110 C 200 70, 440 150, 600 110" fill="none" stroke="#d9a441" strokeWidth="3" />
               <path d="M40 160 C 200 120, 440 200, 600 160" fill="none" stroke="#e8f0e9" strokeWidth="3" />
               <rect x="276" y="52" width="88" height="116" rx="4" fill="#0e2a1d" stroke="#d9a441" strokeWidth="2" />
-              <text x="320" y="100" textAnchor="middle" fontFamily="Georgia, serif" fontSize="17" fill="#f7faf5">controller</text>
-              <text x="320" y="124" textAnchor="middle" fontFamily="Georgia, serif" fontSize="13" fill="#d9a441">one writer</text>
-              <text x="48" y="48" fontFamily="Georgia, serif" fontSize="15" fill="#e8f0e9">plan</text>
-              <text x="48" y="98" fontFamily="Georgia, serif" fontSize="15" fill="#d9a441">build</text>
-              <text x="48" y="148" fontFamily="Georgia, serif" fontSize="15" fill="#e8f0e9">review</text>
+              <text className="weave-label" x="320" y="100" textAnchor="middle" fontFamily="Georgia, serif" fontSize="17" fill="#f7faf5">controller</text>
+              <text className="weave-label" x="320" y="124" textAnchor="middle" fontFamily="Georgia, serif" fontSize="13" fill="#d9a441">one writer</text>
+              <text className="weave-label" x="48" y="48" fontFamily="Georgia, serif" fontSize="15" fill="#e8f0e9">plan</text>
+              <text className="weave-label" x="48" y="98" fontFamily="Georgia, serif" fontSize="15" fill="#d9a441">build</text>
+              <text className="weave-label" x="48" y="148" fontFamily="Georgia, serif" fontSize="15" fill="#e8f0e9">review</text>
             </svg>
             <figcaption>Plan, build and review threads pass through one local controller — your code, your branches, your call.</figcaption>
           </figure>

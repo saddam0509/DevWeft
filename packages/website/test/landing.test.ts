@@ -107,6 +107,46 @@ test('release asset selection names packages/website as excluded from the SEA (M
   assert.match(release, /NEVER selected as SEA\/release/);
 });
 
+function metaContent(html: string, attr: 'name' | 'property', key: string): string {
+  const tag = new RegExp(`<meta[^>]*\\b${attr}="${key}"[^>]*>`).exec(html)?.[0] ?? '';
+  return /content="([^"]*)"/.exec(tag)?.[1] ?? '';
+}
+
+test('social preview metadata matches the landing description without free-forever claims', () => {
+  const html = read('index.html');
+  const description = metaContent(html, 'name', 'description');
+  const ogTitle = metaContent(html, 'property', 'og:title');
+  const ogDescription = metaContent(html, 'property', 'og:description');
+  const ogType = metaContent(html, 'property', 'og:type');
+  const twitterCard = metaContent(html, 'name', 'twitter:card');
+  const twitterTitle = metaContent(html, 'name', 'twitter:title');
+  const twitterDescription = metaContent(html, 'name', 'twitter:description');
+
+  assert.ok(description.length > 0, 'meta description exists');
+  assert.ok(ogTitle.includes('DevWeft'), `og:title: ${ogTitle}`);
+  assert.equal(ogDescription, description);
+  assert.ok(ogType.length > 0, 'og:type exists');
+  assert.ok(twitterCard.length > 0, 'twitter:card exists');
+  assert.ok(twitterTitle.includes('DevWeft'), `twitter:title: ${twitterTitle}`);
+  assert.equal(twitterDescription, description);
+
+  const socialValues = [ogTitle, ogDescription, ogType, twitterCard, twitterTitle, twitterDescription];
+  for (const value of socialValues) {
+    assert.doesNotMatch(value, /guaranteed free forever|free forever providers?|free-forever/i, value);
+    assert.doesNotMatch(value, /100%\s*free forever|always free forever/i, value);
+  }
+  assert.doesNotMatch(html, /<script[^>]*src\s*=\s*["']https?:\/\//i);
+});
+
+test('CI gates the marketing package without publishing it', () => {
+  const ci = readFileSync(join(pkgDir, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.match(ci, /npm run website:test/);
+  assert.match(ci, /npm run website:build/);
+  assert.doesNotMatch(ci, /peaceiris\/actions-gh-pages/);
+  assert.doesNotMatch(ci, /cloudflare\/pages-action/);
+  assert.doesNotMatch(ci, /actions\/deploy-pages/);
+});
+
 test('free-host instructions name the artifact, the host, and owner publication', () => {
   const deploy = read('docs/DEPLOY.md');
   assert.match(deploy, /packages\/website\/dist/);

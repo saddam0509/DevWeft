@@ -1,12 +1,89 @@
-// Placeholder (task 5.2 fills install outline + CTAs).
-import { PlaceholderPage } from './PlaceholderPage.tsx';
+// Get started route (M14 task 5.2; DESIGN.md messaging spine #7).
+// Short install outline only: the canonical walkthroughs live on
+// GitHub (README quick start + First 10 minutes guide), linked with
+// absolute URLs. The command sample is copied from the README quick
+// start — no secrets, no paid model call needed to follow it.
+const INSTALL_SAMPLE = `# In the DevWeft repository
+npm ci --ignore-scripts
+npm run web:build
+alias dw="node $PWD/packages/devweft/src/main.ts"
+export DEVWEFT_HOME=$(mktemp -d)   # scratch data, config and logs
+dw doctor                          # shows paths, sandbox levels, overlay status
+dw serve                           # leave running in its own terminal`;
 
 export function GetStarted() {
   return (
-    <PlaceholderPage
-      pageId="get-started"
-      title="Get started"
-      summary="The GitHub README and First 10 minutes guide will be linked here — this page is being built."
-    />
+    <section className="page wrap" aria-labelledby="page-title" data-page-id="get-started">
+      <h1 id="page-title" tabIndex={-1}>
+        Get started
+      </h1>
+      <p className="lede">
+        From a fresh clone to a running local controller in a few minutes —
+        Node.js 24 and Git are all you need to begin.
+      </p>
+
+      <ol className="install-steps">
+        <li>
+          <h2>1. Install dependencies and build the web UI</h2>
+          <p>
+            Clone the repository, then run <code>npm ci --ignore-scripts</code> and{' '}
+            <code>npm run web:build</code> as shown below.
+          </p>
+        </li>
+        <li>
+          <h2>2. Point DevWeft at a scratch home</h2>
+          <p>
+            Set <code>DEVWEFT_HOME</code> to a fresh directory so the walkthrough
+            never touches your real DevWeft data, and alias <code>dw</code> to the
+            entry point.
+          </p>
+        </li>
+        <li>
+          <h2>3. Check the setup, then start the controller</h2>
+          <p>
+            Run <code>dw doctor</code> to see paths, sandbox levels and overlay
+            status, then <code>dw serve</code> in its own terminal and leave it
+            running.
+          </p>
+        </li>
+        <li>
+          <h2>4. Plan your first task</h2>
+          <p>
+            In another terminal with the same <code>DEVWEFT_HOME</code>, add a
+            scratch project and plan a safe first task. The task stays{' '}
+            <code>ready</code> until a runner is eligible — adding one needs a
+            reviewed overlay entry, covered in the guides below.
+          </p>
+        </li>
+      </ol>
+
+      <figure className="install-sample">
+        <figcaption>Short install outline — the README has the full quick start.</figcaption>
+        <pre tabIndex={0}>
+          <code>{INSTALL_SAMPLE}</code>
+        </pre>
+      </figure>
+
+      <div className="cta-row">
+        <a
+          className="cta"
+          href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md"
+        >
+          Read the README quick start
+        </a>
+        <a
+          className="cta-secondary"
+          href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md"
+        >
+          First 10 minutes guide
+        </a>
+      </div>
+
+      <p className="page-copy get-started-note">
+        Prefer a guided path? The First 10 minutes guide walks a fresh clone from
+        a scratch <code>DEVWEFT_HOME</code> through <code>dw serve</code>, the
+        setup wizard and one safe task — no paid model call needed.
+      </p>
+    </section>
   );
 }

@@ -61,7 +61,9 @@ test('shared chrome: skip link, primary nav, footer with GitHub link', () => {
   assert.equal((shell.match(/<main className=/g) ?? []).length, 1);
 });
 
-test('placeholder page exists for every non-home route', () => {
+test('route page exists for every non-home route with page marker', () => {
+  // M14 page tasks replace PlaceholderPage stubs with real screens that
+  // keep the route id as data-page-id (placeholders used pageId=).
   const pages: Record<string, string> = {
     'how-it-works': 'src/pages/HowItWorks.tsx',
     audiences: 'src/pages/Audiences.tsx',
@@ -73,7 +75,10 @@ test('placeholder page exists for every non-home route', () => {
   };
   for (const [id, file] of Object.entries(pages)) {
     assert.ok(existsSync(join(pkgDir, file)), file);
-    assert.match(read(file), new RegExp(`pageId="${id.replace(/-/g, '\\-')}"`), file);
+    const src = read(file);
+    const marker = new RegExp(`(?:pageId|data-page-id)="${id.replace(/-/g, '\\-')}"`);
+    assert.match(src, marker, file);
+    assert.doesNotMatch(src, /PlaceholderPage/, file);
   }
   assert.ok(existsSync(join(pkgDir, 'src/pages/Home.tsx')), 'home page');
   assert.ok(existsSync(join(pkgDir, 'src/pages/PlaceholderPage.tsx')), 'placeholder shell');

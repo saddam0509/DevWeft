@@ -1,20 +1,36 @@
-// Home route placeholder (M14 task 1.3; real hero is task 2.1).
-// Carries the M13 landing content (vision-aligned lede + absolute
-// GitHub CTAs + weave diagram) inside the new shell so existing
-// landing-contract tests keep covering real claims, not stubs.
+// Home route (M14 task 2.1; DESIGN.md layout deal): split hero with
+// brand-level DevWeft signal, one h1, one hard fact from VISION/README,
+// absolute GitHub docs/foundation CTAs, and the verified dashboard
+// screenshot in an app-frame. Task 2.2 places TerminalStage below the
+// hero. Claims stay inside VISION.md/README.md — no invented metrics.
 import { PRODUCT_ASSETS } from '../assets.ts';
+import { TerminalStage } from '../components/TerminalStage.tsx';
 
 export function Home() {
   return (
     <>
       <section className="hero hero-split wrap" aria-labelledby="page-title">
         <div>
+          <p className="brand-signal">
+            <img
+              className="brand-signal-mark"
+              src="/brand/devweft-mark.svg"
+              alt=""
+              role="img"
+              aria-label="DevWeft brand mark: three threads woven into one band"
+            />
+            <span className="brand-signal-name">DevWeft</span>
+          </p>
           <h1 id="page-title" tabIndex={-1}>
             Many agents. One mission, woven on your machine.
           </h1>
           <p className="lede">
             DevWeft is a local-first, open-source platform that runs multiple AI agents
             together under a single controller, on the providers you already use.
+          </p>
+          <p className="hero-fact">
+            A single local controller owns the task store on your machine — no mandatory
+            cloud account and no paid DevWeft subscription.
           </p>
           <div className="cta-row">
             <a
@@ -39,6 +55,13 @@ export function Home() {
           />
           <figcaption>DevWeft dashboard — one local controller for plan, build and review.</figcaption>
         </figure>
+      </section>
+
+      <section className="wrap terminal-wrap" aria-labelledby="terminal-title">
+        <h2 id="terminal-title" className="terminal-heading">
+          Work in progress, on your machine
+        </h2>
+        <TerminalStage />
       </section>
 
       <section className="wrap" aria-labelledby="home-weave-title">

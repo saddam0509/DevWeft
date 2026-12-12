@@ -21,6 +21,7 @@ import {
   TUI_WINDOW,
   appendEvents,
   beginApproval,
+  beginConfirmation,
   cancelApproval,
   closeDetail,
   createTuiModel,
@@ -37,6 +38,7 @@ import {
   paletteActionToIntent,
   paletteSelection,
   recordApprovalOutcome,
+  setConfirmationVerdict,
   scrollBy,
   setConnection,
   streamOpened,
@@ -108,13 +110,18 @@ export interface TuiMachineSource {
 }
 
 /**
- * Task-command seam (addendum): palette + tree keys (r review · R retry ·
- * p pause) route through the same loopback commands the CLI uses.
+ * Task-command seam (addendum; m12-review-workflow): palette + tree keys
+ * (r review · i integrate · R retry · p pause) route through the same
+ * loopback commands the CLI uses. Review and integrate are confirmed
+ * through the shared two-step confirmation before any request is sent;
+ * retry and pause keep their existing immediate behaviour.
  */
 export interface TuiTaskCommands {
-  review(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  review(taskId: string, verdict: 'pass' | 'fail'): Promise<{ ok: boolean; message?: string }>;
   retry(taskId: string): Promise<{ ok: boolean; message?: string }>;
   pause(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  /** Local integrate (reviewed -> integrated); absent on old seams ⇒ no-op. */
+  integrate?(taskId: string): Promise<{ ok: boolean; message?: string }>;
 }
 
 /** Approval mutation seam: exactly one request per confirmed approval. */
@@ -433,10 +440,19 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           quit();
         } else if (name === 'filter') {
           setState((s) => setFiltering(setPaletteOpen(s, false), true));
-        } else if (name === 'review' || name === 'retry' || name === 'pause') {
+        } else if (name === 'review' || name === 'integrate') {
+          // m12-review-workflow: review verdict and local integrate go
+          // through the shared two-step confirmation (item shown first,
+          // request sent only on y/Enter) — never sent immediately.
+          const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+          if (taskId) {
+            setState((s) => beginConfirmation(s, taskId, props.scopes, name === 'review' ? { command: 'review', verdict: 'pass' } : { command: 'integrate' }));
+          }
+          setState((s) => setPaletteOpen(s, false));
+        } else if (name === 'retry' || name === 'pause') {
           const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
           if (taskId && props.commands) {
-            const run = name === 'review' ? props.commands.review(taskId) : name === 'retry' ? props.commands.retry(taskId) : props.commands.pause(taskId);
+            const run = name === 'retry' ? props.commands.retry(taskId) : props.commands.pause(taskId);
             void run.then(
               (result) => setState((s) => recordApprovalOutcome(s, result.ok ? null : (result.message ?? `${name} refused`))),
               (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : `${name} refused`)),
@@ -485,14 +501,25 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       case 'tab-jump':
         setState((s) => focusMcPane(s, action.pane));
         break;
-      case 'review-request':
+      case 'review-request': {
+        // m12-review-workflow: a review verdict is a supported local
+        // command sent only after the shared two-step confirmation.
+        const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+        if (taskId) setState((s) => beginConfirmation(s, taskId, props.scopes, { command: 'review', verdict: 'pass' }));
+        break;
+      }
+      case 'integrate-request': {
+        const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+        if (taskId) setState((s) => beginConfirmation(s, taskId, props.scopes, { command: 'integrate' }));
+        break;
+      }
       case 'retry-request':
       case 'pause-request': {
         const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
         const commands = props.commands;
         if (taskId && commands) {
-          const label = action.type === 'review-request' ? 'review' : action.type === 'retry-request' ? 'retry' : 'pause';
-          const run = action.type === 'review-request' ? commands.review(taskId) : action.type === 'retry-request' ? commands.retry(taskId) : commands.pause(taskId);
+          const label = action.type === 'retry-request' ? 'retry' : 'pause';
+          const run = action.type === 'retry-request' ? commands.retry(taskId) : commands.pause(taskId);
           void run.then(
             (result) => setState((s) => recordApprovalOutcome(s, result.ok ? null : (result.message ?? `${label} refused`))),
             (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : `${label} refused`)),
@@ -514,6 +541,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         if (action.name === 'approve') {
           const task = current.tasks.find((t) => t.id === current.selectedTaskId) ?? current.tasks[0];
           if (task) setState((s) => beginApproval(s, task.id, props.scopes));
+        } else if (action.name === 'review' || action.name === 'integrate') {
+          const task = current.tasks.find((t) => t.id === current.selectedTaskId) ?? current.tasks[0];
+          if (task) setState((s) => beginConfirmation(s, task.id, props.scopes, action.name === 'review' ? { command: 'review', verdict: 'pass' } : { command: 'integrate' }));
         } else if (action.name === 'quit') {
           quit();
         } else if (action.name === 'filter') {
@@ -559,7 +589,15 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       case 'approve-confirm': {
         const item = current.confirming;
         if (!item) break;
-        void props.approver.approve(item).then(
+        // Dispatch once on the confirmed command kind (m12-review-workflow):
+        // pass/review/integrate use the supported local `commands`
+        // endpoint; the approver seam is reached only for an approval.
+        const send = item.command === 'pass'
+          ? props.approver.approve(item)
+          : item.command === 'review'
+            ? props.commands?.review(item.taskId, item.verdict ?? 'pass') ?? Promise.resolve({ ok: false as const, message: 'review command is not wired' })
+            : props.commands?.integrate?.(item.taskId) ?? Promise.resolve({ ok: false as const, message: 'integrate command is not wired' });
+        void send.then(
           (result) => setState((s) => recordApprovalOutcome(s, result.ok ? null : (result.message ?? 'approval refused'))),
           (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : 'approval refused')),
         );
@@ -567,6 +605,14 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       }
       case 'approve-cancel':
         setState((s) => cancelApproval(s));
+        break;
+      case 'verdict-pass':
+        // m12-review-workflow: p/f select the review verdict inside the
+        // shared two-step confirmation; nothing is sent until y confirms.
+        setState((s) => setConfirmationVerdict(s, 'pass'));
+        break;
+      case 'verdict-fail':
+        setState((s) => setConfirmationVerdict(s, 'fail'));
         break;
       case 'none':
         if (current.detailOpen && key.escape === true) setState((s) => closeDetail(s));

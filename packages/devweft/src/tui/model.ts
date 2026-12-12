@@ -181,12 +181,21 @@ export function rowText(row: TuiRow): string {
 /** Mission-control themes (M9-06, ADR-041 decision 7). */
 export type TuiTheme = 'dark' | 'light' | 'high-contrast';
 
-/** The approval item shown before any approval request is sent. */
+/**
+ * The item shown before any confirmation request is sent
+ * (m12-review-workflow): the same item plus the exact supported local
+ * command that confirmation will send — review-pass, review verdict, or
+ * local integrate. The protected approve-merge route is never carried.
+ */
 export interface TuiApprovalItem {
   taskId: string;
   status: string;
   branch: string | null;
   actor: string;
+  /** Supported local command kind this confirmation will send. */
+  command: 'pass' | 'review' | 'integrate';
+  /** Review verdict for the `review` kind (pass/fail); undefined otherwise. */
+  verdict: 'pass' | 'fail' | undefined;
 }
 
 /** Actions the keybinding layer can produce (keyboard-only operation). */
@@ -195,8 +204,11 @@ export type TuiAction =
   | { type: 'focus'; pane: TuiPaneId }
   | { type: 'scroll'; delta: number }
   | { type: 'approve-request' }
+  | { type: 'integrate-request' }
   | { type: 'approve-confirm' }
   | { type: 'approve-cancel' }
+  | { type: 'verdict-pass' }
+  | { type: 'verdict-fail' }
   | { type: 'refresh' }
   | { type: 'none' }
   | { type: 'palette'; open: boolean }
@@ -217,6 +229,7 @@ export type TuiAction =
 
 export type PaletteActionName =
   | 'approve'
+  | 'integrate'
   | 'review'
   | 'retry'
   | 'pause'
@@ -249,7 +262,7 @@ export interface TuiDashboardRow {
 
 /** Documented keybindings, shown verbatim in the on-screen help line (addendum footer). */
 export const TUI_HELP_LINE =
-  'Enter detail · a approve · r review · R retry · p pause · : palette · ↑/k ↓/j move · Tab pane · / filter · t theme · ? keys · q quit';
+  'Enter detail · a approve · i integrate · r review · R retry · p pause · : palette · ↑/k ↓/j move · Tab pane · / filter · t theme · ? keys · q quit';
 
 /** The keys that quit, switch panes, scroll, approve and refresh. */
 export const TUI_KEYS = {
@@ -267,6 +280,7 @@ export const TUI_KEYS = {
   pageUp: ['pageup'],
   pageDown: ['pagedown'],
   approve: ['a'],
+  integrate: ['i'],
   theme: ['t'],
   help: ['?'],
   filter: ['/'],
@@ -316,9 +330,12 @@ export function tuiActionForKey(input: string, key: {
     return confirming ? { type: 'approve-cancel' } : { type: 'none' };
   }
   if (confirming) {
-    // Mid-confirmation the only keys that act are y/Enter (confirm) and Esc
-    // (cancel): q/r/a must not quit, refresh or re-arm under the prompt.
+    // Mid-confirmation the only keys that act are y/Enter (confirm), Esc
+    // (cancel) and — for a review verdict — p/f (pass/fail): q/r/a must not
+    // quit, refresh or re-arm under the prompt.
     if (input === 'y' || key.return === true) return { type: 'approve-confirm' };
+    if (input === 'p') return { type: 'verdict-pass' };
+    if (input === 'f') return { type: 'verdict-fail' };
     return { type: 'none' };
   }
   const layout = mc?.layout;
@@ -364,6 +381,7 @@ export function tuiActionForKey(input: string, key: {
   // task; concrete commands are wired in cli/tui.ts (mutating intents
   // confirm-then-send). 'r' no longer means refresh.
   if (input === 'a') return { type: 'approve-request' };
+  if (input === 'i') return { type: 'integrate-request' };
   if (input === 'r') return { type: 'review-request' };
   if (input === 'R') return { type: 'retry-request' };
   if (input === 'p') return { type: 'pause-request' };
@@ -373,7 +391,8 @@ export function tuiActionForKey(input: string, key: {
 /** Mission-control action mapping: palette names to backend intents. */
 export function paletteActionToIntent(name: PaletteActionName): { kind: 'mutating'; route: string; label: string } | { kind: 'local'; label: string } | { kind: 'unknown' } {
   switch (name) {
-    case 'approve': return { kind: 'mutating', route: 'approve-merge', label: 'Approve task' };
+    case 'approve': return { kind: 'mutating', route: 'commands', label: 'Approve task' };
+    case 'integrate': return { kind: 'mutating', route: 'commands', label: 'Integrate locally' };
     case 'review': return { kind: 'mutating', route: 'commands', label: 'Review task' };
     case 'retry': return { kind: 'mutating', route: 'commands', label: 'Retry task' };
     case 'pause': return { kind: 'mutating', route: 'commands', label: 'Pause task' };
@@ -924,31 +943,108 @@ export function insertPaste(state: TuiModelState, text: string): TuiModelState {
 }
 
 /**
- * Whether the approve control may be offered: only when the admitted
- * principal holds `local` or `approve` scope (ADR-018/ADR-027). The
- * server stays authoritative — this gate only hides a doomed action.
+ * Whether the approve control may be offered: the confirmed approval
+ * sends the supported local review-pass command (`commands`, local
+ * scope — m12-review-workflow), so `local` is required; `approve` scope
+ * alone no longer arms it (the protected approve-merge route stays
+ * fenced server-side). The server stays authoritative — this gate only
+ * hides a doomed action.
  */
 export function canApproveInTui(scopes: readonly string[]): boolean {
-  return scopes.includes('local') || scopes.includes('approve');
+  return scopes.includes('local');
+}
+
+/** Whether a local review/integrate control may be offered (`local` scope). */
+export function canConfirmLocalInTui(scopes: readonly string[]): boolean {
+  return scopes.includes('local');
+}
+
+/** The supported review command for a status (m12-review-workflow). */
+export function reviewCommandForStatus(status: string): { command: 'review'; verdict: 'pass' } | null {
+  return status === 'awaiting-review' ? { command: 'review', verdict: 'pass' } : null;
+}
+
+/** The supported local integrate command for a status (m12-review-workflow). */
+export function integrateCommandForStatus(status: string): { command: 'integrate' } | null {
+  return status === 'reviewed' ? { command: 'integrate' } : null;
 }
 
 /** The approval item the confirmation shows before any request is sent. */
 export function approvalItemFor(state: TuiModelState, taskId: string): TuiApprovalItem | null {
   const task = state.tasks.find((t) => t.id === taskId);
   if (!task) return null;
-  return { taskId: task.id, status: task.status, branch: task.branch, actor: 'cli' };
+  return { taskId: task.id, status: task.status, branch: task.branch, actor: 'cli', command: 'pass', verdict: undefined };
 }
 
-/** Begin (or refuse) an approval: shows the item first, sends nothing. */
-export function beginApproval(state: TuiModelState, taskId: string, scopes: readonly string[]): TuiModelState {
-  if (!canApproveInTui(scopes)) {
-    return { ...state, approvalMessage: 'not admitted: approval requires local or approve scope' };
-  }
+/** Shared arming for the two-step confirmation: shows the item, sends nothing. */
+function armConfirmation(
+  state: TuiModelState,
+  taskId: string,
+  command: TuiApprovalItem['command'],
+  verdict: 'pass' | 'fail' | undefined,
+): TuiModelState {
   const item = approvalItemFor(state, taskId);
   if (!item) {
     return { ...state, approvalMessage: `no such task in view: ${sanitize(taskId)}` };
   }
-  return { ...state, confirming: item, approvalMessage: null };
+  const supported = command === 'pass'
+    ? item.status === 'awaiting-review'
+    : command === 'review'
+      ? reviewCommandForStatus(item.status) !== null
+      : integrateCommandForStatus(item.status) !== null;
+  if (!supported) {
+    const label = command === 'pass' ? 'approval' : command === 'review' ? 'review' : 'local integration';
+    return {
+      ...state,
+      approvalMessage: `${label} is not supported for task ${sanitize(item.taskId)} in status ${sanitize(item.status)}`,
+    };
+  }
+  return { ...state, confirming: { ...item, command, verdict }, approvalMessage: null };
+}
+
+/**
+ * Begin (or refuse) an approval: shows the item first, sends nothing.
+ * Requires `local` scope — the approval sends the local review-pass
+ * command, so approve-only scope must not arm it.
+ */
+export function beginApproval(state: TuiModelState, taskId: string, scopes: readonly string[]): TuiModelState {
+  if (!canApproveInTui(scopes)) {
+    return { ...state, approvalMessage: 'not admitted: approval requires local scope' };
+  }
+  return armConfirmation(state, taskId, 'pass', undefined);
+}
+
+/**
+ * Begin (or refuse) a supported local review/integrate confirmation
+ * (m12-review-workflow): requires `local` scope, supports only the
+ * declared status edges (awaiting-review -> reviewed, reviewed ->
+ * integrated), shows the item first, and sends nothing.
+ */
+export function beginConfirmation(
+  state: TuiModelState,
+  taskId: string,
+  scopes: readonly string[],
+  command: { command: 'review'; verdict: 'pass' | 'fail' } | { command: 'integrate' },
+): TuiModelState {
+  if (!canConfirmLocalInTui(scopes)) {
+    return { ...state, approvalMessage: 'not admitted: review and local integration require local scope' };
+  }
+  return armConfirmation(
+    state,
+    taskId,
+    command.command,
+    command.command === 'review' ? command.verdict : undefined,
+  );
+}
+
+/**
+ * Select the review verdict inside an armed review confirmation
+ * (m12-review-workflow): p/f switch the armed verdict before y sends.
+ * Non-review confirmations (approval pass / integrate) are unchanged.
+ */
+export function setConfirmationVerdict(state: TuiModelState, verdict: 'pass' | 'fail'): TuiModelState {
+  if (state.confirming === null || state.confirming.command !== 'review') return state;
+  return { ...state, confirming: { ...state.confirming, verdict } };
 }
 
 /** Cancel a pending confirmation; nothing was sent. */
@@ -987,7 +1083,7 @@ export function paneMarker(state: TuiModelState, pane: TuiPaneId): string {
 
 /** Palette actions with stable labels (M9-06). */
 export const PALETTE_ACTIONS: readonly PaletteActionName[] = [
-  'approve', 'review', 'retry', 'pause', 'switch-project', 'filter', 'setup', 'quit',
+  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'setup', 'quit',
 ];
 
 /** Mission-control themes in cycle order (M9-06). */
@@ -1995,6 +2091,7 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     chip('Mission'),
     hint('Enter', 'detail'),
     hint('a', 'approve'),
+    hint('i', 'integrate'),
     hint('r', 'review'),
     hint('R', 'retry'),
     hint('p', 'pause'),
@@ -2027,6 +2124,7 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     chip('Mission'),
     hint('Enter', 'detail'),
     hint('a', 'approve'),
+    hint('i', 'integrate'),
     hint('r', 'review'),
     hint('Tab', 'pane'),
     hint('q', 'quit'),
@@ -2095,8 +2193,15 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
   }
   if (state.confirming) {
     const item = state.confirming;
-    overlay.push(`Approve ${item.taskId}: branch ${item.branch ?? '(none)'}, status ${item.status}, actor ${item.actor}`);
-    overlay.push('Press y to approve, Esc to cancel');
+    const action = item.command === 'integrate'
+      ? `Integrate ${item.taskId} locally`
+      : item.command === 'review'
+        ? `Review ${item.taskId}: ${item.verdict ?? 'pass'}`
+        : `Approve ${item.taskId}`;
+    overlay.push(`${action}: branch ${item.branch ?? '(none)'}, status ${item.status}, actor ${item.actor}`);
+    overlay.push(item.command === 'review'
+      ? 'Press y to confirm, Esc to cancel · p pass · f fail'
+      : 'Press y to confirm, Esc to cancel');
   } else if (state.approvalMessage !== null) overlay.push(state.approvalMessage);
   if (state.pasted !== null) overlay.push(state.pasted);
 
@@ -2342,12 +2447,13 @@ export function helpText(state: TuiModelState): string {
     '1 / 2 / 3 / 4  jump to Tasks · Agents · Log · Events',
     '↑↓ / hjkl  scroll',
     'Enter  task detail (timeline · diff · evidence · raw JSON)',
-    ': / Ctrl-K  command palette (approve · review · retry · pause · switch project · filter · setup)',
+    ': / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · setup)',
     '/  filter board and agents',
     '?  this help',
     't  cycle theme (dark · light · high-contrast)',
     'a  approve (scoped, two-step confirm)',
-    'r  refresh',
+    'i  integrate locally (two-step confirm)',
+    'r  review (two-step confirm)',
     'NO_COLOR / reduced-motion: no colour baked in; status stays textual',
   ];
   return lines.join('\n');

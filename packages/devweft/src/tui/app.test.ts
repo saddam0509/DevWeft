@@ -208,6 +208,190 @@ test('resize re-renders at new dimensions without losing the tail (scenario: Res
   }
 });
 
+test('review key confirms before sending one pass verdict (m12-review-workflow)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  const source = fakeSource();
+  const seen: TuiApprovalItem[] = [];
+  const calls: Array<{ taskId: string; verdict: string }> = [];
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => [{ id: 't1', status: 'awaiting-review', projectId: 'p1', branch: 'task/t1-x', attempt: 1 }] },
+    approver: { approve: async (item) => { seen.push(item); return { ok: true }; } },
+    commands: {
+      review: async (taskId, verdict) => { calls.push({ taskId, verdict }); return { ok: true }; },
+      retry: async () => ({ ok: true }),
+      pause: async () => ({ ok: true }),
+    },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(200);
+    // r arms the confirmation; nothing is sent until y confirms.
+    h.write('r');
+    await tick(200);
+    assert.match(h.output(), /Review t1: pass/);
+    assert.equal(calls.length, 0, 'nothing sent before confirmation');
+    h.write('y');
+    await tick(250);
+    assert.deepEqual(calls, [{ taskId: 't1', verdict: 'pass' }]);
+    assert.equal(seen.length, 0, 'review does not use the protected-merge approver');
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('review confirmation lets a human select a fail verdict before sending (m12-review-workflow)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  const source = fakeSource();
+  const calls: Array<{ taskId: string; verdict: string }> = [];
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => [{ id: 't1', status: 'awaiting-review', projectId: 'p1', branch: 'task/t1-x', attempt: 1 }] },
+    approver: { approve: async () => ({ ok: true }) },
+    commands: {
+      review: async (taskId, verdict) => { calls.push({ taskId, verdict }); return { ok: true }; },
+      retry: async () => ({ ok: true }),
+      pause: async () => ({ ok: true }),
+    },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(200);
+    // r arms pass; f selects fail inside the same confirmation; nothing sent yet.
+    h.write('r');
+    await tick(200);
+    h.write('f');
+    await tick(200);
+    assert.match(h.output(), /Review t1: fail/);
+    assert.equal(calls.length, 0, 'nothing sent before confirmation');
+    h.write('y');
+    await tick(250);
+    assert.deepEqual(calls, [{ taskId: 't1', verdict: 'fail' }]);
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('review is never armed for approve-only scope (m12-review-workflow)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  const source = fakeSource();
+  const calls: Array<{ taskId: string; verdict: string }> = [];
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => [{ id: 't1', status: 'awaiting-review', projectId: 'p1', branch: 'task/t1-x', attempt: 1 }] },
+    approver: { approve: async () => ({ ok: true }) },
+    commands: {
+      review: async (taskId, verdict) => { calls.push({ taskId, verdict }); return { ok: true }; },
+      retry: async () => ({ ok: true }),
+      pause: async () => ({ ok: true }),
+    },
+    scopes: ['approve'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(200);
+    // r must refuse: local review requires local scope; y then sends nothing.
+    h.write('r');
+    await tick(200);
+    assert.match(h.output(), /local scope/);
+    h.write('y');
+    await tick(200);
+    assert.equal(calls.length, 0, 'no local review is armed or sent for approve-only scope');
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('approval is never armed for approve-only scope (m12-review-workflow)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  const source = fakeSource();
+  const seen: TuiApprovalItem[] = [];
+  const calls: Array<{ taskId: string; verdict: string }> = [];
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => [{ id: 't1', status: 'awaiting-review', projectId: 'p1', branch: 'task/t1-x', attempt: 1 }] },
+    approver: { approve: async (item) => { seen.push(item); return { ok: true }; } },
+    commands: {
+      review: async (taskId, verdict) => { calls.push({ taskId, verdict }); return { ok: true }; },
+      retry: async () => ({ ok: true }),
+      pause: async () => ({ ok: true }),
+    },
+    scopes: ['approve'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(200);
+    // a must refuse: the confirmed approval sends the local review-pass
+    // command (local scope), so approve-only arms nothing and y sends nothing.
+    h.write('a');
+    await tick(200);
+    assert.match(h.output(), /local scope/);
+    h.write('y');
+    await tick(200);
+    assert.equal(seen.length, 0, 'approver never called for approve-only scope');
+    assert.equal(calls.length, 0, 'no local review-pass command sent for approve-only scope');
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('integrate key confirms before sending one local integrate (m12-review-workflow)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  const source = fakeSource();
+  const integrations: string[] = [];
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => [{ id: 't2', status: 'reviewed', projectId: 'p1', branch: 'task/t2-y', attempt: 1 }] },
+    approver: { approve: async () => ({ ok: true }) },
+    commands: {
+      review: async () => ({ ok: true }),
+      retry: async () => ({ ok: true }),
+      pause: async () => ({ ok: true }),
+      integrate: async (taskId) => { integrations.push(taskId); return { ok: true }; },
+    },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(200);
+    h.write('i');
+    await tick(200);
+    assert.match(h.output(), /Integrate t2 locally/);
+    assert.equal(integrations.length, 0, 'nothing sent before confirmation');
+    h.write('y');
+    await tick(250);
+    assert.deepEqual(integrations, ['t2']);
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('integrate on an unsupported status arms nothing (m12-review-workflow)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  const source = fakeSource();
+  const integrations: string[] = [];
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => [{ id: 't1', status: 'awaiting-review', projectId: 'p1', branch: 'task/t1-x', attempt: 1 }] },
+    approver: { approve: async () => ({ ok: true }) },
+    commands: {
+      review: async () => ({ ok: true }),
+      retry: async () => ({ ok: true }),
+      pause: async () => ({ ok: true }),
+      integrate: async (taskId) => { integrations.push(taskId); return { ok: true }; },
+    },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(200);
+    h.write('i');
+    await tick(200);
+    assert.match(h.output(), /not supported/);
+    h.write('y');
+    await tick(200);
+    assert.equal(integrations.length, 0, 'no invalid integrate command is sent');
+  } finally {
+    inst.unmount();
+  }
+});
+
 test('approval shows the item, confirms once (scenario: Approval shows the item first)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   const source = fakeSource();
@@ -375,7 +559,9 @@ test('palette opens on colon and lists actions (scenario: Palette approve calls 
   let approvals = 0;
   const inst = renderTui({
     events: source,
-    tasks: { listTasks: async () => MC_TASKS },
+    // m12-review-workflow: approve is supported only from awaiting-review;
+    // the shared MC_TASKS selection (running t1) is fenced instead.
+    tasks: { listTasks: async () => [{ id: 't1', status: 'awaiting-review', projectId: 'p1', branch: 'task/t1-x', attempt: 1 }] },
     approver: { approve: async () => { approvals += 1; return { ok: true }; } },
     scopes: ['local'],
   }, { stdout: h.stdout, stdin: h.stdin });

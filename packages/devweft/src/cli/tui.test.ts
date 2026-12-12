@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
-import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks } from './tui.ts';
+import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody } from './tui.ts';
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
 import type { ClientOutcome } from './client.ts';
@@ -240,6 +240,92 @@ test('without --project every project loads and groups (CORRECTION 2 item 1)', a
   assert.match(text, /^beta/m);
   assert.match(text, /◆ needs you \(2\)/);
   assert.match(text, /all projects/);
+});
+
+// m12-review-workflow (task 1.1 TUI slice): the supported local commands
+// are the `commands` endpoint — review verdict pass and local integrate.
+// The protected `approve-merge` route stays fenced (501 server-side) and
+// is never called from the TUI approver.
+function commandClient(handler: (method: string, path: string, body: unknown) => ClientOutcome<unknown>): TuiApiClient & { calls: Array<{ method: string; path: string; body: unknown }> } {
+  const calls: Array<{ method: string; path: string; body: unknown }> = [];
+  const client: TuiApiClient = {
+    request: async <T>(method: string, path: string, body?: unknown): Promise<ClientOutcome<T>> => {
+      calls.push({ method, path, body });
+      return handler(method, path, body) as ClientOutcome<T>;
+    },
+    followEvents: async () => ({ lastId: 0, interrupted: false }),
+  };
+  return Object.assign(client, { calls });
+}
+
+test('approver sends one local review-pass command, never approve-merge (m12-review-workflow)', async () => {
+  const client = commandClient(() => ({ ok: true, value: { task: { id: 't1', status: 'reviewed' } } }));
+  const result = await runTuiCommandBody(client, {
+    taskId: 't1', status: 'awaiting-review', branch: 'task/t1-x', actor: 'cli',
+    command: 'pass', verdict: undefined,
+  });
+  assert.deepEqual(result, { ok: true });
+  assert.equal(client.calls.length, 1);
+  assert.deepEqual(client.calls[0], {
+    method: 'POST',
+    path: '/v1/tasks/t1/commands',
+    body: { command: 'review', verdict: 'pass' },
+  });
+  assert.ok(!client.calls.some((c) => c.path.includes('approve-merge')), 'protected merge route is never called');
+});
+
+test('approver sends one local integrate command for a reviewed task (m12-review-workflow)', async () => {
+  const client = commandClient(() => ({ ok: true, value: { task: { id: 't2', status: 'integrated' } } }));
+  const result = await runTuiCommandBody(client, {
+    taskId: 't2', status: 'reviewed', branch: 'task/t2-y', actor: 'cli',
+    command: 'integrate', verdict: undefined,
+  });
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(client.calls[0], {
+    method: 'POST',
+    path: '/v1/tasks/t2/commands',
+    body: { command: 'integrate' },
+  });
+});
+
+test('approver sends one review command carrying the confirmed verdict (m12-review-workflow)', async () => {
+  const client = commandClient(() => ({ ok: true, value: { task: { id: 't1', status: 'reviewed' } } }));
+  const result = await runTuiCommandBody(client, {
+    taskId: 't1', status: 'awaiting-review', branch: 'task/t1-x', actor: 'cli',
+    command: 'review', verdict: 'pass',
+  });
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(client.calls[0]?.body, { command: 'review', verdict: 'pass' });
+});
+
+test('approver refuses unsupported statuses without sending any command (m12-review-workflow)', async () => {
+  const client = commandClient(() => ({ ok: true, value: {} }));
+  for (const [command, status] of [
+    ['pass', 'integrated'],
+    ['pass', 'running'],
+    ['integrate', 'awaiting-review'],
+    ['review', 'reviewed'],
+  ] as const) {
+    const result = await runTuiCommandBody(client, {
+      taskId: 't1', status, branch: null, actor: 'cli', command, verdict: undefined,
+    });
+    assert.equal(result.ok, false, `${command} from ${status}`);
+    assert.match(result.message ?? '', /not supported/);
+  }
+  assert.equal(client.calls.length, 0, 'no invalid command was sent');
+});
+
+test('approver surfaces the server refusal instead of claiming success (m12-review-workflow)', async () => {
+  // A locally supported edge (reviewed) whose server-side check refuses:
+  // the envelope message is shown, never claimed as success.
+  const client = commandClient(() => ({ ok: false, exitCode: 409, message: 'illegal-transition: transition reviewed -> integrated is not declared for task t2' }));
+  const result = await runTuiCommandBody(client, {
+    taskId: 't2', status: 'reviewed', branch: null, actor: 'cli',
+    command: 'integrate', verdict: undefined,
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.message ?? '', /illegal-transition/);
+  assert.equal(client.calls.length, 1, 'one supported command attempted; the server refusal is shown');
 });
 
 test('single-project load keeps the --project behaviour (CORRECTION 2 item 1)', async () => {

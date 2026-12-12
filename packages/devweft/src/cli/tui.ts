@@ -106,6 +106,40 @@ export async function loadProjectTasks(client: TuiApiClient, projectId: string):
   return rows;
 }
 
+/**
+ * Send one confirmed supported local command (m12-review-workflow):
+ * review-pass and local integrate go through the `commands` endpoint
+ * under the existing `local` scope. The protected `approve-merge` route
+ * is never called from here — it stays fenced server-side (501) and the
+ * client distinguishes it from local integration. Unsupported
+ * task/command combinations send nothing and refuse locally.
+ */
+export async function runTuiCommandBody(
+  client: TuiApiClient,
+  item: TuiApprovalItem,
+): Promise<{ ok: boolean; message?: string }> {
+  const path = `/v1/tasks/${encodeURIComponent(item.taskId)}/commands`;
+  if (item.command === 'pass') {
+    if (item.status !== 'awaiting-review') {
+      return { ok: false, message: `approval is not supported for task ${item.taskId} in status ${item.status}` };
+    }
+    const res = await client.request('POST', path, { command: 'review', verdict: 'pass' });
+    return res.ok ? { ok: true } : { ok: false, message: res.message };
+  }
+  if (item.command === 'review') {
+    if (item.status !== 'awaiting-review') {
+      return { ok: false, message: `review is not supported for task ${item.taskId} in status ${item.status}` };
+    }
+    const res = await client.request('POST', path, { command: 'review', verdict: item.verdict ?? 'pass' });
+    return res.ok ? { ok: true } : { ok: false, message: res.message };
+  }
+  if (item.status !== 'reviewed') {
+    return { ok: false, message: `local integration is not supported for task ${item.taskId} in status ${item.status}` };
+  }
+  const res = await client.request('POST', path, { command: 'integrate' });
+  return res.ok ? { ok: true } : { ok: false, message: res.message };
+}
+
 export interface TuiCommandOptions {
   roots: DataRoots;
   /** Full `tui …` argv after the command word. */
@@ -447,8 +481,12 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         sample: () => sampleMachine(options.roots.data),
       },
       commands: {
-        review: async (taskId) => {
-          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'review', verdict: 'pass' });
+        review: async (taskId, verdict) => {
+          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'review', verdict });
+          return res.ok ? { ok: true } : { ok: false, message: res.message };
+        },
+        integrate: async (taskId) => {
+          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'integrate' });
           return res.ok ? { ok: true } : { ok: false, message: res.message };
         },
         retry: async (taskId) => {
@@ -466,14 +504,15 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         getTaskLog: async (taskId) => readTaskLogLines(options.roots, taskId),
       },
       approver: {
-        approve: async (item: TuiApprovalItem) => {
-          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(item.taskId)}/approve-merge`, {});
-          return res.ok ? { ok: true } : { ok: false, message: res.message };
-        },
+        // m12-review-workflow: the confirmed approval sends the supported
+        // local review-pass command — never the fenced approve-merge
+        // route (501 server-side; ADR-028 protected merges stay the
+        // owner's job with git), and never an invalid command.
+        approve: async (item: TuiApprovalItem) => runTuiCommandBody(client, item),
       },
       // The bearer principal admitted through admit() holds the local
-      // scope (ADR-018); the approve control is scoped by it and the
-      // controller's admit() stays authoritative on every request.
+      // scope (ADR-018); the approve/review/integrate controls are scoped
+      // by it and the controller's admit() stays authoritative.
       scopes: ['local'],
     });
     await instance.waitUntilExit();

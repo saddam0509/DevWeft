@@ -5,13 +5,14 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 **Latest (2026-12-12/13, product-completion mandate — epoch 9):**
 - **Owner mandate active:** Continuous development, product completion, security and full E2E acceptance (local install, Playwright, website preview authorised; no public publish / protected `main` / paid routes).
 - **Website preview (owner review):** http://127.0.0.1:4173/ — Vite production preview, loopback-only; D1/D2 QA fixes integrated (`db38580`); evidence `docs/research/evidence/website-preview-qa-2026-12-12/`.
-- **Integrated:** Ubuntu packaged install evidence + CLI `--version`/`help` fix (`ubuntu-packaged-install-cli-version-help`); isolated SEA install under `/tmp/devweft-install-test-sadi/`; real `~/.local/share/devweft` untouched; evidence `docs/research/evidence/ubuntu-packaged-install-2026-12-12/`. Packaged `GET /` SPA still honest API 404 (SEA embeds no web assets — follow-up OpenSpec).
+- **Integrated:** Ubuntu packaged install evidence + CLI `--version`/`help` fix (`ubuntu-packaged-install-cli-version-help`); isolated SEA install under `/tmp/devweft-install-test-sadi/`; real `~/.local/share/devweft` untouched; evidence `docs/research/evidence/ubuntu-packaged-install-2026-12-12/`.
 - **Integrated:** `ops-continuous-scheduler-reliability` — 8-class empty-queue classification, migration 15 eligibility context, dispatch/leadership isolation.
-- **Integrated:** `ops-watchdog-quota-hardening` — per-name quota deadlines, working+quota overlay, probe gating, notify suppression, ≤500 continuation, stale REVIEW non-blocking, dirty-tree failover snapshot; 195 watchdog tests OK. SEA UI embed integrated — packaged GET / 200 from binary alone (`sea-embed-web-ui-assets`).
+- **Integrated:** `ops-watchdog-quota-hardening` — per-name quota deadlines, working+quota overlay, probe gating, notify suppression, ≤500 continuation, stale REVIEW non-blocking, dirty-tree failover snapshot; 195 watchdog tests OK.
+- **Integrated:** `sea-embed-web-ui-assets` — packaged `GET /` 200 from binary alone; REVIEW `4feb0a32` finished; `openspec validate --all --strict` 45/45 after living `repository-build` length fix (`baed9ab`).
 - **Capability audit:** `docs/research/evidence/product-capability-audit-2026-12-12/` — ROADMAP mostly `partial`; M10-06 defective on foundation until OA-20; no tags/releases.
 - **M10-06:** evidence ready (`m10-06-reconcile-2026-12-12/`); PR #97 CI green on committed SHA; +53 Seatbelt test uncommitted in worker `c5ba1b22` worktree; REVIEW `f7f40df3` still OA-20 (do not force-release).
-- **Active workers:** IMPL watchdog quota `eb56ba8a`; IMPL continuous-sched `10e41b74`. Ubuntu worker `72df66ed` finished (pending kill→archive after this integrate).
-- **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Primary Claude + Codex quota; **do not hand back** while they remain unavailable.
+- **Next wave:** packaged SEA reinstall with embedded UI + human-style Playwright/CLI/TUI E2E (group `mandate-e2e`). BLA deferred until functional baseline.
+- **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Primary Claude + Codex quota; **do not hand back** while they remain unavailable. Website preview: http://127.0.0.1:4173/
 - **Owner blockers:** OA-20; #29 + OA-11/15/17; website publication; optional OA-21.
 
 **Latest (2026-12-12, Cursor backup epoch 7):**

@@ -18,8 +18,8 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`.
 
 - **Website preview (owner):** **http://127.0.0.1:4173/** — D1/D2 QA fixes integrated (`db38580`); managed terminal `devweft-website-preview`.
-- **Ubuntu packaged install:** evidence landed; CLI `--version`/`help` OpenSpec integrated; isolated SEA smoke green; packaged SPA shell still missing from SEA (follow-up). Worker `72df66ed` finished.
-- **Integrated:** continuous-scheduler + watchdog quota hardening (195 tests). SEA embed integrated (packaged GET / 200). Next: app E2E on installed binary; BLA after baseline.
+- **SEA embed:** integrated + REVIEW `4feb0a32` finished; living `repository-build` strict-clean (`baed9ab`); README/FIRST-10 packaged-UI caveats updated. Next: isolated SEA reinstall + human-style app E2E (`mandate-e2e`).
+- **Integrated:** continuous-scheduler + watchdog quota hardening (195 tests). Ubuntu install evidence under `/tmp/devweft-install-test-sadi/` (pre-embed); reinstall wave must prove packaged SPA.
 - **Audit:** `docs/research/evidence/product-capability-audit-2026-12-12/` — mostly partial; M10-06 defective on foundation until OA-20.
 - **M10-06:** reconcile evidence landed; preserve idle worker `c5ba1b22` (+53 uncommitted Seatbelt test); REVIEW `f7f40df3` OA-20 — do not force-release.
 - BLA deferred until functional E2E baseline. Native Grok cutover archived.

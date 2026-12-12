@@ -44,7 +44,7 @@ Display weight 500; tracking ≈ `-0.025em` at hero sizes.
 - Hero: **split** — text left, product UI / terminal right (`app-frame`).
 - Nav: labelled destinations (home, How it works, Audiences, Architecture, Providers, Platforms, Open source, Get started). Mobile: full-width menu, 44px targets.
 - Footer: columns — product links, GitHub, Apache-2.0, “No tracking on this site”.
-- Moments: (1) counter-rolls only on real README facts (e.g. open source / local-first — never fake metrics); (2) pinned-chapters on How it works. Under `prefers-reduced-motion: reduce`, all motion off / static.
+- Moments: (1) counter-rolls only on real README facts (e.g. open source / local-first — never fake metrics); (2) pinned-chapters on How it works; (3) progressive terminal reveal (M15-02). Under `prefers-reduced-motion: reduce`, all motion off / static.
 
 ## Routes (hash)
 
@@ -73,6 +73,8 @@ Display weight 500; tracking ≈ `-0.025em` at hero sizes.
 
 - Use `public/product/dashboard-1440-dark.png` and `setup-detect-1440-dark.png` (copied from first-10-minutes evidence).
 - TerminalStage: CSS/HTML mock of CLI work in progress — not a third-party GIF host.
+  Progressive terminal (M15-02): the serve → lease → status → human-merge lines reveal in order via a CSS stagger (`--terminal-step` delay) ending in a cursor cue; the full sequence stays in the DOM from first paint, so assistive tech and no-JS/print reads never wait on animation. The visible step list (`terminal-steps`) mirrors the same order.
+- App-frame chrome: optional `app-frame-bar` status strip with a muted live cue (“local · loopback”) above the real screenshot; keep captions honest, never apologise, never invent.
 - No testimonials, star ratings, customer logos, or invented numbers.
 - No captions under images apologising for them; one footer credit line if needed.
 
@@ -80,6 +82,7 @@ Display weight 500; tracking ≈ `-0.025em` at hero sizes.
 
 - Hero enter once on load.
 - Hover responses on links, buttons, linked frames.
+- Terminal: progressive line stagger when motion is allowed; full sequence static under `prefers-reduced-motion: reduce` (no typing loop, no GIF, no third-party media, no canvas).
 - Architecture diagram: hover or step control; static when reduced-motion.
 - No scroll-jacking, no parallax text, no tilt.
 
@@ -88,6 +91,7 @@ Display weight 500; tracking ≈ `-0.025em` at hero sizes.
 - [ ] First screen: brand + what it is + one hard fact + CTA + real UI
 - [ ] No violet; tokens match table above
 - [ ] No Google Fonts / analytics
+- [ ] App-frame chrome shows a status strip / live cue only — no invented counts, uptime, or ratings; terminal stays static-visible under reduced-motion
 - [ ] Claims ⊆ VISION/README
 - [ ] CTAs absolute GitHub URLs
 - [ ] Reduced-motion respected

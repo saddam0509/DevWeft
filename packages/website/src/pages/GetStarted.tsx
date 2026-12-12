@@ -1,4 +1,5 @@
-// Get started route (M14 task 5.2; DESIGN.md messaging spine #7).
+// Get started route (M14 task 5.2; M15 task 3.4 craft pass — every
+// step names the exact command that proves it, spine #7).
 // Short install outline only: the canonical walkthroughs live on
 // GitHub (README quick start + First 10 minutes guide), linked with
 // absolute URLs. The command sample is copied from the README quick
@@ -23,36 +24,50 @@ export function GetStarted() {
       </p>
 
       <ol className="install-steps">
-        <li>
+        <li data-get-started-step="install">
           <h2>1. Install dependencies and build the web UI</h2>
           <p>
             Clone the repository, then run <code>npm ci --ignore-scripts</code> and{' '}
             <code>npm run web:build</code> as shown below.
           </p>
+          <p className="install-step-proof">
+            Proves: dependencies installed and the web UI built locally.
+          </p>
         </li>
-        <li>
+        <li data-get-started-step="scratch-home">
           <h2>2. Point DevWeft at a scratch home</h2>
           <p>
             Set <code>DEVWEFT_HOME</code> to a fresh directory so the walkthrough
             never touches your real DevWeft data, and alias <code>dw</code> to the
             entry point.
           </p>
+          <p className="install-step-proof">
+            Proves: every command below reads and writes only that scratch home.
+          </p>
         </li>
-        <li>
+        <li data-get-started-step="doctor-serve">
           <h2>3. Check the setup, then start the controller</h2>
           <p>
             Run <code>dw doctor</code> to see paths, sandbox levels and overlay
             status, then <code>dw serve</code> in its own terminal and leave it
             running.
           </p>
+          <p className="install-step-proof">
+            Proves: <code>dw doctor</code> reports your paths and sandbox levels;
+            <code> dw serve</code> stays up as the single local controller.
+          </p>
         </li>
-        <li>
+        <li data-get-started-step="first-task">
           <h2>4. Plan your first task</h2>
           <p>
             In another terminal with the same <code>DEVWEFT_HOME</code>, add a
             scratch project and plan a safe first task. The task stays{' '}
             <code>ready</code> until a runner is eligible — adding one needs a
             reviewed overlay entry, covered in the guides below.
+          </p>
+          <p className="install-step-proof">
+            Proves: <code>dw status</code> shows the planned task waiting,
+            ready to lease once an eligible runner is configured.
           </p>
         </li>
       </ol>

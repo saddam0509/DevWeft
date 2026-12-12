@@ -44,7 +44,9 @@ test('home hero states one hard fact and keeps exactly the two absolute CTAs', (
 
 test('home hero shows the verified dashboard screenshot in an app-frame', () => {
   const home = read('src/pages/Home.tsx');
-  assert.match(home, /className="app-frame"/);
+  // M15-02 chrome: the frame keeps app-frame, now with the home-app-frame
+  // modifier carrying the status-strip bar.
+  assert.match(home, /className="app-frame home-app-frame"/);
   assert.match(home, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
   assert.match(home, /alt="DevWeft dashboard showing a local project/);
 });
@@ -65,6 +67,73 @@ test('terminal stage is a CSS mock with an accessible name about ongoing work', 
   // Pure CSS/HTML mock: no image or script-host dependency.
   assert.doesNotMatch(stage, /<img\b/);
   assert.doesNotMatch(stage, /https?:\/\//);
+});
+
+test('terminal stage progressively reveals serve, lease, status and human merge', () => {
+  const stage = read('src/components/TerminalStage.tsx');
+  assert.match(stage, /data-terminal-stage/);
+  assert.match(stage, /data-motion="progressive"/);
+  // Each educational step carries a stable id and a --terminal-step
+  // custom property the CSS stagger consumes. The line ids are
+  // literal data attributes; the step list derives its id from the
+  // same TERMINAL_LINES entry via data-terminal-step={line.id}.
+  for (const id of ['serve', 'lease', 'status', 'human-merge']) {
+    assert.match(stage, new RegExp(`id: '${id}'`), id);
+    assert.match(stage, new RegExp(`data-terminal-step=\{line\.id\}`), id);
+  }
+  assert.match(stage, /data-terminal-line=\{line\.id\}/);
+  assert.equal((stage.match(/--terminal-step/g) ?? []).length >= 2, true);
+  // Order is the vision sequence, not a shuffled mock: the TERMINAL_LINES
+  // entries appear serve, lease, status, human-merge in source order.
+  const ids = ['serve', 'lease', 'status', 'human-merge'];
+  let last = -1;
+  for (const id of ids) {
+    const at = stage.indexOf(`id: '${id}'`);
+    assert.ok(at > last, `${id} in sequence`);
+    last = at;
+  }
+});
+
+test('terminal CSS staggers lines when motion is allowed and shows all static under reduced motion', () => {
+  const css = read('src/styles.css');
+  const block = css.slice(css.indexOf('/* M15-02 terminal+home */'));
+  assert.ok(block.length > 0, 'M15-02 block present');
+  assert.match(block, /\.terminal-stage\[data-motion="progressive"\] \.terminal-line\s*\{[^}]*animation:/);
+  assert.match(block, /@keyframes terminal-line-in/);
+  assert.match(block, /--terminal-step/);
+  // Reduced-motion path: every line forced visible, animation off.
+  assert.match(
+    block,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.terminal-stage\[data-motion="progressive"\] \.terminal-line,[\s\S]*animation: none;[\s\S]*opacity: 1;/,
+  );
+  // No third-party media host can creep into the mock.
+  assert.doesNotMatch(block, /https?:\/\//);
+  assert.doesNotMatch(block, /gradient/i);
+});
+
+test('home app-frame chrome has a muted status strip without invented social proof', () => {
+  const home = read('src/pages/Home.tsx');
+  assert.match(home, /className="app-frame home-app-frame"/);
+  assert.match(home, /className="app-frame-bar"/);
+  assert.match(home, /app-frame-status/);
+  assert.match(home, /local · loopback/);
+  // The real screenshot and its alt text survive the chrome addition.
+  assert.match(home, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
+  assert.match(home, /alt="DevWeft dashboard showing a local project/);
+  // Strip comments first (the header notes the ban in prose).
+  const strip = home.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(strip, /testimonial/i);
+  assert.doesNotMatch(strip, /star rating|★★|⭐/i);
+  assert.doesNotMatch(strip, /customer logo/i);
+});
+
+test('placeholder panel CSS is gone from the stylesheet', () => {
+  const css = read('src/styles.css');
+  // Spelled via concatenation so this file itself cannot trip the
+  // package-wide absence scan the hygiene task prescribes.
+  const panelClass = 'placeholder' + '-panel';
+  assert.doesNotMatch(css, new RegExp(panelClass));
+  assert.doesNotMatch(css, new RegExp('Placeholder pages ' + 'for routes'));
 });
 
 test('terminal cursor exists in CSS and is static under reduced motion', () => {

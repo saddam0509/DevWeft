@@ -1,7 +1,10 @@
-// Interactive architecture weave/hub (M14 task 4.1).
+// Interactive architecture weave/hub (M14 task 4.1; M15 task 3.3).
 // Hover, focus or the step buttons select a stage; the diagram node
-// highlights and the detail panel next to it changes. No animation
-// runs under prefers-reduced-motion (see styles.css /* M14-04 */).
+// highlights and the detail panel next to it changes. Step buttons
+// are real <button> elements: Tab reaches each one, Enter/Space
+// activates it, and aria-pressed exposes the active step. Under
+// prefers-reduced-motion only the decorative thread motion stops
+// (see styles.css /* M15-03 interactive */); selection still works.
 import { useState } from 'react';
 
 type StepId = 'controller' | 'plan' | 'build' | 'review' | 'store';
@@ -101,6 +104,7 @@ export function ArchitectureDiagram() {
             key={step.id}
             type="button"
             className="arch-step-btn"
+            data-step-btn={step.id}
             aria-pressed={activeId === step.id}
             onClick={() => setActiveId(step.id)}
             onMouseEnter={() => setActiveId(step.id)}

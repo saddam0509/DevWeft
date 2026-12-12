@@ -48,7 +48,14 @@ export function Home() {
           </div>
         </div>
 
-        <figure className="app-frame">
+        <figure className="app-frame home-app-frame">
+          <div className="app-frame-bar" aria-hidden="true">
+            <span className="app-frame-title">DevWeft — local controller</span>
+            <span className="app-frame-status">
+              <span className="app-frame-live-dot" />
+              local · loopback
+            </span>
+          </div>
           <img
             src={PRODUCT_ASSETS.dashboardDark}
             alt="DevWeft dashboard showing a local project with tasks and agent work in progress"

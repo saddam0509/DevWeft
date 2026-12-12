@@ -30,7 +30,7 @@ test('OpenSource page pins Apache-2.0, no telemetry and human merge ownership', 
   assert.match(page, /Apache-2\.0/);
   assert.match(page, /No telemetry/);
   assert.match(page, /no usage statistics, crash reports or identifiers leave\s+your machine/i);
-  assert.match(page, /no mandatory paid DevWeft subscription/i);
+  assert.match(page, /no mandatory paid\s+DevWeft\s+subscription/i);
   assert.match(page, /no mandatory cloud account/i);
   assert.match(page, /human owns\s+the merge/i);
   assert.match(page, /protected branches never merge without you/i);

@@ -82,6 +82,51 @@ test('providers page names free/subscription/metered/local and dynamic merit sel
   assert.doesNotMatch(page, /100%\s*free|always free/i);
 });
 
+test('providers lanes are real pressed buttons driving one live detail panel (M15-03)', () => {
+  const page = read('src/pages/Providers.tsx');
+  assert.match(page, /import \{ useState \} from 'react';/);
+  assert.match(page, /useState<LaneId>\('free'\)/);
+  // Real <button> lane controls: keyboard Tab + Enter/Space activate
+  // them natively, aria-pressed exposes the active lane, click /
+  // hover / focus all select (same contract as the architecture hub).
+  assert.match(page, /<button\b[^>]*type="button"/);
+  assert.match(page, /aria-pressed=\{activeId === lane\.id\}/);
+  assert.match(page, /onClick=\{\(\) => setActiveId\(lane\.id\)\}/);
+  assert.match(page, /onMouseEnter=\{\(\) => setActiveId\(lane\.id\)\}/);
+  assert.match(page, /onFocus=\{\(\) => setActiveId\(lane\.id\)\}/);
+  assert.match(page, /data-lane-btn=\{lane\.id\}/);
+  // Default-focus / pressed styles live in the M15-03 CSS block.
+  const css = read('src/styles.css');
+  const block = css.slice(css.indexOf('/* M15-03 interactive'));
+  assert.ok(block.length > 0, 'M15-03 block present');
+  assert.match(block, /\.provider-lane-btn\[aria-pressed="true"\]\s*\{[^}]*var\(--p-accent\)/s);
+  assert.match(block, /\.provider-lane-btn\s*\{[^}]*min-height:/s);
+  assert.doesNotMatch(block, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  assert.doesNotMatch(block, /violet|purple|lavender/i);
+  assert.doesNotMatch(block, /border-radius:\s*(?:999|50%)/);
+});
+
+test('providers detail panel teaches dynamic selection without free-forever promises (M15-03)', () => {
+  const page = read('src/pages/Providers.tsx');
+  // aria-live detail panel keyed to the pressed lane.
+  assert.match(page, /aria-live="polite"/);
+  assert.match(page, /className="provider-detail"/);
+  assert.match(page, /Provider lane \{laneIndex\} of \{LANES\.length\}/);
+  assert.match(page, /\{active\.title\} lane/);
+  assert.match(page, /id:\s*'free'/);
+  assert.match(page, /id:\s*'subscription'/);
+  assert.match(page, /id:\s*'metered'/);
+  assert.match(page, /id:\s*'local'/);
+  // Every lane detail names dynamic worker selection / eligibility.
+  assert.match(page, /Dynamic worker selection/);
+  assert.match(page, /eligibility/i);
+  // Honesty rules from DESIGN.md spine / ADR-021.
+  assert.match(page, /unknown price counts as paid/i);
+  assert.match(page, /free-only/i);
+  assert.match(page, /no promise that any provider keeps a model free/i);
+  assert.doesNotMatch(page, /forever free|free forever|guaranteed free|always free|100%\s*free/i);
+});
+
 test('platforms page names Linux, macOS and Windows with Windows L0 disclosure', () => {
   const page = read('src/pages/Platforms.tsx');
   assert.doesNotMatch(page, /PlaceholderPage/);
@@ -98,4 +143,52 @@ test('platforms page names Linux, macOS and Windows with Windows L0 disclosure',
   assert.match(page, /bubblewrap/);
   assert.match(page, /Seatbelt/);
   assert.match(page, /not yet proven on a real Mac/i);
+});
+
+test('platforms matrix is keyboard-operable with visible pressed state (M15-03)', () => {
+  const page = read('src/pages/Platforms.tsx');
+  assert.match(page, /useState<PlatformId>/);
+  // Real <button> OS controls with pressed state; click / hover /
+  // focus select, so the matrix stays operable without a pointer.
+  assert.match(page, /<button\b[^>]*type="button"/);
+  assert.match(page, /aria-pressed=\{activeId === card\.id\}/);
+  assert.match(page, /onClick=\{\(\) => setActiveId\(card\.id\)\}/);
+  assert.match(page, /onMouseEnter=\{\(\) => setActiveId\(card\.id\)\}/);
+  assert.match(page, /onFocus=\{\(\) => setActiveId\(card\.id\)\}/);
+  assert.match(page, /data-platform-btn=\{card\.id\}/);
+  // Highlight follows the pressed control; Windows stays L0-labelled.
+  assert.match(page, /activeId === card\.id \? 'platform-card is-active' : 'platform-card'/);
+  assert.match(page, /aria-live="polite"/);
+  assert.match(page, /L0 · reduced isolation/);
+  assert.match(page, /Windows is the honest exception: it runs at sandbox level L0 only/);
+  assert.match(page, /no L1 or L2 available on Windows yet/);
+  // M15-03 CSS: pressed ochre state, sharp radius, no slop.
+  const css = read('src/styles.css');
+  const block = css.slice(css.indexOf('/* M15-03 interactive'));
+  assert.match(block, /\.platform-btn\[aria-pressed="true"\]\s*\{[^}]*var\(--p-accent\)/s);
+  assert.match(block, /\.platform-card\.is-active\s*\{[^}]*var\(--p-accent\)/s);
+  assert.doesNotMatch(block, /violet|purple|lavender|border-radius:\s*(?:999|50%)/i);
+});
+
+test('architecture hub stays keyboard-complete; reduced-motion kills only thread motion (M15-03)', () => {
+  const diagram = read('src/components/ArchitectureDiagram.tsx');
+  // Native buttons with pressed state + click/focus — Tab + Enter/Space
+  // walk every step without a pointer; the live panel announces it.
+  assert.match(diagram, /data-step-btn=\{step\.id\}/);
+  assert.match(diagram, /aria-pressed=\{activeId === step\.id\}/);
+  assert.match(diagram, /aria-live="polite"/);
+  for (const id of ['controller', 'plan', 'build', 'review', 'store']) {
+    assert.match(diagram, new RegExp(`id: '${id}'`), id);
+  }
+  // M15-03 CSS: decorative thread flow runs only when motion is
+  // allowed; reduced-motion disables that motion and nothing else —
+  // step buttons and the detail panel remain fully operable.
+  const css = read('src/styles.css');
+  const block = css.slice(css.indexOf('/* M15-03 interactive'));
+  assert.match(block, /@media \(prefers-reduced-motion: no-preference\)\s*\{[\s\S]*?\.arch-hub \.arch-thread\s*\{[^}]*animation:/);
+  assert.match(block, /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\.arch-hub \.arch-thread\s*\{[^}]*animation:\s*none/);
+  assert.match(block, /@keyframes arch-thread-flow/);
+  // Reduced-motion must not hide or disable selection controls.
+  assert.doesNotMatch(block, /\.arch-step-btn[^{]*\{[^}]*(?:display:\s*none|visibility:\s*hidden|pointer-events:\s*none)/);
+  assert.doesNotMatch(block, /violet|purple|lavender/i);
 });

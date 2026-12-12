@@ -46,16 +46,19 @@ test('document title contains DevWeft and there is exactly one main landmark', (
   const html = read('index.html');
   const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '';
   assert.ok(title.includes('DevWeft'), `title: ${title}`);
-  const app = read('src/App.tsx');
-  const mains = app.match(/<main\b/g) ?? [];
+  // M14: the single <main> landmark lives in the shared Shell chrome.
+  // Count the real JSX tag; the file comment also names the element.
+  const shell = read('src/components/Shell.tsx');
+  const mains = shell.match(/<main className=/g) ?? [];
   assert.equal(mains.length, 1);
+  assert.doesNotMatch(read('src/App.tsx'), /<main\b/);
 });
 
 test('hero presents DevWeft as the primary brand signal with an original SVG', () => {
-  const app = read('src/App.tsx');
-  assert.match(app, /DevWeft/);
-  assert.match(app, /brand\/devweft-(?:mark|wordmark)\.svg/);
-  assert.match(app, /role="img"[^>]*aria-label="[^"]*DevWeft[^"]*"/);
+  const nav = read('src/components/Nav.tsx');
+  assert.match(nav, /DevWeft/);
+  assert.match(nav, /brand\/devweft-(?:mark|wordmark)\.svg/);
+  assert.match(nav, /role="img"[^>]*aria-label="[^"]*DevWeft[^"]*"/);
   const mark = read('public/brand/devweft-mark.svg');
   assert.match(mark, /<svg\b[^>]*>/);
   // No external references (the SVG xmlns namespace URI is not a fetch).
@@ -66,16 +69,16 @@ test('hero presents DevWeft as the primary brand signal with an original SVG', (
 });
 
 test('supporting sentence reflects the vision without a free-forever promise', () => {
-  const app = read('src/App.tsx');
-  assert.match(app, /local-first/i);
-  assert.match(app, /agents/i);
-  assert.doesNotMatch(app, /guaranteed free forever|free forever/i);
-  assert.doesNotMatch(app, /100%\s*free|always free/i);
+  const home = read('src/pages/Home.tsx');
+  assert.match(home, /local-first/i);
+  assert.match(home, /agents/i);
+  assert.doesNotMatch(home, /guaranteed free forever|free forever/i);
+  assert.doesNotMatch(home, /100%\s*free|always free/i);
 });
 
 test('CTAs target hosted in-repo documentation on the integrated ref', () => {
-  const app = read('src/App.tsx');
-  const hrefs = [...app.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  const home = read('src/pages/Home.tsx');
+  const hrefs = [...home.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(hrefs, [
     'https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md',
     'https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md',
@@ -104,7 +107,10 @@ test('visual tokens live in package CSS, not purple-on-white AI defaults', () =>
   const display = /--font-display:\s*([^;]+);/.exec(css)?.[1] ?? '';
   assert.ok(display.length > 0, 'a display font token exists');
   assert.doesNotMatch(display, /^\s*(Inter|Roboto|Arial)\b(?![^,]*,)/);
-  assert.match(display, /serif|Georgia|Iowan|Palatino|Charter|Book/i);
+  // M14 locks IBM Plex via the system stack only (no Google Fonts CDN).
+  assert.match(display, /"IBM Plex Sans"/);
+  assert.match(css, /--font-mono:\s*"IBM Plex Mono"/);
+  assert.doesNotMatch(css, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
 });
 
 test('release asset selection names packages/website as excluded from the SEA (M13 fence)', () => {
@@ -163,24 +169,24 @@ test('free-host instructions name the artifact, the host, and owner publication'
 });
 
 test('weave SVG labels are hidden at phone widths (D1) but aria-label and figcaption remain', () => {
-  const app = read('src/App.tsx');
+  const home = read('src/pages/Home.tsx');
   const css = read('src/styles.css');
   // Every in-SVG text label carries the hook class the ≤480px rule hides.
-  const labels = [...app.matchAll(/<text\b[^>]*className="([^"]*)"[^>]*>([^<]+)<\/text>/g)];
+  const labels = [...home.matchAll(/<text\b[^>]*className="([^"]*)"[^>]*>([^<]+)<\/text>/g)];
   assert.ok(labels.length >= 5, `expected >=5 weave labels, found ${labels.length}`);
   for (const [, cls, text] of labels) {
     assert.match(cls, /\bweave-label\b/, text);
   }
   assert.match(css, /@media\s*\(max-width:\s*480px\)\s*\{[^}]*\.weave-label\s*\{\s*display:\s*none/s);
   // Meaning must survive without the on-canvas labels.
-  assert.match(app, /aria-label="Diagram: three agent threads/);
-  assert.match(app, /<figcaption>Plan, build and review threads pass through one local controller/);
+  assert.match(home, /aria-label="Diagram: three agent threads/);
+  assert.match(home, /<figcaption>Plan, build and review threads pass through one local controller/);
 });
 
 test('secondary CTA has the ochre focus ring and a padded hit target (D2)', () => {
   const css = read('src/styles.css');
   const focus = /\.cta-secondary:focus-visible\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-  assert.match(focus, /outline:\s*2px solid var\(--color-ochre-500\)/);
+  assert.match(focus, /outline:\s*2px solid var\(--p-accent\)/);
   assert.match(focus, /outline-offset:\s*2px/);
   const base = /\.cta-secondary\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
   assert.match(base, /min-height:/);

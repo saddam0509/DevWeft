@@ -66,9 +66,8 @@ test('lockedCopy explains the encrypted-file lock with the env var name', async 
   assert.match(mod.lockedCopy(), /DEVWEFT_VAULT_PASSPHRASE/);
 });
 
-test('vault section is live and has no fixture (scenario: Vault page replaces the placeholder)', async () => {
+test('vault section is live (placeholder path retired, M12 #104)', async () => {
   const sections = await import('../src/sections.ts');
-  const fixtures = await import('../src/fixtures.ts');
   assert.equal(sections.isLiveSection('vault'), true);
-  assert.equal(fixtures.sectionFixture('vault'), undefined);
+  assert.ok(sections.LIVE_SECTION_IDS.includes('vault'));
 });

@@ -181,7 +181,7 @@ export function CommandPalette({
             ))}
           </ul>
         )}
-        <p className="note">Tip: arrow keys + Enter; Escape closes. Sections without a backend show a coming-next placeholder.</p>
+        <p className="note">Tip: arrow keys + Enter; Escape closes. Every section is live — jump straight to what you need.</p>
       </div>
     </>
   );

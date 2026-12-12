@@ -997,14 +997,6 @@ tbody tr:nth-child(even) {
   align-items: center;
 }
 
-.coming-next {
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-  text-align: center;
-  color: var(--text-muted);
-}
-
 /* Empty states (correction 1): icon, one helpful sentence, action. */
 .empty-state {
   display: flex;

@@ -15,18 +15,16 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-13, epoch 9)
 
-Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`. **HEAD `fd06d0e`.**
+Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`. Website-only line: `website/premium-redesign`.
 
+- **M14 website premium redesign (#108):** DESIGN.md locked; hash explainer SPA (Home/How/Audiences/Architecture/Providers/Platforms/OpenSource/GetStarted); TerminalStage + architecture hub; product PNGs; pine/ochre anti-slop system. Branch tip `6b34b7a`; merged to `docs/foundation`. Gates: `website:test` 47/47; `website:build` ok; `openspec validate website-premium-redesign --strict` valid. Preview **http://127.0.0.1:4173/**. Public publish remains owner-only.
 - **APP-E2E defects closed + SEA-RETEST PASS:** D1/D4/D2 integrated; bare-dir `about --licences` 54 entries; evidence `docs/research/evidence/sea-notices-retest-2026-12-13/`.
 - **BLA Reject integrated:** evidence `docs/research/evidence/bla-assessment-2026-12-13/REPORT.md`; REGISTER row → Rejected. No SEA hardening enablement.
 - **Live previews:** marketing **http://127.0.0.1:4173/** ; packaged app **http://127.0.0.1:44851/**. Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`.
-- **Browser click/form evidence:** `docs/research/evidence/browser-interact-2026-12-13/` (15/15 Playwright vs packaged SEA; headless; OA-17 not marked passed). Worker `dee6656f` kill→archive.
-- **Vault failure matrix:** `docs/research/evidence/vault-failure-matrix-2026-12-13/` + 7 new refusal tests; live 18/18 PASS; core vault suite 65 pass / 0 fail. Worker `9a904384` kill→archive.
-- **CI typecheck:** `TestExecutionHandle` fix integrated; CI all-green including typecheck on `3313248`.
-- **M10-06:** idle worker `c5ba1b22` preserved; REVIEW `f7f40df3` OA-20 — do not force-release.
+- **Evidence packs:** browser-interact, vault-failure-matrix, FF/WK, SEA upgrade/rollback, TUI PTY, continuous-scheduling isolation — recorded under `docs/research/evidence/`.
+- **M10-06:** idle worker preserved; REVIEW `f7f40df3` OA-20 — do not force-release.
 - **MATRIX:** `worker-sandbox` still defective (OA-20); **no release accepted**.
-- **Integrated this cycle:** browser-interact 15/15; vault failure-matrix 18/18 + 7 tests; phone bottom-bar clearance (archive `2026-12-13-mobile-settings-bottom-clearance`); git-remote disposable push 16/16; provider-badcred 17/17. HEAD advancing past `7dc7699`.
-- **Next independent:** SEA mobile rebuild + MATRIX footnotes integrated at `39c32a2`; next: upgrade/rollback + Firefox/WebKit + TUI PTY evidence in flight; OA-20 still blocked. Owner still holds OA-20, #29/OA-11/15/17, website publication.
+- **Next independent:** finish M14 REVIEW archive + close #108; TUI board selection keys (`16123d20`) if ready; OA-20 still blocked. Owner holds OA-20, #29/OA-11/15/17, website publication.
 
 ## Current architect continuity (2026-12-12)
 

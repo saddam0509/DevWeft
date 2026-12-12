@@ -33,7 +33,7 @@
 - [x] 6.1 Expand `packages/website/test/` so `npm run website:test` covers: all routes reachable, CTA GitHub absolutes, no fonts.googleapis/analytics hosts in built or source HTML/CSS, DESIGN tokens in CSS, product screenshot path present, one main landmark on home. Verify `npm run website:test` exits 0.
 - [x] 6.2 Run `npm run website:build` and confirm `packages/website/dist/index.html` + assets; spot-check OG tags still present and accurate. Verify build exit 0.
 - [x] 6.3 Update `packages/website/README.md` and `docs/DEPLOY.md` for multi-route hash hosting notes (no publish). Verify docs mention hash routes and owner-only publish.
-- [ ] 6.4 Run `openspec validate website-premium-redesign --strict` and update `PROJECT-STATUS.md` + `SESSION-HANDOVER.md` with M14/#108 status. Verify validate exits 0.
+- [x] 6.4 Run `openspec validate website-premium-redesign --strict` and update `PROJECT-STATUS.md` + `SESSION-HANDOVER.md` with M14/#108 status. Verify validate exits 0.
 
 ## Workflow follow-up
 

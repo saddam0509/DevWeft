@@ -4,16 +4,12 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 
 **Latest (2026-12-12/13, product-completion mandate — epoch 9):**
 - **Owner mandate active:** Continuous development, product completion, security and full E2E acceptance (local install, Playwright, website preview authorised; no public publish / protected `main` / paid routes).
-- **Website preview (owner review):** http://127.0.0.1:4173/ — Vite production preview, loopback-only; D1/D2 QA fixes integrated (`db38580`); evidence `docs/research/evidence/website-preview-qa-2026-12-12/`.
-- **Integrated:** Ubuntu packaged install evidence + CLI `--version`/`help` fix (`ubuntu-packaged-install-cli-version-help`); isolated SEA install under `/tmp/devweft-install-test-sadi/`; real `~/.local/share/devweft` untouched; evidence `docs/research/evidence/ubuntu-packaged-install-2026-12-12/`.
-- **Integrated:** `ops-continuous-scheduler-reliability` — 8-class empty-queue classification, migration 15 eligibility context, dispatch/leadership isolation.
-- **Integrated:** `ops-watchdog-quota-hardening` — per-name quota deadlines, working+quota overlay, probe gating, notify suppression, ≤500 continuation, stale REVIEW non-blocking, dirty-tree failover snapshot; 195 watchdog tests OK.
-- **Integrated:** `sea-embed-web-ui-assets` — packaged `GET /` 200 from binary alone; REVIEW `4feb0a32` finished; `openspec validate --all --strict` 45/45 after living `repository-build` length fix (`baed9ab`).
-- **Capability audit:** `docs/research/evidence/product-capability-audit-2026-12-12/` — ROADMAP mostly `partial`; M10-06 defective on foundation until OA-20; no tags/releases.
-- **M10-06:** evidence ready (`m10-06-reconcile-2026-12-12/`); PR #97 CI green on committed SHA; +53 Seatbelt test uncommitted in worker `c5ba1b22` worktree; REVIEW `f7f40df3` still OA-20 (do not force-release).
-- **SEA reinstall PASS:** evidence `docs/research/evidence/ubuntu-sea-reinstall-2026-12-13/`; packaged GET / 200 from binary alone (architect recheck). Live preview: managed terminal `devweft-app-preview` on http://127.0.0.1:44851/ (use `devweft ui` for bootstrap). APP-E2E worker `e1cab11a` in progress. BLA deferred.
-- **APP-E2E (installed SEA):** evidence `docs/research/evidence/app-e2e-2026-12-13/`; PASS majority; defects D1 tasks-no-project, D2 SEA licences 501, D4 non-TTY tui; OpenSpec drafts validated; IMPL wave next.
-- **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Primary Claude + Codex quota; **do not hand back** while they remain unavailable. Website preview: http://127.0.0.1:4173/
+- **HEAD:** `d551b87` on `docs/foundation` (synced). APP-E2E defect wave closed: D1 `cf671e1`/`154ac4b`/`272bdaa`; D4 `fbac2a0` (non-TTY `tui` one-shot); D2 `d551b87` (SEA embeds `THIRD-PARTY-NOTICES.md`). Archives `2026-12-13-app-e2e-tasks-no-project-empty-state`, `…-tui-non-tty-oneshot`, `…-sea-licences-notices-embed`. `openspec validate --all --strict` clean (45 specs).
+- **Website preview (owner review):** http://127.0.0.1:4173/ — loopback Vite production preview; marketing QA D1/D2 integrated (`db38580`).
+- **Packaged app preview:** http://127.0.0.1:44851/ (`devweft-app-preview`; rebuild after D2 notices embed in flight via SEA-RETEST). Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`.
+- **Integrated earlier:** continuous-scheduler; watchdog quota hardening (195 tests); Ubuntu packaged install evidence; SEA web-UI embed; capability audit matrix.
+- **M10-06:** evidence ready; REVIEW `f7f40df3` still OA-20 — do not force-release; idle worker `c5ba1b22` preserved.
+- **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Claude + Codex quota; **do not hand back**. BLA deferred until SEA-RETEST + regression pass.
 - **Owner blockers:** OA-20; #29 + OA-11/15/17; website publication; optional OA-21.
 
 **Latest (2026-12-12, Cursor backup epoch 7):**

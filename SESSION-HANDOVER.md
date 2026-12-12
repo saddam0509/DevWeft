@@ -15,17 +15,12 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-13, epoch 9)
 
-Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`.
+Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation` at **`d551b87`**.
 
-- **Website preview (owner):** **http://127.0.0.1:4173/** — D1/D2 QA fixes integrated (`db38580`); managed terminal `devweft-website-preview`.
-- **SEA embed:** integrated + REVIEW `4feb0a32` finished; living `repository-build` strict-clean (`baed9ab`); README/FIRST-10 packaged-UI caveats updated. Next: isolated SEA reinstall + human-style app E2E (`mandate-e2e`).
-- **Integrated:** continuous-scheduler + watchdog quota hardening (195 tests). Ubuntu install evidence under `/tmp/devweft-install-test-sadi/` (pre-embed); reinstall wave must prove packaged SPA.
-- **APP-E2E integrated** (`e63a955`): REPORT + screenshots; defects D1/D2/D4 OpenSpec approved; fix workers `7e0d8fa8`/`75c8142e`/`d6631a71` in `mandate-e2e-fixes`.
-- **Live previews:** marketing http://127.0.0.1:4173/ ; packaged app serve http://127.0.0.1:44851/ (terminal `devweft-app-preview`; use `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui` for a fresh one-time bootstrap URL).
-
-- **Audit:** `docs/research/evidence/product-capability-audit-2026-12-12/` — mostly partial; M10-06 defective on foundation until OA-20.
-- **M10-06:** reconcile evidence landed; preserve idle worker `c5ba1b22` (+53 uncommitted Seatbelt test); REVIEW `f7f40df3` OA-20 — do not force-release.
-- BLA deferred until functional E2E baseline. Native Grok cutover archived.
+- **APP-E2E defects closed:** D1 tasks empty-state; D4 non-TTY `tui` one-shot (`fbac2a0`); D2 SEA embeds notices (`d551b87`). Workers `75c8142e`/`d6631a71`/`7e0d8fa8` kill→archive. Next: SEA-RETEST IMPL `aeeed0da` (bare-dir `about --licences` + licences API after rebuild).
+- **Live previews:** marketing **http://127.0.0.1:4173/** ; packaged app **http://127.0.0.1:44851/** (may need rebuild after D2 — do not kill until replacement ready). Bootstrap via `devweft ui` under `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home`.
+- **M10-06:** idle worker `c5ba1b22` preserved; REVIEW `f7f40df3` OA-20 — do not force-release.
+- BLA deferred until SEA-RETEST + regression. Native Grok cutover archived.
 
 ## Current architect continuity (2026-12-12)
 

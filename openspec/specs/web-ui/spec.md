@@ -31,7 +31,7 @@ Every web UI response SHALL carry a strict Content-Security-Policy: `default-src
 
 ### Requirement: Views cover control surface
 
-The UI SHALL provide views for dashboard, projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, each backed only by the consumed `client-api` and existing capability endpoints (task, provider, skill, doctor, version). Every shipped shell sidebar/palette section id SHALL be a live view; a coming-next placeholder bound to section contract fixtures SHALL NOT ship for providers, roles, recipes, vault, settings, or any other current `SectionId`. Dashboard route-level fixtures on 404/501 for `GET /v1/dashboard` remain allowed and are not a shell-section placeholder. (DW-003, DW-024; ADR-019, ADR-041).
+The UI SHALL provide views for dashboard, projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, each backed only by the consumed `client-api` and existing capability endpoints (task, provider, skill, doctor, version). Every shipped shell sidebar/palette section id SHALL be a live view; a coming-next placeholder bound to section contract fixtures SHALL NOT ship for any current `SectionId`. (DW-003, DW-024; ADR-019, ADR-041).
 
 #### Scenario: Each view loads its data
 - **WHEN** a user navigates to each of the nine views while admitted
@@ -48,6 +48,10 @@ The UI SHALL provide views for dashboard, projects, tasks, the review queue, log
 #### Scenario: Setup wizard and providers hub load their data
 - **WHEN** a user opens the Setup or Providers section while admitted
 - **THEN** each renders its endpoint data (discovery, recipes, plugins, roles preview, overlay) or an explicit loading, empty or error state, never a blank screen
+
+#### Scenario: Dashboard route fixture is not a section placeholder
+- **WHEN** `GET /v1/dashboard` returns 404 or 501
+- **THEN** the dashboard may show its route-level fixture banner, and that banner MUST NOT be treated as a shell-section coming-next placeholder
 
 ### Requirement: Markdown rendered with HTML disabled
 

@@ -237,7 +237,9 @@ function fakeCandidate(model: string, over: Partial<Candidate> = {}): Candidate 
   };
 }
 
-function handleFor(input: StartInput): ExecutionHandle {
+type TestExecutionHandle = ExecutionHandle & { __complete: () => void };
+
+function handleFor(input: StartInput): TestExecutionHandle {
   let exitResolve!: (exit: { code: number | null; signal: string | null; reason: 'completed'; level: 'L0' }) => void;
   const exit = new Promise<{ code: number | null; signal: string | null; reason: 'completed'; level: 'L0' }>((res) => { exitResolve = res; });
   return {
@@ -253,7 +255,7 @@ function handleFor(input: StartInput): ExecutionHandle {
     // Test-only hook: resolve the exit promise once the dispatcher has
     // recorded launch evidence (dispatchLeased awaits the exit).
     __complete: () => exitResolve({ code: 0, signal: null, reason: 'completed', level: 'L0' }),
-  } as ExecutionHandle & { __complete: () => void };
+  };
 }
 
 test('serve dispatch isolation: throwing launch refuses per-task and siblings still launch (task 5.1)', { skip: process.platform === 'win32' }, async () => {
@@ -266,7 +268,7 @@ test('serve dispatch isolation: throwing launch refuses per-task and siblings st
   });
   const logger = createLogger({ filePath: join(dir, 'logs', 'controller.jsonl'), tasksRoot: join(dir, 'logs', 'tasks') });
   const started: string[] = [];
-  const handles = new Map<string, ExecutionHandle & { __complete: () => void }>();
+  const handles = new Map<string, TestExecutionHandle>();
   const backend: ExecutionBackend = {
     async start(input) {
       started.push(input.taskId);
@@ -424,7 +426,7 @@ test('serve dispatch isolation: missing repository refuses per-task while siblin
     ],
   });
   const logger = createLogger({ filePath: join(dir, 'logs', 'controller.jsonl'), tasksRoot: join(dir, 'logs', 'tasks') });
-  const handles = new Map<string, ExecutionHandle & { __complete: () => void }>();
+  const handles = new Map<string, TestExecutionHandle>();
   const backend: ExecutionBackend = {
     async start(input) {
       const handle = handleFor(input);

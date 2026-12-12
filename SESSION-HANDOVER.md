@@ -21,7 +21,8 @@ Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), ac
 - **BLA Reject integrated:** evidence `docs/research/evidence/bla-assessment-2026-12-13/REPORT.md`; REGISTER row → Rejected. No SEA hardening enablement. Worker `06f9dd08` kill→archive after REVIEW.
 - **Live previews:** marketing **http://127.0.0.1:4173/** ; packaged app **http://127.0.0.1:44851/**. Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`.
 - **M10-06:** idle worker `c5ba1b22` preserved; REVIEW `f7f40df3` OA-20 — do not force-release.
-- **HEAD `abd34ce`:** audit wave 02–08 complete (46 specs; CI watchdog; OA/browser/release-gate/website-publish prep). Owner still holds OA-20, #29/OA-11/15/17 tag+publish, website publication. Previews: http://127.0.0.1:4173/ and http://127.0.0.1:44851/. Native Grok cutover archived.
+- **MATRIX refresh integrated:** IMPL-AUDIT-MATRIX (`969b6f17`) kill→archive; classifications refreshed at wave 02–08; `worker-sandbox` still defective; **no release accepted**.
+- **Next independent:** fix CI typecheck (`serve.test.ts` `__complete`); continue evidence for partial/unverified caps. Owner still holds OA-20, #29/OA-11/15/17, website publication.
 
 ## Current architect continuity (2026-12-12)
 

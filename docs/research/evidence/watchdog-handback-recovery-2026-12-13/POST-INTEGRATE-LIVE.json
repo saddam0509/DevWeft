@@ -45,5 +45,27 @@
   "handback_ready_signalled": true,
   "handback_ready_at": "2026-12-13T03:58:16+0600",
   "transfer_gate": "dirty-tree cleared by committing this evidence pack; voluntary handback requires clean integration tree",
-  "updated_at": "2026-12-13T04:00:32.770026+06:00"
+  "updated_at": "2026-12-13T04:02:52.896411+06:00",
+  "automatic_handback": {
+    "epoch": 10,
+    "from": "architect-backup-grok",
+    "to": "architect-backup",
+    "to_id": "4a0d0f77",
+    "acked": true,
+    "transfer_event_t": "2026-12-13T04:01:04+0600",
+    "ack_event_t": "2026-12-13T04:01:08+0600",
+    "watchdog_pid": 591068,
+    "source_sha256": "c4e184871bf16fad0ab9e026da4fd18d3d4627b5ca5fac4ccbe249886ac0963a",
+    "manual_handover": false
+  },
+  "sequence_complete": [
+    "restart watchdog with matching source_sha256",
+    "probe-primary Codex (was excluded by tried)",
+    "Codex probe-ack",
+    "Codex verified available",
+    "handback-pending + handback-request",
+    "holder handback-ready (checkpoint)",
+    "clean tree",
+    "automatic lease-handback epoch 10 + Codex ack"
+  ]
 }

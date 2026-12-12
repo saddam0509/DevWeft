@@ -15,7 +15,7 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-13, epoch 9)
 
-Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Claude remains quota until **2026-12-13 15:00 Asia/Dhaka**. Codex is eligible for automatic recovery verification after `#111` integrate — do **not** manually `lease handover` as a substitute. **Product-completion mandate** in force. Integration branch `docs/foundation`. Website-only line: `website/premium-redesign`.
+Lease epoch **10** held by Codex `4a0d0f77` (`architect-backup`), acked after automatic #111 Grok→Codex handback (no manual `lease handover`). Claude remains quota until **2026-12-13 15:00 Asia/Dhaka**. Grok `f1c1843a` is standby. **Product-completion mandate** in force. Integration branch `docs/foundation`. Website-only line: `website/premium-redesign`.
 
 - **OPS watchdog handback recovery (#111):** archived `2026-12-13-ops-watchdog-handback-recovery`; living `development-architect-lease` gains Epoch-9 tried/probe/evidence scenarios + strict quota-evidence identity. Code `43946ee` / merge `60d4d6e`. 198 watchdog tests green. Restart **only** the watchdog after merge; verify running `source_sha256` matches `scripts/ops/devweft_watchdog.py`; preserve lease, workers, claims, worktrees.
 - **M16 website depth pass (#110):** OpenSpec `website-depth-pass` archived; living `website` spec gains gallery / UiFragment / TuiStage / data-moment requirements. Integrated `ee2bbad` on `website/premium-redesign` → `docs/foundation`. Gates: `website:test` 73/73; build green. Preview **http://127.0.0.1:4173/**. Public publish owner-only. Workers kill→archive after REVIEW finish.

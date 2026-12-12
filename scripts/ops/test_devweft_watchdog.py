@@ -11,7 +11,9 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).parent))
 import devweft_watchdog as w  # noqa: E402
@@ -603,10 +605,11 @@ def hist_since(since, cls="quota", name="architect"):
     return {name: [(since, cls)]}
 
 
-def plan(lease=None, hist=None, entries=None, cls=None, paused=False, now=NOW, git=None, review=None, cfgd=None, resets=None):
+def plan(lease=None, hist=None, entries=None, cls=None, paused=False, now=NOW, git=None, review=None, cfgd=None, resets=None, resets_by_name=None, evidence_by_name=None):
     return w.plan_lease(lease or arch_lease("arch1", "architect"), roster(entries or live_entries()),
                         cls or classes(), hist or hist_since(now - 200, "quota", "architect"),
-                        paused, now, git or {}, review or [], cfgd or cfg(), quota_resets=resets)
+                        paused, now, git or {}, review or [], cfgd or cfg(), quota_resets=resets,
+                        quota_resets_by_name=resets_by_name, evidence_by_name=evidence_by_name)
 
 
 def kinds_of(actions):
@@ -1645,6 +1648,77 @@ class QuotaResetEpisode(unittest.TestCase):
 class QuotaResetParsing(unittest.TestCase):
     """Correction: parse quota reset times, track them durably per session ID, gate probes
     until reset where known, and never clear quota via idle/finished alone."""
+
+    @staticmethod
+    def _dhaka(day, hour, minute=0):
+        return datetime(2026, 12, day, hour, minute, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+
+    def test_codex_ordinal_absolute_reset_in_configured_zone(self):
+        # task 1.1: `try again at Dec 13th, 2026 3:12 AM` in the configured zone.
+        text = ("You've hit your usage limit. Upgrade to Pro, or try again "
+                "at Dec 13th, 2026 3:12 AM.")
+        got = w.parse_quota_reset(text, self._dhaka(12, 14, 0), "Asia/Dhaka")
+        self.assertIsNotNone(got)
+        self.assertAlmostEqual(got, self._dhaka(13, 3, 12), delta=2)
+
+    def test_codex_ordinal_absolute_reset_without_comma(self):
+        text = "You've hit your usage limit. Try again at Dec 13th 2026 3:12 AM\n"
+        got = w.parse_quota_reset(text, self._dhaka(12, 14, 0), "Asia/Dhaka")
+        self.assertIsNotNone(got)
+        self.assertAlmostEqual(got, self._dhaka(13, 3, 12), delta=2)
+
+    def test_codex_ordinal_wrapped_banner_parses_identically(self):
+        # task 1.1: the wrapped form (split after `try again at`) is identical.
+        text = ("You've hit your usage limit. Upgrade to Pro "
+                "(https://chatgpt.com/explore/pro), or try again at\n"
+                "Dec 13th, 2026 3:12 AM.\n⚠ 5h limit: 26% left · resets at 4:40 PM · /status\n"
+                "Ask Codex to do anything")
+        got = w.parse_quota_reset(text, self._dhaka(12, 14, 0), "Asia/Dhaka")
+        self.assertIsNotNone(got)
+        self.assertAlmostEqual(got, self._dhaka(13, 3, 12), delta=2)
+
+    def test_ordinal_suffixes_all_parse(self):
+        cases = (("Dec 1st, 2026 3:12 AM", 1), ("Dec 2nd, 2026 3:12 AM", 2),
+                 ("Dec 3rd, 2026 3:12 AM", 3), ("Dec 4th, 2026 3:12 AM", 4),
+                 ("Dec 22nd, 2026 3:12 AM", 22), ("Dec 23rd, 2026 3:12 AM", 23),
+                 ("Dec 31st, 2026 3:12 AM", 31))
+        for stamp, day in cases:
+            text = f"You've hit your usage limit. Try again at {stamp}."
+            got = w.parse_quota_reset(text, self._dhaka(12, 14, 0), "Asia/Dhaka")
+            self.assertIsNotNone(got, stamp)
+            self.assertAlmostEqual(got, self._dhaka(day, 3, 12), delta=2, msg=stamp)
+
+    def test_invalid_resets_return_none(self):
+        # task 1.2: out-of-range hour, unknown timezone, missing ampm/minute.
+        now = self._dhaka(12, 14, 0)
+        for text in (
+            "You've hit your usage limit. Try again at Dec 13th, 2026 25:12 AM.",
+            "You've hit your usage limit. Try again at Dec 13th, 2026 3:99 AM.",
+            "You've hit your usage limit. Try again at Dec 13th, 2026 3 AM.",
+            "You've hit your limit · resets Dec 13, 3pm (Nowhere/Special)",
+        ):
+            # configured zone is valid; an explicit bad zone must never be invented
+            self.assertIsNone(w.parse_quota_reset(text, now, "Asia/Dhaka"), text)
+        self.assertIsNone(w.parse_quota_reset(
+            "You've hit your usage limit. Try again at Dec 13th, 2026 3:12 AM.",
+            now, "Nowhere/Special"))
+
+    def test_invalid_first_parse_anchors_nothing_then_valid_same_episode(self):
+        # task 1.2 (evidence level): an invalid parse anchors nothing; a later valid
+        # parse in the same episode anchors; repeated invalid polls never overwrite.
+        state = {"lease_class_history": {}}
+        entries = roster(live_entries(arch1={"name": "architect", "tool": "claude",
+                                              "status": "errored", "running": True,
+                                              "archived": False, "alive": True}))
+        bad = "You've hit your limit · resets 25:99pm (Asia/Dhaka)\n"
+        w._record_classifications(state, entries, {"arch1": "quota"}, NOW, {"arch1": bad})
+        self.assertNotIn("reset_ts", state["quota_evidence"]["arch1"])
+        self.assertNotIn("reset_ts", state["quota_evidence_by_name"]["architect"])
+        banner = "You've hit your usage limit. Try again in 30m."
+        w._record_classifications(state, entries, {"arch1": "quota"}, NOW + 60, {"arch1": banner})
+        self.assertEqual(state["quota_evidence_by_name"]["architect"]["reset_ts"], NOW + 60 + 1800)
+        w._record_classifications(state, entries, {"arch1": "quota"}, NOW + 120, {"arch1": bad})
+        self.assertEqual(state["quota_evidence_by_name"]["architect"]["reset_ts"], NOW + 60 + 1800)
 
     def test_parse_reset_time_claude_banner(self):
         s = sess("arch1", "errored", running=True, tool="claude")
@@ -3149,6 +3223,557 @@ class ActualTerminalRecovery(unittest.TestCase):
                 state=w.load_json(w.home()/"state.json",{})
                 self.assertEqual(state["architect_classifications"]["bak1"],"quota")
                 self.assertEqual(state["quota_evidence"]["bak1"]["reset_ts"],self.dhaka(12,16,40))
+
+# ---------------------------------------------------------------- quota hardening (ops-watchdog-quota-hardening)
+
+def H_bin(cls_name, sid, **kw):
+    import hashlib
+    return hashlib.sha256(kw["pane"].encode()).hexdigest()
+
+
+def _quota_entry(state, name):
+    """Read the authoritative per-name record built by the hardening D3 change."""
+    by_name = state.get("quota_evidence_by_name") or {}
+    rec = by_name.get(name)
+    if isinstance(rec, dict):
+        return rec
+    # pre-hardening fallback: legacy per-session-ID map (kept read-compatible by D3)
+    for sid, ev in (state.get("quota_evidence") or {}).items():
+        if isinstance(ev, dict) and ev.get("reset_ts") is not None:
+            return ev
+    return {}
+
+
+class QuotaHardeningParsingExtra(unittest.TestCase):
+    """Tasks 1.1/1.2 pins beyond the QuotaResetParsing additions (kept separate so the
+    earlier class' docstring/tests stay untouched by the architect review)."""
+
+    def test_explicit_zone_wins_over_configured_for_ordinal(self):
+        ztokyo = datetime(2026, 12, 13, 3, 12, tzinfo=ZoneInfo("Asia/Tokyo")).timestamp()
+        text = ("You've hit your usage limit. Try again at "
+                "Dec 13th, 2026 3:12 AM (Asia/Tokyo).")
+        got = w.parse_quota_reset(text, datetime(2026, 12, 12, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp(),
+                                  "Asia/Dhaka")
+        self.assertIsNotNone(got)
+        self.assertAlmostEqual(got, ztokyo, delta=2)
+
+    def test_out_of_range_day_or_month_returns_none(self):
+        now = datetime(2026, 12, 12, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        for stamp in ("Dec 32nd, 2026 3:12 AM", "Feb 30th, 2026 3:12 AM"):
+            text = f"You've hit your usage limit. Try again at {stamp}."
+            self.assertIsNone(w.parse_quota_reset(text, now, "Asia/Dhaka"), stamp)
+
+
+class QuotaPerNameEvidence(unittest.TestCase):
+    """Task 2.1: name-keyed durable evidence, lazy legacy migration, respawn survival."""
+
+    def _entries2(self):
+        return roster(live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "errored",
+                   "running": True, "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "errored",
+                  "running": True, "archived": False, "alive": True}))
+
+    def test_independent_deadlines_coexist_and_planner_gates_by_name(self):
+        c = cfg(quota_timezone="Asia/Dhaka")
+        state = {"lease_class_history": {}}
+        future = "You've hit your weekly limit · resets Dec 14, 3pm (Asia/Dhaka)"
+        past = "You've hit your usage limit. Upgrade to Pro or try again at Dec 13th, 2026 3:12 AM."
+        now = datetime(2026, 12, 13, 20, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        w._record_classifications(state, self._entries2(), {"arch1": "quota", "bak1": "quota"},
+                                  now, {"arch1": future, "bak1": past}, c)
+        by_name = state.get("quota_evidence_by_name") or {}
+        self.assertIn("architect", by_name)
+        self.assertIn("architect-backup", by_name)
+        claude_reset = by_name["architect"]["reset_ts"]
+        codex_reset = by_name["architect-backup"]["reset_ts"]
+        self.assertGreater(claude_reset, now)
+        self.assertLessEqual(codex_reset, now)
+        self.assertNotEqual(by_name["architect"]["banner_hash"],
+                            by_name["architect-backup"]["banner_hash"])
+        # repeated polls do not drift either anchor
+        w._record_classifications(state, self._entries2(), {"arch1": "quota", "bak1": "quota"},
+                                  now + 600, {"arch1": future, "bak1": past}, c)
+        by_name = state.get("quota_evidence_by_name") or {}
+        self.assertEqual(by_name["architect"]["reset_ts"], claude_reset)
+        self.assertEqual(by_name["architect-backup"]["reset_ts"], codex_reset)
+        # planner by-name view: Codex due while Claude gated -> probe targets Codex only
+        resets = w._quota_resets_by_name(state)
+        self.assertEqual(resets["architect"], claude_reset)
+        self.assertEqual(resets["architect-backup"], codex_reset)
+        lease = arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=7, acked_epoch=7)
+        hist = w._record_classifications(state, self._entries2(),
+                                         {"arch1": "quota", "bak1": "quota"},
+                                         now + 601, {"arch1": future, "bak1": past}, c)
+        a = w.plan_lease(lease, self._entries2(), {"arch1": "quota", "bak1": "quota", "cur1": "available"},
+                         hist, False, now + 601, {}, [], c, quota_resets_by_name=resets)
+        probes = [x for x in a if x.get("kind") == "probe-primary"]
+        self.assertEqual(len(probes), 1, a)
+        self.assertEqual(probes[0].get("to_name"), "architect-backup")
+
+    def test_respawn_under_same_name_keeps_deadline_and_hash(self):
+        c = cfg(quota_timezone="Asia/Dhaka")
+        state = {"lease_class_history": {}}
+        now = datetime(2026, 12, 13, 20, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        banner = "You've hit your usage limit. Upgrade to Pro or try again at Dec 13th, 2026 3:12 AM."
+        first = roster(live_entries(bak1={"name": "architect-backup", "tool": "codex",
+                                           "status": "errored", "running": True,
+                                           "archived": False, "alive": True}))
+        w._record_classifications(state, first, {"bak1": "quota"}, now, {"bak1": banner}, c)
+        anchored = (state.get("quota_evidence_by_name") or {})["architect-backup"]
+        renames = {"bak9": {"name": "architect-backup", "tool": "codex", "status": "working",
+                            "running": True, "archived": False, "alive": True}}
+        w._record_classifications(state, renames, {"bak9": "available"}, now + 60, {}, c)
+        after = (state.get("quota_evidence_by_name") or {})["architect-backup"]
+        self.assertEqual(after["reset_ts"], anchored["reset_ts"])
+        self.assertEqual(after["banner_hash"], anchored["banner_hash"])
+        self.assertEqual(after["first_ts"], anchored["first_ts"])
+        self.assertEqual(after["session_id"], "bak9")
+
+    def test_legacy_session_evidence_migrates_by_name(self):
+        c = cfg(quota_timezone="Asia/Dhaka")
+        state = {"lease_class_history": {"architect-backup": [[NOW - 4000, "quota"]]},
+                 "quota_evidence": {"bak1": {"last_ts": NOW - 100,
+                                             "reset_ts": NOW - 500,
+                                             "banner_hash": "abc123",
+                                             "first_ts": NOW - 4000}}}
+        entries = roster(live_entries(bak1={"name": "architect-backup", "tool": "codex",
+                                             "status": "idle", "running": True,
+                                             "archived": False, "alive": True}))
+        w._record_classifications(state, entries, {"bak1": "available"}, NOW, {}, c)
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect-backup") or {}
+        self.assertEqual(rec.get("reset_ts"), NOW - 500)
+        self.assertEqual(rec.get("banner_hash"), "abc123")
+        self.assertEqual(rec.get("first_ts"), NOW - 4000)
+        self.assertEqual(state["quota_evidence"]["bak1"]["reset_ts"], NOW - 500)
+
+
+class QuotaProbeGatingHardening(unittest.TestCase):
+    """Task 3.3: no probe before own reset; missing deadline -> probe-gated refusal."""
+
+    def backup_lease(self, **extra):
+        lease = arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=7, acked_epoch=7)
+        lease.update(extra)
+        return lease
+
+    def test_future_reset_gates_without_probe(self):
+        lease = self.backup_lease()
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "quota")]}
+        entries = live_entries(arch1={"name": "architect", "tool": "claude", "status": "errored",
+                                       "running": True, "archived": False, "alive": True})
+        a = plan(lease=lease, entries=entries, hist=hist,
+                 cls=classes(arch1="quota", bak1="quota", cur1="available"),
+                 resets_by_name={"architect": NOW + 3600})
+        self.assertNotIn("probe-primary", kinds_of(a))
+        self.assertIn("probe-gated", kinds_of(a))
+        gated = [x for x in a if x.get("kind") == "probe-gated"]
+        self.assertTrue(any(x.get("reason") == "before-reset" for x in gated), gated)
+
+    def test_missing_deadline_gates_no_reset(self):
+        lease = self.backup_lease()
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "quota")]}
+        a = plan(lease=lease, hist=hist,
+                 cls=classes(arch1="quota", bak1="quota", cur1="available"),
+                 resets_by_name={})
+        self.assertNotIn("probe-primary", kinds_of(a))
+        self.assertIn("probe-gated", kinds_of(a))
+        gated = [x for x in a if x.get("kind") == "probe-gated"]
+        self.assertTrue(any(x.get("reason") == "no-reset" for x in gated), gated)
+
+    def test_due_reset_yields_exactly_one_bounded_probe(self):
+        lease = self.backup_lease()
+        hist = {"architect": [(NOW - 4000, "quota")], "architect-backup": [(NOW - 4000, "quota")]}
+        a = plan(lease=lease, hist=hist,
+                 cls=classes(arch1="quota", bak1="quota", cur1="available"),
+                 resets_by_name={"architect": NOW - 10})
+        probes = [x for x in a if x.get("kind") == "probe-primary"]
+        self.assertEqual(len(probes), 1)
+        self.assertEqual(probes[0].get("to_name"), "architect")
+        self.assertEqual(probes[0].get("n"), 1)
+        # still bounded: same-epoch second pass inside the cooldown emits no fresh probe
+        # (probe sent AFTER the reset, i.e. not pre-reset; interval still applies)
+        spent = self.backup_lease(probe={"architect": {"epoch": 7, "n": 1, "t": w.iso_ts(NOW - 5)}})
+        a2 = plan(lease=spent, hist=hist,
+                  cls=classes(arch1="quota", bak1="quota", cur1="available"),
+                  resets_by_name={"architect": NOW - 10})
+        self.assertNotIn("probe-primary", kinds_of(a2))
+
+
+class StaleReviewHardeningFixtures(unittest.TestCase):
+    """Task 5.1: stale REVIEW surfaced without blocking unrelated work or handback."""
+
+    def test_stale_review_surfaces_alongside_ready_work_in_same_pass(self):
+        sessions = [sess("arch", "idle", tool="claude"),
+                    sess("w1", "working"),
+                    sess("grokx", "dead", running=False, tool="grok", name="architect-backup-grok")]
+        now = time.time()
+        tasks = [LEASE,
+                 task("REV1", "grokx", title="REVIEW hardening"),
+                 task("TIMP", state="pending", title="IMPL ready")]
+        r, st = assess(sessions, tasks, now=now, lease=arch_lease("arch", "architect"))
+        r, st = assess(sessions, tasks, st, now=now + 301, lease=arch_lease("arch", "architect"))
+        self.assertIn("stale-claim", kinds(r))
+        self.assertIn("ready-not-started", kinds(r))
+
+    def test_other_architect_stale_review_does_not_set_holder_review_held(self):
+        # holder Codex is ready to hand back; Grok (not the holder) owns a stale
+        # REVIEW, which must not gate the holder's clean checkpoint handback.
+        meta = {"epoch": 3, "to_name": "architect", "to_id": "arch1", "from_name": "architect-backup", "t": w.iso_ts(NOW - 60)}
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                           state="handback-pending", acked_epoch=3,
+                           handback_ready=True, handback_ready_meta=meta)
+        entries = roster(live_entries(
+            arch1={"name": "architect", "tool": "claude", "status": "working", "running": True,
+                   "archived": False, "alive": True},
+            bak1={"name": "architect-backup", "tool": "codex", "status": "idle", "running": True,
+                  "archived": False, "alive": True},
+            gro1={"name": "architect-backup-grok", "tool": "grok", "status": "errored", "running": True,
+                  "archived": False, "alive": True}))
+        review = [{"id": "REV9", "title": "REVIEW x", "state": "in_progress", "owner": "gro1"}]
+        a = w.plan_lease(lease, entries, {"arch1": "available", "bak1": "available", "gro1": "quota"},
+                         {"architect": [(NOW - 700, "available")]},
+                         False, NOW, {"merge_in_progress": False, "clean": True},
+                         review, cfg(architects={"primary": "architect",
+                                                 "backups": ["architect-backup", "architect-backup-grok"]}))
+        self.assertIn("handback", kinds_of(a))
+
+
+class DirtyTreeHardeningFixtures(unittest.TestCase):
+    """Task 5.2: dirty tree preserved across involuntary failover; voluntary handback still gated."""
+
+    def test_involuntary_failover_on_dirty_tree_emits_transfer(self):
+        lease = arch_lease("arch1", "architect")
+        dirty = {"merge_in_progress": False, "clean": False}
+        a = plan(lease=lease, hist=hist_since(NOW - 400, "quota", "architect"),
+                 cls=classes(arch1="quota"), git=dirty)
+        self.assertIn("transfer", kinds_of(a))
+        self.assertNotIn("stash", kinds_of(a))
+        self.assertNotIn("commit", kinds_of(a))
+        self.assertNotIn("clean-tree", kinds_of(a))
+
+    def test_voluntary_handback_dirty_tree_refused(self):
+        meta = {"epoch": 3, "to_name": "architect", "to_id": "arch1", "from_name": "architect-backup", "t": w.iso_ts(NOW - 60)}
+        lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=3,
+                           state="handback-pending", acked_epoch=3,
+                           handback_ready=True, handback_ready_meta=meta)
+        a = plan(lease=lease, hist={"architect": [(NOW - 700, "available")]},
+                 cls=classes(arch1="available", bak1="available"),
+                 git={"merge_in_progress": False, "clean": False})
+        self.assertEqual(a[0].get("kind"), "nothing")
+        self.assertEqual(a[0].get("reason"), "dirty-tree")
+        # merge still refuses with its own reason
+        a = plan(lease=lease, hist={"architect": [(NOW - 700, "available")]},
+                 cls=classes(arch1="available", bak1="available"),
+                 git={"merge_in_progress": True, "clean": True})
+        self.assertEqual(a[0].get("kind"), "nothing")
+        self.assertEqual(a[0].get("reason"), "merge-in-progress")
+
+
+class QuotaHardeningContinuation(unittest.TestCase):
+    """Task 4.2: single bounded `Continuation:` line."""
+
+    def test_single_bounded_line_for_multi_item_condition(self):
+        cond = {
+            "queue_state": "active",
+            "ready": [{"task": f"T{i:03d}", "title": "x" * 70, "kind": "ready-not-started"}
+                      for i in range(40)],
+            "blocked_workers": [{"task": f"B{i:03d}", "session": f"s{i}", "kind": "worker-waiting"}
+                                for i in range(20)],
+            "completed": [{"task": f"C{i:03d}", "title": "y" * 70} for i in range(20)],
+            "roadmap_check": False, "checkpoint": None, "eligible": [],
+        }
+        line = w._continuation_line(cond)
+        self.assertLessEqual(len(w.DEFAULTS["continuation_max_len"]), 500) \
+            if False else self.assertLessEqual(len(line), w.DEFAULTS["continuation_max_len"])
+        self.assertTrue(line.startswith("Continuation:"))
+        self.assertNotIn("\n", line)
+        self.assertIn("T000", line)
+        self.assertIn("+", line)  # overflow is summarised as a count, not full text
+
+    def test_unchanged_fingerprint_and_epoch_resends_nothing(self):
+        fx = tempfile.TemporaryDirectory()
+        self.addCleanup(fx.cleanup)
+        sessions = [sess("arch", "finished", tool="claude"), sess("w1", "working")]
+        tasks = [LEASE, task("T1", "w1"), task("T2", state="pending", title="IMPL next")]
+        lease = arch_lease("arch", "architect")
+        r, st = assess(sessions, tasks, now=10000.0, lease=lease)
+        r, _ = assess(sessions, tasks, st, now=10301.0, lease=lease)
+        state = {}
+        lines, _ = w.plan_notifications(r, state, cfg(), now=20000)
+        cont = [l for l in lines if l.startswith("Continuation:")]
+        self.assertEqual(len(cont), 1)
+        w._record_continuation_send(state, 7, "delivered", 20000)
+        lines2, _ = w.plan_notifications(r, state, cfg(), now=20010)
+        self.assertEqual([l for l in lines2 if l.startswith("Continuation:")], [])
+
+
+class QuotaHardeningEndToEnd(unittest.TestCase):
+    """Tasks 3.1/3.2/4.1/6.1 through check(): overlay, correlated recovery, refusal
+    observability, notify suppression. Deterministic fixture home only."""
+
+    def setUp(self):
+        orig = w._git_state_for_integration
+        w._git_state_for_integration = lambda _cfg: {"merge_in_progress": False, "clean": True}
+        self.addCleanup(setattr, w, "_git_state_for_integration", orig)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.fx = Path(self.tmp.name) / "fx"
+        self.fx.mkdir()
+        self.env = {"DEVWEFT_WATCHDOG_HOME": str(Path(self.tmp.name) / "home"),
+                    "DEVWEFT_WATCHDOG_FIXTURE": str(self.fx)}
+        self.old = {k: os.environ.get(k) for k in self.env}
+        os.environ.update(self.env)
+        w.ensure_home()
+        w.save_json(w.home() / "config.json", {"quota_timezone": "Asia/Dhaka", "mode": "active"})
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def sent(self):
+        p = self.fx / "sent.jsonl"
+        return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
+
+    def _clock(self, ts):
+        from unittest.mock import patch
+        return patch.object(w.time, "time", return_value=ts)
+
+    def _quota_holder_fixture(self, bak_status="working", bak_pane="working...\n",
+                              holder="bak1", holder_name="architect-backup", epoch=2):
+        snap = {"sessions": [
+            sess("arch1", "errored", running=True, tool="claude", name="architect"),
+            sess("bak1", bak_status, running=True, tool="codex", name="architect-backup"),
+            sess("cur1", "idle", running=True, tool="cursor", name="architect-backup-cursor"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text("You've hit your usage limit. Try again in 30m.\n")
+        (self.fx / "pane-bak1.txt").write_text(bak_pane)
+        now = datetime(2026, 12, 13, 2, 30, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        w.save_lease(arch_lease(holder, holder_name, role="backup", epoch=epoch,
+                                acked_epoch=epoch, since=w.iso_ts(now - 1000),
+                                probe={"architect": {"epoch": epoch, "n": 1,
+                                                     "t": w.iso_ts(now - 2000),
+                                                     "session_id": "arch1",
+                                                     "nonce": "n1"}}))
+        w.save_json(w.home() / "state.json",
+                    {"lease_class_history": {"architect": [[now - 4000, "quota"]]},
+                     "quota_evidence": {"bak1": {"last_ts": now - 500, "reset_ts": now + 3600,
+                                                 "banner_hash": "deadbeefcafe",
+                                                 "first_ts": now - 4000}},
+                     "quota_evidence_by_name": {"architect-backup": {
+                         "last_ts": now - 500, "reset_ts": now + 3600,
+                         "banner_hash": "deadbeefcafe", "first_ts": now - 4000,
+                         "session_id": "bak1"}}})
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        return now
+
+    def test_working_with_confirmed_future_quota_stays_quota_and_notify_suppressed(self):
+        # task 3.1 + 4.1: Codex holder is `working` but has an uncleared future-reset
+        # episode -> classified quota, no notification/continuation delivered.
+        now = self._quota_holder_fixture(bak_status="working", bak_pane="working...\n")
+        # an actionable ready task against the exhausted holder: finished-holder turn-end
+        # makes it immediately actionable (working-only fixture yields no findings/lines)
+        snap = json.loads((self.fx / "snapshot.json").read_text())
+        for s in snap["sessions"]:
+            if s["id"] == "bak1":
+                s["status"] = "finished"
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "tasks.json").write_text(json.dumps(
+            [LEASE, task("T2", state="pending", title="IMPL next")]))
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        self.assertEqual(state["architect_classifications"].get("bak1"), "quota", r)
+        self.assertEqual([m for m in self.sent() if "Continu" in m["text"]
+                          or "devweft-watchdog" in m["text"]], [])
+        log = (w.home() / "watchdog.log").read_text()
+        self.assertIn('"event":"notify-suppressed"', log)
+        self.assertIn("architect-backup", log)
+        refusal = (state.get("quota_evidence_by_name") or {}).get("architect-backup", {}).get("last_refusal")
+        self.assertTrue(refusal, state.get("quota_evidence_by_name"))
+
+    def test_probe_ack_before_reset_records_refusal_and_does_not_verify(self):
+        # task 3.2(b): ack at < reset -> refusal; target stays quota.
+        now = self._quota_holder_fixture(bak_status="idle", bak_pane="")
+        # correlated pre-reset ack for the backup itself (session+epoch): the shared
+        # fixture's probe targets `architect`; re-point it at bak1 with ack_t < reset.
+        lease = w.load_lease()
+        lease["probe"] = {"architect-backup": {"epoch": 2, "n": 1, "t": w.iso_ts(now - 2000),
+                                               "session_id": "bak1", "nonce": "n1",
+                                               "ack_t": w.iso_ts(now - 60), "ack_epoch": 2}}
+        w.save_lease(lease)
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        self.assertEqual(state["architect_classifications"].get("bak1"), "quota", r)
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect-backup") or {}
+        self.assertNotIn("verified_ts", rec, rec)
+        refusal = rec.get("last_refusal") or {}
+        self.assertEqual(refusal.get("reason"), "probe-ack-before-reset", rec)
+        log = (w.home() / "watchdog.log").read_text()
+        self.assertIn("probe-ack-before-reset", log)
+
+    def test_correlated_recovery_clears_and_survives_handback_epoch(self):
+        # task 3.2(a): correlated probe ack at/after reset with unchanged banner.
+        now = datetime(2026, 12, 13, 6, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        banner = "You've hit your usage limit. Upgrade to Pro or try again at 4:40 PM."
+        snap = {"sessions": [
+            sess("arch1", "errored", running=True, tool="claude", name="architect"),
+            sess("bak1", "idle", running=True, tool="codex", name="architect-backup"),
+            sess("cur1", "idle", running=True, tool="cursor", name="architect-backup-cursor"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text("You've hit your usage limit. Try again in 30m.\n")
+        (self.fx / "pane-bak1.txt").write_text(banner)
+        import hashlib as _h
+        sig = _h.sha256(banner.encode()).hexdigest()
+        w.save_lease(arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=2,
+                                acked_epoch=2, since=w.iso_ts(now - 1000),
+                                probe={"architect-backup": {"epoch": 2, "n": 1,
+                                                            "t": w.iso_ts(now - 900),
+                                                            "session_id": "bak1",
+                                                            "nonce": "n9",
+                                                            "ack_t": w.iso_ts(now - 60),
+                                                            "ack_epoch": 2}}))
+        w.save_json(w.home() / "state.json",
+                    {"lease_class_history": {"architect-backup": [[now - 4000, "quota"]]},
+                     "quota_evidence_by_name": {"architect-backup": {
+                         "last_ts": now - 500, "reset_ts": now - 3600,
+                         "banner_hash": sig, "first_ts": now - 4000, "session_id": "bak1"}}})
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect-backup") or {}
+        self.assertIn("verified_ts", rec, rec)
+        # handback epoch advance preserves verification
+        snap2 = {"sessions": [
+            sess("arch1", "errored", running=True, tool="claude", name="architect"),
+            sess("bak1", "working", running=True, tool="codex", name="architect-backup"),
+            sess("cur1", "idle", running=True, tool="cursor", name="architect-backup-cursor"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap2))
+        (self.fx / "pane-bak1.txt").write_text(banner)
+        w.save_lease({**w.load_lease(), "epoch": 3, "acked_epoch": 3,
+                      "holder": "bak1", "holder_name": "architect-backup", "role": "backup",
+                      "state": "active", "probe": {}})
+        with self._clock(now + 120):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        self.assertEqual(state["architect_classifications"].get("bak1"), "available", r)
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect-backup") or {}
+        self.assertIn("verified_ts", rec, rec)
+
+    def test_later_failure_after_ack_invalidates_verification(self):
+        # task 3.2(c): last_fail after verification discards it.
+        now = datetime(2026, 12, 13, 6, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        banner = "You've hit your usage limit. Upgrade to Pro or try again at 4:40 PM."
+        import hashlib as _h
+        sig = _h.sha256(banner.encode()).hexdigest()
+        snap = {"sessions": [
+            sess("arch1", "errored", running=True, tool="claude", name="architect"),
+            sess("bak1", "idle", running=True, tool="codex", name="architect-backup"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text("You've hit your usage limit. Try again in 30m.\n")
+        (self.fx / "pane-bak1.txt").write_text(banner)
+        w.save_lease(arch_lease("bak1", "architect-backup", role="backup", epoch=2,
+                                acked_epoch=2, since=w.iso_ts(now - 1000),
+                                probe={"architect-backup": {"epoch": 2, "n": 1,
+                                                            "t": w.iso_ts(now - 900),
+                                                            "session_id": "bak1",
+                                                            "nonce": "n9",
+                                                            "ack_t": w.iso_ts(now - 1200),
+                                                            "ack_epoch": 2}}))
+        w.save_json(w.home() / "state.json",
+                    {"sessions": {"bak1": {"last_fail": now - 300}},
+                     "lease_class_history": {"architect-backup": [[now - 4000, "quota"]]},
+                     "quota_evidence_by_name": {"architect-backup": {
+                         "last_ts": now - 500, "reset_ts": now - 3600,
+                         "banner_hash": sig, "first_ts": now - 4000,
+                         "verified_ts": now - 1200, "session_id": "bak1"}}})
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect-backup") or {}
+        self.assertNotIn("verified_ts", rec, rec)
+        self.assertEqual(state["architect_classifications"].get("bak1"), "quota", r)
+
+    def test_changed_banner_invalidates_verification(self):
+        # task 3.2(d): a new banner signature after verification starts a new episode.
+        now = datetime(2026, 12, 13, 6, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        old_banner = "You've hit your usage limit. Upgrade to Pro or try again at 4:40 PM."
+        new_banner = "You've hit your usage limit. Upgrade to Pro or try again at 8:00 PM."
+        import hashlib as _h
+        sig = _h.sha256(old_banner.encode()).hexdigest()
+        snap = {"sessions": [
+            sess("arch1", "errored", running=True, tool="claude", name="architect"),
+            sess("bak1", "errored", running=True, tool="codex", name="architect-backup"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text("You've hit your usage limit. Try again in 30m.\n")
+        (self.fx / "pane-bak1.txt").write_text(new_banner)
+        w.save_lease(arch_lease("bak1", "architect-backup", role="backup", epoch=2, acked_epoch=2,
+                                since=w.iso_ts(now - 1000)))
+        w.save_json(w.home() / "state.json",
+                    {"lease_class_history": {"architect-backup": [[now - 4000, "quota"]]},
+                     "quota_evidence_by_name": {"architect-backup": {
+                         "last_ts": now - 500, "reset_ts": now - 3600,
+                         "banner_hash": sig, "first_ts": now - 4000,
+                         "verified_ts": now - 1200, "session_id": "bak1"}}})
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect-backup") or {}
+        self.assertNotEqual(rec.get("verified_ts"), now - 1200, rec)
+        self.assertEqual(rec.get("banner_hash"),
+                         _h.sha256(new_banner.encode()).hexdigest())
+        self.assertEqual(state["architect_classifications"].get("bak1"), "quota", r)
+
+    def test_status_view_reports_quota_deadline_hash_probe_and_refusal(self):
+        # task 6.1: cmd_status per-name view + refusal reasons visible.
+        now = self._quota_holder_fixture(bak_status="working", bak_pane="working...\n")
+        # the shared fixture's probe targets `architect`; re-point it at the backup
+        # whose status view this test asserts (probe n/budget are per-target).
+        lease = w.load_lease()
+        lease["probe"] = {"architect-backup": {"epoch": 2, "n": 1, "t": w.iso_ts(now - 2000),
+                                               "session_id": "bak1", "nonce": "n1"}}
+        w.save_lease(lease)
+        # finished holder + ready task -> a notification line exists to be suppressed
+        snap = json.loads((self.fx / "snapshot.json").read_text())
+        for s in snap["sessions"]:
+            if s["id"] == "bak1":
+                s["status"] = "finished"
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "tasks.json").write_text(json.dumps(
+            [LEASE, task("T2", state="pending", title="IMPL next")]))
+        with self._clock(now):
+            w.check()
+        import io, contextlib
+        so = io.StringIO()
+        with contextlib.redirect_stdout(so):
+            self.assertEqual(w.main(["status"]), 0)
+        doc = json.loads(so.getvalue())
+        view = doc.get("architect_quota") or doc.get("quota_status") or {}
+        self.assertIn("architect-backup", view, doc.keys())
+        v = view["architect-backup"]
+        self.assertEqual(v.get("classification"), "quota")
+        self.assertEqual(v.get("session_id"), "bak1")
+        self.assertIsNotNone(v.get("reset_ts"))
+        self.assertTrue(v.get("banner_hash_prefix"), v)
+        self.assertEqual(v.get("probe", {}).get("n"), 1)
+        self.assertEqual(v.get("probe", {}).get("budget"), w.DEFAULTS["max_probes"])
+        refusal = v.get("last_refusal") or {}
+        self.assertIn(refusal.get("reason"), ("notify-suppressed", "probe-gated"), v)
+        # raw legacy fields preserved
+        self.assertIn("quota_evidence", doc)
+        self.assertIn("architect_classifications", doc)
+
 
 if __name__ == "__main__":
     unittest.main()

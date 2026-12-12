@@ -44,6 +44,27 @@ test('CLI version command prints VERSION (scenario: One version string everywher
   assert.match(body.api, /^1\./);
 });
 
+// ubuntu-packaged-install-cli-version-help: the bare `--version` flag
+// (the documented packaged smoke form, `devweft --version`) must print
+// the version string, never help text. `--json` keeps its one-object
+// form in either position relative to the flag.
+test('bare --version prints VERSION, never help (scenario: Bare `--version` flag prints the version)', async () => {
+  const human = captureIo();
+  assert.equal((await runCli(['--version'], human.io)).code, 0);
+  assert.equal(human.out.join(''), `devweft ${VERSION}\n`);
+  assert.equal(human.err.join(''), '');
+
+  const jsonAfter = captureIo();
+  assert.equal((await runCli(['--version', '--json'], jsonAfter.io)).code, 0);
+  const body = JSON.parse(jsonAfter.out.join('').trim()) as { devweft: string; api: string };
+  assert.equal(body.devweft, VERSION);
+  assert.match(body.api, /^1\./);
+
+  const jsonBefore = captureIo();
+  assert.equal((await runCli(['--json', '--version'], jsonBefore.io)).code, 0);
+  assert.equal(jsonBefore.out.join(''), jsonAfter.out.join(''));
+});
+
 test('MCP serverInfo literals read VERSION, never a hardcoded copy (scenario: One version string everywhere)', () => {
   const src = readFileSync(new URL('./mcp/index.ts', import.meta.url), 'utf8');
   const infos = [...src.matchAll(/serverInfo: \{ name: 'devweft', version: ([^}]+) \}/g)].map((m) => m[1]?.trim());

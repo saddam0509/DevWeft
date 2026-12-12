@@ -15,13 +15,13 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-13, epoch 9)
 
-Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. HEAD `753530b` on `docs/foundation`.
+Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`.
 
 - **Website preview (owner):** **http://127.0.0.1:4173/** — D1/D2 QA fixes integrated (`db38580`); managed terminal `devweft-website-preview`.
-- **Approved OpenSpecs:** `ops-watchdog-quota-hardening` (ADR-040 §3 narrowed); `ops-continuous-scheduler-reliability` (product 8-class empty-queue). IMPL workers: `eb56ba8a` (watchdog), `10e41b74` (continuous-sched).
+- **Ubuntu packaged install:** evidence landed; CLI `--version`/`help` OpenSpec integrated; isolated SEA smoke green; packaged SPA shell still missing from SEA (follow-up). Worker `72df66ed` finished.
+- **Approved OpenSpecs IMPL in flight:** `ops-watchdog-quota-hardening` (`eb56ba8a`); `ops-continuous-scheduler-reliability` (`10e41b74`).
 - **Audit:** `docs/research/evidence/product-capability-audit-2026-12-12/` — mostly partial; M10-06 defective on foundation until OA-20.
 - **M10-06:** reconcile evidence landed; preserve idle worker `c5ba1b22` (+53 uncommitted Seatbelt test); REVIEW `f7f40df3` OA-20 — do not force-release.
-- **Ubuntu install:** worker `72df66ed` — SEA `--version` bug fix in flight; isolated paths under worktree `home/`.
 - BLA deferred until functional E2E baseline. Native Grok cutover archived.
 
 ## Current architect continuity (2026-12-12)

@@ -194,6 +194,32 @@ test('per-command help prints only that command usage for every command (table-d
   }
 });
 
+// ubuntu-packaged-install-cli-version-help: bare `help` prints the
+// global listing (exit 0); bare `devweft` with no arguments stays a
+// usage error (exit 2, usage on stderr, nothing on stdout).
+test('bare help prints global listing exit 0; no arguments is a usage error exit 2', async () => {
+  const home = tempHome();
+  try {
+    const env = envFor(home);
+
+    const bareHelp = await runCli(['help'], { env });
+    assert.equal(bareHelp.code, 0, bareHelp.stderr);
+    assert.ok(bareHelp.stdout.includes('Commands:'), `bare help must list commands:\n${bareHelp.stdout}`);
+    for (const token of ['0 ok', '1 failure', '2 usage', '3 not admitted', '4 controller unreachable']) {
+      assert.ok(bareHelp.stdout.includes(token), `bare help missing "${token}"`);
+    }
+    assert.equal(bareHelp.stderr, '');
+
+    const noArgs = await runCli([], { env });
+    assert.equal(noArgs.code, 2, `${noArgs.stdout} ${noArgs.stderr}`);
+    assert.equal(noArgs.stdout, '');
+    assert.match(noArgs.stderr, /Usage/i);
+    assert.match(noArgs.stderr, /missing command/i);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('unreachable controller exits 4 naming the expected endpoint', async () => {
   const home = tempHome();
   try {

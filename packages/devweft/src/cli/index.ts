@@ -186,6 +186,13 @@ interface Parsed {
   host?: string | undefined;
   port?: number | undefined;
   help: boolean;
+  /**
+   * Bare `--version` before any command word (ubuntu-packaged-install):
+   * the documented packaged smoke form. Kept distinct from `help` so
+   * `devweft --version` prints the version, while `--help`/`-h` print
+   * the global listing.
+   */
+  versionFlag: boolean;
 }
 
 const GLOBAL_STRING_FLAGS = new Set(['--home', '--host', '--port']);
@@ -203,6 +210,7 @@ function parseGlobal(argv: string[]): Parsed | { error: string } {
   let i = 0;
   let json = false;
   let help = false;
+  let versionFlag = false;
   let home: string | undefined;
   let host: string | undefined;
   let port: number | undefined;
@@ -210,7 +218,7 @@ function parseGlobal(argv: string[]): Parsed | { error: string } {
     const tok = argv[i] as string;
     if (tok === '--json') { json = true; i += 1; continue; }
     if (tok === '--help' || tok === '-h') { help = true; i += 1; continue; }
-    if (tok === '--version') { help = true; i += 1; continue; }
+    if (tok === '--version') { versionFlag = true; i += 1; continue; }
     if (GLOBAL_VALUE_FLAGS.has(tok)) {
       const value = argv[i + 1];
       if (value === undefined) return { error: `${tok} requires a value` };
@@ -290,7 +298,7 @@ function parseGlobal(argv: string[]): Parsed | { error: string } {
       rest.push(tok);
     }
   }
-  return { command, args: rest, values: {}, json, home, host, port, help };
+  return { command, args: rest, values: {}, json, home, host, port, help, versionFlag };
 }
 
 function usageError(io: CliIo, message: string): number {
@@ -349,19 +357,32 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
   const { command, args, json, home, host, port } = parsed;
   const roots = rootsFor(io, home);
 
+  // Bare `--version` (ubuntu-packaged-install): the documented packaged
+  // smoke form (`./dist/devweft --version`). It is not help — print the
+  // version (honouring `--json` in either position) and exit 0. A bare
+  // `--version` together with a real command still answers the version,
+  // matching every other CLI's "flag wins" convention; per-command
+  // `--help`/`-h` after `version` keeps its M9-03 meaning below.
+  if (parsed.versionFlag && command !== 'version') {
+    io.stdout(json ? `${jsonLine({ devweft: VERSION, api: `${EXPECTED_API_VERSION_MAJOR}.0.0` })}\n` : `devweft ${VERSION}\n`);
+    return { code: EXIT_OK };
+  }
+
   if (parsed.help && command === '') {
     io.stdout(USAGE);
     return { code: EXIT_OK };
   }
   if (command === '' || command === 'help') {
-    // `devweft help` (no target) prints the global listing; `devweft help
-    // <command>` prints only that command's usage (M9-03 bug fix).
+    // Bare `devweft help` (no target) prints the global listing;
+    // `devweft help <command>` prints only that command's usage
+    // (M9-03 bug fix). Bare `devweft` with no arguments stays a usage
+    // error (exit 2) — only the explicit `help` word asks for help.
     const target = (args[0] ?? '').trim();
     if (COMMAND_USAGE[target] !== undefined) {
       printCommandHelp(io, target);
       return { code: EXIT_OK };
     }
-    if (args.includes('--help') || parsed.help) {
+    if (command === 'help' || args.includes('--help') || parsed.help) {
       io.stdout(USAGE);
       return { code: EXIT_OK };
     }

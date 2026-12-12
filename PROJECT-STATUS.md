@@ -2,6 +2,12 @@
 
 Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic architect failover live
 
+**Latest (2026-12-12, Cursor backup epoch 7):**
+- **Lease:** epoch **7**, holder `2cdb5708` (`architect-backup-cursor`), acked. Failover from Codex (`4a0d0f77`) on quota. Primary `92f67aac` still errored; `handback_requested=true` — do **not** hand back until primary is available.
+- **Integrated:** `ops-nonblocking-development` → `a7d1bd8` (162 watchdog tests; 45 strict specs). Durable continuation wake-ups, gated roadmap evidence, alert-only cleanup candidates.
+- **In review:** native Grok tertiary cutover (`07dcbd0a`; code already on foundation at `568e91c`/`95b73cd`; live roster cutover remains); M12 local review workflow TUI+web (`5756e10b`, uncommitted worktrees green).
+- **Owner:** OA-20 (M10-06 claim); OA-22 resolved (native Grok enabled). Continuous mandate continues.
+
 **Latest (2026-12-11, continuous mandate — Cursor backup epoch 5):**
 - **Standing continuous-development mandate** recorded in [AGENTS.md](AGENTS.md), [SESSION-HANDOVER](SESSION-HANDOVER.md), [ARCHITECT-HANDOVER](docs/operations/ARCHITECT-HANDOVER.md), [WORKER-PROCEDURE](docs/operations/WORKER-PROCEDURE.md): lease holder runs plan→…→push→next without routine approval pauses; empty queue ≠ done.
 - **Skill inventory and enforcement:** [SKILLS.md](docs/technology-register/SKILLS.md) taxonomy + mandatory `skills:` / `Skills applied:`; TE/EGM project-enabled (OA-21 for optional Unified CLI). Evidence: [skill-compat-2026-12-11](docs/research/evidence/skill-compat-2026-12-11/).

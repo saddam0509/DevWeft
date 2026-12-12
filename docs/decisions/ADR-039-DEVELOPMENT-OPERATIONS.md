@@ -63,6 +63,8 @@ Tool and model facts:
    - The architect session's own model is whatever the owner launched. It is not switched from inside.
 7. **Owner actions** go to the [owner-action register](../operations/OWNER-ACTIONS.md). They never stop independent work.
 
+8. **Non-blocking supervision (2026-12-12).** The watchdog surfaces independent ready work and reviews while other workers wait, tracks continuation wake-ups durably (delivery ≠ acknowledgement), and never treats an empty queue as roadmap completion. Empty-queue wake requires architect-recorded `roadmap-evidence.json`; worker cleanup alerts require architect-recorded `completion-evidence.json` and never auto-kill unarchived workers. See living `development-architect-lease` and archive `2026-12-12-ops-nonblocking-development`.
+
 ## Consequences
 
 - AGENTS.md and DEVELOPMENT-PLAN.md drop the four-worker cap.

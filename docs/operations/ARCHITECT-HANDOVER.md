@@ -282,3 +282,9 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 - Capability audit `677e97d1` completed without edits. Source review identified controller-backed local review and integration gaps, missing web project registration, TUI setup and web settings/doctor gaps. Its first two findings produced `m12-review-workflow` and the integrated `m12-web-project-registration`. Later slices remain tracked in the roadmap.
 - Recovery implementation `1930bffd` and registration `30e94ebf` have clean worktrees, closed reviews and integrated commits `711f72d` and `27477bf`. The audit worker `c5346f67` has a clean worktree and completed task.
 - Native Grok worker `70351c28` finished its reviewed compatibility slice at `95b73cd`; remaining live cutover is architect-owned. M10-06 worker `c5ba1b22` has a preserved diff and can be stopped while OA-20 holds the review. The TUI review slice remains saved for the combined web/TUI review. Active runtime and web workers stay in place.
+
+## 2026-12-12 — Epoch 7 Cursor architect (Codex quota)
+
+- Lease epoch **7**, holder `2cdb5708` (`architect-backup-cursor`), acked after watchdog activation. Prior Codex holder `4a0d0f77` quota-unavailable. Primary `92f67aac` remains errored; handback sticky — reach a safe checkpoint only when asked and primary is available.
+- Integrated non-blocking supervision (`ops-nonblocking-development`) at `a7d1bd8`: 162 unittest OK; living `development-architect-lease` updated; archive `2026-12-12-ops-nonblocking-development`.
+- Next: finish REVIEW native Grok cutover verification (`07dcbd0a`); integrate M12 TUI+web review workflow (`5756e10b`); then continuous mandate next eligible. M10-06 still OA-20.

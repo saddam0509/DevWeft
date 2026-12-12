@@ -12,6 +12,12 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 - User wants to discuss and finalise recommendations one by one, then update Git with agreed decisions. Do not treat suggested implementations as approvals.
 - The repository is the single source of truth, not chat memory. If repository content is unavailable, explain the access limitation, use the handover prompt as provisional context, and request only genuinely missing evidence. Do not invent progress.
 
+
+## Current architect continuity (2026-12-12)
+
+Lease epoch **7** is held by Cursor backup `2cdb5708` (acked) after Codex quota failover. Primary Claude remains errored; do not hand back until primary availability recovers. Non-blocking supervision is integrated (`a7d1bd8`). Continue REVIEW/integration of native Grok cutover verification and M12 local review workflow, then the continuous product mandate. Preserve workers and worktrees.
+
+
 ## 2. Product vision and confirmed scope
 
 DevWeft is a local-first, terminal-first AI software development operating system, with a lightweight local web UI for visual progress, Markdown, diagrams, long outputs and management. One installation/management experience should eventually replace the fragmented experience of Agent Manager, Agent Board, Unsnooze, Poracode, Magpie and similar tools; it can still reuse native agents, libraries and services behind adapters. No compulsory paid DevWeft subscription or cloud dependency.

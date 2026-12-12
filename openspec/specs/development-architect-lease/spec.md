@@ -46,7 +46,7 @@ The cooperative `lease handover --to <roster-name>` command SHALL resolve the ta
 
 ### Requirement: Ordered architect recovery and safe automatic handback
 
-The watchdog SHALL prefer Claude, Codex and native Grok in that order. A voluntary transfer SHALL require explicit checkpoint acknowledgement and a current verified target. Availability SHALL use bounded recovery evidence after quota reset. Every activation SHALL require epoch acknowledgement. Recovery SHALL preserve existing transfer limits and lease fencing (ADR-039, ADR-040).
+The watchdog SHALL prefer Claude, Codex and native Grok in that order. Voluntary transfers SHALL require checkpoint acknowledgement and a verified target. Availability SHALL use bounded recovery evidence after quota reset. Activations SHALL require epoch acknowledgement. Recovery SHALL preserve transfer limits and lease fencing (ADR-039, ADR-040). Tried-name exclusions SHALL cover only the current failed-activation sequence, not names from a successful failover that installed the holder.
 
 #### Scenario: Codex recovers while the tertiary holds leadership
 
@@ -95,6 +95,12 @@ The watchdog SHALL prefer Claude, Codex and native Grok in that order. A volunta
 
 - **WHEN** a previously verified target shows a new quota banner with a different signature and reset time
 - **THEN** the watchdog SHALL discard the prior verification and classify the target according to the new error
+
+#### Scenario: Epoch-9 style tried list does not block Codex recovery probes
+
+- **WHEN** the current epoch's history includes a successful transfer from `architect-backup` (Codex) to `architect-backup-grok` whose `tried` array listed Codex
+- **AND** the tertiary holds an acked active lease with `handback_requested` toward Codex
+- **THEN** the planner SHALL still consider Codex eligible for bounded recovery probing / verification and SHALL NOT exclude Codex solely because it appeared in that transfer's `tried` list
 
 ### Requirement: Native Codex allocation stays within the subscription
 
@@ -298,7 +304,7 @@ The watchdog SHALL parse quota reset times from Claude and Codex banners, anchor
 
 ### Requirement: No probe before reset
 
-The watchdog SHALL NOT send an availability probe to a quota-history architect before that architect's own recorded reset time, and SHALL NOT probe on the basis of a missing or unparsable reset (ADR-040, DW-010). Probes SHALL remain bounded per target and epoch by count and interval, and a due reset SHALL make the next probe due without resetting the per-epoch budget (ADR-040).
+The watchdog SHALL NOT probe a quota-history architect before that architect's own known future reset. When `reset_ts` is missing or unparsable, it SHALL use bounded periodic recovery verification (same per-target per-epoch budget and interval) instead of permanently gating. Known future deadlines SHALL still suppress premature probes. A due reset SHALL make the next probe due without resetting the per-epoch budget (ADR-040, DW-010).
 
 #### Scenario: Probe gated until own reset passes
 
@@ -308,13 +314,30 @@ The watchdog SHALL NOT send an availability probe to a quota-history architect b
 #### Scenario: Missing reset does not authorise an early probe
 
 - **WHEN** an architect is quota-classified with no recorded reset deadline
-- **THEN** the watchdog SHALL NOT probe it as quota recovery on that evidence alone
-- **AND** the gate SHALL be observable as a refusal reason in `status`/logs
+- **THEN** the watchdog SHALL NOT treat the missing deadline as unrestricted immediate availability
+- **AND** SHALL NOT permanently refuse all future probes solely because `reset_ts` is null
+- **AND** MAY issue a bounded recovery probe subject to per-target per-epoch budget and interval
+- **AND** the verification outcome SHALL remain observable as a refusal or probe result in `status`/logs
 
 #### Scenario: Probe budget remains bounded after reset
 
 - **WHEN** a reset passes and a probe becomes due
 - **THEN** at most one probe SHALL be outstanding per configured interval and the per-epoch probe budget SHALL still apply
+
+### Requirement: Strict quota-evidence architect identity
+
+Quota evidence lookup and `status` reporting SHALL bind records to the intended roster name and, when known, session ID. The watchdog SHALL NOT return or display another architect's legacy quota evidence (banner hash, first/last detection timestamps, or reset) under a different roster name. When contaminated or ambiguous legacy evidence is detected, the watchdog SHALL safely reconcile or drop the mismatched fields rather than cross-attributing them (ADR-040, DW-010, DW-024).
+
+#### Scenario: No cross-architect legacy fallback when sid is absent
+
+- **WHEN** `_quota_evidence_for_name` (or equivalent) is asked for roster name A with `sid` null/absent and no authoritative by-name record for A exists
+- **THEN** it SHALL NOT return a legacy per-session record belonging to roster name B
+
+#### Scenario: Contaminated by-name evidence is reconciled
+
+- **WHEN** a by-name quota record for Grok carries Codex's banner hash / detection timestamps that are authoritatively owned by Codex's session
+- **THEN** status for Grok SHALL NOT present those Codex-owned fields as Grok's quota episode
+- **AND** Codex's authoritative record remains intact under Codex's roster name
 
 ### Requirement: Historical banner is not recovery and not a new episode
 

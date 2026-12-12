@@ -15,7 +15,7 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-12)
 
-Lease epoch **7** is held by Cursor backup `2cdb5708` (acked) after Codex quota failover. Primary Claude remains errored; do not hand back until primary availability recovers. Non-blocking supervision is integrated (`a7d1bd8`). Continue REVIEW/integration of native Grok cutover verification and M12 local review workflow, then the continuous product mandate. Preserve workers and worktrees.
+Lease epoch **7** is held by Cursor backup `2cdb5708` (acked) after Codex quota failover. Primary Claude remains errored; do not hand back until primary availability recovers. Non-blocking supervision is integrated (`a7d1bd8`). REVIEW `07dcbd0a` and REVIEW `5756e10b` (M12 local review) are finished. Next: apply `m12-tui-setup-web-settings-doctor` (#103). Grok live cutover still open (`ops-am-grok-status-delivery` 1.2–1.4). OA-20 holds M10-06. Preserve workers and worktrees.
 
 
 ## 2. Product vision and confirmed scope

@@ -287,13 +287,18 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 
 - Lease epoch **7**, holder `2cdb5708` (`architect-backup-cursor`), acked after watchdog activation. Prior Codex holder `4a0d0f77` quota-unavailable. Primary `92f67aac` remains errored; handback sticky — reach a safe checkpoint only when asked and primary is available.
 - Integrated non-blocking supervision (`ops-nonblocking-development`) at `a7d1bd8`: 162 unittest OK; living `development-architect-lease` updated; archive `2026-12-12-ops-nonblocking-development`.
-- Next: finish REVIEW native Grok cutover verification (`07dcbd0a`); integrate M12 TUI+web review workflow (`5756e10b`); then continuous mandate next eligible. M10-06 still OA-20.
+- REVIEW native Grok (`07dcbd0a`) and REVIEW M12 local review workflow (`5756e10b`) finished. Watchdog idle-claim notice for `5756e10b` was stale — task already `done` in Agent Manager; dry-run `notify_lines` empty.
+- Next: apply OpenSpec `m12-tui-setup-web-settings-doctor` (#103). M10-06 still OA-20. Grok live cutover still gated on resume continuity.
 
 ### M12 local review workflow integrated
 
-TUI (`54ac51c` → merge `cb17435`) and web (`b3f61cd` → merge `b7d001d`) expose confirm-then-send local review/integrate via `/v1/tasks/:id/commands`. Protected approve-merge remains fenced. OpenSpec archived `2026-12-12-m12-review-workflow`. REVIEW `5756e10b` ready to finish.
+TUI (`54ac51c` → merge `cb17435`) and web (`b3f61cd` → merge `b7d001d`) expose confirm-then-send local review/integrate via `/v1/tasks/:id/commands`. Protected approve-merge remains fenced. OpenSpec archived `2026-12-12-m12-review-workflow`. REVIEW `5756e10b` **finished**.
 
 ### Native Grok REVIEW closed; cutover still open
 
 REVIEW `07dcbd0a` finished after re-running the 8 grok/tertiary watchdog tests on foundation (`568e91c`/`95b73cd` already merged). Living change `ops-am-grok-status-delivery` keeps tasks 1.2–1.4 open: confirm resume/entitlement, apply roster cutover, then archive Cursor only after verified delivery. Do not retire `2cdb5708` while it holds epoch 7. Probe `439adb6c` and staged `architect-backup-grok` `f1c1843a` remain for cutover verification.
+
+### Next product slice proposed (#103)
+
+OpenSpec `m12-tui-setup-web-settings-doctor` (4/4 artifacts, `openspec validate --strict` clean): `GET /v1/doctor`, live web Settings hosting doctor, `devweft tui --setup` + palette Setup walk. Architect-approved under continuous mandate; IMPL/REVIEW queued.
 

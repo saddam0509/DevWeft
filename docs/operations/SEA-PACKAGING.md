@@ -11,7 +11,11 @@ per [ADR-023](../decisions/ADR-023-OS-SUPPORT-MATRIX.md)).
 `devweft` CLI embedded, plus `dist/SHA256SUMS` holding its SHA-256 checksum
 in the release-gate format ([ADR-028](../decisions/ADR-028-RELEASES-GATES-BRANCH-POLICY.md)).
 Nothing is uploaded, tagged or published by the build; the artefact stays in
-your worktree until a release step deliberately ships it.
+your worktree until a release step deliberately ships it. Packaged `serve`
+starts with browser checks unsupported (honest install offer naming the
+supported source/npm mode) because the single executable externalises the
+optional Playwright package — browser checks need the npm package until a
+packaged browser path is separately approved.
 
 The binary is about 154 MB on Linux (almost all of it the Node runtime).
 Copy it anywhere and run it — it needs no `node_modules` and no separate

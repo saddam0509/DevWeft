@@ -351,7 +351,7 @@ export async function createServeBrowser(
   store: Store,
   dataRoot: string,
   importer?: () => Promise<import('../browser/index.ts').PwModule>,
-): Promise<{ manager: BrowserManager; evidence: EvidenceStore }> {
+): Promise<{ manager: BrowserManager; evidence: EvidenceStore; browserDiagnostic: string }> {
   const evidence = createEvidenceStore({ store, dataRoot });
   const loaded = await loadPlaywrightEngine(importer, {
     evidence: {
@@ -362,9 +362,18 @@ export async function createServeBrowser(
     },
   });
   const engines = loaded.status === 'ready' ? [loaded.engine] : [];
+  // Startup diagnostic (DW-024, ADR-026): derived from the same loader
+  // outcome that builds the registry, so the printed availability can
+  // never drift from what is actually registered. The absent case names
+  // the supported source/npm mode, because the single executable
+  // externalises this optional package and cannot load it.
+  const browserDiagnostic = loaded.status === 'ready'
+    ? 'devweft serve: browser engine playwright-chromium ready\n'
+    : `devweft serve: browser checks unavailable (optional playwright not loadable here; supported source/npm mode: ${loaded.offer.installCommand})\n`;
   return {
     manager: createBrowserManager({ registry: createBrowserRegistry(engines) }),
     evidence,
+    browserDiagnostic,
   };
 }
 
@@ -4382,6 +4391,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       });
       io.stdout(`devweft serve: sandbox ${pickedInfo?.label ?? level}\n`);
     }
+    const serveBrowser = await createServeBrowser(store, roots.data);
+    io.stdout(serveBrowser.browserDiagnostic);
     dispatcher = createServeDispatcher({
       store,
       controller: activeHandler.controllerForDispatch(),
@@ -4412,7 +4423,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // `browser.check` on each attempt socket. M3-10: the Playwright
       // adapter registers only when the optional package loads.
       dataRoot: roots.data,
-      browser: await createServeBrowser(store, roots.data),
+      browser: serveBrowser,
       // M3-09: stall threshold from the resolved config. The user file is
       // the only layer serve loads, so a repository can never lower it
       // below the user value (design 5); project config resolution for

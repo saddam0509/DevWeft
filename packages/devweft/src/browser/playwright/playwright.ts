@@ -102,6 +102,13 @@ function isModuleNotFound(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;
   if (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') return true;
   const message = err instanceof Error ? err.message : String(err);
+  // Packaged (SEA) absence (design D1, m13-sea-serve-browser-boundary): the
+  // single executable externalises this optional package, so its dynamic
+  // import rejects with the exact verified shape
+  // `No such built-in module: playwright` and no error code. Anchored to
+  // the declared package only — kept separate from the source-mode matcher
+  // below so npm-mode absence proofs are unchanged.
+  if (/^No such built-in module: playwright$/.test(message)) return true;
   return /Cannot find package 'playwright'|ERR_MODULE_NOT_FOUND.*playwright|Cannot find module 'playwright'/.test(message);
 }
 

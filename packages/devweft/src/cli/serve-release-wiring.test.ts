@@ -283,6 +283,35 @@ test('serve builds one controller browser manager with an empty engine registry 
   }
 });
 
+test('serve builds an empty browser registry for the packaged (SEA) absence shape instead of throwing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-m13-browser-'));
+  const dataRoot = join(dir, 'data');
+  mkdirSync(dataRoot, { recursive: true });
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    const seaAbsent = async (): Promise<never> => {
+      throw new Error('No such built-in module: playwright');
+    };
+    const built = await createServeBrowser(store, dataRoot, seaAbsent as never);
+    assert.equal(built.manager.engines().length, 0, 'empty engine registry for the packaged absence shape');
+    assert.match(built.browserDiagnostic, /browser checks unavailable/);
+    assert.match(built.browserDiagnostic, /supported source\/npm mode/);
+    const outcome = await built.manager.runCheck({
+      task: {
+        taskId: 't1',
+        kind: 'visual',
+        needs: new Set(['screenshot']),
+        origins: [{ origin: 'http://127.0.0.1:8080', production: false, approval: null }],
+      } as never,
+    });
+    assert.equal(outcome.status, 'unsupported');
+    assert.ok(outcome.offeredInstall, 'an install is offered');
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('serve registers the Playwright adapter only when it loads (M3-10)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dw-m310-browser-'));
   const dataRoot = join(dir, 'data');
@@ -311,6 +340,7 @@ test('serve registers the Playwright adapter only when it loads (M3-10)', async 
     };
     const built = await createServeBrowser(store, dataRoot, (async () => fakePw) as never);
     assert.equal(built.manager.engines().length, 1, 'adapter registered when the package loads');
+    assert.match(built.browserDiagnostic, /playwright-chromium ready/);
     assert.equal(built.manager.engines()[0]?.id, 'playwright-chromium');
     assert.equal(built.manager.engines()[0]?.fidelity, 'full');
   } finally {

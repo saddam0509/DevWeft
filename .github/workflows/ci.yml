@@ -65,6 +65,8 @@ jobs:
         run: ./dist/devweft --version
       - name: SEA smoke test (doctor)
         run: ./dist/devweft doctor --json
+      - name: SEA smoke test (packaged serve start + UI handoff)
+        run: node scripts/sea-smoke.mjs ./dist/devweft
 
   sandbox-os:
     name: sandbox-os (${{ matrix.os }})

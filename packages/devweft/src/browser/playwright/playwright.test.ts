@@ -219,6 +219,31 @@ test('Absent Playwright reports not installed with install offer and installs no
   assert.match(result.offer.approxSize, /MB/);
 });
 
+test('Packaged absence (SEA) reports not installed with install offer (scenario: Packaged serve starts with no engine registered)', async () => {
+  const seaAbsent = async (): Promise<never> => {
+    throw new Error('No such built-in module: playwright');
+  };
+  const result = await loadPlaywrightEngine(seaAbsent);
+  assert.equal(result.status, 'not-installed');
+  if (result.status !== 'not-installed') return;
+  assert.equal(result.offer.package, PLAYWRIGHT_PACKAGE);
+  assert.match(result.offer.installCommand, /playwright/);
+});
+
+test('Non-absence importer errors fail closed and propagate (scenario: Import-time error propagates)', async () => {
+  const boom = async (): Promise<never> => {
+    throw new Error('playwright exploded during initialisation');
+  };
+  await assert.rejects(() => loadPlaywrightEngine(boom), /playwright exploded during initialisation/);
+});
+
+test('SEA-shaped error for another package is not absence (scenario: Absence classification stays narrow)', async () => {
+  const other = async (): Promise<never> => {
+    throw new Error('No such built-in module: some-other-package');
+  };
+  await assert.rejects(() => loadPlaywrightEngine(other), /No such built-in module: some-other-package/);
+});
+
 test('After install the task can acquire the engine (scenario: User agrees to installation)', async () => {
   const { pw } = fakeDriver();
   const loaded = await loadPlaywrightEngine(async () => pw);

@@ -31,7 +31,7 @@ Every web UI response SHALL carry a strict Content-Security-Policy: `default-src
 
 ### Requirement: Views cover control surface
 
-The UI SHALL provide views for dashboard, projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, each backed only by the consumed `client-api` and existing capability endpoints (task, provider, skill, doctor, version). Every shipped shell sidebar/palette section id SHALL be a live view; a coming-next placeholder bound to section contract fixtures SHALL NOT ship for any current `SectionId`. (DW-003, DW-024; ADR-019, ADR-041). With no project selected, project-scoped views SHALL render their no-project guidance without issuing a project-scoped request. (DW-003, DW-024; ADR-019, ADR-041).
+The UI SHALL provide views for dashboard, projects, tasks, the review queue, logs, diffs, evidence, providers and accounts, skills, and doctor, each backed only by the consumed `client-api` and existing capability endpoints. Every shipped shell sidebar/palette section id SHALL be a live view; no coming-next placeholder may ship for a current `SectionId` (DW-003, DW-024; ADR-019, ADR-041).
 
 #### Scenario: Each view loads its data
 - **WHEN** a user navigates to each of the nine views while admitted

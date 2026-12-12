@@ -1,0 +1,49 @@
+{
+  "captured_at": "2026-12-13T03:58:50.499097+06:00",
+  "issue": 111,
+  "change": "ops-watchdog-handback-recovery",
+  "commits": {
+    "impl": "43946ee",
+    "merge": "60d4d6e",
+    "docs": "30d7aa1"
+  },
+  "tests": "198/198 unittest OK",
+  "openspec": "archived 2026-12-13-ops-watchdog-handback-recovery; validate --all --strict 46/46",
+  "restart": {
+    "old_pid": 13954,
+    "new_pid": 591068,
+    "source_sha256": "c4e184871bf16fad0ab9e026da4fd18d3d4627b5ca5fac4ccbe249886ac0963a",
+    "start_event_sha_match": true
+  },
+  "automatic_recovery_sequence": [
+    "probe-primary to architect-backup (Codex 4a0d0f77)",
+    "lease-probe-ack epoch 9",
+    "Codex classification available + verified_ts set",
+    "lease-handback-pending toward architect-backup",
+    "handback-request to Grok holder"
+  ],
+  "lease_snapshot_at_evidence": {
+    "epoch": 9,
+    "holder": "f1c1843a",
+    "holder_name": "architect-backup-grok",
+    "state": "handback-pending",
+    "acked_epoch": 9,
+    "handback_requested": true,
+    "handback_target": "architect-backup",
+    "handback_ready": true,
+    "handback_ready_meta": {
+      "epoch": 9,
+      "from_name": "architect-backup-grok",
+      "t": "2026-12-12T21:58:16+0000",
+      "to_id": "4a0d0f77",
+      "to_name": "architect-backup"
+    }
+  },
+  "recent_events": [],
+  "claude_reset": "2026-12-13 15:00 Asia/Dhaka",
+  "notes": "No manual lease handover. OA-20/f7f40df3 preserved. Only watchdog process restarted.",
+  "handback_ready_signalled": true,
+  "handback_ready_at": "2026-12-13T03:58:16+0600",
+  "transfer_gate": "dirty-tree cleared by committing this evidence pack; voluntary handback requires clean integration tree",
+  "updated_at": "2026-12-13T04:00:32.770026+06:00"
+}

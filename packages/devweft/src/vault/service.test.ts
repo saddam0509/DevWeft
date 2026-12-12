@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
-import { createVaultService, fingerprintOf } from './index.ts';
+import { createEncryptedFileStore, createVaultService, fingerprintOf } from './index.ts';
 import type { SecretStore } from './index.ts';
 import { VaultError } from './index.ts';
 
@@ -246,6 +246,69 @@ test('import skips ids that already exist (vault copy unchanged)', () => {
   } finally {
     a.cleanup();
     b.cleanup();
+  }
+});
+
+test('failure matrix: a real locked backend refuses addKey and leaves no metadata row (IMPL-VAULT-FAIL)', () => {
+  // Real encrypted-file backend with no passphrase (locked) over a real
+  // store in a throwaway dir: every secret-touching service operation must
+  // refuse, and the metadata store must stay empty (backend-first ordering
+  // in addKey means no orphan row is ever created).
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-vault-svc-locked-'));
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    const locked = createEncryptedFileStore(dir, undefined);
+    assert.equal(locked.locked(), true);
+    const svc = createVaultService({ store, secrets: locked });
+    assert.deepEqual(
+      { backend: svc.status().backend, locked: svc.status().locked },
+      { backend: 'encrypted-file', locked: true },
+    );
+    assert.throws(
+      () => svc.addKey({ provider: 'openai', label: 'main', secret: SECRET }),
+      (err: unknown) => {
+        assert.ok(err instanceof VaultError);
+        assert.equal(err.code, 'unavailable');
+        assert.ok(!err.message.includes(SECRET));
+        return true;
+      },
+    );
+    assert.equal(svc.listKeys().length, 0);
+    assert.equal(store.listVaultKeys().length, 0);
+    // No metadata row exists, so vaultSecrets reads no backend secret and
+    // refuses nothing — it returns []. (With a row present it refuses;
+    // see the wrong-passphrase test below.)
+    assert.deepEqual(svc.vaultSecrets(), []);
+    // Exporting an empty locked vault reads no secret, so it succeeds and
+    // yields an empty (but valid) encrypted bundle — nothing is weakened.
+    assert.equal(typeof svc.exportBundle('export-pass'), 'string');
+    assert.throws(() => svc.exportBundle(''), /passphrase is required/);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('failure matrix: restart with the wrong passphrase refuses reads of existing keys (IMPL-VAULT-FAIL)', async () => {
+  // Write a key under passphrase A, then "restart" the service over the
+  // same dir+store with passphrase B: metadata lists fine (it holds no
+  // secret), but every secret read must refuse and change nothing.
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-vault-svc-wrongpass-'));
+  const store = openStore(join(dir, 'store.db'));
+  try {
+    const a = createVaultService({ store, secrets: createEncryptedFileStore(dir, 'right-passphrase') });
+    const key = a.addKey({ provider: 'openai', label: 'main', secret: SECRET });
+    const b = createVaultService({ store, secrets: createEncryptedFileStore(dir, 'wrong-passphrase') });
+    assert.equal(b.status().locked, false);
+    assert.equal(b.listKeys().length, 1);
+    await assert.rejects(() => b.applyCommand(key.id, { command: 'verify' }), /could not be decrypted/);
+    assert.throws(() => b.vaultSecrets(), /could not be decrypted/);
+    assert.equal(store.getVaultKey(key.id)?.fingerprint, '…a9F2');
+    // The correct passphrase still reads the entry afterwards.
+    assert.equal(a.vaultSecrets()[0], SECRET);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

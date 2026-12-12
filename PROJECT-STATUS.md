@@ -6,7 +6,7 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 
 **Latest (2026-12-12/13, product-completion mandate — epoch 9):**
 - **Owner mandate active:** Continuous development, product completion, security and full E2E acceptance (local install, Playwright, website preview authorised; no public publish / protected `main` / paid routes).
-- **HEAD:** `1da8b31`+ matrix refresh on `docs/foundation`. APP-E2E D1/D2/D4 + SEA-RETEST + BLA Reject + audit wave (02–08) + MATRIX/FINDINGS refresh integrated; `openspec validate --all --strict` = **46** specs.
+- **HEAD:** `7ba6e58` on `docs/foundation`. Browser click/form evidence integrated (15/15 Playwright vs packaged SEA :44851). Typecheck serve TestExecutionHandle green on CI. Vault failure-matrix evidence in flight. APP-E2E D1/D2/D4 + SEA-RETEST + BLA Reject + audit wave (02–08) + MATRIX refresh prior; `openspec validate --all --strict` = **46** specs.
 - **Capability matrix refresh (IMPL-AUDIT-MATRIX):** `docs/research/evidence/product-capability-audit-2026-12-12/` — `repository-build` defective→partial; new `ci-gates`/`continuous-scheduling` partial; `worker-sandbox` still defective (OA-20); **no release accepted**.
 - **BLA assessment: Reject.** Evidence `docs/research/evidence/bla-assessment-2026-12-13/REPORT.md` (pin v3.10.5 / `f39f557`). Anti-inspector/WebDriver/Playwright detectors by default; self-seal fails under `--inspect`; no SEA support; transparency conflict. REGISTER row updated to Rejected. No product enablement.
 - **Website preview (owner review):** http://127.0.0.1:4173/ — loopback Vite production preview; marketing QA D1/D2 integrated (`db38580`).
@@ -14,7 +14,7 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 - **Integrated earlier:** continuous-scheduler; watchdog quota hardening (195 tests); Ubuntu packaged install; SEA web-UI embed; capability audit matrix; SEA-RETEST.
 - **M10-06:** evidence ready; REVIEW `f7f40df3` still OA-20 — do not force-release; idle worker `c5ba1b22` preserved.
 - **Audit wave complete (02–08):** repository-build claim fixed; CI watchdog job (195 tests); OA-11 prep pack; browser real-run; release-gate refresh (54 components); status-count annotations; website publish checklist (owner-only). Living specs **46**.
-- **CI note:** recent pushes fail run-level on non-blocking `typecheck` (`serve.test.ts` `__complete` / `ExecutionHandle`); watchdog/check/sea/sandbox-os green. Fix in flight.
+- **CI note:** typecheck fixed (`TestExecutionHandle` in `serve.test.ts`, evidence `typecheck-serve-handle-2026-12-13/`); CI run on `3313248` all jobs success including typecheck. Browser-interact evidence `browser-interact-2026-12-13/` (15/15).
 - **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Claude + Codex quota; **do not hand back**.
 - **Owner blockers:** OA-20; #29 + OA-11/15/17; website publication; optional OA-21.
 

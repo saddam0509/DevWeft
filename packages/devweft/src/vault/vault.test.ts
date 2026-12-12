@@ -5,7 +5,7 @@
 // Tests use fake keys only; no real secret is ever involved.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -390,6 +390,84 @@ test('real Linux secret-tool (skipped with reason when absent or no session bus)
     store.remove(id);
   }
   assert.equal(store.get(id), null);
+});
+
+test('failure matrix: locked encrypted-file store refuses get/put without writing (IMPL-VAULT-FAIL)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-vault-locked-'));
+  try {
+    // A key written under the correct passphrase exists on disk...
+    const ok = createEncryptedFileStore(dir, 'matrix-passphrase');
+    ok.put('key-locked', SECRET);
+    // ...but a passphrase-less (locked) store must refuse to read it back.
+    const lockedStore = createEncryptedFileStore(dir, undefined);
+    assert.equal(lockedStore.locked(), true);
+    assert.throws(() => lockedStore.get('key-locked'), /locked/);
+    assert.throws(() => lockedStore.put('key-locked-2', SECRET), /locked/);
+    assert.equal(existsSync(join(dir, 'vault', 'fallback', 'key-locked-2.enc')), false);
+    // An empty-string passphrase is locked too, never a silent downgrade.
+    const emptyStore = createEncryptedFileStore(dir, '');
+    assert.equal(emptyStore.locked(), true);
+    assert.throws(() => emptyStore.get('key-locked'), /locked/);
+    // The correct passphrase still reads the original entry afterwards.
+    assert.equal(ok.get('key-locked'), SECRET);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('failure matrix: corrupt encrypted-file entry refuses with a secret-free error (IMPL-VAULT-FAIL)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-vault-corrupt-'));
+  try {
+    const store = createEncryptedFileStore(dir, 'matrix-passphrase');
+    store.put('key-corrupt', SECRET);
+    const file = join(dir, 'vault', 'fallback', 'key-corrupt.enc');
+    // Corrupt the ciphertext tail so GCM authentication must fail; a wrong
+    // passphrase and a corrupt entry take the same refusal path.
+    const bytes = readFileSync(file);
+    bytes[bytes.length - 1] = (bytes[bytes.length - 1] as number) ^ 0xff;
+    writeFileSync(file, bytes);
+    assert.throws(
+      () => store.get('key-corrupt'),
+      (err: Error) => {
+        assert.match(err.message, /could not be decrypted/);
+        assert.ok(!err.message.includes(SECRET), 'error must never contain the secret');
+        assert.ok(!(err instanceof TypeError), 'refusal is a VaultError, not a raw crypto crash');
+        return true;
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('failure matrix: a secret-service outage after detection refuses every operation (IMPL-VAULT-FAIL)', () => {
+  // Detection probe answers (status 1 = reachable); every later operation
+  // fails the way a dropped session bus / crashed Secret Service would:
+  // non-zero/non-1 statuses and spawn errors. Nothing may be stored.
+  const outage: VaultCommandRunner = () => ({ status: 2, stdout: '', stderr: 'Cannot autolaunch D-Bus without X11 $DISPLAY' });
+  assert.equal(secretServiceReachable('/usr/bin/secret-tool', outage), false);
+  const store = createSecretServiceStore('/usr/bin/secret-tool', outage);
+  assert.equal(store.kind, 'secret-service');
+  assert.equal(store.locked(), false);
+  assert.throws(() => store.put('key-outage', SECRET), /secret-tool store failed/);
+  assert.throws(() => store.get('key-outage'), /secret-tool lookup failed/);
+  assert.throws(() => store.remove('key-outage'), /secret-tool clear failed/);
+  const dead: VaultCommandRunner = () => { throw new Error('spawn ENOENT'); };
+  const deadStore = createSecretServiceStore('/usr/bin/secret-tool', dead);
+  assert.throws(() => deadStore.put('key-outage-2', SECRET), /failed to run/);
+});
+
+test('failure matrix: detection with an empty DEVWEFT_VAULT_PASSPHRASE stays unavailable (IMPL-VAULT-FAIL)', () => {
+  const store = detectVaultBackend({
+    platform: 'linux',
+    secretToolPath: '/definitely/absent/secret-tool',
+    runner: () => { throw new Error('must not run'); },
+    env: { DEVWEFT_VAULT_PASSPHRASE: '' },
+    dataDir: '/unused',
+  });
+  assert.equal(store.kind, 'unavailable');
+  assert.equal(store.locked(), true);
+  assert.match(store.detail(), /refusing to store secrets/);
 });
 
 test('DPAPI store failure reports PowerShell\'s reason with the secret redacted', () => {

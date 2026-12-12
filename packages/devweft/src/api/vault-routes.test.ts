@@ -14,7 +14,7 @@ import type { Store } from '../store/index.ts';
 import { createApiServer, requireBearerToken } from './index.ts';
 import type { ApiServer } from './index.ts';
 import { createRedactor } from '../log/index.ts';
-import { createVaultService } from '../vault/index.ts';
+import { createEncryptedFileStore, createVaultService } from '../vault/index.ts';
 import type { SecretStore } from '../vault/index.ts';
 import { admit } from './admit.ts';
 
@@ -273,6 +273,59 @@ test('vault routes without an injected seam answer 501 not-implemented', async (
     assert.equal(add.status, 501);
     assertNoSecret(add.body, SECRET, '501 error');
   }, { withVault: false });
+});
+
+async function withLockedVaultServer(
+  fn: (ctx: { port: number; token: string; store: Store }) => Promise<void>,
+): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-vault-api-locked-'));
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(join(dir, 'devweft.db'));
+  const vault = createVaultService({ store, secrets: createEncryptedFileStore(dir, undefined) });
+  const server: ApiServer = createApiServer({
+    store,
+    tokenFile,
+    redactor: createRedactor(),
+    devweftVersion: '0.1.0-test',
+    vault,
+  });
+  const { port } = await server.listen();
+  try {
+    await fn({ port, token, store });
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('failure matrix: locked vault reports locked status and refuses mutations with 503 (IMPL-VAULT-FAIL)', async () => {
+  await withLockedVaultServer(async ({ port, token, store }) => {
+    const status = await request(port, 'GET', '/v1/vault/status', { token });
+    assert.equal(status.status, 200);
+    assert.equal(status.json.backend, 'encrypted-file');
+    assert.equal(status.json.locked, true);
+    assert.match(status.json.detail as string, /no vault passphrase is set/);
+
+    const add = await request(port, 'POST', '/v1/vault/keys', {
+      token,
+      body: { provider: 'openai', label: 'main', secret: SECRET },
+    });
+    assert.equal(add.status, 503);
+    assert.equal((add.json.error as { code?: unknown }).code, 'unavailable');
+    assertNoSecret(add.body, SECRET, 'locked-vault add error');
+    assert.equal(store.listVaultKeys().length, 0);
+
+    // Exporting an empty locked vault reads no secret ⇒ 200 with an empty
+    // bundle (the service contract; see service.test.ts failure matrix).
+    const exported = await request(port, 'POST', '/v1/vault/export', {
+      token,
+      body: { passphrase: 'bundle-passphrase' },
+    });
+    assert.equal(exported.status, 200);
+    assertNoSecret(exported.body, SECRET, 'locked-vault export');
+  });
 });
 
 test('admission: a remote principal without local scope cannot mutate the vault', () => {

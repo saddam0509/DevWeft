@@ -293,3 +293,7 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 
 TUI (`54ac51c` → merge `cb17435`) and web (`b3f61cd` → merge `b7d001d`) expose confirm-then-send local review/integrate via `/v1/tasks/:id/commands`. Protected approve-merge remains fenced. OpenSpec archived `2026-12-12-m12-review-workflow`. REVIEW `5756e10b` ready to finish.
 
+### Native Grok REVIEW closed; cutover still open
+
+REVIEW `07dcbd0a` finished after re-running the 8 grok/tertiary watchdog tests on foundation (`568e91c`/`95b73cd` already merged). Living change `ops-am-grok-status-delivery` keeps tasks 1.2–1.4 open: confirm resume/entitlement, apply roster cutover, then archive Cursor only after verified delivery. Do not retire `2cdb5708` while it holds epoch 7. Probe `439adb6c` and staged `architect-backup-grok` `f1c1843a` remain for cutover verification.
+

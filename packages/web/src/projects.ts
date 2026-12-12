@@ -1,9 +1,11 @@
 // Project registry client (M9-01 correction 1 + 2/3): the header
 // switcher lists `GET /v1/projects` (read scope, store-backed —
 // api.ts `project-list`). Selecting a project re-points the task
-// views at its id; "Add project…" keeps the existing free-id form
-// (no new write route here). Pure shape guards plus the fetch, so
-// the test stubs fetch exactly like dashboard.test.ts does.
+// views at its id; "Add project…" opens the registration form
+// (m12-web-project-registration task 1.1) which POSTs to the existing
+// local-scope route and selects only the controller-confirmed id.
+// Pure shape guards plus the fetch, so the test stubs fetch exactly
+// like dashboard.test.ts does.
 //
 // Correction 3 (first-run defect): the selected project is resolved
 // against the registry — never an unregistered id. The remembered
@@ -66,6 +68,60 @@ function isProject(value: unknown): value is ProjectSummary {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
   return typeof v.id === 'string' && v.id !== '';
+}
+
+/** Fields the registration form collects (m12 task 1.1); the server validates. */
+export interface ProjectRegistrationInput {
+  id: string;
+  repositoryPath: string;
+  targetBranch: string;
+}
+
+/**
+ * The `POST /v1/projects` body (m12 task 1.1): trimmed id/path sent
+ * as entered; an empty target branch means "server default" and is
+ * omitted — the controller defaults it to `main` and returns the
+ * canonical row. No client-side validation beyond trimming: the
+ * server is authoritative (slug, existing absolute git work tree,
+ * duplicate refusal), and its refusals must reach the user verbatim.
+ */
+export function registrationBody(input: ProjectRegistrationInput): Record<string, string> {
+  const targetBranch = input.targetBranch.trim();
+  return {
+    id: input.id.trim(),
+    repositoryPath: input.repositoryPath.trim(),
+    ...(targetBranch === '' ? {} : { targetBranch }),
+  };
+}
+
+/**
+ * Exact validation of the controller-confirmed project row (m12 task
+ * 1.1): `POST /v1/projects` answers `{ project }` with the stored row
+ * — non-empty string id, canonical absolute `repositoryPath`, string
+ * `targetBranch`, numeric `createdAt`. Anything else is malformed and
+ * the caller must not select it. Mirrors the stored-row shape the
+ * list route serialises. A finite `createdAt` outside the ECMAScript
+ * Date range (±8.64e15 ms) makes `toISOString()` throw RangeError,
+ * so the Date is validated before serialising — a malformed 2xx
+ * always yields null (explicit failure upstream), never an exception.
+ */
+export function parseRegisteredProject(body: unknown): ProjectSummary | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const project = (body as { project?: unknown }).project;
+  if (typeof project !== 'object' || project === null) return null;
+  const p = project as Record<string, unknown>;
+  if (typeof p.id !== 'string' || p.id === '') return null;
+  if (typeof p.repositoryPath !== 'string' || p.repositoryPath === '') return null;
+  if (typeof p.targetBranch !== 'string' || p.targetBranch === '') return null;
+  if (typeof p.createdAt !== 'number' || !Number.isFinite(p.createdAt)) return null;
+  const created = new Date(p.createdAt);
+  if (Number.isNaN(created.getTime())) return null;
+  return {
+    id: p.id,
+    repositoryPath: p.repositoryPath,
+    targetBranch: p.targetBranch,
+    createdAt: created.toISOString(),
+  };
 }
 
 export function parseProjects(body: unknown): ProjectSummary[] | null {

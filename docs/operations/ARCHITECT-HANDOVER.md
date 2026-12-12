@@ -270,3 +270,15 @@ Codex CLI 0.177.1 confirmed ChatGPT authentication and listed Sol, Luna, Terra a
 The native JSON smoke turn loaded `devweft-analyst` in a separate validation thread. Persisted turn metadata confirmed Sol low in the parent and Luna low in the child, with no spawn override. No routine benchmark was run. The native app-server account rate-limit read succeeded without consuming reset credits.
 
 Native Grok watchdog compatibility passed independent review checks (139 unittest cases, strict change validation and whitespace check). The review is pending until integration and live configuration verification. Agent Manager's public CLI exposes no attach or history-import operation for an existing unmanaged conversation. The native scan failed on the existing Cursor conversation ID even though Grok could export it. Keep the original session in place while resolving this continuity gap.
+
+### Runtime continuation release blocker
+
+Existing development notifications mark findings on queue acceptance and do not track actual message delivery for continuation. Agent Manager end-of-turn stops the current conversation turn. It does not establish that the project roadmap is complete. Keep this distinction in the runtime continuation instruction.
+
+Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `568e91c`. Require deterministic delivery and restart regressions and a controlled actual turn-end wake-up before deployment. Web registration integrated at `c79e567` with 50 focused web tests green. Web review slice delegated separately as `af993f8a`; TUI slice remains ready, with combined review `5756e10b`. Grok watchdog compatibility integrated at `568e91c` with 139 tests green. The roster cutover remains gated on conversation continuity.
+
+### Worker lifecycle reconciliation
+
+- Capability audit `677e97d1` completed without edits. Source review identified controller-backed local review and integration gaps, missing web project registration, TUI setup and web settings/doctor gaps. Its first two findings produced `m12-review-workflow` and the integrated `m12-web-project-registration`. Later slices remain tracked in the roadmap.
+- Recovery implementation `1930bffd` and registration `30e94ebf` have clean worktrees, closed reviews and integrated commits `711f72d` and `27477bf`. The audit worker `c5346f67` has a clean worktree and completed task.
+- Native Grok worker `70351c28` finished its reviewed compatibility slice at `95b73cd`; remaining live cutover is architect-owned. M10-06 worker `c5ba1b22` has a preserved diff and can be stopped while OA-20 holds the review. The TUI review slice remains saved for the combined web/TUI review. Active runtime and web workers stay in place.

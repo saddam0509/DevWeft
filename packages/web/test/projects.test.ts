@@ -87,6 +87,58 @@ test('selection: with no registered projects there is no selection (never an unr
   assert.equal(mod.NO_PROJECT_LABEL, 'No projects yet');
 });
 
+// --- registration (m12-web-project-registration task 1.1): the form
+// collects id/path/branch; the controller confirms or refuses.
+// Exact row validation is the selection gate — a malformed success
+// body selects nothing.
+
+test('registration body trims and omits an empty target branch; the server defaults it', async () => {
+  const mod = await import('../src/projects.ts');
+  assert.deepEqual(
+    mod.registrationBody({ id: ' alpha ', repositoryPath: ' /tmp/alpha ', targetBranch: '  ' }),
+    { id: 'alpha', repositoryPath: '/tmp/alpha' },
+  );
+  assert.deepEqual(
+    mod.registrationBody({ id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: 'develop' }),
+    { id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: 'develop' },
+  );
+});
+
+test('a confirmed registration parses to the canonical project summary', async () => {
+  const mod = await import('../src/projects.ts');
+  const parsed = mod.parseRegisteredProject({
+    project: { id: 'alpha', repositoryPath: '/canonical/alpha', targetBranch: 'main', createdAt: 1765401600000 },
+  });
+  assert.deepEqual(parsed, {
+    id: 'alpha',
+    repositoryPath: '/canonical/alpha',
+    targetBranch: 'main',
+    createdAt: '2025-12-10T21:20:00.000Z',
+  });
+});
+
+test('a malformed registration response is rejected (no selection from unconfirmed data)', async () => {
+  const mod = await import('../src/projects.ts');
+  const malformed: unknown[] = [
+    null,
+    {},
+    { project: null },
+    { project: { id: '', repositoryPath: '/tmp/a', targetBranch: 'main', createdAt: 1 } },
+    { project: { id: 'alpha', repositoryPath: '', targetBranch: 'main', createdAt: 1 } },
+    { project: { id: 'alpha', repositoryPath: '/tmp/a', targetBranch: '', createdAt: 1 } },
+    { project: { id: 'alpha', repositoryPath: '/tmp/a', targetBranch: 'main', createdAt: '2026-12-11' } },
+    { project: { id: 'alpha', repositoryPath: '/tmp/a', targetBranch: 'main', createdAt: 1e20 } },
+    { project: { id: 'alpha', repositoryPath: '/tmp/a', targetBranch: 'main', createdAt: -1e20 } },
+    { project: { id: 'alpha', repositoryPath: '/tmp/a', targetBranch: 'main', createdAt: Number.MAX_VALUE } },
+    { project: { id: 'alpha', repositoryPath: '/tmp/a', targetBranch: 'main' } },
+    { project: { id: 7, repositoryPath: '/tmp/a', targetBranch: 'main', createdAt: 1 } },
+    { projects: [{ id: 'alpha', repositoryPath: '/tmp/a', targetBranch: 'main', createdAt: 1 }] },
+  ];
+  for (const body of malformed) {
+    assert.equal(mod.parseRegisteredProject(body), null, `must reject: ${JSON.stringify(body)}`);
+  }
+});
+
 test('an envelope error classifies as a failure', async () => {
   const mod = await import('../src/projects.ts');
   await withFetch(

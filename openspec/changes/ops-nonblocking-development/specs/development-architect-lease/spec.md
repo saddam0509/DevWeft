@@ -37,3 +37,17 @@ The watchdog SHALL track delivery and acknowledgement durably, deduplicate uncha
 
 - **WHEN** authorisation is recorded with the affected task and saved work context
 - **THEN** the architect can resume that worker while the original dependency remains in force until review and integration
+
+### Requirement: Worker cleanup requires completion evidence
+
+The watchdog SHALL flag running workers with architect-verified integration or preserved audit evidence for cleanup. Finished status alone SHALL NOT authorise termination. Cleanup SHALL preserve claims, worktrees and conversation history (ADR-039, ADR-040).
+
+#### Scenario: Integrated worker remains running
+
+- **WHEN** a running worker has matching architect-recorded completion evidence and no outstanding work claim
+- **THEN** the watchdog alerts the holder to verify and stop then archive the worker
+
+#### Scenario: Finished worker still has pending work
+
+- **WHEN** a worker is finished but awaiting review or has no matching completion evidence
+- **THEN** the watchdog preserves it for review or supported recovery

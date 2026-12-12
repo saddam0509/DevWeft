@@ -21,8 +21,8 @@ import type { ClientOutcome } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import { VERSION } from '../index.ts';
-import type { TuiApprovalItem, TuiMachineReading, TuiSetupStep, TuiTaskRow } from '../tui/index.ts';
-import { wizardLine, wizardStepsToTuiState } from '../tui/index.ts';
+import type { TuiApprovalItem, TuiMachineReading, TuiSetupStep, TuiTaskRow } from '../tui/pure.ts';
+import { wizardLine, wizardStepsToTuiState } from '../tui/pure.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no

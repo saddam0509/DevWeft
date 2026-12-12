@@ -1,6 +1,9 @@
 // TUI port (ADR-020): the Ink 8 bounded live view. Other modules import
-// only this file (ADR-029); the pure model and the Ink renderer sit behind
-// it, and `cli/tui.ts` is the only wiring into the loopback client.
+// only this file (ADR-029) — or `pure.ts` for the Ink-free surface the
+// CLI needs at process start; the Ink renderer sits behind this barrel,
+// and `cli/tui.ts` is the only wiring into the loopback client. The pure
+// re-exports live in `pure.ts` so this barrel stays the only place the
+// renderer is statically reachable.
 export {
   TUI_WINDOW,
   TUI_HELP_LINE,

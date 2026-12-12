@@ -13,7 +13,7 @@ import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, r
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
 import type { ClientOutcome } from './client.ts';
-import { createTuiModel, setTasks, viewText } from '../tui/index.ts';
+import { createTuiModel, setTasks, viewText } from '../tui/pure.ts';
 
 function tempRoots(): { roots: DataRoots; home: string } {
   const home = mkdtempSync(join(tmpdir(), 'devweft-tui-'));

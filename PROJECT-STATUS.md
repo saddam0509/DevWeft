@@ -2,15 +2,15 @@
 
 Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic architect failover live
 
-**Latest (2026-12-12, product-completion mandate — epoch 9):**
+**Latest (2026-12-12/13, product-completion mandate — epoch 9):**
 - **Owner mandate active:** Continuous development, product completion, security and full E2E acceptance (local install, Playwright, website preview authorised; no public publish / protected `main` / paid routes).
-- **Website preview (owner review):** http://127.0.0.1:4173/ — Vite production preview, loopback-only; evidence `docs/research/evidence/website-preview-qa-2026-12-12/PREVIEW.md`. Parallel OpenCode workers: audit `f714c488`, M10-06 reconcile `a6d95b18`, watchdog OpenSpec `0891ac3b`, continuous-scheduler OpenSpec `e15da6bb`, website QA `7e747bf2`, Ubuntu packaged install `72df66ed`.
-- **Cutover complete:** `ops-am-grok-status-delivery` archived `2026-12-12-ops-am-grok-status-delivery`. Native Grok sole tertiary; Cursor archived. Watchdog 169 OK; openspec 44/44.
-- **Integrated:** one-shot `status --project` (cli-status-project-oneshot) — bounded event replay; no hang on live SSE; archive `2026-12-12-cli-status-project-oneshot`; cli tests 31/31.
-- **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`), acked after Codex (`4a0d0f77`) quota failover. Primary `92f67aac` still quota; `handback_requested=true` toward Codex — do **not** hand back while Codex remains unavailable.
-- **Integrated:** foundation CI lint recovery (`6a22bde`); M13 website hosted CTAs `8630a43`; quota OpenSpec `732dd8c`; SEA packaged serve `f3b3ed0`/`f9ca97f`.
-- **Queue:** ready=0; only in_progress is REVIEW M10-06 (`f7f40df3`, OA-20). Continuous mandate at owner-only stop.
-- **Owner blockers:** OA-20 release; #29 + OA-11/15/17; website publication; optional OA-21.
+- **Website preview (owner review):** http://127.0.0.1:4173/ — Vite production preview, loopback-only; D1/D2 QA fixes integrated (`db38580`); evidence `docs/research/evidence/website-preview-qa-2026-12-12/`.
+- **Approved OpenSpecs (awaiting IMPL):** `ops-watchdog-quota-hardening` (`c1b47c7`, ADR-040 §3 narrowed: working available unless confirmed quota uncleared); `ops-continuous-scheduler-reliability` (`db38580`, product empty-queue 8-class reconciliation).
+- **Capability audit:** `docs/research/evidence/product-capability-audit-2026-12-12/` — ROADMAP mostly `partial`; M10-06 defective on foundation until OA-20; no tags/releases.
+- **M10-06:** evidence ready (`m10-06-reconcile-2026-12-12/`); PR #97 CI green on committed SHA; +53 Seatbelt test uncommitted in worker `c5ba1b22` worktree; REVIEW `f7f40df3` still OA-20 (do not force-release).
+- **Active workers:** IMPL watchdog quota `eb56ba8a`; Ubuntu packaged install `72df66ed` (found SEA `--version` prints help — OpenSpec draft in flight); continuous-scheduler IMPL spawning.
+- **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Primary Claude + Codex quota; **do not hand back** while they remain unavailable.
+- **Owner blockers:** OA-20; #29 + OA-11/15/17; website publication; optional OA-21.
 
 **Latest (2026-12-12, Cursor backup epoch 7):**
 - **Lease:** epoch **7**, holder `2cdb5708` (`architect-backup-cursor`), acked. Failover from Codex (`4a0d0f77`) on quota. Primary `92f67aac` still errored; `handback_requested=true` — do **not** hand back until primary is available.

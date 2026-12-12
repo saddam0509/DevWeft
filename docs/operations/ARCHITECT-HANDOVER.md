@@ -54,6 +54,7 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 ## Current state (update at each checkpoint)
 
+- Leader (2026-12-12): Grok tertiary `architect-backup-grok` session `f1c1843a`, lease epoch **9** (acked). Failover reason: Codex quota. Primary Claude and Codex unavailable; handback_requested toward Codex — hold until available.
 - Leader: Claude Code session `architect` (Agent Manager id 92f67aac).
 - Integration branch: `docs/foundation` (local integration baseline; pushed non-force).
 - Phase: M1 walking skeleton (issues #17–#29), integration-first per ADR-038.

@@ -2,6 +2,15 @@
 
 Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic architect failover live
 
+**Latest (2026-12-12, Grok tertiary epoch 9):**
+- **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`), acked after Codex (`4a0d0f77`) quota failover (Cursor `2cdb5708` tried then skipped). Primary `92f67aac` still quota; `handback_requested=true` toward Codex — do **not** hand back while backups remain unavailable.
+- **Integrated:** foundation CI lint recovery (`6a22bde`) — unused import cleanup; `npm run lint` clean.
+- **Integrated:** M13 website hosted CTA links → `8630a43`; archive `2026-12-12-m13-website-hosted-links`. Absolute GitHub blob URLs on `docs/foundation`; website:test 12/12; openspec 45/45.
+- **Integrated:** durable quota probe-ack OpenSpec reconciliation → `732dd8c`; archive `2026-12-12-ops-durable-quota-probe-ack` (code already on `57f1886`).
+- **Integrated:** M13 SEA packaged `serve` without Playwright → `f3b3ed0` (+ living-spec length fix `f9ca97f`); archive `2026-12-12-m13-sea-serve-browser-boundary`. SEA absence → `not-installed`; `scripts/sea-smoke.mjs` in CI; targeted browser/serve tests 21 pass / 2 skip.
+- **Queue:** REVIEW M10-06 (`f7f40df3`) still OA-20 (primary-held). IMPL one-shot CLI status (`fa4f344b`) in progress on `verify-ci-lint-recovery`. Grok cutover live-ops tasks 1.2–1.4 remain for conversation continuity.
+- **Owner blockers unchanged:** OA-20 release; #29 + OA-11/15/17; website publication; optional OA-21.
+
 **Latest (2026-12-12, Cursor backup epoch 7):**
 - **Lease:** epoch **7**, holder `2cdb5708` (`architect-backup-cursor`), acked. Failover from Codex (`4a0d0f77`) on quota. Primary `92f67aac` still errored; `handback_requested=true` — do **not** hand back until primary is available.
 - **Integrated:** `ops-nonblocking-development` → `a7d1bd8` (162 watchdog tests; 45 strict specs). Durable continuation wake-ups, gated roadmap evidence, alert-only cleanup candidates.

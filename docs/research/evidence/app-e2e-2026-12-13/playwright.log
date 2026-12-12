@@ -1,0 +1,385 @@
+UI_URL_HOSTONLY http://127.0.0.1:4199/ui?t=REDACTED
+PASS browser-open url=http://127.0.0.1:4199/ title=DevWeft
+PASS landing-visible Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Dashboard | 0 | Agents running now | 0 | Awaiting review | 0 | Free-model runs | 0 | Paid-model runs |  L
+---BODY0---
+Skip to main content
+DevWeft
+No projects yet
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Dashboard
+0
+Agents running now
+0
+Awaiting review
+0
+Free-model runs
+0
+Paid-model runs
+ LIVE AGENTS
+
+No agents are running.
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+
+TokenEconomizer is not reporting yet. Enable it under Setup > Agent plugins, then its own measurements for each project appear here.
+
+devweft setup plugins
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+NAV ["Dashboard","Tasks","Providers","Setup","Roles","Vault","Recipes","Logs","Approvals","Skills","Plugins","Settings","About","Collapse","Dashboard","Tasks","Logs","Approvals","Skills","More"]
+BUTTONS ["No projects yet","Search\n⌘K\nShortcut: Control or Command plus K"," Dark","","Dashboard","Tasks","Providers","Setup","Roles","Vault","Recipes","Logs","Approvals","Skills","Plugins","Settings","About","Collapse","Setup > Agent plugins","Dashboard","Tasks","Logs","Approvals","Skills","More"]
+PASS section-dashboard clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Dashboa
+---DASHBOARD BODY---
+Skip to main content
+DevWeft
+No projects yet
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Dashboard
+0
+Agents running now
+0
+Awaiting review
+0
+Free-model runs
+0
+Paid-model runs
+ LIVE AGENTS
+
+No agents are running.
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+
+TokenEconomizer is not reporting yet. Enable it under Setup > Agent plugins, then its own measurements for each project appear here.
+
+devweft setup plugins
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+PASS section-tasks clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Request
+---TASKS BODY---
+Skip to main content
+DevWeft
+No projects yet
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Request failed
+
+project query parameter is required
+PASS section-providers clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Provide
+PASS section-setup clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Setup | ●
+---SETUP BODY---
+Skip to main content
+DevWeft
+No projects yet
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Setup
+●
+Detect
+○
+Recipe
+○
+Add a key
+○
+Agent plugins
+○
+Done
+Detect what is on this machine
+Rescan
+
+DevWeft looks only on this machine (loopback). Nothing leaves your computer during detection.
+
+AGENTS DETECTED
+Hide agents
+
+OpenCode
+
+opencode v2.4.4 — ~/.opencode/bin/opencode
+
+Models: dsh/deepseek-v4.1-flash-free, dsh/glm-5.3-flash-free, dsh/kimi-k3-free, dsh/longcat-2.5-free, dsh/mimo-v2.6-flash-free, dsh/minimax-m3.1-flash-free, dsh/nemotron-3.5-lightning-free, ollama/qwen3:4b-instruct-2507-q4_K_M, omniroute/auto/best-chat, omniroute/auto/best-coding, omniroute/auto/best-coding-fast, omniroute/auto/best-fast, omniroute/auto/best-free, omniroute/auto/best-reasoning, omniroute/auto/best-vision, omniroute/auto/chat, omniroute/auto/cheap, omniroute/auto/claude-opus, omniroute/auto/claude-sonnet, omniroute/auto/coding, omniroute/auto/fast, omniroute/auto/offline, omniroute/auto/pro-chat, omniroute/auto/pro-coding, omniroute/auto/pro-fast, omniroute/auto/pro-reasoning, omniroute/auto/pro-vision, omniroute/auto/smart, omniroute/cloudflare-ai/@cf/google/gemma-4-26b-a4b-it, omniroute/coding-free-fallback, omniroute/openrouter/free, omniroute/openrouter/openrouter/free, opencode/big-pickle, opencode/deepseek-v4.1-flash-free, opencode/flint-v1.1-free, opencode/hy4-flash-free, opencode/iceman-free, opencode/mimo-v2.6-flash-free, opencode/muse-ember-1.1-free, opencode/nemotron-3.5-lightning-free, opencode/nemotron-3.5-super-vl-free, opencode/subq-savant-1.4-free, opencode/tidepool-alpha-free
+
+Claude Code
+
+2.1.346 (Claude Code) — ~/.local/bin/claude — signed in
+
+Codex
+
+codex-cli 0.177.1 — ~/.local/bin/codex — signed in
+
+Gemini CLI
+
+Not installed
+
+Cursor Agent
+
+grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified] — ~/.local/bin/cursor-agent
+
+GATEWAYS ON THIS MACHINE
+Hide gateways
+
+OmniRoute
+
+Reachable — needs a key
+
+Needs a key
+
+Test OmniRoute
+
+Magpie
+
+Not reachable
+
+Test Magpie
+LOCAL MODEL SERVERS
+Hide local servers
+
+Ollama (local)
+
+Reachable — http://127.0.0.1:11434 · 1 model
+
+Models: qwen3:4b-instruct-2507-q4_K_M
+
+Test Ollama (local)
+
+LM Studio (local)
+
+Not reachable
+
+Test LM Studio (local)
+
+Device: 8 cores · 30.5 GB · recommended workers 2. Scanned 2026-12-12T19:31:48.613Z.
+
+Skip for now
+Continue
+Start over
+PASS section-roles clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Roles | A
+PASS section-vault clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Vault |  
+PASS section-recipes clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Recipes
+PASS section-logs clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Live lo
+PASS section-approvals clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Request
+PASS section-skills clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Skills 
+PASS section-plugins clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Plugins
+PASS section-settings clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Setting
+---SETTINGS BODY---
+Skip to main content
+DevWeft
+No projects yet
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Settings
+DEVICE
+
+8 cores · 30.5 GB · recommended workers 2
+
+PROJECT
+
+No project selected.
+
+DOCTOR
+Checks
+execution-version: ok — /home/sadi/.opencode/bin/opencode tested range >=2.4.0 <2.5.0 (probe via ExecutionBackend.versionCheck)
+Paths
+Config
+/tmp/devweft-app-e2e-sadi/home/config
+Data
+/tmp/devweft-app-e2e-sadi/home/data
+Logs
+/tmp/devweft-app-e2e-sadi/home/logs
+Cache
+/tmp/devweft-app-e2e-sadi/home/cache
+Outbound destinations
+
+No outbound destinations registered.
+
+Repository and protected settings are read-only here and can only be changed from the terminal (ADR-028).
+PASS section-about clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | About | R
+---PALETTE---
+Skip to main content
+DevWeft
+No projects yet
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+About
+Request failed
+
+write handler not wired
+
+Licence entries are unavailable in this deployment.
+
+Command palette
+
+Search sections, tasks and actions. Use arrow keys and Enter.
+
+Dashboard
+Section
+Tasks
+Section
+Providers
+Section
+Setup
+Section
+Roles
+Section
+Vault
+Section
+Recipes
+Section
+Logs
+Section
+Approvals
+Section
+Skills
+Section
+Plugins
+Section
+Settings
+Section
+About
+Section
+Toggle theme (dark / light)
+Action
+Retry current view
+Action
+Open command palette
+Action
+New task
+Action
+
+Tip: arrow keys + Enter; Escape closes. Every section is live — jump straight to what you need.
+PASS palette Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | Ab
+PASS mobile-390 Skip to main content | DevWeft | No projects yet | About | Request failed |  | write handler not wired |  | Licence entries are unavailable in this deployment. |  | Dashboard | Tasks | Logs | Approvals | Skills | More
+TAB BUTTON:Collapse sidebar
+TAB BODY:
+    Skip to main contentDevWeftNo projects yetConnected Sea
+TAB A:Skip to main content
+TAB BUTTON:Project: No projects yet
+TAB BUTTON:Open command palette (Control K)
+TAB BUTTON:Switch to dark theme
+TAB BUTTON:Dashboard
+TAB BUTTON:Tasks
+TAB BUTTON:Providers
+TAB BUTTON:Setup
+TAB BUTTON:Roles
+TAB BUTTON:Vault
+TAB BUTTON:Recipes
+TAB BUTTON:Logs
+TAB BUTTON:Approvals
+PASS keyboard-tab tabbableSample=15/15
+CONSOLE ["error: Failed to load resource: the server responded with a status of 400 (Bad Request)","error: Failed to load resource: the server responded with a status of 400 (Bad Request)","error: Failed to load resource: the server responded with a status of 501 (Not Implemented)"]
+PAGEERRORS []
+FAILEDREQS ["GET http://127.0.0.1:4199/v1/events net::ERR_ABORTED","400 GET http://127.0.0.1:4199/v1/tasks?project=","GET http://127.0.0.1:4199/v1/events net::ERR_ABORTED","400 GET http://127.0.0.1:4199/v1/tasks?project=","501 GET http://127.0.0.1:4199/v1/about/licences"]

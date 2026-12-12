@@ -1,0 +1,404 @@
+P2 landing:
+Skip to main content
+DevWeft
+e2eproj
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Dashboard
+0
+Agents running now
+0
+Awaiting review
+0
+Free-model runs
+0
+Paid-model runs
+ LIVE AGENTS
+
+No agents are running.
+
+ready
+1
+
+1 tasks — view in Tasks
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+e2eproj — opencode
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+e2eproj — claude
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+
+Tool-prune proposals are never applied automatically.
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+projBtnCount 0
+P2 tasks:
+Skip to main content
+DevWeft
+e2eproj
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Tasks
+All
+1
+ready
+1
+New task
+TASK	STATE	MODEL	ROLE	ATTEMPT	UPDATED
+t1 — E2E smoke	
+ready
+	—	worker	attempt 0	1 min ago
+clicking New task
+P2 dialog:
+Skip to main content
+DevWeft
+e2eproj
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Tasks
+All
+1
+ready
+1
+New task
+TASK	STATE	MODEL	ROLE	ATTEMPT	UPDATED
+t1 — E2E smoke	
+ready
+	—	worker	attempt 0	1 min ago
+New task
+
+Pick a template to pre-fill the draft, then create it.
+
+Template
+Blank task
+Bug fix — Fix a reported defect: reproduce it, repair the cause, and prove the fix with a regression test.
+Feature — Implement a new capability: state the outcome, build it behind the existing interfaces, and cover it with tests.
+Documentation — Write or update documentation: describe the current behaviour accurately and keep links and examples working.
+Investigate — Research a question or problem and report findings with evidence, without changing product behaviour.
+Title
+Objective
+Acceptance criteria
+Scope in (optional)
+Scope out (optional)
+Task id (generated when blank)
+Create task
+Cancel
+inputs sample ["","Blank task\nBug fix — Fix a reported defect: reproduce it, repair the cause, and prove the fix with a regression test.\nFeature — Implement a new capability: state the outcome, build it behind the existing interfaces, and cover it with tests.\nDocumentation — Write or update documentation: describe the current behaviour accurately and keep links and examples working.\nInvestigate — Research a question or problem and report findings with evidence, without changing product behaviour.","","","","","",""]
+labels ["Template","Title","Objective","Acceptance criteria","Scope in (optional)","Scope out (optional)","Task id (generated when blank)"]
+P2 dash:
+Skip to main content
+DevWeft
+e2eproj
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Dashboard
+0
+Agents running now
+0
+Awaiting review
+0
+Free-model runs
+0
+Paid-model runs
+ LIVE AGENTS
+
+No agents are running.
+
+ready
+1
+
+1 tasks — view in Tasks
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+e2eproj — opencode
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+e2eproj — claude
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+
+Tool-prune proposals are never applied automatically.
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+P2 about:
+Skip to main content
+DevWeft
+e2eproj
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+About
+Request failed
+
+write handler not wired
+
+Licence entries are unavailable in this deployment.
+P2 providers:
+Skip to main content
+DevWeft
+e2eproj
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Providers
+
+Gateways and local servers detected on this machine, plus reviewed overlay entries. A test makes one minimal call to that provider only.
+
+Open the Vault
+
+OmniRoute
+
+Gateway — http://127.0.0.1:8080
+
+⚠
+Needs a key
+
+Test OmniRoute
+
+Magpie
+
+Gateway
+
+✕
+Not reachable
+
+Test Magpie
+
+Ollama (local)
+
+Local server — http://127.0.0.1:11434
+
+✓
+Reachable · 1 model
+
+Models: qwen3:4b-instruct-2507-q4_K_M
+
+Test Ollama (local)
+
+LM Studio (local)
+
+Local server
+
+✕
+Not reachable
+
+Test LM Studio (local)
+P2 approvals:
+Skip to main content
+DevWeft
+e2eproj
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Approvals
+
+Protected-branch merge is not available here — protected merges are approved and performed by the owner with git (ADR-028). Local review and local integration below are separate local actions.
+
+Nothing awaiting review.
+P2 vault:
+Skip to main content
+DevWeft
+e2eproj
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Vault
+ KEY VAULT
+
+Backend: Unavailable
+
+no OS keychain tool is available and no vault passphrase is set (set DEVWEFT_VAULT_PASSPHRASE to use the encrypted-file fallback); refusing to store secrets
+
+ Locked. Locked — set DEVWEFT_VAULT_PASSPHRASE where `devweft serve` runs to unlock the encrypted-file vault.
+
+KEYS
+
+No keys in the vault yet
+
+devweft key add <provider> --label <label>
+
+ADD A KEY
+Provider 
+Label 
+Account (optional) 
+Secret 
+Expires (optional) 
+Add key
+
+The secret is sent once to the vault and never shown again — only its last 4 characters are listed.
+
+EXPORT AND IMPORT
+
+Export returns an encrypted bundle: anyone with the bundle and the passphrase can read your keys. Save it somewhere safe, or use the CLI instead.
+
+Export passphrase 
+Export bundle
+
+Paste an exported bundle to import it. Or use devweft key import <file>.
+
+Encrypted bundle
+Import passphrase 
+Import bundle
+P2 FAILS ["501 GET http://127.0.0.1:4199/v1/about/licences"]

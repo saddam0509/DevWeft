@@ -1,0 +1,108 @@
+{
+  "results": [
+    {
+      "id": "browser-open",
+      "status": "PASS",
+      "detail": "url=http://127.0.0.1:4199/ title=DevWeft",
+      "url": "http://127.0.0.1:4199/"
+    },
+    {
+      "id": "landing-visible",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Dashboard | 0 | Agents running now | 0 | Awaiting review | 0 | Free-model runs | 0 | Paid-model runs |  L"
+    },
+    {
+      "id": "section-dashboard",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Dashboa"
+    },
+    {
+      "id": "section-tasks",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Request"
+    },
+    {
+      "id": "section-providers",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Provide"
+    },
+    {
+      "id": "section-setup",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Setup | ●"
+    },
+    {
+      "id": "section-roles",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Roles | A"
+    },
+    {
+      "id": "section-vault",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Vault |  "
+    },
+    {
+      "id": "section-recipes",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Recipes"
+    },
+    {
+      "id": "section-logs",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Live lo"
+    },
+    {
+      "id": "section-approvals",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Request"
+    },
+    {
+      "id": "section-skills",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Skills "
+    },
+    {
+      "id": "section-plugins",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Plugins"
+    },
+    {
+      "id": "section-settings",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Setting"
+    },
+    {
+      "id": "section-about",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | About | R"
+    },
+    {
+      "id": "palette",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | Ab"
+    },
+    {
+      "id": "mobile-390",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | No projects yet | About | Request failed |  | write handler not wired |  | Licence entries are unavailable in this deployment. |  | Dashboard | Tasks | Logs | Approvals | Skills | More"
+    },
+    {
+      "id": "keyboard-tab",
+      "status": "PASS",
+      "detail": "tabbableSample=15/15"
+    }
+  ],
+  "consoleMsgs": [
+    "error: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "error: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "error: Failed to load resource: the server responded with a status of 501 (Not Implemented)"
+  ],
+  "pageErrors": [],
+  "failedReqs": [
+    "GET http://127.0.0.1:4199/v1/events net::ERR_ABORTED",
+    "400 GET http://127.0.0.1:4199/v1/tasks?project=",
+    "GET http://127.0.0.1:4199/v1/events net::ERR_ABORTED",
+    "400 GET http://127.0.0.1:4199/v1/tasks?project=",
+    "501 GET http://127.0.0.1:4199/v1/about/licences"
+  ]
+}

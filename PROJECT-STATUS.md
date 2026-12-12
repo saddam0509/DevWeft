@@ -12,6 +12,7 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 - **Capability audit:** `docs/research/evidence/product-capability-audit-2026-12-12/` — ROADMAP mostly `partial`; M10-06 defective on foundation until OA-20; no tags/releases.
 - **M10-06:** evidence ready (`m10-06-reconcile-2026-12-12/`); PR #97 CI green on committed SHA; +53 Seatbelt test uncommitted in worker `c5ba1b22` worktree; REVIEW `f7f40df3` still OA-20 (do not force-release).
 - **SEA reinstall PASS:** evidence `docs/research/evidence/ubuntu-sea-reinstall-2026-12-13/`; packaged GET / 200 from binary alone (architect recheck). Live preview: managed terminal `devweft-app-preview` on http://127.0.0.1:44851/ (use `devweft ui` for bootstrap). APP-E2E worker `e1cab11a` in progress. BLA deferred.
+- **APP-E2E (installed SEA):** evidence `docs/research/evidence/app-e2e-2026-12-13/`; PASS majority; defects D1 tasks-no-project, D2 SEA licences 501, D4 non-TTY tui; OpenSpec drafts validated; IMPL wave next.
 - **Lease:** epoch **9**, holder `f1c1843a` (`architect-backup-grok`). Primary Claude + Codex quota; **do not hand back** while they remain unavailable. Website preview: http://127.0.0.1:4173/
 - **Owner blockers:** OA-20; #29 + OA-11/15/17; website publication; optional OA-21.
 

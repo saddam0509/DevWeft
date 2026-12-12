@@ -295,7 +295,8 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 - **#105 integrated:** lazy Ink via `tui/pure.ts` `a23c2ce` / merge `a8d5a6a`; archive `2026-12-12-m12-cli-tui-lazy-ink`; issue closed; worker `18a3fcb8` kill→archive. Restores ADR-020 after #103 barrel import broke about scratch tests. Gates: about 7/7; focused 28/28; openspec 44/44; boundaries ok.
 - **ESCALATE `f7f40df3` re-acked ~14:09 Asia/Dhaka:** OA-20 only; no revive/replace (WORKER-PROCEDURE §6). Primary still weekly-limited until Dec 13 15:00 Asia/Dhaka.
 - **#106 integrated:** M13 website/brand `2dc7dfc` / merge; archive `2026-12-12-m13-website-brand`; living `website` spec; ADR-029 amended for optional `packages/website`; SEA fence via `WEBSITE_WORKSPACE_REL_PATH`; free-host `packages/website/docs/DEPLOY.md`. Gates: website 10/10; openspec 45/45; check 1987/26 skip. #106 closed; worker `11fe48d1` kill→archive.
-- **ESCALATE `f7f40df3` re-acked ~14:22 Asia/Dhaka:** OA-20 only; no revive/replace (WORKER-PROCEDURE §6). Ready queue empty aside OA-20. Next eligible: website CI (`website:test`/`website:build`) + Open Graph/Twitter metadata aligned with vision claims; update ROADMAP website evidence row.
+- **ESCALATE `f7f40df3` re-acked ~14:22 Asia/Dhaka:** OA-20 only; no revive/replace (WORKER-PROCEDURE §6). Ready queue empty aside OA-20.
+- **#107 integrated:** M13b website CI + OG `5854090` / merge `f603d41`; archive `2026-12-12-m13-website-ci-og-metadata`; living `website` updated; ROADMAP website evidence row refreshed. Gates: website:test 12/12; openspec 45/45.
 
 ### M12 local review workflow integrated
 

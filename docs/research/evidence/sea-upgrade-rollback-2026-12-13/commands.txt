@@ -1,0 +1,105 @@
+SEA upgrade+rollback — exact commands (AM cc6a4602, IMPL-SEA-UPGRADE-ROLLBACK)
+Baseline 39c32a2c664d69e31959d19c7379365f1b560ec9 on origin/docs/foundation.
+Install tree /tmp/devweft-sea-upgrade-sadi/ (bin+home+repo+logs+versions).
+Port 44861 (free; 44851/4173 protected, untouched). Node v26.15.0 via PATH prepend.
+
+# --- baseline ---
+git fetch origin && git reset --hard origin/docs/foundation
+git rev-parse HEAD   # 39c32a2c664d69e31959d19c7379365f1b560ec9
+graphify query "SEA single executable build serve version"
+graphify explain "VERSION"
+
+# --- build A (pristine foundation) ---
+export PATH="$HOME/.nvm/versions/node/v26.15.0/bin:$PATH"   # node v26.15.0, npm 11.21.3
+npm ci --ignore-scripts
+npm run sea -- --out /tmp/opencode/sea-upgrade-work/outA
+# sea: built devweft (155698848 bytes, unsigned) with Node v26.15.0
+cat /tmp/opencode/sea-upgrade-work/outA/SHA256SUMS
+# 0e0baef68aaaffa826fd02ffaeb56fa1eb6e31a40218bc5db8964a6ab144c65c  devweft
+
+# --- fresh isolated install of A ---
+mkdir -p /tmp/devweft-sea-upgrade-sadi/{bin,home,repo,logs,versions}
+cp /tmp/opencode/sea-upgrade-work/outA/devweft /tmp/devweft-sea-upgrade-sadi/versions/devweft-A
+cp /tmp/opencode/sea-upgrade-work/outA/SHA256SUMS /tmp/devweft-sea-upgrade-sadi/versions/SHA256SUMS-A
+cp /tmp/opencode/sea-upgrade-work/outA/devweft /tmp/devweft-sea-upgrade-sadi/bin/devweft
+cp /tmp/opencode/sea-upgrade-work/outA/SHA256SUMS /tmp/devweft-sea-upgrade-sadi/bin/SHA256SUMS
+chmod +x /tmp/devweft-sea-upgrade-sadi/bin/devweft /tmp/devweft-sea-upgrade-sadi/versions/devweft-A
+(cd /tmp/devweft-sea-upgrade-sadi/bin && sha256sum -c SHA256SUMS)   # devweft: OK
+sha256sum /tmp/devweft-sea-upgrade-sadi/bin/devweft
+# 0e0baef68aaaffa826fd02ffaeb56fa1eb6e31a40218bc5db8964a6ab144c65c
+export DEVWEFT_HOME=/tmp/devweft-sea-upgrade-sadi/home
+/tmp/devweft-sea-upgrade-sadi/bin/devweft --version     # devweft 0.1.0
+/tmp/devweft-sea-upgrade-sadi/bin/devweft --json --version
+# scratch repo: cd repo && git init -b main && commit README (62409296...)
+
+# --- phase A serve + seed (port 44861, pid 474166) ---
+nohup /tmp/devweft-sea-upgrade-sadi/bin/devweft serve --port 44861 >/tmp/devweft-sea-upgrade-sadi/logs/serve-A.log 2>&1 &
+/tmp/devweft-sea-upgrade-sadi/bin/devweft status
+/tmp/devweft-sea-upgrade-sadi/bin/devweft project add demo /tmp/devweft-sea-upgrade-sadi/repo
+/tmp/devweft-sea-upgrade-sadi/bin/devweft task plan --project demo --id t1 --objective "Add a greeting"
+/tmp/devweft-sea-upgrade-sadi/bin/devweft project list
+/tmp/devweft-sea-upgrade-sadi/bin/devweft task list --project demo
+URL=$(/tmp/devweft-sea-upgrade-sadi/bin/devweft ui)
+curl -sS -i -c /tmp/devweft-sea-upgrade-sadi/logs/cookies-A.txt "$URL"          # 303 + dw_session
+curl -sS -b /tmp/devweft-sea-upgrade-sadi/logs/cookies-A.txt http://127.0.0.1:44861/                 # 200 DevWeft
+curl -sS -b /tmp/devweft-sea-upgrade-sadi/logs/cookies-A.txt http://127.0.0.1:44861/v1/version        # {"api":"1.0.0","devweft":"0.1.0"}
+curl -sS http://127.0.0.1:44861/v1/version                                                  # 401 unauthenticated
+curl -sS -b /tmp/devweft-sea-upgrade-sadi/logs/cookies-A.txt "http://127.0.0.1:44861/v1/tasks?project=demo"
+kill 474166   # clean stop; snapshot: devweft.db f0b20c7e..., api-token fe7774c5...
+
+# --- build B (temporary marker, then restore sources) ---
+# edit packages/devweft/src/index.ts VERSION='0.1.0' -> '0.1.0+sea-upgrade-b'
+# edit packages/devweft/package.json "version": "0.1.0" -> "0.1.0+sea-upgrade-b"
+npm run sea -- --out /tmp/opencode/sea-upgrade-work/outB
+# sea: built devweft (155698880 bytes, unsigned) with Node v26.15.0
+# 2d1a3cff2e9dbba7f697275bf20503c3e5cd454b7d70c5b9abed13717d6363f3  devweft
+cp <pre-edit copies> packages/devweft/src/index.ts packages/devweft/package.json   # git diff empty again
+/tmp/opencode/sea-upgrade-work/outB/devweft --version   # devweft 0.1.0+sea-upgrade-b
+
+# --- upgrade in place A -> B (home untouched) ---
+cp /tmp/opencode/sea-upgrade-work/outB/devweft /tmp/devweft-sea-upgrade-sadi/versions/devweft-B
+cp /tmp/opencode/sea-upgrade-work/outB/SHA256SUMS /tmp/devweft-sea-upgrade-sadi/versions/SHA256SUMS-B
+cp /tmp/opencode/sea-upgrade-work/outB/devweft /tmp/devweft-sea-upgrade-sadi/bin/devweft
+cp /tmp/opencode/sea-upgrade-work/outB/SHA256SUMS /tmp/devweft-sea-upgrade-sadi/bin/SHA256SUMS
+chmod +x /tmp/devweft-sea-upgrade-sadi/bin/devweft /tmp/devweft-sea-upgrade-sadi/versions/devweft-B
+(cd /tmp/devweft-sea-upgrade-sadi/bin && sha256sum -c SHA256SUMS)   # devweft: OK
+sha256sum /tmp/devweft-sea-upgrade-sadi/home/data/devweft.db /tmp/devweft-sea-upgrade-sadi/home/config/api-token
+# unchanged: f0b20c7e... / fe7774c5...
+/tmp/devweft-sea-upgrade-sadi/bin/devweft --version   # devweft 0.1.0+sea-upgrade-b
+
+# --- phase B serve (port 44861, pid 476526) ---
+nohup /tmp/devweft-sea-upgrade-sadi/bin/devweft serve --port 44861 >/tmp/devweft-sea-upgrade-sadi/logs/serve-B.log 2>&1 &
+/tmp/devweft-sea-upgrade-sadi/bin/devweft status            # controller: devweft 0.1.0+sea-upgrade-b (api 1.0.0)
+/tmp/devweft-sea-upgrade-sadi/bin/devweft project list       # demo intact
+/tmp/devweft-sea-upgrade-sadi/bin/devweft task list --project demo   # t1 intact
+URL=$(/tmp/devweft-sea-upgrade-sadi/bin/devweft ui)
+curl -sS -i -c /tmp/devweft-sea-upgrade-sadi/logs/cookies-B.txt "$URL"          # 303 + dw_session
+curl -sS -o /dev/null -w '%{http_code}' -b /tmp/devweft-sea-upgrade-sadi/logs/cookies-B.txt http://127.0.0.1:44861/   # 200
+curl -sS -b /tmp/devweft-sea-upgrade-sadi/logs/cookies-B.txt http://127.0.0.1:44861/v1/version     # B version
+curl -sS -b /tmp/devweft-sea-upgrade-sadi/logs/cookies-B.txt "http://127.0.0.1:44861/v1/tasks?project=demo"
+kill 476526
+
+# --- rollback B -> A (home untouched) ---
+cp /tmp/devweft-sea-upgrade-sadi/versions/devweft-A /tmp/devweft-sea-upgrade-sadi/bin/devweft
+cp /tmp/devweft-sea-upgrade-sadi/versions/SHA256SUMS-A /tmp/devweft-sea-upgrade-sadi/bin/SHA256SUMS
+chmod +x /tmp/devweft-sea-upgrade-sadi/bin/devweft
+(cd /tmp/devweft-sea-upgrade-sadi/bin && sha256sum -c SHA256SUMS)   # devweft: OK ; 0e0baef6...
+/tmp/devweft-sea-upgrade-sadi/bin/devweft --version     # devweft 0.1.0
+/tmp/devweft-sea-upgrade-sadi/bin/devweft --json --version
+
+# --- rollback-A serve (port 44861, pid 477132) ---
+nohup /tmp/devweft-sea-upgrade-sadi/bin/devweft serve --port 44861 >/tmp/devweft-sea-upgrade-sadi/logs/serve-A-rollback.log 2>&1 &
+/tmp/devweft-sea-upgrade-sadi/bin/devweft status            # controller: devweft 0.1.0 (api 1.0.0)
+/tmp/devweft-sea-upgrade-sadi/bin/devweft project list
+/tmp/devweft-sea-upgrade-sadi/bin/devweft task list --project demo
+URL=$(/tmp/devweft-sea-upgrade-sadi/bin/devweft ui)
+curl -sS -i -c /tmp/devweft-sea-upgrade-sadi/logs/cookies-A2.txt "$URL"          # 303 + dw_session
+curl -sS -o /dev/null -w '%{http_code}' -b /tmp/devweft-sea-upgrade-sadi/logs/cookies-A2.txt http://127.0.0.1:44861/  # 200
+curl -sS -b /tmp/devweft-sea-upgrade-sadi/logs/cookies-A2.txt http://127.0.0.1:44861/v1/version     # {"api":"1.0.0","devweft":"0.1.0"}
+curl -sS -b /tmp/devweft-sea-upgrade-sadi/logs/cookies-A2.txt "http://127.0.0.1:44861/v1/tasks?project=demo"
+kill 477132
+/tmp/devweft-sea-upgrade-sadi/bin/devweft doctor --json   # supported:true, Tier 1, scratch paths
+curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:4173/   # 200 (protected, untouched)
+sha256sum /tmp/devweft-sea-reinstall-sadi/bin/devweft
+# e06b9c3382217c85a0389090207885cd40165f1a457b97b0b99b1aedfd6083f2 (unchanged)
+git status --short   # only docs/research/evidence/sea-upgrade-rollback-2026-12-13/ (untracked); no commit/push

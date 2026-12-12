@@ -1,0 +1,10 @@
+# SEA upgrade+rollback hashes (AM cc6a4602). Port 44861. Unsigned local builds, Node v26.15.0.
+# A: pristine foundation 39c32a2c664d69e31959d19c7379365f1b560ec9, VERSION 0.1.0, 155698848 bytes
+0e0baef68aaaffa826fd02ffaeb56fa1eb6e31a40218bc5db8964a6ab144c65c  devweft-A (and bin/devweft after install + after rollback)
+# B: same tree + temporary marker VERSION/package 0.1.0+sea-upgrade-b (reverted after build), 155698880 bytes
+2d1a3cff2e9dbba7f697275bf20503c3e5cd454b7d70c5b9abed13717d6363f3  devweft-B
+# Protected tree untouched (for reference only; never used by this task):
+e06b9c3382217c85a0389090207885cd40165f1a457b97b0b99b1aedfd6083f2  /tmp/devweft-sea-reinstall-sadi/bin/devweft
+# Seeded DEVWEFT_HOME snapshot after phase A (stopped server); api-token unchanged A->B->rollback:
+f0b20c7ecced3ac9409d9ceaec02926bd35bab0672c67d76ef194dba4fb20f2d  home/data/devweft.db (post-A checkpoint; serves rewrite it)
+fe7774c50d158dcd9c0936e2b9074d9c6190f7dba4962ea0f3d99336bef6c7b4  home/config/api-token

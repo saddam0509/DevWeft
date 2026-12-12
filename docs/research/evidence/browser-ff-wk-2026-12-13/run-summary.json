@@ -1,0 +1,168 @@
+{
+  "task": "IMPL-BROWSER-FF-WK",
+  "date": "2026-12-13",
+  "playwrightVersion": "1.65.2",
+  "adapterNote": "Product adapter is Chromium-only (driver.ts exposes chromium.launch; design D2 never crossBrowser). This harness binds pw.firefox/pw.webkit into the adapter driver slot (disclosed shim); engine metadata still reads playwright-chromium.",
+  "fixtureOrigin": "http://127.0.0.1:34737",
+  "undeclaredOrigin": "http://127.0.0.1:46591",
+  "prodHits": 0,
+  "fixtureHits": 2,
+  "browserVersions": {
+    "firefox": "159.0",
+    "webkit": "27.2"
+  },
+  "shots": [
+    {
+      "taskId": "firefox-loopback-visual",
+      "attempt": 1,
+      "bytes": 7510,
+      "sha256": "4fb983a46c15aba8b9fdcdb2fbfd554a57a7c550d95f930da19977e2d3cb44aa",
+      "file": "screenshot-firefox-loopback-visual-attempt1.png"
+    },
+    {
+      "taskId": "firefox-public-example",
+      "attempt": 1,
+      "bytes": 82811,
+      "sha256": "0cee39a98d6f339aa07551d19f34aa95e4029fddb145fe3968c0ef7173e83967",
+      "file": "screenshot-firefox-public-example-attempt1.png"
+    },
+    {
+      "taskId": "webkit-loopback-visual",
+      "attempt": 1,
+      "bytes": 7253,
+      "sha256": "9add9c7a5d5ff2dc35a2c15ce0b9c27ff9e6427349cb0dd17fa2e8d471737302",
+      "file": "screenshot-webkit-loopback-visual-attempt1.png"
+    },
+    {
+      "taskId": "webkit-public-example",
+      "attempt": 1,
+      "bytes": 97578,
+      "sha256": "388a93852080511b21bfddea96b481d8b87d3ce97d3c85c77392eca8a79a66c1",
+      "file": "screenshot-webkit-public-example-attempt1.png"
+    }
+  ],
+  "checks": [
+    {
+      "engine": "firefox",
+      "name": "raw browser launch (headless)",
+      "ok": true,
+      "detail": "version=159.0"
+    },
+    {
+      "engine": "firefox",
+      "name": "visual/screenshot routes to full adapter engine",
+      "ok": true,
+      "detail": "playwright-chromium"
+    },
+    {
+      "engine": "firefox",
+      "name": "dom task routes to cheapest qualifying (light fake)",
+      "ok": true,
+      "detail": "light-fixture"
+    },
+    {
+      "engine": "firefox",
+      "name": "loopback visual check passed via adapter",
+      "ok": true,
+      "detail": "{\"status\":\"passed\",\"engineId\":\"playwright-chromium\",\"check\":\"browser.check/visual-loopback-firefox\"}"
+    },
+    {
+      "engine": "firefox",
+      "name": "loopback screenshot recorded with sha256 (real PNG)",
+      "ok": true,
+      "detail": "screenshot-firefox-loopback-visual-attempt1.png 7510 bytes sha256=4fb983a46c15aba8b9fdcdb2fbfd554a57a7c550d95f930da19977e2d3cb44aa"
+    },
+    {
+      "engine": "firefox",
+      "name": "engine route aborted in-page fetch to undeclared origin (prodHits delta 0)",
+      "ok": true,
+      "detail": "prodHits=0 (before=0)"
+    },
+    {
+      "engine": "firefox",
+      "name": "public https://example.com visual check passed via adapter (explicit approval)",
+      "ok": true,
+      "detail": "{\"status\":\"passed\",\"engineId\":\"playwright-chromium\",\"check\":\"browser.check/visual-public-firefox\"}"
+    },
+    {
+      "engine": "firefox",
+      "name": "public-site screenshot recorded with sha256",
+      "ok": true,
+      "detail": "screenshot-firefox-public-example-attempt1.png 82811 bytes sha256=0cee39a98d6f339aa07551d19f34aa95e4029fddb145fe3968c0ef7173e83967"
+    },
+    {
+      "engine": "firefox",
+      "name": "unapproved production origin preloads no navigation",
+      "ok": true,
+      "detail": "navUrl='null'"
+    },
+    {
+      "engine": "firefox",
+      "name": "per-task cookie isolation through adapter",
+      "ok": true,
+      "detail": "A='session=secret-A' B=''"
+    },
+    {
+      "engine": "webkit",
+      "name": "raw browser launch (headless)",
+      "ok": true,
+      "detail": "version=27.2"
+    },
+    {
+      "engine": "webkit",
+      "name": "visual/screenshot routes to full adapter engine",
+      "ok": true,
+      "detail": "playwright-chromium"
+    },
+    {
+      "engine": "webkit",
+      "name": "dom task routes to cheapest qualifying (light fake)",
+      "ok": true,
+      "detail": "light-fixture"
+    },
+    {
+      "engine": "webkit",
+      "name": "loopback visual check passed via adapter",
+      "ok": true,
+      "detail": "{\"status\":\"passed\",\"engineId\":\"playwright-chromium\",\"check\":\"browser.check/visual-loopback-webkit\"}"
+    },
+    {
+      "engine": "webkit",
+      "name": "loopback screenshot recorded with sha256 (real PNG)",
+      "ok": true,
+      "detail": "screenshot-webkit-loopback-visual-attempt1.png 7253 bytes sha256=9add9c7a5d5ff2dc35a2c15ce0b9c27ff9e6427349cb0dd17fa2e8d471737302"
+    },
+    {
+      "engine": "webkit",
+      "name": "engine route aborted in-page fetch to undeclared origin (prodHits delta 0)",
+      "ok": true,
+      "detail": "prodHits=0 (before=0)"
+    },
+    {
+      "engine": "webkit",
+      "name": "public https://example.com visual check passed via adapter (explicit approval)",
+      "ok": true,
+      "detail": "{\"status\":\"passed\",\"engineId\":\"playwright-chromium\",\"check\":\"browser.check/visual-public-webkit\"}"
+    },
+    {
+      "engine": "webkit",
+      "name": "public-site screenshot recorded with sha256",
+      "ok": true,
+      "detail": "screenshot-webkit-public-example-attempt1.png 97578 bytes sha256=388a93852080511b21bfddea96b481d8b87d3ce97d3c85c77392eca8a79a66c1"
+    },
+    {
+      "engine": "webkit",
+      "name": "unapproved production origin preloads no navigation",
+      "ok": true,
+      "detail": "navUrl='null'"
+    },
+    {
+      "engine": "webkit",
+      "name": "per-task cookie isolation through adapter",
+      "ok": true,
+      "detail": "A='session=secret-A' B=''"
+    }
+  ],
+  "passed": 20,
+  "total": 20
+}

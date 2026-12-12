@@ -423,6 +423,48 @@ export async function postJson(
   return sendJson(path, 'POST', body);
 }
 
+// --- Local task review + integration (m12-review-workflow task 1.1,
+// DW-003/DW-021/DW-024; ADR-019/028/041): the supported local workflow
+// is the task command route below (local scope, server-side). A pass
+// verdict moves awaiting-review -> reviewed, a fail verdict ->
+// rejected, and integrate moves reviewed -> integrated. Protected-
+// branch merge approval stays fenced on the server and is never sent
+// from here; local integration is not protected approval.
+
+export type TaskReviewVerdict = 'pass' | 'fail';
+
+export type TaskCommandBody =
+  | { command: 'review'; verdict: TaskReviewVerdict }
+  | { command: 'integrate' };
+
+/**
+ * POST one local task command (`POST /v1/tasks/:id/commands`, local
+ * scope). The returned task is the server-confirmed row; a 2xx body
+ * without one is a failure, never a success claim. Refusals ride
+ * along verbatim (`serverMessage`) so the view can show exactly what
+ * the controller said.
+ */
+export async function postTaskCommand(
+  taskId: string,
+  body: TaskCommandBody,
+): Promise<ApiResult<TaskSummary> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/commands`, 'POST', body);
+  if (!result.ok) return result;
+  const task = (result.value as { task?: TaskSummary }).task;
+  if (!task || typeof task.id !== 'string' || typeof task.status !== 'string') {
+    return {
+      ok: false,
+      failure: classifyFailure({
+        kind: 'envelope',
+        status: 502,
+        code: 'malformed-response',
+        message: 'The controller responded without a confirmed task; nothing was recorded. Reload the task list and try again.',
+      }),
+    };
+  }
+  return { ok: true, value: task };
+}
+
 /** `GET /v1/vault/status` (read scope): backend kind + locked state. */
 export async function getVaultStatus(): Promise<ApiResult<VaultStatusView>> {
   const result = await getJson('/v1/vault/status');
@@ -661,31 +703,4 @@ export async function postLearningExplain(taskId: string, projectId: string): Pr
   const result = await sendJson(`/v1/learning/tasks/${encodeURIComponent(taskId)}/explain`, 'POST', { projectId });
   if (!result.ok) return result;
   return { ok: true, value: result.value as LearningExplainOutcomeView };
-}
-
-/** POST an approval decision; the server envelope is authoritative. */
-export async function postApproval(taskId: string, decision: 'merge' | 'reject'): Promise<ApiResult<unknown>> {
-  let res: Response;
-  try {
-    res = await fetch(`/v1/tasks/${encodeURIComponent(taskId)}/approve-${decision}`, {
-      method: 'POST',
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-  } catch {
-    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
-  }
-  let body: unknown = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  const envelope = body as { error?: { code?: string; message?: string } } | null;
-  if (!res.ok || envelope?.error) {
-    const code = envelope?.error?.code ?? 'unknown';
-    const message = envelope?.error?.message ?? `request failed (${res.status})`;
-    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
-  }
-  return { ok: true, value: body };
 }

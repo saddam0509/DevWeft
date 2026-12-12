@@ -16,13 +16,17 @@ import { fileURLToPath } from 'node:url';
 import {
   SEA_CONFIG_NAME,
   SEA_ENTRY_REL,
+  SEA_NOTICES_ASSET_KEY,
+  SEA_NOTICES_REL,
   SEA_OUT_DIR_REL,
   SEA_SHA256SUMS_NAME,
   SEA_WEB_DIST_REL,
   buildSeaConfig,
+  buildSea,
   checksumLine,
   collectWebDistAssets,
   isSeaSupported,
+  noticesAssetFor,
   seaPlatformName,
   seaUnsupportedReason,
 } from './sea.ts';
@@ -46,6 +50,63 @@ test('sea artifact names are deterministic and fixed', () => {
   assert.equal(SEA_OUT_DIR_REL, 'dist');
   assert.equal(SEA_ENTRY_REL, 'packages/devweft/src/main.ts');
   assert.equal(SEA_WEB_DIST_REL, 'packages/web/dist');
+  assert.equal(SEA_NOTICES_ASSET_KEY, 'THIRD-PARTY-NOTICES.md');
+  assert.equal(SEA_NOTICES_REL, 'THIRD-PARTY-NOTICES.md');
+});
+
+test('the notices asset maps the stable key to the root notices file (app-e2e-sea-licences-notices-embed)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-sea-notices-'));
+  try {
+    writeFileSync(join(dir, SEA_NOTICES_REL), '# Third-party notices\n');
+    const asset = noticesAssetFor(dir);
+    assert.deepEqual(asset, { 'THIRD-PARTY-NOTICES.md': join(dir, SEA_NOTICES_REL) });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the notices asset is absent when the file is missing — the build then refuses, writing no artefact', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-sea-notices-'));
+  try {
+    assert.deepEqual(noticesAssetFor(dir), {});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the SEA build refuses when the notices file cannot be located (no executable, no checksums)', (t) => {
+  // A build root with no THIRD-PARTY-NOTICES.md is refused before any
+  // artefact is written, naming the missing input.
+  const node26 = process.env.DEVWEFT_SEA_NODE ?? join(dirname(process.execPath), '..', 'bin', 'node');
+  const probe = spawnSync(node26, ['--version'], { encoding: 'utf8' });
+  const versionLine = (probe.stdout ?? '').trim();
+  const major = Number.parseInt(versionLine.replace(/^v/, '').split('.')[0] ?? '', 10);
+  if (probe.status !== 0 || !(major >= 26)) {
+    t.skip(`Node 26 not available (found ${versionLine || 'none'}); set DEVWEFT_SEA_NODE to a Node 26 binary`);
+    return;
+  }
+  const viteBin = join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+  if (!existsSync(viteBin)) {
+    t.skip('vite is not installed; run `npm ci` to enable the SEA build test');
+    return;
+  }
+  const seed = mkdtempSync(join(tmpdir(), 'devweft-sea-refuse-'));
+  try {
+    // A minimal build root: CLI entry present, notices file absent.
+    const root = join(seed, 'root');
+    mkdirSync(join(root, 'packages', 'devweft', 'src'), { recursive: true });
+    writeFileSync(join(root, SEA_ENTRY_REL), 'export {};\n');
+    const outDir = join(seed, 'out');
+    const webDir = join(root, 'packages', 'web');
+    const result = buildSea(root, outDir, node26, viteBin, { platform: 'linux', arch: 'x64' }, { webDir, webViteBin: viteBin });
+    assert.equal(result.status, 2);
+    assert.match(result.output, /THIRD-PARTY-NOTICES\.md/);
+    assert.equal(existsSync(join(outDir, 'devweft')), false);
+    assert.equal(existsSync(join(outDir, 'devweft.exe')), false);
+    assert.equal(existsSync(join(outDir, SEA_SHA256SUMS_NAME)), false);
+  } finally {
+    rmSync(seed, { recursive: true, force: true });
+  }
 });
 
 test('sea config carries a sorted assets dictionary only when assets are given', () => {
@@ -210,6 +271,7 @@ test('the packaged binary alone serves the embedded web UI (binary copied to an 
     assert.ok(existsSync(bin), `expected SEA binary at ${bin}`);
     const cfg = JSON.parse(readFileSync(join(outDir, SEA_CONFIG_NAME), 'utf8')) as { assets?: Record<string, string> };
     assert.ok(cfg.assets && 'index.html' in cfg.assets, 'sea-config must embed the web UI assets');
+    assert.equal(cfg.assets?.[SEA_NOTICES_ASSET_KEY], join(ROOT, SEA_NOTICES_REL), 'sea-config must embed the shipped notices file');
     // The binary alone: copy it into an empty directory (no packages/web/dist beside it).
     const aloneBin = join(aloneDir, binName);
     copyFileSync(bin, aloneBin);

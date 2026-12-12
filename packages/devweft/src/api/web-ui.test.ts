@@ -284,8 +284,10 @@ test('licences route returns seam entries; absent seam is the 501 envelope (scen
     try {
       const res = await request(barePort, 'GET', '/v1/about/licences', auth);
       assert.equal(res.status, 501);
-      const body = JSON.parse(res.body) as { error?: { code?: string } };
-      assert.equal(body.error?.code, 'not-implemented');
+      const body = JSON.parse(res.body) as { error?: { code?: string; message?: string } };
+      assert.equal(body.error?.code, 'licences-unavailable');
+      assert.match(body.error?.message ?? '', /licence entries unavailable/);
+      assert.doesNotMatch(body.error?.message ?? '', /write handler not wired/);
       const refused = await request(barePort, 'GET', '/v1/about/licences');
       assert.equal(refused.status, 401);
     } finally {

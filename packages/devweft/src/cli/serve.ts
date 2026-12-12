@@ -53,7 +53,7 @@ export function tokenEconomizerPathIsSymlink(p: string): boolean {
   }
 }
 import { createApiServer, createSeaUiAssetSource } from '../api/index.ts';
-import { noticesPathFor, parseNoticesEntries } from './about.ts';
+import { parseNoticesEntries, readNoticesText } from './about.ts';
 import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, TaskTemplatesSeam } from '../api/index.ts';
 import { getTemplate as getBundledTemplate, listTemplates as listBundledTemplates } from '../task-templates/index.ts';
 import { bundledRecipes, buildOverlayEntry, planRecipe, summarizeRecipe, validateRecipe } from '../recipes/index.ts';
@@ -4583,16 +4583,15 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M5-02 (DW-001; ADR-028): read-scope licence view over the shipped
       // notices file, parsed by the same logic as `devweft about
       // --licences`; a missing file reports null (⇒ 501), never [].
+      // app-e2e-sea-licences-notices-embed: the packaged executable reads
+      // the embedded SEA notices asset through the shared provider, so the
+      // bare binary serves About entries with no file beside it.
       licences: {
         licences: () => {
           const packageDir = fileURLToPath(new URL('../../', import.meta.url));
-          const path = noticesPathFor(packageDir);
-          if (!path) return null;
-          try {
-            return parseNoticesEntries(readFileSync(path, 'utf8'));
-          } catch {
-            return null;
-          }
+          const text = readNoticesText({ noticesDir: packageDir });
+          if (text === null) return null;
+          return parseNoticesEntries(text);
         },
       },
       port: options.port ?? 0,

@@ -206,3 +206,49 @@ test('about --licences lists a NOTICE-carrying entry and ignores the NOTICE sect
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+// --- app-e2e-sea-licences-notices-embed: the packaged executable carries
+// the notices file embedded (SEA asset). The embedded provider is injected
+// here (the node:sea probe needs a packaged binary to exercise directly);
+// the SEA build test covers the asset's presence in the built executable.
+test('about --licences lists entries from the embedded notices provider', async () => {
+  const { runAbout } = await import('./about.ts');
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await runAbout(
+    { licences: true, json: false, noticesText: TWO_ENTRIES },
+    { stdout: (t) => { out.push(t); }, stderr: (t) => { err.push(t); }, prompt: () => Promise.resolve(''), cwd: process.cwd(), env: process.env },
+  );
+  assert.equal(code, 0, err.join(''));
+  assert.ok(out.join('').includes('alpha'), out.join(''));
+  assert.ok(out.join('').includes('Apache-2.0'), out.join(''));
+});
+
+test('the embedded notices provider is preferred over the filesystem; readNoticesText is null when no embedded text and no file', async () => {
+  const { readNoticesText, noticesPathFor: noticesPathForFn } = await import('./about.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-about-embedded-'));
+  try {
+    // No file on disk, embedded text present ⇒ embedded wins.
+    assert.equal(noticesPathForFn(dir), undefined);
+    assert.equal(readNoticesText({ noticesDir: dir, noticesText: TWO_ENTRIES }), TWO_ENTRIES);
+    // No file, no embedded text ⇒ null (the honest missing-data case).
+    assert.equal(readNoticesText({ noticesDir: dir }), null);
+    // A filesystem file still reads when no embedded text is injected.
+    writeFileSync(join(dir, 'THIRD-PARTY-NOTICES.md'), TWO_ENTRIES);
+    assert.equal(readNoticesText({ noticesDir: dir }), TWO_ENTRIES);
+    // Injected embedded text wins even when a filesystem file exists.
+    assert.equal(readNoticesText({ noticesDir: dir, noticesText: '# embedded\n' }), '# embedded\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the packaged SEA asset adapter yields no embedded text outside a single executable', async () => {
+  const isSea = (await import('node:sea')).isSea;
+  // Source-mode run: isSea() is false, so the guard keeps the filesystem path.
+  const { embeddedNoticesText } = await import('./notices-sea.ts');
+  assert.equal(embeddedNoticesText({ isSea: () => false }), undefined);
+  assert.equal(embeddedNoticesText({ isSea: () => true, getAsset: () => new TextEncoder().encode(TWO_ENTRIES).buffer }), TWO_ENTRIES);
+  assert.equal(embeddedNoticesText({ isSea: () => true, getAsset: () => { throw new Error('no asset'); } }), undefined);
+  assert.equal(typeof isSea, 'function');
+});

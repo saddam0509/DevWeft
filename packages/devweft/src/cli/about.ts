@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sanitize } from './render.ts';
+import { embeddedNoticesText } from './notices-sea.ts';
 import { EXIT_OK, EXIT_FAILURE, EXIT_USAGE } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -22,6 +23,12 @@ export interface AboutOptions {
   json: boolean;
   /** Directory holding THIRD-PARTY-NOTICES.md; defaults to the package root. */
   noticesDir?: string;
+  /**
+   * Embedded notices text (packaged SEA asset); preferred over the
+   * filesystem when present. Tests inject it; production callers leave it
+   * unset and `readNoticesText` probes the packaged asset itself.
+   */
+  noticesText?: string | undefined;
 }
 
 const NONE_BUNDLED_MESSAGE = 'No third-party components are bundled.';
@@ -46,6 +53,29 @@ export function noticesPathFor(dir: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Notices text provider (app-e2e-sea-licences-notices-embed): injected
+ * embedded text first, then the packaged SEA asset, then the filesystem
+ * copy via `noticesPathFor`. `undefined`/`noticesText` undefined in the
+ * directory-only form probes the packaged asset itself, so both
+ * `runAbout` and the serve licences seam share one precedence rule.
+ * Returns null only when no source yields text (the honest missing-data
+ * case: CLI exit 1, API 501 — never a fabricated list).
+ */
+export function readNoticesText(options: { noticesDir?: string | undefined; noticesText?: string | undefined } = {}): string | null {
+  if (options.noticesText !== undefined) return options.noticesText;
+  const embedded = embeddedNoticesText();
+  if (embedded !== undefined) return embedded;
+  const dir = options.noticesDir ?? defaultNoticesDir();
+  const path = noticesPathFor(dir);
+  if (!path) return null;
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
 /** Parse the notices table rows (`| name | version | licence | source | bundled |`). */
 export function parseNoticesEntries(text: string): LicenceEntry[] {
   const out: LicenceEntry[] = [];
@@ -68,13 +98,13 @@ export async function runAbout(options: AboutOptions, io: CliIo): Promise<number
     io.stderr('Usage: devweft about --licences [--json]\n');
     return EXIT_USAGE;
   }
-  const dir = options.noticesDir ?? defaultNoticesDir();
-  const path = noticesPathFor(dir);
-  if (!path) {
+  const text = readNoticesText(options);
+  if (text === null) {
+    const dir = options.noticesDir ?? defaultNoticesDir();
     io.stderr(`devweft about: no THIRD-PARTY-NOTICES.md found in ${dir}\n`);
     return EXIT_FAILURE;
   }
-  const entries = parseNoticesEntries(readFileSync(path, 'utf8'));
+  const entries = parseNoticesEntries(text);
   if (options.json) {
     io.stdout(`${JSON.stringify(entries)}\n`);
     return EXIT_OK;

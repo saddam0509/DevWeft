@@ -121,7 +121,7 @@ Where Node 26 `--build-sea` supports it (Linux, Windows, macOS arm64), `npm run 
 - **THEN** every `*.test.ts` file runs and the command exits 0 when all pass, without invoking oxlint
 
 ### Requirement: SEA build embeds the built web UI assets
-`npm run sea` SHALL build the web UI with the existing approved build and embed every file of its output directory into the single executable at build time, so the artefact needs no sibling files to serve the UI; a build that cannot produce those assets SHALL fail without writing a partial executable (DW-003; ADR-019; ADR-020).
+`npm run sea` SHALL build the web UI with the existing approved build and embed every file of its output directory into the single executable at build time, so the artefact needs no sibling files to serve the UI; it SHALL also embed the shipped `THIRD-PARTY-NOTICES.md` under a stable asset key so licence views work from the binary alone; a build that cannot produce those assets SHALL fail without writing a partial executable (DW-001; DW-003; ADR-019; ADR-020).
 
 #### Scenario: SEA build refuses when the web build cannot run
 - **WHEN** `npm run sea` runs without the web UI build tooling available and with no previously built web output to embed
@@ -130,6 +130,10 @@ Where Node 26 `--build-sea` supports it (Linux, Windows, macOS arm64), `npm run 
 #### Scenario: Embedded assets are the approved web build output
 - **WHEN** the SEA build embeds assets
 - **THEN** the embedded files are exactly the output of the normal `web:build` step (index page plus its hashed assets), with no added, substituted, or stale files
+
+#### Scenario: SEA build refuses when notices cannot be embedded
+- **WHEN** `npm run sea` runs where the notices file cannot be located
+- **THEN** it exits non-zero naming the missing input, and writes no executable and no checksums
 
 ### Requirement: Unembedded packaged builds keep the honest absence
 A packaged executable built without embedded web assets SHALL keep the existing honest behaviour — `GET /` returns the API `not-found` envelope after bootstrap — and SHALL NOT claim, fabricate, or partially serve a UI shell (DW-003; ADR-019).

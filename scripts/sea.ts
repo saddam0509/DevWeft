@@ -35,6 +35,11 @@ export const SEA_OUT_DIR_REL = 'dist';
 export const SEA_MIN_NODE_MAJOR = 26;
 /** Web UI build output embedded into the SEA (sea-embed-web-ui-assets). */
 export const SEA_WEB_DIST_REL = 'packages/web/dist';
+/** Shipped notices file at the build root, embedded alongside the web assets
+ * (app-e2e-sea-licences-notices-embed; ADR-019/020/023). */
+export const SEA_NOTICES_REL = 'THIRD-PARTY-NOTICES.md';
+/** Stable SEA asset key for the embedded notices file. */
+export const SEA_NOTICES_ASSET_KEY = 'THIRD-PARTY-NOTICES.md';
 
 export interface SeaPlatformInfo {
   platform: string;
@@ -121,6 +126,18 @@ export function collectWebDistAssets(distDir: string): Record<string, string> {
   return sorted;
 }
 
+/**
+ * The notices asset for the sea-config map: the shipped repo-root
+ * `THIRD-PARTY-NOTICES.md` under its stable key, or `{}` when the file is
+ * absent (the caller then refuses to build, naming the missing input —
+ * the artefact-alone licence views can never silently degrade).
+ */
+export function noticesAssetFor(root: string): Record<string, string> {
+  const noticesPath = join(root, SEA_NOTICES_REL);
+  if (!existsSync(noticesPath)) return {};
+  return { [SEA_NOTICES_ASSET_KEY]: noticesPath };
+}
+
 /** One `<sha256>  <name>` line, the format the release gate writes (ADR-028). */
 export function checksumLine(name: string, content: Buffer): string {
   return `${createHash('sha256').update(content).digest('hex')}  ${name}\n`;
@@ -204,6 +221,13 @@ export function buildSea(
   if (!existsSync(entryAbs)) {
     return { status: 2, output: `sea: CLI entry not found at ${SEA_ENTRY_REL}\n` };
   }
+  // app-e2e-sea-licences-notices-embed: the shipped notices file joins the
+  // embedded set. Checked fail-fast here — before the web build spawns —
+  // so a missing file refuses the build naming the input, with no artefact.
+  const noticesAsset = noticesAssetFor(root);
+  if (Object.keys(noticesAsset).length === 0) {
+    return { status: 2, output: `sea: ${SEA_NOTICES_REL} not found at the build root; no artefact written\n` };
+  }
   // Step 0 (sea-embed-web-ui-assets): the transparent web build. Runs
   // before any artefact is written; a failure exits non-zero here and
   // names the web-build output — never a partial or asset-less binary.
@@ -219,6 +243,7 @@ export function buildSea(
   if (Object.keys(webAssets).length === 0) {
     return { status: 2, output: `sea: ${SEA_WEB_DIST_REL} contains no files to embed; no artefact written\n` };
   }
+  const assets: Record<string, string> = { ...webAssets, ...noticesAsset };
   mkdirSync(outDir, { recursive: true });
   const bundlePath = join(outDir, SEA_BUNDLE_NAME);
   const configPath = join(outDir, SEA_CONFIG_NAME);
@@ -232,7 +257,7 @@ export function buildSea(
     const staged = join(work, 'dist', SEA_BUNDLE_NAME);
     if (!existsSync(staged)) return { status: 2, output: `sea: bundle not produced (expected ${SEA_BUNDLE_NAME})\n` };
     writeFileSync(bundlePath, readFileSync(staged));
-    writeFileSync(configPath, `${JSON.stringify(buildSeaConfig(bundlePath, binPath, webAssets), null, 2)}\n`);
+    writeFileSync(configPath, `${JSON.stringify(buildSeaConfig(bundlePath, binPath, assets), null, 2)}\n`);
     const blobbed = runBin(nodeBin, ['--experimental-sea-config', configPath], root);
     if (blobbed.status !== 0) return { status: blobbed.status, output: `sea: SEA blob generation failed\n${blobbed.output}` };
     const injected = runBin(nodeBin, ['--build-sea', configPath], root);

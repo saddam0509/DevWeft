@@ -140,8 +140,9 @@ export interface TaskTemplatesSeam {
  * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
  * `devweft about --licences`) through `createApiServer` options. Absent
  * seam, or a `null` result (notices file missing), ⇒ the route answers
- * 501 — never a fabricated empty list. The api module reads no notices
- * file itself.
+ * 501 with the dedicated `licences-unavailable` code (missing data, not
+ * an unwired write handler) — never a fabricated empty list. The api
+ * module reads no notices file itself.
  */
 export interface LicenceEntry {
   name: string;
@@ -749,6 +750,7 @@ function errorMessageFor(code: string): string {
     case 'not-found': return 'not found';
     case 'method-not-allowed': return 'method not allowed';
     case 'not-implemented': return 'write handler not wired';
+    case 'licences-unavailable': return 'licence entries unavailable';
     case 'catalogue_missing': return 'catalogue missing';
     case 'bootstrap-token-reused': return 'bootstrap token already used';
     case 'internal': return 'internal error';
@@ -1565,10 +1567,11 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           case 'licences': {
             // Notices entries (M5-02, DW-001): from the injected seam
             // (the CLI's parser over the shipped file). Absent seam or
-            // missing notices file ⇒ 501 — never a fabricated list.
+            // missing notices file ⇒ 501 with a missing-data code — never
+            // a fabricated list, and never the write-handler wording.
             const entries = internals.licences?.licences() ?? null;
             if (entries === null) {
-              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              writeEnvelope(res, 501, 'licences-unavailable', errorMessageFor('licences-unavailable'), redactor);
               return;
             }
             writeJson(res, 200, { licences: entries }, redactor);

@@ -1,0 +1,1022 @@
+{
+  "pages": {
+    "/": {
+      "route": "/",
+      "status": 200,
+      "url": "http://127.0.0.1:4173/",
+      "title": "DevWeft — Many agents. One mission.",
+      "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+      "contentType": "text/html"
+    },
+    "/docs": {
+      "route": "/docs",
+      "status": 200,
+      "url": "http://127.0.0.1:4173/docs",
+      "title": "DevWeft — Many agents. One mission.",
+      "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+      "contentType": "text/html"
+    },
+    "/install": {
+      "route": "/install",
+      "status": 200,
+      "url": "http://127.0.0.1:4173/install",
+      "title": "DevWeft — Many agents. One mission.",
+      "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+      "contentType": "text/html"
+    },
+    "/getting-started": {
+      "route": "/getting-started",
+      "status": 200,
+      "url": "http://127.0.0.1:4173/getting-started",
+      "title": "DevWeft — Many agents. One mission.",
+      "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+      "contentType": "text/html"
+    },
+    "/about": {
+      "route": "/about",
+      "status": 200,
+      "url": "http://127.0.0.1:4173/about",
+      "title": "DevWeft — Many agents. One mission.",
+      "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+      "contentType": "text/html"
+    },
+    "/README.md": {
+      "route": "/README.md",
+      "status": 200,
+      "url": "http://127.0.0.1:4173/README.md",
+      "title": "DevWeft — Many agents. One mission.",
+      "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+      "contentType": "text/html"
+    },
+    "/brand/devweft-mark.svg": {
+      "route": "/brand/devweft-mark.svg",
+      "status": 200,
+      "url": "http://127.0.0.1:4173/brand/devweft-mark.svg",
+      "title": "DevWeft",
+      "bodyStart": "",
+      "contentType": "image/svg+xml"
+    },
+    "/brand/devweft-wordmark.svg": {
+      "route": "/brand/devweft-wordmark.svg",
+      "status": 200,
+      "url": "http://127.0.0.1:4173/brand/devweft-wordmark.svg",
+      "title": "DevWeft",
+      "bodyStart": "",
+      "contentType": "image/svg+xml"
+    },
+    "/nonexistent-qa-probe": {
+      "route": "/nonexistent-qa-probe",
+      "status": 200,
+      "url": "http://127.0.0.1:4173/nonexistent-qa-probe",
+      "title": "DevWeft — Many agents. One mission.",
+      "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+      "contentType": "text/html"
+    }
+  },
+  "viewports": {
+    "desktop": {
+      "status": 200,
+      "ok": true,
+      "loadMs": 571,
+      "focus1": {
+        "tag": "A",
+        "text": "Get started — read the README",
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(217, 164, 65)"
+      },
+      "reduced": {
+        "animatedCount": 0
+      },
+      "contrasts": [
+        {
+          "label": "primary CTA text on pine bg",
+          "ratio": 12.78,
+          "fg": "#f7faf5",
+          "bg": "#123524"
+        },
+        {
+          "label": "secondary CTA text",
+          "ratio": 9.44,
+          "fg": "#1b4630",
+          "bg": "#eef2ec"
+        },
+        {
+          "label": "lede ink-soft on paper",
+          "ratio": 7.74,
+          "fg": "#3d4f42",
+          "bg": "#eef2ec"
+        },
+        {
+          "label": "figcaption ochre on pine",
+          "ratio": 5.98,
+          "fg": "#d9a441",
+          "bg": "#123524"
+        }
+      ],
+      "data": {
+        "title": "DevWeft — Many agents. One mission.",
+        "url": "http://127.0.0.1:4173/",
+        "lang": "en",
+        "meta": {
+          "description": "DevWeft — a local-first, open-source platform that runs multiple AI agents together under a single controller.",
+          "ogTitle": "DevWeft — Many agents. One mission.",
+          "ogImage": "/brand/devweft-mark.svg",
+          "ogImageAbsolute": false,
+          "viewport": "width=device-width, initial-scale=1",
+          "twitterCard": "summary"
+        },
+        "headings": [
+          {
+            "tag": "h1",
+            "text": "Many agents. One mission, woven on your machine.",
+            "id": "site-title"
+          },
+          {
+            "tag": "h2",
+            "text": "Local-first, by design",
+            "id": null
+          },
+          {
+            "tag": "h2",
+            "text": "Provider-neutral",
+            "id": null
+          },
+          {
+            "tag": "h2",
+            "text": "Human ownership",
+            "id": null
+          }
+        ],
+        "links": [
+          {
+            "text": "Get started — read the README",
+            "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md",
+            "rel": "",
+            "target": "",
+            "cls": "cta"
+          },
+          {
+            "text": "First 10 minutes guide",
+            "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md",
+            "rel": "",
+            "target": "",
+            "cls": "cta-secondary"
+          }
+        ],
+        "images": [
+          {
+            "src": "/brand/devweft-mark.svg",
+            "alt": "",
+            "role": "img",
+            "ariaLabel": "DevWeft brand mark: three threads woven into one band",
+            "complete": true,
+            "naturalW": 150,
+            "naturalH": 150,
+            "w": 72,
+            "h": 72
+          },
+          {
+            "src": "/brand/devweft-wordmark.svg",
+            "alt": "DevWeft wordmark",
+            "role": null,
+            "ariaLabel": null,
+            "complete": true,
+            "naturalW": 300,
+            "naturalH": 68,
+            "w": 160,
+            "h": 36
+          }
+        ],
+        "svgs": [
+          {
+            "cls": "weave-panel",
+            "role": "img",
+            "ariaLabel": "Diagram: three agent threads — plan, build, review — woven through one controller into a single delivered change",
+            "w": 976,
+            "h": 336
+          }
+        ],
+        "landmarks": {
+          "header": 0,
+          "nav": 0,
+          "main": 1,
+          "footer": 1,
+          "section": 2,
+          "article": 3,
+          "figure": 1
+        },
+        "h1Count": 1,
+        "scrollW": 1440,
+        "clientW": 1440,
+        "scrollH": 1475,
+        "horizOverflow": false,
+        "cta": {
+          "text": "Get started — read the README",
+          "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md",
+          "color": "rgb(247, 250, 245)",
+          "bg": "rgb(18, 53, 36)",
+          "fontSize": "15px",
+          "fontFamily": "ui-monospace, \"SF Mono\", Menlo, Consolas",
+          "rect": {
+            "x": 168,
+            "y": 490,
+            "w": 304,
+            "h": 50
+          }
+        },
+        "cta2": {
+          "text": "First 10 minutes guide",
+          "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md",
+          "color": "rgb(27, 70, 48)",
+          "bg": "rgb(238, 242, 236)",
+          "rect": {
+            "x": 488,
+            "y": 503,
+            "w": 199,
+            "h": 24
+          }
+        },
+        "lede": {
+          "color": "rgb(61, 79, 66)",
+          "bg": "rgb(238, 242, 236)",
+          "fontSize": "20px"
+        },
+        "figcaption": {
+          "color": "rgb(217, 164, 65)",
+          "bg": "rgb(18, 53, 36)",
+          "fontSize": "14px"
+        },
+        "smallText": [
+          {
+            "tag": "p",
+            "cls": "lede",
+            "text": "DevWeft is a local-first, open-source platform that runs multiple AI agents toge",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "20px"
+          },
+          {
+            "tag": "a",
+            "cls": "cta",
+            "text": "Get started — read the README",
+            "color": "rgb(247, 250, 245)",
+            "bg": "rgb(18, 53, 36)",
+            "fontSize": "15px"
+          },
+          {
+            "tag": "a",
+            "cls": "cta-secondary",
+            "text": "First 10 minutes guide",
+            "color": "rgb(27, 70, 48)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "15px"
+          },
+          {
+            "tag": "figcaption",
+            "cls": "",
+            "text": "Plan, build and review threads pass through one local controller — your code, yo",
+            "color": "rgb(217, 164, 65)",
+            "bg": "rgb(18, 53, 36)",
+            "fontSize": "14px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "One local controller owns the task store; nothing leaves your machine unless you",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "17px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "Bring the models you already have access to — free, subscription, metered or loc",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "17px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "Tasks run in per-task clones on their own branches. Merging to a protected branc",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "17px"
+          },
+          {
+            "tag": "footer",
+            "cls": "site-footer",
+            "text": "Apache-2.0 · Open source · No tracking on this site",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "14px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "Apache-2.0 · Open source · No tracking on this site",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "14px"
+          }
+        ],
+        "tapTargets": [
+          {
+            "text": "Get started — read the README",
+            "w": 304,
+            "h": 50
+          },
+          {
+            "text": "First 10 minutes guide",
+            "w": 199,
+            "h": 24
+          }
+        ],
+        "animated": 0,
+        "brandMark": {
+          "x": 168,
+          "y": 80,
+          "w": 72,
+          "h": 72
+        },
+        "textSample": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multiple AI agents together under a single controller, on the providers you already use. Get started — read the README First 10 minutes guide controller one writer plan build review Plan, build and review threads pass through one local controller — your code, your branches, your call. Local-first, by design One local controller owns the task store; nothing leaves your machine unless you configure it to. No telemetry, no mandatory cloud account. Provider-neutral Bring the models you already have access to — free, subscription, metered or local. DevWeft adds scheduling, leases and review, not another subscription. Human ownership Tasks run in per-task clones on their own branches. Merging to a protected branch is yours to approve and do — never automatic. Apache-2.0 · Open source · No tracking on this site",
+        "interactiveCount": 2,
+        "hasForm": false,
+        "noscriptPresent": true
+      },
+      "shots": {
+        "viewport": "/home/sadi/Projects/DevWeft/docs/research/evidence/website-preview-qa-2026-12-12/screenshots/desktop-1440-viewport.png",
+        "full": "/home/sadi/Projects/DevWeft/docs/research/evidence/website-preview-qa-2026-12-12/screenshots/desktop-1440-full.png"
+      }
+    },
+    "mobile": {
+      "status": 200,
+      "ok": true,
+      "loadMs": 576,
+      "focus1": {
+        "tag": "A",
+        "text": "Get started — read the README",
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(217, 164, 65)"
+      },
+      "reduced": null,
+      "contrasts": [
+        {
+          "label": "primary CTA text on pine bg",
+          "ratio": 12.78,
+          "fg": "#f7faf5",
+          "bg": "#123524"
+        },
+        {
+          "label": "secondary CTA text",
+          "ratio": 9.44,
+          "fg": "#1b4630",
+          "bg": "#eef2ec"
+        },
+        {
+          "label": "lede ink-soft on paper",
+          "ratio": 7.74,
+          "fg": "#3d4f42",
+          "bg": "#eef2ec"
+        },
+        {
+          "label": "figcaption ochre on pine",
+          "ratio": 5.98,
+          "fg": "#d9a441",
+          "bg": "#123524"
+        }
+      ],
+      "data": {
+        "title": "DevWeft — Many agents. One mission.",
+        "url": "http://127.0.0.1:4173/",
+        "lang": "en",
+        "meta": {
+          "description": "DevWeft — a local-first, open-source platform that runs multiple AI agents together under a single controller.",
+          "ogTitle": "DevWeft — Many agents. One mission.",
+          "ogImage": "/brand/devweft-mark.svg",
+          "ogImageAbsolute": false,
+          "viewport": "width=device-width, initial-scale=1",
+          "twitterCard": "summary"
+        },
+        "headings": [
+          {
+            "tag": "h1",
+            "text": "Many agents. One mission, woven on your machine.",
+            "id": "site-title"
+          },
+          {
+            "tag": "h2",
+            "text": "Local-first, by design",
+            "id": null
+          },
+          {
+            "tag": "h2",
+            "text": "Provider-neutral",
+            "id": null
+          },
+          {
+            "tag": "h2",
+            "text": "Human ownership",
+            "id": null
+          }
+        ],
+        "links": [
+          {
+            "text": "Get started — read the README",
+            "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md",
+            "rel": "",
+            "target": "",
+            "cls": "cta"
+          },
+          {
+            "text": "First 10 minutes guide",
+            "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md",
+            "rel": "",
+            "target": "",
+            "cls": "cta-secondary"
+          }
+        ],
+        "images": [
+          {
+            "src": "/brand/devweft-mark.svg",
+            "alt": "",
+            "role": "img",
+            "ariaLabel": "DevWeft brand mark: three threads woven into one band",
+            "complete": true,
+            "naturalW": 150,
+            "naturalH": 150,
+            "w": 72,
+            "h": 72
+          },
+          {
+            "src": "/brand/devweft-wordmark.svg",
+            "alt": "DevWeft wordmark",
+            "role": null,
+            "ariaLabel": null,
+            "complete": true,
+            "naturalW": 300,
+            "naturalH": 68,
+            "w": 160,
+            "h": 36
+          }
+        ],
+        "svgs": [
+          {
+            "cls": "weave-panel",
+            "role": "img",
+            "ariaLabel": "Diagram: three agent threads — plan, build, review — woven through one controller into a single delivered change",
+            "w": 214,
+            "h": 74
+          }
+        ],
+        "landmarks": {
+          "header": 0,
+          "nav": 0,
+          "main": 1,
+          "footer": 1,
+          "section": 2,
+          "article": 3,
+          "figure": 1
+        },
+        "h1Count": 1,
+        "scrollW": 390,
+        "clientW": 390,
+        "scrollH": 1715,
+        "horizOverflow": false,
+        "cta": {
+          "text": "Get started — read the README",
+          "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md",
+          "color": "rgb(247, 250, 245)",
+          "bg": "rgb(18, 53, 36)",
+          "fontSize": "15px",
+          "fontFamily": "ui-monospace, \"SF Mono\", Menlo, Consolas",
+          "rect": {
+            "x": 24,
+            "y": 465,
+            "w": 304,
+            "h": 50
+          }
+        },
+        "cta2": {
+          "text": "First 10 minutes guide",
+          "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md",
+          "color": "rgb(27, 70, 48)",
+          "bg": "rgb(238, 242, 236)",
+          "rect": {
+            "x": 24,
+            "y": 531,
+            "w": 199,
+            "h": 24
+          }
+        },
+        "lede": {
+          "color": "rgb(61, 79, 66)",
+          "bg": "rgb(238, 242, 236)",
+          "fontSize": "20px"
+        },
+        "figcaption": {
+          "color": "rgb(217, 164, 65)",
+          "bg": "rgb(18, 53, 36)",
+          "fontSize": "14px"
+        },
+        "smallText": [
+          {
+            "tag": "p",
+            "cls": "lede",
+            "text": "DevWeft is a local-first, open-source platform that runs multiple AI agents toge",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "20px"
+          },
+          {
+            "tag": "a",
+            "cls": "cta",
+            "text": "Get started — read the README",
+            "color": "rgb(247, 250, 245)",
+            "bg": "rgb(18, 53, 36)",
+            "fontSize": "15px"
+          },
+          {
+            "tag": "a",
+            "cls": "cta-secondary",
+            "text": "First 10 minutes guide",
+            "color": "rgb(27, 70, 48)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "15px"
+          },
+          {
+            "tag": "figcaption",
+            "cls": "",
+            "text": "Plan, build and review threads pass through one local controller — your code, yo",
+            "color": "rgb(217, 164, 65)",
+            "bg": "rgb(18, 53, 36)",
+            "fontSize": "14px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "One local controller owns the task store; nothing leaves your machine unless you",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "17px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "Bring the models you already have access to — free, subscription, metered or loc",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "17px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "Tasks run in per-task clones on their own branches. Merging to a protected branc",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "17px"
+          },
+          {
+            "tag": "footer",
+            "cls": "site-footer",
+            "text": "Apache-2.0 · Open source · No tracking on this site",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "14px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "Apache-2.0 · Open source · No tracking on this site",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "14px"
+          }
+        ],
+        "tapTargets": [
+          {
+            "text": "Get started — read the README",
+            "w": 304,
+            "h": 50
+          },
+          {
+            "text": "First 10 minutes guide",
+            "w": 199,
+            "h": 24
+          }
+        ],
+        "animated": 0,
+        "brandMark": {
+          "x": 24,
+          "y": 80,
+          "w": 72,
+          "h": 72
+        },
+        "textSample": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multiple AI agents together under a single controller, on the providers you already use. Get started — read the README First 10 minutes guide controller one writer plan build review Plan, build and review threads pass through one local controller — your code, your branches, your call. Local-first, by design One local controller owns the task store; nothing leaves your machine unless you configure it to. No telemetry, no mandatory cloud account. Provider-neutral Bring the models you already have access to — free, subscription, metered or local. DevWeft adds scheduling, leases and review, not another subscription. Human ownership Tasks run in per-task clones on their own branches. Merging to a protected branch is yours to approve and do — never automatic. Apache-2.0 · Open source · No tracking on this site",
+        "interactiveCount": 2,
+        "hasForm": false,
+        "noscriptPresent": true
+      },
+      "shots": {
+        "viewport": "/home/sadi/Projects/DevWeft/docs/research/evidence/website-preview-qa-2026-12-12/screenshots/mobile-390-viewport.png",
+        "full": "/home/sadi/Projects/DevWeft/docs/research/evidence/website-preview-qa-2026-12-12/screenshots/mobile-390-full.png"
+      }
+    },
+    "tablet": {
+      "status": 200,
+      "ok": true,
+      "loadMs": 587,
+      "focus1": {
+        "tag": "A",
+        "text": "Get started — read the README",
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(217, 164, 65)"
+      },
+      "reduced": null,
+      "contrasts": [
+        {
+          "label": "primary CTA text on pine bg",
+          "ratio": 12.78,
+          "fg": "#f7faf5",
+          "bg": "#123524"
+        },
+        {
+          "label": "secondary CTA text",
+          "ratio": 9.44,
+          "fg": "#1b4630",
+          "bg": "#eef2ec"
+        },
+        {
+          "label": "lede ink-soft on paper",
+          "ratio": 7.74,
+          "fg": "#3d4f42",
+          "bg": "#eef2ec"
+        },
+        {
+          "label": "figcaption ochre on pine",
+          "ratio": 5.98,
+          "fg": "#d9a441",
+          "bg": "#123524"
+        }
+      ],
+      "data": {
+        "title": "DevWeft — Many agents. One mission.",
+        "url": "http://127.0.0.1:4173/",
+        "lang": "en",
+        "meta": {
+          "description": "DevWeft — a local-first, open-source platform that runs multiple AI agents together under a single controller.",
+          "ogTitle": "DevWeft — Many agents. One mission.",
+          "ogImage": "/brand/devweft-mark.svg",
+          "ogImageAbsolute": false,
+          "viewport": "width=device-width, initial-scale=1",
+          "twitterCard": "summary"
+        },
+        "headings": [
+          {
+            "tag": "h1",
+            "text": "Many agents. One mission, woven on your machine.",
+            "id": "site-title"
+          },
+          {
+            "tag": "h2",
+            "text": "Local-first, by design",
+            "id": null
+          },
+          {
+            "tag": "h2",
+            "text": "Provider-neutral",
+            "id": null
+          },
+          {
+            "tag": "h2",
+            "text": "Human ownership",
+            "id": null
+          }
+        ],
+        "links": [
+          {
+            "text": "Get started — read the README",
+            "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md",
+            "rel": "",
+            "target": "",
+            "cls": "cta"
+          },
+          {
+            "text": "First 10 minutes guide",
+            "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md",
+            "rel": "",
+            "target": "",
+            "cls": "cta-secondary"
+          }
+        ],
+        "images": [
+          {
+            "src": "/brand/devweft-mark.svg",
+            "alt": "",
+            "role": "img",
+            "ariaLabel": "DevWeft brand mark: three threads woven into one band",
+            "complete": true,
+            "naturalW": 150,
+            "naturalH": 150,
+            "w": 72,
+            "h": 72
+          },
+          {
+            "src": "/brand/devweft-wordmark.svg",
+            "alt": "DevWeft wordmark",
+            "role": null,
+            "ariaLabel": null,
+            "complete": true,
+            "naturalW": 300,
+            "naturalH": 68,
+            "w": 160,
+            "h": 36
+          }
+        ],
+        "svgs": [
+          {
+            "cls": "weave-panel",
+            "role": "img",
+            "ariaLabel": "Diagram: three agent threads — plan, build, review — woven through one controller into a single delivered change",
+            "w": 592,
+            "h": 204
+          }
+        ],
+        "landmarks": {
+          "header": 0,
+          "nav": 0,
+          "main": 1,
+          "footer": 1,
+          "section": 2,
+          "article": 3,
+          "figure": 1
+        },
+        "h1Count": 1,
+        "scrollW": 768,
+        "clientW": 768,
+        "scrollH": 1496,
+        "horizOverflow": false,
+        "cta": {
+          "text": "Get started — read the README",
+          "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md",
+          "color": "rgb(247, 250, 245)",
+          "bg": "rgb(18, 53, 36)",
+          "fontSize": "15px",
+          "fontFamily": "ui-monospace, \"SF Mono\", Menlo, Consolas",
+          "rect": {
+            "x": 24,
+            "y": 433,
+            "w": 304,
+            "h": 50
+          }
+        },
+        "cta2": {
+          "text": "First 10 minutes guide",
+          "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md",
+          "color": "rgb(27, 70, 48)",
+          "bg": "rgb(238, 242, 236)",
+          "rect": {
+            "x": 344,
+            "y": 446,
+            "w": 199,
+            "h": 24
+          }
+        },
+        "lede": {
+          "color": "rgb(61, 79, 66)",
+          "bg": "rgb(238, 242, 236)",
+          "fontSize": "20px"
+        },
+        "figcaption": {
+          "color": "rgb(217, 164, 65)",
+          "bg": "rgb(18, 53, 36)",
+          "fontSize": "14px"
+        },
+        "smallText": [
+          {
+            "tag": "p",
+            "cls": "lede",
+            "text": "DevWeft is a local-first, open-source platform that runs multiple AI agents toge",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "20px"
+          },
+          {
+            "tag": "a",
+            "cls": "cta",
+            "text": "Get started — read the README",
+            "color": "rgb(247, 250, 245)",
+            "bg": "rgb(18, 53, 36)",
+            "fontSize": "15px"
+          },
+          {
+            "tag": "a",
+            "cls": "cta-secondary",
+            "text": "First 10 minutes guide",
+            "color": "rgb(27, 70, 48)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "15px"
+          },
+          {
+            "tag": "figcaption",
+            "cls": "",
+            "text": "Plan, build and review threads pass through one local controller — your code, yo",
+            "color": "rgb(217, 164, 65)",
+            "bg": "rgb(18, 53, 36)",
+            "fontSize": "14px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "One local controller owns the task store; nothing leaves your machine unless you",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "17px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "Bring the models you already have access to — free, subscription, metered or loc",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "17px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "Tasks run in per-task clones on their own branches. Merging to a protected branc",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "17px"
+          },
+          {
+            "tag": "footer",
+            "cls": "site-footer",
+            "text": "Apache-2.0 · Open source · No tracking on this site",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "14px"
+          },
+          {
+            "tag": "p",
+            "cls": "",
+            "text": "Apache-2.0 · Open source · No tracking on this site",
+            "color": "rgb(61, 79, 66)",
+            "bg": "rgb(238, 242, 236)",
+            "fontSize": "14px"
+          }
+        ],
+        "tapTargets": [
+          {
+            "text": "Get started — read the README",
+            "w": 304,
+            "h": 50
+          },
+          {
+            "text": "First 10 minutes guide",
+            "w": 199,
+            "h": 24
+          }
+        ],
+        "animated": 0,
+        "brandMark": {
+          "x": 24,
+          "y": 80,
+          "w": 72,
+          "h": 72
+        },
+        "textSample": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multiple AI agents together under a single controller, on the providers you already use. Get started — read the README First 10 minutes guide controller one writer plan build review Plan, build and review threads pass through one local controller — your code, your branches, your call. Local-first, by design One local controller owns the task store; nothing leaves your machine unless you configure it to. No telemetry, no mandatory cloud account. Provider-neutral Bring the models you already have access to — free, subscription, metered or local. DevWeft adds scheduling, leases and review, not another subscription. Human ownership Tasks run in per-task clones on their own branches. Merging to a protected branch is yours to approve and do — never automatic. Apache-2.0 · Open source · No tracking on this site",
+        "interactiveCount": 2,
+        "hasForm": false,
+        "noscriptPresent": true
+      },
+      "shots": {
+        "viewport": "/home/sadi/Projects/DevWeft/docs/research/evidence/website-preview-qa-2026-12-12/screenshots/tablet-768-viewport.png",
+        "full": "/home/sadi/Projects/DevWeft/docs/research/evidence/website-preview-qa-2026-12-12/screenshots/tablet-768-full.png"
+      }
+    }
+  },
+  "ctaHeadChecks": [
+    {
+      "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md",
+      "status": 200,
+      "ok": true,
+      "finalUrl": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md"
+    },
+    {
+      "href": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md",
+      "status": 200,
+      "ok": true,
+      "finalUrl": "https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md"
+    }
+  ],
+  "css": {
+    "url": "http://127.0.0.1:4173/assets/index-P3pxz3RF.css",
+    "hasReducedMotion": true,
+    "hasFocusVisible": true,
+    "bytes": 2703
+  },
+  "perf": {
+    "domContentLoaded": 38,
+    "load": 38,
+    "responseEnd": 3,
+    "transferSize": 839,
+    "encodedBodySize": 539,
+    "paints": [
+      {
+        "name": "first-paint",
+        "startTime": 24
+      },
+      {
+        "name": "first-contentful-paint",
+        "startTime": 72
+      }
+    ]
+  },
+  "findings": {
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "failedRequests": [],
+    "externalRequests": [],
+    "extraRoutesTried": [
+      {
+        "route": "/",
+        "status": 200,
+        "url": "http://127.0.0.1:4173/",
+        "title": "DevWeft — Many agents. One mission.",
+        "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+        "contentType": "text/html"
+      },
+      {
+        "route": "/docs",
+        "status": 200,
+        "url": "http://127.0.0.1:4173/docs",
+        "title": "DevWeft — Many agents. One mission.",
+        "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+        "contentType": "text/html"
+      },
+      {
+        "route": "/install",
+        "status": 200,
+        "url": "http://127.0.0.1:4173/install",
+        "title": "DevWeft — Many agents. One mission.",
+        "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+        "contentType": "text/html"
+      },
+      {
+        "route": "/getting-started",
+        "status": 200,
+        "url": "http://127.0.0.1:4173/getting-started",
+        "title": "DevWeft — Many agents. One mission.",
+        "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+        "contentType": "text/html"
+      },
+      {
+        "route": "/about",
+        "status": 200,
+        "url": "http://127.0.0.1:4173/about",
+        "title": "DevWeft — Many agents. One mission.",
+        "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+        "contentType": "text/html"
+      },
+      {
+        "route": "/README.md",
+        "status": 200,
+        "url": "http://127.0.0.1:4173/README.md",
+        "title": "DevWeft — Many agents. One mission.",
+        "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+        "contentType": "text/html"
+      },
+      {
+        "route": "/brand/devweft-mark.svg",
+        "status": 200,
+        "url": "http://127.0.0.1:4173/brand/devweft-mark.svg",
+        "title": "DevWeft",
+        "bodyStart": "",
+        "contentType": "image/svg+xml"
+      },
+      {
+        "route": "/brand/devweft-wordmark.svg",
+        "status": 200,
+        "url": "http://127.0.0.1:4173/brand/devweft-wordmark.svg",
+        "title": "DevWeft",
+        "bodyStart": "",
+        "contentType": "image/svg+xml"
+      },
+      {
+        "route": "/nonexistent-qa-probe",
+        "status": 200,
+        "url": "http://127.0.0.1:4173/nonexistent-qa-probe",
+        "title": "DevWeft — Many agents. One mission.",
+        "bodyStart": "DevWeft Many agents. One mission, woven on your machine. DevWeft is a local-first, open-source platform that runs multip",
+        "contentType": "text/html"
+      }
+    ]
+  },
+  "generatedAt": "2026-12-12T17:55:10.963Z",
+  "base": "http://127.0.0.1:4173/",
+  "playwrightVersion": "Version 1.65.1"
+}

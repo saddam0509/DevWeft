@@ -1,0 +1,152 @@
+{
+  "narrow-320": {
+    "scrollW": 320,
+    "clientW": 320,
+    "horiz": false,
+    "svgW": 144,
+    "svgH": 50,
+    "texts": [
+      {
+        "text": "controller",
+        "fontSize": "17",
+        "renderedPx": 4
+      },
+      {
+        "text": "one writer",
+        "fontSize": "13",
+        "renderedPx": 3
+      },
+      {
+        "text": "plan",
+        "fontSize": "15",
+        "renderedPx": 3
+      },
+      {
+        "text": "build",
+        "fontSize": "15",
+        "renderedPx": 3
+      },
+      {
+        "text": "review",
+        "fontSize": "15",
+        "renderedPx": 3
+      }
+    ],
+    "rects": {
+      "brand-row": {
+        "x": 24,
+        "w": 272,
+        "h": 72
+      },
+      "H1": {
+        "x": 24,
+        "w": 272,
+        "h": 151
+      },
+      "lede": {
+        "x": 24,
+        "w": 272,
+        "h": 160
+      },
+      "cta": {
+        "x": 24,
+        "w": 272,
+        "h": 74
+      },
+      "cta-secondary": {
+        "x": 24,
+        "w": 199,
+        "h": 24
+      }
+    },
+    "focus2": {
+      "tag": "A",
+      "cls": "cta-secondary",
+      "text": "First 10 minutes guide",
+      "outlineStyle": "auto",
+      "outlineWidth": "1px",
+      "outlineColor": "rgb(16, 16, 16)",
+      "boxShadow": "none"
+    }
+  },
+  "mobile-390b": {
+    "scrollW": 390,
+    "clientW": 390,
+    "horiz": false,
+    "svgW": 214,
+    "svgH": 74,
+    "texts": [
+      {
+        "text": "controller",
+        "fontSize": "17",
+        "renderedPx": 6
+      },
+      {
+        "text": "one writer",
+        "fontSize": "13",
+        "renderedPx": 4
+      },
+      {
+        "text": "plan",
+        "fontSize": "15",
+        "renderedPx": 5
+      },
+      {
+        "text": "build",
+        "fontSize": "15",
+        "renderedPx": 5
+      },
+      {
+        "text": "review",
+        "fontSize": "15",
+        "renderedPx": 5
+      }
+    ],
+    "rects": {
+      "brand-row": {
+        "x": 24,
+        "w": 342,
+        "h": 72
+      },
+      "H1": {
+        "x": 24,
+        "w": 288,
+        "h": 113
+      },
+      "lede": {
+        "x": 24,
+        "w": 342,
+        "h": 128
+      },
+      "cta": {
+        "x": 24,
+        "w": 304,
+        "h": 50
+      },
+      "cta-secondary": {
+        "x": 24,
+        "w": 199,
+        "h": 24
+      }
+    },
+    "focus2": {
+      "tag": "A",
+      "cls": "cta-secondary",
+      "text": "First 10 minutes guide",
+      "outlineStyle": "auto",
+      "outlineWidth": "1px",
+      "outlineColor": "rgb(16, 16, 16)",
+      "boxShadow": "none"
+    }
+  },
+  "noJs": {
+    "title": "DevWeft — Many agents. One mission.",
+    "bodyText": "DevWeft needs JavaScript enabled for this page. The project itself is documented in the repository README.",
+    "hasRootContent": 0
+  },
+  "zoom720proxy": {
+    "scrollW": 720,
+    "clientW": 720,
+    "horiz": false
+  }
+}

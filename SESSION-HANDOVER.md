@@ -15,12 +15,13 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-13, epoch 9)
 
-Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation` at **`ef7a1db`**.
+Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. Integration branch `docs/foundation`.
 
-- **APP-E2E defects closed + SEA-RETEST PASS:** D1/D4/D2 integrated; bare-dir `about --licences` 54 entries; evidence `docs/research/evidence/sea-notices-retest-2026-12-13/`. Workers kill→archive.
-- **Live previews:** marketing **http://127.0.0.1:4173/** ; packaged app **http://127.0.0.1:44851/** (notices binary; terminal `devweft-app-preview-notices`). Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`.
+- **APP-E2E defects closed + SEA-RETEST PASS:** D1/D4/D2 integrated; bare-dir `about --licences` 54 entries; evidence `docs/research/evidence/sea-notices-retest-2026-12-13/`.
+- **BLA Reject integrated:** evidence `docs/research/evidence/bla-assessment-2026-12-13/REPORT.md`; REGISTER row → Rejected. No SEA hardening enablement. Worker `06f9dd08` kill→archive after REVIEW.
+- **Live previews:** marketing **http://127.0.0.1:4173/** ; packaged app **http://127.0.0.1:44851/**. Bootstrap: `DEVWEFT_HOME=/tmp/devweft-sea-reinstall-sadi/home /tmp/devweft-sea-reinstall-sadi/bin/devweft ui`.
 - **M10-06:** idle worker `c5ba1b22` preserved; REVIEW `f7f40df3` OA-20 — do not force-release.
-- **In flight:** BLA assessment IMPL `a1c30da5` / worker `06f9dd08` (optional hardening only; no main-build enablement). Native Grok cutover archived.
+- **Next:** IMPL-AUDIT-02 (repository-build OpenSpec), IMPL-AUDIT-04 (watchdog CI), release-prep AUDIT-03/05/06. Native Grok cutover archived.
 
 ## Current architect continuity (2026-12-12)
 

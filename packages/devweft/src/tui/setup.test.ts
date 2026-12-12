@@ -42,3 +42,33 @@ test('present steps walk in order (scenario: Present setup steps walk in order)'
   assert.match(steps[3]?.detail ?? '', /1 role\(s\) enabled/);
   assert.match(wizardLine(steps), /Discovery:/);
 });
+
+// --- Palette setup seam (m12-tui-setup-web-settings-doctor, task 3.2):
+// the palette `setup` action name exists and maps to the local Setup
+// intent; the wizard line built from the four routes carries only
+// non-secret fields. (The full Ink palette flow is covered by the
+// app.test.ts harness test below the model checks here.)
+import { paletteActionToIntent, PALETTE_ACTIONS } from './model.ts';
+
+test('palette includes setup mapped to the local Setup wizard intent (m12 scenario: Palette Setup uses the same walk)', () => {
+  assert.ok((PALETTE_ACTIONS as readonly string[]).includes('setup'));
+  assert.deepEqual(paletteActionToIntent('setup'), { kind: 'local', label: 'Setup wizard' });
+});
+
+test('wizard line from live-shaped routes shows only non-secret fields (m12 scenario: Setup walk never shows secrets)', () => {
+  const steps = wizardStepsToTuiState({
+    discovery: { agents: [{ id: 'opencode', installed: true }], gateways: [], localServers: [] },
+    discoveryNotFound: false,
+    vault: { backend: 'keychain', locked: true, secret: 'sk-LEAK', keys: [{ name: 'omniroute' }] },
+    vaultNotFound: false,
+    recipes: { recipes: [{ id: 'free-student' }] },
+    recipesNotFound: false,
+    roles: { assignments: [{ role: 'coder', enabled: true }] },
+    rolesNotFound: false,
+  });
+  const line = wizardLine(steps);
+  assert.ok(!line.includes('sk-LEAK'), 'secret value never in the wizard line');
+  assert.match(line, /Key vault: keychain · locked/);
+  // No step detail carries a secret-shaped field.
+  for (const step of steps) assert.ok(!/secret|token|password/i.test(step.detail), `${step.id} detail is secret-free`);
+});

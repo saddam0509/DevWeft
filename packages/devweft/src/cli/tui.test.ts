@@ -336,3 +336,109 @@ test('single-project load keeps the --project behaviour (CORRECTION 2 item 1)', 
   assert.ok(calls.includes('GET /v1/tasks?project=alpha'));
   assert.ok(!calls.some((c) => c.includes('project=beta')));
 });
+
+// --- m12-tui-setup-web-settings-doctor (DW-001/DW-003/DW-024;
+// ADR-020, ADR-041 decision 7): `--setup` walks the four routes once,
+// 404 → "available after update", secrets never printed.
+
+interface SetupFixture {
+  responses: Record<string, ClientOutcome<unknown>>;
+  paths: string[];
+}
+
+function setupClient(responses: Record<string, ClientOutcome<unknown>>): { client: TuiApiClient; fixture: SetupFixture } {
+  const fixture: SetupFixture = { responses, paths: [] };
+  const client: TuiApiClient = {
+    request: async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
+      void method;
+      fixture.paths.push(path);
+      const hit = responses[path];
+      if (hit) return hit as ClientOutcome<T>;
+      return { ok: false, exitCode: 404, message: 'not found' } as ClientOutcome<T>;
+    },
+    followEvents: async () => ({ lastId: 0, interrupted: false }),
+  };
+  return { client, fixture };
+}
+
+const SETUP_RESPONSES: Record<string, ClientOutcome<unknown>> = {
+  '/v1/setup/discovery': {
+    ok: true,
+    value: {
+      agents: [{ id: 'opencode', installed: true }],
+      gateways: [{ id: 'omniroute' }],
+      localServers: [],
+    },
+  },
+  '/v1/vault/status': { ok: true, value: { backend: 'secret-service', locked: false } },
+  '/v1/recipes': { ok: true, value: { recipes: [{ id: 'free-student' }] } },
+  '/v1/roles': { ok: true, value: { assignments: [{ role: 'coder', enabled: true }] } },
+};
+
+test('tui --setup walks present routes and exits 0 (m12 scenario: CLI --setup walks present routes)', async () => {
+  const { roots } = tempRoots();
+  const { client, fixture } = setupClient({ ...SETUP_RESPONSES });
+  const { io, stdout, stderr } = captureIo();
+  const code = await runTuiCommand({ roots, args: ['--setup'], json: false, client }, io);
+  assert.equal(code, 0);
+  assert.deepEqual(fixture.paths, [
+    '/v1/setup/discovery',
+    '/v1/vault/status',
+    '/v1/recipes',
+    '/v1/roles',
+  ]);
+  const text = stdout.join('');
+  assert.match(text, /Discovery: 1 agent\(s\) installed/);
+  assert.match(text, /Key vault: secret-service/);
+  assert.match(text, /Recipes: 1 recipe\(s\) available/);
+  assert.match(text, /Roles: 1 role\(s\) enabled/);
+  assert.equal(stderr.join(''), '');
+});
+
+test('tui --setup degrades a 404 step to available after update and still exits 0 (m12 scenario: CLI --setup degrades missing routes)', async () => {
+  const { roots } = tempRoots();
+  const { client } = setupClient({
+    ...SETUP_RESPONSES,
+    '/v1/recipes': { ok: false, exitCode: 404, message: 'not found' },
+    '/v1/roles': { ok: false, exitCode: 404, message: 'not found' },
+  });
+  const { io, stdout } = captureIo();
+  const code = await runTuiCommand({ roots, args: ['--setup'], json: false, client }, io);
+  assert.equal(code, 0);
+  const text = stdout.join('');
+  assert.match(text, /Discovery: 1 agent\(s\) installed/);
+  assert.match(text, /Recipes: available after update/);
+  assert.match(text, /Roles: available after update/);
+});
+
+test('tui --setup never prints secret values (m12 scenario: Setup walk never shows secrets)', async () => {
+  const { roots } = tempRoots();
+  const { client } = setupClient({
+    ...SETUP_RESPONSES,
+    '/v1/vault/status': {
+      ok: true,
+      value: { backend: 'secret-service', locked: true, secret: 'sk-LEAK-MUST-NOT-PRINT', keys: [{ fingerprint: '…a9F2' }] },
+    },
+  });
+  const { io, stdout } = captureIo();
+  const code = await runTuiCommand({ roots, args: ['--setup'], json: false, client }, io);
+  assert.equal(code, 0);
+  const text = stdout.join('');
+  assert.ok(!text.includes('sk-LEAK-MUST-NOT-PRINT'), 'secret value never printed');
+  assert.match(text, /Key vault: secret-service · locked/);
+});
+
+test('tui --setup --json prints one line per step (m12 scenario: CLI --setup walks present routes)', async () => {
+  const { roots } = tempRoots();
+  const { client } = setupClient({ ...SETUP_RESPONSES });
+  const { io, stdout } = captureIo();
+  const code = await runTuiCommand({ roots, args: ['--setup', '--json'], json: true, client }, io);
+  assert.equal(code, 0);
+  const lines = stdout.filter((l) => l.trim() !== '');
+  assert.equal(lines.length, 4);
+  for (const line of lines) {
+    const parsed = JSON.parse(line) as { id: string; status: string; detail: string };
+    assert.equal(typeof parsed.id, 'string');
+    assert.equal(typeof parsed.detail, 'string');
+  }
+});

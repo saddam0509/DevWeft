@@ -33,12 +33,6 @@ export const SECTION_FIXTURES: Partial<Record<SectionId, SectionFixture>> = {
     summary: 'Starter recipes (free student, offline, gateway, power user) will be previewable and applicable here.',
     example: 'free-student — re-verifies every free claim at apply time',
   },
-  settings: {
-    section: 'settings',
-    route: 'project + device settings',
-    summary: 'Project switching, theme and device profile defaults will live here.',
-    example: 'device: 8 cores · 16 GB · recommended workers 4',
-  },
 };
 
 export function sectionFixture(section: SectionId): SectionFixture | undefined {

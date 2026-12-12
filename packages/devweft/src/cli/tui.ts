@@ -21,7 +21,8 @@ import type { ClientOutcome } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import { VERSION } from '../index.ts';
-import type { TuiApprovalItem, TuiMachineReading, TuiTaskRow } from '../tui/index.ts';
+import type { TuiApprovalItem, TuiMachineReading, TuiSetupStep, TuiTaskRow } from '../tui/index.ts';
+import { wizardLine, wizardStepsToTuiState } from '../tui/index.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -158,8 +159,9 @@ export interface TuiCommandOptions {
 }
 
 const TUI_USAGE =
-  'Usage: devweft tui [--project <id>] [--json]\n' +
-  '  tui   Ink bounded live view over the event stream (loopback client; degrades to plain lines when not a TTY)\n';
+  'Usage: devweft tui [--project <id>] [--json] [--setup]\n' +
+  '  tui   Ink bounded live view over the event stream (loopback client; degrades to plain lines when not a TTY)\n' +
+  '        --setup  walk the setup wizard once (discovery, vault, recipes, roles) and exit\n';
 
 interface TaskRowBody {
   id: string;
@@ -367,6 +369,52 @@ async function runDegraded(
   }
 }
 
+/**
+ * Setup walk (m12-tui-setup-web-settings-doctor, DW-001/DW-003/DW-024;
+ * ADR-020, ADR-041 decision 7): fetch discovery/vault/recipes/roles over
+ * the loopback client, project them through the terminal setup wizard
+ * model, and return the ordered steps. A route that answers 404 becomes
+ * "available after update" (`wizardStepsToTuiState`) — the walk never
+ * fails on a missing step. Secrets are never read or printed: only the
+ * wizard's step fields (counts, backend name, locked flag) are shown.
+ * Any failed route degrades the same way, so a pre-update controller
+ * still reports every remaining step.
+ */
+export async function runSetupWalk(client: TuiApiClient): Promise<TuiSetupStep[]> {
+  const [discovery, vault, recipes, roles] = await Promise.all([
+    client.request<unknown>('GET', '/v1/setup/discovery'),
+    client.request<unknown>('GET', '/v1/vault/status'),
+    client.request<unknown>('GET', '/v1/recipes'),
+    client.request<unknown>('GET', '/v1/roles'),
+  ]);
+  return wizardStepsToTuiState({
+    discovery: discovery.ok ? discovery.value : null,
+    discoveryNotFound: !discovery.ok,
+    vault: vault.ok ? vault.value : null,
+    vaultNotFound: !vault.ok,
+    recipes: recipes.ok ? recipes.value : null,
+    recipesNotFound: !recipes.ok,
+    roles: roles.ok ? roles.value : null,
+    rolesNotFound: !roles.ok,
+  });
+}
+
+/**
+ * `--setup` one-shot (m12-tui-setup-web-settings-doctor): print each step
+ * result in order and exit 0 even when some steps are unavailable. With
+ * `--json`, one JSON line per step; otherwise the sanitised wizard line.
+ * Never prints secrets.
+ */
+export async function runSetupOnce(options: TuiCommandOptions, io: CliIo, client: TuiApiClient): Promise<number> {
+  const steps = await runSetupWalk(client);
+  if (options.json) {
+    for (const step of steps) io.stdout(`${jsonLine({ id: step.id, label: step.label, status: step.status, detail: sanitize(step.detail) })}\n`);
+  } else {
+    io.stdout(`${sanitize(wizardLine(steps))}\n`);
+  }
+  return EXIT_OK;
+}
+
 export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Promise<number> {
   let values: Record<string, string | boolean>;
   let positionals: string[];
@@ -377,6 +425,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       options: {
         project: { type: 'string' },
         json: { type: 'boolean' },
+        setup: { type: 'boolean' },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
       },
@@ -409,6 +458,12 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       return connected.exitCode;
     }
     client = connected.value;
+  }
+
+  // `--setup` (m12-tui-setup-web-settings-doctor): one-shot non-
+  // interactive walk before any TTY check, so piped invocations work too.
+  if (values.setup === true) {
+    return runSetupOnce(options, io, client);
   }
 
   const stdinTTY = options.stdinIsTTY ?? process.stdin.isTTY === true;
@@ -502,6 +557,12 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       },
       taskLog: {
         getTaskLog: async (taskId) => readTaskLogLines(options.roots, taskId),
+      },
+      // m12-tui-setup-web-settings-doctor: palette `setup` runs the same
+      // live walk as `--setup`; the one-line wizard result is shown in the
+      // status overlay. Secrets never reach the line (step fields only).
+      setup: {
+        runSetupWalk: async () => wizardLine(await runSetupWalk(client)),
       },
       approver: {
         // m12-review-workflow: the confirmed approval sends the supported

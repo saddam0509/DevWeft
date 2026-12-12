@@ -86,6 +86,7 @@ import { canApprove } from './scope.ts';
 import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts, type ConnectionState } from './shell.tsx';
 import { CommandPalette } from './palette-view.tsx';
 import { DashboardView } from './dashboard-view.tsx';
+import { SettingsView } from './settings-view.tsx';
 import { VaultContainer } from './vault-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
 import { TaskSheetContainer } from './tasks-sheet.tsx';
@@ -1594,6 +1595,7 @@ function App() {
     }
     if (section === 'logs') return <LogsView onSummary={stableSummary} />;
     if (section === 'approvals') return <ApprovalsView projectId={projectId} onNotice={stableNotice} />;
+    if (section === 'settings') return <SettingsView projectId={projectId} />;
     if (section === 'skills') return <SkillsView onNotice={stableNotice} />;
     if (section === 'plugins') return <PluginsContainer onNotice={stableNotice} />;
     if (section === 'roles') {

@@ -153,6 +153,24 @@ interface RolesPreview {
 
 The default `RolesConfig` reproduces today's behaviour: every role uses the ranked eligible candidates.
 
+## Doctor
+
+`GET /v1/doctor` (read) returns the `Platform.doctor()` report — the same
+report `devweft doctor` renders. Read-only: it modifies no settings or files
+and invents no checks beyond the platform registry. An absent seam answers
+501; a failing seam answers 503 `doctor-unavailable`.
+
+```ts
+interface DoctorReport {
+  supported: boolean;                 // false when the platform is unsupported (ADR-023)
+  refusal?: string;                   // human-readable refusal reason when supported is false
+  paths: { config: string; data: string; logs: string; cache: string };
+  warnings: string[];
+  checks: Array<{ id: string; status: 'ok' | 'warn' | 'fail'; detail: string }>;
+  outboundDestinations: string[];     // registered destinations, sorted (ADR-035)
+}
+```
+
 ## Dashboard
 
 `GET /v1/dashboard` (read):

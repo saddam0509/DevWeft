@@ -1,7 +1,8 @@
-// Shell sections (M9-01, ADR-041): the twelve sidebar entries in
-// order. Providers/Roles/Vault/Recipes/Settings have no backend yet
-// (wave 9 contracts) and render the coming-next placeholder; the rest
-// are the rebuilt views. Pure data — the palette and shell import it.
+// Shell sections (M9-01, ADR-041): the thirteen sidebar entries in
+// order. Every section now has a live backend (m12-tui-setup-web-
+// settings-doctor promoted Settings); settings renders the live
+// doctor-backed view and never the coming-next fixture. Pure data —
+// the palette and shell import it.
 
 export type SectionId =
   | 'dashboard'
@@ -77,6 +78,7 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'plugins',
   'about',
   'vault',
+  'settings',
 ];
 
 export function isLiveSection(id: SectionId): boolean {

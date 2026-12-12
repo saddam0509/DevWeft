@@ -4501,6 +4501,22 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M11-04: read-scope bundled task-template catalogue (fill-only;
       // never writes the store).
       taskTemplates: activeHandler.taskTemplatesSeam(),
+      // m12-tui-setup-web-settings-doctor (DW-002/DW-023/DW-024;
+      // ADR-018/032/035): read-scope doctor report over this serve
+      // process's live roots. The platform port stays the single
+      // checker registry; this seam restates no logic and writes nothing.
+      doctor: {
+        report: () => {
+          const report = Platform.doctor({
+            env: process.env,
+            extraPaths: [roots.config, roots.data, roots.logs, roots.cache],
+          });
+          // Serve was already started over resolved roots; report those
+          // live roots rather than re-deriving a potentially different
+          // home from the current environment.
+          return { ...report, paths: roots };
+        },
+      },
       // M5-02 (DW-001; ADR-028): read-scope licence view over the shipped
       // notices file, parsed by the same logic as `devweft about
       // --licences`; a missing file reports null (⇒ 501), never [].

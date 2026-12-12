@@ -69,12 +69,30 @@ test('id and projectId are required', () => {
 test('incomplete draft stays out of the scheduler (scenario: Incomplete draft stays out of the scheduler)', () => {
   const h = harness();
   h.controller.createTask({ id: 'inc', projectId: 'p1', objective: 'Only objective' });
-  const before = h.store.listEvents({ projectId: 'p1' }).length;
-  h.controller.tick();
+  const result = h.controller.tick();
   const row = h.store.getTask('inc');
   assert.equal(row?.status, 'draft');
-  assert.equal(h.store.listEvents({ projectId: 'p1' }).length, before);
   assert.equal(h.store.currentLease('inc'), null);
+  // Continuous-scheduling: the tick records exactly the deduplicated blocker
+  // and classification events for the incomplete draft — one each, no flood.
+  const blockers = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'queue-blocker' && e.taskId === 'inc');
+  assert.equal(blockers.length, 1);
+  const payload = blockers[0]?.payload as { classification?: string; missingFields?: string[] };
+  assert.equal(payload.classification, 'missing-decomposition');
+  assert.deepEqual(payload.missingFields, ['acceptanceCriteria']);
+  assert.equal(result.queueState?.[0]?.classification, 'missing-decomposition');
+  assert.equal(result.queueState?.[0]?.projectId, 'p1');
+  h.controller.tick();
+  assert.equal(
+    h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'queue-blocker' && e.taskId === 'inc').length,
+    1,
+    'repeated ticks never flood the blocker event',
+  );
+  assert.equal(
+    h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'queue-reconciled').length,
+    1,
+    'repeated ticks never flood the classification event',
+  );
   h.cleanup();
 });
 

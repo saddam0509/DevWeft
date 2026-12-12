@@ -62,7 +62,7 @@ export interface TaskInput {
   branch?: string | undefined;
   baseRef?: string | undefined;
   costCeiling?: unknown;
-  /** Leasing role for eligibility; default `worker`. Held in memory (no store column yet). */
+  /** Leasing role for eligibility; default `worker`. Persisted on the task row (migration 15). */
   role?: ('worker' | 'architect' | 'reviewer') | undefined;
   minContext?: number | undefined;
   requireReasoning?: boolean | undefined;
@@ -158,6 +158,33 @@ export interface CheckpointCallInput {
   stopWork?: boolean;
 }
 
+/**
+ * Empty-runnable-queue classification (ops-continuous-scheduler-reliability):
+ * why a tick leased nothing, per project. `complete` requires every task
+ * terminal (or none); `inactivity` is expected while work is leased/running.
+ */
+export type QueueClassificationKind =
+  | 'complete'
+  | 'inactivity'
+  | 'awaiting-review'
+  | 'recoverable-failure'
+  | 'quota'
+  | 'missing-decomposition'
+  | 'unresolved-dependencies'
+  | 'owner-only';
+
+/** One project's empty-queue classification on a tick result (additive, D2). */
+export interface QueueClassification {
+  projectId: string;
+  classification: QueueClassificationKind;
+  /** All outstanding (non-terminal) task ids in the project, id order. */
+  taskIds: string[];
+  /** Reasons for the headline class, e.g. quota reasons or blocker texts. */
+  reasons: string[];
+  /** Every outstanding id grouped by class (D1 payload parity). */
+  groups: Record<string, { taskIds: string[]; reasons: string[] }>;
+}
+
 /** Outcome of one scheduler tick, by task id. */
 export interface TickResult {
   promoted: string[];
@@ -167,6 +194,14 @@ export interface TickResult {
   returnedToReady: string[];
   retried: string[];
   checkpointReleased: string[];
+  /**
+   * Additive empty-queue reconciliation outcome (ops-continuous-scheduler
+   * D2): one entry per project with nothing leased this tick and nothing
+   * `leased`/`running` after the tick — or `inactivity` entries while work
+   * runs. Absent when every project leased work this tick. Existing fields
+   * keep their meaning; no consumer needs to change.
+   */
+  queueState?: QueueClassification[] | undefined;
 }
 
 // ---------------------------------------------------------------------------

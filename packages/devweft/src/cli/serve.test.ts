@@ -4,11 +4,18 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { candidatesFromConfig, mergeOverlayCandidates, removeOwnedDiscoveryFiles } from './serve.ts';
+import { candidatesFromConfig, createServeDispatcher, mergeOverlayCandidates, removeOwnedDiscoveryFiles } from './serve.ts';
+import type { ServeDispatcherOptions } from './serve.ts';
 import { loadConfig, setConfigValue } from '../config/index.ts';
 import { eligible, priceClass } from '../models/index.ts';
-import type { EligibilityContext } from '../models/index.ts';
+import type { Candidate, EligibilityContext } from '../models/index.ts';
 import { Platform } from '../platform/index.ts';
+import { openStore } from '../store/index.ts';
+import { createController } from '../controller/index.ts';
+import { createLogger } from '../log/index.ts';
+import type { ExecutionBackend, ExecutionHandle, StartInput } from '../execution/index.ts';
+import { defaultRolesConfig } from '../roles/index.ts';
+import type { RolesConfig } from '../roles/index.ts';
 
 const REPO_ROOT = resolve(new URL('.', import.meta.url).pathname, '../../../..');
 const MAIN = join(REPO_ROOT, 'packages/devweft/src/main.ts');
@@ -208,6 +215,266 @@ test('Fix A end-to-end: unknown configured runner stays ready without a lease', 
       child.on('close', () => { clearTimeout(timer); resolvePromise(); });
     });
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// ops-continuous-scheduler-reliability task 5.1: per-task dispatch isolation.
+// A throwing launch records `attempt-refused` for that task and the loop
+// continues; a `running` task with no live attempt is refused the same way;
+// a blocked coder chain refuses only its launches naming the role.
+// ---------------------------------------------------------------------------
+
+function fakeCandidate(model: string, over: Partial<Candidate> = {}): Candidate {
+  return {
+    provider: 'fakeprov',
+    model,
+    entry: { cost: { input: 0, output: 0 }, tool_call: true, reasoning: true, limit: { context: 128000 } },
+    listed: true,
+    overlay: { access: 'api-key', trainsOnPrompts: false },
+    account: { id: 'acct-a', signedIn: true },
+    ...over,
+  };
+}
+
+function handleFor(input: StartInput): ExecutionHandle {
+  let exitResolve!: (exit: { code: number | null; signal: string | null; reason: 'completed'; level: 'L0' }) => void;
+  const exit = new Promise<{ code: number | null; signal: string | null; reason: 'completed'; level: 'L0' }>((res) => { exitResolve = res; });
+  return {
+    pid: process.pid,
+    level: 'L0',
+    label: `fake-${input.taskId}`,
+    taskId: input.taskId,
+    attempt: 1,
+    exit,
+    onOutput: () => undefined,
+    taskComplete: Promise.resolve(false),
+    checkpoints: Promise.resolve(0),
+    // Test-only hook: resolve the exit promise once the dispatcher has
+    // recorded launch evidence (dispatchLeased awaits the exit).
+    __complete: () => exitResolve({ code: 0, signal: null, reason: 'completed', level: 'L0' }),
+  } as ExecutionHandle & { __complete: () => void };
+}
+
+test('serve dispatch isolation: throwing launch refuses per-task and siblings still launch (task 5.1)', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-dispatch-iso-'));
+  const store = openStore(join(dir, 'store.db'));
+  const candidates = [fakeCandidate('m1'), fakeCandidate('m2')];
+  const controller = createController(store, {
+    candidates,
+    projects: [{ id: 'p1', trainingConsent: true }],
+  });
+  const logger = createLogger({ filePath: join(dir, 'logs', 'controller.jsonl'), tasksRoot: join(dir, 'logs', 'tasks') });
+  const started: string[] = [];
+  const handles = new Map<string, ExecutionHandle & { __complete: () => void }>();
+  const backend: ExecutionBackend = {
+    async start(input) {
+      started.push(input.taskId);
+      if (input.taskId === 'bad') throw new Error('sandbox exploded for bad');
+      const handle = handleFor(input);
+      handles.set(input.taskId, handle);
+      // Resolve the exit after the dispatcher's launch bookkeeping lands.
+      setTimeout(() => handle.__complete(), 10);
+      return handle;
+    },
+    async stop() { /* already exited */ },
+    async versionCheck() {
+      return { definitionId: 'opencode', foundVersion: '2.4.4', inRange: true, available: true, detail: '' };
+    },
+    definitions() {
+      return [{ id: 'opencode', command: 'fake', buildArgs: () => [], versionArgs: ['--version'], versionOutput: (o) => (/(\d+\.\d+\.\d+)/.exec(o)?.[1] ?? null), testedRange: '>=2.4.0 <2.5.0' }];
+    },
+  };
+  const opts: ServeDispatcherOptions = {
+    store, controller, logger,
+    checkoutsRoot: join(dir, 'checkouts'),
+    runtimeRoot: join(dir, 'runtime'),
+    candidates,
+    repositories: { p1: join(dir, 'repo') },
+    backend,
+    checkoutProvider: {
+      async create(input) {
+        return {
+          path: join(input.checkoutsRoot, input.projectId, input.taskId),
+          branch: `task/${input.taskId}-x`,
+          repositoryPath: input.repositoryPath,
+          objectsPath: join(input.repositoryPath, '.git', 'objects'),
+          writablePaths: [],
+          readOnlyPaths: [],
+        };
+      },
+      async remove() { /* no-op */ },
+    },
+  };
+  const dispatcher = createServeDispatcher(opts);
+  try {
+    controller.createTask({ id: 'bad', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    controller.createTask({ id: 'good', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    controller.tick(); // leases both (id order: bad, good)
+    assert.ok(store.currentLease('bad'));
+    assert.ok(store.currentLease('good'));
+    // A third task is running with a live lease but no dispatcher attempt:
+    // the running-without-live-attempt refusal must also be per-task.
+    controller.createTask({ id: 'stuck', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    controller.tick();
+    const stuckLease = store.currentLease('stuck');
+    assert.ok(stuckLease);
+    controller.markRunning('stuck', stuckLease.owner, stuckLease.token);
+
+    const results = await dispatcher.dispatchLeased();
+    const byTask = new Map(results.map((r) => [r.taskId, r]));
+    assert.equal(byTask.get('bad')?.outcome, 'refused');
+    assert.match(byTask.get('bad')?.reason ?? '', /sandbox exploded for bad/);
+    assert.equal(byTask.get('good')?.outcome, 'launched', 'sibling still launches after the throw');
+    assert.ok(started.includes('good'));
+    // stuck: refused under its lease and recorded (never relaunched under
+    // the same token) — the delta spec requires the refusal to be recorded.
+    assert.equal(byTask.get('stuck')?.outcome, 'refused');
+    assert.equal(byTask.get('stuck')?.reason, 'running-without-live-attempt');
+    assert.equal(started.includes('stuck'), false, 'running task is never relaunched');
+    const stuckRefused = store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-refused' && e.taskId === 'stuck');
+    assert.equal(stuckRefused.length, 1, 'running refusal recorded exactly once per token/attempt');
+
+    const refused = store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-refused' && e.taskId === 'bad');
+    assert.equal(refused.length, 1, 'throwing launch records exactly one attempt-refused');
+    const payload = refused[0]?.payload as { reason?: string; token?: number; attempt?: number };
+    assert.match(payload.reason ?? '', /sandbox exploded for bad/);
+    assert.equal(payload.token, store.currentLease('bad')?.token);
+    assert.equal(payload.attempt, 1);
+
+    const launched = store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-launched' && e.taskId === 'good');
+    assert.equal(launched.length, 1, 'good sibling launch evidence recorded');
+  } finally {
+    await dispatcher.shutdown().catch(() => undefined);
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('serve dispatch isolation: blocked coder chain refuses per-task naming the role (task 5.1)', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-dispatch-coder-'));
+  const store = openStore(join(dir, 'store.db'));
+  const candidates = [fakeCandidate('m1')];
+  const controller = createController(store, {
+    candidates,
+    projects: [{ id: 'p1', trainingConsent: true }],
+  });
+  const logger = createLogger({ filePath: join(dir, 'logs', 'controller.jsonl'), tasksRoot: join(dir, 'logs', 'tasks') });
+  const blockedRoles: RolesConfig = {
+    version: 1,
+    assignments: defaultRolesConfig().assignments.map((a) => (a.role === 'coder' ? { ...a, enabled: true, chain: ['fakeprov/missing-0'] } : a)),
+  };
+  const backend: ExecutionBackend = {
+    async start() { throw new Error('must not be called for a blocked coder chain'); },
+    async stop() { /* no-op */ },
+    async versionCheck() { return { definitionId: 'opencode', foundVersion: '2.4.4', inRange: true, available: true, detail: '' }; },
+    definitions() {
+      return [{ id: 'opencode', command: 'fake', buildArgs: () => [], versionArgs: ['--version'], versionOutput: (o) => (/(\d+\.\d+\.\d+)/.exec(o)?.[1] ?? null), testedRange: '>=2.4.0 <2.5.0' }];
+    },
+  };
+  const dispatcher = createServeDispatcher({
+    store, controller, logger,
+    checkoutsRoot: join(dir, 'checkouts'),
+    runtimeRoot: join(dir, 'runtime'),
+    candidates,
+    repositories: { p1: join(dir, 'repo') },
+    backend,
+    roles: () => blockedRoles,
+    checkoutProvider: {
+      async create(input) {
+        return { path: join(input.checkoutsRoot, input.projectId, input.taskId), branch: `task/${input.taskId}-x`, repositoryPath: input.repositoryPath, objectsPath: '', writablePaths: [], readOnlyPaths: [] };
+      },
+      async remove() { /* no-op */ },
+    },
+  });
+  try {
+    controller.createTask({ id: 't1', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    controller.createTask({ id: 't2', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    controller.tick();
+    assert.ok(store.currentLease('t1'));
+    assert.ok(store.currentLease('t2'));
+    const results = await dispatcher.dispatchLeased();
+    assert.equal(results.length, 2, 'every leased id is attempted in one pass');
+    for (const r of results) {
+      assert.equal(r.outcome, 'refused');
+      assert.equal(r.reason, 'no-eligible-candidate');
+    }
+    const refused = store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-refused');
+    assert.equal(refused.length, 2);
+    for (const e of refused) {
+      const payload = e.payload as { reason?: string; role?: string };
+      assert.equal(payload.role, 'coder');
+    }
+  } finally {
+    await dispatcher.shutdown().catch(() => undefined);
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('serve dispatch isolation: missing repository refuses per-task while sibling launches (task 5.1, delta scenario)', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dw-dispatch-missingrepo-'));
+  const store = openStore(join(dir, 'store.db'));
+  const candidates = [fakeCandidate('m1')];
+  const controller = createController(store, {
+    candidates,
+    projects: [
+      { id: 'p1', trainingConsent: true },
+      { id: 'orphan', trainingConsent: true },
+    ],
+  });
+  const logger = createLogger({ filePath: join(dir, 'logs', 'controller.jsonl'), tasksRoot: join(dir, 'logs', 'tasks') });
+  const handles = new Map<string, ExecutionHandle & { __complete: () => void }>();
+  const backend: ExecutionBackend = {
+    async start(input) {
+      const handle = handleFor(input);
+      handles.set(input.taskId, handle);
+      setTimeout(() => handle.__complete(), 10);
+      return handle;
+    },
+    async stop() { /* already exited */ },
+    async versionCheck() { return { definitionId: 'opencode', foundVersion: '2.4.4', inRange: true, available: true, detail: '' }; },
+    definitions() {
+      return [{ id: 'opencode', command: 'fake', buildArgs: () => [], versionArgs: ['--version'], versionOutput: (o) => (/(\d+\.\d+\.\d+)/.exec(o)?.[1] ?? null), testedRange: '>=2.4.0 <2.5.0' }];
+    },
+  };
+  const dispatcher = createServeDispatcher({
+    store, controller, logger,
+    checkoutsRoot: join(dir, 'checkouts'),
+    runtimeRoot: join(dir, 'runtime'),
+    candidates,
+    // `orphan` deliberately has no repository configured.
+    repositories: { p1: join(dir, 'repo') },
+    backend,
+    checkoutProvider: {
+      async create(input) {
+        return { path: join(input.checkoutsRoot, input.projectId, input.taskId), branch: `task/${input.taskId}-x`, repositoryPath: input.repositoryPath, objectsPath: '', writablePaths: [], readOnlyPaths: [] };
+      },
+      async remove() { /* no-op */ },
+    },
+  });
+  try {
+    controller.createTask({ id: 'a-orphan', projectId: 'orphan', objective: 'o', acceptanceCriteria: 'a' });
+    controller.createTask({ id: 'b-good', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a' });
+    controller.tick();
+    assert.ok(store.currentLease('a-orphan'));
+    assert.ok(store.currentLease('b-good'));
+    const results = await dispatcher.dispatchLeased();
+    const byTask = new Map(results.map((r) => [r.taskId, r]));
+    assert.equal(byTask.get('a-orphan')?.outcome, 'refused');
+    assert.equal(byTask.get('a-orphan')?.reason, 'no-repository-configured');
+    assert.equal(byTask.get('b-good')?.outcome, 'launched', 'launchable sibling still launches');
+    assert.equal(handles.has('b-good'), true);
+    const refused = store.listEvents({ projectId: 'orphan' }).filter((e) => e.kind === 'attempt-refused' && e.taskId === 'a-orphan');
+    assert.equal(refused.length, 1);
+    assert.equal(
+      store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'attempt-launched' && e.taskId === 'b-good').length,
+      1,
+    );
+  } finally {
+    await dispatcher.shutdown().catch(() => undefined);
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

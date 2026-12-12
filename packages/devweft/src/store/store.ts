@@ -486,6 +486,21 @@ CREATE TABLE vault_keys (
 CREATE INDEX vault_keys_provider_idx ON vault_keys(provider);
 `;
 
+/**
+ * Schema version 15 (ops-continuous-scheduler-reliability, ADR-017/021):
+ * durable per-task eligibility context. The controller used to hold
+ * role/minContext/requireReasoning in memory only, so a restart silently
+ * reverted a non-default context to `worker`/unset. `role` backfills to
+ * today's in-memory default (`worker`); `min_context`/`require_reasoning`
+ * stay NULL when unset, preserving the "fall back to project settings"
+ * behaviour exactly. Booleans are 0/1/NULL (STRICT tables).
+ */
+const MIGRATION_15_SQL = `
+ALTER TABLE tasks ADD COLUMN role TEXT NOT NULL DEFAULT 'worker';
+ALTER TABLE tasks ADD COLUMN min_context INTEGER;
+ALTER TABLE tasks ADD COLUMN require_reasoning INTEGER;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -507,6 +522,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 13, sql: MIGRATION_13_SQL },
   // M9-02 key vault metadata (migration 14).
   { version: 14, sql: MIGRATION_14_SQL },
+  // ops-continuous-scheduler: durable task eligibility context (migration 15).
+  { version: 15, sql: MIGRATION_15_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -542,6 +559,10 @@ interface TaskDbRow {
   attempt: number;
   created_at: number;
   updated_at: number;
+  /** Migration 15 eligibility context (absent on pre-migration rows read raw). */
+  role?: string | null;
+  min_context?: number | null;
+  require_reasoning?: number | null;
 }
 
 interface CheckpointDbRow {
@@ -1140,6 +1161,11 @@ function toTask(row: TaskDbRow): TaskRow {
     attempt: row.attempt,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    // Migration 15 eligibility context; rows from a pre-15 file read back
+    // with the backfilled defaults (worker / null / null).
+    role: row.role ?? 'worker',
+    minContext: row.min_context ?? null,
+    requireReasoning: row.require_reasoning === null || row.require_reasoning === undefined ? null : row.require_reasoning !== 0,
   };
 }
 
@@ -1665,8 +1691,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       db.prepare(
         `INSERT INTO tasks(id, project_id, title, objective, source_requirement, scope_in, scope_out,
            acceptance_criteria, expected_tests, dependencies_json, selected_skills_json, status, branch,
-           base_ref, cost_ceiling_json, attempt, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           base_ref, cost_ceiling_json, attempt, created_at, updated_at, role, min_context, require_reasoning)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         row.id,
         row.projectId,
@@ -1686,6 +1712,9 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         row.attempt ?? 0,
         row.createdAt ?? ts,
         row.updatedAt ?? ts,
+        row.role ?? 'worker',
+        row.minContext ?? null,
+        row.requireReasoning === undefined || row.requireReasoning === null ? null : row.requireReasoning ? 1 : 0,
       );
     },
 

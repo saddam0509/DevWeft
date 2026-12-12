@@ -588,7 +588,29 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     // the M8-04 re-dispatch intent is preserved.)
     if (row.status === 'running') {
       logger.log('warn', 'serve', 'attempt already exited: refusing relaunch under same lease', { task: taskId, token: lease.token, attempt: row.attempt ?? 1 });
-      return null;
+      // Per-task dispatch isolation (D6): record the refusal against this
+      // task alone (deduplicated by token+attempt — the condition persists
+      // until expiry/reconciliation, and the 1 s serve loop must not flood
+      // the store). The loop continues to sibling leased tasks.
+      const reason = 'running-without-live-attempt';
+      const alreadyRecorded = store
+        .listEvents({ projectId: row.projectId })
+        .some((e) =>
+          e.kind === 'attempt-refused' && e.taskId === taskId &&
+          (e.payload as { token?: unknown; attempt?: unknown; reason?: unknown } | null)?.token === lease.token &&
+          (e.payload as { attempt?: unknown } | null)?.attempt === (row.attempt ?? 1) &&
+          (e.payload as { reason?: unknown } | null)?.reason === reason,
+        );
+      if (!alreadyRecorded) {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'attempt-refused',
+          actor: 'scheduler',
+          payload: { token: lease.token, attempt: row.attempt ?? 1, reason },
+        });
+      }
+      return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason };
     }
 
     const attemptId = `${taskId}-${row.attempt ?? 1}`;
@@ -1006,8 +1028,30 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         const results: DispatchResult[] = [];
         for (const taskId of [...taskIds].sort()) {
           const before = new Set(live.keys());
-          const result = await dispatchOne(taskId);
-          if (result) results.push(result);
+          // Per-task dispatch isolation (D6): a throwing launch path is
+          // recorded against that task alone and never aborts the pass —
+          // every leased id is attempted in one pass, in sorted order.
+          try {
+            const result = await dispatchOne(taskId);
+            if (result) results.push(result);
+          } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err);
+            const row = store.getTask(taskId);
+            const lease = store.currentLease(taskId);
+            if (row && lease) {
+              try {
+                store.appendEvent({
+                  projectId: row.projectId,
+                  taskId,
+                  kind: 'attempt-refused',
+                  actor: 'scheduler',
+                  payload: { token: lease.token, attempt: row.attempt ?? 1, reason },
+                });
+              } catch { /* store closing: the loop still continues */ }
+            }
+            logger.log('warn', 'serve', 'dispatch failed for task; continuing pass', { task: taskId, reason });
+            results.push({ taskId, token: lease?.token ?? 0, attempt: row?.attempt ?? 1, outcome: 'refused', reason });
+          }
           for (const key of live.keys()) {
             if (!before.has(key)) {
               const rec = live.get(key);

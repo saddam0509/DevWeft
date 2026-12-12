@@ -79,6 +79,88 @@ test('newer database is refused (scenario: Newer database is refused)', () => {
   }
 });
 
+test('migration 15 persists task eligibility context columns (scenario: Durable scheduler context)', () => {
+  const dir = tmpDir();
+  try {
+    const file = join(dir, 'devweft.db');
+    const store: Store = openStore(file);
+    assert.equal(store.schemaVersion(), 15);
+    assert.equal(LATEST_SCHEMA_VERSION, 15);
+    store.insertTask({
+      id: 'ctx1',
+      projectId: 'p1',
+      title: null,
+      objective: 'o',
+      sourceRequirement: null,
+      scopeIn: null,
+      scopeOut: null,
+      acceptanceCriteria: 'a',
+      expectedTests: null,
+      dependencies: null,
+      selectedSkills: null,
+      status: 'draft',
+      branch: null,
+      baseRef: null,
+      costCeiling: null,
+      attempt: 0,
+      role: 'reviewer',
+      minContext: 64000,
+      requireReasoning: true,
+    });
+    const row = store.getTask('ctx1');
+    assert.equal(row?.role, 'reviewer');
+    assert.equal(row?.minContext, 64000);
+    assert.equal(row?.requireReasoning, true);
+    // Defaults for rows written without context: the v15 defaults backfill.
+    store.insertTask({
+      id: 'ctx2',
+      projectId: 'p1',
+      title: null,
+      objective: 'o',
+      sourceRequirement: null,
+      scopeIn: null,
+      scopeOut: null,
+      acceptanceCriteria: 'a',
+      expectedTests: null,
+      dependencies: null,
+      selectedSkills: null,
+      status: 'draft',
+      branch: null,
+      baseRef: null,
+      costCeiling: null,
+      attempt: 0,
+    });
+    const plain = store.getTask('ctx2');
+    assert.equal(plain?.role, 'worker');
+    assert.equal(plain?.minContext, null);
+    assert.equal(plain?.requireReasoning, null);
+    store.close();
+
+    // Forward-only (ADR-017): a v14 file opens, migrates to 15, and rows
+    // written before the migration read back with today's defaults.
+    const oldFile = join(dir, 'old.db');
+    const raw = new DatabaseSync(oldFile);
+    raw.exec(`CREATE TABLE schema_version(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL) STRICT; INSERT INTO schema_version VALUES (1, 0); PRAGMA user_version = 1;`);
+    raw.exec('CREATE TABLE tasks (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT, objective TEXT, source_requirement TEXT, scope_in TEXT, scope_out TEXT, acceptance_criteria TEXT, expected_tests TEXT, dependencies_json TEXT, selected_skills_json TEXT, status TEXT NOT NULL, branch TEXT, base_ref TEXT, cost_ceiling_json TEXT, attempt INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL) STRICT;');
+    raw.prepare('INSERT INTO tasks(id, project_id, objective, acceptance_criteria, status, attempt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('old1', 'p1', 'o', 'a', 'draft', 0, 1, 1);
+    raw.close();
+    const upgraded = openStore(oldFile);
+    assert.equal(upgraded.schemaVersion(), 15);
+    assert.equal(upgraded.getTask('old1')?.role, 'worker', 'pre-migration rows backfill the worker default');
+    assert.equal(upgraded.getTask('old1')?.minContext, null);
+    upgraded.close();
+
+    // A newer-than-known database is still refused after v15.
+    const newerFile = join(dir, 'newer.db');
+    const newer = new DatabaseSync(newerFile);
+    newer.exec('CREATE TABLE schema_version(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL) STRICT; INSERT INTO schema_version VALUES (99, 0);');
+    newer.close();
+    assert.throws(() => openStore(newerFile), /newer/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test('a failed migration leaves the previous version (scenario: A failed migration leaves the previous version)', () => {
   const dir = tmpDir();
   try {

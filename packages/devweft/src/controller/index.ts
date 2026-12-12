@@ -4,6 +4,8 @@
 // worker spawning (M1-10), checkout (M1-09), HTTP API (M1-07), CLI (M1-11)
 // and restart reconciliation (M1-12) consume this port later.
 export { createController, buildSupervisionView } from './controller.ts';
+export { classifyEmptyQueue } from './classify.ts';
+export type { ClassifyInput } from './classify.ts';
 export { reconcileStartup, createLinuxProcessIdentityProbe } from './reconcile.ts';
 export { StaleTokenError } from '../store/index.ts';
 export type { Store, TaskRow } from '../store/index.ts';
@@ -18,6 +20,8 @@ export type {
   ControllerOptions,
   InterruptedAttempt,
   LeadershipReconcileEntry,
+  QueueClassification,
+  QueueClassificationKind,
   ProcessIdentityProbe,
   ProcessIdentityVerdict,
   ProjectSettings,

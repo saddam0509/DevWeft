@@ -87,6 +87,16 @@ export interface TaskRow {
   attempt?: number;
   createdAt?: number;
   updatedAt?: number;
+  /**
+   * Persisted per-task eligibility context (ops-continuous-scheduler D3,
+   * migration 15): leasing role, minimum context, reasoning requirement.
+   * Written by `createTask`; read back by `leaseTask` so a restarted
+   * controller evaluates the task with its stored context, not defaults.
+   * Absent/`null` means the historical default (`worker`, unset, unset).
+   */
+  role?: 'worker' | 'architect' | 'reviewer' | string | null;
+  minContext?: number | null;
+  requireReasoning?: boolean | null;
 }
 
 /** Input for `acquireLease`. */

@@ -7,9 +7,11 @@
 // from the store alone. Node built-ins only; no network calls; no processes
 // (worker spawning is M1-10, checkout is M1-09, restart reconciliation is
 // M1-12).
-import { eligible } from '../models/index.ts';
-import type { Candidate, SpendPolicy } from '../models/index.ts';
+import { eligible, recoveryCandidates } from '../models/index.ts';
+import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
 import type { Lease, Store, TaskRow } from '../store/index.ts';
+import { classifyEmptyQueue, dependencyIdsOf, missingFieldsOf, ownerActionFor } from './classify.ts';
+import type { QueueClassification } from './types.ts';
 import { reconcileLeadership } from '../leadership/index.ts';
 import type { LeadershipDeps } from '../leadership/index.ts';
 import { IllegalTransitionError, ValidationError } from './types.ts';
@@ -104,7 +106,9 @@ export function createController(store: Store, options: ControllerOptions = {}):
     throw new ValidationError('maxConcurrentPerProject must not be negative');
   }
 
-  // Eligibility inputs held in memory (no store column yet — see types.ts).
+  // Eligibility context is persisted on the task row (migration 15, D3):
+  // `createTask` writes role/minContext/requireReasoning and `leaseTask`
+  // reads the row — a restarted controller leases with the stored context.
   const taskCtx = new Map<string, { role: 'worker' | 'architect' | 'reviewer'; minContext?: number | undefined; requireReasoning?: boolean | undefined }>();
 
   // Blocked-state signatures (M8-05, #79): the last `no-eligible-candidate`
@@ -112,9 +116,108 @@ export function createController(store: Store, options: ControllerOptions = {}):
   // the blocked state starts or its reasons change — never once per tick
   // with an identical payload (the ~1/s flood bloated the store, logs and
   // SSE). Cleared when the task leases or leaves the tick's leasing phase,
-  // so blocking again later emits a fresh event. In-memory like `taskCtx`:
-  // a restarted controller re-emits once per blocked task.
+  // so blocking again later emits a fresh event. The map is seeded lazily
+  // from the store's latest `no-eligible-candidate` event on first use
+  // after a restart, so unchanged blocked states stay silent (D3).
   const blockedSignatures = new Map<string, string>();
+  const seededSignatures = new Set<string>();
+
+  /** Latest stored `no-eligible-candidate` payload signature for a task (D3 re-derivation). */
+  function storedBlockedSignature(taskId: string, projectId: string): string | undefined {
+    let latest: { payload?: unknown } | undefined;
+    for (const e of store.listEvents({ projectId })) {
+      if (e.kind === 'no-eligible-candidate' && e.taskId === taskId) latest = e;
+    }
+    if (!latest) return undefined;
+    const p = (latest.payload ?? {}) as { reasons?: unknown; candidateCount?: unknown; recoveryProvider?: unknown };
+    const reasons = Array.isArray(p.reasons) ? (p.reasons as string[]) : [];
+    const count = typeof p.candidateCount === 'number' ? p.candidateCount : 0;
+    return `${reasons.join(',')}#${count}#${typeof p.recoveryProvider === 'string' ? p.recoveryProvider : ''}`;
+  }
+
+  function seedBlockedSignature(taskId: string, projectId: string): void {
+    if (seededSignatures.has(taskId)) return;
+    seededSignatures.add(taskId);
+    if (blockedSignatures.has(taskId)) return;
+    const sig = storedBlockedSignature(taskId, projectId);
+    if (sig !== undefined) blockedSignatures.set(taskId, sig);
+  }
+
+  /**
+   * This tick's reasons per task for the classification pass: the payload
+   * reasons of the latest stored `no-eligible-candidate` event per task
+   * (re-derived from the store, D3), updated by this tick's leasing.
+   */
+  function noEligibleReasonsFor(projectId: string, tickReasons: Record<string, string[]>): Record<string, string[]> {
+    const out: Record<string, string[]> = { ...tickReasons };
+    for (const e of store.listEvents({ projectId })) {
+      if (e.kind !== 'no-eligible-candidate' || !e.taskId) continue;
+      if (out[e.taskId] !== undefined) continue;
+      const p = (e.payload ?? {}) as { reasons?: unknown };
+      if (Array.isArray(p.reasons)) out[e.taskId] = p.reasons as string[];
+    }
+    return out;
+  }
+
+  /** Latest blocked-transition reasons per task (owner-only evidence), from the store. */
+  function blockedReasonsFor(projectId: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const e of store.listEvents({ projectId })) {
+      if (e.kind !== 'transition') continue;
+      const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown };
+      if (p.to === 'blocked' && typeof p.reason === 'string' && p.reason !== '' && e.taskId) {
+        out[e.taskId] = p.reason;
+      } else if (p.to !== 'blocked' && e.taskId) {
+        delete out[e.taskId];
+      }
+    }
+    return out;
+  }
+
+  /** Latest `queue-blocker` signature per task for this tick's dedup (store-derived, D3/D4). */
+  function latestBlockerSignature(taskId: string, projectId: string): string | undefined {
+    let latest: { payload?: unknown } | undefined;
+    for (const e of store.listEvents({ projectId })) {
+      if (e.kind === 'queue-blocker' && e.taskId === taskId) latest = e;
+    }
+    if (!latest) return undefined;
+    const p = (latest.payload ?? {}) as { classification?: unknown; reason?: unknown; dependencies?: unknown; missingFields?: unknown };
+    return JSON.stringify({
+      classification: p.classification,
+      reason: p.reason,
+      dependencies: p.dependencies,
+      missingFields: p.missingFields,
+    });
+  }
+
+  /**
+   * Record a deduplicated blocker-reason event for a skipped task (D4):
+   * dependency-blocked (naming dep ids + statuses), missing-decomposition
+   * (naming absent fields), or owner-only (naming the human action). The
+   * signature is re-derived from the store's latest `queue-blocker` event
+   * for the task, so repeated ticks — and ticks after a restart — emit
+   * nothing for an unchanged condition.
+   */
+  function recordBlocker(
+    row: TaskRow,
+    classification: 'unresolved-dependencies' | 'missing-decomposition' | 'owner-only',
+    payload: Record<string, unknown>,
+  ): void {
+    const signature = JSON.stringify({
+      classification,
+      reason: payload.reason,
+      dependencies: payload.dependencies,
+      missingFields: payload.missingFields,
+    });
+    if (latestBlockerSignature(row.id, row.projectId) === signature) return;
+    store.appendEvent({
+      projectId: row.projectId,
+      taskId: row.id,
+      kind: 'queue-blocker',
+      actor: 'scheduler',
+      payload: { classification, ...payload },
+    });
+  }
 
   // Exit-hold set (M8-05 correction 2, #79): tasks moved to a leasable
   // state (`retryable`/`ready`) by `applyAttemptExit` between ticks wait
@@ -122,7 +225,9 @@ export function createController(store: Store, options: ControllerOptions = {}):
   // one-tick spacing the expiry sweep guarantees via `result.retried`.
   // Cleared at the end of every tick, so a re-lease lands on the *next*
   // tick (the existing backoff), never in the same pass that observed
-  // the retryable state. In-memory like `taskCtx`.
+  // the retryable state. Kept in-memory by design (D3): losing it on
+  // restart is harmless because the expiry sweep's spacing and restart
+  // reconciliation already prevent same-tick re-lease.
   const exitHold = new Set<string>();
 
   const projectSettings = (projectId: string): ProjectSettings =>
@@ -145,25 +250,37 @@ export function createController(store: Store, options: ControllerOptions = {}):
     return [...ids].sort();
   }
 
-  function leadershipDeps(): LeadershipDeps | null {
-    if (!leadershipOpts) return null;
-    const raw = leadershipOpts.candidates;
-    const list = typeof raw === 'function' ? raw() : raw;
-    return {
-      now: leadershipOpts.now ?? now,
-      candidates: list ?? [],
-      eligibilityFor: leadershipOpts.eligibilityFor,
-      leaseTtlMs: leadershipOpts.leaseTtlMs,
-      minHoldMs: leadershipOpts.minHoldMs,
-      successorOrder: leadershipOpts.successorOrder,
-    };
-  }
-
   function reconcileLeadershipPass(): void {
-    const deps = leadershipDeps();
-    if (!deps) return;
+    if (!leadershipOpts) return;
+    // Failure isolation (D7): a throwing leadership reconcile — including
+    // its candidates accessor — is recorded and the scheduling phases
+    // still run this tick; a vacancy, transfer or seam error never stalls
+    // expiry, promotion or leasing. Resolution is per project so one
+    // project's throw cannot mask another project's reconcile.
     for (const projectId of leadershipProjectIds()) {
-      reconcileLeadership(store, projectId, deps);
+      try {
+        const raw = leadershipOpts.candidates;
+        const list = typeof raw === 'function' ? raw() : raw;
+        const deps: LeadershipDeps = {
+          now: leadershipOpts.now ?? now,
+          candidates: list ?? [],
+          eligibilityFor: leadershipOpts.eligibilityFor,
+          leaseTtlMs: leadershipOpts.leaseTtlMs,
+          minHoldMs: leadershipOpts.minHoldMs,
+          successorOrder: leadershipOpts.successorOrder,
+        };
+        reconcileLeadership(store, projectId, deps);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        try {
+          store.appendEvent({
+            projectId,
+            kind: 'leadership-reconcile-failed',
+            actor: 'scheduler',
+            payload: { error: message },
+          });
+        } catch { /* store closing: the tick still proceeds */ }
+      }
     }
   }
 
@@ -315,6 +432,11 @@ export function createController(store: Store, options: ControllerOptions = {}):
         baseRef: input.baseRef ?? null,
         costCeiling: input.costCeiling ?? null,
         attempt: 0,
+        // Persisted eligibility context (D3, migration 15): written here so
+        // a restarted controller leases with the stored role/context.
+        role: input.role ?? 'worker',
+        minContext: input.minContext ?? null,
+        requireReasoning: input.requireReasoning ?? null,
       });
       for (const dep of deps) {
         store.addTaskDep({ projectId: input.projectId, taskId: input.id, dependsOnTaskId: dep });
@@ -626,13 +748,76 @@ export function createController(store: Store, options: ControllerOptions = {}):
     return transition(taskId, 'approved-merge', { actor });
   }
 
-  function dependenciesSatisfied(row: TaskRow): boolean {
-    const deps = Array.isArray(row.dependencies) ? (row.dependencies as string[]) : [];
-    for (const dep of deps) {
-      const depRow = store.getTask(dep);
-      if (!depRow || !SATISFIED.has(depRow.status)) return false;
+  /** Unsatisfied dependencies of a row, each with its current status (D4 blocker naming). */
+  function unsatisfiedDependencies(row: TaskRow): Array<{ id: string; status: string }> {
+    return dependencyIdsOf(row)
+      .map((id) => ({ id, status: store.getTask(id)?.status ?? 'missing' }))
+      .filter((d) => !SATISFIED.has(d.status));
+  }
+
+  /**
+   * The provider that failed/limited this task's last attempt, derived from
+   * store evidence (D5). Evidence, newest first:
+   *  1. the latest crash/limit/sandbox exit transition (`worker-loss`,
+   *     `limit-pause`, `sandbox-unavailable`) — clean-exit-without-report
+   *     and lease-expiry/checkpoint transitions never engage the filter;
+   *  2. the dispatcher `attempt-exited {owner}` record (same outcomes);
+   *  3. the `eligible:<owner>` reason on the latest `leased` transition —
+   *     the durable record of which candidate held the last lease.
+   * The terminal transition itself carries no owner (`applyTransition`
+   * records only `{from, to, reason}`), so the provider is read from the
+   * leasing evidence that precedes it. Absent on a first attempt (no
+   * attempt-exit evidence) or checkpointed resume, where the full
+   * eligible pass applies unchanged.
+   */
+  function failedProviderFor(row: TaskRow): string | null {
+    if ((row.attempt ?? 0) <= 0) return null;
+    const events = store.listEvents({ projectId: row.projectId });
+    const providerOf = (owner: string): string | null => owner.split('/')[0] ?? null;
+
+    // 1 + 2: track the latest exit evidence and the latest lease grant.
+    let lastExitProvider: string | null = null;
+    let lastLeaseOwner: string | null = null;
+    let lastExitAt = -1;
+    let lastLeaseAt = -1;
+    const FAILED_TO = new Set(['retryable', 'ready', 'failed', 'blocked']);
+    for (const e of events) {
+      if (e.taskId !== row.id) continue;
+      const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown; owner?: unknown };
+      if (e.kind === 'transition' && p.to === 'leased' && typeof p.reason === 'string' && p.reason.startsWith('eligible:')) {
+        lastLeaseOwner = p.reason.slice('eligible:'.length);
+        lastLeaseAt = e.id;
+      } else if (e.kind === 'transition' && FAILED_TO.has(String(p.to)) && typeof p.reason === 'string' &&
+        // Only crash/limit/sandbox exits engage different-provider recovery
+        // (delta "Bounded worker recovery"): clean-exit-without-report is
+        // worker loss that MUST exhaust its retry budget into `failed`
+        // (living worker-execution scenario) — filtering it would strand
+        // the task in `retryable` forever with a single provider. Lease-
+        // expiry / checkpoint-release transitions are not attempt failures
+        // either (no worker ever reported an outcome).
+        (p.reason === 'worker-loss' || p.reason === 'limit-pause' || p.reason === 'sandbox-unavailable')) {
+        lastExitProvider = lastLeaseOwner ? providerOf(lastLeaseOwner) : null;
+        lastExitAt = e.id;
+      } else if (e.kind === 'attempt-exited') {
+        // Dispatcher-recorded exits: only crash/limit/sandbox outcomes
+        // engage different-provider recovery. A clean exit
+        // (`completed` without a report) is worker loss bounded by the
+        // retry budget (living worker-execution spec) — never filtered.
+        const exitReason = typeof p.reason === 'string' ? p.reason : '';
+        if (typeof p.owner === 'string' && p.owner !== '' &&
+          (exitReason === 'crashed' || exitReason === 'limit' || exitReason === 'sandbox-unavailable' || exitReason === 'worker-loss')) {
+          lastExitProvider = providerOf(p.owner);
+          lastExitAt = e.id;
+        }
+      }
     }
-    return true;
+    if (lastExitProvider !== null && lastExitAt > 0) return lastExitProvider;
+    // Fallback: the latest lease grant counts only when an exit transition
+    // follows it without a newer lease — i.e. the last attempt's provider.
+    // A bare lease grant with no exit evidence (first attempt, expiry
+    // sweep, checkpoint resume) keeps today's full eligible pass (D5).
+    if (lastLeaseOwner && lastExitAt > lastLeaseAt) return providerOf(lastLeaseOwner);
+    return null;
   }
 
   /**
@@ -652,13 +837,18 @@ export function createController(store: Store, options: ControllerOptions = {}):
     return count;
   }
 
+  /** This tick's no-eligible reasons per task id, for the classification pass. */
+  const tickNoEligibleReasons: Record<string, string[]> = {};
+
   function leaseTask(row: TaskRow): boolean {
     const settings = projectSettings(row.projectId);
+    // Stored context wins (D3): the row carries the persisted role/context;
+    // the in-memory map only mirrors freshly created tasks.
     const tc = taskCtx.get(row.id);
-    const role = tc?.role ?? 'worker';
-    const minContext = tc?.minContext ?? settings.minContext ?? 0;
-    const requireReasoning = tc?.requireReasoning ?? settings.requireReasoning ?? false;
-    const ctx = {
+    const role = (row.role as 'worker' | 'architect' | 'reviewer' | undefined) ?? tc?.role ?? 'worker';
+    const minContext = row.minContext ?? tc?.minContext ?? settings.minContext ?? 0;
+    const requireReasoning = row.requireReasoning ?? tc?.requireReasoning ?? settings.requireReasoning ?? false;
+    const ctx: EligibilityContext = {
       role,
       minContext,
       requireReasoning,
@@ -670,9 +860,16 @@ export function createController(store: Store, options: ControllerOptions = {}):
         deny: settings.deny,
       },
     };
+    // Recovery leasing (D5): after a failed/limited attempt, only eligible
+    // different-provider candidates apply (ADR-021). First attempts and
+    // checkpointed resumes keep today's full eligible pass.
+    const failedProvider = failedProviderFor(row);
+    const pool: readonly Candidate[] = failedProvider
+      ? recoveryCandidates({ provider: failedProvider }, candidates, ctx)
+      : candidates;
     let firstReasons: string[] = [];
     let chosen: Candidate | null = null;
-    for (const candidate of candidates) {
+    for (const candidate of pool) {
       const result = eligible(candidate, ctx);
       if (result.eligible) {
         chosen = candidate;
@@ -680,20 +877,28 @@ export function createController(store: Store, options: ControllerOptions = {}):
       }
       if (firstReasons.length === 0) firstReasons = result.reasons;
     }
+    if (failedProvider && pool.length === 0) {
+      firstReasons = [`same-provider-recovery-only:${failedProvider}`];
+    }
     if (!chosen) {
       // M8-05 (#79): emit on blocked-state start or reason change only —
-      // never once per tick with an identical payload.
-      const signature = `${firstReasons.join(',')}#${candidates.length}`;
+      // never once per tick with an identical payload. The signature is
+      // re-derived from the store after a restart (D3).
+      seedBlockedSignature(row.id, row.projectId);
+      const signature = `${firstReasons.join(',')}#${candidates.length}#${failedProvider ?? ''}`;
       if (blockedSignatures.get(row.id) !== signature) {
         blockedSignatures.set(row.id, signature);
+        const payload: Record<string, unknown> = { reasons: firstReasons, candidateCount: candidates.length };
+        if (failedProvider) payload.recoveryProvider = failedProvider;
         store.appendEvent({
           projectId: row.projectId,
           taskId: row.id,
           kind: 'no-eligible-candidate',
           actor: 'scheduler',
-          payload: { reasons: firstReasons, candidateCount: candidates.length },
+          payload,
         });
       }
+      tickNoEligibleReasons[row.id] = firstReasons;
       return false;
     }
     // Leased: the blocked state is over; a later block emits afresh.
@@ -770,11 +975,21 @@ export function createController(store: Store, options: ControllerOptions = {}):
       }
     }
 
-    // Phase 2: draft promotion.
+    // Phase 2: draft promotion. A skipped draft records a deduplicated
+    // blocker reason (D4) so the wait is visible even while siblings lease.
     for (const row of allRows) {
       if (row.status !== 'draft') continue;
-      if (!isComplete(row)) continue;
-      if (!dependenciesSatisfied(row)) continue;
+      const current = store.getTask(row.id);
+      if (!current || current.status !== 'draft') continue;
+      if (!isComplete(current)) {
+        recordBlocker(current, 'missing-decomposition', { missingFields: missingFieldsOf(current) });
+        continue;
+      }
+      const blockers = unsatisfiedDependencies(current);
+      if (blockers.length > 0) {
+        recordBlocker(current, 'unresolved-dependencies', { dependencies: blockers });
+        continue;
+      }
       transition(row.id, 'ready', { actor: 'scheduler', reason: 'draft-complete' });
       result.promoted.push(row.id);
     }
@@ -830,9 +1045,83 @@ export function createController(store: Store, options: ControllerOptions = {}):
       if (!result.noEligible.includes(row.id)) blockedSignatures.delete(row.id);
     }
 
+    // Phase 4 blocker visibility (D4): a `blocked` task whose dependency
+    // never arrived names it; an owner-only block names the human action. A
+    // task already recorded this tick (phase 2) dedupes by signature.
+    for (const row of allRows) {
+      const current = store.getTask(row.id);
+      if (!current || current.status !== 'blocked') continue;
+      const deps = unsatisfiedDependencies(current);
+      if (deps.length > 0) {
+        recordBlocker(current, 'unresolved-dependencies', { dependencies: deps });
+      } else {
+        const reason = blockedReasonsFor(current.projectId)[current.id];
+        recordBlocker(current, 'owner-only', { reason: reason ?? 'blocked', action: ownerActionFor(reason) });
+      }
+    }
+
+    // Empty-queue reconciliation (D1/D2): classify each project's post-tick
+    // rows when nothing leased there and nothing is leased/running — or
+    // report inactivity while work runs. The event is deduplicated per
+    // project by a signature re-derived from the store's latest
+    // `queue-reconciled` event, so restarts stay silent.
+    const queueState: QueueClassification[] = [];
+    const projectIdsOrdered = [...new Set(allRows.map((r) => r.projectId))].sort();
+    // A project with no rows at all (empty store) classifies `complete` on
+    // every tick — including the very first — via its configured id (D1).
+    if (projectIdsOrdered.length === 0) {
+      for (const pid of [...projects.keys()].sort()) projectIdsOrdered.push(pid);
+    }
+    for (const pid of projectIdsOrdered) {
+      const postRows = store.listTasks(pid);
+      const leasedHere = result.leased.some((id) => postRows.some((r) => r.id === id));
+      const expiredPending = store
+        .listExpiredLeases({ projectId: pid, now: ts })
+        .some((l) => postRows.some((r) => r.id === l.taskId && (r.status === 'leased' || r.status === 'running')));
+      const verdict = classifyEmptyQueue(postRows, {
+        noEligibleReasons: noEligibleReasonsFor(pid, tickNoEligibleReasons),
+        leasedThisTick: leasedHere,
+        expiredPending,
+        maxAttempts,
+        blockedReasons: blockedReasonsFor(pid),
+      });
+      if (!verdict) continue;
+      queueState.push({ projectId: pid, ...verdict });
+      const signature = JSON.stringify({
+        classification: verdict.classification,
+        taskIds: verdict.taskIds,
+        reasons: verdict.reasons,
+        groups: verdict.groups,
+      });
+      const latest = [...store.listEvents({ projectId: pid })].reverse().find((e) => e.kind === 'queue-reconciled');
+      const latestSig = latest
+        ? JSON.stringify({
+            classification: (latest.payload as { classification?: unknown } | null)?.classification,
+            taskIds: (latest.payload as { taskIds?: unknown } | null)?.taskIds,
+            reasons: (latest.payload as { reasons?: unknown } | null)?.reasons,
+            groups: (latest.payload as { groups?: unknown } | null)?.groups,
+          })
+        : undefined;
+      if (latestSig !== signature) {
+        store.appendEvent({
+          projectId: pid,
+          kind: 'queue-reconciled',
+          actor: 'scheduler',
+          payload: {
+            classification: verdict.classification,
+            taskIds: verdict.taskIds,
+            reasons: verdict.reasons,
+            groups: verdict.groups,
+          },
+        });
+      }
+    }
+    if (queueState.length > 0) result.queueState = queueState;
+
     // Correction 2: exit holds last exactly one tick — the next tick may
     // lease the task under a new token/attempt (the existing backoff).
     exitHold.clear();
+    for (const key of Object.keys(tickNoEligibleReasons)) delete tickNoEligibleReasons[key];
 
     return result;
   }

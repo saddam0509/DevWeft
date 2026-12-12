@@ -148,7 +148,9 @@ test('a version-3 database upgrades in place to 5 on open (placeholder v4 applie
     const file = join(dir, 'devweft.db');
     const v3 = openStore(file, {
       migrations: [
-        { version: 1, sql: 'CREATE TABLE t1(id INTEGER PRIMARY KEY) STRICT;' },
+        // ops-continuous-scheduler migration 15 ALTERs `tasks`, so the
+        // fixture must carry the real v1 table (as evidence/leadership do).
+        { version: 1, sql: 'CREATE TABLE tasks(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, status TEXT NOT NULL) STRICT;' },
         { version: 2, sql: 'CREATE TABLE t2(id INTEGER PRIMARY KEY) STRICT;' },
         { version: 3, sql: 'CREATE TABLE t3(id INTEGER PRIMARY KEY) STRICT;' },
       ],

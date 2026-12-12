@@ -1,0 +1,134 @@
+{
+  "target": "http://127.0.0.1:44851",
+  "home": "/tmp/devweft-sea-reinstall-sadi/home",
+  "bin": "/tmp/devweft-sea-reinstall-sadi/bin/devweft",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "date": "2026-12-12T20:59:01.949Z",
+  "checks": [
+    {
+      "id": "unauthenticated-baseline-401",
+      "status": "PASS",
+      "detail": "GET / without session -> 401"
+    },
+    {
+      "id": "bootstrap-landing",
+      "status": "PASS",
+      "detail": "title=DevWeft url=http://127.0.0.1:44851/ bootStatus=200"
+    },
+    {
+      "id": "more-sheet-open",
+      "status": "PASS",
+      "detail": "moreVisible=true"
+    },
+    {
+      "id": "settings-rendered",
+      "status": "PASS",
+      "detail": "found=true snippet=Skip to main content | DevWeft | demo | Settings | DEVICE |  | 8 cores · 30.5 GB · recommended workers 2 |  | PROJECT |  | demo |  | DOCTOR | Checks | execution-version: ok — /home/sadi/.opencode/bin/opencode tested range >=2.4.0 <2.5.0 (probe via ExecutionBackend.versionCheck) | Paths | Config | /tmp/devweft-sea-reinstall-sadi/home/config | Data | /tmp/de"
+    },
+    {
+      "id": "css-reservation",
+      "status": "PASS",
+      "detail": "scrollPaddingBottom=96px shellMainPaddingBottom=96px uaMedia720=true"
+    },
+    {
+      "id": "settings-last-line-clear-at-bottom",
+      "status": "PASS",
+      "detail": "gapPx=158 noteBottom=624.78125 barTop=783.015625 scrollY=412/1256"
+    },
+    {
+      "id": "scrollintoview-end-clear",
+      "status": "PASS",
+      "detail": "gapPx=35 noteBottom=747.78125 barTop=783.015625"
+    }
+  ],
+  "failedRequests": [],
+  "consoleErrors": [],
+  "measurements": {
+    "beforeScroll": {
+      "viewport": {
+        "innerWidth": 390,
+        "innerHeight": 844
+      },
+      "uaMedia": true,
+      "scrollPaddingBottom": "96px",
+      "shellMainPaddingBottom": "96px",
+      "bar": {
+        "top": 783.015625,
+        "bottom": 844,
+        "height": 60.984375
+      },
+      "note": {
+        "top": 964.78125,
+        "bottom": 1036.78125,
+        "height": 72
+      },
+      "noteText": "Repository and protected settings are read-only here and can only be changed fro",
+      "sectionBottom": 1069.78125,
+      "docScrollHeight": 1256,
+      "docClientHeight": 844
+    },
+    "gapNoteToBarTop_beforeScrollPx": -254,
+    "afterMaxScroll": {
+      "scrollY": 412,
+      "scrollHeight": 1256,
+      "clientHeight": 844,
+      "bar": {
+        "top": 783.015625,
+        "bottom": 844,
+        "height": 60.984375
+      },
+      "note": {
+        "top": 552.78125,
+        "bottom": 624.78125,
+        "height": 72
+      }
+    },
+    "gapNoteToBarTop_afterMaxScrollPx": 158,
+    "afterScrollIntoViewEnd": {
+      "scrollY": 289,
+      "bar": {
+        "top": 783.015625,
+        "bottom": 844,
+        "height": 60.984375
+      },
+      "note": {
+        "top": 675.78125,
+        "bottom": 747.78125,
+        "height": 72
+      }
+    },
+    "gapNoteToBarTop_afterScrollIntoViewPx": 35
+  },
+  "cookiesPresent": [
+    "dw_session"
+  ],
+  "screenshots": {
+    "01-mobile-landing.png": {
+      "bytes": 146008,
+      "sha256": "7fba38cc97007af0e93adfbb2c9aebecbeb7dd211630d647a0c3e5e800b2219a"
+    },
+    "02-mobile-more-sheet.png": {
+      "bytes": 69994,
+      "sha256": "09d59677ccd2d80adb51d2d53dcde11b315580f40fa67c75a00ebaa2fdd68bc8"
+    },
+    "03-mobile-settings-top.png": {
+      "bytes": 110739,
+      "sha256": "17e4658576de2e672ab0a67f45aded36d59c4091aa291e6e0a51fac41b96367a"
+    },
+    "04-mobile-settings-bottom.png": {
+      "bytes": 112947,
+      "sha256": "d0a3cb0f0704aa1d46216f4fa3b1ae03730c8513fd5430c9e939e1671876e353"
+    },
+    "05-mobile-settings-viewport-top.png": {
+      "bytes": 90394,
+      "sha256": "eb4c6fb4bd51308135b2cd8aec9c8f59c86f45727d07c8afb452aa4617cfdc1e"
+    },
+    "06-mobile-settings-viewport-bottom.png": {
+      "bytes": 101048,
+      "sha256": "3a0f00350a8d4590f3a63d90a68e68cba6d1f3422ca2605e3992478d69a3a2c4"
+    }
+  }
+}

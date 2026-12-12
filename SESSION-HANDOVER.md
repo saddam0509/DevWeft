@@ -26,7 +26,7 @@ Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), ac
 - **M10-06:** idle worker `c5ba1b22` preserved; REVIEW `f7f40df3` OA-20 — do not force-release.
 - **MATRIX:** `worker-sandbox` still defective (OA-20); **no release accepted**.
 - **Integrated this cycle:** browser-interact 15/15; vault failure-matrix 18/18 + 7 tests; phone bottom-bar clearance (archive `2026-12-13-mobile-settings-bottom-clearance`); git-remote disposable push 16/16; provider-badcred 17/17. HEAD advancing past `7dc7699`.
-- **Next independent:** SEA rebuild so packaged :44851 picks up mobile clearance; MATRIX footnote refresh for git-remote/vault/browser; OA-20 still blocked. Owner still holds OA-20, #29/OA-11/15/17, website publication.
+- **Next independent:** SEA mobile rebuild + MATRIX footnotes integrated at `39c32a2`; next: upgrade/rollback + Firefox/WebKit + TUI PTY evidence in flight; OA-20 still blocked. Owner still holds OA-20, #29/OA-11/15/17, website publication.
 
 ## Current architect continuity (2026-12-12)
 

@@ -2,6 +2,8 @@
 
 Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic architect failover live
 
+> **Note on counts (IMPL-AUDIT-07):** Dated sections below are historical snapshots at their date/baseline, not current totals — historical numbers are preserved as written. Verified current at HEAD `60ad0ae` (`docs/foundation`): `openspec validate --all --strict` = **46 living specs, 0 failed**. Rerun the checks for current test totals.
+
 **Latest (2026-12-12/13, product-completion mandate — epoch 9):**
 - **Owner mandate active:** Continuous development, product completion, security and full E2E acceptance (local install, Playwright, website preview authorised; no public publish / protected `main` / paid routes).
 - **HEAD:** `1b8e0ab` on `docs/foundation` (synced) before BLA evidence commit. APP-E2E D1/D2/D4 + SEA-RETEST integrated; `openspec validate --all --strict` clean (45 specs).

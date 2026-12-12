@@ -5,7 +5,7 @@ Status: revised 2026-12-09 for the integration-first architecture ([ADR-038](../
 Sources:
 
 - Releases and gates: [ADR-028](../decisions/ADR-028-RELEASES-GATES-BRANCH-POLICY.md).
-- Capabilities: [`openspec/specs/`](../../openspec/specs/), 32 living specs.
+- Capabilities: [`openspec/specs/`](../../openspec/specs/), 32 living specs at Point 5 revision (2026-12-09, historical; current total verified at HEAD `60ad0ae`: `openspec validate --all --strict` = 46 passed, 0 failed — IMPL-AUDIT-07).
 - Coverage: [TRACEABILITY.md](../requirements/TRACEABILITY.md).
 - Architecture: [TECHNICAL-ARCHITECTURE.md](../architecture/TECHNICAL-ARCHITECTURE.md).
 

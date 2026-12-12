@@ -30,8 +30,8 @@ import {
   listReviewSkills,
   listTasks,
   planRecipe,
-  postApproval,
   postPluginCommand,
+  postTaskCommand,
   postSkillDecision,
   putRoles,
   sessionScopes,
@@ -307,6 +307,20 @@ export function MarkdownWithDiagrams({ source }: { source: string }) {
   );
 }
 
+/**
+ * Local review workflow (m12-review-workflow task 1.1; DW-003/DW-021/
+ * DW-024; ADR-019/028/041): pass/fail verdicts for tasks awaiting
+ * review and local integration for reviewed tasks, via the existing
+ * local command route. Nothing sends before explicit confirmation;
+ * server refusals render verbatim. Protected-branch merge stays
+ * fenced on the server (owner with git, ADR-028) — this view never
+ * sends that command and never labels local integration as protected
+ * approval.
+ */
+type ReviewConfirmation =
+  | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail' }
+  | { taskId: string; kind: 'integrate' };
+
 function ApprovalsView({
   projectId, onNotice,
 }: {
@@ -315,12 +329,15 @@ function ApprovalsView({
 }) {
   const { tasks, failure, reload } = useTasks(projectId);
   const [scopes, setScopes] = useState<readonly string[]>([]);
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<ReviewConfirmation | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [inFlight, setInFlight] = useState(false);
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
-  const allowed = canApprove(scopes);
+  const canReviewLocally = scopes.includes('local');
   const pending = (tasks ?? []).filter((t) => t.status === 'awaiting-review');
+  const reviewed = (tasks ?? []).filter((t) => t.status === 'reviewed');
 
   // Diff summary per pending item (M5-02): counts for the confirmation,
   // from the same read route the viewer uses. One fetch per item.
@@ -346,6 +363,47 @@ function ApprovalsView({
     onNotice(text);
   }, [onNotice]);
 
+  const openReview = (taskId: string, verdict: 'pass' | 'fail'): void => {
+    setRefusal(null);
+    setConfirming({ taskId, kind: 'review', verdict });
+  };
+  const openIntegrate = (taskId: string): void => {
+    setRefusal(null);
+    setConfirming({ taskId, kind: 'integrate' });
+  };
+  const cancelConfirm = (): void => {
+    setConfirming(null);
+    setRefusal(null);
+  };
+  const confirmReview = async (verdict: 'pass' | 'fail', taskId: string): Promise<void> => {
+    if (inFlight) return;
+    setInFlight(true);
+    const result = await postTaskCommand(taskId, { command: 'review', verdict });
+    setInFlight(false);
+    setConfirming(null);
+    if (result.ok) {
+      setRefusal(null);
+      say(`Local review recorded for ${taskId}: ${result.value.status}.`);
+      void reload();
+    } else {
+      setRefusal(result.serverMessage ?? result.failure.message);
+    }
+  };
+  const confirmIntegrate = async (taskId: string): Promise<void> => {
+    if (inFlight) return;
+    setInFlight(true);
+    const result = await postTaskCommand(taskId, { command: 'integrate' });
+    setInFlight(false);
+    setConfirming(null);
+    if (result.ok) {
+      setRefusal(null);
+      say(`Local integration recorded for ${taskId}: ${result.value.status}.`);
+      void reload();
+    } else {
+      setRefusal(result.serverMessage ?? result.failure.message);
+    }
+  };
+
   if (failure) return <FailureView failure={failure} onRetry={() => void reload()} />;
   if (!tasks) {
     return (
@@ -360,7 +418,9 @@ function ApprovalsView({
     <section className="panel" aria-labelledby="approvals-heading">
       <h2 id="approvals-heading">Approvals</h2>
       {notice ? <p role="status">{notice}</p> : null}
-      {!allowed ? <p>Your session cannot approve (needs local or approve scope). Items are shown for review only.</p> : null}
+      {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
+      {!canReviewLocally ? <p>Your session cannot review or integrate locally (needs local scope). Items are shown for review only.</p> : null}
+      <p className="note">Protected-branch merge is not available here — protected merges are approved and performed by the owner with git (ADR-028). Local review and local integration below are separate local actions.</p>
       {pending.length === 0 ? <p>Nothing awaiting review.</p> : (
         <ul className="tasks">
           {pending.map((t) => (
@@ -374,31 +434,64 @@ function ApprovalsView({
               >
                 {relativeTime(taskAgeSource(t))}
               </time>
-              {allowed && confirmingId !== t.id ? (
-                <button type="button" onClick={() => setConfirmingId(t.id)}>Approve {t.id}</button>
+              {canReviewLocally && confirming?.taskId !== t.id ? (
+                <>
+                  <button type="button" onClick={() => openReview(t.id, 'pass')}>Pass review {t.id}</button>
+                  <button type="button" onClick={() => openReview(t.id, 'fail')}>Fail review {t.id}</button>
+                </>
               ) : null}
-              {allowed && confirmingId === t.id ? (
+              {canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'review' ? (
                 <span>
-                  <span>Approve {t.id}?{summaries[t.id] ? ` ${summaries[t.id]}.` : ''} Requester: {t.id}. </span>
+                  <span>
+                    {confirming.verdict === 'pass' ? 'Pass' : 'Fail'} review {t.id}?
+                    {summaries[t.id] ? ` ${summaries[t.id]}.` : ''} This records a local review verdict; it is not a protected-branch merge approval.{' '}
+                  </span>
                   <button
                     type="button"
-                    onClick={async () => {
-                      const result = await postApproval(t.id, 'merge');
-                      setConfirmingId(null);
-                      say(result.ok ? `Approval recorded for ${t.id}.` : result.failure.message);
-                      if (result.ok) void reload();
-                    }}
+                    className="btn-primary"
+                    disabled={inFlight}
+                    onClick={() => void confirmReview(confirming.verdict, t.id)}
                   >
-                    Confirm approval
+                    {inFlight ? 'Recording…' : `Confirm ${confirming.verdict === 'pass' ? 'pass' : 'fail'} review`}
                   </button>
-                  <button type="button" onClick={() => setConfirmingId(null)}>Cancel</button>
+                  <button type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
                 </span>
               ) : null}
             </li>
           ))}
         </ul>
       )}
-      {pending.map((t) => (confirmingId === t.id ? <DiffViewer key={`diff-${t.id}`} taskId={t.id} /> : null))}
+      {reviewed.length > 0 ? (
+        <>
+          <h3>Reviewed tasks</h3>
+          <ul className="tasks">
+            {reviewed.map((t) => (
+              <li key={t.id}>
+                <span>{t.id} — {t.status}</span>
+                {t.objective ? <span> — {t.objective}</span> : null}
+                {canReviewLocally && confirming?.taskId !== t.id ? (
+                  <button type="button" onClick={() => openIntegrate(t.id)}>Integrate locally {t.id}</button>
+                ) : null}
+                {canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'integrate' ? (
+                  <span>
+                    <span>Integrate {t.id} locally? Local integration moves this reviewed task to integrated on this machine; it is not a protected-branch merge approval. </span>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={inFlight}
+                      onClick={() => void confirmIntegrate(t.id)}
+                    >
+                      {inFlight ? 'Integrating…' : 'Confirm local integration'}
+                    </button>
+                    <button type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {pending.map((t) => (confirming?.taskId === t.id ? <DiffViewer key={`diff-${t.id}`} taskId={t.id} /> : null))}
     </section>
   );
 }
@@ -1131,9 +1224,14 @@ function TasksView({
 }
 
 /**
- * Sheet actions (correction 1): the existing approval flows from the
- * Approvals view (scope gate + confirm-then-one-POST) offered inline
- * for tasks awaiting review. The sheet stays read-only otherwise.
+ * Sheet actions (m12-review-workflow task 1.1): the local review
+ * workflow from the Approvals view (local-scope gate +
+ * confirm-then-one-POST) offered inline — pass/fail verdicts for
+ * tasks awaiting review, local integration for reviewed tasks.
+ * Nothing sends before explicit confirmation; server refusals render
+ * verbatim. Protected-branch merge stays fenced (owner with git,
+ * ADR-028) and is never sent or implied here. The sheet stays
+ * read-only otherwise.
  */
 function TaskSheetActions({
   task, onNotice, onDone,
@@ -1143,33 +1241,72 @@ function TaskSheetActions({
   onDone: () => void;
 }) {
   const [scopes, setScopes] = useState<readonly string[]>([]);
-  const [confirming, setConfirming] = useState<'merge' | 'reject' | null>(null);
+  const [confirming, setConfirming] = useState<'pass' | 'fail' | 'integrate' | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [inFlight, setInFlight] = useState(false);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
-  if (task.status !== 'awaiting-review') return null;
-  if (!canApprove(scopes)) {
-    return <p className="note">Your session cannot approve (needs local or approve scope). This task is shown for review only.</p>;
+  if (task.status !== 'awaiting-review' && task.status !== 'reviewed') return null;
+  if (!scopes.includes('local')) {
+    return <p className="note">Your session cannot review or integrate locally (needs local scope). This task is shown for review only.</p>;
   }
-  const decide = async (decision: 'merge' | 'reject'): Promise<void> => {
-    const result = await postApproval(task.id, decision);
+  const confirmReview = async (verdict: 'pass' | 'fail'): Promise<void> => {
+    if (inFlight) return;
+    setInFlight(true);
+    const result = await postTaskCommand(task.id, { command: 'review', verdict });
+    setInFlight(false);
     setConfirming(null);
-    onNotice(result.ok ? `Approval recorded for ${task.id}.` : result.failure.message);
-    if (result.ok) onDone();
+    if (result.ok) {
+      setRefusal(null);
+      onNotice(`Local review recorded for ${task.id}: ${result.value.status}.`);
+      onDone();
+    } else {
+      setRefusal(result.serverMessage ?? result.failure.message);
+    }
+  };
+  const confirmIntegrate = async (): Promise<void> => {
+    if (inFlight) return;
+    setInFlight(true);
+    const result = await postTaskCommand(task.id, { command: 'integrate' });
+    setInFlight(false);
+    setConfirming(null);
+    if (result.ok) {
+      setRefusal(null);
+      onNotice(`Local integration recorded for ${task.id}: ${result.value.status}.`);
+      onDone();
+    } else {
+      setRefusal(result.serverMessage ?? result.failure.message);
+    }
+  };
+  const confirmCurrent = (): void => {
+    if (confirming === 'integrate') void confirmIntegrate();
+    else if (confirming !== null) void confirmReview(confirming);
   };
   if (confirming) {
+    const label = confirming === 'integrate'
+      ? `Integrate ${task.id} (${taskTitle(task)}) locally? Local integration is not a protected-branch merge approval.`
+      : `${confirming === 'pass' ? 'Pass' : 'Fail'} review ${task.id} (${taskTitle(task)})? This records a local review verdict; it is not a protected-branch merge approval.`;
     return (
       <>
-        <span>
-          {confirming === 'merge' ? 'Approve' : 'Reject'} {task.id} ({taskTitle(task)})?{' '}
-        </span>
-        <button type="button" className="btn-primary" onClick={() => void decide(confirming)}>Confirm</button>
-        <button type="button" onClick={() => setConfirming(null)}>Cancel</button>
+        <span>{label} </span>
+        <button type="button" className="btn-primary" disabled={inFlight} onClick={confirmCurrent}>
+          {inFlight ? 'Recording…' : 'Confirm'}
+        </button>
+        <button type="button" disabled={inFlight} onClick={() => { setConfirming(null); setRefusal(null); }}>Cancel</button>
+        {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
       </>
     );
   }
   return (
     <>
-      <button type="button" className="btn-primary" onClick={() => setConfirming('merge')}>Approve {task.id}</button>
-      <button type="button" onClick={() => setConfirming('reject')}>Reject {task.id}</button>
+      {task.status === 'awaiting-review' ? (
+        <>
+          <button type="button" className="btn-primary" onClick={() => { setRefusal(null); setConfirming('pass'); }}>Pass review {task.id}</button>
+          <button type="button" onClick={() => { setRefusal(null); setConfirming('fail'); }}>Fail review {task.id}</button>
+        </>
+      ) : (
+        <button type="button" className="btn-primary" onClick={() => { setRefusal(null); setConfirming('integrate'); }}>Integrate locally {task.id}</button>
+      )}
+      {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
     </>
   );
 }

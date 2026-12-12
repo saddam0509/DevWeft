@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +18,10 @@ import {
   SEA_ENTRY_REL,
   SEA_OUT_DIR_REL,
   SEA_SHA256SUMS_NAME,
+  SEA_WEB_DIST_REL,
   buildSeaConfig,
   checksumLine,
+  collectWebDistAssets,
   isSeaSupported,
   seaPlatformName,
   seaUnsupportedReason,
@@ -43,6 +45,58 @@ test('sea artifact names are deterministic and fixed', () => {
   assert.equal(SEA_SHA256SUMS_NAME, 'SHA256SUMS');
   assert.equal(SEA_OUT_DIR_REL, 'dist');
   assert.equal(SEA_ENTRY_REL, 'packages/devweft/src/main.ts');
+  assert.equal(SEA_WEB_DIST_REL, 'packages/web/dist');
+});
+
+test('sea config carries a sorted assets dictionary only when assets are given', () => {
+  const withAssets = buildSeaConfig('/repo/dist/devweft.mjs', '/repo/dist/devweft', {
+    'assets/index-AbC123.js': '/repo/packages/web/dist/assets/index-AbC123.js',
+    'index.html': '/repo/packages/web/dist/index.html',
+  });
+  assert.deepEqual(withAssets.assets, {
+    'assets/index-AbC123.js': '/repo/packages/web/dist/assets/index-AbC123.js',
+    'index.html': '/repo/packages/web/dist/index.html',
+  });
+  assert.deepEqual(Object.keys(withAssets.assets ?? {}), ['assets/index-AbC123.js', 'index.html']);
+  const without = buildSeaConfig('/repo/dist/devweft.mjs', '/repo/dist/devweft');
+  assert.equal('assets' in without, false);
+});
+
+test('the dist walk returns sorted POSIX keys and excludes dot-directories', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-sea-dist-'));
+  try {
+    const dist = join(dir, 'dist');
+    mkdirSync(join(dist, 'assets'), { recursive: true });
+    mkdirSync(join(dist, '.vite'), { recursive: true });
+    mkdirSync(join(dist, 'assets', '.hidden'), { recursive: true });
+    writeFileSync(join(dist, 'index.html'), '<title>DevWeft</title>\n');
+    writeFileSync(join(dist, 'assets', 'index-AbC123.js'), 'console.log(1);\n');
+    writeFileSync(join(dist, 'assets', 'app-Css987.css'), 'body{}\n');
+    writeFileSync(join(dist, '.vite', 'bundled-packages.json'), '{"packages":[]}\n');
+    writeFileSync(join(dist, 'assets', '.hidden', 'secret.js'), 'nope\n');
+    const assets = collectWebDistAssets(dist);
+    assert.deepEqual(Object.keys(assets), [
+      'assets/app-Css987.css',
+      'assets/index-AbC123.js',
+      'index.html',
+    ]);
+    assert.equal(assets['index.html'], join(dist, 'index.html'));
+    assert.equal(assets['assets/index-AbC123.js'], join(dist, 'assets', 'index-AbC123.js'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the dist walk returns {} for a missing or empty dist', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-sea-dist-'));
+  try {
+    assert.deepEqual(collectWebDistAssets(join(dir, 'no-such-dist')), {});
+    const empty = join(dir, 'empty');
+    mkdirSync(empty, { recursive: true });
+    assert.deepEqual(collectWebDistAssets(empty), {});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('checksum line is "<sha256>  <name>" in the release-gate format', () => {
@@ -120,5 +174,85 @@ test('the sea build smoke test passes end to end when Vite and Node 26 are prese
     assert.equal(parsed.supported, true);
   } finally {
     rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test('the packaged binary alone serves the embedded web UI (binary copied to an empty dir)', async (t) => {
+  const viteBin = join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+  if (!existsSync(viteBin)) {
+    t.skip('vite is not installed; run `npm ci` to enable the SEA build test');
+    return;
+  }
+  const node26 = process.env.DEVWEFT_SEA_NODE ?? join(dirname(process.execPath), '..', 'bin', 'node');
+  const probe = spawnSync(node26, ['--version'], { encoding: 'utf8' });
+  const versionLine = (probe.stdout ?? '').trim();
+  const major = Number.parseInt(versionLine.replace(/^v/, '').split('.')[0] ?? '', 10);
+  if (probe.status !== 0 || !(major >= 26)) {
+    t.skip(`Node 26 not available (found ${versionLine || 'none'}); set DEVWEFT_SEA_NODE to a Node 26 binary`);
+    return;
+  }
+  const { spawn } = await import('node:child_process');
+  const { copyFileSync } = await import('node:fs');
+  const outDir = mkdtempSync(join(tmpdir(), 'devweft-sea-test-'));
+  const aloneDir = mkdtempSync(join(tmpdir(), 'devweft-sea-alone-'));
+  const home = mkdtempSync(join(tmpdir(), 'devweft-sea-home-'));
+  let child: ReturnType<typeof spawn> | undefined;
+  let exited: number | null = null;
+  try {
+    const build = spawnSync(
+      process.execPath,
+      [join(ROOT, 'scripts', 'sea.ts'), '--out', outDir, '--node', node26],
+      { cwd: ROOT, encoding: 'utf8', timeout: 300_000 },
+    );
+    assert.equal(build.status, 0, `${build.stdout}\n${build.stderr}`);
+    const binName = process.platform === 'win32' ? 'devweft.exe' : 'devweft';
+    const bin = join(outDir, binName);
+    assert.ok(existsSync(bin), `expected SEA binary at ${bin}`);
+    const cfg = JSON.parse(readFileSync(join(outDir, SEA_CONFIG_NAME), 'utf8')) as { assets?: Record<string, string> };
+    assert.ok(cfg.assets && 'index.html' in cfg.assets, 'sea-config must embed the web UI assets');
+    // The binary alone: copy it into an empty directory (no packages/web/dist beside it).
+    const aloneBin = join(aloneDir, binName);
+    copyFileSync(bin, aloneBin);
+    child = spawn(aloneBin, ['--home', home, 'serve', '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr?.on('data', (c: Buffer) => { stderr += c.toString(); });
+    child.on('exit', (code) => { exited = code ?? -1; });
+    const livedataPath = join(home, 'data', 'livedata.json');
+    const deadline = Date.now() + 30_000;
+    while (!existsSync(livedataPath) && exited === null && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.equal(exited, null, `binary exited before listening: ${stderr.trim()}`);
+    const livedata = JSON.parse(readFileSync(livedataPath, 'utf8')) as { port: number; pid: number };
+    const base = `http://127.0.0.1:${livedata.port}`;
+    const uiUrl = readFileSync(join(home, 'data', 'ui-url.txt'), 'utf8').trim();
+    const boot = await fetch(uiUrl, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+    assert.equal(boot.status, 303, `bootstrap ticket returned HTTP ${boot.status}`);
+    const cookie = boot.headers.get('set-cookie');
+    assert.ok(cookie && cookie.startsWith('dw_session='), 'bootstrap must set the session cookie');
+    const sessionCookie = (cookie as string).split(';')[0] as string;
+    const root = await fetch(`${base}/`, {
+      headers: { cookie: sessionCookie },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const rootBody = await root.text();
+    assert.equal(root.status, 200, `GET / must serve the embedded UI, got HTTP ${root.status}: ${rootBody.slice(0, 200)}`);
+    assert.ok(rootBody.includes('<title>DevWeft</title>'), 'GET / must serve the DevWeft UI index');
+    const assetMatch = /\/assets\/[A-Za-z0-9._-]+\.js/.exec(rootBody);
+    assert.ok(assetMatch, 'index.html must reference a hashed asset');
+    const asset = await fetch(`${base}${assetMatch[0]}`, {
+      headers: { cookie: sessionCookie },
+      signal: AbortSignal.timeout(10_000),
+    });
+    assert.equal(asset.status, 200, `hashed asset ${assetMatch[0]} returned HTTP ${asset.status}`);
+    await asset.arrayBuffer();
+  } finally {
+    if (child && exited === null) {
+      child.kill('SIGTERM');
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    rmSync(outDir, { recursive: true, force: true });
+    rmSync(aloneDir, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
   }
 });

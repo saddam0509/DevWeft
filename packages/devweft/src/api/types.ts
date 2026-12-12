@@ -95,6 +95,24 @@ export interface SupervisionSeam {
   (): import('../controller/index.ts').SupervisionView;
 }
 
+/**
+ * Embedded web UI asset source (sea-embed-web-ui-assets; ADR-019/020):
+ * the DevWeft-owned port behind which the packaged single executable's
+ * embedded web assets are served. Keys are dist-relative POSIX paths
+ * (`index.html`, `assets/index-<hash>.js`, …) — never filesystem paths.
+ * `read` returns a fresh copy per call (the packaged built-in hands out
+ * copies; the live raw buffer is never exposed), or `null` when the key
+ * is absent from the embedded set.
+ */
+export interface UiAssetSource {
+  /** True when `key` is in the embedded set. */
+  has(key: string): boolean;
+  /** Every embedded key (the adapter captures the set once at construction). */
+  assetKeys(): readonly string[];
+  /** Bytes for `key`, or `null` when absent. */
+  read(key: string): Buffer | null;
+}
+
 /** Options for `createApiServer`. */
 export interface ApiServerOptions {
   /** Durable store (task reads, events, UI session hashes). */
@@ -123,6 +141,13 @@ export interface ApiServerOptions {
   ssePollMs?: number | undefined;
   /** Built web UI directory (M5-01, ADR-019). Absent ⇒ no static serving. */
   uiDistDir?: string | undefined;
+  /**
+   * Embedded web UI asset set (sea-embed-web-ui-assets; ADR-019/020):
+   * served only when no on-disk dist is configured — an explicit
+   * `uiDistDir` keeps its precedence — and only when the set carries
+   * `index.html`; absent ⇒ static serving disabled.
+   */
+  uiAssets?: UiAssetSource | undefined;
   /**
    * Remote access (M7-03, ADR-027): exact Host values allowed while remote
    * mode is on, supplied at `serve` invocation (flag/env), never a config

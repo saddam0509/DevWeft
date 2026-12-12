@@ -7,9 +7,14 @@ per [ADR-023](../decisions/ADR-023-OS-SUPPORT-MATRIX.md)).
 ## What you get
 
 `npm run sea` builds one unsigned binary — `dist/devweft` (or
-`dist/devweft.exe` on Windows) — with the Node 26 runtime and the whole
-`devweft` CLI embedded, plus `dist/SHA256SUMS` holding its SHA-256 checksum
+`dist/devweft.exe` on Windows) — with the Node 26 runtime, the whole
+`devweft` CLI and the built web UI assets embedded in it, plus
+`dist/SHA256SUMS` holding its SHA-256 checksum
 in the release-gate format ([ADR-028](../decisions/ADR-028-RELEASES-GATES-BRANCH-POLICY.md)).
+Packaged `GET /` serves the web UI from the binary alone — no
+`packages/web/dist` beside the executable is required or consulted
+(sea-embed-web-ui-assets; [ADR-019](../decisions/ADR-019-WEB-UI-FRAMEWORK.md),
+[ADR-020](../decisions/ADR-020-TUI-AND-CLI.md)).
 Nothing is uploaded, tagged or published by the build; the artefact stays in
 your worktree until a release step deliberately ships it. Packaged `serve`
 starts with browser checks unsupported (honest install offer naming the
@@ -30,6 +35,14 @@ Node install:
 
 `scripts/sea.ts` is deterministic and uses only already-approved tools:
 
+0. **Web build.** The web UI is built with the existing approved build
+   (`npm run web:build`, a Vite production build in `packages/web`). This
+   step is part of `npm run sea` itself: if the web build cannot run, the
+   SEA build fails non-zero before writing any artefact. Every built file
+   (the index page plus its hashed assets; build metadata under
+   dot-directories such as `dist/.vite/` is excluded) is then embedded
+   into the single executable via the sea-config `assets` dictionary, so
+   the packaged controller serves the SPA from the binary alone.
 1. **Bundle.** The CLI entry (`packages/devweft/src/main.ts`) is bundled to
    one self-contained ES module (`dist/devweft.mjs`) with the approved Vite
    (SSR/node target, dependencies inlined, production mode). An ES module
@@ -40,7 +53,8 @@ Node install:
    executable; without it installed the adapter reports that honestly, as
    it does under npm.
 2. **Blob.** `node --experimental-sea-config dist/sea-config.json` generates
-   the SEA preparation blob (`"mainFormat": "module"`).
+   the SEA preparation blob (`"mainFormat": "module"`), carrying the
+   embedded web `assets` alongside the main module.
 3. **Inject.** `node --build-sea dist/sea-config.json` — the Node 26
    built-in flag — injects the blob into a copy of the Node binary. No
    `postject` is used: it is not an approved dependency in this repository,

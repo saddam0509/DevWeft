@@ -52,7 +52,7 @@ export function tokenEconomizerPathIsSymlink(p: string): boolean {
     return false;
   }
 }
-import { createApiServer } from '../api/index.ts';
+import { createApiServer, createSeaUiAssetSource } from '../api/index.ts';
 import { noticesPathFor, parseNoticesEntries } from './about.ts';
 import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, TaskTemplatesSeam } from '../api/index.ts';
 import { getTemplate as getBundledTemplate, listTemplates as listBundledTemplates } from '../task-templates/index.ts';
@@ -4482,12 +4482,20 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
 
   let server: ApiServer;
   try {
-    // --- M5-01 UI serving block (ADR-019): serve packages/web/dist only
-    // when it exists; the api module re-checks index.html. ---
+    // --- M5-01 UI serving block (ADR-019) + sea-embed-web-ui-assets
+    // (ADR-020): explicit uiDistDir > on-disk default dist > embedded
+    // packaged assets; uiDistDir null disables static serving entirely.
+    // The api module re-checks index.html on disk, and createApiServer
+    // refuses an embedded set without index.html. In source mode
+    // createSeaUiAssetSource returns null (isSea guard), so the
+    // embedded branch is reached only inside the packaged executable. ---
     const defaultUiDist = fileURLToPath(new URL('../../../web/dist', import.meta.url));
     const uiDistDir = options.uiDistDir === null
       ? undefined
       : (options.uiDistDir ?? (existsSync(join(defaultUiDist, 'index.html')) ? defaultUiDist : undefined));
+    const embeddedUiAssets = options.uiDistDir === null || uiDistDir !== undefined
+      ? undefined
+      : (createSeaUiAssetSource() ?? undefined);
     server = createApiServer({
       store,
       tokenFile: join(roots.config, 'api-token'),
@@ -4589,6 +4597,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       },
       port: options.port ?? 0,
       ...(uiDistDir !== undefined ? { uiDistDir } : {}),
+      ...(embeddedUiAssets !== undefined ? { uiAssets: embeddedUiAssets } : {}),
       // M7-03 (ADR-027): serve-time remote allowlist only (flag/env,
       // ADR-031); absent/empty ⇒ remote mode off; listener stays loopback.
       ...(options.remoteHosts !== undefined && options.remoteHosts.length > 0

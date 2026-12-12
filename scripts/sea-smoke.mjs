@@ -1,18 +1,17 @@
-// Packaged SEA start smoke (m13-sea-serve-browser-boundary; DW-022,
-// ADR-016/020/026/028): start the built executable's `serve` against a
-// fresh temporary home on an ephemeral loopback port, prove it reaches
-// the listener (livedata discovery), the UI handoff (bootstrap ticket ->
-// 303 + session cookie), and the authenticated version route, then stop
-// only the child this harness started. Exits non-zero if the executable
-// dies before listening or any check fails. Loopback only; no network,
-// no upload, no secrets printed (the bootstrap ticket and session
-// cookie are never echoed).
-//
-// Known scope limit (recorded 2026-12-12): the SEA bundle embeds no web
-// assets, so `GET /` returns the API 404 envelope in packaged mode while
-// the handoff above still succeeds. Serving the built UI from the
-// single executable is a separate packaging change; this harness proves
-// the startup/handoff contract this change owns.
+// Packaged SEA start smoke (m13-sea-serve-browser-boundary +
+// sea-embed-web-ui-assets; DW-022, ADR-016/019/020/026/028): start the
+// built executable's `serve` against a fresh temporary home on an
+// ephemeral loopback port, prove it reaches the listener (livedata
+// discovery), the UI handoff (bootstrap ticket -> 303 + session
+// cookie), the authenticated version route, and — with the session
+// cookie — `GET /` serving the DevWeft UI index from the embedded
+// assets (the binary alone; no dist directory beside it), plus one
+// referenced hashed asset. Then stop only the child this harness
+// started. Exits non-zero if the executable dies before listening or
+// any check fails — including the honest 404 envelope at `GET /`,
+// which means the binary was built without embedded assets. Loopback
+// only; no network, no upload, no secrets printed (the bootstrap
+// ticket and session cookie are never echoed).
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -77,20 +76,20 @@ try {
     signal: AbortSignal.timeout(10_000),
   });
   const rootBody = await rootRes.text();
-  if (rootRes.status === 200) {
-    if (!rootBody.includes('<title>DevWeft</title>')) fail('GET / did not serve the DevWeft UI index');
-  } else if (rootRes.status === 404) {
-    // Packaged mode embeds no web assets (see header scope note): the
-    // API 404 envelope is the honest packaged answer until asset
-    // embedding lands. Any other status is a failure.
-    if (!/"code"\s*:\s*"not-found"/.test(rootBody)) {
-      fail(`GET / returned 404 without the not-found envelope: ${rootBody.slice(0, 200)}`);
-    }
-  } else {
-    fail(`GET / returned HTTP ${rootRes.status}, expected 200 (assets embedded) or 404 (packaged, no assets)`);
+  if (rootRes.status !== 200) {
+    fail(`GET / returned HTTP ${rootRes.status}, expected 200 with the embedded DevWeft UI index (an asset-less binary answers the not-found envelope): ${rootBody.slice(0, 200)}`);
   }
+  if (!rootBody.includes('<title>DevWeft</title>')) fail('GET / did not serve the DevWeft UI index');
+  const assetMatch = /\/assets\/[A-Za-z0-9._-]+\.js/.exec(rootBody);
+  if (!assetMatch) fail('GET / index references no hashed JS asset');
+  const assetRes = await fetch(`${base}${assetMatch[0]}`, {
+    headers: { cookie: sessionCookie },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (assetRes.status !== 200) fail(`hashed asset ${assetMatch[0]} returned HTTP ${assetRes.status}, expected 200`);
+  await assetRes.arrayBuffer();
 
-  console.log('sea-smoke: OK (listening, version route, UI handoff)');
+  console.log('sea-smoke: OK (listening, version route, UI handoff, embedded UI at GET /)');
 } finally {
   if (childExited === null) {
     child.kill('SIGTERM');

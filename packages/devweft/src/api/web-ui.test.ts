@@ -3,14 +3,15 @@
 // never the real packages/web/dist.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 import { openStore } from '../store/index.ts';
 import { createRedactor } from '../log/index.ts';
 import { createApiServer, requireBearerToken } from './index.ts';
-import type { ApiServer } from './index.ts';
+import type { ApiServer, UiAssetSource } from './index.ts';
 
 const INDEX_HTML = '<!doctype html><html lang="en"><head><title>DevWeft</title></head><body><div id="root"></div></body></html>\n';
 const ASSET_JS = 'console.log("app");\n';
@@ -44,7 +45,7 @@ function makeFixtureDist(): { dir: string; dist: string } {
 
 async function withServer(
   fn: (ctx: { token: string; server: ApiServer; port: number; auth: Record<string, string>; dist?: string | undefined }) => Promise<void>,
-  options: { dist?: string } = {},
+  options: { dist?: string; uiAssets?: UiAssetSource } = {},
 ): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-ui-api-'));
   const tokenFile = join(dir, 'config', 'api-token');
@@ -55,6 +56,7 @@ async function withServer(
     tokenFile,
     redactor: createRedactor(),
     ...(options.dist !== undefined ? { uiDistDir: options.dist } : {}),
+    ...(options.uiAssets !== undefined ? { uiAssets: options.uiAssets } : {}),
   });
   const { port } = await server.listen();
   try {
@@ -304,4 +306,157 @@ test('static routes require GET/HEAD only (scenario: Static serving behind admis
       assert.equal(head.body, '');
     }, { dist: fx.dist });
   } finally { rmSync(fx.dir, { recursive: true, force: true }); }
+});
+
+// --- SEA embedded assets (sea-embed-web-ui-assets; ADR-019/020): the
+// packaged single executable carries the web UI bytes and serves them
+// behind the same admit() gate, CSP and cache rules. A fake in-memory
+// source stands in for the node:sea adapter, exactly as the fixture dist
+// stands in for a real build above. ---
+
+const EMBEDDED_INDEX = '<!doctype html><html lang="en"><head><title>DevWeft</title></head><body>embedded-shell</body></html>\n';
+const EMBEDDED_JS = 'console.log("embedded-app");\n';
+const EMBEDDED_CSS = 'body { color: red; }\n';
+
+function makeFakeEmbeddedSource(): UiAssetSource {
+  const files = new Map<string, string>([
+    ['index.html', EMBEDDED_INDEX],
+    ['assets/index-abc123.js', EMBEDDED_JS],
+    ['assets/app-deadbeef.css', EMBEDDED_CSS],
+  ]);
+  return {
+    has: (key) => files.has(key),
+    assetKeys: () => [...files.keys()].sort(),
+    read: (key) => {
+      const body = files.get(key);
+      return body === undefined ? null : Buffer.from(body, 'utf8');
+    },
+  };
+}
+
+test('embedded source serves GET / and hashed assets with the strict CSP (scenario: Packaged UI loads at the origin from embedded assets)', async () => {
+  await withServer(async ({ port, auth }) => {
+    const root = await request(port, 'GET', '/', auth);
+    assert.equal(root.status, 200);
+    assert.equal(root.body, EMBEDDED_INDEX);
+    assert.match(root.headers['content-type'] as string, /text\/html/);
+    const csp = root.headers['content-security-policy'] as string;
+    assert.match(csp, /default-src 'self'/);
+    assert.match(csp, /script-src 'self'/);
+    assert.match(csp, /connect-src 'self'/);
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.doesNotMatch(csp, /unsafe-inline/);
+    assert.doesNotMatch(csp, /unsafe-eval/);
+    assert.equal(root.headers['x-content-type-options'] as string, 'nosniff');
+    assert.equal(root.headers['cache-control'] as string, 'no-cache');
+
+    const js = await request(port, 'GET', '/assets/index-abc123.js', auth);
+    assert.equal(js.status, 200);
+    assert.equal(js.body, EMBEDDED_JS);
+    assert.match(js.headers['content-type'] as string, /javascript/);
+    assert.equal(js.headers['cache-control'] as string, 'public, max-age=31536000, immutable');
+
+    const css = await request(port, 'GET', '/assets/app-deadbeef.css', auth);
+    assert.equal(css.status, 200);
+    assert.equal(css.body, EMBEDDED_CSS);
+
+    // The session bootstrap still reaches the embedded SPA: an unknown
+    // ticket is refused (401 envelope, no bytes), never the shell.
+    const boot = await request(port, 'GET', '/ui?t=unused');
+    assert.equal(boot.status, 401);
+    assert.doesNotMatch(boot.body, /embedded-shell/);
+  }, { uiAssets: makeFakeEmbeddedSource() });
+});
+
+test('embedded source carries GET/HEAD-only, extensionless fallback, and 404 envelope for missing extensioned assets (scenario: Missing embedded asset keeps the envelope)', async () => {
+  await withServer(async ({ port, auth }) => {
+    const spa = await request(port, 'GET', '/tasks/some-id', auth);
+    assert.equal(spa.status, 200);
+    assert.equal(spa.body, EMBEDDED_INDEX);
+
+    const missing = await request(port, 'GET', '/assets/nope.js', auth);
+    assert.equal(missing.status, 404);
+    const body = JSON.parse(missing.body) as { error?: { code?: string } };
+    assert.equal(body.error?.code, 'not-found');
+
+    const head = await request(port, 'HEAD', '/assets/index-abc123.js', auth);
+    assert.equal(head.status, 200);
+    assert.equal(head.body, '');
+    assert.equal(head.headers['content-length'] as string, String(Buffer.byteLength(EMBEDDED_JS)));
+
+    const post = await request(port, 'POST', '/assets/index-abc123.js', { ...auth, 'content-length': '0' });
+    assert.equal(post.status, 405);
+  }, { uiAssets: makeFakeEmbeddedSource() });
+});
+
+test('unadmitted requests receive no embedded bytes (scenario: Unadmitted browser is refused embedded content)', async () => {
+  await withServer(async ({ port }) => {
+    for (const path of ['/', '/index.html', '/assets/index-abc123.js']) {
+      const res = await request(port, 'GET', path);
+      assert.equal(res.status, 401, path);
+      assert.deepEqual(Object.keys(JSON.parse(res.body) as object), ['error']);
+      assert.doesNotMatch(res.body, /embedded-shell|embedded-app|DevWeft/);
+    }
+  }, { uiAssets: makeFakeEmbeddedSource() });
+});
+
+test('traversal against the embedded set is refused with the 404 envelope (scenario: Path escaping the embedded set is refused)', async () => {
+  await withServer(async ({ port, auth }) => {
+    for (const path of ['/../secret.txt', '/%2e%2e/secret.txt', '/assets/../../secret.txt', '/..%2fsecret.txt', '/assets%5cindex-abc123.js']) {
+      const res = await request(port, 'GET', path, auth);
+      assert.equal(res.status, 404, path);
+      assert.doesNotMatch(res.body, /embedded-shell|embedded-app|must-never-be-served/);
+    }
+  }, { uiAssets: makeFakeEmbeddedSource() });
+});
+
+test('explicit on-disk uiDistDir still wins over the embedded source (scenario: Configured dist wins over embedded assets)', async () => {
+  const fx = makeFixtureDist();
+  try {
+    await withServer(async ({ port, auth }) => {
+      const res = await request(port, 'GET', '/', auth);
+      assert.equal(res.status, 200);
+      assert.equal(res.body, INDEX_HTML);
+      const js = await request(port, 'GET', '/assets/app.js', auth);
+      assert.equal(js.status, 200);
+      assert.equal(js.body, ASSET_JS);
+      // The embedded set is not consulted when the on-disk dist is configured.
+      const embeddedOnly = await request(port, 'GET', '/assets/index-abc123.js', auth);
+      assert.equal(embeddedOnly.status, 404);
+    }, { dist: fx.dist, uiAssets: makeFakeEmbeddedSource() });
+  } finally { rmSync(fx.dir, { recursive: true, force: true }); }
+});
+
+test('a source without embedded index.html keeps the 404 envelope (scenario: Asset-less binary answers the envelope, not a fake shell)', async () => {
+  const noIndex: UiAssetSource = {
+    has: (key) => key === 'assets/only.js',
+    assetKeys: () => ['assets/only.js'],
+    read: (key) => (key === 'assets/only.js' ? Buffer.from('x') : null),
+  };
+  await withServer(async ({ port, auth }) => {
+    for (const path of ['/', '/assets/only.js']) {
+      const res = await request(port, 'GET', path, auth);
+      assert.equal(res.status, 404, path);
+      const body = JSON.parse(res.body) as { error?: { code?: string } };
+      assert.equal(body.error?.code, 'not-found');
+    }
+  }, { uiAssets: noIndex });
+});
+
+test('the node:sea adapter is the only module in api/ that imports node:sea (scenario: Embedded assets carry the static-serving guarantees)', async () => {
+  const apiDir = dirname(fileURLToPath(import.meta.url));
+  const offenders: string[] = [];
+  for (const name of readdirSync(apiDir)) {
+    if (!name.endsWith('.ts')) continue;
+    const text = readFileSync(join(apiDir, name), 'utf8');
+    if (/from\s+['"]node:sea['"]/.test(text) && name !== 'sea-assets.ts') offenders.push(name);
+  }
+  assert.deepEqual(offenders, []);
+  assert.ok(readdirSync(apiDir).includes('sea-assets.ts'), 'expected the guarded sea adapter module');
+});
+
+test('constructing the node:sea adapter outside a SEA yields no embedded source and never throws (scenario: Source mode is unchanged by embedding)', async () => {
+  const { createSeaUiAssetSource } = await import('./sea-assets.ts');
+  const source = createSeaUiAssetSource({ isSea: () => false });
+  assert.equal(source, null);
 });

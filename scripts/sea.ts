@@ -1,12 +1,16 @@
 // SEA single-executable build (M6-06; ADR-016, ADR-020, ADR-023, ADR-028).
 //
 // Deterministic build of the `devweft` CLI as a Node SEA binary:
+//   0. build the web UI with the existing approved Vite build
+//      (`packages/web`), so the packaged binary serves the SPA from its
+//      own embedded assets (sea-embed-web-ui-assets; ADR-019/020);
 //   1. bundle `packages/devweft/src/main.ts` to one self-contained ES module
 //      with the already-approved Vite (`ssr`/node target, dependencies
 //      inlined; the optional Playwright adapter stays external because it is
 //      loaded dynamically and ships its own browser binaries);
 //   2. generate the SEA preparation blob with
-//      `node --experimental-sea-config` (current Node SEA flag);
+//      `node --experimental-sea-config` (current Node SEA flag), carrying
+//      every walked web-dist file in the sea-config `assets` dictionary;
 //   3. inject the blob into a copy of the Node binary with the Node 26
 //      built-in `node --build-sea` flag — `postject` is not an approved
 //      dependency anywhere in this repository, and Node 25+'s flag performs
@@ -19,7 +23,7 @@
 // package as the fallback; the npm path stays first-class.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,6 +33,8 @@ export const SEA_CONFIG_NAME = 'sea-config.json';
 export const SEA_SHA256SUMS_NAME = 'SHA256SUMS';
 export const SEA_OUT_DIR_REL = 'dist';
 export const SEA_MIN_NODE_MAJOR = 26;
+/** Web UI build output embedded into the SEA (sea-embed-web-ui-assets). */
+export const SEA_WEB_DIST_REL = 'packages/web/dist';
 
 export interface SeaPlatformInfo {
   platform: string;
@@ -40,6 +46,8 @@ export interface SeaConfig {
   output: string;
   mainFormat: 'module';
   disableExperimentalSEAWarning: true;
+  /** Dist-relative POSIX key → absolute path, sorted; present only when embedding. */
+  assets?: Record<string, string>;
 }
 
 /** ADR-023 platform support: SEA on Linux, Windows and macOS arm64 only. */
@@ -67,8 +75,50 @@ export function seaUnsupportedReason(info: SeaPlatformInfo): string {
  * `"mainFormat": "module"` is required for Ink 8, which uses top-level
  * `await` and cannot be bundled as CommonJS.
  */
-export function buildSeaConfig(main: string, output: string): SeaConfig {
-  return { main, output, mainFormat: 'module', disableExperimentalSEAWarning: true };
+export function buildSeaConfig(main: string, output: string, assets?: Record<string, string>): SeaConfig {
+  const config: SeaConfig = { main, output, mainFormat: 'module', disableExperimentalSEAWarning: true };
+  if (assets !== undefined && Object.keys(assets).length > 0) {
+    const sorted: Record<string, string> = {};
+    for (const key of Object.keys(assets).sort()) sorted[key] = assets[key] as string;
+    config.assets = sorted;
+  }
+  return config;
+}
+
+/**
+ * Enumerate the built web UI output as a sea-config asset map:
+ * dist-relative POSIX keys (`index.html`, `assets/index-<hash>.js`, …)
+ * mapped to absolute paths, in sorted key order. Dot-directories at any
+ * level (e.g. `dist/.vite/` build metadata) are excluded — the embedded
+ * set is exactly the browser-servable files. A missing or empty dist
+ * yields `{}` (the caller then refuses to build, naming the failure).
+ */
+export function collectWebDistAssets(distDir: string): Record<string, string> {
+  const root = resolve(distDir);
+  const out: Record<string, string> = {};
+  if (!existsSync(root)) return out;
+  const walk = (dir: string, prefix: string): void => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const key = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(path, key);
+      } else if (entry.isFile()) {
+        out[key] = path;
+      }
+    }
+  };
+  walk(root, '');
+  const sorted: Record<string, string> = {};
+  for (const key of Object.keys(out).sort()) sorted[key] = out[key] as string;
+  return sorted;
 }
 
 /** One `<sha256>  <name>` line, the format the release gate writes (ADR-028). */
@@ -121,7 +171,14 @@ export interface SeaBuildResult {
  * an artefact, on unsupported platforms and when the prerequisites (Vite,
  * Node 26) are missing — installing them is a separate, approved step.
  */
-export function buildSea(root: string, outDir: string, nodeBin: string, viteBin: string, info: SeaPlatformInfo): SeaBuildResult {
+export function buildSea(
+  root: string,
+  outDir: string,
+  nodeBin: string,
+  viteBin: string,
+  info: SeaPlatformInfo,
+  webBuild?: { webDir: string; webViteBin: string } | undefined,
+): SeaBuildResult {
   if (!isSeaSupported(info)) {
     return { status: 2, output: `sea: ${seaUnsupportedReason(info)}\n` };
   }
@@ -136,9 +193,31 @@ export function buildSea(root: string, outDir: string, nodeBin: string, viteBin:
   if (!existsSync(viteBin)) {
     return { status: 2, output: 'sea: vite is not installed; run `npm ci` first (no new dependency is added by this script)\n' };
   }
+  const web = webBuild ?? { webDir: join(root, 'packages', 'web'), webViteBin: viteBin };
+  if (!existsSync(web.webViteBin)) {
+    return {
+      status: 2,
+      output: `sea: web UI build tooling (vite) is not installed at ${web.webViteBin}; run \`npm ci\` first — the SEA build embeds the built web UI and writes no artefact without it\n`,
+    };
+  }
   const entryAbs = join(root, SEA_ENTRY_REL);
   if (!existsSync(entryAbs)) {
     return { status: 2, output: `sea: CLI entry not found at ${SEA_ENTRY_REL}\n` };
+  }
+  // Step 0 (sea-embed-web-ui-assets): the transparent web build. Runs
+  // before any artefact is written; a failure exits non-zero here and
+  // names the web-build output — never a partial or asset-less binary.
+  const webBuilt = runBin(process.execPath, [web.webViteBin, 'build'], web.webDir);
+  if (webBuilt.status !== 0) {
+    return { status: webBuilt.status, output: `sea: web UI build failed; no artefact written\n${webBuilt.output}` };
+  }
+  const webDist = join(web.webDir, 'dist');
+  if (!existsSync(join(webDist, 'index.html'))) {
+    return { status: 2, output: `sea: web UI build did not produce ${SEA_WEB_DIST_REL}/index.html; no artefact written\n` };
+  }
+  const webAssets = collectWebDistAssets(webDist);
+  if (Object.keys(webAssets).length === 0) {
+    return { status: 2, output: `sea: ${SEA_WEB_DIST_REL} contains no files to embed; no artefact written\n` };
   }
   mkdirSync(outDir, { recursive: true });
   const bundlePath = join(outDir, SEA_BUNDLE_NAME);
@@ -153,7 +232,7 @@ export function buildSea(root: string, outDir: string, nodeBin: string, viteBin:
     const staged = join(work, 'dist', SEA_BUNDLE_NAME);
     if (!existsSync(staged)) return { status: 2, output: `sea: bundle not produced (expected ${SEA_BUNDLE_NAME})\n` };
     writeFileSync(bundlePath, readFileSync(staged));
-    writeFileSync(configPath, `${JSON.stringify(buildSeaConfig(bundlePath, binPath), null, 2)}\n`);
+    writeFileSync(configPath, `${JSON.stringify(buildSeaConfig(bundlePath, binPath, webAssets), null, 2)}\n`);
     const blobbed = runBin(nodeBin, ['--experimental-sea-config', configPath], root);
     if (blobbed.status !== 0) return { status: blobbed.status, output: `sea: SEA blob generation failed\n${blobbed.output}` };
     const injected = runBin(nodeBin, ['--build-sea', configPath], root);

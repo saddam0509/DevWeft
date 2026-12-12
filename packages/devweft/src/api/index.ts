@@ -4,6 +4,8 @@
 // file. Node built-ins only; no packages. Remote access (M7), the web UI
 // (M5) and CLI/controller wiring (M1-11) are later tasks.
 export { createApiServer } from './api.ts';
+export { createSeaUiAssetSource } from './sea-assets.ts';
+export type { SeaUiAssetSourceDeps } from './sea-assets.ts';
 export type { KnowledgeSearchSeam, QuotaSeam, DeviceSeam, DiscoverySeam, DiscoveryReportSeam, DashboardSeam, ConnectionTestSeam, DoctorSeam, RolesSeam, VaultSeam, RecipesSeam, TaskTemplatesSeam, AgentPluginsSeam } from './api.ts';
 export { admit, remoteCookieId } from './admit.ts';
 export { requireBearerToken } from './token.ts';
@@ -21,4 +23,5 @@ export type {
   TaskCommandHandler,
   TaskCommandRequest,
   TaskCommandResult,
+  UiAssetSource,
 } from './types.ts';

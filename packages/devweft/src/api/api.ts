@@ -32,6 +32,7 @@ import type {
   Scope,
   TaskCommandRequest,
   TaskCommandResult,
+  UiAssetSource,
 } from './types.ts';
 
 const DEFAULT_API_VERSION = '1.0.0';
@@ -721,6 +722,8 @@ interface ApiInternals {
   subscribers: Set<(event: StoredEvent) => void>;
   /** Built web UI dir (M5-01); null ⇒ static serving disabled. */
   uiDistDir: string | null;
+  /** Embedded web UI asset set (sea-embed-web-ui-assets); null ⇒ not packaged-with-assets. */
+  uiAssets: UiAssetSource | null;
   /** Exact remote Host allowlist, lower-cased (M7-03); empty ⇒ remote mode off. */
   remoteHosts: ReadonlySet<string>;
   /** Live SSE responses per remote session hash (M7-03 revocation). */
@@ -899,6 +902,83 @@ function serveUiFile(
   res.end(method === 'HEAD' ? undefined : body);
 }
 
+/**
+ * Resolve a request path against the embedded key set; null ⇒ refuse
+ * (traversal/unsafe), exactly mirroring `resolveUiPath`'s segment rules:
+ * decoded, no backslash or NUL, no `..` segment. The result is a
+ * dist-relative POSIX key, never a filesystem path. An empty result (or
+ * a trailing-slash directory request) resolves to that directory's
+ * `index.html`.
+ */
+function resolveEmbeddedUiKey(source: UiAssetSource, pathname: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('\\') || decoded.includes('\0')) return null;
+  if (decoded.includes('..')) return null;
+  const parts = decoded.split('/').filter((s) => s !== '' && s !== '.');
+  if (parts.some((p) => p === '..')) return null;
+  const key = parts.join('/');
+  if (key === '') return 'index.html';
+  if (decoded.endsWith('/') && source.has(`${key}/index.html`)) return `${key}/index.html`;
+  return key;
+}
+
+/**
+ * Serve one embedded asset (sea-embed-web-ui-assets; ADR-019/020): the
+ * embedded sibling of `serveUiFile`, with identical admission-adjacent
+ * rules — SPA fallback for extensionless paths, the 404 envelope for
+ * missing extensioned assets and for traversal, strict CSP, no-cache
+ * for html and immutable for hashed assets, nosniff. Bytes are read
+ * per-request behind the port; `getAsset` control flow is never used
+ * for presence (the captured key set answers that).
+ */
+function serveUiAsset(
+  res: http.ServerResponse,
+  method: string,
+  source: UiAssetSource,
+  pathname: string,
+  redactor: Redactor,
+): void {
+  const key = resolveEmbeddedUiKey(source, pathname);
+  if (key === null) {
+    writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+    return;
+  }
+  let servedKey = key;
+  if (!source.has(servedKey)) {
+    // SPA fallback: extensionless paths serve the shell; missing assets 404.
+    const lastSegment = servedKey.slice(servedKey.lastIndexOf('/') + 1);
+    if (!lastSegment.includes('.')) {
+      servedKey = 'index.html';
+      if (!source.has(servedKey)) {
+        writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+        return;
+      }
+    } else {
+      writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+      return;
+    }
+  }
+  const body = source.read(servedKey);
+  if (body === null) {
+    writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+    return;
+  }
+  const contentType = UI_CONTENT_TYPES[extname(servedKey).toLowerCase()] ?? 'application/octet-stream';
+  res.writeHead(200, {
+    'content-type': contentType,
+    'content-security-policy': UI_CSP,
+    'x-content-type-options': 'nosniff',
+    'cache-control': extname(servedKey).toLowerCase() === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
+    'content-length': String(body.length),
+  });
+  res.end(method === 'HEAD' ? undefined : body);
+}
+
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
 export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
@@ -934,6 +1014,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     ssePollMs: options.ssePollMs ?? 50,
     subscribers: new Set(),
     uiDistDir: options.uiDistDir !== undefined && existsSync(join(options.uiDistDir, 'index.html')) ? resolve(options.uiDistDir) : null,
+    uiAssets: options.uiAssets !== undefined && options.uiAssets.has('index.html') ? options.uiAssets : null,
     // M7-03 (ADR-027): serve-time allowlist only (flag/env), never a config
     // file (ADR-031). Entries are exact Host values, matched lower-cased.
     remoteHosts: new Set((options.remoteAccess?.allowedHosts ?? [])
@@ -1277,10 +1358,12 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           return;
         }
 
-        // --- M5-01 UI static serving (ADR-019): same admit() gate, read
-        // scope, before any file existence is revealed. Falls through to
-        // the 404 envelope when no dist is configured (API-only behaviour).
-        if (internals.uiDistDir !== null && !url.pathname.startsWith('/v1/') && url.pathname !== '/v1') {
+        // --- M5-01 UI static serving (ADR-019) + sea-embed-web-ui-assets:
+        // same admit() gate, read scope, before any asset existence is
+        // revealed. An explicit on-disk dist wins; the embedded set serves
+        // only a packaged build with no on-disk dist. Falls through to the
+        // 404 envelope when neither source is present (API-only behaviour).
+        if ((internals.uiDistDir !== null || internals.uiAssets !== null) && !url.pathname.startsWith('/v1/') && url.pathname !== '/v1') {
           const { authorities, origins } = authoritiesAndOrigins();
           const uiResult = admit(
             {
@@ -1306,7 +1389,11 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             writeEnvelope(res, 405, 'method-not-allowed', errorMessageFor('method-not-allowed'), redactor);
             return;
           }
-          serveUiFile(res, method, internals.uiDistDir, url.pathname, redactor);
+          if (internals.uiDistDir !== null) {
+            serveUiFile(res, method, internals.uiDistDir, url.pathname, redactor);
+          } else if (internals.uiAssets !== null) {
+            serveUiAsset(res, method, internals.uiAssets, url.pathname, redactor);
+          }
           return;
         }
 

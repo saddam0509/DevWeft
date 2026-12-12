@@ -1,17 +1,17 @@
 # Graph Report - DevWeft  (2026-12-12)
 
 ## Corpus Check
-- 1196 files · ~1,064,571 words
+- 1208 files · ~1,083,458 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 13 file(s) not represented in the graph (top: (none) 6, .toml 6, .css 1)
 
 ## Summary
-- 14545 nodes · 26307 edges · 801 communities (748 shown, 53 thin omitted)
-- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 2053 edges (avg confidence: 0.94)
+- 14776 nodes · 26811 edges · 815 communities (763 shown, 52 thin omitted)
+- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 2083 edges (avg confidence: 0.94)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c79e567b`
+- Built from commit: `242dc817`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -29,8 +29,8 @@
 - Requirements
 - Requirements
 - specialist-tools.test.ts
-- sqlite_gate.mjs
-- knowledge_gate.mjs
+- ref_node_child_process
+- store/index.ts
 - Requirement: Interruption and recovery transitions
 - Requirement: Interruption and recovery transitions
 - ADDED Requirements
@@ -68,14 +68,14 @@
 - BrowserEngine
 - ADR-027 — Remote access: loopback listener behind a user-chosen private network, paired and scoped remote sessions
 - ADR-036 — OpenSpec is the mandatory specification-driven workflow
-- Design: Provider catalogue, model eligibility and accounts
+- Reason
 - Requirements
 - ADR-013 — Modular open-source component reuse
 - ADR-032 — Per-OS data roots with a single-folder override
-- cli/quota.test.ts
-- test_devweft_watchdog.py
-- api/knowledge-search.test.ts
 - cli/doctor.ts
+- sess
+- checkout/index.ts
+- ensureRoots
 - ADR-035 — No telemetry; no automatic network calls the user did not configure
 - Research and component selection
 - playwright.ts
@@ -95,7 +95,7 @@
 - Requirement: Doctor command reports paths, warnings and checks
 - Requirement: Exit reasons map to task-lifecycle events
 - Candidate
-- decisions.test.ts
+- skills/index.ts
 - learning/learning.ts
 - Tasks
 - store.ts
@@ -103,7 +103,7 @@
 - ADDED Requirements
 - MODIFIED Requirements
 - MODIFIED Requirements
-- 2. Modules and ports
+- Technical architecture (Point 2)
 - Requirement: Global and per-project concurrency limits
 - Requirement: Permissions
 - Requirement: Review queue and ai/integration integration
@@ -115,7 +115,7 @@
 - Requirement: Checkpoints
 - Requirement: Leases with fencing tokens
 - createApiServer
-- ServeDispatcher
+- Decisions
 - Requirement: Per-task checkout
 - Requirement: Store schema
 - CLAUDE.md
@@ -138,7 +138,7 @@
 - ADDED Requirements
 - Requirements
 - Requirements
-- ref_node_test
+- accounts/quota.ts
 - CliIo
 - Decisions
 - ADDED Requirements
@@ -151,7 +151,7 @@
 - Requirements
 - ADDED Requirements
 - Requirement: Inspection never executes skill code
-- store/index.ts
+- openStore
 - Requirement: High-severity file inventory findings
 - Requirement: High-severity file inventory findings
 - Tasks
@@ -224,12 +224,12 @@
 - plugins/index.ts
 - Proposal
 - Proposal
-- learn.test.ts
+- CliIo
 - Proposal
 - Proposal
 - config/resolve.ts
 - Proposal
-- recipes/index.ts
+- config/index.ts
 - Proposal
 - Proposal
 - Proposal
@@ -278,28 +278,28 @@
 - Requirements
 - RolesSeam
 - Settled implementation decisions
-- Candidate
+- createRedactor
 - web/package.json
 - BrowserManager
-- platform/index.ts
-- Controller
+- platform/doctor.ts
+- remote/remote.ts
 - Decisions
 - Design: Configuration module (M1-03b)
 - Requirement: Scheduler tick leasing and expiry
 - ADDED Requirements
 - Requirement: Doctor command reports paths, warnings and checks
 - src/roles.ts
-- models/index.ts
+- models/overlay.test.ts
 - Design: M1-04 Store module
 - Requirement: Leases with fencing tokens
 - Requirement: Worker start is adapter-owned and leased-only
 - ingest_events
 - ADDED Requirements
-- ClientOutcome
+- client.ts
 - 2026-12-09-m1-13-release-gate/proposal.md
 - Decisions
 - Decisions
-- secret-scan.ts
+- ref_node_url
 - openspec-explore/SKILL.md
 - Requirement: One redactor runs before every sink
 - plugins-view.ts
@@ -351,7 +351,7 @@
 - PwContext
 - Requirement: Loopback HTTP/JSON and SSE task endpoints
 - Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed
-- remote/remote.ts
+- createRemoteService
 - tasks-view.ts
 - ADR-031 — Configuration: JSON files with schema; repository files may only tighten
 - ADDED Requirements
@@ -359,10 +359,10 @@
 - Requirement: Loopback-only versioned contract
 - recipes.ts
 - Decisions
-- StoredEvidence
-- sync.ts
-- recipe.ts
-- test-connection.test.ts
+- Design: M3-06 test evidence store
+- acl.ts
+- sanitize
+- detect.test.ts
 - 2026-12-09-m1-12-restart-reconciliation/tasks.md
 - QuotaResetEpisode
 - Requirement: Automatic local discovery report
@@ -375,8 +375,8 @@
 - ADDED Requirements
 - Decisions
 - tui/learning.test.ts
-- descendants
-- resolveGatewayRoute
+- agent_alive_fn
+- serve.test.ts
 - Decisions
 - 2026-12-10-m1-14-reviewed-overlay/design.md
 - Tasks: M8-04 end-to-end fixes (GitHub #76)
@@ -399,7 +399,7 @@
 - ADR-029 — Source layout: two-package npm workspace
 - knowledge/index.ts
 - Requirement: Cooperative handover writes a real holder ID
-- config.ts
+- render.ts
 - Proposal
 - Requirement: Eligibility candidates are backed by provider evidence
 - Requirement: CLI subcommands
@@ -415,7 +415,7 @@
 - Requirement: Worker start is adapter-owned and leased-only
 - .sync
 - serve.ts
-- about.ts
+- Redactor
 - Proposal: M6-05 macOS and Windows sandbox backends and OS CI
 - ADDED Requirements
 - discovery/types.ts
@@ -429,13 +429,13 @@
 - Requirement: Expired leases are readable from the store
 - Requirement: UI session bootstrap
 - Requirement: Persisted task attempt counter
-- check-boundaries.ts
+- settings-view.tsx
 - MODIFIED Requirements
 - Requirement: Recipe apply requires a live plan and confirms overlay separately
 - tui/index.ts
 - Proposal
 - Release 0.3 runbook (owner)
-- Decisions
+- checkOwnerOnlyFile
 - Proposal
 - Tasks: M9-07 load cap hysteresis; never starve dispatch (#89)
 - ADDED Requirements
@@ -445,7 +445,7 @@
 - cli/roles.ts
 - Decisions
 - Requirement: Configured gateway feeds route evidence to the controller
-- dispatchOne
+- Tasks: M8-05 runbook path fixes (GitHub #79)
 - Proposal
 - Design: M9-02 key vault (GitHub #84)
 - Requirement: CI runs the gates on every change
@@ -460,7 +460,7 @@
 - Requirement: Catalogue snapshot refresh is opt-in only
 - Requirement: Exit reasons map to task-lifecycle events
 - ADDED Requirements
-- Design
+- Decisions
 - Requirement: Tasks run browser checks through the controller with evidence
 - OpenCode compatibility probe — OpenSpec + Graphify (2026-12-11)
 - Requirement: Owner adds a skill through the controller
@@ -472,7 +472,7 @@
 - Proposal: M6-06 SEA single-executable packaging
 - ref_react
 - ADDED Requirements
-- candidates.test.ts
+- listing/index.ts
 - 2026-12-10-m1-02-ci-typecheck/proposal.md
 - device/detect.ts
 - ADDED Requirements
@@ -481,11 +481,11 @@
 - 2026-12-10-m5-01-web-ui-foundation/proposal.md
 - plugin.ts
 - Requirement: CI refuses a disallowed or undetectable licence
-- remote_gate.mjs
+- catalogue/catalogue.test.ts
 - Requirement: Quota view shows only known quota with its source
 - Decisions
-- Design: Per-task checkout with `git clone --shared` (M1-09)
-- tui/setup.ts
+- api/index.ts
+- wizardStepsToTuiState
 - Decisions
 - Gateway
 - Proposal
@@ -496,7 +496,7 @@
 - Requirement: Scheduler adapts live worker concurrency to the device
 - Requirement: Scheduler tick leasing and expiry
 - Design — M5-02 web UI views
-- LeaseHooks
+- serve-egm-review.test.ts
 - Proposal
 - agentplugins/index.ts
 - Proposal: M1-15 TypeScript typecheck to zero
@@ -522,8 +522,8 @@
 - Proposal: M6-04 learning support (student preset)
 - 🟡 Major
 - Proposal: M7-03 remote access (opt-in, paired, scoped)
-- Requirement: Durable notification and blocker recovery
-- sbom.test.ts
+- learning/learning.test.ts
+- Requirement: Views cover control surface
 - fixture-plugin.ts
 - Requirement: Lint runs as a CI gate
 - 2026-12-10-m2-09-provider-quota-view/design.md
@@ -534,16 +534,16 @@
 - Requirement: Accessibility baseline in initial views
 - Proposal
 - Requirement: Approvals view with scope gate
-- Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed
+- LeadershipLease
 - release.test.ts
 - load-cap.ts
 - frameRows
 - Requirement: Preview resolves each role through eligibility plus role rules
 - Requirement: Markdown rendered with HTML disabled
-- leak-guard.ts
+- vault/index.ts
 - Requirement: Same-origin serving behind admission
 - Requirement: Static serving behind admission
-- Requirement: Strict CSP
+- Decisions
 - Requirement: Strict CSP on static responses
 - Requirement: Task views over the existing contract
 - Requirement: Plugin install requires consent and a human principal
@@ -556,21 +556,21 @@
 - Tasks: M7-03 remote access
 - Proposal: M8-01 L2 sealed sandbox runs
 - Requirement: Setup discovery and dashboard endpoints
-- Tasks
-- checkLicences
+- ADDED Requirements
+- 2026-12-10-licence-or-expressions/proposal.md
 - Development skill inventory
 - Requirement: CLI subcommands
 - Requirement: Serve supervises the process adapter
 - Requirement: Ordered architect recovery and safe automatic handback
-- onboard.ts
+- EXIT_OK
 - ADR-030 — Consuming Ordewell: exact-pinned npm dependency
 - Proposal: M2-01 Provider catalogue (#32)
 - Proposal: M8-03 plugin approvals in the web UI (#75)
-- Proposal: M3-05 — Skill registry (#48)
+- serve-plugins.test.ts
 - Requirement: Three-layer catalogue
-- detect.test.ts
+- createLearning
 - 2026-12-11-m10-03-setup-wizard/tasks.md
-- Tasks: M9-05 Starter recipes and UI-confirmed overlay writes (GitHub #88)
+- Proposal
 - landSkill
 - Requirement: Preview resolves each role through eligibility plus role rules
 - Requirement: Catalogue CLI and API are read-only and report catalogue failure states
@@ -600,13 +600,13 @@
 - Requirements
 - Requirement: L1 exposes exactly the agent's declared folders and launch paths read-only
 - Requirement: UI session bootstrap
-- createMcpServer
+- Tasks
 - Part A: Zoom Out (egm-zoom-out)
 - agentplugins.test.ts
 - Design — M5-01 web UI foundation
 - Requirement: Plugin approvals in the UI
-- m12-review-workflow/proposal.md
-- Proposal: M7-02b plugin intake API routes, serve handlers, and CLI (part B)
+- cli/accounts.ts
+- candidates.test.ts
 - Decisions
 - ADDED Requirements
 - ADDED Requirements
@@ -623,50 +623,50 @@
 - Decisions
 - Requirement: Accessibility baseline
 - DevWeft agent instructions
-- ops-nonblocking-development/proposal.md
+- plugin.test.ts
 - DevWeft — session handover
 - Requirement: Project registry rows are stored
 - Release 0.2 runbook (owner)
 - Tasks
-- Remote access (owner)
+- serve-device.test.ts
 - cli/overlay.ts
 - 2026-12-10-m2-09-provider-quota-view/proposal.md
 - Worker procedure
-- Tasks: M7-02b plugin intake API routes, serve handlers, and CLI (part B)
-- Tasks: M7-02 plugin intake core (part A)
+- Design: M9-04 Roles designer backend (GitHub #86)
+- Decisions
 - Requirement: Import reads GitHub issues only with read-issues scope
 - M11-02 web accessibility audit — WCAG 2.2 AA checklist
 - ADDED Requirements
 - Requirement: Licence detection and unknown licence
 - Requirement: Owner adds a skill through the controller
 - Requirement: Work continues without an architect
-- Requirement: Full-network acknowledgement in the UI
-- Tasks: agent-manager ExecutionBackend (M2-07)
+- Proposal
+- 2. Modules and ports
 - EGM + TokenEconomizer compatibility probe (2026-12-11)
 - Tasks: M9-06 terminal mission control
 - Design
-- preset.test.ts
+- ListingSource
 - Tasks: M9-03 automatic discovery, provider connection test, dashboard and per-command CLI help (GitHub #85)
 - DeliveryStatusQuery
-- Requirement: Automatic succession uses merit ranking over eligible architects
+- roots.ts
 - Requirement: Native Grok tertiary architect
 - Requirement: Agent plugin setup subcommands
 - Design: M9-03 automatic discovery, provider connection test, dashboard and per-command CLI help
 - Requirement: Status shows TokenEconomizer measurements when present
 - Tasks: M10-02 EGM review step for the reviewer role (GitHub #93)
-- Stage 6: Comprehension Test
+- BrowserManager
 - Requirement: New task flow with templates
 - Tasks
 - logs.ts
-- 2026-12-10-m6-02-local-models/tasks.md
-- Design: M1-07 Loopback API module
+- Requirement: Widening project values are ignored, reported and approval-bound
+- api/remote-access.test.ts
 - Proposal
 - candidates.ts
 - 2026-12-10-m2-priced-candidate-resolution/proposal.md
 - UX API contracts (ADR-041)
 - Decisions
 - Proposal: M9-04 Roles designer backend (GitHub #86)
-- 2026-12-11-m10-04-roles-recipes-ui/tasks.md
+- cli/remote.ts
 - Requirement: Load cap uses hysteresis and never starves dispatch
 - Requirement: CLI subcommands
 - Design: M9-07 load cap hysteresis; never starve dispatch
@@ -680,7 +680,7 @@
 - createController
 - providers.test.ts
 - Design
-- Requirement: Review controls reflect supported actions
+- Requirement: Gateway is optional and behind its contract
 - Requirement: Design-token system with checked contrast
 - Requirement: Explicit failure and empty states
 - Requirement: API keys are accessed only through the settling keychain method
@@ -692,44 +692,44 @@
 - Requirement: CLI exit codes
 - Requirement: `--json` machine output
 - Requirement: Line streaming and `logs -f` full history
-- Requirement: Setup discovery and dashboard endpoints
-- Tasks: M9-02 key vault (GitHub #84)
+- Lease
+- SecretStore
 - 2026-12-10-m5-03-tui/proposal.md
 - Requirement: Mermaid diagrams sandboxed
-- .run
+- Decisions
 - 2026-12-10-m2-06-leadership/proposal.md
-- Tasks: M1-06 Controller — task state machine and scheduler
+- Design
 - Requirement: Overlay and recipe subcommands run through the loopback API
 - Design
 - 2026-12-12-ops-priority-architect-recovery/design.md
-- Tasks
+- Design — M5-03 terminal interface
 - 2026-12-11-m12-01-setup-deeplink-skiplink/tasks.md
 - Design
 - 2026-12-10-m1-14-reviewed-overlay/proposal.md
 - Requirement: Approval scope gate
 - Requirement: Project commands
 - Requirement: Roles subcommands manage the designer through the loopback API
-- Requirement: Project registry endpoints
-- Proposal: M10-01 agent plugin detection, consent-gated install offer and TokenEconomizer report (GitHub #91)
+- Proposal: M7-04 specialist integrations
+- Requirement: Setup flag and palette walk live routes
 - Requirement: Per-agent plugin detection in discovery
 - Requirement: Learning panels in task and failure views
 - 2026-12-11-ops-lease-handover-holder-id/tasks.md
 - Named skill candidates probe — 2026-12-11 (read-only)
-- Requirement: Scheduler tick leasing and expiry
-- Decisions
+- ADR-033 — Logging: own JSON-lines writer with redaction, rotation and local-only retention
+- Proposal: M8-04 end-to-end fixes (project registration, serve dispatch, version, UI bootstrap)
 - Proposal: M9-03 automatic discovery, provider connection test, dashboard and per-command CLI help (GitHub #85)
 - Requirement: Non-TTY degradation
 - Requirement: Version check on connect
 - Proposal: M9-06 terminal mission control
-- What Changes
+- discovery/detect.ts
 - ops-am-grok-status-delivery/design.md
 - task-lifecycle Specification
 - Requirement: Loopback HTTP/JSON and SSE task endpoints
 - Proposal: M10-04 Roles designer and recipes gallery (web UI) (#95)
 - Proposal: M9-05 Starter recipes and UI-confirmed overlay writes (GitHub #88)
-- ops-nonblocking-development/design.md
-- activate.test.ts
-- ops-nonblocking-development/tasks.md
+- 2026-12-12-m12-review-workflow/proposal.md
+- evidence.ts
+- Requirement: Doctor report read endpoint
 - Tasks
 - Requirement: Live logs virtualised over SSE
 - Requirement: Vault mutations never echo a secret
@@ -742,10 +742,10 @@
 - Requirement: Guided setup wizard walks a new user to a working setup
 - Requirement: Live dashboard refresh and honest absence
 - M10-05 live dashboard + vault page — screenshot evidence
-- createRedactor
+- 2026-12-12-ops-nonblocking-development/proposal.md
 - device/device.test.ts
-- Tasks: M1-07 Loopback API module
-- 2026-12-09-m1-08-eligible/tasks.md
+- ADR-037 — Graphify knowledge graph and a reviewed skill inventory for DevWeft development
+- Requirement: Sandbox-unavailable releases the lease and offers L0
 - Requirement: Learning aids appear on the web UI and the TUI
 - Requirement: Status shows TokenEconomizer measurements when present
 - Requirement: Stream resume and connection state
@@ -778,33 +778,47 @@
 - Requirement: Command palette
 - 2026-12-12-m12-web-project-registration/tasks.md
 - Requirement: First-run banner points to the wizard when no usable provider exists
-- Approval and dependencies
-- Settled decisions
+- Design: M2-01 Provider catalogue
+- requireHumanPrincipal
 - 2026-12-12-ops-codex-native-model-allocation/design.md
 - Requirement: Roles and Recipes views are explicit, inert and accessible
 - Requirement: Roles live preview
 - Requirement: Roles save refusal and unsaved guard
 - Requirement: TokenEconomizer panel
-- Tasks: Git remote (M4-01)
+- Proposal: M10-03 Guided setup wizard and providers hub (web) (#94)
 - 2026-12-12-ops-codex-native-model-allocation/tasks.md
 - 2026-12-12-ops-priority-architect-recovery/tasks.md
 - Requirement: Learning panels in task and failure views
-- m12-review-workflow/design.md
-- m12-review-workflow/tasks.md
+- Requirement: Three-layer catalogue
+- aids.ts
 - egm-proof/README.md
 - ui-m9-01/README.md
 - ops-am-grok-status-delivery/tasks.md
 - src/main.tsx
 - TuiDashboardSource
 - Requirement: Learning labels in existing TUI panes
+- review-workflow.test.ts
+- DevWeft — project status
 - Requirement: Dashboard with fixtures and live detection
-- Requirement: Inert Markdown rendering
+- Requirement: Review controls reflect supported actions
+- Requirement: Roles endpoints expose and validate the roles configuration
 - Requirement: Untrusted content rule
 - m10-06-pre-review/README.md
 - 2026-12-11-m11-01-learning-panels/tasks.md
-- Requirement: Dashboard feature detection
+- Requirement: Catalogue CLI and API are read-only and report catalogue failure states
+- Requirement: Setup flag and palette walk live routes
+- Requirement: Doctor report read endpoint
 - Requirement: New task flow with templates
-- runServe
+- Requirement: Overlay entry and recipe endpoints expose the guided-setup contract
+- Requirement: Settings section is live with doctor
+- 2026-12-12-ops-nonblocking-development/design.md
+- tui Specification
+- Requirement: Built assets served only when present
+- Requirement: Failure states are explicit
+- Requirement: Recipe import preview before importing
+- Requirement: Review controls reflect supported actions
+- 2026-12-12-m12-review-workflow/design.md
+- 2026-12-12-m12-review-workflow/tasks.md
 - Requirement: Onboarding is an explicit user choice
 - Requirement: Re-running onboarding is idempotent
 - web-ui Specification
@@ -817,49 +831,45 @@
 ## God Nodes (most connected - your core abstractions)
 1. `eligible()` - 200 edges
 2. `ServeHandler` - 186 edges
-3. `openStore()` - 179 edges
-4. `Store` - 154 edges
-5. `DataRoots` - 126 edges
-6. `createApiServer()` - 120 edges
+3. `openStore()` - 181 edges
+4. `Store` - 156 edges
+5. `createApiServer()` - 122 edges
+6. `DataRoots` - 122 edges
 7. `Store` - 106 edges
-8. `sanitize()` - 98 edges
+8. `sanitize()` - 99 edges
 9. `loadConfig()` - 94 edges
-10. `requireBearerToken()` - 76 edges
+10. `requireBearerToken()` - 78 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Evidence` --references--> `TaskSummary`  [INFERRED]
-  docs/decisions/ADR-019-WEB-UI-FRAMEWORK.md → packages/web/src/api.ts
-- `Leadership transferred to Codex (2026-12-11 ~22:46 UTC) — Cursor STANDBY` --references--> `am_type()`  [INFERRED]
-  SESSION-HANDOVER.md → scripts/ops/devweft_watchdog.py
-- `5. Fail-safe integration (serve + api)` --references--> `ServeHandler`  [INFERRED]
-  openspec/changes/archive/2026-12-10-m3-02-knowledge-search/tasks.md → packages/devweft/src/cli/serve.ts
-- `D4. Admission: connect and scope changes need `local`` --references--> `ServeHandler`  [INFERRED]
-  openspec/changes/archive/2026-12-10-m4-01-git-remote/design.md → packages/devweft/src/cli/serve.ts
-- `Implementation and evidence` --references--> `ServeHandler`  [INFERRED]
-  openspec/changes/archive/2026-12-10-m4-01-git-remote/tasks.md → packages/devweft/src/cli/serve.ts
+- `Architect review (2026-12-11)` --references--> `RolesSeam`  [INFERRED]
+  openspec/changes/archive/2026-12-11-m9-04-roles/design.md → packages/devweft/src/api/api.ts
+- `FeatureRange paraphrase (lines 1-33)` --references--> `createApiServer()`  [INFERRED]
+  docs/research/evidence/egm-proof/comprehension_report.md → packages/devweft/src/api/api.ts
+- `Testing notes` --references--> `createApiServer()`  [INFERRED]
+  openspec/changes/archive/2026-12-10-m5-01-web-ui-foundation/design.md → packages/devweft/src/api/api.ts
+- `4. Serve + CLI + doctor` --references--> `createApiServer()`  [INFERRED]
+  openspec/changes/archive/2026-12-10-m7-03-remote-access/tasks.md → packages/devweft/src/api/api.ts
+- `Context and constraints` --references--> `createApiServer()`  [INFERRED]
+  openspec/changes/archive/2026-12-11-m10-01-agent-plugins/design.md → packages/devweft/src/api/api.ts
 
 ## Import Cycles
-- 2-file cycle: `packages/devweft/src/learning/learning.ts -> packages/devweft/src/learning/present.ts -> packages/devweft/src/learning/learning.ts`
 - 2-file cycle: `packages/devweft/src/models/index.ts -> packages/devweft/src/models/resolve.ts -> packages/devweft/src/models/index.ts`
+- 2-file cycle: `packages/devweft/src/learning/learning.ts -> packages/devweft/src/learning/present.ts -> packages/devweft/src/learning/learning.ts`
 - 2-file cycle: `packages/devweft/src/execution/agentmanager/index.ts -> packages/devweft/src/execution/index.ts -> packages/devweft/src/execution/agentmanager/index.ts`
 
-## Communities (801 total, 53 thin omitted)
+## Communities (815 total, 52 thin omitted)
 
 ### Community 0 - "ADDED Requirements"
 Cohesion: 0.18
 Nodes (11): ADDED Requirements, Requirement: Allowed state transitions, Requirement: Eligibility-gated leasing, Requirement: Task contract, Requirement: Work continues without an architect, Scenario: Architect plans a task in draft state, Scenario: Eligible candidate is leased, Scenario: Incomplete draft stays out of the scheduler (+3 more)
 
-### Community 1 - "SESSION-HANDOVER.md"
-Cohesion: 0.15
-Nodes (7): ADR-033 — Logging: own JSON-lines writer with redaction, rotation and local-only retention, Alternatives, Consequences, Context, Decision, Reversal, Security
-
 ### Community 2 - "harness.py"
-Cohesion: 0.10
-Nodes (7): free_port(), main(), post(), Upstream, free_port(), main(), winsize()
+Cohesion: 0.07
+Nodes (10): free_port(), main(), post(), Upstream, free_port(), main(), winsize(), LeaseHolderName (+2 more)
 
 ### Community 3 - "devweft/package.json"
 Cohesion: 0.06
-Nodes (34): m, target, follow(), metricsWriter(), ADR-0018, App(), App(), count0() (+26 more)
+Nodes (36): m, target, follow(), metricsWriter(), ADR-0018, App(), App(), count0() (+28 more)
 
 ### Community 4 - "eligibility_gate.mjs"
 Cohesion: 0.09
@@ -890,20 +900,20 @@ Cohesion: 0.05
 Nodes (38): provider-accounts Specification, Purpose, Requirement: Account mutations require a human principal at the CLI boundary, Requirement: Accounts store identity reference and sign-in state only, never credentials, Requirement: Configured gateway feeds route evidence to the controller, Requirement: Gateway route evidence is read-only and fails closed on unknown topology, Requirement: Gateway token is read only from an owner-only file, Requirement: Limit pauses and reset are stored once, in limit_pauses only (+30 more)
 
 ### Community 11 - "Requirements"
-Cohesion: 0.07
-Nodes (28): provider-catalogue Specification, Purpose, Requirement: Catalogue CLI and API are read-only and report catalogue failure states, Requirement: Catalogue reads and refresh go through the running controller, Requirement: Catalogue snapshot refresh is opt-in only, Requirement: Missing catalogue is an explicit failure state, not silent ineligibility, Requirement: Overlay table stores per-provider access and training metadata, Requirement: Three-layer catalogue (+20 more)
+Cohesion: 0.11
+Nodes (17): provider-catalogue Specification, Purpose, Requirement: Catalogue reads and refresh go through the running controller, Requirement: Catalogue snapshot refresh is opt-in only, Requirement: Missing catalogue is an explicit failure state, not silent ineligibility, Requirement: Overlay table stores per-provider access and training metadata, Requirements, Scenario: Bundled snapshot always present in a release (+9 more)
 
 ### Community 12 - "specialist-tools.test.ts"
+Cohesion: 0.05
+Nodes (44): Activation scope and deactivation (lease-tied), Context, McpToolDescriptor, McpToolOutcome, ActiveSpecialist, CandidateRow, createSpecialistActivator(), activateSpecialists() (+36 more)
+
+### Community 13 - "ref_node_child_process"
 Cohesion: 0.04
-Nodes (64): Activation scope and deactivation (lease-tied), ADR-034 open questions (settled), Architect review (2026-12-10), Context, Decisions, Design: M7-04 specialist integrations, File outputs as evidence, Goals / Non-Goals (+56 more)
+Nodes (33): a, a2, acquire, b, blocked, child, db, db2 (+25 more)
 
-### Community 13 - "sqlite_gate.mjs"
-Cohesion: 0.12
-Nodes (14): a, a2, acquire, b, blocked, child, db, db2 (+6 more)
-
-### Community 14 - "knowledge_gate.mjs"
-Cohesion: 0.12
-Nodes (10): A, B, dbA, dbB, lat, ADR-0025, n0, nNoop (+2 more)
+### Community 14 - "store/index.ts"
+Cohesion: 0.04
+Nodes (42): 2. Store: projects table (item 1), ADR-0017, DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS, AddProjectInput, AddRemoteSessionInput, AppendEventInput, CatalogueSnapshotInput (+34 more)
 
 ### Community 15 - "Requirement: Interruption and recovery transitions"
 Cohesion: 0.11
@@ -919,15 +929,15 @@ Nodes (35): ADDED Requirements, Purpose, Requirement: Config commands validate b
 
 ### Community 18 - "openStore"
 Cohesion: 0.02
-Nodes (137): Context and ports relied on, Impact, Fixture, ApiInternals, Fixture, Fixture, Fixture, isPosix() (+129 more)
+Nodes (106): Impact, Fixture, ApiInternals, Fixture, Fixture, Fixture, Fixture, ApiServer (+98 more)
 
 ### Community 19 - "ADDED Requirements"
 Cohesion: 0.14
 Nodes (13): ADDED Requirements, Purpose, REMOVED Requirements, Requirement: Controller crash restart reconciliation, Requirement: Limit-pause recovery, Requirement: No eligible model, Requirement: Stale-writer refusal, Scenario: Account limit pause recovery (+5 more)
 
 ### Community 20 - "inspect.ts"
-Cohesion: 0.08
-Nodes (36): builtinFinding(), detectLicence(), digestEntries(), EntryKind, findRootEntry(), inspectSkill(), InspectSkillOptions, INSTALL_SCRIPTS (+28 more)
+Cohesion: 0.10
+Nodes (23): builtinFinding(), collectEntries(), detectLicence(), digestEntries(), EntryKind, findRootEntry(), inspectSkill(), INSTALL_SCRIPTS (+15 more)
 
 ### Community 21 - "config.yaml"
 Cohesion: 0.15
@@ -942,8 +952,8 @@ Cohesion: 0.04
 Nodes (45): ADDED Requirements, Purpose, Requirement: A logging failure never stops a task, Requirement: JSON-lines log format, Requirement: Log files for controller and workers, Requirement: Logs command reads local logs, Requirement: One redactor runs before every sink, Requirement: Redactor matches registered secrets and built-in token shapes (+37 more)
 
 ### Community 24 - "devweft_watchdog.py"
-Cohesion: 0.03
-Nodes (94): Approach, Context, Design: ops-lease-handover-holder-id, Goals / Non-Goals, Open questions, Platform, Risks, _ack_pending() (+86 more)
+Cohesion: 0.02
+Nodes (108): Approach, Context, Design: ops-lease-handover-holder-id, Goals / Non-Goals, Open questions, Platform, Risks, _ack_pending() (+100 more)
 
 ### Community 25 - "ADDED Requirements"
 Cohesion: 0.05
@@ -967,7 +977,7 @@ Nodes (11): ADR-028 — Release milestones, validation gates and branch policy, 
 
 ### Community 30 - "src/api.ts"
 Cohesion: 0.04
-Nodes (140): ADR-0018, ADR-0042, M10-03 setup wizard + providers hub — screenshot evidence, Decisions, 2. Pure models (tests first), 3. API client (additive), 2. Pure logic and API client (tests first), Context (+132 more)
+Nodes (119): M10-03 setup wizard + providers hub — screenshot evidence, Decisions, 2. Pure models (tests first), 3. API client (additive), 1. OpenSpec, 2. Pure logic and API client (tests first), 3. Views (JSX-free, server-render tested), 4. Evidence and gates (+111 more)
 
 ### Community 31 - "ADDED Requirements"
 Cohesion: 0.05
@@ -975,7 +985,7 @@ Nodes (37): ADDED Requirements, Purpose, Requirement: A failed check offers a gu
 
 ### Community 32 - "eligible"
 Cohesion: 0.03
-Nodes (82): Context, Decisions, Design, Explanation flow, Free-first ordering, Goals / Non-Goals, Learning aids: which need a model, Migration Plan (+74 more)
+Nodes (81): Requirement: Ranking runs only on the eligible set, Scenario: Ineligible high-merit candidate is excluded, Scenario: Ranking adds no candidate, Context, Decisions, Design, Explanation flow, Free-first ordering (+73 more)
 
 ### Community 33 - "ADR-015 — Provider gateway: optional, replaceable, API-key/local only"
 Cohesion: 0.25
@@ -986,8 +996,8 @@ Cohesion: 0.09
 Nodes (33): Impact, Out of scope, Owner approval required, What Changes, Why, buildSea(), buildSeaConfig(), checksumLine() (+25 more)
 
 ### Community 35 - "home"
-Cohesion: 0.06
-Nodes (32): _architect_roster_view(), check(), cmd_hook(), cmd_logs(), cmd_mode(), cmd_pause(), cmd_run(), cmd_status() (+24 more)
+Cohesion: 0.05
+Nodes (31): Review correction 2 (2026-12-12, last pre-drill blocker): gated roadmap evidence, Task 1.4 evidence (2026-12-12, same claim), _architect_roster_view(), check(), cmd_hook(), cmd_logs(), cmd_mode(), cmd_pause() (+23 more)
 
 ### Community 36 - "Decisions"
 Cohesion: 0.13
@@ -1026,8 +1036,8 @@ Cohesion: 0.29
 Nodes (7): ADR-021 — Provider catalogue, model eligibility and account policy, Alternatives, Consequences, Context, Decision, Evidence, Reversal
 
 ### Community 45 - "SandboxBackend"
-Cohesion: 0.05
-Nodes (43): Agent Manager versus Ordewell for execution, Integration-first decision matrix, Requirements, Verified components (2026-12-09, this machine), ADR-022 — Worker isolation: per-task shared clones, whole-process OS sandbox, layered by platform, Alternatives, Consequences, Context (+35 more)
+Cohesion: 0.04
+Nodes (44): Agent Manager versus Ordewell for execution, Integration-first decision matrix, Requirements, Verified components (2026-12-09, this machine), ADR-022 — Worker isolation: per-task shared clones, whole-process OS sandbox, layered by platform, Alternatives, Consequences, Context (+36 more)
 
 ### Community 46 - "ADR-023 — OS support matrix: three tiers, CI-verified per-adapter capabilities"
 Cohesion: 0.29
@@ -1038,8 +1048,8 @@ Cohesion: 0.29
 Nodes (7): ADR-024 — Skill intake: DevWeft-owned quarantine and digest pinning, external scanners behind a port, Alternatives, Consequences, Context, Decision, Evidence, Reversal
 
 ### Community 48 - "BrowserManager"
-Cohesion: 0.18
-Nodes (10): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+2 more)
+Cohesion: 0.17
+Nodes (11): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+3 more)
 
 ### Community 49 - "BrowserEngine"
 Cohesion: 0.08
@@ -1053,9 +1063,9 @@ Nodes (7): ADR-027 — Remote access: loopback listener behind a user-chosen pri
 Cohesion: 0.29
 Nodes (7): ADR-036 — OpenSpec is the mandatory specification-driven workflow, Alternatives, Consequences, Context, Decision, Enforcement, Reversal
 
-### Community 52 - "Design: Provider catalogue, model eligibility and accounts"
-Cohesion: 0.15
-Nodes (12): Accounts (`provider-accounts`, ADR-021, ADR-015), Catalogue layer (`provider-catalogue`, ADR-021), Data model (columns and keys), Design: Provider catalogue, model eligibility and accounts, Eligibility contract (`provider-eligibility`, ADR-021), Explicit approval before upstream verification (ADR-021), Gateway (`provider-accounts`, ADR-015), Open questions (conflicts / design uncertainties) (+4 more)
+### Community 52 - "Reason"
+Cohesion: 0.07
+Nodes (27): 1. Tests first (port of the Point 1 gate), 2. Implementation, 3. Verification, Out of scope (later tasks), Accounts (`provider-accounts`, ADR-021, ADR-015), Catalogue layer (`provider-catalogue`, ADR-021), Data model (columns and keys), Design: Provider catalogue, model eligibility and accounts (+19 more)
 
 ### Community 53 - "Requirements"
 Cohesion: 0.05
@@ -1069,21 +1079,21 @@ Nodes (6): ADR-013 — Modular open-source component reuse, Alternatives, Conseq
 Cohesion: 0.29
 Nodes (6): ADR-032 — Per-OS data roots with a single-folder override, Alternatives, Consequences, Context, Decision, Reversal
 
-### Community 56 - "cli/quota.test.ts"
+### Community 56 - "cli/doctor.ts"
 Cohesion: 0.06
-Nodes (19): EXIT_NOT_ADMITTED, RespBody, sampleBody, setupE2e(), ADR-0017, writeProject(), Fixture, _principal (+11 more)
+Nodes (29): EXIT_NOT_ADMITTED, DoctorOptions, RemoteDoctorInfo, remoteDoctorInfo(), runDoctor(), ADR-0017, ADR-0021, ADR-0022 (+21 more)
 
-### Community 57 - "test_devweft_watchdog.py"
+### Community 57 - "sess"
 Cohesion: 0.08
-Nodes (20): agent_alive_fn(), classify(), _load_tz(), parse_quota_reset(), plan_notifications(), Architect, assess(), cfg() (+12 more)
+Nodes (22): 1. Existing watchdog, 2. Review and records, Evidence (2026-12-12, baseline 568e91c), Review corrections (2026-12-12, independent review of the first pass), classify(), plan_notifications(), _reconcile_continuations(), _record_continuation_send() (+14 more)
 
-### Community 58 - "api/knowledge-search.test.ts"
-Cohesion: 0.22
-Nodes (6): Fixture, Resp, setup(), teardown(), ADR-0025, writeProject()
+### Community 58 - "checkout/index.ts"
+Cohesion: 0.07
+Nodes (28): 1. Tests first, 2. Implementation, 3. Verification, Out of scope (later tasks), git(), gitEnv, makeFixture(), makeMainRepo() (+20 more)
 
-### Community 59 - "cli/doctor.ts"
-Cohesion: 0.05
-Nodes (49): 1. OpenSpec change, 2. Tests first (RED, `node:test`), 3. Implement (GREEN), 4. Checks, Tasks: M1-03a Platform module, 1. Tests first, 2. Implementation, 3. Verification (+41 more)
+### Community 59 - "ensureRoots"
+Cohesion: 0.13
+Nodes (16): 1. OpenSpec change, 2. Tests first (RED, `node:test`), 3. Implement (GREEN), 4. Checks, Tasks: M1-03a Platform module, Capabilities, Impact, Modified Capabilities (+8 more)
 
 ### Community 60 - "ADR-035 — No telemetry; no automatic network calls the user did not configure"
 Cohesion: 0.29
@@ -1095,23 +1105,23 @@ Nodes (6): Current research checkpoint, Known failure pattern motivating design,
 
 ### Community 62 - "playwright.ts"
 Cohesion: 0.06
-Nodes (36): optionalDependencies, playwright@1.65.2, defaultPlaywrightImporter(), PwBrowser, PwChromium, PwImporter, PwModule, PwRoute (+28 more)
+Nodes (36): defaultPlaywrightImporter(), PwBrowser, PwChromium, PwImporter, PwModule, PwRoute, RoutedRequest, ADR-0026 (+28 more)
 
 ### Community 63 - "mcp/index.ts"
-Cohesion: 0.03
-Nodes (81): 1. Specification, 2. Implementation (tests first, `node:test`, next to the code), 3. Checks, 4. Integration, Tasks: M7-04b specialist tools on the per-attempt MCP server, attemptSocketPath(), AttemptSocketServerOptions, BROWSER_CAPABILITIES (+73 more)
+Cohesion: 0.02
+Nodes (107): A, B, dbA, dbB, lat, ADR-0025, n0, nNoop (+99 more)
 
 ### Community 64 - "Requirements"
 Cohesion: 0.03
-Nodes (67): provider-eligibility Specification, Purpose, Requirement: Account state gates eligibility, Requirement: API keys are accessed only through the settling keychain method, Requirement: Capability fits the role, Requirement: Controller candidates are built from stored evidence and ranked, Requirement: Eligibility candidates are backed by provider evidence, Requirement: Live listing comes from the runner and the gateway (+59 more)
+Nodes (73): provider-eligibility Specification, Purpose, Requirement: Account state gates eligibility, Requirement: API keys are accessed only through the settling keychain method, Requirement: Capability fits the role, Requirement: Controller candidates are built from stored evidence and ranked, Requirement: Eligibility candidates are backed by provider evidence, Requirement: Only authorised access classes are eligible; approval before verification is a reviewed local overlay entry (+65 more)
 
 ### Community 65 - "ServeHandler"
-Cohesion: 0.09
-Nodes (17): D4. CLI (`devweft account …`, ADR-020), D10. CLI and API surface (single writer, ADR-017), D9. HTTP surface: one local-scope route, human-principal gate in serve, Decisions, Where the evidence flows, TaskCommandRequest, TaskCommandResult, BuiltCandidate (+9 more)
+Cohesion: 0.05
+Nodes (41): D4. CLI (`devweft account …`, ADR-020), Context, Decisions, Design, Goals / Non-Goals, Open questions, Platform differences, Risks / Trade-offs (+33 more)
 
 ### Community 66 - "Requirements"
-Cohesion: 0.03
-Nodes (57): configuration Specification, Purpose, Requirement: Config commands validate before writing, Requirement: M1 key inventory, defaults and widening-hash approval binding, Requirement: M2 key inventory for catalogue refresh and gateway, Requirement: maxWorkers caps parallel workers, Requirement: One validation path for CLI and web UI, Requirement: Project files only tighten trust settings (+49 more)
+Cohesion: 0.04
+Nodes (48): configuration Specification, Purpose, Requirement: Config commands validate before writing, Requirement: M1 key inventory, defaults and widening-hash approval binding, Requirement: M2 key inventory for catalogue refresh and gateway, Requirement: maxWorkers caps parallel workers, Requirement: One validation path for CLI and web UI, Requirement: Project files only tighten trust settings (+40 more)
 
 ### Community 67 - "Requirement: Redactor matches registered secrets and built-in token shapes"
 Cohesion: 0.04
@@ -1131,7 +1141,7 @@ Nodes (41): MODIFIED Requirements, Requirement: Allowed state transitions, Requi
 
 ### Community 71 - "store/index.ts"
 Cohesion: 0.02
-Nodes (83): MAIN, PKG, REPO_ROOT, RunResult, TWO_ENTRIES, okClient(), stubClient(), StubReply (+75 more)
+Nodes (77): Resp, Resp, seam, ADR-0023, recordingClient(), tempRoots(), ADR-0018, ADR-0031 (+69 more)
 
 ### Community 72 - "ADDED Requirements"
 Cohesion: 0.05
@@ -1146,8 +1156,8 @@ Cohesion: 0.06
 Nodes (30): ADDED Requirements, client-api Specification, Purpose, Requirement: CLI bearer token, Requirement: Contract version endpoint, Requirement: Host must be DevWeft's loopback authority, Requirement: Loopback-only versioned contract, Requirement: Origin must be DevWeft's own origin (+22 more)
 
 ### Community 75 - "Design: M8-04 end-to-end fixes (GitHub #76)"
-Cohesion: 0.12
-Nodes (15): Context, D1. Redaction kind labels (settles archived open question 3), D2. One redactor, applied at the sink boundary (ADR-033, DW-023), D4. Rotation and retention from options (ADR-033, ADR-031), D5. Best-effort writes and failure reporting (settles archived open question 8), D6. Registered-secret source (settles archived open question 4), D7. Level filtering, Decisions (+7 more)
+Cohesion: 0.08
+Nodes (25): clock, controller(), admit(), ADR-0027, now(), results, sha(), Context (+17 more)
 
 ### Community 76 - "Requirement: Doctor command reports paths, warnings and checks"
 Cohesion: 0.05
@@ -1158,28 +1168,28 @@ Cohesion: 0.05
 Nodes (42): ADDED Requirements, MODIFIED Requirements, Requirement: Agent CLI definitions are small and version-gated, Requirement: Environment is cleared to an allowlist plus selected-account variables, Requirement: Exit reasons map to task-lifecycle events, Requirement: MCP task tools are DevWeft-hosted and fencing-checked, Requirement: Sandbox-unavailable releases the lease and offers L0, Requirement: Stop and crash kill the whole process tree (+34 more)
 
 ### Community 78 - "Candidate"
-Cohesion: 0.08
-Nodes (43): D3. `serve` wiring, 6. Dashboard assembly (handler-side, read-only), ALLOWED, buildSupervisionView(), SATISFIED, ADR-0014, ADR-0017, ADR-0021 (+35 more)
+Cohesion: 0.05
+Nodes (49): D3. `serve` wiring, Fixture, ALLOWED, branchFor(), buildSupervisionView(), escapeRegExp(), SATISFIED, slugify() (+41 more)
 
-### Community 79 - "decisions.test.ts"
-Cohesion: 0.08
-Nodes (27): What Changes, agentPrincipal, human, openTestStore(), remote, ADR-0024, isPlainObject(), messageOf() (+19 more)
+### Community 79 - "skills/index.ts"
+Cohesion: 0.05
+Nodes (74): What Changes, Context, Decisions, 2. Scanner normalisation and sealed execution, 3. Risk classification and decision policy, ApprovalResult, approveSkill(), ApproveSkillInput (+66 more)
 
 ### Community 80 - "learning/learning.ts"
-Cohesion: 0.06
-Nodes (43): Impact, 2. The `learning/` module (ADR-017, ADR-021, ADR-025, ADR-029), ChecklistStep, DebugChecklist, debugChecklistFor(), GENERIC_STEPS, GIT_AIDS, GitAction (+35 more)
+Cohesion: 0.15
+Nodes (20): DebugChecklist, GitAid, ADR-0017, ADR-0029, ExplainInput, ExplainOutcome, ExplanationRecord, LearningAids (+12 more)
 
 ### Community 81 - "Tasks"
 Cohesion: 0.50
 Nodes (3): 1. Documentation completeness, 2. Validation, Tasks
 
 ### Community 82 - "store.ts"
-Cohesion: 0.02
-Nodes (69): AccountDbRow, AttemptDbRow, CatalogueSnapshotDbRow, CheckpointDbRow, EventDbRow, EvidenceDbRow, KNOWN_REMOTE_SCOPES, LeadershipConfigDbRow (+61 more)
+Cohesion: 0.03
+Nodes (35): AccountDbRow, AttemptDbRow, CatalogueSnapshotDbRow, CheckpointDbRow, EventDbRow, EvidenceDbRow, KNOWN_REMOTE_SCOPES, LeadershipConfigDbRow (+27 more)
 
 ### Community 83 - "accounts/index.ts"
-Cohesion: 0.08
-Nodes (39): 1. Quota view, 2. Review, AccountsError, AccountState, accountStateFor(), AccountStatus, accountStatus(), addAccount() (+31 more)
+Cohesion: 0.15
+Nodes (20): AccountsError, AccountState, AccountStatus, accountStatus(), addAccount(), clearLimitPause(), recordLimitPause(), recordSignIn() (+12 more)
 
 ### Community 84 - "ADDED Requirements"
 Cohesion: 0.06
@@ -1193,9 +1203,9 @@ Nodes (29): MODIFIED Requirements, Requirement: CLI bearer token, Requirement: C
 Cohesion: 0.06
 Nodes (32): MODIFIED Requirements, Requirement: Approval scope gate, Requirement: CLI exit codes, Requirement: CLI subcommands, Requirement: `--json` machine output, Requirement: Line streaming and `logs -f` full history, Requirement: Non-TTY degradation, Requirement: Untrusted output rendered as data (+24 more)
 
-### Community 87 - "2. Modules and ports"
-Cohesion: 0.07
-Nodes (24): 1. Runtime topology, 2. Modules and ports, 3. Data, 4. Main flows, 5. Trust zones, 6. Packaging and platforms, 7. Architecture questions closed for Point 2, Data folder layout (roots: [ADR-032](../decisions/ADR-032-DATA-ROOTS.md)) (+16 more)
+### Community 87 - "Technical architecture (Point 2)"
+Cohesion: 0.17
+Nodes (12): 1. Runtime topology, 3. Data, 4. Main flows, 5. Trust zones, 6. Packaging and platforms, 7. Architecture questions closed for Point 2, Data folder layout (roots: [ADR-032](../decisions/ADR-032-DATA-ROOTS.md)), Failure handling (+4 more)
 
 ### Community 88 - "Requirement: Global and per-project concurrency limits"
 Cohesion: 0.50
@@ -1214,20 +1224,20 @@ Cohesion: 0.40
 Nodes (5): Requirement: Task CLI commands, Scenario: Agent or architect cannot approve-merge, Scenario: Checkout command renders branch and path as data, Scenario: Human approves a protected-branch merge, Scenario: Task list shows per-project status
 
 ### Community 92 - "Requirements"
-Cohesion: 0.06
-Nodes (35): client-api Specification, Purpose, Requirement: Contract version endpoint, Requirement: Host must be DevWeft's loopback authority, Requirement: Loopback-only versioned contract, Requirement: Origin must be DevWeft's own origin, Requirement: Overlay entry and recipe endpoints expose the guided-setup contract, Requirement: Remote session cookie admission (+27 more)
+Cohesion: 0.05
+Nodes (36): client-api Specification, Purpose, Requirement: Contract version endpoint, Requirement: Host must be DevWeft's loopback authority, Requirement: Loopback-only versioned contract, Requirement: Origin must be DevWeft's own origin, Requirement: Project registry endpoints, Requirement: Remote session cookie admission (+28 more)
 
 ### Community 93 - "ADDED Requirements"
 Cohesion: 0.06
 Nodes (35): ADDED Requirements, Purpose, remote-access Specification, Requirement: Allowed hosts are exact and changes need https Origin, Requirement: Bearer token never accepted remotely, Requirement: Default remote scopes are read and approve, Requirement: No remote settings in files, Requirement: Pairing codes are local, single-use, 5-minute (+27 more)
 
 ### Community 94 - "cli/index.ts"
-Cohesion: 0.08
-Nodes (91): ADR-0020, runAbout(), fail(), printStatus(), runAccountCommand(), connectCatalogue(), printCatalogueMissingGuidance(), runCatalogueCommand() (+83 more)
+Cohesion: 0.11
+Nodes (34): ADR-0020, asClient(), COMMAND_USAGE, connect(), EgmReviewSummary, EXIT_TABLE, EXPECTED_API_VERSION_MAJOR, GLOBAL_STRING_FLAGS (+26 more)
 
 ### Community 95 - "execution/index.ts"
-Cohesion: 0.04
-Nodes (67): D2. Start sequence and the lease gate, D9. Log wiring, D2. Start sequence, D3. Exit-reason mapping, What Changes, 2. Implementation, 7. Sandbox binds and doctor (failing-first), agentPathsL1Info() (+59 more)
+Cohesion: 0.02
+Nodes (107): Architect review (2026-12-09), Context, D10. Tests-first with a fake CLI, D2. Start sequence and the lease gate, D3. Environment construction, D4. Sandbox spec, D5. Exit-reason mapping and the MCP side-effect split, D6. Processes only through `SandboxBackend` (+99 more)
 
 ### Community 96 - "Requirement: Checkpoints"
 Cohesion: 0.50
@@ -1238,8 +1248,12 @@ Cohesion: 0.40
 Nodes (5): Requirement: Leases with fencing tokens, Scenario: Acquire while leased is refused, Scenario: Lease renewal extends expiry, Scenario: Renew with a stale token is refused, Scenario: Tokens increase across a task's leases
 
 ### Community 98 - "createApiServer"
-Cohesion: 0.03
-Nodes (95): ADR-0033, Shared contracts (owned here), 2. API route (api), 3. API via injected seam (ADR-017, ADR-018), What Changes, Architect review (2026-12-10), Context, Decisions (+87 more)
+Cohesion: 0.04
+Nodes (54): ADR-0033, 2. API route (api), 3. API via injected seam (ADR-017, ADR-018), What Changes, Context and evidence, 3. API routes (`api.ts`, pattern-matched to existing seams), createApiServer(), address() (+46 more)
+
+### Community 99 - "Decisions"
+Cohesion: 0.07
+Nodes (21): ADR-034 open questions (settled), Context, Decisions, Design: M7-04 specialist integrations, File outputs as evidence, Goals / Non-Goals, Migration Plan, Open questions (+13 more)
 
 ### Community 100 - "Requirement: Per-task checkout"
 Cohesion: 0.25
@@ -1250,8 +1264,8 @@ Cohesion: 0.40
 Nodes (5): Requirement: Store schema, Scenario: Events ids are append-only and never reused, Scenario: Every row carries project_id, Scenario: Insert without project_id is refused, Scenario: Migrations are forward-only and recorded
 
 ### Community 103 - "AGENTS.md"
-Cohesion: 0.09
-Nodes (25): ADR-037 — Graphify knowledge graph and a reviewed skill inventory for DevWeft development, Alternatives, Consequences, Context, Decision, Reversal, ADR-039 — Development operations: Agent Manager queue, review-gated tasks, dynamic workers, architect lease, model allocation, Codex native allocation (+17 more)
+Cohesion: 0.11
+Nodes (19): ADR-039 — Development operations: Agent Manager queue, review-gated tasks, dynamic workers, architect lease, model allocation, Codex native allocation, Consequences, Decision, Reversal, Verified facts (2026-12-09), ADR-040: Architect lease file with deterministic failover and handback, Consequences (+11 more)
 
 ### Community 104 - "Spec Delta"
 Cohesion: 0.50
@@ -1323,15 +1337,15 @@ Nodes (69): Requirement: Agent CLI definitions are small and version-gated, Requ
 
 ### Community 121 - "Requirements"
 Cohesion: 0.03
-Nodes (69): Purpose, Requirement: Checkout cloning never exposes main, Requirement: doctor reports available levels with reasons, Requirement: L0 is always available with clone, allowlist, group kill and limits, Requirement: L0 runs on Linux with cleared env, group kill and reported limits, Requirement: L0 runs on macOS with cleared env and group kill, Requirement: L0 runs on Windows labelled reduced isolation, Requirement: L1 confines the whole worker process where available (+61 more)
+Nodes (67): Requirement: Checkout cloning never exposes main, Requirement: doctor reports available levels with reasons, Requirement: L0 is always available with clone, allowlist, group kill and limits, Requirement: L0 runs on Linux with cleared env, group kill and reported limits, Requirement: L0 runs on macOS with cleared env and group kill, Requirement: L0 runs on Windows labelled reduced isolation, Requirement: L1 confines the whole worker process where available, Requirement: L1 exposes exactly the agent's declared folders and launch paths read-only (+59 more)
 
-### Community 122 - "ref_node_test"
-Cohesion: 0.11
-Nodes (15): Fixture, setup(), ADR-0023, createController(), leasedTask(), completeTaskInput(), freeToolEntry(), freeWorkerCandidate() (+7 more)
+### Community 122 - "accounts/quota.ts"
+Cohesion: 0.12
+Nodes (19): 1. Quota view, 2. Review, attemptCountsLast24h(), attemptProvider(), buildQuotaView(), BuildQuotaViewOptions, QuotaAvailability, QuotaReader (+11 more)
 
 ### Community 123 - "CliIo"
-Cohesion: 0.06
-Nodes (31): 6. CLI (TDD), D7. CLI mirrors roles: loopback only, prompt before dial for overlay add, Captured, Capture, CliIo, KeyApiClient, KeyCommandOptions, parseWhen() (+23 more)
+Cohesion: 0.12
+Nodes (16): fail(), KeyApiClient, parseWhen(), printKey(), readPassphrase(), readSecret(), runKeyCommand(), SUBCOMMANDS (+8 more)
 
 ### Community 124 - "Decisions"
 Cohesion: 0.12
@@ -1346,16 +1360,16 @@ Cohesion: 0.15
 Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
 
 ### Community 127 - "model.test.ts"
-Cohesion: 0.10
-Nodes (47): Tasks: M5-03 terminal interface, dashboardRowsFromUnknown(), PALETTE, renderTui(), themeProps(), ADR-0020, TuiApp(), dashboardFromTasks() (+39 more)
+Cohesion: 0.09
+Nodes (53): Tasks: M5-03 terminal interface, dashboardRowsFromUnknown(), PALETTE, renderTui(), themeProps(), ADR-0020, ADR-0041, TuiApp() (+45 more)
 
 ### Community 128 - "Proposal"
 Cohesion: 0.17
 Nodes (11): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal, Shared contracts (+3 more)
 
 ### Community 129 - "onboarding.ts"
-Cohesion: 0.06
-Nodes (49): D6. Manual definition, skip, defer, 4. Review runner (`egmreview/`), ADR-0017, ADR-0018, ADR-0021, ADR-0025, ADR-0028, ADR-0029 (+41 more)
+Cohesion: 0.07
+Nodes (46): ADR-0017, ADR-0018, ADR-0021, ADR-0025, ADR-0028, ADR-0029, bulletItems(), CHOICES (+38 more)
 
 ### Community 130 - "Requirements"
 Cohesion: 0.05
@@ -1377,9 +1391,9 @@ Nodes (9): ADDED Requirements, Purpose, Requirement: Inspection never executes s
 Cohesion: 0.67
 Nodes (3): Requirement: Inspection never executes skill code, Scenario: Install script is not run during inspection, Scenario: Lifecycle hook is not run during inspection
 
-### Community 135 - "store/index.ts"
-Cohesion: 0.04
-Nodes (40): freshStore(), OFFERS, Resp, setup(), ADR-0017, ADR-0042, Resp, withServer() (+32 more)
+### Community 135 - "openStore"
+Cohesion: 0.03
+Nodes (67): OFFERS, Resp, setup(), ADR-0017, ADR-0042, DoctorSeam, TaskTemplatesSeam, Resp (+59 more)
 
 ### Community 136 - "Requirement: High-severity file inventory findings"
 Cohesion: 0.25
@@ -1406,12 +1420,12 @@ Cohesion: 0.33
 Nodes (6): Requirement: Tree digest, Scenario: Added file changes digest, Scenario: Content edit changes digest, Scenario: Digest is stable across copies, Scenario: Executable-bit change changes digest, Scenario: Symlink retarget changes digest
 
 ### Community 142 - "browser.ts"
-Cohesion: 0.05
-Nodes (56): D1. Port shape: capability declaration, cost class, fidelity, binding, D5. Fallback is DOM-only, logged, and never crosses fidelity, Context, Decisions, Risks / Trade-offs, AcquiredEngine, bindingHost(), BrowserCapability (+48 more)
+Cohesion: 0.06
+Nodes (52): D6. Loopback-only binding, AcquiredEngine, bindingHost(), bindingPort(), BrowserManagerError, BrowserManagerOptions, BrowserRegistry, BrowserRegistryOptions (+44 more)
 
 ### Community 143 - "rank"
-Cohesion: 0.06
-Nodes (40): Contract implemented, Deferred (named, not implemented here), explain(), Approval and dependencies, Implementation and evidence, Tasks: M2-04 merit ranking, Architect review (2026-12-11), D2. Pure preview: chain rules compose outside `eligible()` (+32 more)
+Cohesion: 0.05
+Nodes (47): Contract implemented, Deferred (named, not implemented here), Design: Pure deterministic merit ranking (M2-04), Deterministic order and canonical tie-break, Eligibility boundary (defensive filter), explain(), Free-only single-model mode, Inputs and authority (+39 more)
 
 ### Community 144 - "Requirement: Agent Skills validation"
 Cohesion: 0.33
@@ -1506,8 +1520,8 @@ Cohesion: 0.67
 Nodes (3): Requirement: Quarantine landing, Scenario: New skill lands in quarantine, Scenario: Quarantined skill is not synchronised
 
 ### Community 167 - "plugins/intake.test.ts"
-Cohesion: 0.06
-Nodes (54): Decisions, 3. Risk classification and decision policy, Tasks: M3-05 — Skill registry (#48), Architect review (2026-12-10), Decisions, Design: M7-02 plugin intake core (part A), Scenario → test map (living spec, `openspec/specs/plugin-intake/spec.md`), Shared contracts (verbatim from the living spec / ADR-034) (+46 more)
+Cohesion: 0.05
+Nodes (54): Architect review (2026-12-10), Decisions, Design: M7-02 plugin intake core (part A), Scenario → test map (living spec, `openspec/specs/plugin-intake/spec.md`), Shared contracts (verbatim from the living spec / ADR-034), What Changes, 1. Specification, 2. Implementation (tests first, `node:test`, next to the code) (+46 more)
 
 ### Community 168 - "ADDED Requirements"
 Cohesion: 0.06
@@ -1522,12 +1536,12 @@ Cohesion: 0.05
 Nodes (36): ADDED Requirements, Purpose, Requirement: Accessibility baseline, Requirement: Approval UX with scope gate, Requirement: Diffs shown in a viewer, Requirement: Failure states are explicit, Requirement: Markdown rendered with HTML disabled, Requirement: Mermaid diagrams sandboxed (+28 more)
 
 ### Community 171 - "Requirements"
-Cohesion: 0.10
-Nodes (20): Requirement: Built assets served only when present, Requirement: Diffs shown in a viewer, Requirement: Failure states are explicit, Requirement: New task dialog accessibility, Requirement: Premium shell accessibility audit evidence, Requirement: Recipe import preview before importing, Requirement: Skip link to main content, Requirement: TokenEconomizer empty state opens Setup Agent plugins (+12 more)
+Cohesion: 0.09
+Nodes (22): Requirement: Diffs shown in a viewer, Requirement: Doctor surface reachable from Settings, Requirement: Full-network acknowledgement in the UI, Requirement: Inert Markdown rendering, Requirement: New task dialog accessibility, Requirement: Premium shell accessibility audit evidence, Requirement: Skip link to main content, Requirement: Strict CSP (+14 more)
 
 ### Community 172 - "ADDED Requirements"
 Cohesion: 0.06
-Nodes (34): ADDED Requirements, plugin-host Specification, Purpose, Requirement: Crash, timeout, and malformed JSON-RPC stop the plugin and fail the port, Requirement: JSON-RPC envelope, MCP for tool surfaces, Requirement: Manifest schema validation before use, Requirement: Only declared paths, origins, and limits are allowed, Requirement: Plugin outputs pass through the redactor (+26 more)
+Nodes (31): ADDED Requirements, plugin-host Specification, Purpose, Requirement: Crash, timeout, and malformed JSON-RPC stop the plugin and fail the port, Requirement: Manifest schema validation before use, Requirement: Only declared paths, origins, and limits are allowed, Requirement: Plugin outputs pass through the redactor, Requirement: Secrets, bearer token, and store never reach a plugin (+23 more)
 
 ### Community 173 - "ADDED Requirements"
 Cohesion: 0.06
@@ -1535,7 +1549,7 @@ Nodes (34): ADDED Requirements, Purpose, Requirement: A new version needs fresh 
 
 ### Community 174 - "Requirements"
 Cohesion: 0.06
-Nodes (34): plugin-host Specification, Purpose, Requirement: Crash, timeout, and malformed JSON-RPC stop the plugin and fail the port, Requirement: JSON-RPC envelope, MCP for tool surfaces, Requirement: Manifest schema validation before use, Requirement: Only declared paths, origins, and limits are allowed, Requirement: Plugin outputs pass through the redactor, Requirement: Secrets, bearer token, and store never reach a plugin (+26 more)
+Nodes (31): plugin-host Specification, Purpose, Requirement: Crash, timeout, and malformed JSON-RPC stop the plugin and fail the port, Requirement: Manifest schema validation before use, Requirement: Only declared paths, origins, and limits are allowed, Requirement: Plugin outputs pass through the redactor, Requirement: Secrets, bearer token, and store never reach a plugin, Requirement: Two plugin kinds, no in-process code (+23 more)
 
 ### Community 175 - "Requirements"
 Cohesion: 0.05
@@ -1574,8 +1588,8 @@ Cohesion: 0.06
 Nodes (31): git-remote Specification, Purpose, Requirement: A project works with no remote, Requirement: Auth and network failures keep work local, without a retry loop, Requirement: Connecting and changing scopes need the local scope, Requirement: Credentials are never stored or emitted, Requirement: Every push passes checkPush, Requirement: GitHub operations require their scope (+23 more)
 
 ### Community 184 - "resolveGatewayRoute"
-Cohesion: 0.07
-Nodes (28): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope and approval, Proposal, Traceability, Why (+20 more)
+Cohesion: 0.14
+Nodes (15): ADDED Requirements, MODIFIED Requirements, Requirement: Eligibility candidates are backed by provider evidence, Requirement: Gateway adapter evidence feeds the resolver without guessing topology, Scenario: Adapter empty combo blocks as empty route, Scenario: Adapter members resolve through the existing policy, Scenario: Adapter unknown topology blocks the route, Scenario: Configured model has missing evidence (+7 more)
 
 ### Community 185 - "Requirements"
 Cohesion: 0.11
@@ -1602,8 +1616,8 @@ Cohesion: 0.08
 Nodes (24): Purpose, Requirement: Check results are passed, failed or unsupported, Requirement: Evidence linked to task and attempt, Requirement: Evidence stored by content hash, Requirement: Evidence survives attempt failure, Requirement: Evidence verification detects tampering, Requirement: Textual evidence passes through the redactor, Requirements (+16 more)
 
 ### Community 191 - "Requirements"
-Cohesion: 0.14
-Nodes (13): Purpose, Requirement: Bracketed paste handling, Requirement: Machine and runs status panels, Requirement: Resize handling, Requirement: Task detail view, Requirement: Untrusted content rendered as data, Requirements, Scenario: Machine and runs boxes (+5 more)
+Cohesion: 0.15
+Nodes (13): Requirement: Bracketed paste handling, Requirement: Dashboard feature detection, Requirement: Machine and runs status panels, Requirement: Resize handling, Requirement: Task detail view, Requirement: Untrusted content rendered as data, Requirements, Scenario: Dashboard 404 falls back to fixtures (+5 more)
 
 ### Community 192 - "ADDED Requirements"
 Cohesion: 0.09
@@ -1622,8 +1636,8 @@ Cohesion: 0.09
 Nodes (22): plugin-intake Specification, Purpose, Requirement: Approval is local-scope only, Requirement: Approval shows declared capabilities, Requirement: Empty plugin list is stated, Requirement: No automatic updates; an upgrade is a full re-intake, Requirement: One port per plugin, Requirement: Plugins enter through the shared intake path (+14 more)
 
 ### Community 196 - "ADDED Requirements"
-Cohesion: 0.10
-Nodes (19): ADDED Requirements, Purpose, Requirement: Free-only single-model mode ranks one model sequentially, Requirement: Ranking inputs are declared and inspectable, Requirement: Ranking is explainable, Requirement: Ranking order is deterministic with stable ties, Requirement: Ranking runs only on the eligible set, Scenario: Account headroom contributes (+11 more)
+Cohesion: 0.12
+Nodes (16): ADDED Requirements, Purpose, Requirement: Free-only single-model mode ranks one model sequentially, Requirement: Ranking inputs are declared and inspectable, Requirement: Ranking is explainable, Requirement: Ranking order is deterministic with stable ties, Scenario: Account headroom contributes, Scenario: Capability fit raises the capability input (+8 more)
 
 ### Community 197 - "Requirements"
 Cohesion: 0.10
@@ -1642,12 +1656,12 @@ Cohesion: 0.22
 Nodes (9): checkPush is a pure pre-flight gate, Decisions, Import-source mapping, Onboarding flow, Platform differences, Push execution and failure behaviour, Remote record and the `remotes` table, Scope-to-operation mapping (+1 more)
 
 ### Community 201 - "backends.ts"
-Cohesion: 0.16
-Nodes (20): createDpapiStore(), createEncryptedFileStore(), createKeychainStore(), createSecretServiceStore(), createUnavailableStore(), defaultVaultRunner(), pathExecutable(), resolveSecretTool() (+12 more)
+Cohesion: 0.17
+Nodes (19): createDpapiStore(), createEncryptedFileStore(), createKeychainStore(), createSecretServiceStore(), createUnavailableStore(), defaultVaultRunner(), pathExecutable(), resolveSecretTool() (+11 more)
 
 ### Community 202 - "localmodels/index.ts"
 Cohesion: 0.06
-Nodes (55): Decisions, Design: M6-02 local model fit, Open questions settled, Scenario coverage (living spec, 13 scenarios), Capabilities, Impact, Modified Capabilities, Out of scope (+47 more)
+Nodes (54): Decisions, Design: M6-02 local model fit, Open questions settled, Scenario coverage (living spec, 13 scenarios), Capabilities, Impact, Modified Capabilities, Out of scope (+46 more)
 
 ### Community 203 - "Requirement: Level detection is probed with reasons, never a false L1"
 Cohesion: 0.08
@@ -1659,19 +1673,19 @@ Nodes (13): CI licence gate (ADR-028), Context, Decisions, Design: third-party t
 
 ### Community 205 - "plugins/index.ts"
 Cohesion: 0.05
-Nodes (72): D8. Redaction: reuse `Redactor`, no new shapes, Decisions, Specialist manifest block (manifest.ts), Redactor, createPluginHost(), markFailed(), registerManifest(), resolveLevel() (+64 more)
+Nodes (68): Specialist manifest block (manifest.ts), createPluginHost(), markFailed(), registerManifest(), resolveLevel(), start(), L0OptIn, PendingCall (+60 more)
 
 ### Community 206 - "Proposal"
 Cohesion: 0.15
 Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
 
 ### Community 207 - "Proposal"
-Cohesion: 0.10
-Nodes (14): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+6 more)
+Cohesion: 0.17
+Nodes (11): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+3 more)
 
-### Community 208 - "learn.test.ts"
-Cohesion: 0.14
-Nodes (14): LearnAidsBody, LearnApiClient, LearnCommandOptions, LearnExplanationBody, LearnExplanationsBody, printAids(), printExplain(), printExplanations() (+6 more)
+### Community 208 - "CliIo"
+Cohesion: 0.05
+Nodes (39): 1. Tests first, 2. Implementation, 3. Verification, Out of scope (later tasks), 7. CLI (`cli/`), Captured, EXIT_USAGE, Capture (+31 more)
 
 ### Community 209 - "Proposal"
 Cohesion: 0.17
@@ -1682,16 +1696,16 @@ Cohesion: 0.15
 Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
 
 ### Community 211 - "config/resolve.ts"
-Cohesion: 0.05
-Nodes (63): D2. Hand-written validator over a declared key inventory (ADR-031), D5. Widening approval binding (settles archived OQ1, config side), D8. Public port shape, 3. Writers, D8. `config` commands (M1-03b deferred), Open questions settled, 1. Preset-derived effective defaults in `loadConfig` (ADR-031), 4. Serve wiring (ADR-017) (+55 more)
+Cohesion: 0.07
+Nodes (49): D2. Hand-written validator over a declared key inventory (ADR-031), D5. Widening approval binding (settles archived OQ1, config side), D8. Public port shape, 3. Writers, D8. `config` commands (M1-03b deferred), Open questions settled, 1. Preset-derived effective defaults in `loadConfig` (ADR-031), D3. Tighten-only for `roles` (+41 more)
 
 ### Community 212 - "Proposal"
 Cohesion: 0.17
 Nodes (11): Acceptance criteria, Capabilities, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal, Shared contracts (+3 more)
 
-### Community 213 - "recipes/index.ts"
-Cohesion: 0.06
-Nodes (42): RecipeApplyResponse, RecipeGetResponse, RecipePlanResponse, load1OverrideFromEnv(), BUNDLED_RECIPES, ADR-0041, AUDIENCES, buildExportRecipe() (+34 more)
+### Community 213 - "config/index.ts"
+Cohesion: 0.03
+Nodes (69): Context and ports relied on, OverlayDoctorInfo, RecipeGetResponse, RecipeImportResponse, RecipeListResponse, RolesResponseView, fakeIo(), run() (+61 more)
 
 ### Community 214 - "Proposal"
 Cohesion: 0.15
@@ -1707,7 +1721,7 @@ Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, Ne
 
 ### Community 218 - "dashboard-view.tsx"
 Cohesion: 0.03
-Nodes (95): Tests (TDD, node:test, install-free), Out of Scope, Proposal: M10-05 Live dashboard, TokenEconomizer panel and vault page (web) (#96), Traceability, What Changes, Why, 2. Dashboard model (`src/dashboard.ts`, tests first), Architect review (2026-12-11) (+87 more)
+Nodes (91): Tests (TDD, node:test, install-free), Out of Scope, Proposal: M10-05 Live dashboard, TokenEconomizer panel and vault page (web) (#96), Traceability, What Changes, Why, 2. Dashboard model (`src/dashboard.ts`, tests first), Architect review (2026-12-11) (+83 more)
 
 ### Community 219 - "transparency.ts"
 Cohesion: 0.10
@@ -1715,7 +1729,7 @@ Nodes (31): Optional-install terms module (`packages/devweft/src/transparency/`)
 
 ### Community 220 - "ExecutionBackend"
 Cohesion: 0.04
-Nodes (48): Continuity and failure, Proposed architecture, Selection principles, Subsystems, ADR-038 — Integration-first architecture: DevWeft as the governance layer over Agent Manager, OpenCode, OmniRoute, OpenSpec and Graphify, Alternatives, Consequences, Context (+40 more)
+Nodes (44): Continuity and failure, Proposed architecture, Selection principles, Subsystems, ADR-038 — Integration-first architecture: DevWeft as the governance layer over Agent Manager, OpenCode, OmniRoute, OpenSpec and Graphify, Alternatives, Consequences, Context (+36 more)
 
 ### Community 221 - "Product vision"
 Cohesion: 0.40
@@ -1755,7 +1769,7 @@ Nodes (4): 1. Traceability and contract checks, 2. Acceptance checks (proposal c
 
 ### Community 230 - "KnowledgeIndex"
 Cohesion: 0.07
-Nodes (27): ADR-025 — Knowledge backend: built-in SQLite FTS5 project index, optional graph/vector adapters, Alternatives, Consequences, Context, Decision, Evidence, Reversal, ADR-034 — Plugin interface: declarative manifests and out-of-process plugins; no third-party code in the controller (+19 more)
+Nodes (28): ADR-025 — Knowledge backend: built-in SQLite FTS5 project index, optional graph/vector adapters, Alternatives, Consequences, Context, Decision, Evidence, Reversal, ADR-034 — Plugin interface: declarative manifests and out-of-process plugins; no third-party code in the controller (+20 more)
 
 ### Community 231 - "Tasks"
 Cohesion: 0.40
@@ -1767,7 +1781,7 @@ Nodes (4): 1. Traceability, 2. Acceptance criteria 1-5 (proposal.md), 3. Validat
 
 ### Community 233 - "roles/index.ts"
 Cohesion: 0.05
-Nodes (49): 5. Role rule (`roles/index.ts`), 6. Trigger, command, acknowledgement hold (`cli/serve.ts`), RolesPreviewResponse, rolesWith(), coderChain(), architectChain(), withCoder(), coderChain() (+41 more)
+Nodes (44): 5. Role rule (`roles/index.ts`), D1. `roles` is a new object-valued config key, 2. Roles module + config key (TDD), ConfigValue, dirs, ADR-0031, ADR-0041, TrustDirection (+36 more)
 
 ### Community 234 - "Product requirements (initial baseline)"
 Cohesion: 0.50
@@ -1778,8 +1792,8 @@ Cohesion: 0.29
 Nodes (7): Architecture and documentation map, Development, DevWeft, Known limits in 0.1, Quick start, Safety model in brief, What it does today
 
 ### Community 236 - "release.ts"
-Cohesion: 0.10
-Nodes (30): ALLOWED_LICENCES, assertInstalled(), buildRelease(), BundledPackageEntry, checksums(), collect(), collectFromLockfile(), defaultNoticeReader() (+22 more)
+Cohesion: 0.08
+Nodes (35): Licence exceptions (ADR-028), 1. Gate, ALLOWED_LICENCES, assertInstalled(), buildRelease(), BundledPackageEntry, checkLicences(), checksums() (+27 more)
 
 ### Community 237 - "compilerOptions"
 Cohesion: 0.13
@@ -1803,7 +1817,7 @@ Nodes (30): ADDED Requirements, MODIFIED Requirements, Requirement: L2 runs on L
 
 ### Community 242 - "task-templates.test.ts"
 Cohesion: 0.14
-Nodes (24): createTask(), listTaskTemplates(), NewTaskDialogContainer(), NewTaskDialogContainerProps, ADR-0041, NewTaskButton(), NewTaskDialog(), NewTaskDialogProps (+16 more)
+Nodes (24): createTask(), listTaskTemplates(), NewTaskDialogContainer(), NewTaskDialogContainerProps, ADR-0041, NewTaskDialog(), NewTaskDialogProps, ADR-0041 (+16 more)
 
 ### Community 243 - "Requirement: Modules import each other only through their port file"
 Cohesion: 0.25
@@ -1818,8 +1832,8 @@ Cohesion: 0.05
 Nodes (51): Requirement: Config files and locations, Requirement: Precedence and one-invocation flags, Scenario: Absent project file is not an error, Scenario: Built-in default applies when no file sets a key, Scenario: Flag applies to one invocation only, Scenario: Project file loads as the project layer, Scenario: Project file overrides the user file, Scenario: Project settings do not leak across projects (+43 more)
 
 ### Community 246 - "leadership.ts"
-Cohesion: 0.11
-Nodes (29): D3. Single reconcile path: acquire, transfer, vacate, reclaim, Tasks, ADR-0017, ADR-0021, assertLeadershipFenced(), automaticOrder(), configOf(), eligibilityContext() (+21 more)
+Cohesion: 0.12
+Nodes (27): D3. Single reconcile path: acquire, transfer, vacate, reclaim, Tasks, ADR-0017, ADR-0021, assertLeadershipFenced(), automaticOrder(), configOf(), eligibilityContext() (+19 more)
 
 ### Community 247 - "Requirement: MCP task tools"
 Cohesion: 0.40
@@ -1851,43 +1865,47 @@ Nodes (18): ADDED Requirements, Purpose, Requirement: Default path makes no netw
 
 ### Community 257 - "shell.tsx"
 Cohesion: 0.04
-Nodes (83): Context, Design: M10-03 Guided setup wizard and providers hub (web) (#94), Open questions settled, registerProject(), TaskDetail, TaskSummary, BottomBar(), BottomBarProps (+75 more)
+Nodes (80): Context, Design: M10-03 Guided setup wizard and providers hub (web) (#94), Open questions settled, registerProject(), BottomBar(), BottomBarProps, SECTION_FIXTURES, SectionFixture (+72 more)
 
 ### Community 258 - "Store"
-Cohesion: 0.03
-Nodes (18): D4. Store accessors live in the store; policy lives in `leadership`, Store, AcquireLeadershipInput, InsertReviewInput, LeadershipConfig, LeadershipLease, SetLeadershipConfigInput, SetSkillAgentPathInput (+10 more)
+Cohesion: 0.04
+Nodes (12): Store, InsertReviewInput, SetSkillAgentPathInput, StoredAccount, StoredAttempt, StoredPairingCode, StoredRemoteSession, StoredReview (+4 more)
 
 ### Community 259 - "Requirements"
 Cohesion: 0.08
 Nodes (24): controller Specification, Purpose, Requirement: Controller transition chokepoint, Requirement: Fenced worker calls, Requirement: Persisted attempt accounting, Requirement: Review queue recording and human approval gate, Requirement: Task contract validation and draft creation, Requirements (+16 more)
 
 ### Community 260 - "RolesSeam"
-Cohesion: 0.14
-Nodes (11): D5. API and CLI, 1. Specification, 3. Wiring: coder selection, architect chain, blocking event (TDD), 4. API + CLI (TDD), 5. Gates, 6. Review, Tasks: M9-04 Roles designer backend (GitHub #86), D6. Serve owns the writes; seams stay structural (+3 more)
+Cohesion: 0.09
+Nodes (17): D5. API and CLI, 1. Specification, 3. Wiring: coder selection, architect chain, blocking event (TDD), 4. API + CLI (TDD), 5. Gates, 6. Review, Tasks: M9-04 Roles designer backend (GitHub #86), D6. Serve owns the writes; seams stay structural (+9 more)
 
 ### Community 261 - "Settled implementation decisions"
-Cohesion: 0.18
-Nodes (10): Corruption handling, 0. Approval, 1. Module core: types, classification, gitignore, 2. Index file and search, 3. Sync, 4. Port assembly and isolation, 5. Validation, 6. Lead architect (+2 more)
+Cohesion: 0.10
+Nodes (19): Corruption handling, 0. Approval, 1. Module core: types, classification, gitignore, 2. Index file and search, 3. Sync, 4. Port assembly and isolation, 5. Validation, 6. Lead architect (+11 more)
 
-### Community 262 - "Candidate"
-Cohesion: 0.03
-Nodes (75): Context, git(), gitEnv, makeFixture(), makeMainRepo(), Checkout, CheckoutFactoryOptions, createCheckoutProvider() (+67 more)
+### Community 262 - "createRedactor"
+Cohesion: 0.04
+Nodes (24): Resp, ADR-0018, ADR-0019, createEvidenceStore(), makeFixture(), ADR-0029, ADR-0033, FailureReport (+16 more)
 
 ### Community 263 - "web/package.json"
 Cohesion: 0.07
 Nodes (28): shim, react@19.3.1, devDependencies, @types/react@19.3.1, @types/react-dom@19.3.0, typescript@5.9.3, vite@8.4.2, @vitejs/plugin-react@6.3.1 (+20 more)
 
 ### Community 264 - "BrowserManager"
-Cohesion: 0.17
-Nodes (11): D10. Deferred scenarios (OA-14) — named here, tested at adapter task, D11. Threat model (security-and-hardening), D12. Platform notes (ADR-023), D2. Registry is caller-supplied; selection is cheapest-qualifying, D3. Visual and full-fidelity needs always require a full engine, D6. Binding refusal and loopback endpoints, D7. Per-task isolation: fresh context per attempt, deleted on release, D8. Origin allowlist enforced at the routing layer (+3 more)
+Cohesion: 0.12
+Nodes (15): D10. Deferred scenarios (OA-14) — named here, tested at adapter task, D11. Threat model (security-and-hardening), D12. Platform notes (ADR-023), D1. Port shape: capability declaration, cost class, fidelity, binding, D2. Registry is caller-supplied; selection is cheapest-qualifying, D3. Visual and full-fidelity needs always require a full engine, D5. Fallback is DOM-only, logged, and never crosses fidelity, D6. Binding refusal and loopback endpoints (+7 more)
 
-### Community 265 - "platform/index.ts"
-Cohesion: 0.07
-Nodes (57): Mechanism — acl.ts in the platform module, Ace, applyOwnerOnlyAcl(), checkOwnerOnlyDir(), checkOwnerOnlyFileAcl(), checkOwnerOnlyPath(), currentWindowsUser(), defaultOwnerOnlyDirCheck() (+49 more)
+### Community 265 - "platform/doctor.ts"
+Cohesion: 0.12
+Nodes (22): checkRegistry, collectWarnings(), defaultNetworkProbe(), destinationCounts, isWsl2MountPath(), mountsTextHasNetworkFs(), NETWORK_FSTYPES, runDoctor() (+14 more)
+
+### Community 266 - "remote/remote.ts"
+Cohesion: 0.15
+Nodes (20): D1. Module shape (`packages/devweft/src/remote/`), ADR-0021, ADR-0028, CheckPushInput, CheckPushResult, ConnectInput, GhRunResult, GithubOpInput (+12 more)
 
 ### Community 267 - "Decisions"
 Cohesion: 0.12
-Nodes (15): Adapter ownership and pinning, Context, Decisions, Design: Worker execution and sandbox, Environment construction, Exit-reason to lifecycle mapping, Goals / Non-Goals, Isolation backends and levels (+7 more)
+Nodes (16): Adapter ownership and pinning, Context, Decisions, Design: Worker execution and sandbox, Doctor checks, Environment construction, Exit-reason to lifecycle mapping, Goals / Non-Goals (+8 more)
 
 ### Community 268 - "Design: Configuration module (M1-03b)"
 Cohesion: 0.15
@@ -1909,13 +1927,9 @@ Nodes (19): MODIFIED Requirements, Requirement: Doctor command reports paths, wa
 Cohesion: 0.10
 Nodes (43): Architect review flags, Decisions, Design: M10-04 Roles designer and recipes gallery (web UI) (#95), Open questions settled, putRoles(), RolesContainer(), addToChain(), assignmentFor() (+35 more)
 
-### Community 273 - "models/index.ts"
-Cohesion: 0.07
-Nodes (30): Architect review (2026-12-11), Design: M9-05 Starter recipes and UI-confirmed overlay writes (GitHub #88), Open questions settled, Platform differences, Problem, 2. Overlay write path (TDD), ProjectContext, ADR-0021 (+22 more)
-
 ### Community 274 - "Design: M1-04 Store module"
-Cohesion: 0.08
-Nodes (26): Architect review note, Context, D1. WAL single writer, secure file, explicit transactions (ADR-017), D2. Forward-only numbered migrations in `schema_version` (task body; ADR-017), D3. Schema from the archived design outline (ADR-017), D4. Leases: CAS acquire, monotonic tokens, one live lease per task (ADR-017, ADR-018), D5. Fenced guard (`assertFenced`) and stale-writer refusal (controller-recovery), D6. Events: append-only, never reused, no retention in M1 (settles archived Q1) (+18 more)
+Cohesion: 0.06
+Nodes (33): Architect review note, Context, D1. WAL single writer, secure file, explicit transactions (ADR-017), D2. Forward-only numbered migrations in `schema_version` (task body; ADR-017), D3. Schema from the archived design outline (ADR-017), D4. Leases: CAS acquire, monotonic tokens, one live lease per task (ADR-017, ADR-018), D5. Fenced guard (`assertFenced`) and stale-writer refusal (controller-recovery), D6. Events: append-only, never reused, no retention in M1 (settles archived Q1) (+25 more)
 
 ### Community 275 - "Requirement: Leases with fencing tokens"
 Cohesion: 0.12
@@ -1933,9 +1947,9 @@ Nodes (3): ingest_events(), intentionally_stopped(), Events
 Cohesion: 0.12
 Nodes (15): ADDED Requirements, Requirement: L0 runs on Linux with cleared env, group kill and reported limits, Requirement: L1 runs on Linux confined by bubblewrap, Requirement: Level detection is probed with reasons, never a false L1, Requirement: Unsupported platforms report every level unavailable in this task, Scenario: Blocked user namespaces are reported with their reason, Scenario: L0 environment is cleared to the spec map, Scenario: L1 sandbox dies with its parent (+7 more)
 
-### Community 279 - "ClientOutcome"
-Cohesion: 0.03
-Nodes (97): D10. CLI (`devweft onboard`), 7. CLI (`cli/`), AccountApiClient, AccountCommandOptions, parseUntil(), SUBCOMMANDS, ADR-0017, ADR-0018 (+89 more)
+### Community 279 - "client.ts"
+Cohesion: 0.07
+Nodes (38): D10. CLI (`devweft onboard`), CatalogueCliOptions, CatalogueStatusBody, connectCatalogue(), overlayFor(), printCatalogueMissingGuidance(), runCatalogueCommand(), runCatalogueRefresh() (+30 more)
 
 ### Community 280 - "2026-12-09-m1-13-release-gate/proposal.md"
 Cohesion: 0.33
@@ -1949,9 +1963,9 @@ Nodes (13): Architect review corrections (2026-12-09), Context, Decisions, Desig
 Cohesion: 0.18
 Nodes (10): Context and contracts consumed, D1. Tables (migration 5), D2. Store accessors (Store port additions), D3. Accounts module (`src/accounts/`), D5. Open questions from the archived design, settled or left open, D6. Migration numbering across parallel M2 tasks, D7. Delta placement (archive note), Decisions (+2 more)
 
-### Community 283 - "secret-scan.ts"
-Cohesion: 0.18
-Nodes (15): BINARY_EXT, Finding, hasPlaceholderValue(), isEnvFile(), isFixture(), main(), Rule, RULES (+7 more)
+### Community 283 - "ref_node_url"
+Cohesion: 0.05
+Nodes (44): HERE, DIAGRAM_UNAVAILABLE_MESSAGE, DiagramSourceView, ADR-0019, ADR-0028, ADR-0019, ADR-0028, checkFile() (+36 more)
 
 ### Community 284 - "openspec-explore/SKILL.md"
 Cohesion: 0.17
@@ -1963,7 +1977,7 @@ Nodes (11): logging Specification, MODIFIED Requirements, Requirement: A logging
 
 ### Community 286 - "plugins-view.ts"
 Cohesion: 0.08
-Nodes (38): Architect review (2026-12-10), Decisions, Design: M8-03 plugin approvals in the web UI (#75), Open questions settled, Platform notes, Risks and mitigations, 2. Implementation (`packages/web`), Out of Scope (+30 more)
+Nodes (37): Architect review (2026-12-10), Decisions, Design: M8-03 plugin approvals in the web UI (#75), Open questions settled, Platform notes, Risks and mitigations, 2. Implementation (`packages/web`), Out of Scope (+29 more)
 
 ### Community 287 - "Requirement: Release artefacts are deterministic and checksummed"
 Cohesion: 0.33
@@ -1978,20 +1992,20 @@ Cohesion: 0.17
 Nodes (11): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+3 more)
 
 ### Community 290 - "Design: M1-07 Loopback API module"
-Cohesion: 0.17
-Nodes (11): Context and consumers, D1. Entry and command surface, D2. Client discovery, token, version check (ADR-018), D4. Task commands, D5. Approval scope gate (EXECUTION scenario 8), D7. `logs` reading and following (M1-03c deferred), D9. Rendering rules (non-TTY, untrusted output, `--json`), Decisions (+3 more)
+Cohesion: 0.09
+Nodes (19): 1. Redactor (one redactor before every sink), 2. JSON-lines writer and files, 3. Rotation and retention, 4. Best-effort writes, 5. Validation, Tasks, Context and consumers, D10. `ui` (+11 more)
 
 ### Community 291 - "Requirement: Controller candidates are built from stored evidence and ranked"
-Cohesion: 0.29
-Nodes (6): ADDED Requirements, Requirement: Controller candidates are built from stored evidence and ranked, Scenario: Evidence-backed candidate is eligible and ranked, Scenario: Evidence changes take effect without restart, Scenario: Limit pause from the accounts store applies, Scenario: Missing listing keeps the candidate ineligible
+Cohesion: 0.18
+Nodes (10): ADDED Requirements, Requirement: Controller candidates are built from stored evidence and ranked, Requirement: Live listing comes from the runner and the gateway, Scenario: Evidence-backed candidate is eligible and ranked, Scenario: Evidence changes take effect without restart, Scenario: Limit pause from the accounts store applies, Scenario: Listing source failure lists nothing, Scenario: Missing listing keeps the candidate ineligible (+2 more)
 
 ### Community 292 - "Requirement: Logs command reads local logs"
 Cohesion: 0.17
 Nodes (11): MODIFIED Requirements, Requirement: Logs command reads local logs, Requirement: Support bundle is on request, listed first and redacted, Scenario: Bundle content is redacted, Scenario: Bundle lists contents before writing, Scenario: Follow streams new lines, Scenario: Logs without flags prints the controller log, Scenario: Missing task log is a clear error (+3 more)
 
 ### Community 293 - "Gateway"
-Cohesion: 0.07
-Nodes (33): Design: OmniRoute gateway route-evidence adapter (M2-05), Evidence rules (fail-closed), OmniRoute contract (derived read-only), Port and module, Tests, Transport and security, What Changes, Approval and dependencies (+25 more)
+Cohesion: 0.06
+Nodes (41): Design: OmniRoute gateway route-evidence adapter (M2-05), Evidence rules (fail-closed), OmniRoute contract (derived read-only), Port and module, Tests, Transport and security, Capabilities, Impact (+33 more)
 
 ### Community 294 - "Requirement: Doctor command reports paths, warnings and checks"
 Cohesion: 0.08
@@ -2010,8 +2024,8 @@ Cohesion: 0.09
 Nodes (19): Architect review (2026-12-10), D1. Definitions declare signed-in folders; the execution adapter resolves them, D2. The launch spec binds the agent's binaries read-only, under home only, D3. L1 applies the binds after the home mask; L2 and L0 are unchanged, D4. `doctor` reports the agent paths L1 will expose, by name, Decisions, Design: M8-06 L1 agent paths (GitHub #80), Open questions: none (+11 more)
 
 ### Community 298 - "catalogue/catalogue.ts"
-Cohesion: 0.08
-Nodes (38): API / CLI (read-only, with the opt-in refresh exception), Design: M2-01 Provider catalogue, Failure states, Layers, Open questions settled here, Platform differences (ADR-023), Refresh (opt-in only, ADR-035), Store migration 4 (+30 more)
+Cohesion: 0.16
+Nodes (21): API / CLI (read-only, with the opt-in refresh exception), CatalogueStatus, DEFAULT_REFRESH_DESTINATION, isPlainObject(), LAST_REFRESH_META_KEY, loadSnapshotFile(), OverlayJoin, overlayRowsFromReviewed() (+13 more)
 
 ### Community 299 - "MODIFIED Requirements"
 Cohesion: 0.09
@@ -2030,8 +2044,8 @@ Cohesion: 0.20
 Nodes (9): Capabilities, Impact, Modified Capabilities, Out of scope, Owner approval required, Proposal: Logging module (M1-03c), Traceability, What Changes (+1 more)
 
 ### Community 303 - "Design: M1-04b Store writers for reviews, attempts, UI sessions, expired leases"
-Cohesion: 0.07
-Nodes (26): Context, D1. Migration 2 adds only `ui_sessions`; reviews needs no schema change (ADR-017), D2. Review queue: one row per completion, verdict stamped on the same row (DW-009), D3. Attempts: persisted counter advanced on lease acquisition only (DW-010), D4. Expired leases: a store read, expiry judged by the store clock (ADR-017), D5. Checkpointed release reads task status, not memory (M1-06 D6 note), D6. UI sessions: hash computed by the api, storage owned by the store (ADR-018), D7. No other port changes (ADR-017, ADR-023) (+18 more)
+Cohesion: 0.11
+Nodes (17): Context, D1. Migration 2 adds only `ui_sessions`; reviews needs no schema change (ADR-017), D2. Review queue: one row per completion, verdict stamped on the same row (DW-009), D3. Attempts: persisted counter advanced on lease acquisition only (DW-010), D4. Expired leases: a store read, expiry judged by the store clock (ADR-017), D5. Checkpointed release reads task status, not memory (M1-06 D6 note), D6. UI sessions: hash computed by the api, storage owned by the store (ADR-018), D7. No other port changes (ADR-017, ADR-023) (+9 more)
 
 ### Community 304 - "Proposal"
 Cohesion: 0.17
@@ -2063,7 +2077,7 @@ Nodes (15): MODIFIED Requirements, Requirement: Preview resolves each role throu
 
 ### Community 311 - "vault-view.ts"
 Cohesion: 0.08
-Nodes (48): D1 — File plan, and the one additive `main.tsx` hunk, 1. OpenSpec, 3. TokenEconomizer panel (`src/tokeneconomizer-view.ts`), 4. Dashboard view (`src/dashboard-view.tsx`), 5. Vault client and model (`src/api.ts` additive, `src/vault.ts`), 6. Vault page (`src/vault-view.ts`), 7. Registration, 9. Evidence and gates (+40 more)
+Nodes (48): D1 — File plan, and the one additive `main.tsx` hunk, 1. OpenSpec, 3. TokenEconomizer panel (`src/tokeneconomizer-view.ts`), 4. Dashboard view (`src/dashboard-view.tsx`), 5. Vault client and model (`src/api.ts` additive, `src/vault.ts`), 6. Vault page (`src/vault-view.ts`), 7. Registration, 8. Review corrections (+40 more)
 
 ### Community 312 - "MODIFIED Requirements"
 Cohesion: 0.11
@@ -2074,8 +2088,8 @@ Cohesion: 0.07
 Nodes (27): key-vault Specification, Purpose, Requirement: Encrypted export and import move keys between machines, Requirement: Secrets are accepted only in POST bodies and never returned, Requirement: Secrets are stored through the operating system's own tools, or an encrypted fallback, Requirement: The CLI manages keys through the loopback API only, Requirement: Vault mutations require local admission and a human principal, Requirement: Vault status reports the detected backend (+19 more)
 
 ### Community 314 - "agentplugins/types.ts"
-Cohesion: 0.11
-Nodes (18): agentRow(), AGENTS, notInstallableReason(), pluginOffers(), PluginStatic, STATIC, ADR-0042, AgentPluginAgent (+10 more)
+Cohesion: 0.13
+Nodes (21): agentRow(), AGENTS, notInstallableReason(), pluginOffers(), PluginStatic, STATIC, ADR-0042, ADR-0042 (+13 more)
 
 ### Community 315 - "Requirement: Config commands validate before writing"
 Cohesion: 0.25
@@ -2103,7 +2117,7 @@ Nodes (6): MODIFIED Requirements, Requirement: Store schema, Scenario: Events id
 
 ### Community 321 - "skills/index.ts"
 Cohesion: 0.06
-Nodes (71): Acceptance criteria, Per-task activation (spec: Per-task activation, Activation refuses…), Context, Principal, ApprovePluginInput, RevokePluginInput, ApprovalResult, ApproveSkillInput (+63 more)
+Nodes (51): Acceptance criteria, Per-task activation (spec: Per-task activation, Activation refuses…), Re-verification before every sync (spec: Re-verification before every sync), Out of scope, Owner approval, Proposal: M3-05 — Skill registry (#48), Scope, Traceability (+43 more)
 
 ### Community 322 - "Requirement: Catalogue CLI and API are read-only and report catalogue failure states"
 Cohesion: 0.29
@@ -2126,8 +2140,8 @@ Cohesion: 0.29
 Nodes (6): Approval, Capabilities, Out of scope, Traceability, What changes, Why
 
 ### Community 327 - "onboarding.test.ts"
-Cohesion: 0.10
-Nodes (12): OnboardingService, OnboardingServiceOptions, Fixture, makeFixture(), ADR-0017, ADR-0018, ADR-0021, ADR-0025 (+4 more)
+Cohesion: 0.15
+Nodes (5): OnboardingService, OnboardingServiceOptions, Fixture, RemoteService, StoredRemote
 
 ### Community 328 - "MODIFIED Requirements"
 Cohesion: 0.14
@@ -2146,28 +2160,28 @@ Cohesion: 0.09
 Nodes (22): ADDED Requirements, Requirement: Admission and approval scope, Requirement: Bounded live panes, Requirement: Bracketed paste handling, Requirement: Keyboard-only operation, Requirement: Non-TTY and degradation fallback, Requirement: Resize handling, Requirement: Stream resume and connection state (+14 more)
 
 ### Community 332 - "PwContext"
-Cohesion: 0.14
-Nodes (5): PwContext, PwCookie, FakeBrowser, fakeDriver(), FakePwContext
+Cohesion: 0.18
+Nodes (3): PwContext, PwCookie, FakePwContext
 
 ### Community 333 - "Requirement: Loopback HTTP/JSON and SSE task endpoints"
 Cohesion: 0.33
 Nodes (5): MODIFIED Requirements, Requirement: Loopback HTTP/JSON and SSE task endpoints, Scenario: SSE resume replays only missing events, Scenario: Task status via GET, Spec Delta
 
 ### Community 334 - "Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed"
-Cohesion: 0.10
-Nodes (20): MODIFIED Requirements, provider-eligibility Specification, Requirement: Controller candidates are built from stored evidence and ranked, Requirement: Live listing comes from the runner and the gateway, Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed, Scenario: Entry without review evidence is refused, Scenario: Evidence-backed candidate is eligible and ranked, Scenario: Evidence changes take effect without restart (+12 more)
+Cohesion: 0.12
+Nodes (16): MODIFIED Requirements, provider-eligibility Specification, Requirement: Controller candidates are built from stored evidence and ranked, Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed, Scenario: Entry without review evidence is refused, Scenario: Evidence-backed candidate is eligible and ranked, Scenario: Evidence changes take effect without restart, Scenario: Gateway route needs M2 route evidence (+8 more)
 
-### Community 335 - "remote/remote.ts"
-Cohesion: 0.10
-Nodes (43): D1. Module shape (`packages/devweft/src/remote/`), ADR-0021, ADR-0028, branchName(), CheckPushInput, CheckPushResult, ConnectInput, createRemoteService() (+35 more)
+### Community 335 - "createRemoteService"
+Cohesion: 0.20
+Nodes (21): branchName(), createRemoteService(), appendRemoteEvent(), checkPush(), connect(), disconnect(), githubOp(), push() (+13 more)
 
 ### Community 336 - "tasks-view.ts"
-Cohesion: 0.09
-Nodes (47): 2026-12-11 — M10-05 integrated (epoch 5), 8. Review corrections, StoredEventView, stateMeta(), failedCheckIdFromEvents(), gitAidsForAction(), isLearningVisible(), LearningAidsView (+39 more)
+Cohesion: 0.10
+Nodes (42): StoredEventView, TaskSummary, gitAidsForAction(), isLearningVisible(), LearningAidsView, LearningChecklistView, learningExplanationLinkText(), LearningExplanationView (+34 more)
 
 ### Community 337 - "ADR-031 — Configuration: JSON files with schema; repository files may only tighten"
-Cohesion: 0.33
-Nodes (6): ADR-031 — Configuration: JSON files with schema; repository files may only tighten, Alternatives, Consequences, Context, Decision, Reversal
+Cohesion: 0.14
+Nodes (12): ADR-031 — Configuration: JSON files with schema; repository files may only tighten, Alternatives, Consequences, Context, Decision, Reversal, 1. SSH same-port forward (no DevWeft configuration), 2. Private mesh VPN + restricted HTTPS proxy (remote mode) (+4 more)
 
 ### Community 338 - "ADDED Requirements"
 Cohesion: 0.10
@@ -2182,76 +2196,72 @@ Cohesion: 0.40
 Nodes (4): MODIFIED Requirements, Requirement: Loopback-only versioned contract, Scenario: Major mismatch refused, Scenario: Version match connects
 
 ### Community 341 - "recipes.ts"
-Cohesion: 0.08
-Nodes (38): RecipesContainer(), ApplyFlight, asRecord(), asString(), canApply(), createApplyFlight(), createSelectionToken(), formatPlanValue() (+30 more)
+Cohesion: 0.07
+Nodes (42): FailureInput, FailureState, NOT_ADMITTED_CODES, RecipesContainer(), TasksState, ApplyFlight, asRecord(), asString() (+34 more)
 
 ### Community 342 - "Decisions"
 Cohesion: 0.11
 Nodes (13): Context and contracts, D2 — `loadDashboard()` failure semantics, D3 — Refresh: SSE task events + 10 s poll, D4 — Board columns: count + "view in Tasks" (the architect fix), D5 — Navigation contract for the board link and the plugin link, D6 — Vault page behaviour, D7 — Unknown values, D8 — Accessibility, responsive, motion (+5 more)
 
-### Community 343 - "StoredEvidence"
-Cohesion: 0.08
-Nodes (20): Alternatives considered, D10. Fencing: record is attempt-scoped, verified by a live lease when present, D2. Kinds and textuality: closed union, three textual kinds, D4. Linkage: `evidence` row **and** `events` row, both required, D5. Verification: `ok | tampered | missing`, never throws on mismatch, D6. Migrations 7 (placeholder) and 8, D9. Failure retention: nothing deletes evidence, Decisions (+12 more)
-
-### Community 344 - "sync.ts"
-Cohesion: 0.12
-Nodes (22): classifyPath(), CODE_EXTENSIONS, DOC_EXTENSIONS, EXCLUDED_DIR_NAMES, isExcludedDirName(), isSecretPath(), ADR-0025, escapeRegExpChar() (+14 more)
-
-### Community 345 - "recipe.ts"
+### Community 343 - "Design: M3-06 test evidence store"
 Cohesion: 0.20
-Nodes (10): OverlayListResponse, OverlayRowView, RecipeApiClient, RecipeCommandOptions, RecipeImportResponse, RecipeListResponse, renderValue(), RolesResponseView (+2 more)
+Nodes (9): Alternatives considered, Context, Design: M3-06 test evidence store, Goals / Non-Goals, Migration Plan, Open Questions, Platform differences (ADR-023), Risks / Trade-offs (+1 more)
 
-### Community 346 - "test-connection.test.ts"
-Cohesion: 0.15
-Nodes (9): Injected seams, createLoopbackHttpProbe(), createProcessCommandRunner(), getJson(), createConnectionTester(), BASE_PORTS, FakeHttp, getJson() (+1 more)
+### Community 344 - "acl.ts"
+Cohesion: 0.19
+Nodes (20): Mechanism — acl.ts in the platform module, Ace, applyOwnerOnlyAcl(), checkOwnerOnlyDir(), checkOwnerOnlyFileAcl(), checkOwnerOnlyPath(), currentWindowsUser(), defaultOwnerOnlyDirCheck() (+12 more)
 
-### Community 348 - "QuotaResetEpisode"
-Cohesion: 0.27
-Nodes (3): _quota_resets(), _record_classifications(), QuotaResetEpisode
+### Community 345 - "sanitize"
+Cohesion: 0.09
+Nodes (54): printCommandHelp(), printAids(), printExplain(), printExplanations(), runLearnCommand(), fail(), printSummary(), runPluginCommand() (+46 more)
+
+### Community 346 - "detect.test.ts"
+Cohesion: 0.09
+Nodes (14): Injected seams, createLoopbackHttpProbe(), createProcessCommandRunner(), FakeHttp, getJson(), makeService(), ADR-0041, ADR-0042 (+6 more)
 
 ### Community 349 - "Requirement: Automatic local discovery report"
 Cohesion: 0.06
 Nodes (33): Purpose, Requirement: Automatic local discovery report, Requirement: Dashboard summary never guesses, Requirement: Discovery caching and explicit refresh, Requirement: Discovery probe ports are user-configurable loopback ports, Requirement: Per-agent plugin detection in discovery, Requirement: Provider connection test makes one minimal call, Requirements (+25 more)
 
 ### Community 357 - "checkRelease"
-Cohesion: 0.11
-Nodes (19): Checks, Implementation, Architect review (2026-12-10), Decisions, Dependencies (exact pins, installed only in this worktree), Design — M5-03 terminal interface, Living-spec scenarios: covered here or deferred, Platform differences (Linux, macOS, Windows) (+11 more)
+Cohesion: 0.14
+Nodes (20): Checks, Implementation, Allowlist and undetectable licences (ADR-028), Decisions, Licence view, NOTICE carrying (ADR-030; ADR-019), Owner exceptions (`docs/licensing/EXCEPTIONS.json`), Release artefacts (+12 more)
 
 ### Community 358 - "backends.ts"
-Cohesion: 0.11
-Nodes (32): quoteSecurityValue(), VAULT_SERVICE, decryptWithPassphrase(), deriveKey(), encryptWithPassphrase(), fingerprintOf(), ADR-0041, POWERSHELL_SYSTEM32 (+24 more)
+Cohesion: 0.15
+Nodes (17): decryptWithPassphrase(), deriveKey(), encryptWithPassphrase(), fingerprintOf(), ADR-0041, AddVaultKeyInput, createVaultService(), requireSecret() (+9 more)
 
 ### Community 359 - "task-templates/index.ts"
-Cohesion: 0.12
-Nodes (19): ADR-0014, bundledSeam, Resp, ADR-0018, withServer(), BUNDLED_TEMPLATES, BUNDLED_TEMPLATE_IDS, FilledTemplate (+11 more)
+Cohesion: 0.17
+Nodes (15): ADR-0014, BUNDLED_TEMPLATES, BUNDLED_TEMPLATE_IDS, FilledTemplate, fillTemplate(), getTemplate(), isNonEmptyString(), isPlainObject() (+7 more)
 
 ### Community 360 - "ADDED Requirements"
 Cohesion: 0.05
 Nodes (41): ADDED Requirements, MODIFIED Requirements, Requirement: Adaptive multi-pane layout, Requirement: Agents panel fields, Requirement: Command palette, Requirement: Dashboard feature detection, Requirement: Filter and help overlay, Requirement: Keyboard-only operation (+33 more)
 
 ### Community 361 - "Decisions"
-Cohesion: 0.10
-Nodes (21): Architect review (2026-12-10), D10. Threat model (security-and-hardening), D11. Platform differences (ADR-023), D12. Test strategy, D2. Capability declaration: full Chromium, no cross-browser claim, D3. Optional dependency, dynamic import, honest absence, D4. Per-task isolation: one fresh `BrowserContext` per task, D5. Origin allowlist: manager gate plus `page.route` enforcement (+13 more)
+Cohesion: 0.12
+Nodes (18): Architect review (2026-12-10), D10. Threat model (security-and-hardening), D11. Platform differences (ADR-023), D12. Test strategy, D2. Capability declaration: full Chromium, no cross-browser claim, D3. Optional dependency, dynamic import, honest absence, D4. Per-task isolation: one fresh `BrowserContext` per task, D5. Origin allowlist: manager gate plus `page.route` enforcement (+10 more)
 
 ### Community 362 - "tui/learning.test.ts"
 Cohesion: 0.14
 Nodes (14): aidsOn, detailText(), explanation, NOW, task, ADR-0020, footerLine(), headerLine() (+6 more)
 
-### Community 363 - "descendants"
-Cohesion: 0.50
-Nodes (4): alive(), descendants(), tree_cpu_fn(), cpu()
+### Community 363 - "agent_alive_fn"
+Cohesion: 0.20
+Nodes (7): agent_alive_fn(), alive(), descendants(), tree_cpu_fn(), cpu(), Classification, proc()
 
-### Community 364 - "resolveGatewayRoute"
-Cohesion: 0.08
-Nodes (27): Context, Decisions, Design, Goals / Non-Goals, Open questions, Platform differences, Risks / Trade-offs, 2. Reviewed-overlay-file evidence in the rebuild (item 1b) (+19 more)
+### Community 364 - "serve.test.ts"
+Cohesion: 0.12
+Nodes (13): Capabilities, Impact, Modified Capabilities, Out of Scope, Proposal: M8-05 runbook path fixes (owner-path eligibility, event flood, logs exit), What Changes, mergeOverlayCandidates(), removeOwnedDiscoveryFiles() (+5 more)
 
 ### Community 365 - "Decisions"
 Cohesion: 0.13
-Nodes (13): D11. Parallel-work discipline (M3-02), D1. Module shape (`packages/devweft/src/onboarding/`), D2. Idempotency: deterministic ids + recorded sources, D3. Analyse runs the knowledge index only, D4. Spec import mapping (from the archived onboarding design, verbatim mechanics), D5. Issue import is scope-gated by the remote service, D7. Nothing becomes ready without planning, D8. Imported content is data, never instructions (+5 more)
+Nodes (13): Context, D11. Parallel-work discipline (M3-02), D1. Module shape (`packages/devweft/src/onboarding/`), D2. Idempotency: deterministic ids + recorded sources, D3. Analyse runs the knowledge index only, D4. Spec import mapping (from the archived onboarding design, verbatim mechanics), D5. Issue import is scope-gated by the remote service, D7. Nothing becomes ready without planning (+5 more)
 
 ### Community 367 - "Tasks: M8-04 end-to-end fixes (GitHub #76)"
-Cohesion: 0.12
-Nodes (15): 10. TUI connected state (item 6), 11. Runbook + checks, 12. Integration, 1. Specification, 2. Store: projects table (item 1), 3. API + handler: project routes (item 1), 4. CLI: `project` subcommand (item 1), 5. Serve: always dispatch (item 1) (+7 more)
+Cohesion: 0.08
+Nodes (23): 10. TUI connected state (item 6), 11. Runbook + checks, 12. Integration, 1. Specification, 3. API + handler: project routes (item 1), 4. CLI: `project` subcommand (item 1), 5. Serve: always dispatch (item 1), 6. Real-CLI E2E (item 1) (+15 more)
 
 ### Community 368 - "Requirement: Automatic local discovery report"
 Cohesion: 0.07
@@ -2279,7 +2289,7 @@ Nodes (9): ADDED Requirements, MODIFIED Requirements, Requirement: Leadership st
 
 ### Community 375 - "Config"
 Cohesion: 0.05
-Nodes (39): Context, Design: Configuration, platform and logging, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs, Shared contracts, Acceptance criteria (+31 more)
+Nodes (38): Context, Design: Configuration, platform and logging, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs, Shared contracts, Acceptance criteria (+30 more)
 
 ### Community 376 - "TRACEABILITY.md"
 Cohesion: 0.50
@@ -2299,7 +2309,7 @@ Nodes (31): ADR-0042, ConsolidatedCounts, parseConsolidatedReport(), sectionKind
 
 ### Community 380 - ".get"
 Cohesion: 0.05
-Nodes (40): Shared contracts, Concurrency recommendation rule, Context, Decisions, Design: Device profile and local model fit, Detection sources per OS (proposal for M1 verification), Fit formula, Goals / Non-Goals (+32 more)
+Nodes (42): Context, Design, Open questions, Risks / Trade-offs, Shared contracts, Shared contracts, 3. Design contracts and platform notes, Concurrency recommendation rule (+34 more)
 
 ### Community 381 - "ui-gate/main.tsx"
 Cohesion: 0.15
@@ -2310,28 +2320,28 @@ Cohesion: 0.25
 Nodes (7): MODIFIED Requirements, Requirement: Account state gates eligibility, Scenario: Absent account produces no account reason, Scenario: Expired pause is eligible, Scenario: Limit-paused account is excluded, Scenario: Signed-out account is excluded, Scenario: Stored pause joins into the candidate unchanged
 
 ### Community 383 - "discovery/index.ts"
-Cohesion: 0.14
-Nodes (21): isLoopbackProbeUrl(), parseOpenCodeProviders(), PluginListParseOptions, stripJsonComments(), stripTrailingCommas(), ADR-0041, ConnectionTester, ConnectionTesterOptions (+13 more)
+Cohesion: 0.15
+Nodes (20): isLoopbackProbeUrl(), KNOWN_ENV_KEYS, parseOllamaModels(), ADR-0041, ConnectionTester, ConnectionTesterOptions, ConnectionTestInput, createConnectionTester() (+12 more)
 
 ### Community 384 - "ADR-029 — Source layout: two-package npm workspace"
 Cohesion: 0.33
 Nodes (6): ADR-029 — Source layout: two-package npm workspace, Alternatives, Consequences, Context, Decision, Reversal
 
 ### Community 385 - "knowledge/index.ts"
-Cohesion: 0.05
-Nodes (56): Alternatives considered, Deferred, with reasons, Design: M3-01 KnowledgeIndex module, File location and layout, `.gitignore` subset (`gitignore.ts`), Kind classification (pure, `classify.ts`), Migration Plan, Open questions (+48 more)
+Cohesion: 0.03
+Nodes (89): Alternatives considered, Deferred, with reasons, Design: M3-01 KnowledgeIndex module, File location and layout, `.gitignore` subset (`gitignore.ts`), Kind classification (pure, `classify.ts`), Migration Plan, Open questions (+81 more)
 
 ### Community 386 - "Requirement: Cooperative handover writes a real holder ID"
-Cohesion: 0.10
-Nodes (20): development-architect-lease Specification, Purpose, Requirement: Cooperative handover writes a real holder ID, Requirement: Native Codex allocation stays within the subscription, Requirement: Ordered architect recovery and safe automatic handback, Requirements, Scenario: Activation is undelivered, Scenario: All architects were unavailable (+12 more)
+Cohesion: 0.06
+Nodes (31): development-architect-lease Specification, Purpose, Requirement: Cooperative handover writes a real holder ID, Requirement: Durable notification and blocker recovery, Requirement: Independent development remains eligible, Requirement: Native Codex allocation stays within the subscription, Requirement: Ordered architect recovery and safe automatic handback, Requirement: Worker cleanup requires completion evidence (+23 more)
 
-### Community 387 - "config.ts"
-Cohesion: 0.26
-Nodes (13): ConfigCommandOptions, configErrorExit(), formatValue(), isForbiddenKey(), loadForRead(), projectFile(), projectRoot(), runConfigCommand() (+5 more)
+### Community 387 - "render.ts"
+Cohesion: 0.11
+Nodes (25): 0. Which requirement governs item 1, 1. `config set` JSON-array parsing (item 1a), 3. Scheduler event de-duplication (item 2), 4. `logs` one-shot behaviour (item 3), 5. Tests (failing-first, node:test next to the code), Architect review (2026-12-10), Design: M8-05 runbook path fixes (GitHub #79), Platform differences (+17 more)
 
 ### Community 388 - "Proposal"
-Cohesion: 0.22
-Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope and approval, Proposal, What Changes, Why
+Cohesion: 0.20
+Nodes (9): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope and approval, Proposal, What Changes, Why (+1 more)
 
 ### Community 389 - "Requirement: Eligibility candidates are backed by provider evidence"
 Cohesion: 0.33
@@ -2387,11 +2397,11 @@ Nodes (10): Shared contracts, Requirement: Analyse runs the knowledge index only
 
 ### Community 402 - "serve.ts"
 Cohesion: 0.01
-Nodes (26): ADR-0026, architectEligibility(), DispatchResult, GatewayTokenRead, isGitWorkTree(), LiveAttempt, serializeAccount(), serializeLeadership() (+18 more)
+Nodes (42): ADR-0026, Shared file check on Windows — overlay.ts, 4. Serve: always dispatch in the real path, Architect review (2026-12-10), 3a. Correction 2: worker exits apply their lifecycle transition, Problem, architectEligibility(), dispatchOne() (+34 more)
 
-### Community 403 - "about.ts"
-Cohesion: 0.12
-Nodes (15): Platform differences (Linux, macOS, Windows), Capabilities, Modified Capabilities, Out of Scope, Owner Approval, Traceability, What Changes, Why (+7 more)
+### Community 403 - "Redactor"
+Cohesion: 0.19
+Nodes (7): EvidenceStoreOptions, Redactor, HostedPlugin, isRecord(), PluginHostError, PluginHostOptions, SandboxHandle
 
 ### Community 404 - "Proposal: M6-05 macOS and Windows sandbox backends and OS CI"
 Cohesion: 0.18
@@ -2403,7 +2413,7 @@ Nodes (31): ADDED Requirements, MODIFIED Requirements, Requirement: Count-only b
 
 ### Community 406 - "discovery/types.ts"
 Cohesion: 0.09
-Nodes (28): 1. Detection seams stay inside discovery, 1. Discovery module (`src/discovery/`), Agents, Environment keys, Gateways and local servers (loopback only), AGENT_PLUGIN_IDS, AGENTS, AgentSpec (+20 more)
+Nodes (19): 1. Discovery module (`src/discovery/`), Agents, Device, Environment keys, Gateways and local servers (loopback only), AgentSpec, DiscoveryAgent, DiscoveryDevice (+11 more)
 
 ### Community 407 - "Requirement: Plugin approvals in the UI"
 Cohesion: 0.12
@@ -2437,9 +2447,9 @@ Nodes (15): ADDED Requirements, client-api Specification, MODIFIED Requirements,
 Cohesion: 0.67
 Nodes (3): Requirement: Persisted task attempt counter, Scenario: Attempt increment persists, Scenario: Increment on a missing task is refused
 
-### Community 417 - "check-boundaries.ts"
-Cohesion: 0.21
-Nodes (11): checkFile(), checkRepo(), importsOf(), packageName(), none, src, store, ADR-0029 (+3 more)
+### Community 417 - "settings-view.tsx"
+Cohesion: 0.18
+Nodes (20): getDoctor(), deviceSummaryLine(), doctorChecks(), DoctorCheckView, doctorOutbound(), DoctorPathRow, doctorPathRows(), DoctorReportView (+12 more)
 
 ### Community 418 - "MODIFIED Requirements"
 Cohesion: 0.10
@@ -2450,8 +2460,8 @@ Cohesion: 0.08
 Nodes (23): Purpose, recipes Specification, Requirement: Free claims in recipes are evidence-bound, Requirement: Recipe apply requires a live plan and confirms overlay separately, Requirement: Recipe plan is a pure dry run against this machine, Requirement: Recipes import and export without secrets, Requirement: Starter recipes ship as validated versioned JSON, Requirements (+15 more)
 
 ### Community 420 - "tui/index.ts"
-Cohesion: 0.06
-Nodes (81): ADR-0027, ADR-0020, ADR-0029, agentFields(), agentLine(), agentLogLines(), AGENTS_EMPTY_LINE, attemptOwnerFor() (+73 more)
+Cohesion: 0.07
+Nodes (67): ADR-0020, ADR-0029, agentFields(), agentLine(), agentLogLines(), AGENTS_EMPTY_LINE, approvalItemFor(), armConfirmation() (+59 more)
 
 ### Community 421 - "Proposal"
 Cohesion: 0.22
@@ -2461,13 +2471,13 @@ Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 Cohesion: 0.29
 Nodes (6): Common setup, Gate commands (run from the repository root), Publishing (owner only), Release 0.3 runbook (owner), Scenario 6 — a newly discovered skill is scanned, pinned, approved or quarantined; unsafe skills are never activated, Scenario 7 — browser fallback is capability-aware; targeted real tests produce evidence; unsupported tests are explicitly marked
 
-### Community 423 - "Decisions"
-Cohesion: 0.15
-Nodes (12): Architect review (2026-12-10), Context, D4. Environment and MCP wiring, D5. Stop: kill then archive, own sessions only, D6. Backend selection and availability, D7. No direct process spawn outside the adapter, D8. OS differences, Decisions (+4 more)
+### Community 423 - "checkOwnerOnlyFile"
+Cohesion: 0.14
+Nodes (16): Architect review (2026-12-10), Context, Decisions, Design: M8-02 Windows owner-only ACL for data roots, Doctor — cli/doctor.ts, Goals / Non-Goals, Platform differences, Read-back check — checkOwnerOnlyDir (+8 more)
 
 ### Community 424 - "Proposal"
-Cohesion: 0.18
-Nodes (10): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval, Proposal, Traceability (+2 more)
+Cohesion: 0.20
+Nodes (9): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval, Proposal, Traceability (+1 more)
 
 ### Community 425 - "Tasks: M9-07 load cap hysteresis; never starve dispatch (#89)"
 Cohesion: 0.29
@@ -2482,36 +2492,36 @@ Cohesion: 0.18
 Nodes (10): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal, Traceability (+2 more)
 
 ### Community 428 - "install.ts"
-Cohesion: 0.25
-Nodes (13): 2. Pinned EGM clone and install (failing-first), configPluginsDir(), EGM_REPO_URL, egmCloneDir(), ensureEgmClone(), ensureTokenEconomizerClone(), INSTALL_TIMEOUT_MS, installAgentPlugin() (+5 more)
+Cohesion: 0.23
+Nodes (14): 2. Pinned EGM clone and install (failing-first), configPluginsDir(), EGM_REPO_URL, egmCloneDir(), ensureEgmClone(), ensureTokenEconomizerClone(), INSTALL_TIMEOUT_MS, installAgentPlugin() (+6 more)
 
 ### Community 429 - "ADDED Requirements"
 Cohesion: 0.11
 Nodes (18): ADDED Requirements, MODIFIED Requirements, Requirement: Diffs shown in a viewer, Requirement: Licence (About) view, Requirement: Mermaid diagrams sandboxed, Requirement: Plugin approvals deferred to M7-02, Requirement: Skill approvals in the UI, Requirement: Task diff route over checkpoint state (+10 more)
 
 ### Community 430 - "cli/roles.ts"
-Cohesion: 0.20
-Nodes (13): assignmentFor(), fail(), isProviderModel(), isRoleId(), printConfig(), printPreview(), RolesApiClient, RolesCommandOptions (+5 more)
+Cohesion: 0.21
+Nodes (13): assignmentFor(), fail(), isProviderModel(), isRoleId(), printConfig(), printPreview(), RolesApiClient, RolesPreviewResponse (+5 more)
 
 ### Community 431 - "Decisions"
-Cohesion: 0.07
-Nodes (26): Context, D11. Events, D2. Injected ports (no shell, no network in tests), D3. Store: migration 9 plus placeholders 7–8, D4. Admission: connect and scope changes need `local`, D5. Auth methods recorded by name only, D6. `checkPush` gate (order is normative), D7. Push mechanics and failure behaviour (+18 more)
+Cohesion: 0.11
+Nodes (17): Context, Deferred, Design: Git remote (M4-01), Goals / Non-Goals, Open questions settled, Platform differences (Linux / macOS / Windows), Scenario → test map, Capabilities (+9 more)
 
 ### Community 432 - "Requirement: Configured gateway feeds route evidence to the controller"
 Cohesion: 0.22
 Nodes (8): ADDED Requirements, Requirement: Configured gateway feeds route evidence to the controller, Requirement: Gateway token is read only from an owner-only file, Scenario: Gateway alias with an ineligible member is ineligible, Scenario: Group-readable token file is refused, Scenario: No gateway configured makes no gateway request, Scenario: Token never appears in output, Scenario: Unreachable gateway leaves the alias unknown
 
-### Community 433 - "dispatchOne"
-Cohesion: 0.09
-Nodes (23): 0. Which requirement governs item 1, 1. `config set` JSON-array parsing (item 1a), 3. Scheduler event de-duplication (item 2), 3a. Correction 2: worker exits apply their lifecycle transition, 4. `logs` one-shot behaviour (item 3), 5. Tests (failing-first, node:test next to the code), Architect review (2026-12-10), Design: M8-05 runbook path fixes (GitHub #79) (+15 more)
+### Community 433 - "Tasks: M8-05 runbook path fixes (GitHub #79)"
+Cohesion: 0.22
+Nodes (8): 1. Specification, 3. End-to-end runbook test (item 1c), 5. Scheduler event de-duplication (item 2), 6. `logs` one-shot exit (item 3), 6a. Correction 2: worker-exit lifecycle transition (relaunch loop), 7. Checks, 8. Integration, Tasks: M8-05 runbook path fixes (GitHub #79)
 
 ### Community 434 - "Proposal"
 Cohesion: 0.22
 Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Proposal, Traceability, Why
 
 ### Community 435 - "Design: M9-02 key vault (GitHub #84)"
-Cohesion: 0.09
-Nodes (19): ADR-041: Guided setup, key vault, roles designer and premium web and terminal UX, Consequences, Context, Decision, Reversal, Architect review (2026-12-11), D1. A SecretStore port with four backends; metadata stays in the store, D2. Metadata shape and fingerprint (+11 more)
+Cohesion: 0.15
+Nodes (12): Architect review (2026-12-11), D2. Metadata shape and fingerprint, D3. Routes, admission and the human-principal gate, D4. Connection-test seam (M9-03), D5. Export/import bundle, D6. Leak guard before awaiting-review, Decisions, Design: M9-02 key vault (GitHub #84) (+4 more)
 
 ### Community 436 - "Requirement: CI runs the gates on every change"
 Cohesion: 0.18
@@ -2527,7 +2537,7 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, New Capabilities, What C
 
 ### Community 439 - "cli/setup.test.ts"
 Cohesion: 0.09
-Nodes (19): AgentPluginInstallBody, AgentPluginOfferBody, AgentPluginsBody, DiscoveryPluginBody, DiscoveryReportBody, SETUP_USAGE, SetupApiClient, SetupCommandOptions (+11 more)
+Nodes (18): AgentPluginInstallBody, AgentPluginOfferBody, AgentPluginsBody, DiscoveryPluginBody, DiscoveryReportBody, SETUP_USAGE, SetupApiClient, Capture (+10 more)
 
 ### Community 440 - "Requirement: Dispatch activates selected skills or refuses the attempt"
 Cohesion: 0.33
@@ -2561,9 +2571,9 @@ Nodes (14): MODIFIED Requirements, Requirement: Exit reasons map to task-lifecyc
 Cohesion: 0.06
 Nodes (30): ADDED Requirements, MODIFIED Requirements, Requirement: Agent plugin offers disclose changes and install only after consent, Requirement: First-run banner points to the wizard when no usable provider exists, Requirement: Guided setup wizard walks a new user to a working setup, Requirement: Providers hub combines discovery and overlay with health and tests, Requirement: Setup surfaces render explicit states at every width and theme, Requirement: Views cover control surface (+22 more)
 
-### Community 448 - "Design"
-Cohesion: 0.29
-Nodes (6): Context, Design, Goals / Non-Goals, Migration Plan, Open questions, Risks / Trade-offs
+### Community 448 - "Decisions"
+Cohesion: 0.14
+Nodes (13): Alternatives considered, Context, Decisions, Design, FTS5 table layout, Goals / Non-Goals, Indexing pipeline, Migration Plan (+5 more)
 
 ### Community 449 - "Requirement: Tasks run browser checks through the controller with evidence"
 Cohesion: 0.40
@@ -2603,15 +2613,15 @@ Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 
 ### Community 458 - "ref_react"
 Cohesion: 0.04
-Nodes (57): TokenEconomizerRow, numCell(), textCell(), TokenEconomizerPanel(), ADR-0042, ContrastKind, contrastRatio(), luminance() (+49 more)
+Nodes (67): dependencies, lucide-react@1.89.0, markdown-it@15.0.3, motion@15.0.2, react-dom@19.3.1, TokenEconomizerRow, defaultLinkOpen, MarkdownPart (+59 more)
 
 ### Community 459 - "ADDED Requirements"
 Cohesion: 0.07
 Nodes (28): ADDED Requirements, MODIFIED Requirements, Requirement: Accessibility baseline, Requirement: Command palette, Requirement: Dashboard with fixtures and live detection, Requirement: Design-token system with checked contrast, Requirement: Motion respects reduced-motion, Requirement: Premium shell chrome (+20 more)
 
-### Community 460 - "candidates.test.ts"
-Cohesion: 0.09
-Nodes (21): Requirement: Live listing comes from the runner and the gateway, Scenario: Listing source failure lists nothing, Scenario: Reviewed overlay entry still counts as listed, Scenario: Runner model list marks models listed, ctx, dirs, freeEntry, freshStore() (+13 more)
+### Community 460 - "listing/index.ts"
+Cohesion: 0.25
+Nodes (9): ADR-0021, createOpenCodeListing(), ListingResult, ListingRunner, ListingRunOptions, ListingRunResult, OpenCodeListingOptions, parseModelLines() (+1 more)
 
 ### Community 461 - "2026-12-10-m1-02-ci-typecheck/proposal.md"
 Cohesion: 0.22
@@ -2638,16 +2648,16 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Modified Capabilities, Out of Scope, Owner Approval, Traceability, What Changes, Why
 
 ### Community 467 - "plugin.ts"
-Cohesion: 0.15
-Nodes (11): PluginApiClient, PluginApproval, PluginCommandOptions, PluginRevocation, PluginSummary, SUBCOMMANDS, ADR-0017, ADR-0018 (+3 more)
+Cohesion: 0.17
+Nodes (10): PluginApiClient, PluginApproval, PluginRevocation, PluginSummary, SUBCOMMANDS, ADR-0017, ADR-0018, ADR-0020 (+2 more)
 
 ### Community 468 - "Requirement: CI refuses a disallowed or undetectable licence"
 Cohesion: 0.29
 Nodes (6): MODIFIED Requirements, Requirement: CI refuses a disallowed or undetectable licence, Scenario: A disallowed licence fails the check, Scenario: An allowed licence passes the check, Scenario: An undetectable licence fails the check, Scenario: CI runs the licence gate on every pull request
 
-### Community 469 - "remote_gate.mjs"
-Cohesion: 0.11
-Nodes (18): clock, controller(), admit(), ADR-0027, now(), results, sha(), D3. Writer and files; paths passed in (ADR-033, ADR-032) (+10 more)
+### Community 469 - "catalogue/catalogue.test.ts"
+Cohesion: 0.17
+Nodes (12): Layers, Open questions settled here, Tasks: M2-01 Provider catalogue, catalogueCandidates(), catalogueDoctorCheck(), catalogueStatus(), LiveListing, refreshCatalogue() (+4 more)
 
 ### Community 470 - "Requirement: Quota view shows only known quota with its source"
 Cohesion: 0.29
@@ -2657,33 +2667,33 @@ Nodes (6): ADDED Requirements, Requirement: Quota view shows only known quota wi
 Cohesion: 0.14
 Nodes (13): Architect review (2026-12-10), Context, D1. TypeScript 7.0.2 exact, plus `@types/node` 24.19.4, D2. `typecheck` is a thin, install-tolerant script — and not part of `check`, D3. Baseline recorded, not fixed, D4. CI shape (`.github/workflows/ci.yml`), D5. Secret scan (`scripts/secret-scan.ts`, zero dependencies), D6. Licence gate wiring and deferral (+5 more)
 
-### Community 472 - "Design: Per-task checkout with `git clone --shared` (M1-09)"
+### Community 472 - "api/index.ts"
 Cohesion: 0.05
-Nodes (34): Contract implemented, Deferred to later tasks (named in the delta spec, not implemented here), Design: Per-task checkout with `git clone --shared` (M1-09), How `create` works, How `remove` works, Inputs and authority, Open questions from the archived designs, and how this change settles them, Platform differences (+26 more)
+Nodes (47): Approval and dependencies, Implementation and evidence, Tasks: Git remote (M4-01), Decisions, 3. API seams (routes only), 1. Specification, 2. Discovery plugin detection (failing-first), 3. Agent plugins module (failing-first) (+39 more)
 
-### Community 473 - "tui/setup.ts"
-Cohesion: 0.38
-Nodes (10): discoveryStep(), isRecord(), recipesStep(), rolesStep(), setupStepStatus(), ADR-0041, TuiSetupStep, vaultStep() (+2 more)
+### Community 473 - "wizardStepsToTuiState"
+Cohesion: 0.11
+Nodes (24): Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs, 1. Doctor API (+16 more)
 
 ### Community 474 - "Decisions"
 Cohesion: 0.11
 Nodes (18): Architect review (2026-12-10), CI job `sandbox-os`, Context, Decisions, Design: M6-05 macOS and Windows sandbox backends and OS CI, Doctor lines (sandbox lines only), Goals / Non-Goals, macOS L0 (+10 more)
 
 ### Community 475 - "Gateway"
-Cohesion: 0.06
-Nodes (39): MODIFIED Requirements, Requirement: Gateway is optional and behind its contract, Requirement: Subscription access goes through native sign-in only, Scenario: Gateway disabled by default, Scenario: Gateway enabled with API-key providers, Scenario: Gateway present with subscription provider is ineligible for task routing, Scenario: Subscription account used via runner sign-in, Context (+31 more)
+Cohesion: 0.05
+Nodes (40): Context, Decisions, Design, Goals / Non-Goals, JSON-RPC envelope, Manifest, Migration Plan, Open questions (+32 more)
 
 ### Community 476 - "Proposal"
 Cohesion: 0.22
 Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, Traceability, What Changes, Why
 
 ### Community 477 - "createDiscoveryService"
-Cohesion: 0.17
-Nodes (19): createDiscoveryService(), authArtifactPaths(), probeAgent(), probeGateway(), probeLmStudio(), probeModels(), probeOllama(), probeVersion() (+11 more)
+Cohesion: 0.18
+Nodes (18): createDiscoveryService(), authArtifactPaths(), probeAgent(), probeGateway(), probeLmStudio(), probeModels(), probeOllama(), probeVersion() (+10 more)
 
 ### Community 478 - "sandbox/index.ts"
 Cohesion: 0.04
-Nodes (58): D1. Module shape: `evidence.ts` + `index.ts`, factory over injected deps, Home-covering mounts at L2, Linux L2 — bubblewrap argv, Tasks: M8-01 L2 sealed sandbox runs, 6. Sandbox binds (execution only; sandbox module unchanged), claudeCandidate, egmEvents(), Fixture (+50 more)
+Nodes (66): Home-covering mounts at L2, Linux L2 — bubblewrap argv, Tasks: M8-01 L2 sealed sandbox runs, 6. Sandbox binds (execution only; sandbox module unchanged), createServeDispatcher(), freeCandidate(), setup(), freeCandidate() (+58 more)
 
 ### Community 479 - "2026-12-10-m3-09-worker-supervision/proposal.md"
 Cohesion: 0.33
@@ -2702,16 +2712,20 @@ Cohesion: 0.14
 Nodes (13): controller Specification, MODIFIED Requirements, Requirement: Scheduler tick leasing and expiry, Scenario: Changed reasons and re-blocking emit fresh events, Scenario: Eligible candidate is leased, Scenario: Global cap reached in another project, Scenario: Leased expiry before start returns to ready, Scenario: No eligible candidate leaves the task ready with reasons recorded (+5 more)
 
 ### Community 483 - "Design — M5-02 web UI views"
-Cohesion: 0.14
-Nodes (9): Architect review (2026-12-10), Decisions, Dependencies, Design — M5-02 web UI views, Living-spec scenarios: covered here or deferred, M5-01 coverage inventory (verified against source), QuotaSeam, SaveCheckpointInput (+1 more)
+Cohesion: 0.17
+Nodes (9): Architect review (2026-12-10), Decisions, Dependencies, Design — M5-02 web UI views, Living-spec scenarios: covered here or deferred, M5-01 coverage inventory (verified against source), Platform differences (Linux, macOS, Windows), SaveCheckpointInput (+1 more)
+
+### Community 484 - "serve-egm-review.test.ts"
+Cohesion: 0.12
+Nodes (11): claudeCandidate, egmEvents(), Fixture, freeEntry, HUMAN, PROOF, REMOTE, rolesWith() (+3 more)
 
 ### Community 485 - "Proposal"
 Cohesion: 0.17
 Nodes (11): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+3 more)
 
 ### Community 486 - "agentplugins/index.ts"
-Cohesion: 0.13
-Nodes (20): 3. Concurrent `te status` report (`agentplugins/report.ts`), ADR-0042, InstallDeps, tokenEconomizerCloneDir(), asRecord(), createTokenEconomizerReporter(), fetchRow(), finiteNumber() (+12 more)
+Cohesion: 0.11
+Nodes (18): 3. Concurrent `te status` report (`agentplugins/report.ts`), InstallDeps, tokenEconomizerCloneDir(), asRecord(), createTokenEconomizerReporter(), fetchRow(), finiteNumber(), HOST_BY_AGENT (+10 more)
 
 ### Community 487 - "Proposal: M1-15 TypeScript typecheck to zero"
 Cohesion: 0.17
@@ -2730,8 +2744,8 @@ Cohesion: 0.13
 Nodes (15): Architect review (2026-12-10), Decisions, 1. Device profile, 2. Live concurrency, 3. Review, 0. Evidence and root cause, Capabilities, Impact (+7 more)
 
 ### Community 491 - "eligible.test.ts"
-Cohesion: 0.18
-Nodes (8): freeToolEntry, noCostEntry, noToolEntry, NOW, paidToolEntry, smallCtxEntry, AUTHORISED_ACCESS, recoveryCandidates()
+Cohesion: 0.11
+Nodes (15): Impact, Out of scope, Owner approval required, What Changes, Why, freeToolEntry, has(), noCostEntry (+7 more)
 
 ### Community 492 - "Proposal: M7-04b specialist tools on the per-attempt MCP server"
 Cohesion: 0.25
@@ -2742,12 +2756,12 @@ Cohesion: 0.29
 Nodes (6): ADDED Requirements, repository-build Specification, Requirement: A single executable is built where Node supports it, with the npm package as fallback, Scenario: CI smoke-tests the SEA and uploads nothing, Scenario: SEA builds and its smoke test passes, Scenario: Unsupported platform falls back to npm
 
 ### Community 494 - "Proposal"
-Cohesion: 0.17
-Nodes (11): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+3 more)
+Cohesion: 0.15
+Nodes (12): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+4 more)
 
 ### Community 496 - "Design: M6-04 learning support (student preset)"
-Cohesion: 0.29
-Nodes (6): Architect review (2026-12-10), Context, Deferrals, Design: M6-04 learning support (student preset), Risks, Scenario coverage
+Cohesion: 0.18
+Nodes (10): 2. The `learning/` module (ADR-017, ADR-021, ADR-025, ADR-029), 4. Serve wiring (ADR-017), 5. CLI (ADR-017, ADR-020), Architect review (2026-12-10), Context, Decisions, Deferrals, Design: M6-04 learning support (student preset) (+2 more)
 
 ### Community 497 - "Typecheck baseline (M1-02)"
 Cohesion: 0.50
@@ -2766,12 +2780,12 @@ Cohesion: 0.50
 Nodes (3): ADDED Requirements, Requirement: stallMinutes sets the worker stall threshold, Scenario: Default stall threshold
 
 ### Community 501 - "sanitize"
-Cohesion: 0.14
-Nodes (18): 10. TUI connected state (item 6), appendEvents(), approvalItemFor(), beginApproval(), canApproveInTui(), capacityNoteFromPayload(), capacityPair(), eachLine() (+10 more)
+Cohesion: 0.10
+Nodes (29): 10. TUI connected state (item 6), appendEvents(), attemptOwnerFor(), capacityNoteFromPayload(), capacityPair(), detailColumnRows(), detailTaskFor(), detailTimeline() (+21 more)
 
 ### Community 502 - "tui.ts"
-Cohesion: 0.10
-Nodes (23): eventProjectId(), formatPlainLine(), listProjectIds(), loadAllProjectTasks(), loadProjectTasks(), ProjectRowBody, readTaskLogLines(), runTuiCommand() (+15 more)
+Cohesion: 0.06
+Nodes (37): ClientOutcome, ProjectApiClient, QuotaApiClient, RecipeApiClient, SkillApiClient, eventProjectId(), formatPlainLine(), listProjectIds() (+29 more)
 
 ### Community 503 - "Decisions"
 Cohesion: 0.22
@@ -2801,13 +2815,13 @@ Nodes (22): A1. Close the sandbox escape through `~/.tokeneconomizer/bin/te`, A2
 Cohesion: 0.22
 Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal: M7-03 remote access (opt-in, paired, scoped), Traceability, What Changes, Why
 
-### Community 510 - "Requirement: Durable notification and blocker recovery"
-Cohesion: 0.20
-Nodes (9): ADDED Requirements, Requirement: Durable notification and blocker recovery, Requirement: Independent development remains eligible, Scenario: Architect is idle or waiting, Scenario: Duplicate or undelivered notification, Scenario: Empty and fully blocked queues, Scenario: Leadership transfer or context restart, Scenario: One or more workers are blocked (+1 more)
+### Community 510 - "learning/learning.test.ts"
+Cohesion: 0.12
+Nodes (10): ExplanationModel, dirs, freeCandidate, freeEntry, localCandidate, noCostEntry, paidCandidate, paidEntry (+2 more)
 
-### Community 511 - "sbom.test.ts"
-Cohesion: 0.29
-Nodes (10): SBOM module (`scripts/sbom.ts`), parseSbom(), purlName(), renderSbom(), SbomComponentInput, SbomRootComponent, COMPONENTS, ROOT (+2 more)
+### Community 511 - "Requirement: Views cover control surface"
+Cohesion: 0.13
+Nodes (14): ADDED Requirements, MODIFIED Requirements, Requirement: Doctor surface reachable from Settings, Requirement: Settings section is live with doctor, Requirement: Views cover control surface, Scenario: Doctor route missing degrades Settings, Scenario: Doctor view mirrors the CLI doctor capability, Scenario: Each view loads its data (+6 more)
 
 ### Community 512 - "fixture-plugin.ts"
 Cohesion: 0.67
@@ -2837,9 +2851,9 @@ Nodes (9): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of
 Cohesion: 0.67
 Nodes (3): Requirement: Approvals view with scope gate, Scenario: No approve control without scope, Scenario: Scoped approval confirms before mutating
 
-### Community 522 - "Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed"
-Cohesion: 0.20
-Nodes (10): Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed, Scenario: Confirmed write stores the entry owner-only and the controller reloads it, Scenario: Entry without review evidence is refused, Scenario: Gateway route needs M2 route evidence, Scenario: Missing cost stays unknown, Scenario: Owner-only reviewed entry makes an allowed runner eligible, Scenario: Reviewed file evidence fills missing stored evidence without a catalogue snapshot, Scenario: Stored evidence wins over reviewed file evidence (+2 more)
+### Community 522 - "LeadershipLease"
+Cohesion: 0.14
+Nodes (6): D4. Store accessors live in the store; policy lives in `leadership`, AcquireLeadershipInput, LeadershipConfig, LeadershipLease, SetLeadershipConfigInput, TransferLeadershipInput
 
 ### Community 523 - "release.test.ts"
 Cohesion: 0.15
@@ -2851,7 +2865,7 @@ Nodes (11): 2. Hysteresis tracker (device), ADR-0023, ADR-0035, createLoadCapTra
 
 ### Community 525 - "frameRows"
 Cohesion: 0.15
-Nodes (19): CORRECTION 2 captures (2026-12-11), CORRECTION 3 captures (2026-12-11, 160x42), M9-06 TUI evidence: real tmux captures (CORRECTION 1 + addendum, CORRECTION 2, CORRECTION 3), Notes, What the captures prove, charWidth(), connectionPillSegs(), detailTimeline() (+11 more)
+Nodes (20): CORRECTION 2 captures (2026-12-11), CORRECTION 3 captures (2026-12-11, 160x42), M9-06 TUI evidence: real tmux captures (CORRECTION 1 + addendum, CORRECTION 2, CORRECTION 3), Notes, What the captures prove, charWidth(), connectionPillSegs(), displayWidth() (+12 more)
 
 ### Community 526 - "Requirement: Preview resolves each role through eligibility plus role rules"
 Cohesion: 0.10
@@ -2861,9 +2875,9 @@ Nodes (19): Purpose, Requirement: A blocked role chain emits one no-eligible-can
 Cohesion: 0.67
 Nodes (3): Requirement: Markdown rendered with HTML disabled, Scenario: Ordinary Markdown still reads well, Scenario: Script in Markdown is inert
 
-### Community 528 - "leak-guard.ts"
-Cohesion: 0.22
-Nodes (7): LeakFinding, scanBranchDiff(), scanDiffText(), SECRET_PATTERNS, ADR-0041, ADR-0033, ADR-0041
+### Community 528 - "vault/index.ts"
+Cohesion: 0.11
+Nodes (23): quoteSecurityValue(), VAULT_SERVICE, POWERSHELL_SYSTEM32, VAULT_PASSPHRASE_ENV, ADR-0017, ADR-0041, LeakFinding, scanBranchDiff() (+15 more)
 
 ### Community 529 - "Requirement: Same-origin serving behind admission"
 Cohesion: 0.67
@@ -2873,9 +2887,9 @@ Nodes (3): Requirement: Same-origin serving behind admission, Scenario: Admitted
 Cohesion: 0.67
 Nodes (3): Requirement: Static serving behind admission, Scenario: UI cookie session reaches the SPA, Scenario: Unadmitted browser is refused static content
 
-### Community 531 - "Requirement: Strict CSP"
-Cohesion: 0.67
-Nodes (3): Requirement: Strict CSP, Scenario: CSP violation is blocked, Scenario: External resource load is refused
+### Community 531 - "Decisions"
+Cohesion: 0.14
+Nodes (13): D10. CLI and API surface (single writer, ADR-017), D11. Events, D2. Injected ports (no shell, no network in tests), D3. Store: migration 9 plus placeholders 7–8, D4. Admission: connect and scope changes need `local`, D5. Auth methods recorded by name only, D6. `checkPush` gate (order is normative), D7. Push mechanics and failure behaviour (+5 more)
 
 ### Community 532 - "Requirement: Strict CSP on static responses"
 Cohesion: 0.67
@@ -2925,13 +2939,13 @@ Nodes (10): Capabilities, Impact, Modified Capabilities, New Capabilities, Out o
 Cohesion: 0.22
 Nodes (8): ADDED Requirements, client-api Specification, Requirement: Setup discovery and dashboard endpoints, Scenario: Dashboard read returns the summary shape, Scenario: Discovery read returns the cached report, Scenario: Provider test delegates and validates its body, Scenario: Refresh is local-only and rescans, Scenario: Unwired seam answers 501
 
-### Community 544 - "Tasks"
-Cohesion: 0.22
-Nodes (7): 1. Redactor (one redactor before every sink), 2. JSON-lines writer and files, 3. Rotation and retention, 4. Best-effort writes, 5. Validation, Tasks, D6. `doctor` rendering (M1-03a/M1-05 deferred)
+### Community 544 - "ADDED Requirements"
+Cohesion: 0.15
+Nodes (12): ADDED Requirements, Requirement: Durable notification and blocker recovery, Requirement: Independent development remains eligible, Requirement: Worker cleanup requires completion evidence, Scenario: Architect is idle or waiting, Scenario: Duplicate or undelivered notification, Scenario: Empty and fully blocked queues, Scenario: Finished worker still has pending work (+4 more)
 
-### Community 545 - "checkLicences"
-Cohesion: 0.14
-Nodes (11): Licence exceptions (ADR-028), Capabilities, Impact, Modified Capabilities, New Capabilities, What Changes, Why, 1. Gate (+3 more)
+### Community 545 - "2026-12-10-licence-or-expressions/proposal.md"
+Cohesion: 0.29
+Nodes (6): Capabilities, Impact, Modified Capabilities, New Capabilities, What Changes, Why
 
 ### Community 546 - "Development skill inventory"
 Cohesion: 0.18
@@ -2949,9 +2963,9 @@ Nodes (10): MODIFIED Requirements, Requirement: Execution backend is selected by
 Cohesion: 0.22
 Nodes (8): ADDED Requirements, Requirement: Ordered architect recovery and safe automatic handback, Scenario: Activation is undelivered, Scenario: All architects were unavailable, Scenario: Claude recovers while a backup holds leadership, Scenario: Codex recovers while Cursor holds leadership, Scenario: Historical quota and ambiguous status, Scenario: Target becomes unavailable after checkpoint
 
-### Community 550 - "onboard.ts"
-Cohesion: 0.15
-Nodes (11): CHOICES, CREDENTIAL_FLAGS, OnboardApiClient, OnboardCommandOptions, OnboardView, SOURCES, ADR-0017, ADR-0018 (+3 more)
+### Community 550 - "EXIT_OK"
+Cohesion: 0.07
+Nodes (26): 4. CLI command (cli), EXIT_OK, KnowledgeApiClient, KnowledgeResultRow, KnowledgeSearchBody, printResults(), runKnowledgeCommand(), ADR-0017 (+18 more)
 
 ### Community 551 - "ADR-030 — Consuming Ordewell: exact-pinned npm dependency"
 Cohesion: 0.25
@@ -2965,29 +2979,29 @@ Nodes (6): Owner approval, Proposal: M2-01 Provider catalogue (#32), Scope, Trac
 Cohesion: 0.22
 Nodes (8): Capabilities, Impact, Modified Capabilities, Out of Scope, Proposal: M8-03 plugin approvals in the web UI (#75), Traceability, What Changes, Why
 
-### Community 554 - "Proposal: M3-05 — Skill registry (#48)"
-Cohesion: 0.29
-Nodes (6): Out of scope, Owner approval, Proposal: M3-05 — Skill registry (#48), Scope, Traceability, What & why
+### Community 554 - "serve-plugins.test.ts"
+Cohesion: 0.18
+Nodes (10): Fixture, landInspectedPlugin(), makePluginFolder(), PluginFixtureOpts, Resp, setup(), stubHost(), ADR-0018 (+2 more)
 
 ### Community 555 - "Requirement: Three-layer catalogue"
 Cohesion: 0.22
 Nodes (8): MODIFIED Requirements, provider-catalogue Specification, Requirement: Three-layer catalogue, Scenario: Only listed models can be chosen, Scenario: Snapshot bundled with release, Scenario: Snapshot loaded from the owner-supplied file, Scenario: Startup rebuild reads reviewed file evidence when stored layers are empty, Scenario: Until the overlay is verified only local and explicitly approved models are eligible
 
-### Community 556 - "detect.test.ts"
-Cohesion: 0.14
-Nodes (7): KNOWN_ENV_KEYS, FakeHttp, makeService(), ADR-0041, ADR-0042, CommandResult, CommandRunner
+### Community 556 - "createLearning"
+Cohesion: 0.18
+Nodes (7): Impact, debugChecklistFor(), gitAidsFor(), createLearning(), Learning, spendLabel(), learningWith()
 
 ### Community 557 - "2026-12-11-m10-03-setup-wizard/tasks.md"
 Cohesion: 0.29
 Nodes (6): 1. OpenSpec, 4. Views (JSX-free, server-render tested), 5. Containers, 6. Shell registration (additive only), 7. Evidence and gates, 8. Review
 
-### Community 558 - "Tasks: M9-05 Starter recipes and UI-confirmed overlay writes (GitHub #88)"
-Cohesion: 0.29
-Nodes (6): 1. Specification, 3. Recipes module + bundled data (TDD), 5. CLI commands (TDD), 6. Gates, Correction 1 (post-merge review, owner's machine run), Tasks: M9-05 Starter recipes and UI-confirmed overlay writes (GitHub #88)
+### Community 558 - "Proposal"
+Cohesion: 0.17
+Nodes (11): Acceptance criteria, Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal (+3 more)
 
 ### Community 559 - "landSkill"
-Cohesion: 0.06
-Nodes (45): Context, Decisions, Design: M3-03 skill intake core, Goals / Non-Goals, Migration Plan, Risks / Trade-offs, Scenario coverage, Out of scope (+37 more)
+Cohesion: 0.07
+Nodes (39): Context, Decisions, Design: M3-03 skill intake core, Goals / Non-Goals, Migration Plan, Risks / Trade-offs, Scenario coverage, Out of scope (+31 more)
 
 ### Community 560 - "Requirement: Preview resolves each role through eligibility plus role rules"
 Cohesion: 0.12
@@ -2998,8 +3012,8 @@ Cohesion: 0.25
 Nodes (7): MODIFIED Requirements, provider-catalogue Specification, Requirement: Catalogue CLI and API are read-only and report catalogue failure states, Scenario: Catalogue endpoint returns missing catalogue only when no snapshot exists, Scenario: CLI shows catalogue providers, Scenario: Missing catalogue CLI failure explains how to obtain one, Scenario: Refresh failure keeps serving the previous snapshot
 
 ### Community 562 - "Proposal: M8-06 L1 agent paths (real agent starts inside the default L1 sandbox)"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, Out of Scope, Proposal: M8-06 L1 agent paths (real agent starts inside the default L1 sandbox), Traceability, What Changes
+Cohesion: 0.22
+Nodes (8): Capabilities, Impact, Modified Capabilities, Out of Scope, Proposal: M8-06 L1 agent paths (real agent starts inside the default L1 sandbox), Traceability, What Changes, Why
 
 ### Community 563 - "ADDED Requirements"
 Cohesion: 0.18
@@ -3058,8 +3072,8 @@ Cohesion: 0.20
 Nodes (9): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Proposal, Traceability, What Changes (+1 more)
 
 ### Community 578 - "Architect handover record"
-Cohesion: 0.08
-Nodes (25): 2026-12-10 — core rule, failover live, waves 4–5 integrated, 2026-12-10 — wave 8 and the end-to-end test, 2026-12-11 — Codex takes epoch 6, 2026-12-11 — Continuous mandate + skill enforcement (epoch 5), 2026-12-11 — epoch 4 review claim, 2026-12-11 — M10-02/03/04 integrated (epoch 5), 2026-12-11 — M11-02 a11y merged (#99), 2026-12-11 — M11-04 merged; Wave 11 complete; ESCALATE re-ack (#101) (+17 more)
+Cohesion: 0.06
+Nodes (31): 2026-12-10 — core rule, failover live, waves 4–5 integrated, 2026-12-10 — wave 8 and the end-to-end test, 2026-12-11 — Codex takes epoch 6, 2026-12-11 — Continuous mandate + skill enforcement (epoch 5), 2026-12-11 — epoch 4 review claim, 2026-12-11 — M10-02/03/04 integrated (epoch 5), 2026-12-11 — M10-05 integrated (epoch 5), 2026-12-11 — M11-02 a11y merged (#99) (+23 more)
 
 ### Community 579 - "2026-12-12-ops-priority-architect-recovery/proposal.md"
 Cohesion: 0.29
@@ -3079,7 +3093,7 @@ Nodes (16): cli Specification, MODIFIED Requirements, Requirement: CLI exit code
 
 ### Community 583 - "app.test.ts"
 Cohesion: 0.08
-Nodes (15): Harness, MC_TASKS, renderTui, ADR-0020, TWO_PROJECT_TASKS, TuiApprover, TuiEventSource, TuiTaskSource (+7 more)
+Nodes (16): Harness, MC_TASKS, renderTui, ADR-0020, TWO_PROJECT_TASKS, TuiApprover, TuiEventSource, TuiTaskSource (+8 more)
 
 ### Community 584 - "ADDED Requirements"
 Cohesion: 0.11
@@ -3097,33 +3111,33 @@ Nodes (5): ADDED Requirements, Requirement: L1 exposes exactly the agent's decla
 Cohesion: 0.33
 Nodes (6): Requirement: UI session bootstrap, Scenario: Bootstrap mint requires local admission, Scenario: One-time token exchanged for cookie, Scenario: Reused one-time token refused, Scenario: Spent bootstrap link shows a guidance page, Scenario: UI session survives controller restart
 
-### Community 588 - "createMcpServer"
-Cohesion: 0.12
-Nodes (15): 0. Approval, 3. MCP tool (mcp), 4. CLI command (cli), 5. Fail-safe integration (serve + api), 6. Validation, 7. Lead architect, Tasks, createMcpServer() (+7 more)
+### Community 588 - "Tasks"
+Cohesion: 0.33
+Nodes (5): 0. Approval, 5. Fail-safe integration (serve + api), 6. Validation, 7. Lead architect, Tasks
 
 ### Community 589 - "Part A: Zoom Out (egm-zoom-out)"
 Cohesion: 0.12
 Nodes (16): IC-F1. Major: a writable state bind exposes a binary that runs on the host, IC-F2. Major: sealed L2 silently disables TE, IC-F3. Major: a non-atomic install can leave TE running without propose-only, IC-F4. Nit: on failure the report disappears and looks like "not installed", Part A: Zoom Out (egm-zoom-out), Part B: Inventive Catalyst (egm-inventive-catalyst, Mode: REVIEW), Stage 5: Initial Zoom Out Review, ZO-F1. Major: the design cannot be judged on its own text (+8 more)
 
 ### Community 590 - "agentplugins.test.ts"
-Cohesion: 0.14
-Nodes (15): CLONE_DIR, EGM_CLONE_DIR, fakeFs(), human, ok(), run(), scriptedRunner(), service() (+7 more)
+Cohesion: 0.17
+Nodes (13): CLONE_DIR, EGM_CLONE_DIR, fakeFs(), human, ok(), run(), scriptedRunner(), service() (+5 more)
 
 ### Community 591 - "Design — M5-01 web UI foundation"
-Cohesion: 0.13
-Nodes (16): Architect review (2026-12-10), Decisions, Dependencies (exact pins, installed only in this worktree), Design — M5-01 web UI foundation, Living-spec scenarios: covered here or deferred, Platform differences (Linux, macOS, Windows), Testing notes, 1. Controller static serving (api module) (+8 more)
+Cohesion: 0.12
+Nodes (15): Architect review (2026-12-10), Decisions, Dependencies (exact pins, installed only in this worktree), Design — M5-01 web UI foundation, Living-spec scenarios: covered here or deferred, Platform differences (Linux, macOS, Windows), Testing notes, 1. Controller static serving (api module) (+7 more)
 
 ### Community 592 - "Requirement: Plugin approvals in the UI"
 Cohesion: 0.33
 Nodes (6): Requirement: Plugin approvals in the UI, Scenario: Approve-only session sees plugins read-only, Scenario: Plugin detail shows declared capabilities and findings, Scenario: Rapid repeated confirmation sends one request, Scenario: Scoped plugin approval confirms before mutating, Scenario: Unscoped plugin approval sends nothing
 
-### Community 593 - "m12-review-workflow/proposal.md"
-Cohesion: 0.29
-Nodes (6): Capabilities, Impact, Modified Capabilities, Traceability, What Changes, Why
+### Community 593 - "cli/accounts.ts"
+Cohesion: 0.21
+Nodes (10): AccountApiClient, fail(), parseUntil(), printStatus(), runAccountCommand(), SUBCOMMANDS, ADR-0017, ADR-0018 (+2 more)
 
-### Community 594 - "Proposal: M7-02b plugin intake API routes, serve handlers, and CLI (part B)"
-Cohesion: 0.29
-Nodes (6): Capabilities, Modified Capabilities, Out of scope, Owner approval required, Proposal: M7-02b plugin intake API routes, serve handlers, and CLI (part B), Traceability
+### Community 594 - "candidates.test.ts"
+Cohesion: 0.17
+Nodes (7): ctx, dirs, freeEntry, freshStore(), makeConfig(), NOW, paidEntry
 
 ### Community 595 - "Decisions"
 Cohesion: 0.18
@@ -3189,13 +3203,13 @@ Nodes (6): MODIFIED Requirements, Requirement: Accessibility baseline, Scenario:
 Cohesion: 0.25
 Nodes (8): Continuous development (standing owner mandate), Development operating model (ADR-036, ADR-037), DevWeft agent instructions, General rules, graphify, Non-blocking scheduling, OpenSpec is mandatory ([ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md)), Product completion mandate
 
-### Community 611 - "ops-nonblocking-development/proposal.md"
-Cohesion: 0.29
-Nodes (6): Capabilities, Impact, Modified Capabilities, Traceability, What Changes, Why
+### Community 611 - "plugin.test.ts"
+Cohesion: 0.20
+Nodes (8): Fixture, landInspected(), makePluginFolder(), PluginFixtureOpts, setup(), stubHost(), ADR-0017, ADR-0018
 
 ### Community 612 - "DevWeft — session handover"
-Cohesion: 0.17
-Nodes (12): 1. Project identity and authority, 2026-12-12 non-blocking scheduling and recovery checkpoint, 2. Product vision and confirmed scope, 3. Non-negotiable execution behaviour, 4. Why this matters — lessons from prior tooling, 5. Shared capabilities and skills, 6. Approved foundation strategy and source findings, 7. Read these documents in order (+4 more)
+Cohesion: 0.15
+Nodes (13): 1. Project identity and authority, 2026-12-12 non-blocking scheduling and recovery checkpoint, 2. Product vision and confirmed scope, 3. Non-negotiable execution behaviour, 4. Why this matters — lessons from prior tooling, 5. Shared capabilities and skills, 6. Approved foundation strategy and source findings, 7. Read these documents in order (+5 more)
 
 ### Community 613 - "Requirement: Project registry rows are stored"
 Cohesion: 0.50
@@ -3209,13 +3223,13 @@ Nodes (8): Common setup, Gate commands (run from the repository root), Publishin
 Cohesion: 0.33
 Nodes (5): 1. Audit, 2. Fixes, 3. Validation, Tasks, Workflow follow-up
 
-### Community 616 - "Remote access (owner)"
-Cohesion: 0.33
-Nodes (6): 1. SSH same-port forward (no DevWeft configuration), 2. Private mesh VPN + restricted HTTPS proxy (remote mode), Pairing a remote device, Remote access (owner), Status and revocation, What a remote session can and cannot do
+### Community 616 - "serve-device.test.ts"
+Cohesion: 0.20
+Nodes (5): Fixture, freeWorker(), setup(), ADR-0029, createLiveProbe()
 
 ### Community 617 - "cli/overlay.ts"
-Cohesion: 0.24
-Nodes (9): ACCESS_CLASSES, isProviderModel(), OverlayApiClient, OverlayCommandOptions, OverlayEntryResponse, parseCost(), runOverlayCommand(), ADR-0041 (+1 more)
+Cohesion: 0.27
+Nodes (8): ACCESS_CLASSES, isProviderModel(), OverlayApiClient, OverlayEntryResponse, parseCost(), runOverlayCommand(), ADR-0041, usageError()
 
 ### Community 618 - "2026-12-10-m2-09-provider-quota-view/proposal.md"
 Cohesion: 0.33
@@ -3225,13 +3239,13 @@ Nodes (5): Capabilities, Impact, Modified Capabilities, What Changes, Why
 Cohesion: 0.33
 Nodes (6): Architect lease (ADR-040), Recovery (architect), Rules, Steps, Task template and worker questions, Worker procedure
 
-### Community 620 - "Tasks: M7-02b plugin intake API routes, serve handlers, and CLI (part B)"
-Cohesion: 0.40
-Nodes (4): 1. Specification, 3. Checks, 4. Integration, Tasks: M7-02b plugin intake API routes, serve handlers, and CLI (part B)
+### Community 620 - "Design: M9-04 Roles designer backend (GitHub #86)"
+Cohesion: 0.18
+Nodes (10): Architect review (2026-12-11), D2. Pure preview: chain rules compose outside `eligible()`, D4. Wiring: coder selection, architect chain, reviewer recorded, D6. Blocking event (once per change), Decisions, Design: M9-04 Roles designer backend (GitHub #86), Open questions: none, Platform notes (+2 more)
 
-### Community 621 - "Tasks: M7-02 plugin intake core (part A)"
-Cohesion: 0.33
-Nodes (5): 1. Specification, 3. Checks, 4. Follow-up (NOT this task), 5. Integration, Tasks: M7-02 plugin intake core (part A)
+### Community 621 - "Decisions"
+Cohesion: 0.18
+Nodes (10): Architect review (2026-12-11), D1. One overlay validator, one overlay writer, D2. Confirmation is the only write authorisation, D4. Plan is pure; apply re-checks the plan identity and the overlay flag, D5. Bundled recipes state only grounded facts, D7. CLI mirrors roles: loopback only, prompt before dial for overlay add, Decisions, Design: M9-05 Starter recipes and UI-confirmed overlay writes (GitHub #88) (+2 more)
 
 ### Community 622 - "Requirement: Import reads GitHub issues only with read-issues scope"
 Cohesion: 0.67
@@ -3257,13 +3271,13 @@ Nodes (3): Requirement: Owner adds a skill through the controller, Scenario: Non
 Cohesion: 0.67
 Nodes (3): Requirement: Work continues without an architect, Scenario: Ready work continues with no eligible architect, Scenario: Review waits with no eligible reviewer
 
-### Community 628 - "Requirement: Full-network acknowledgement in the UI"
-Cohesion: 0.67
-Nodes (3): Requirement: Full-network acknowledgement in the UI, Scenario: Acknowledged approval carries the flag, Scenario: No acknowledgement, no approve request
+### Community 628 - "Proposal"
+Cohesion: 0.18
+Nodes (10): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of scope, Owner approval required, Proposal, Traceability (+2 more)
 
-### Community 629 - "Tasks: agent-manager ExecutionBackend (M2-07)"
-Cohesion: 0.33
-Nodes (5): 1. Specification, 3. Selection wiring, 4. Tests (node:test, fake CLI runner — never the real CLI), 5. Checks, Tasks: agent-manager ExecutionBackend (M2-07)
+### Community 629 - "2. Modules and ports"
+Cohesion: 0.20
+Nodes (7): 2. Modules and ports, Impact, Out of scope, Owner approval required, What Changes, Why, CheckoutProvider
 
 ### Community 630 - "EGM + TokenEconomizer compatibility probe (2026-12-11)"
 Cohesion: 0.22
@@ -3277,21 +3291,21 @@ Nodes (13): Architect review (2026-12-11), Architectural deltas, Architectural s
 Cohesion: 0.33
 Nodes (5): Decisions, Design, Goals / Non-Goals, Open questions, Risks / Trade-offs
 
-### Community 633 - "preset.test.ts"
-Cohesion: 0.40
-Nodes (4): dirs, fixture(), tmpdirPath(), ADR-0031
+### Community 633 - "ListingSource"
+Cohesion: 0.20
+Nodes (10): What Changes, Requirement: Live listing comes from the runner and the gateway, Scenario: Listing source failure lists nothing, Scenario: Reviewed overlay entry still counts as listed, Scenario: Runner model list marks models listed, Requirement: Live listing comes from the runner and the gateway, Scenario: Listing source failure lists nothing, Scenario: Reviewed overlay entry still counts as listed (+2 more)
 
 ### Community 634 - "Tasks: M9-03 automatic discovery, provider connection test, dashboard and per-command CLI help (GitHub #85)"
-Cohesion: 0.15
-Nodes (13): 1. Specification, 2. Discovery module (failing-first), 3. Connection test (failing-first), 4. Config discovery ports, 5. API routes and dashboard, 6. CLI: setup detect, providers test, help fix, 7. Gates, 8. Correction 1 (architect review) (+5 more)
+Cohesion: 0.20
+Nodes (9): 1. Specification, 2. Discovery module (failing-first), 3. Connection test (failing-first), 4. Config discovery ports, 5. API routes and dashboard, 6. CLI: setup detect, providers test, help fix, 7. Gates, 9. Correction 2 (architect review) (+1 more)
 
 ### Community 635 - "DeliveryStatusQuery"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (12): 2026-12-11 — epoch 5: Cursor activation delivery fix, am_deliver(), am_message_id(), am_send(), am_type(), _delivery_terminal(), _message_delivery_state(), needs_direct_type() (+4 more)
 
-### Community 636 - "Requirement: Automatic succession uses merit ranking over eligible architects"
-Cohesion: 0.33
-Nodes (5): MODIFIED Requirements, Requirement: Automatic succession uses merit ranking over eligible architects, Scenario: Architect chain bounds the leadership pool, Scenario: Limit pause hands leadership to the ranked deputy, Scenario: No eligible architect records vacancy
+### Community 636 - "roots.ts"
+Cohesion: 0.31
+Nodes (9): AclOptions, EnsureRootsOptions, envValue(), nonEmpty(), resolvePaths(), SUBDIRS, ADR-0032, underHome() (+1 more)
 
 ### Community 637 - "Requirement: Native Grok tertiary architect"
 Cohesion: 0.33
@@ -3302,8 +3316,8 @@ Cohesion: 0.18
 Nodes (10): ADDED Requirements, cli Specification, Requirement: Agent plugin setup subcommands, Requirement: Status shows TokenEconomizer measurements when present, Scenario: Confirmed install prints the commands run, Scenario: Install asks before it dials, Scenario: Plugin subcommands with no controller are unreachable, Scenario: Plugins list renders the catalogue (+2 more)
 
 ### Community 639 - "Design: M9-03 automatic discovery, provider connection test, dashboard and per-command CLI help"
-Cohesion: 0.11
-Nodes (14): 2. Connection test (`test-connection.ts`), 4. Config keys (ADR-031), 5. Serve wiring (`cli/serve.ts`), 8. Per-command help fix, 9. Tests (failing-first, `node:test` next to code), Architect review (2026-12-11), Context and constraints, Correction 1 addendum (architect review, 2026-12-11) (+6 more)
+Cohesion: 0.17
+Nodes (11): 2. Connection test (`test-connection.ts`), 4. Config keys (ADR-031), 8. Per-command help fix, 9. Tests (failing-first, `node:test` next to code), Architect review (2026-12-11), Context and constraints, Correction 1 addendum (architect review, 2026-12-11), Correction 2 addendum (architect review, 2026-12-11) (+3 more)
 
 ### Community 640 - "Requirement: Status shows TokenEconomizer measurements when present"
 Cohesion: 0.18
@@ -3313,9 +3327,9 @@ Nodes (10): ADDED Requirements, cli Specification, MODIFIED Requirements, Requir
 Cohesion: 0.18
 Nodes (10): 10. Correction 1: startup reconciliation of interrupted automatic review holds (wave 10), 1. Specification, 3. Look-alike-safe detection (failing-first), 4. Concurrent TE report (failing-first), 5. Reviewer role rule (failing-first), 6. EGM review runner (failing-first), 7. API + serve wiring: command, trigger, events, surfaces (failing-first), 8. CLI (failing-first) (+2 more)
 
-### Community 642 - "Stage 6: Comprehension Test"
-Cohesion: 0.40
-Nodes (4): DetailedRange paraphrase, FeatureRange paraphrase (lines 1-33), Findings, Stage 6: Comprehension Test
+### Community 642 - "BrowserManager"
+Cohesion: 0.22
+Nodes (3): Goals / Non-Goals, D9. Detection without install: offer, agree, decline, BrowserManager
 
 ### Community 643 - "Requirement: New task flow with templates"
 Cohesion: 0.25
@@ -3327,43 +3341,43 @@ Nodes (4): 1. Traceability checks, 2. Acceptance criteria checks (proposal crite
 
 ### Community 645 - "logs.ts"
 Cohesion: 0.33
-Nodes (9): controllerLogPath(), LogRecord, LogsOptions, parseLine(), readHistory(), renderRecord(), runLogs(), taskLogFiles() (+1 more)
+Nodes (10): controllerLogPath(), LogRecord, parseLine(), readHistory(), renderRecord(), runEventsLogs(), runEventsOnce(), runLogs() (+2 more)
 
-### Community 646 - "2026-12-10-m6-02-local-models/tasks.md"
-Cohesion: 0.40
-Nodes (4): 1. OpenSpec change, 2. localmodels module (tests first), 3. Checks, 4. Review
+### Community 646 - "Requirement: Widening project values are ignored, reported and approval-bound"
+Cohesion: 0.22
+Nodes (9): Requirement: Widening project values are ignored, reported and approval-bound, Scenario: A fresh clone grants nothing extra, Scenario: Approval does not transfer to another project, Scenario: Changed widening values ask again, Scenario: Local approval bound to the widening hash takes effect, Scenario: Widening a budget is ignored and reported, Scenario: Widening approvals is ignored and reported, Scenario: Widening egress is ignored and reported (+1 more)
 
-### Community 647 - "Design: M1-07 Loopback API module"
-Cohesion: 0.07
-Nodes (25): Context, D1. One admission gate before every route (ADR-018), D2. Token file: create-if-absent, 0600, constant-time compare (ADR-018), D3. UI sessions hashed in the store (ADR-018), D4. Routes (task-lifecycle + client-api table), D5. SSE: durable id resume, flushed headers, redacted payloads (ADR-017, ADR-018, ADR-033), D6. Error envelope everywhere (ADR-018), D7. Loopback-only bind (ADR-018, ADR-027 local mode) (+17 more)
+### Community 647 - "api/remote-access.test.ts"
+Cohesion: 0.05
+Nodes (35): Context, D1. One admission gate before every route (ADR-018), D2. Token file: create-if-absent, 0600, constant-time compare (ADR-018), D3. UI sessions hashed in the store (ADR-018), D4. Routes (task-lifecycle + client-api table), D5. SSE: durable id resume, flushed headers, redacted payloads (ADR-017, ADR-018, ADR-033), D6. Error envelope everywhere (ADR-018), D7. Loopback-only bind (ADR-018, ADR-027 local mode) (+27 more)
 
 ### Community 648 - "Proposal"
 Cohesion: 0.22
 Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, Traceability, What Changes, Why
 
 ### Community 649 - "candidates.ts"
-Cohesion: 0.07
-Nodes (43): Evidence boundary, Gateway, Settled implementation decisions (M2-02), Validation, BuildCandidatesOptions, BuildCandidatesResult, CandidateBuildEvent, GATEWAY_PROVIDER_NAME (+35 more)
+Cohesion: 0.05
+Nodes (71): The five declared inputs, Settled implementation decisions (M2-02), 2. Reviewed-overlay-file evidence in the rebuild (item 1b), Merge semantics (fail-closed, gaps only), What stays refused, Problem, 2. Overlay write path (TDD), buildCandidates() (+63 more)
 
 ### Community 650 - "2026-12-10-m2-priced-candidate-resolution/proposal.md"
 Cohesion: 0.40
 Nodes (4): Out of scope and approval, Traceability, What changes, Why
 
 ### Community 651 - "UX API contracts (ADR-041)"
-Cohesion: 0.20
-Nodes (9): Agent plugins (ADR-042), Dashboard, Discovery, Key vault, Provider connection test, Recipes, Reviewed overlay entries, Roles (+1 more)
+Cohesion: 0.18
+Nodes (10): Agent plugins (ADR-042), Dashboard, Discovery, Doctor, Key vault, Provider connection test, Recipes, Reviewed overlay entries (+2 more)
 
 ### Community 652 - "Decisions"
-Cohesion: 0.22
-Nodes (8): 1. Pinned EGM clone mirrors the TE pin (`agentplugins/install.ts`), 2. Look-alike-safe detection (`discovery/detect.ts`, D-N3), 8. Tests (install-free), Context and constraints, Decisions, Design: M10-02 EGM review step (ADR-042, ADR-036; GitHub #93), Platform notes, Risks
+Cohesion: 0.17
+Nodes (11): D6. Manual definition, skip, defer, 1. Pinned EGM clone mirrors the TE pin (`agentplugins/install.ts`), 2. Look-alike-safe detection (`discovery/detect.ts`, D-N3), 4. Review runner (`egmreview/`), 8. Tests (install-free), Context and constraints, Decisions, Design: M10-02 EGM review step (ADR-042, ADR-036; GitHub #93) (+3 more)
 
 ### Community 653 - "Proposal: M9-04 Roles designer backend (GitHub #86)"
 Cohesion: 0.20
 Nodes (9): Capabilities, Impact, Modified Capabilities, New Capabilities, Out of Scope, Proposal: M9-04 Roles designer backend (GitHub #86), Traceability, What Changes (+1 more)
 
-### Community 654 - "2026-12-11-m10-04-roles-recipes-ui/tasks.md"
-Cohesion: 0.40
-Nodes (4): 1. OpenSpec, 3. Views (JSX-free, server-render tested), 4. Evidence and gates, 5. Handover
+### Community 654 - "cli/remote.ts"
+Cohesion: 0.22
+Nodes (7): RemoteApiClient, RemoteView, SUBCOMMANDS, ADR-0017, ADR-0018, ADR-0020, ADR-0028
 
 ### Community 655 - "Requirement: Load cap uses hysteresis and never starves dispatch"
 Cohesion: 0.25
@@ -3406,20 +3420,20 @@ Cohesion: 0.33
 Nodes (6): ADR-042: TokenEconomizer and Elephant-Goldfish Model, in development and in the product, Alternatives considered, Consequences, Context, Decision, Reversal
 
 ### Community 665 - "createController"
-Cohesion: 0.05
-Nodes (45): Context, D10. Work continues without an architect, D1. One transition chokepoint; illegal edges refused with an event, no write, D2. Fenced worker calls fence first, then transition, D3. Task contract validation and completion (settles archived Q2 slug detail), D4. Scheduler tick order (deterministic), D5. Eligibility ctx, actors and caps, D6. Review queue recording — store-port gap (+37 more)
+Cohesion: 0.06
+Nodes (53): Context, D10. Work continues without an architect, D1. One transition chokepoint; illegal edges refused with an event, no write, D3. Task contract validation and completion (settles archived Q2 slug detail), D5. Eligibility ctx, actors and caps, D6. Review queue recording — store-port gap, D7. Attempt accounting — store-port gap, D8. Dependency satisfaction and `task_deps` reads — store-port gap (+45 more)
 
 ### Community 666 - "providers.test.ts"
-Cohesion: 0.09
-Nodes (17): AboutOptions, defaultNoticesDir(), LicenceEntry, ADR-0028, EXIT_FAILURE, ConnectionTestBody, PROVIDERS_USAGE, ProvidersApiClient (+9 more)
+Cohesion: 0.06
+Nodes (31): Capabilities, Modified Capabilities, Out of Scope, Owner Approval, Traceability, What Changes, Why, 1. API read routes (`packages/devweft`) (+23 more)
 
 ### Community 667 - "Design"
-Cohesion: 0.17
-Nodes (11): Activation and deactivation sequence, Context, Decisions, Design, Goals / Non-Goals, Matching rule, Migration Plan, Open questions (+3 more)
+Cohesion: 0.25
+Nodes (7): Context, Design, Goals / Non-Goals, Migration Plan, Open questions, Risks / Trade-offs, Shared contracts
 
-### Community 668 - "Requirement: Review controls reflect supported actions"
-Cohesion: 0.40
-Nodes (4): ADDED Requirements, Requirement: Review controls reflect supported actions, Scenario: Human submits a local review, Scenario: Protected merge is unavailable
+### Community 668 - "Requirement: Gateway is optional and behind its contract"
+Cohesion: 0.25
+Nodes (7): MODIFIED Requirements, Requirement: Gateway is optional and behind its contract, Requirement: Subscription access goes through native sign-in only, Scenario: Gateway disabled by default, Scenario: Gateway enabled with API-key providers, Scenario: Gateway present with subscription provider is ineligible for task routing, Scenario: Subscription account used via runner sign-in
 
 ### Community 669 - "Requirement: Design-token system with checked contrast"
 Cohesion: 0.67
@@ -3465,13 +3479,13 @@ Nodes (6): Requirement: `--json` machine output, Scenario: `config set` accepts 
 Cohesion: 0.33
 Nodes (6): Requirement: Line streaming and `logs -f` full history, Scenario: `logs --events` without `-f` prints stored events and exits, Scenario: `logs -f` prints full history then follows, Scenario: `logs -f` resumes after controller restart, Scenario: `logs --task` without `-f` prints existing lines and exits, Scenario: Stream interruption is reported, not silent
 
-### Community 680 - "Requirement: Setup discovery and dashboard endpoints"
-Cohesion: 0.33
-Nodes (6): Requirement: Setup discovery and dashboard endpoints, Scenario: Dashboard read returns the summary shape, Scenario: Discovery read returns the cached report, Scenario: Provider test delegates and validates its body, Scenario: Refresh is local-only and rescans, Scenario: Unwired seam answers 501
+### Community 680 - "Lease"
+Cohesion: 0.29
+Nodes (4): D4. Scheduler tick order (deterministic), AcquireLeaseInput, ExpiredLeasesFilter, Lease
 
-### Community 681 - "Tasks: M9-02 key vault (GitHub #84)"
-Cohesion: 0.25
-Nodes (7): 1. Specification, 2. Vault port and backends (TDD), 3. Metadata migration and vault service (TDD), 4. API routes (TDD), 5. Leak guard (TDD), 7. Gates, Tasks: M9-02 key vault (GitHub #84)
+### Community 681 - "SecretStore"
+Cohesion: 0.10
+Nodes (15): ADR-041: Guided setup, key vault, roles designer and premium web and terminal UX, Consequences, Context, Decision, Reversal, D1. A SecretStore port with four backends; metadata stays in the store, 1. Specification, 2. Vault port and backends (TDD) (+7 more)
 
 ### Community 682 - "2026-12-10-m5-03-tui/proposal.md"
 Cohesion: 0.25
@@ -3481,17 +3495,17 @@ Nodes (7): Capabilities, Modified Capabilities, Out of Scope, Owner Approval, Tr
 Cohesion: 0.67
 Nodes (3): Requirement: Mermaid diagrams sandboxed, Scenario: Diagram loads only when viewed, Scenario: Malicious diagram cannot run script
 
-### Community 684 - ".run"
-Cohesion: 0.05
-Nodes (36): Alternatives considered, Context, Decisions, Design, Engine-capability matrix, Evidence storage and verification, Goals / Non-Goals, Loopback binding and install consent (+28 more)
+### Community 684 - "Decisions"
+Cohesion: 0.25
+Nodes (8): Alternatives considered, Decisions, Engine-capability matrix, Evidence storage and verification, Loopback binding and install consent, Per-task isolation and origin allowlist, Platform differences (ADR-023), Routing rule (decision table)
 
 ### Community 685 - "2026-12-10-m2-06-leadership/proposal.md"
 Cohesion: 0.40
 Nodes (4): Out of scope and approval, Traceability, What changes, Why
 
-### Community 686 - "Tasks: M1-06 Controller — task state machine and scheduler"
-Cohesion: 0.33
-Nodes (5): 1. OpenSpec change, 2. Tests first (RED, `node:test`), 3. Implement (GREEN), 4. Checks, Tasks: M1-06 Controller — task state machine and scheduler
+### Community 686 - "Design"
+Cohesion: 0.25
+Nodes (7): Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs
 
 ### Community 687 - "Requirement: Overlay and recipe subcommands run through the loopback API"
 Cohesion: 0.40
@@ -3501,9 +3515,9 @@ Nodes (5): Requirement: Overlay and recipe subcommands run through the loopback 
 Cohesion: 0.25
 Nodes (7): Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs
 
-### Community 690 - "Tasks"
-Cohesion: 0.33
-Nodes (5): 1. Traceability and spec coverage, 2. Contracts in design, 3. Validation, 4. Integration, Tasks
+### Community 690 - "Design — M5-03 terminal interface"
+Cohesion: 0.25
+Nodes (7): Architect review (2026-12-10), Decisions, Dependencies (exact pins, installed only in this worktree), Design — M5-03 terminal interface, Living-spec scenarios: covered here or deferred, Platform differences (Linux, macOS, Windows), Testing notes
 
 ### Community 692 - "Design"
 Cohesion: 0.29
@@ -3525,13 +3539,13 @@ Nodes (4): Requirement: Project commands, Scenario: Add prints onboarding choice
 Cohesion: 0.50
 Nodes (4): Requirement: Roles subcommands manage the designer through the loopback API, Scenario: Roles set writes a chain through the API, Scenario: Roles show renders the configuration, Scenario: Roles with no controller is unreachable, never a store fallback
 
-### Community 697 - "Requirement: Project registry endpoints"
-Cohesion: 0.50
-Nodes (4): Requirement: Project registry endpoints, Scenario: Non-git path refused, Scenario: Registered project is listed, Scenario: Removal with live tasks refused
-
-### Community 698 - "Proposal: M10-01 agent plugin detection, consent-gated install offer and TokenEconomizer report (GitHub #91)"
+### Community 697 - "Proposal: M7-04 specialist integrations"
 Cohesion: 0.25
-Nodes (7): Open questions, Out of scope, Owner approval required, Proposal: M10-01 agent plugin detection, consent-gated install offer and TokenEconomizer report (GitHub #91), Traceability, What Changes, Why
+Nodes (7): Capabilities, Modified Capabilities, Out of scope, Proposal: M7-04 specialist integrations, Traceability, What Changes, Why
+
+### Community 698 - "Requirement: Setup flag and palette walk live routes"
+Cohesion: 0.25
+Nodes (7): ADDED Requirements, Requirement: Setup flag and palette walk live routes, Scenario: CLI --setup degrades missing routes, Scenario: CLI --setup walks present routes, Scenario: Palette Setup uses the same walk, Scenario: Setup walk never shows secrets, Spec Delta
 
 ### Community 699 - "Requirement: Per-agent plugin detection in discovery"
 Cohesion: 0.25
@@ -3545,13 +3559,13 @@ Nodes (6): ADDED Requirements, Requirement: Learning panels in task and failure 
 Cohesion: 0.33
 Nodes (5): Cross-cutting findings, ECC GateGuard — Claude PreToolUse only: CONFIRMED, Named skill candidates probe — 2026-12-11 (read-only), Recommended SKILLS.md rows (one status each), Summary table
 
-### Community 703 - "Requirement: Scheduler tick leasing and expiry"
-Cohesion: 0.25
-Nodes (8): Requirement: Scheduler tick leasing and expiry, Scenario: Eligible candidate is leased, Scenario: Global cap reached in another project, Scenario: Leased expiry before start returns to ready, Scenario: No eligible candidate leaves the task ready with reasons recorded, Scenario: Per-project cap limits only its project, Scenario: Retryable to failed when retries are exhausted, Scenario: Running expiry becomes retryable
+### Community 703 - "ADR-033 — Logging: own JSON-lines writer with redaction, rotation and local-only retention"
+Cohesion: 0.29
+Nodes (6): ADR-033 — Logging: own JSON-lines writer with redaction, rotation and local-only retention, Alternatives, Consequences, Context, Decision, Reversal
 
-### Community 704 - "Decisions"
-Cohesion: 0.15
-Nodes (12): Architect review (2026-12-09), D10. Tests-first with a fake CLI, D3. Environment construction, D4. Sandbox spec, D5. Exit-reason mapping and the MCP side-effect split, D6. Processes only through `SandboxBackend`, D7. Per-checkout `opencode.json` and the MCP subprocess, D8. MCP protocol (hand-written, stdio JSON-RPC) (+4 more)
+### Community 704 - "Proposal: M8-04 end-to-end fixes (project registration, serve dispatch, version, UI bootstrap)"
+Cohesion: 0.29
+Nodes (6): Capabilities, Impact, Modified Capabilities, Out of Scope, Proposal: M8-04 end-to-end fixes (project registration, serve dispatch, version, UI bootstrap), Why
 
 ### Community 705 - "Proposal: M9-03 automatic discovery, provider connection test, dashboard and per-command CLI help (GitHub #85)"
 Cohesion: 0.25
@@ -3569,9 +3583,9 @@ Nodes (3): Requirement: Version check on connect, Scenario: Version match procee
 Cohesion: 0.25
 Nodes (7): Architect handoff (follow-on, deliberate), Owner approval required, Proposal: M9-06 terminal mission control, Scope, Traceability, What Changes, TuiAppProps
 
-### Community 709 - "What Changes"
-Cohesion: 0.52
-Nodes (7): What Changes, probePlugins(), inKnownClone(), parseClaudePluginList(), parseCodexPluginList(), unknownPlugin(), unknownPlugins()
+### Community 709 - "discovery/detect.ts"
+Cohesion: 0.12
+Nodes (25): What Changes, 8. Correction 1 (architect review), AGENT_PLUGIN_IDS, AGENTS, configCandidates(), probePlugins(), discoveredEndpoints(), inKnownClone() (+17 more)
 
 ### Community 712 - "Requirement: Loopback HTTP/JSON and SSE task endpoints"
 Cohesion: 0.67
@@ -3585,9 +3599,17 @@ Nodes (6): Out of Scope, Owner approval required, Proposal: M10-04 Roles designe
 Cohesion: 0.29
 Nodes (6): Out of Scope, Owner approval required, Proposal: M9-05 Starter recipes and UI-confirmed overlay writes (GitHub #88), Traceability, What Changes, Why
 
-### Community 716 - "activate.test.ts"
-Cohesion: 0.05
-Nodes (43): D7. Check results: validated constructor, optionally recorded, 2. Evidence module: record, verify, list, check results, CHECK_STATUSES, CheckResult, CheckResultInput, CheckStatus, createEvidenceStore(), EvidenceError (+35 more)
+### Community 715 - "2026-12-12-m12-review-workflow/proposal.md"
+Cohesion: 0.29
+Nodes (6): Capabilities, Impact, Modified Capabilities, Traceability, What Changes, Why
+
+### Community 716 - "evidence.ts"
+Cohesion: 0.06
+Nodes (39): D10. Fencing: record is attempt-scoped, verified by a live lease when present, D1. Module shape: `evidence.ts` + `index.ts`, factory over injected deps, D2. Kinds and textuality: closed union, three textual kinds, D4. Linkage: `evidence` row **and** `events` row, both required, D5. Verification: `ok | tampered | missing`, never throws on mismatch, D6. Migrations 7 (placeholder) and 8, D7. Check results: validated constructor, optionally recorded, D8. Redaction: reuse `Redactor`, no new shapes (+31 more)
+
+### Community 717 - "Requirement: Doctor report read endpoint"
+Cohesion: 0.29
+Nodes (6): ADDED Requirements, Requirement: Doctor report read endpoint, Scenario: Admitted read returns doctor report, Scenario: Doctor endpoint is read-only, Scenario: Unadmitted caller is refused, Spec Delta
 
 ### Community 718 - "Tasks"
 Cohesion: 0.33
@@ -3637,21 +3659,21 @@ Nodes (5): Requirement: Live dashboard refresh and honest absence, Scenario: 501
 Cohesion: 0.50
 Nodes (3): How captured, M10-05 live dashboard + vault page — screenshot evidence, What is real vs fixture
 
-### Community 730 - "createRedactor"
-Cohesion: 0.05
-Nodes (26): Shared contracts, Context, Resp, SseResult, withServer(), cookieValue(), Fixture, hashOf() (+18 more)
+### Community 730 - "2026-12-12-ops-nonblocking-development/proposal.md"
+Cohesion: 0.29
+Nodes (6): Capabilities, Impact, Modified Capabilities, Traceability, What Changes, Why
 
 ### Community 731 - "device/device.test.ts"
 Cohesion: 0.33
 Nodes (4): clampWorkerOverride(), recommendSandboxLevel(), ProbeGpu, ProbeTool
 
-### Community 732 - "Tasks: M1-07 Loopback API module"
-Cohesion: 0.25
-Nodes (6): 1. OpenSpec change, 2. Tests first (RED, `node:test`), 3. Implement (GREEN), 4. Checks, Tasks: M1-07 Loopback API module, TaskCommandHandler
+### Community 732 - "ADR-037 — Graphify knowledge graph and a reviewed skill inventory for DevWeft development"
+Cohesion: 0.33
+Nodes (6): ADR-037 — Graphify knowledge graph and a reviewed skill inventory for DevWeft development, Alternatives, Consequences, Context, Decision, Reversal
 
-### Community 733 - "2026-12-09-m1-08-eligible/tasks.md"
-Cohesion: 0.40
-Nodes (4): 1. Tests first (port of the Point 1 gate), 2. Implementation, 3. Verification, Out of scope (later tasks)
+### Community 733 - "Requirement: Sandbox-unavailable releases the lease and offers L0"
+Cohesion: 0.33
+Nodes (5): MODIFIED Requirements, Requirement: Sandbox-unavailable releases the lease and offers L0, Scenario: Sandbox unavailable releases the lease and offers L0, Scenario: Unavailable level handle carries the reason and no process, worker-execution Specification
 
 ### Community 734 - "Requirement: Learning aids appear on the web UI and the TUI"
 Cohesion: 0.33
@@ -3761,13 +3783,13 @@ Nodes (3): Requirement: Command palette, Scenario: Palette opens on shortcut and
 Cohesion: 0.67
 Nodes (3): Requirement: First-run banner points to the wizard when no usable provider exists, Scenario: No usable provider shows the banner, Scenario: Usable provider hides the banner
 
-### Community 766 - "Approval and dependencies"
-Cohesion: 0.50
-Nodes (3): Approval and dependencies, Implementation and evidence, Tasks: Provider accounts (M2-03)
+### Community 766 - "Design: M2-01 Provider catalogue"
+Cohesion: 0.33
+Nodes (5): Design: M2-01 Provider catalogue, Failure states, Platform differences (ADR-023), Refresh (opt-in only, ADR-035), Store migration 4
 
-### Community 767 - "Settled decisions"
-Cohesion: 0.14
-Nodes (13): Agent skill paths (spec: Agent paths unverified until tested), API & CLI (ADR-017/018), Copy rules (pinned storage and activation), Design: M3-05 — Skill registry (#48), Open questions settled, Platform differences (ADR-023), Promotion (spec: Registry promotes only after approval), Re-verification before every sync (spec: Re-verification before every sync) (+5 more)
+### Community 767 - "requireHumanPrincipal"
+Cohesion: 0.03
+Nodes (61): DetailedRange paraphrase, FeatureRange paraphrase (lines 1-33), Findings, Stage 6: Comprehension Test, Contract implemented, Deferred to later tasks (named in the delta spec, not implemented here), Design: Per-task checkout with `git clone --shared` (M1-09), How `create` works (+53 more)
 
 ### Community 769 - "Requirement: Roles and Recipes views are explicit, inert and accessible"
 Cohesion: 0.67
@@ -3785,41 +3807,93 @@ Nodes (3): Requirement: Roles save refusal and unsaved guard, Scenario: Human-on
 Cohesion: 0.67
 Nodes (3): Requirement: TokenEconomizer panel, Scenario: Absent field shows the calm empty state, Scenario: Rows render verbatim with the propose-only text
 
-### Community 773 - "Tasks: Git remote (M4-01)"
-Cohesion: 0.50
-Nodes (3): Approval and dependencies, Implementation and evidence, Tasks: Git remote (M4-01)
+### Community 773 - "Proposal: M10-03 Guided setup wizard and providers hub (web) (#94)"
+Cohesion: 0.33
+Nodes (5): Out of Scope, Proposal: M10-03 Guided setup wizard and providers hub (web) (#94), Traceability, What Changes, Why
 
 ### Community 776 - "Requirement: Learning panels in task and failure views"
 Cohesion: 0.40
 Nodes (5): Requirement: Learning panels in task and failure views, Scenario: Checklist on failed check, Scenario: Explanation label on a completed task, Scenario: Git aid on a Git action surface, Scenario: Learning off omits panels
 
+### Community 777 - "Requirement: Three-layer catalogue"
+Cohesion: 0.33
+Nodes (6): Requirement: Three-layer catalogue, Scenario: Only listed models can be chosen, Scenario: Snapshot bundled with release, Scenario: Snapshot loaded from the owner-supplied file, Scenario: Startup rebuild reads reviewed file evidence when stored layers are empty, Scenario: Until the overlay is verified only local and explicitly approved models are eligible
+
+### Community 778 - "aids.ts"
+Cohesion: 0.33
+Nodes (5): ChecklistStep, GENERIC_STEPS, GIT_AIDS, GitAction, ADR-0019
+
 ### Community 782 - "src/main.tsx"
 Cohesion: 0.05
-Nodes (75): ADR-0028, Findings and fixes (task 2.1), 2. Web package (`packages/web`), API client (`src/api.ts`), 1. Tests first (`packages/web/test/`), 2b. Addition (architect): remove the always-on evidence demo panel, 3. Checks, 4. Review (+67 more)
+Nodes (95): Findings and fixes (task 2.1), 2. Web package (`packages/web`), API client (`src/api.ts`), 1. Tests first (`packages/web/test/`), 2b. Addition (architect): remove the always-on evidence demo panel, 3. Checks, 4. Review, Context (+87 more)
 
 ### Community 784 - "Requirement: Learning labels in existing TUI panes"
 Cohesion: 0.50
 Nodes (4): Requirement: Learning labels in existing TUI panes, Scenario: Explanation line in task detail, Scenario: Git and checklist aids in context, Scenario: Learning off omits TUI learning lines
 
+### Community 785 - "review-workflow.test.ts"
+Cohesion: 0.40
+Nodes (4): stubFetch(), StubResponse, ADR-0019, withFetch()
+
+### Community 786 - "DevWeft — project status"
+Cohesion: 0.33
+Nodes (6): DevWeft — project status, Known limitations, Parked for the owner (needs a decision, download, account or settings change), Planning sequence, Point 3 detailed functional specifications (complete), Repository rules
+
 ### Community 787 - "Requirement: Dashboard with fixtures and live detection"
 Cohesion: 0.67
 Nodes (3): Requirement: Dashboard with fixtures and live detection, Scenario: Fixture banner while the route is absent, Scenario: Live data replaces fixtures without the banner
 
-### Community 788 - "Requirement: Inert Markdown rendering"
-Cohesion: 0.67
-Nodes (3): Requirement: Inert Markdown rendering, Scenario: Script in Markdown is inert, Scenario: Unsafe link schemes lose their anchor
+### Community 788 - "Requirement: Review controls reflect supported actions"
+Cohesion: 0.40
+Nodes (4): ADDED Requirements, Requirement: Review controls reflect supported actions, Scenario: Human submits a local review, Scenario: Protected merge is unavailable
+
+### Community 789 - "Requirement: Roles endpoints expose and validate the roles configuration"
+Cohesion: 0.40
+Nodes (5): Requirement: Roles endpoints expose and validate the roles configuration, Scenario: Roles preview returns who would run now, Scenario: Roles read returns the effective configuration, Scenario: Roles write is human-gated and validated, Scenario: Unwired roles seam answers 501
 
 ### Community 790 - "Requirement: Untrusted content rule"
 Cohesion: 0.67
 Nodes (3): Requirement: Untrusted content rule, Scenario: Flood of output does not wedge the UI, Scenario: Malicious evidence bundle stays inert
 
+### Community 793 - "Requirement: Catalogue CLI and API are read-only and report catalogue failure states"
+Cohesion: 0.40
+Nodes (5): Requirement: Catalogue CLI and API are read-only and report catalogue failure states, Scenario: Catalogue endpoint returns missing catalogue only when no snapshot exists, Scenario: CLI shows catalogue providers, Scenario: Missing catalogue CLI failure explains how to obtain one, Scenario: Refresh failure keeps serving the previous snapshot
+
+### Community 794 - "Requirement: Setup flag and palette walk live routes"
+Cohesion: 0.40
+Nodes (5): Requirement: Setup flag and palette walk live routes, Scenario: CLI --setup degrades missing routes, Scenario: CLI --setup walks present routes, Scenario: Palette Setup uses the same walk, Scenario: Setup walk never shows secrets
+
+### Community 795 - "Requirement: Doctor report read endpoint"
+Cohesion: 0.50
+Nodes (4): Requirement: Doctor report read endpoint, Scenario: Admitted read returns doctor report, Scenario: Doctor endpoint is read-only, Scenario: Unadmitted caller is refused
+
 ### Community 796 - "Requirement: New task flow with templates"
 Cohesion: 0.50
 Nodes (4): Requirement: New task flow with templates, Scenario: Create refusal keeps the draft edits, Scenario: Successful create closes and lists the draft, Scenario: Template pick pre-fills the form
 
-### Community 797 - "runServe"
-Cohesion: 0.07
-Nodes (25): Alternatives considered, API route (api/api.ts), CLI (cli/knowledge.ts + cli/index.ts), MCP tool (mcp/index.ts), Ownership: one controller-owned index, Platforms (ADR-023), Settled implementation decisions, Trust boundaries (security-and-hardening) (+17 more)
+### Community 797 - "Requirement: Overlay entry and recipe endpoints expose the guided-setup contract"
+Cohesion: 0.50
+Nodes (4): Requirement: Overlay entry and recipe endpoints expose the guided-setup contract, Scenario: Overlay write and recipe mutations are local-scope and human-gated, Scenario: Recipe reads are read-scope and list the bundled set, Scenario: Unknown recipe id is not found
+
+### Community 798 - "Requirement: Settings section is live with doctor"
+Cohesion: 0.50
+Nodes (4): Requirement: Settings section is live with doctor, Scenario: Doctor route missing degrades Settings, Scenario: Settings loads doctor checks, Scenario: Settings refuses repository settings mutation
+
+### Community 801 - "Requirement: Built assets served only when present"
+Cohesion: 0.67
+Nodes (3): Requirement: Built assets served only when present, Scenario: Built UI loads at the origin, Scenario: No build, no change
+
+### Community 802 - "Requirement: Failure states are explicit"
+Cohesion: 0.67
+Nodes (3): Requirement: Failure states are explicit, Scenario: Controller unreachable shown, not blank, Scenario: Session not admitted shown
+
+### Community 803 - "Requirement: Recipe import preview before importing"
+Cohesion: 0.67
+Nodes (3): Requirement: Recipe import preview before importing, Scenario: File is previewed before import sends, Scenario: Unparseable file sends nothing
+
+### Community 804 - "Requirement: Review controls reflect supported actions"
+Cohesion: 0.67
+Nodes (3): Requirement: Review controls reflect supported actions, Scenario: Human submits a local review, Scenario: Protected merge is unavailable
 
 ### Community 812 - "Requirement: Onboarding is an explicit user choice"
 Cohesion: 0.67
@@ -3838,24 +3912,24 @@ Cohesion: 0.67
 Nodes (3): Requirement: Premium shell chrome, Scenario: Connection pill reflects controller reachability, Scenario: Skeleton keeps the live summary
 
 ## Knowledge Gaps
-- **610 isolated node(s):** `ADR-0018`, `ADR-0019`, `ADR-0041`, `ADR-0042`, `ADR-0019` (+605 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 7886 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **53 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **619 isolated node(s):** `ADR-0018`, `ADR-0017`, `ADR-0027`, `ADR-0025`, `ADR-0023` (+614 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 7998 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **52 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `eligible()` connect `eligible` to `ADDED Requirements`, `Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed`, `specialist-tools.test.ts`, `Requirement: Preview resolves each role through eligibility plus role rules`, `openStore`, `ADDED Requirements`, `Requirements`, `Proposal: task-lifecycle-controller`, `Requirements`, `ADDED Requirements`, `SandboxBackend`, `Requirement: Preview resolves each role through eligibility plus role rules`, `Design: Provider catalogue, model eligibility and accounts`, `Requirements`, `Requirements`, `Requirement: Interruption and recovery transitions`, `store/index.ts`, `Candidate`, `learning/learning.ts`, `accounts/index.ts`, `2. Modules and ports`, `Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed`, `Requirement: Capability fits the role`, `execution/index.ts`, `Decisions`, `createApiServer`, `ref_node_test`, `Requirement: Automatic succession uses merit ranking over eligible architects`, `Tasks`, `2026-12-10-m6-02-local-models/tasks.md`, `candidates.ts`, `2026-12-10-m2-priced-candidate-resolution/proposal.md`, `Proposal: M9-04 Roles designer backend (GitHub #86)`, `rank`, `createController`, `Design`, `2026-12-10-m2-06-leadership/proposal.md`, `ADDED Requirements`, `Requirements`, `2026-12-10-m1-14-reviewed-overlay/proposal.md`, `resolveGatewayRoute`, `Requirement: Scheduler tick leasing and expiry`, `ADDED Requirements`, `Requirements`, `Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed`, `localmodels/index.ts`, `Proposal`, `config/resolve.ts`, `Proposal`, `Proposal`, `ExecutionBackend`, `roles/index.ts`, `MODIFIED Requirements`, `leadership.ts`, `Approval and dependencies`, `Candidate`, `Requirement: Scheduler tick leasing and expiry`, `models/index.ts`, `Decisions`, `runServe`, `Proposal`, `catalogue/catalogue.ts`, `Proposal`, `Requirement: Preview resolves each role through eligibility plus role rules`, `MODIFIED Requirements`, `Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed`, `resolveGatewayRoute`, `Requirement: Scheduler tick leasing and expiry`, `.get`, `Proposal`, `dispatchOne`, `ADDED Requirements`, `candidates.test.ts`, `Proposal`, `Requirement: Scheduler tick leasing and expiry`, `eligible.test.ts`, `Design: M6-04 learning support (student preset)`, `Decisions`, `Proposal: M6-04 learning support (student preset)`?**
-  _High betweenness centrality (0.126) - this node is a cross-community bridge._
+- **Why does `eligible()` connect `eligible` to `ADDED Requirements`, `render.ts`, `Tasks`, `candidates.ts`, `2026-12-10-m2-priced-candidate-resolution/proposal.md`, `specialist-tools.test.ts`, `Requirement: Scheduler tick leasing and expiry`, `Proposal: M9-04 Roles designer backend (GitHub #86)`, `rank`, `Requirement: Preview resolves each role through eligibility plus role rules`, `models/overlay.test.ts`, `DevWeft — project status`, `ADDED Requirements`, `Requirements`, `createController`, `Decisions`, `Design`, `Proposal: task-lifecycle-controller`, `Requirements`, `ADDED Requirements`, `Proposal`, `plugins/intake.test.ts`, `Lease`, `createLearning`, `2026-12-10-m2-06-leadership/proposal.md`, `ADDED Requirements`, `Proposal`, `Requirement: Preview resolves each role through eligibility plus role rules`, `Requirements`, `Reason`, `2026-12-10-m1-14-reviewed-overlay/proposal.md`, `Requirement: Preview resolves each role through eligibility plus role rules`, `Requirements`, `MODIFIED Requirements`, `ADDED Requirements`, `Proposal: M7-04 specialist integrations`, `resolveGatewayRoute`, `Requirements`, `ServeHandler`, `Requirements`, `Requirement: Interruption and recovery transitions`, `Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed`, `localmodels/index.ts`, `Proposal`, `Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed`, `Candidate`, `learning/learning.ts`, `candidates.test.ts`, `accounts/index.ts`, `Proposal`, `config/index.ts`, `catalogue/catalogue.test.ts`, `Proposal`, `Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed`, `ExecutionBackend`, `Proposal`, `Requirement: Capability fits the role`, `execution/index.ts`, `Decisions`, `createApiServer`, `Decisions`, `Requirement: Scheduler tick leasing and expiry`, `roles/index.ts`, `eligible.test.ts`, `serve.test.ts`, `Design: M9-04 Roles designer backend (GitHub #86)`, `Design: M6-04 learning support (student preset)`, `MODIFIED Requirements`, `2. Modules and ports`, `leadership.ts`, `Decisions`, `Requirement: Scheduler tick leasing and expiry`, `ListingSource`, `Proposal: M6-04 learning support (student preset)`, `.get`?**
+  _High betweenness centrality (0.105) - this node is a cross-community bridge._
 - **Are the 163 inferred relationships involving `eligible()` (e.g. with `2. Modules and ports` and `M1 tasks`) actually correct?**
   _`eligible()` has 163 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `ADR-0018`, `ADR-0019`, `ADR-0041` to the rest of the system?**
-  _610 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **What connects `ADR-0018`, `ADR-0017`, `ADR-0027` to the rest of the system?**
+  _619 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `harness.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.09915966386554621 - nodes in this community are weakly interconnected._
-- **Why does `KnowledgeIndex` connect `KnowledgeIndex` to `knowledge/index.ts`, `onboarding.ts`, `Settled implementation decisions`, `.sync`, `openStore`, `Design`, `runServe`, `Proposal`, `ADDED Requirements`, `.run`, `Requirements`, `BrowserManager`, `Tasks`, `cli/quota.test.ts`, `Requirements`, `api/knowledge-search.test.ts`, `mcp/index.ts`, `Design`, `ADDED Requirements`, `Requirements`, `store/index.ts`, `onboarding.test.ts`, `Proposal`, `Proposal: M7-01 plugin host core`, `learning/learning.ts`, `Proposal`, `2. Modules and ports`, `Gateway`, `ExecutionBackend`, `Decisions`, `Proposal`, `.search`, `ADDED Requirements`?**
-  _High betweenness centrality (0.033) - this node is a cross-community bridge._
+  _Cohesion score 0.0730804810360777 - nodes in this community are weakly interconnected._
+- **Why does `SandboxBackend` connect `SandboxBackend` to `Decisions`, `Requirement: Worker start is adapter-owned and leased-only`, `serve.ts`, `Redactor`, `Requirement: Worker start is adapter-owned and leased-only`, `Decisions`, `Requirement: Checkout cloning never exposes main`, `AgentCliDefinition`, `Decisions`, `Proposal`, `landSkill`, `egmreview.test.ts`, `ServeHandler`, `Requirement: Exit reasons map to task-lifecycle events`, `plugins/index.ts`, `skills/index.ts`, `Proposal: M7-01 plugin host core`, `Technical architecture (Point 2)`, `Decisions`, `Gateway`, `ExecutionBackend`, `Requirement: Sandbox-unavailable releases the lease and offers L0`, `sandbox/index.ts`, `execution/index.ts`, `Decisions`, `serve-egm-review.test.ts`, `DevWeft — session handover`, `2. Modules and ports`, `ADDED Requirements`, `runner.ts`, `.get`, `requireHumanPrincipal`?**
+  _High betweenness centrality (0.034) - this node is a cross-community bridge._
 - **Should `devweft/package.json` be split into smaller, more focused modules?**
-  _Cohesion score 0.06025369978858351 - nodes in this community are weakly interconnected._
-- **Why does `SandboxBackend` connect `SandboxBackend` to `Candidate`, `Decisions`, `specialist-tools.test.ts`, `Requirement: Worker start is adapter-owned and leased-only`, `serve.ts`, `Requirement: Worker start is adapter-owned and leased-only`, `Decisions`, `plugins/intake.test.ts`, `Requirement: Checkout cloning never exposes main`, `AgentCliDefinition`, `.run`, `landSkill`, `egmreview.test.ts`, `Decisions`, `ServeHandler`, `Requirement: Exit reasons map to task-lifecycle events`, `plugins/index.ts`, `decisions.test.ts`, `Proposal: M7-01 plugin host core`, `recipes/index.ts`, `2. Modules and ports`, `Decisions`, `ExecutionBackend`, `sandbox/index.ts`, `execution/index.ts`, `DevWeft — session handover`, `KnowledgeIndex`, `ADDED Requirements`, `Requirements`, `runner.ts`, `.get`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
+  _Cohesion score 0.057004830917874394 - nodes in this community are weakly interconnected._
+- **Why does `KnowledgeIndex` connect `KnowledgeIndex` to `knowledge/index.ts`, `onboarding.ts`, `Settled implementation decisions`, `openStore`, `.sync`, `openStore`, `Design`, `Proposal`, `BrowserManager`, `Requirements`, `mcp/index.ts`, `Decisions`, `ServeHandler`, `ADDED Requirements`, `Requirements`, `store/index.ts`, `onboarding.test.ts`, `Proposal: M7-01 plugin host core`, `learning/learning.ts`, `Proposal`, `Gateway`, `ExecutionBackend`, `Decisions`, `Proposal`, `.search`, `2. Modules and ports`, `.get`, `ADDED Requirements`?**
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._

@@ -289,7 +289,7 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 - Integrated non-blocking supervision (`ops-nonblocking-development`) at `a7d1bd8`: 162 unittest OK; living `development-architect-lease` updated; archive `2026-12-12-ops-nonblocking-development`.
 - REVIEW native Grok (`07dcbd0a`) and REVIEW M12 local review workflow (`5756e10b`) finished. Watchdog idle-claim notice for `5756e10b` was stale — task already `done` in Agent Manager (reconfirmed 2026-12-12 when watchdog repeated the notice).
 - Integrated #103 (`m12-tui-setup-web-settings-doctor`) at `6c2d072` / merge `e406ac8`; REVIEW `0910bce9` finishing; worker `db9a9317` kill→archive after close.
-- Next: M12-01 REVIEW `a385d94d` (uncommitted worktree) or next eligible OpenSpec. M10-06 still OA-20. Grok live cutover still gated on resume continuity.
+- Next: ready queue empty after #103. Owner-gated: OA-20 (M10-06), Grok cutover (`ops-am-grok-status-delivery` 1.2–1.4). Propose next eligible product/ops OpenSpec under continuous mandate.
 
 ### M12 local review workflow integrated
 

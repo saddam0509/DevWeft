@@ -64,6 +64,8 @@ DEFAULTS = {
     "probe_interval_s": 1800,       # bounded quota-recovery probes per target+epoch
     "max_probes": 12,
     "ack_timeout_s": 600,
+    "wake_cooldown_s": 900,         # min gap between continuation wake-up retries (per unchanged condition)
+    "wake_max_retries": 3,          # bounded wake-up retries per unchanged condition, then silence
     "max_transfers": 3,
     "transfer_window_s": 7200,
     "limit_patterns": [r"hit your .*limit", r"usage limit", r"rate limit", r"limit reached",
@@ -80,6 +82,19 @@ REST_STATES = {"idle", "finished"}
 # Queued `send` rows stay delivered_at=0 forever. Deliver via `type` instead
 # (supported for the un-nested watchdog terminal, which has no session caller).
 DIRECT_TYPE_TOOLS = frozenset({"cursor"})
+# Architect-recorded completion evidence (ops-nonblocking-development delta):
+# $DEVWEFT_WATCHDOG_HOME/completion-evidence.json maps session id ->
+# {"kind": "integration"|"audit", "revision": ..., "t": ...}. Written only by the
+# architect after verifying the integrated revision or preserved audit; the watchdog
+# only reads it. Finished status alone is never evidence.
+COMPLETION_EVIDENCE_FILE = "completion-evidence.json"
+# Architect-recorded roadmap evidence (ops-nonblocking-development review):
+# $DEVWEFT_WATCHDOG_HOME/roadmap-evidence.json is
+# {"checkpoint": "<version/checkpoint id>", "eligible": ["<item id>", ...], "t": ...}
+# written only by the architect when the approved roadmap has active eligible
+# work. Absent/malformed (or an empty eligible list - roadmap complete or
+# owner-blocked) means NO automatic empty-queue wake. No Markdown is scraped.
+ROADMAP_EVIDENCE_FILE = "roadmap-evidence.json"
 
 
 # ----------------------------------------------------------------------------- paths and state
@@ -1300,13 +1315,50 @@ def relevant(s: dict, cfg: dict) -> bool:
     return any(d == r or d.startswith(r + os.sep) for r in cfg["roots"])
 
 
+def load_completion_evidence() -> dict:
+    """Architect-recorded completion evidence register; {} when absent/unreadable."""
+    doc = load_json(home() / COMPLETION_EVIDENCE_FILE, {})
+    return doc if isinstance(doc, dict) else {}
+
+
+def load_roadmap_evidence() -> dict | None:
+    """Architect-recorded roadmap evidence register; None when absent/unreadable.
+
+    Shape: {"checkpoint": ..., "eligible": [...], "t": ...}. Only the architect
+    writes it; the watchdog only reads it (no Markdown scraping). None/absent
+    means no automatic empty-queue wake."""
+    doc = load_json(home() / ROADMAP_EVIDENCE_FILE, None)
+    return doc if isinstance(doc, dict) else None
+
+
+def _valid_roadmap_evidence(evidence) -> dict | None:
+    """The active checkpoint evidence, or None = no empty-queue wake allowed.
+
+    Requires a non-empty checkpoint id AND a non-empty eligible id list; a
+    withdrawn checkpoint (complete or owner-blocked roadmap) records an empty
+    eligible list and must stay silent."""
+    if not isinstance(evidence, dict):
+        return None
+    checkpoint = evidence.get("checkpoint")
+    eligible = evidence.get("eligible")
+    if not isinstance(checkpoint, str) or not checkpoint.strip():
+        return None
+    if not isinstance(eligible, list) or not eligible:
+        return None
+    ids = [x for x in eligible if isinstance(x, str) and x.strip()]
+    if not ids:
+        return None
+    return {"checkpoint": checkpoint, "eligible": ids}
+
+
 def ready_kind(t: dict) -> str:
     return "review-waiting" if t["title"].startswith("REVIEW") else "ready-not-started"
 
 
 def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float,
            avail_gib: float, stdio: list[dict], tree_cpu=lambda sid: None, digest=lambda sid: None,
-           agent_alive=lambda sid, tool: None, lease=None) -> dict:
+           agent_alive=lambda sid, tool: None, lease=None, completion_evidence=None,
+           roadmap_evidence=None) -> dict:
     """Pure decision step. Returns findings (keyed for de-duplication), lease and cleanup proposals.
 
     The architect is the holder of the lease file (ADR-040); the queue task `LEASE architect`
@@ -1361,7 +1413,7 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
         h = hist.get(owner, {})
         tag = f"task {t['id']} ({t['title'][:60]})"
         if not s or (s.get("archived") and not s.get("running")):
-            findings.append({"key": f"stale-claim:{t['id']}", "kind": "stale-claim", "task": t["id"],
+            findings.append({"key": f"stale-claim:{t['id']}:{owner}", "kind": "stale-claim", "task": t["id"],
                              "text": f"{tag} is claimed by {owner}, which is gone or archived; release or reassign it."})
             continue
         st = s.get("status")
@@ -1377,7 +1429,7 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
                                  "task": t["id"], "session": owner,
                                  "text": f"worker {name} is {st} while holding {tag}. Revive it (revive_session) or replace it per WORKER-PROCEDURE."})
             else:
-                findings.append({"key": f"stale-claim:{t['id']}", "kind": "stale-claim", "task": t["id"],
+                findings.append({"key": f"stale-claim:{t['id']}:{owner}", "kind": "stale-claim", "task": t["id"],
                                  "text": f"worker {name} was stopped on purpose but still holds {tag}; revive it to release or finish the claim."})
         elif st == "waiting":
             waited = persist(f"waiting:{owner}")
@@ -1431,13 +1483,56 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
     if pending and not ready and not in_prog:
         findings.append({"key": "queue-deadlock", "kind": "queue-deadlock",
                          "text": f"{len(pending)} pending task(s) are all blocked and nothing is in progress: a dependency is stuck."})
+    # An empty queue is not completion, but it is not evidence either (review):
+    # the roadmap-check wake requires explicit architect-recorded roadmap evidence
+    # - an active checkpoint with eligible item ids (roadmap-evidence.json,
+    # written only by the architect). Absent/malformed evidence, an empty eligible
+    # list (roadmap complete or owner-blocked), or all-work-blocked queues never
+    # wake on an empty queue. No Markdown is scraped. A fully blocked queue stays
+    # the consolidated blocker above.
+    queue_state = "empty" if not pending and not in_prog else \
+        "fully-blocked" if pending and not ready and not in_prog else "active"
+    active_evidence = _valid_roadmap_evidence(roadmap_evidence)
+    if queue_state == "empty" and active_evidence is not None \
+            and not arch_busy and arch is not None:
+        waited = persist("roadmap-check")
+        if waited >= cfg["stall_s"]:
+            findings.append({"key": "roadmap-check", "kind": "roadmap-check",
+                             "text": (f"the queue is empty but roadmap checkpoint "
+                                      f"{active_evidence['checkpoint']} has active eligible work "
+                                      f"({', '.join(active_evidence['eligible'])}): resume the next "
+                                      f"eligible item from DEVELOPMENT-PLAN / ROADMAP.md "
+                                      f"(an empty queue is not roadmap completion).")})
+    # A holder reported `finished` has ended its turn: that is verified turn-end
+    # evidence, not idle inference (design: idle alone proves nothing). Ready work is
+    # therefore immediately actionable for a finished holder, while an idle holder
+    # still takes the stall threshold and a working holder is never woken.
+    arch_finished = arch is not None and arch.get("status") == "finished" and bool(arch.get("running"))
     if not arch_busy:
         for t in ready:
             kind = ready_kind(t)
             waited = persist(f"{kind}:{t['id']}")
-            if waited >= cfg["stall_s"]:
+            if arch_finished or waited >= cfg["stall_s"]:
                 findings.append({"key": f"{kind}:{t['id']}", "kind": kind, "task": t["id"],
                                  "text": f"{t['title'][:70]} ({t['id']}) has been ready for {int(waited / 60)} min and the architect is not working."})
+    # Structured continuation evidence (ops-nonblocking-development 1.1): sibling
+    # blocked workers, ready work and completed implementations are surfaced
+    # together, independently of any blocked dependant. No prose scraping: this is
+    # built only from the Manager task/session records.
+    blocked_workers = [{"task": f["task"], "session": f.get("session"), "kind": f["kind"]}
+                       for f in findings if f["kind"] in ("worker-waiting", "worker-idle-holding")
+                       and f.get("task")]
+    continuation = {
+        "queue_state": queue_state,
+        "ready": [{"task": t["id"], "title": t.get("title", "")[:70], "kind": ready_kind(t)} for t in ready],
+        "blocked_workers": blocked_workers,
+        "completed": [{"task": t["id"], "title": t.get("title", "")[:70]}
+                      for t in work if t.get("state") == "done"],
+        # roadmap wake only on explicit checkpoint evidence (absent = silent)
+        "roadmap_check": queue_state == "empty" and active_evidence is not None,
+        "checkpoint": active_evidence["checkpoint"] if active_evidence else None,
+        "eligible": list(active_evidence["eligible"]) if active_evidence else [],
+    }
 
     # -- resources
     level = memory_level(avail_gib, cfg)
@@ -1453,6 +1548,29 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
     archived_running = [s for s in sessions.values()
                         if s.get("archived") and s.get("running") and s["id"] != architect and relevant(s, cfg)
                         and s["id"] not in held and s.get("status") in REST_STATES | FAIL_STATES]
+    # Worker cleanup requires completion evidence (delta): a running, unarchived worker
+    # with matching architect-recorded integration/audit evidence and no outstanding
+    # claim is flagged for the holder to verify, then stop and archive. Alert only -
+    # the watchdog never kills or archives an unarchived worker, and finished status
+    # alone never flags anyone. Archived-running cleanup above is unchanged.
+    evidence = completion_evidence or {}
+    cleanup_candidates = []
+    for sid, ev in evidence.items():
+        s = sessions.get(sid)
+        if not isinstance(ev, dict) or not ev.get("kind") or not ev.get("revision"):
+            continue
+        if s is None or sid == architect or not s.get("running") or s.get("archived") \
+                or not relevant(s, cfg) or sid in held:
+            continue
+        cleanup_candidates.append({"session": sid, "name": s.get("name"),
+                                   "kind": ev.get("kind"), "revision": ev.get("revision")})
+        findings.append({"key": f"cleanup-candidate:{sid}", "kind": "cleanup-candidate",
+                         "session": sid,
+                         "text": (f"worker {s.get('name')} ({sid}) has architect-recorded "
+                                  f"{ev.get('kind')} completion evidence ({ev.get('revision')}) "
+                                  f"and no outstanding claim: verify, then stop and archive it "
+                                  f"(worker-lifecycle reconciliation; keep its worktree and "
+                                  f"conversation). This is an alert only - nothing was stopped.")})
     for k in list(first):  # timers of conditions that cleared start again next time
         if k not in live_timers:
             del first[k]
@@ -1467,27 +1585,190 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
                        "state": lease.get("state")} if lease else None),
             "memory": {"available_gib": round(avail_gib, 2), "level": level, "policy": LAUNCH_POLICY[level]},
             "archived_running": archived_running,
+            "cleanup_candidates": cleanup_candidates,
             "abandoned": [c for c in stdio if c["verdict"] == "abandoned"],
             "unattributed": [c for c in stdio if c["verdict"] == "unattributed"],
             "queue": {"pending": len(pending), "ready": len(ready), "in_progress": len(in_prog)},
+            "continuation": continuation,
             "done_tasks": [t["id"] for t in work if t.get("state") == "done"]}
+
+
+def _condition_fingerprint(cond: dict) -> str:
+    """Stable fingerprint of the actionable condition behind a continuation wake-up.
+
+    Built from structured evidence only (ready ids, blocked-worker task+session
+    pairs, queue state, and the roadmap checkpoint + eligible ids) - never from
+    prose. An unchanged fingerprint is one unchanged condition: the watchdog
+    does not repeat its wake-up for it. A changed checkpoint is a new condition
+    and wakes afresh."""
+    payload = json.dumps({
+        "ready": [x["task"] for x in cond.get("ready", [])],
+        "blocked": [[x["task"], x.get("session")] for x in cond.get("blocked_workers", [])],
+        "queue_state": cond.get("queue_state"),
+        "checkpoint": cond.get("checkpoint"),
+        "eligible": cond.get("eligible", []),
+    }, sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
+def _continuation_line(cond: dict) -> str:
+    """One aggregated continuation line: every actionable item in a single message."""
+    parts = []
+    for x in cond.get("ready", []):
+        parts.append(f"ready {x['title']} ({x['task']})")
+    for x in cond.get("blocked_workers", []):
+        parts.append(f"worker waiting on task {x['task']} (session {x.get('session')})")
+    for x in cond.get("completed", []):
+        parts.append(f"completed {x['title']} ({x['task']})")
+    if cond.get("roadmap_check"):
+        ids = ", ".join(cond.get("eligible", []))
+        parts.append(f"queue empty: roadmap checkpoint {cond.get('checkpoint')} eligible: {ids or 'none'} "
+                     f"(DEVELOPMENT-PLAN / ROADMAP.md)")
+    return ("Continuation: " + ("; ".join(parts) or "no actionable items") +
+            ". An individual completed report is not roadmap completion; "
+            "resume the next eligible task while blocked items stay blocked.")
+
+
+def _record_continuation_send(state: dict, message_id, delivery: str, now: float) -> dict:
+    """Persist a continuation wake-up send against its condition fingerprint."""
+    rec = dict(state.get("continuation") or {})
+    rec.update({"last_message_id": message_id, "delivery": delivery, "last_sent": now,
+                "attempts": rec.get("attempts", 0) + 1, "acked": False})
+    state["continuation"] = rec
+    return rec
+
+
+def _reconcile_continuations(state: dict, result: dict, cfg: dict, now: float,
+                             fixture: str | None = None) -> dict:
+    """Reconcile the persisted continuation wake-up with actual message-status.
+
+    Delivery and acknowledgement are separate (review correction): message-status
+    `answered` is the acknowledgement; `delivered` is receipt only and keeps being
+    refreshed so delivered->answered is observed. `dropped` is terminal for that
+    send: retryable only after the bounded cooldown (`wake_cooldown_s`), up to
+    `wake_max_retries` attempts per condition. `queued`/`held` are never flipped to
+    `send-failed` on the ack deadline alone - that would enqueue a duplicate copy
+    while the original is still pending. Epoch fencing: a record from another epoch
+    is never acknowledged by this holder's activity; `plan_notifications` re-wakes
+    the new holder once. A working holder also acknowledges by observed progress.
+    The record itself persists across working->finished turns until the actionable
+    condition actually changes (`plan_notifications` clears it then)."""
+    rec = state.get("continuation")
+    if not isinstance(rec, dict) or not rec:
+        return state
+    lease = (result.get("lease") or {})
+    epoch = lease.get("epoch")
+    holder = lease.get("holder")
+    if rec.get("epoch") != epoch or rec.get("holder") != holder:
+        return state  # foreign epoch/holder: fence; plan_notifications handles the new holder
+    if result.get("architect_status") == "working" and not rec.get("acked"):
+        rec["progress_observed"] = True
+        rec["acked"] = True
+    if rec.get("delivery") == "answered":
+        rec["acked"] = True
+        return state
+    if rec.get("delivery") == "dropped":
+        return state  # retryable via plan_notifications after cooldown
+    mid = rec.get("last_message_id")
+    if mid is not None:
+        refreshed = _message_delivery_state(mid, fixture=fixture)
+        if refreshed == "dropped":
+            rec["delivery"] = "dropped"
+            return state
+        if refreshed == "answered":
+            rec["delivery"] = "answered"
+            rec["acked"] = True
+            return state
+        if refreshed == "delivered":
+            rec["delivery"] = "delivered"  # receipt only; keep refreshing for answered
+            return state
+        if refreshed not in ("unknown", "queued", "held"):
+            rec["delivery"] = refreshed
+            return state
+    # queued/held/unknown (or delivered with no id): still pending - never duplicate
+    # the send merely because the ack deadline elapsed (review correction).
+    return state
+
+
+def _continuation_pending(state: dict, fingerprint: str, epoch, holder, now: float, cfg: dict) -> bool:
+    """True when an unchanged condition must not be (re)sent now: it was already
+    delivered/answered/acked, is still queued or held, is inside the retry cooldown,
+    or has exhausted its bounded retries."""
+    rec = state.get("continuation")
+    if not isinstance(rec, dict) or not rec:
+        return False
+    if rec.get("fingerprint") != fingerprint:
+        return False
+    if rec.get("epoch") != epoch or rec.get("holder") != holder:
+        return False  # new holder/epoch is woken once for the same unchanged condition
+    if rec.get("acked"):
+        return True
+    delivery = rec.get("delivery")
+    if delivery in ("delivered", "answered"):
+        return True  # receipt pending reconciliation; never duplicate the send
+    if delivery in ("queued", "held", "unknown"):
+        return True  # a send is still pending; never duplicate while pending
+    if delivery == "send-failed" and rec.get("attempts", 0) >= cfg.get("wake_max_retries", 3):
+        return True
+    if rec.get("attempts", 0) >= cfg.get("wake_max_retries", 3):
+        return True
+    last_sent = rec.get("last_sent") or 0
+    if now - last_sent < cfg.get("wake_cooldown_s", 900):
+        return True  # bounded cooldown between retries of a failed wake-up
+    return False
 
 
 RECOVERY_KINDS = {"worker-failed", "worker-stalled", "startup-stall"}
 
 
-def plan_notifications(result: dict, state: dict, cfg: dict) -> tuple[list[str], list[dict]]:
-    """De-duplicate: one message per new problem; recovery attempts capped per task, then escalate."""
+def plan_notifications(result: dict, state: dict, cfg: dict, now: float | None = None) -> tuple[list[str], list[dict]]:
+    """De-duplicate: one message per new problem; recovery attempts capped per task, then escalate.
+
+    Continuation continuity (ops-nonblocking-development 1.2, review correction): one
+    aggregated continuation line is planned per unchanged condition fingerprint and
+    lease epoch, gated on actual actionable evidence - a ready/review finding past
+    its stall threshold (or a just-finished holder), or the `roadmap-check` finding
+    (the durable roadmap checkpoint). Blocked workers alone, an empty queue below
+    threshold, and a fully blocked queue never wake. The durable record persists
+    across working->finished turns until the actionable condition actually changes;
+    the line is suppressed while the same condition's wake-up is pending/delivered/
+    answered/acked, inside the retry cooldown, or past its bounded retries."""
+    now = time.time() if now is None else now
     notified = state.setdefault("notified", {})
     recov = state.setdefault("recoveries", {})
     for t in result.get("done_tasks", []):
         recov.pop(t, None)
     lines, escalations = [], []
     live = {f["key"] for f in result["findings"]}
+    cond = result.get("continuation") or {}
+    finding_kinds = {f["kind"] for f in result.get("findings", [])}
+    actionable = bool(finding_kinds & {"ready-not-started", "review-waiting", "roadmap-check"})
+    cont_active = actionable and cond.get("queue_state") != "fully-blocked" \
+        and result.get("architect_status") != "working"
+    lease = result.get("lease") or {}
+    epoch, holder = lease.get("epoch"), lease.get("holder")
+    fingerprint = _condition_fingerprint(cond) if cont_active else None
+    if cont_active and fingerprint and not _continuation_pending(state, fingerprint, epoch, holder, now, cfg):
+        # fresh episode (or a new holder for the same condition): reset the record
+        rec = state.get("continuation") or {}
+        if rec.get("fingerprint") != fingerprint or rec.get("epoch") != epoch or rec.get("holder") != holder \
+                or rec.get("delivery") in ("dropped", "send-failed"):
+            state["continuation"] = {"fingerprint": fingerprint, "epoch": epoch, "holder": holder,
+                                     "attempts": rec.get("attempts", 0) if rec.get("fingerprint") == fingerprint
+                                     and rec.get("epoch") == epoch and rec.get("holder") == holder else 0,
+                                     "delivery": "pending", "last_message_id": None, "last_sent": None,
+                                     "acked": False}
+        lines.append(_continuation_line(cond))
+    if not actionable and result.get("architect_status") != "working" \
+            and cond.get("queue_state") != "fully-blocked":
+        # The actionable condition is gone (or never fired): clear the durable
+        # record. Holder working alone does NOT clear it (review): the same ready
+        # ids returning to `finished` must not re-wake in a self-prompt loop.
+        state.pop("continuation", None)
     for f in result["findings"]:
         if f["key"] in notified:
             continue
-        notified[f["key"]] = time.time()
+        notified[f["key"]] = now
         if f["kind"] in RECOVERY_KINDS:
             subject = f.get("task") or f.get("session")
             recov[subject] = recov.get(subject, 0) + 1
@@ -1497,6 +1778,8 @@ def plan_notifications(result: dict, state: dict, cfg: dict) -> tuple[list[str],
                              f"stop retrying and record an OWNER-ACTIONS item. {f['text']}")
                 continue
             lines.append(f"[recovery {recov[subject]}/{cfg['max_recoveries']}] {f['text']}")
+        elif f["kind"] in ("ready-not-started", "review-waiting", "roadmap-check") and cont_active:
+            continue  # folded into the single aggregated continuation line
         else:
             lines.append(f["text"])
     for k in list(notified):  # an episode ends when its condition clears
@@ -2159,7 +2442,9 @@ def check(dry_run: bool = False) -> dict:
     alive_fn = agent_alive_fn(procs, panes)
     result = assess(snapshot, tasks, state, cfg, now, mem_available_gib(), stdio,
                     tree_cpu=tree_cpu_fn(procs, panes), digest=am_screen_digest,
-                    agent_alive=alive_fn, lease=lease)
+                    agent_alive=alive_fn, lease=lease,
+                    completion_evidence=load_completion_evidence(),
+                    roadmap_evidence=load_roadmap_evidence())
     active = cfg["mode"] == "active" and not dry_run
     paused = load_json(home() / "paused.json", None)  # own file: the loop never overwrites it
     actions = []
@@ -2258,7 +2543,13 @@ def check(dry_run: bool = False) -> dict:
             # dry-run: report what would happen without writing the lease or sending messages
             lease = lease_before
 
-    lines, escalations = plan_notifications(result, state, cfg)
+    if not dry_run:
+        # Reconcile the previous continuation wake-up against actual message-status
+        # before planning: delivered/answered ack it, dropped makes it retryable.
+        _reconcile_continuations(state, result, cfg, now, fixture=fixture)
+    lines, escalations = plan_notifications(result, state, cfg, now=now)
+    has_continuation = any(l.startswith("Continuation:") for l in lines)
+    holder_acked = lease is not None and lease.get("acked_epoch") == lease.get("epoch")
     for b in result["blockers"]:
         if b not in state.get("blockers", []):
             log("blocker", blocker=b)
@@ -2267,20 +2558,37 @@ def check(dry_run: bool = False) -> dict:
     sent = None
     if lines:
         target = result["architect"]
-        if paused or dry_run or not target or result["blockers"]:
-            reason = "paused" if paused else "dry-run" if dry_run else "architect-unavailable"
+        if paused or dry_run or not target or result["blockers"] or not holder_acked:
+            reason = "paused" if paused else "dry-run" if dry_run else \
+                "architect-unavailable" if not target or result["blockers"] else "holder-unacked"
             log("notify-suppressed", reason=reason, target=target, lines=lines)
+            if has_continuation:
+                state.pop("continuation", None)  # never sent: plan afresh next pass
         else:
             body = ("[devweft-watchdog] needs the architect:\n- " + "\n- ".join(lines) +
                     "\nPolicy: docs/operations/WORKER-PROCEDURE.md (Recovery). The watchdog will not repeat these.")
             try:
                 tool = session_tool(target, roster_view, snapshot.get("sessions") or [])
-                sent = am_deliver(target, body[:7000], tool=tool)
+                if needs_direct_type(tool):
+                    sent = am_deliver(target, body[:7000], tool=tool)
+                    mid, dstate = None, "delivered"
+                else:
+                    try:
+                        mid = am_message_id(target, body[:7000], tool=tool)
+                    except AmError:
+                        sent = am_deliver(target, body[:7000], tool=tool)
+                        raise
+                    sent = "send"
+                    dstate = _message_delivery_state(mid, fixture=fixture) if mid is not None else "unknown"
                 log("notified", target=target, lines=lines, result=sent,
                     via="type" if needs_direct_type(tool) else "send")
+                if has_continuation and not dry_run:
+                    _record_continuation_send(state, mid, dstate, now)
             except AmError as exc:
                 for f in result["findings"]:  # retry on the next pass
                     state.get("notified", {}).pop(f["key"], None)
+                if has_continuation:
+                    state.pop("continuation", None)
                 log("notify-failed", target=target, error=str(exc))
     for f in result["findings"]:
         if f["key"] not in state.get("open_findings", []):
@@ -2303,9 +2611,10 @@ def check(dry_run: bool = False) -> dict:
                   "lease_actions": lease_actions})
     if not dry_run:
         save_json(home() / "state.json", state)
-    return {k: v for k, v in result.items() if k not in ("archived_running", "abandoned", "unattributed")} | {
+    return {k: v for k, v in result.items() if k not in ("archived_running", "abandoned", "unattributed", "cleanup_candidates")} | {
         "actions": actions, "notify_lines": lines, "sent": sent, "paused": bool(paused),
         "lease_actions": lease_actions,
+        "cleanup_candidates": [c["session"] for c in result["cleanup_candidates"]],
         "archived_running": [s["id"] for s in result["archived_running"]],
         "abandoned": [c["proc"]["pid"] for c in result["abandoned"]],
         "unattributed": [c["proc"]["pid"] for c in result["unattributed"]]}

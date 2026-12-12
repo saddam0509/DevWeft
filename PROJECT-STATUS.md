@@ -5,7 +5,8 @@ Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic
 **Latest (2026-12-12, Cursor backup epoch 7):**
 - **Lease:** epoch **7**, holder `2cdb5708` (`architect-backup-cursor`), acked. Failover from Codex (`4a0d0f77`) on quota. Primary `92f67aac` still errored; `handback_requested=true` — do **not** hand back until primary is available.
 - **Integrated:** `ops-nonblocking-development` → `a7d1bd8` (162 watchdog tests; 45 strict specs). Durable continuation wake-ups, gated roadmap evidence, alert-only cleanup candidates.
-- **In review:** native Grok tertiary cutover (`07dcbd0a`; code already on foundation at `568e91c`/`95b73cd`; live roster cutover remains); M12 local review workflow TUI+web (`5756e10b`, uncommitted worktrees green).
+- **Integrated:** M12 local review workflow TUI+web (`cb17435`/`b7d001d`; archive `2026-12-12-m12-review-workflow`). 69 TUI + 8 web review tests green; protected merge stays fenced.
+- **In review:** native Grok tertiary cutover (`07dcbd0a`; code already on foundation at `568e91c`/`95b73cd`; live roster cutover remains).
 - **Owner:** OA-20 (M10-06 claim); OA-22 resolved (native Grok enabled). Continuous mandate continues.
 
 **Latest (2026-12-11, continuous mandate — Cursor backup epoch 5):**

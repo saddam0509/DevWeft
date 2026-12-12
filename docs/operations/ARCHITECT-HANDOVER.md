@@ -288,3 +288,8 @@ Non-blocking runtime IMPL `f11d6790` is claimed by `a2c2bbfe` against baseline `
 - Lease epoch **7**, holder `2cdb5708` (`architect-backup-cursor`), acked after watchdog activation. Prior Codex holder `4a0d0f77` quota-unavailable. Primary `92f67aac` remains errored; handback sticky — reach a safe checkpoint only when asked and primary is available.
 - Integrated non-blocking supervision (`ops-nonblocking-development`) at `a7d1bd8`: 162 unittest OK; living `development-architect-lease` updated; archive `2026-12-12-ops-nonblocking-development`.
 - Next: finish REVIEW native Grok cutover verification (`07dcbd0a`); integrate M12 TUI+web review workflow (`5756e10b`); then continuous mandate next eligible. M10-06 still OA-20.
+
+### M12 local review workflow integrated
+
+TUI (`54ac51c` → merge `cb17435`) and web (`b3f61cd` → merge `b7d001d`) expose confirm-then-send local review/integrate via `/v1/tasks/:id/commands`. Protected approve-merge remains fenced. OpenSpec archived `2026-12-12-m12-review-workflow`. REVIEW `5756e10b` ready to finish.
+

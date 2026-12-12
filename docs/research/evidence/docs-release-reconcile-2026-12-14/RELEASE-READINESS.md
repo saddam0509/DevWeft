@@ -162,8 +162,8 @@ isolated paths, **not** upgrade/rollback, and not the packaged UI.
 ## Follow-ups for the architect (not this task)
 
 1. ~~Land/review `sea-embed-web-ui-assets`~~ **done** (`4feb0a32`).
-2. Resolve the `release:check` stale-NOTICE finding before any tag
-   (finding 2 above).
+2. ~~Resolve the `release:check` stale-NOTICE finding~~ **cleared** on
+   `docs/foundation` HEAD (`npm run release:check` → ok, 54 bundled).
 3. OA-20: release REVIEW M10-06 (`f7f40df3`, held by `92f67aac`) when
    the primary can run a turn; do not kill/replace it for the claim.
 4. Owner gates OA-11/OA-15/OA-17 remain the only path to a tagged

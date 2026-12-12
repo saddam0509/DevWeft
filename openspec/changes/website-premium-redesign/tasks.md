@@ -2,7 +2,7 @@
 
 ## 1. Design contract and foundation shell
 
-- [ ] 1.1 Write `packages/website/docs/DESIGN.md` with the locked tokens from `design.md` D2 (bg/surface/ink/muted/accent hex, sharp radius, Plex system stacks, anti-slop bans, route map, messaging spine). Verify file exists and lists all five colour tokens plus the Google Fonts ban.
+- [x] 1.1 Write `packages/website/docs/DESIGN.md` with the locked tokens from `design.md` D2 (bg/surface/ink/muted/accent hex, sharp radius, Plex system stacks, anti-slop bans, route map, messaging spine). Verify file exists and lists all five colour tokens plus the Google Fonts ban.
 - [ ] 1.2 Replace `packages/website/src/styles.css` with tokenised dark pine/ochre system matching DESIGN.md; keep `prefers-reduced-motion` kill-switch. Verify `rg "fonts.googleapis|0c1210|d9a441" packages/website/src/styles.css` shows tokens and no Google Fonts.
 - [ ] 1.3 Add hash router + shared chrome: `src/router.tsx`, `src/components/{Shell,Nav,Footer,SkipLink}.tsx`, wire `App.tsx` to render Shell. Verify keyboard focus reaches nav and `#/how-it-works` swaps page content without full reload. Files: `packages/website/src/**`. Test: extend `test/landing.test.ts` or add `test/router.test.ts` asserting route ids.
 - [ ] 1.4 Copy verified screenshots into `packages/website/public/product/` from `docs/research/evidence/first-10-minutes-2026-12-11/{dashboard,setup-detect}-1440-dark.png`. Verify both files exist under `public/product/` and are referenced by at least a constant in `src/assets.ts`.

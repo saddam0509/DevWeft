@@ -71,3 +71,20 @@ Not demonstrated live: a real quota exhaustion (covered by deterministic tests o
 Live state after the drill: the lease file holds `architect` (92f67aac) at epoch 1, acked; git guard installed in the DevWeft repository; queue task `LEASE architect` (d633bdc7) finished and retired; Cursor backup session `architect-backup-cursor` (0c809460) waiting on OA-18.
 
 **Drill side effect (found after the drill).** The drill sessions share the real Agent Manager queue. After the handback, `drill-primary` followed its activation text ("continue the queue") and claimed the real `REVIEW M6-01` task (656fc743) before it was stopped; it made no commits (git history since the drill holds only the architect's commits). The archived session could not release, so the completed REVIEW task was deleted per ADR-039 §2 and recorded on #50. Fixes: the watchdog now reports a REVIEW claim held by *any* session other than the lease holder (before, only roster architects), and the end-to-end tests no longer read the real repository's git state (handback had passed only while that tree was clean). A future drill must tell its sessions not to claim queue tasks.
+
+## Native Grok tertiary cutover, 2026-12-12
+
+OpenSpec change `ops-am-grok-status-delivery` tasks 1.2–1.4 closed by lease holder `f1c1843a` (epoch 9).
+
+| Check | Result |
+|---|---|
+| OA-22 CLI visibility | Resolved 2026-12-12; native Grok enabled in Agent Manager |
+| Account entitlement | Live session `architect-backup-grok` / `f1c1843a` holds lease epoch 9 (acked) |
+| Local conversation resume | **Unsupported:** Agent Manager has no attach/history-import for the prior Cursor Unified CLI conversation id into native Grok. Limitation recorded; cutover did not depend on resume |
+| Replacement verification | Identity, `working` status, queued activation delivery, `lease check`/`lease ack` on epoch 9 |
+| Roster cutover | Machine-local `config.json`: `backups=["architect-backup","architect-backup-grok"]`, `backup_tools.architect-backup-grok=grok` |
+| Preserve Cursor | Session `2cdb5708` (`architect-backup-cursor`) killed then archived; inbox retained; superseded leadership commands not replayed |
+| Tests | `python3 -m unittest scripts.ops.test_devweft_watchdog` — 169 OK (incl. Correction4EndToEnd + DirectTypeDelivery Grok cases) |
+| OpenSpec | `openspec validate ops-am-grok-status-delivery --strict` pass; `--all --strict` 45/45 before archive |
+
+**Rollback:** set tertiary back to `architect-backup-cursor` / tool `cursor`, revive or recreate that archived session, remove `architect-backup-grok` from `backups` until re-verified.

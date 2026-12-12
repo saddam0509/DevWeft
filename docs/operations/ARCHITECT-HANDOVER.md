@@ -54,16 +54,12 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
 
 ## Current state (update at each checkpoint)
 
-- Leader (2026-12-12): Grok tertiary `architect-backup-grok` session `f1c1843a`, lease epoch **9** (acked). Failover reason: Codex quota. Primary Claude and Codex unavailable; handback_requested toward Codex — hold until available.
-- Leader: Claude Code session `architect` (Agent Manager id 92f67aac).
+- Leader (2026-12-12): Grok tertiary `architect-backup-grok` session `f1c1843a`, lease epoch **9** (acked). Failover reason: Codex quota. Primary Claude and Codex unavailable; handback_requested toward Codex — hold until available. Do not hand back while Codex is quota-classed.
+- Native Grok cutover (2026-12-12): roster tertiary is `architect-backup-grok` only; Cursor `2cdb5708` stopped and archived; OpenSpec `2026-12-12-ops-am-grok-status-delivery`; ADR-040 amended. Resume of Cursor conversation into native Grok remains unsupported.
 - Integration branch: `docs/foundation` (local integration baseline; pushed non-force).
-- Phase: M1 walking skeleton (issues #17–#29), integration-first per ADR-038.
-- Queue: see `agent-manager task list`. In-flight worker sessions: see `agent-manager sessions`.
-- Open owner actions: OA-1 to OA-6.
-- Lease task: `d633bdc7` (held by 92f67aac).
-- Lease: `LEASE architect` d633bdc7 is held by the Claude Code session 92f67aac.
-  - It was kept through the five-hour quota stop on 2026-12-09.
-  - Codex (architect-backup 4a0d0f77) gathered evidence and reviewed while it was paused, then handed back at 20:21. Codex is on standby.
+- Queue: ready=0; in_progress REVIEW M10-06 `f7f40df3` (OA-20, primary-held). Preserve worker `c5ba1b22`.
+- Owner blockers: OA-20; #29 + OA-11/15/17; website publication; optional OA-21.
+- Historical note: `LEASE architect` queue task `d633bdc7` is retired; authority is the lease file only (ADR-040).
 - Integrated:
   - M1-01, M1-03 to M1-11 and M1-04b (#17, #19–#27, #30).
   - docs/codex-continuity: Codex OpenSpec skills, failover evidence and OA-11.

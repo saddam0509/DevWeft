@@ -46,12 +46,12 @@ The cooperative `lease handover --to <roster-name>` command SHALL resolve the ta
 
 ### Requirement: Ordered architect recovery and safe automatic handback
 
-The watchdog SHALL prefer Claude, Codex and Cursor/Grok in that order. A voluntary transfer SHALL require explicit checkpoint acknowledgement and a current verified target. Availability SHALL use bounded recovery evidence after quota reset. Every activation SHALL require epoch acknowledgement. Recovery SHALL preserve existing transfer limits and lease fencing (ADR-039, ADR-040).
+The watchdog SHALL prefer Claude, Codex and native Grok in that order. A voluntary transfer SHALL require explicit checkpoint acknowledgement and a current verified target. Availability SHALL use bounded recovery evidence after quota reset. Every activation SHALL require epoch acknowledgement. Recovery SHALL preserve existing transfer limits and lease fencing (ADR-039, ADR-040).
 
-#### Scenario: Codex recovers while Cursor holds leadership
+#### Scenario: Codex recovers while the tertiary holds leadership
 
 - **WHEN** Codex is verified available and Claude is unavailable
-- **THEN** the watchdog requests a checkpoint from Cursor and transfers to Codex only after explicit readiness and fresh verification
+- **THEN** the watchdog requests a checkpoint from the current tertiary holder and transfers to Codex only after explicit readiness and fresh verification
 
 #### Scenario: Claude recovers while a backup holds leadership
 
@@ -197,3 +197,22 @@ The watchdog SHALL require a correlated acknowledgement for recovering a target 
 
 - **WHEN** a probed target has acknowledged its probe but is not the lease holder
 - **THEN** `lease check` SHALL still refuse architect authority for that session
+
+### Requirement: Native Grok tertiary architect
+
+The watchdog SHALL recognise a single eligible native Grok tertiary behind Claude and Codex, observe its native activity, and verify queued delivery through Agent Manager. Migration SHALL preserve session history and the current lease and use the existing authorised account (ADR-039, ADR-040).
+
+#### Scenario: Verified replacement in standby
+
+- **WHEN** the replacement has verified identity, working and finished status, message delivery and a standby lease check
+- **THEN** the configured tertiary slot can point to it as the sole tertiary while the active holder remains unchanged
+
+#### Scenario: Resume or delivery validation fails
+
+- **WHEN** the replacement cannot verify local history, account, status or delivery
+- **THEN** the current tertiary remains available and the obsolete session and its inbox are preserved
+
+#### Scenario: Obsolete messages remain queued
+
+- **WHEN** the prior Cursor session is retired after validation
+- **THEN** its session and inbox remain archived and superseded leadership commands are not replayed on Grok

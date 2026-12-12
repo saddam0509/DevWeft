@@ -13,9 +13,16 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 - The repository is the single source of truth, not chat memory. If repository content is unavailable, explain the access limitation, use the handover prompt as provisional context, and request only genuinely missing evidence. Do not invent progress.
 
 
-## Current architect continuity (2026-12-12, epoch 9)
+## Current architect continuity (2026-12-13, epoch 9)
 
-Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force: reconcile→delegate→review→integrate→test continuously; empty AM queue ≠ done. Website preview for owner: **http://127.0.0.1:4173/** (loopback). Parallel workers launched for audit, M10-06 reconcile (OA-20 claim untouched), watchdog quota OpenSpec, continuous-scheduler OpenSpec, website Playwright QA, Ubuntu packaged install. Native Grok cutover archived. Preserve `c5ba1b22`. BLA assessment deferred until functional E2E baseline.
+Lease epoch **9** held by Grok tertiary `f1c1843a` (`architect-backup-grok`), acked. Primary Claude and Codex quota-classed — do not `lease handback-ready` until Codex available. **Product-completion mandate** in force. HEAD `753530b` on `docs/foundation`.
+
+- **Website preview (owner):** **http://127.0.0.1:4173/** — D1/D2 QA fixes integrated (`db38580`); managed terminal `devweft-website-preview`.
+- **Approved OpenSpecs:** `ops-watchdog-quota-hardening` (ADR-040 §3 narrowed); `ops-continuous-scheduler-reliability` (product 8-class empty-queue). IMPL workers: `eb56ba8a` (watchdog), `10e41b74` (continuous-sched).
+- **Audit:** `docs/research/evidence/product-capability-audit-2026-12-12/` — mostly partial; M10-06 defective on foundation until OA-20.
+- **M10-06:** reconcile evidence landed; preserve idle worker `c5ba1b22` (+53 uncommitted Seatbelt test); REVIEW `f7f40df3` OA-20 — do not force-release.
+- **Ubuntu install:** worker `72df66ed` — SEA `--version` bug fix in flight; isolated paths under worktree `home/`.
+- BLA deferred until functional E2E baseline. Native Grok cutover archived.
 
 ## Current architect continuity (2026-12-12)
 

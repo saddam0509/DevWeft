@@ -188,7 +188,7 @@ test('doctor JSON reports the L1 agent paths', { skip: process.platform === 'win
     }
     assert.equal(code, 0, out);
     const parsed = JSON.parse(out.trim().split('\n').pop() ?? '{}') as {
-      agentPathsL1?: Array<{ definitionId: string; readOnly: string[]; writable: string[] }>;
+      agentPathsL1?: Array<{ definitionId: string; readOnly: string[]; writable: string[]; protected?: string[] }>;
     };
     assert.ok(Array.isArray(parsed.agentPathsL1), out);
     const oc = parsed.agentPathsL1?.find((a) => a.definitionId === 'opencode');
@@ -197,6 +197,45 @@ test('doctor JSON reports the L1 agent paths', { skip: process.platform === 'win
     assert.ok(oc.writable.some((p) => p.includes('.local/share/opencode')), JSON.stringify(oc));
     assert.ok(oc.writable.some((p) => p.includes('.local/state/opencode')), JSON.stringify(oc));
     assert.ok(oc.writable.some((p) => p.includes('.cache/opencode')), JSON.stringify(oc));
+    assert.deepEqual(oc.protected, [], 'no protected folder exists in this fixture yet');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('doctor lists protected executable paths (text + JSON) when the cache bin exists', { skip: process.platform === 'win32' ? 'POSIX home paths; L1 is not offered on Windows' : false }, async () => {
+  const { runDoctor } = await import('./doctor.ts');
+  const { Platform } = await import('../platform/index.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-doctor-prot-'));
+  try {
+    const roots = Platform.paths({ env: { DEVWEFT_HOME: dir } });
+    Platform.ensureRoots(roots);
+    const home = join(dir, 'home');
+    for (const f of ['.config/opencode', '.local/share/opencode', '.local/state/opencode', '.cache/opencode/bin']) mkdirSync(join(home, f), { recursive: true });
+    writeFileSync(join(home, '.cache', 'opencode', 'bin', 'rg'), 'rg');
+    const xdg = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'];
+    const saved = xdg.map((k) => [k, process.env[k]] as const);
+    for (const k of xdg) delete process.env[k];
+    try {
+      let out = '';
+      const textIo = { stdout: (s: string) => { out += s; }, stderr: (_s: string) => {} } as never;
+      const code = await runDoctor({ roots, home, bundle: false, json: false, cwd: dir }, textIo);
+      assert.equal(code, 0, out);
+      assert.match(out, /protected:/, out);
+      assert.match(out, /\.cache\/opencode\/bin/, out);
+      out = '';
+      const jsonIo = { stdout: (s: string) => { out += s; }, stderr: (_s: string) => {} } as never;
+      const code2 = await runDoctor({ roots, home, bundle: false, json: true, cwd: dir }, jsonIo);
+      assert.equal(code2, 0, out);
+      const parsed = JSON.parse(out.trim().split('\n').pop() ?? '{}') as {
+        agentPathsL1?: Array<{ definitionId: string; protected?: string[] }>;
+      };
+      const oc = parsed.agentPathsL1?.find((a) => a.definitionId === 'opencode');
+      assert.ok(oc, JSON.stringify(parsed));
+      assert.ok((oc.protected ?? []).some((p) => p.includes('.cache/opencode/bin')), JSON.stringify(oc));
+    } finally {
+      for (const [k, v] of saved) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

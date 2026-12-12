@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createSandboxBackend, excludeHomeCoveringMounts, normalizeSealedMounts } from './index.ts';
+import { bubblewrapArgv, createSandboxBackend, excludeHomeCoveringMounts, normalizeSealedMounts } from './index.ts';
 
 const linuxOnly = process.platform !== 'linux';
 const darwinOnly = process.platform !== 'darwin' ? 'macOS only' : false;
@@ -1262,6 +1262,136 @@ test('seatbeltProfile is exported for text tests (deny default, allowed paths on
   const profile = seatbeltProfile({ command: '/bin/true', writablePaths: ['/Users/x/ws'], network: false, env: {} });
   assert.match(profile, /^\(version 1\)\n\(deny default\)/);
   assert.match(profile, /\(allow file-write\* \(subpath "\/Users\/x\/ws"\)\)/);
+});
+
+// ---------- protected executable paths (M10-06, #92): argv order, runs anywhere ----------
+
+test('bubblewrap argv: protected path is ro-bound after the writable parent at L1', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-prot-argv-'));
+  try {
+    const cache = join(root, 'opencode');
+    const bin = join(cache, 'bin');
+    mkdirSync(bin, { recursive: true });
+    const argv = bubblewrapArgv(
+      {
+        command: '/bin/true',
+        writablePaths: [root],
+        agentWritablePaths: [cache],
+        protectedPaths: [bin],
+        network: false,
+        env: {},
+      },
+      '/usr/bin/bwrap',
+      false,
+    );
+    const joined = argv.join(' ');
+    assert.ok(joined.includes(`--bind ${cache} ${cache}`), joined);
+    assert.ok(joined.includes(`--ro-bind ${bin} ${bin}`), joined);
+    const parentIdx = argv.indexOf(cache);
+    const shieldIdx = argv.indexOf(bin);
+    assert.ok(shieldIdx > parentIdx, `protected ro-bind must come after the writable parent bind: ${joined}`);
+    // The writable bind must never be the last bind touching the protected path.
+    const lastBindForBin = argv.lastIndexOf(bin);
+    assert.equal(argv[lastBindForBin - 1], bin, `last bind for ${bin} must be its destination: ${joined}`);
+    assert.equal(argv[lastBindForBin - 2], '--ro-bind', `last bind for ${bin} must be read-only: ${joined}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('bubblewrap argv: protected shield comes after the agent writable binds too', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-prot-argv2-'));
+  try {
+    const cache = join(root, 'opencode');
+    const bin = join(cache, 'bin');
+    mkdirSync(bin, { recursive: true });
+    const argv = bubblewrapArgv(
+      {
+        command: '/bin/true',
+        agentWritablePaths: [cache],
+        protectedPaths: [bin],
+        network: false,
+        env: {},
+      },
+      '/usr/bin/bwrap',
+      false,
+    );
+    const parentIdx = argv.indexOf(cache);
+    const shieldIdx = argv.indexOf(bin);
+    assert.ok(parentIdx >= 0 && shieldIdx > parentIdx, `shield must follow agent writable bind: ${argv.join(' ')}`);
+    assert.equal(argv[shieldIdx - 1], '--ro-bind');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('bubblewrap argv L2 sealed: protected path stays ro-bound after every listed mount', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-prot-argv3-'));
+  try {
+    const cache = join(root, 'opencode');
+    const bin = join(cache, 'bin');
+    mkdirSync(bin, { recursive: true });
+    const argv = bubblewrapArgv(
+      {
+        command: '/bin/true',
+        writablePaths: [cache],
+        protectedPaths: [bin],
+        network: true,
+        env: {},
+      },
+      '/usr/bin/bwrap',
+      true,
+    );
+    const joined = argv.join(' ');
+    assert.ok(joined.includes(`--ro-bind ${cache} ${cache}`), joined);
+    assert.ok(joined.includes(`--ro-bind ${bin} ${bin}`), joined);
+    assert.ok(argv.indexOf(bin) > argv.indexOf(cache), joined);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('bubblewrap argv: absent protected path emits no bind (unchanged)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-prot-argv4-'));
+  try {
+    const cache = join(root, 'opencode');
+    mkdirSync(cache, { recursive: true });
+    const bin = join(cache, 'bin'); // deliberately absent
+    const withAbsent = bubblewrapArgv(
+      { command: '/bin/true', agentWritablePaths: [cache], protectedPaths: [bin], network: false, env: {} },
+      '/usr/bin/bwrap',
+      false,
+    );
+    const without = bubblewrapArgv(
+      { command: '/bin/true', agentWritablePaths: [cache], network: false, env: {} },
+      '/usr/bin/bwrap',
+      false,
+    );
+    assert.deepEqual(withAbsent, without);
+    assert.ok(!withAbsent.includes(bin), `absent protected path must not be bound: ${withAbsent.join(' ')}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('win32 L0 handle detail names protected paths as advisory (no confined level claimed)', async () => {
+  const backend = createSandboxBackend({
+    platform: 'win32',
+    release: '10.0.22631',
+    arch: 'x64',
+    which: () => 'C:\\Windows\\System32\\taskkill.exe',
+  });
+  const handle = await backend.run(
+    {
+      command: 'definitely-not-a-real-windows-binary-dw.exe',
+      env: {},
+      protectedPaths: ['C:\\Users\\x\\.cache\\opencode\\bin'],
+    },
+    'L0',
+  );
+  await handle.exit;
+  assert.match(handle.detail, /protected executable paths are advisory at L0/);
+  assert.match(handle.detail, /opencode\\bin/);
 });
 
 // ---------- doctor sandbox lines (injected helpers, runs anywhere) ----------

@@ -103,6 +103,18 @@ export interface AgentHomeFolder {
   access: 'read-only' | 'writable';
 }
 
+/**
+ * One protected executable subpath inside a writable home folder
+ * (M10-06, #92; ADR-022, ADR-042): path the host executes outside the
+ * sandbox (e.g. OpenCode's cached `rg` and `opencode-pty` binaries).
+ * Expressed like a home folder (base + `rel`); resolved only when it
+ * exists strictly inside a writable declared folder.
+ */
+export interface AgentProtectedFolder {
+  base: AgentHomeBase;
+  rel: string;
+}
+
 export interface AgentCliDefinition {
   id: string;
   /** CLI binary name (or absolute path for tests). */
@@ -122,6 +134,14 @@ export interface AgentCliDefinition {
    * folders are mounted, and none are created in the real home.
    */
   homeFolders?: readonly AgentHomeFolder[];
+  /**
+   * Protected executable subpaths inside the writable declared home
+   * folders (M10-06, #92; ADR-042): the host executes these outside
+   * the sandbox, so a sandboxed worker must never write them.
+   * Resolved at launch by `resolveAgentProtectedPaths`; only existing
+   * subpaths strictly inside a writable home folder are protected.
+   */
+  protectedHomeFolders?: readonly AgentProtectedFolder[];
 }
 
 /** Refused start: no current lease, ineligible candidate, or CLI out of range. */
@@ -210,6 +230,16 @@ export function opencodeDefinition(): AgentCliDefinition {
       { base: 'data', rel: 'opencode', access: 'writable' },
       { base: 'state', rel: 'opencode', access: 'writable' },
       { base: 'cache', rel: 'opencode', access: 'writable' },
+    ],
+    // M10-06 (#92, ADR-042): the cache holds host-executed code — the
+    // bundled `rg` binary and the `opencode-pty` native module under
+    // `bin/` (verified on the owner's install). `node_modules` does not
+    // exist there today; it is declared so a future executable tree in
+    // the writable cache is protected before it can be planted.
+    // Existing-only resolution makes an absent path a no-op.
+    protectedHomeFolders: [
+      { base: 'cache', rel: 'opencode/bin' },
+      { base: 'cache', rel: 'opencode/node_modules' },
     ],
   };
 }
@@ -381,6 +411,47 @@ export function resolveTokenEconomizerBinds(options: {
     // Absent, unreadable, or a regular file: no plugin-folder bind.
   }
   return { readOnlyPaths, writablePaths };
+}
+
+/** True when `p` sits strictly inside `parent` (segment-aware). */
+function strictlyInside(p: string, parent: string): boolean {
+  const resolved = realOrResolve(p);
+  const parentResolved = realOrResolve(parent);
+  if (resolved === parentResolved) return false;
+  const prefix = parentResolved.endsWith(sep) ? parentResolved : `${parentResolved}${sep}`;
+  return resolved.startsWith(prefix);
+}
+
+/**
+ * Resolve a definition's protected executable subpaths (M10-06, #92;
+ * ADR-042) to absolute paths the sandbox keeps read-only. Same XDG
+ * rules as `resolveAgentHomeFolders`; only paths that exist AND sit
+ * strictly inside a writable declared home folder are returned — a
+ * declaration at a read-only folder, outside the writable set, or at
+ * the writable folder itself resolves to nothing. Resolution never
+ * creates anything. De-duplicated, declaration order kept.
+ */
+export function resolveAgentProtectedPaths(
+  def: AgentCliDefinition,
+  options: {
+    home?: string;
+    env?: Record<string, string | undefined>;
+  } = {},
+): string[] {
+  if (!def.protectedHomeFolders || def.protectedHomeFolders.length === 0) return [];
+  const home = options.home ?? homedir();
+  const env = options.env ?? process.env;
+  const { writablePaths } = resolveAgentHomeFolders(def, { home, env });
+  const out: string[] = [];
+  for (const folder of def.protectedHomeFolders) {
+    const xdg = env[XDG_ENV[folder.base]];
+    const baseDir = xdg !== undefined && isAbsolute(xdg) ? xdg : defaultBaseDir(folder.base, home);
+    const abs = join(baseDir, folder.rel);
+    if (!existsSync(abs)) continue;
+    if (!writablePaths.some((parent) => strictlyInside(abs, parent))) continue;
+    if (!out.includes(abs)) out.push(abs);
+  }
+  return out;
 }
 
 export interface AgentLaunchPaths {
@@ -791,6 +862,14 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     const dedupe = (paths: readonly string[]): string[] => [...new Set(paths)];
     const agentReadOnlyPaths = input.level === 'L1' ? dedupe([...launch.readOnlyPaths, ...agentFolders.readOnlyPaths]) : [];
     const agentWritablePaths = input.level === 'L1' ? dedupe(agentFolders.writablePaths) : [];
+    // M10-06 (#92, ADR-042): protected executable subpaths ride the
+    // ordinary spec list (never the L1-only agent fields), so the
+    // sandbox shields them at L1 and sealed L2 alike. At L0 they are
+    // advisory only, like every mount list there. Absent paths change
+    // nothing.
+    const protectedPaths = input.level === 'L1' || input.level === 'L2'
+      ? dedupe(resolveAgentProtectedPaths(def, { home: homeDir, env: parentEnv }))
+      : [];
     // M10-01 (ADR-042): TokenEconomizer binds at L1/L2 through the
     // ordinary mount lists (never the L1-only agent fields). At L1 the
     // state folder is writable; the sandbox makes every listed path
@@ -814,6 +893,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
         readOnlyPaths,
         ...(agentReadOnlyPaths.length > 0 ? { agentReadOnlyPaths } : {}),
         ...(agentWritablePaths.length > 0 ? { agentWritablePaths } : {}),
+        ...(protectedPaths.length > 0 ? { protectedPaths } : {}),
         network: true,
         env,
         limits: input.limits,

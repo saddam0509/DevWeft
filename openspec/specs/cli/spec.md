@@ -75,6 +75,14 @@ CLI exit codes SHALL be `0` ok, `1` failure, `2` usage error, `3` not admitted, 
 - **WHEN** a user runs `devweft <command> --help`, `devweft <command> -h`, or `devweft help <command>` for any command
 - **THEN** stdout carries only that command's usage line(s) plus the exit-code table, the global command listing does not appear, and the exit code is `0`
 
+#### Scenario: Bare `help` prints the global listing
+- **WHEN** a user runs `devweft help` with no target
+- **THEN** stdout carries the global usage listing including the exit-code table and the exit code is `0`
+
+#### Scenario: No arguments is a usage error
+- **WHEN** a user runs `devweft` with no arguments
+- **THEN** stderr carries usage and a missing-command message and the exit code is `2`
+
 ### Requirement: `--json` machine output
 With `--json`, every command SHALL emit exactly one JSON object per line to stdout, with field names matching the API responses verbatim; human output SHALL be the default when `--json` is absent. (DW-003, DW-022; ADR-020)
 
@@ -93,6 +101,10 @@ With `--json`, every command SHALL emit exactly one JSON object per line to stdo
 #### Scenario: `version` reads the package version
 - **WHEN** a user runs `devweft version` (with or without `--json`)
 - **THEN** the reported devweft version is the package `VERSION`, the same value the API and MCP report
+
+#### Scenario: Bare `--version` flag prints the version
+- **WHEN** a user runs `devweft --version` (with or without `--json`)
+- **THEN** stdout is `devweft <VERSION>` (or the single JSON object with `--json`), no help text appears, and the exit code is `0`
 
 #### Scenario: `config set` accepts a JSON array for an array key
 - **WHEN** a user runs `devweft config set allowedRunners '["local/fake-runner"]'`

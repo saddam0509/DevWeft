@@ -77,6 +77,10 @@ Where Node 26 `--build-sea` supports it (Linux, Windows, macOS arm64), `npm run 
 - **WHEN** a contributor on Linux runs `npm run sea` with Node 26 and dependencies installed
 - **THEN** an unsigned `devweft` binary and `SHA256SUMS` are written, and `<binary> version` and `<binary> doctor --json` exit 0
 
+#### Scenario: Packaged `--version` prints the version string
+- **WHEN** a user runs the built executable as `<binary> --version`
+- **THEN** stdout is `devweft <VERSION>` with no help text, and the exit code is `0` (DW-003; ADR-020)
+
 #### Scenario: CI smoke-tests the SEA and uploads nothing
 - **WHEN** CI runs on a pull request
 - **THEN** the `sea` job builds the SEA on ubuntu-latest with Node 26 and runs `<binary> --version` and `<binary> doctor --json`, uploading no artefact

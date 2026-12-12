@@ -43,3 +43,7 @@ npm run website:build
   `scripts/release.ts`; `packages/web` remains the only SEA-served UI.
 - External publication, DNS changes and custom domains stay
   owner-gated (OWNER-ACTIONS).
+- Social preview tags (`og:*`, `twitter:*`) ship in `index.html` with a
+  site-relative `og:image`. At publish time the owner may set absolute
+  `og:url` / `og:image` URLs for the public origin so crawlers that
+  ignore relative URLs render previews correctly.

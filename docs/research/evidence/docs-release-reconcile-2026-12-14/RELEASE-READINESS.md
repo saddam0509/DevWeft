@@ -152,19 +152,21 @@ isolated paths, **not** upgrade/rollback, and not the packaged UI.
   count noted by the audit and left untouched here (lease-holder
   file): M0 row still says "32 living specs"; actual is 44 (46 OpenSpec
   items validate strict today, including the in-flight SEA change).
-- **Ubuntu packaged-install evidence** — self-consistent and honest:
-  §4.1 records packaged `GET /` = 404 `not-found` as known scope, and
-  §6 lists it as the one non-PASS row. README/FIRST-10-MINUTES now
-  carry the same honesty forward into user-facing docs.
+- **Ubuntu packaged-install evidence (2026-12-12)** — honest for its
+  date: §4.1 recorded packaged `GET /` = 404 before embed landed.
+- **Post-embed (2026-12-13):** `sea-embed-web-ui-assets` integrated;
+  REVIEW `4feb0a32` finished; README/FIRST-10 caveats removed
+  (`9603c6e`). Fresh isolated reinstall + app E2E evidence is the
+  next acceptance layer (tasks `c7862207` / `08958c51`).
 
 ## Follow-ups for the architect (not this task)
 
-1. Land/review `sea-embed-web-ui-assets` (`cc22f8e6` → REVIEW
-   `4feb0a32`): packaged `GET /` 200 with the DevWeft title, CI sea
-   job tightened, then drop the README/FIRST-10-MINUTES caveats.
+1. ~~Land/review `sea-embed-web-ui-assets`~~ **done** (`4feb0a32`).
 2. Resolve the `release:check` stale-NOTICE finding before any tag
    (finding 2 above).
 3. OA-20: release REVIEW M10-06 (`f7f40df3`, held by `92f67aac`) when
    the primary can run a turn; do not kill/replace it for the claim.
 4. Owner gates OA-11/OA-15/OA-17 remain the only path to a tagged
    release; nothing in this note changes that.
+5. Integrate SEA reinstall + APP-E2E evidence when workers finish;
+   then consider BLA assessment.

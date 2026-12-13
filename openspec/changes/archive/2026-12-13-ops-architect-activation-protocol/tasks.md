@@ -15,4 +15,4 @@
 ## 4. Validation
 
 - [x] 4.1 Run `cd scripts/ops && python3 -m unittest test_devweft_watchdog` (baseline 219; report new total) and `openspec validate ops-architect-activation-protocol --strict` (zero warnings). Evidence (worker worktree): 225 tests OK (+6 R-B04); `openspec validate ops-architect-activation-protocol --strict` valid; real-tree `instructions digest` smoke printed; no live watchdog/lease touched.
-- [ ] 4.2 Architect (REVIEW): rerun suite, run `instructions digest` and read-only `lease check`/`status` against a scratch `DEVWEFT_WATCHDOG_HOME` for Claude/Codex/Grok verification; archive after approval. (PROJECT-STATUS/SESSION-HANDOVER updates are the architect's at integration — not this worker.)
+- [x] 4.2 Architect (REVIEW): rerun suite, run `instructions digest` and read-only `lease check`/`status` against a scratch `DEVWEFT_WATCHDOG_HOME` for Claude/Codex/Grok verification; archive after approval. (PROJECT-STATUS/SESSION-HANDOVER updates are the architect's at integration — not this worker.)

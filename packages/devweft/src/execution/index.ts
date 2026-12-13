@@ -145,6 +145,12 @@ export interface AgentCliDefinition {
    * unsafe ones before launch (F1/F2 corrections).
    */
   protectedHomeFolders?: readonly AgentProtectedFolder[];
+  /**
+   * R-M06: host files inside a writable home folder that the agent must
+   * not read (e.g. a background service's password). At L1/L2 each one
+   * that exists is covered by an empty read-only file.
+   */
+  maskedHomeFiles?: readonly AgentProtectedFolder[];
 }
 
 /** Refused start: no current lease, ineligible candidate, or CLI out of range. */
@@ -207,7 +213,7 @@ export function versionInRange(version: string | null, range: string): boolean {
 
 /**
  * OpenCode 2.4.x (installed and documented: `opencode run --help` shows
- * `--format choice`, `--model`, `--title`; `--worktree` exists but is never
+ * `--format choice`, `--model`, `--title`, `--standalone`; `--worktree` exists but is never
  * used because DevWeft owns checkouts, and `--auto` is never passed).
  */
 export function opencodeDefinition(): AgentCliDefinition {
@@ -216,6 +222,9 @@ export function opencodeDefinition(): AgentCliDefinition {
     command: 'opencode',
     buildArgs: ({ model, title, prompt }) => [
       'run',
+      // R-M06: a private server inside the sandbox. Without it, 2.4.x hands the
+      // run to the user's background service, whose tools run unsandboxed.
+      '--standalone',
       '--format', 'json',
       '--model', model,
       '--title', title,
@@ -244,6 +253,9 @@ export function opencodeDefinition(): AgentCliDefinition {
       { base: 'cache', rel: 'opencode/bin' },
       { base: 'cache', rel: 'opencode/node_modules' },
     ],
+    // R-M06: the background service's URL and password; with them an agent
+    // could hand work to that unsandboxed service over the shared network.
+    maskedHomeFiles: [{ base: 'state', rel: 'opencode/service.json' }],
   };
 }
 
@@ -1157,6 +1169,17 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
         if (privateData.authSource !== undefined) {
           readOnlyFileBinds = [{ source: privateData.authSource, target: join(privateData.opencodeDir, 'auth.json') }];
         }
+      }
+      // R-M06: cover each existing masked file with an empty owner-only
+      // file from the private dir; refuse the start when that cannot be done.
+      for (const [i, f] of (def.maskedHomeFiles ?? []).entries()) {
+        const xdg = parentEnv[XDG_ENV[f.base]];
+        const target = join(xdg !== undefined && isAbsolute(xdg) ? xdg : defaultBaseDir(f.base, homeDir), f.rel);
+        if (!existsSync(target)) continue;
+        if (privateData === undefined) throw new StartRefusedError(`cannot mask ${target}: no private agent data dir`);
+        const mask = join(privateData.dir, `mask-${i}`);
+        writeFileSync(mask, '', { mode: 0o600 });
+        readOnlyFileBinds.push({ source: mask, target });
       }
     }
     // M10-06 (#92, ADR-042): protected executable subpaths ride the

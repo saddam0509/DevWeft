@@ -106,6 +106,13 @@ export {
   logPaneLines,
   logTaskTitle,
   setTaskLog,
+  setConversation,
+  beginSteer,
+  setSteerText,
+  cancelSteer,
+  submitSteer,
+  steerPromptText,
+  conversationRowsFor,
   AGENTS_EMPTY_LINE,
   flowLine,
   streamOpened,
@@ -167,7 +174,7 @@ export type {
   TuiLearningGitAid,
 } from './model.ts';
 export { TuiApp, renderTui, TUI_PALETTE, TUI_THEME_PROPS } from './app.ts';
-export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiMachineSource, TuiTaskCommands, TuiAppProps } from './app.ts';
+export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiConversationSource, TuiMachineSource, TuiTaskCommands, TuiAppProps } from './app.ts';
 export { dashboardFromTasks, dashboardSourceFrom, isFixtureDashboard } from './dashboard.ts';
 export { attemptOwnerFor, eventRowsFor, setTasksForProject } from './model.ts';
 export {
@@ -180,3 +187,5 @@ export {
   wizardLine,
 } from './setup.ts';
 export type { TuiSetupStep } from './setup.ts';
+export { STEER_QUEUED, parseConversation } from './conversation.ts';
+export type { TuiConversationEntry } from './conversation.ts';

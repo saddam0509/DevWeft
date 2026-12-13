@@ -629,6 +629,20 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
           return res.ok ? { ok: true } : { ok: false, message: checkpointed.message ?? res.message };
         },
       },
+      // R-I05: GET /v1/tasks/<id>/conversation and POST .../notes through the
+      // same client seam as the commands above.
+      conversation: {
+        getConversation: async (taskId) => {
+          const res = await client.request<unknown>('GET', `/v1/tasks/${encodeURIComponent(taskId)}/conversation`);
+          const entries = res.ok ? ink.parseConversation(res.value) : null;
+          if (entries === null) throw new Error('conversation unavailable');
+          return entries;
+        },
+        sendNote: async (taskId, text) => {
+          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/notes`, { text });
+          return res.ok ? { ok: true } : { ok: false, message: res.message };
+        },
+      },
       taskLog: {
         getTaskLog: async (taskId) => readTaskLogLines(options.roots, taskId),
       },

@@ -14,6 +14,7 @@
 // same ones render.ts documents: CSI/OSC consumed, C0/C1 dropped except
 // tab/newline. Kept in step with render.ts by the model tests below.
 import { formatAgentLogLine } from './agent-log.ts';
+import { conversationLine, isTerminalStatus, oneLine, STEER_NOTE_MAX, type TuiConversationEntry } from './conversation.ts';
 
 function sanitize(text: string): string {
   let out = '';
@@ -237,7 +238,8 @@ export type TuiAction =
   | { type: 'select-move'; delta: number }
   | { type: 'review-request' }
   | { type: 'retry-request' }
-  | { type: 'pause-request' };
+  | { type: 'pause-request' }
+  | { type: 'steer-request' };
 
 export type PaletteActionName =
   | 'approve'
@@ -275,7 +277,7 @@ export interface TuiDashboardRow {
 
 /** Documented keybindings, shown verbatim in the on-screen help line (addendum footer). */
 export const TUI_HELP_LINE =
-  'Enter detail · a approve · i integrate · r review · R retry · p pause · f focus · : palette · Ctrl-K palette · ↑/k ↓/j move · Tab pane · Shift-Tab pane · PageUp/PageDown scroll · 1/2/3/4 panes · / filter · t theme · ? keys · q quit · Ctrl-C quit';
+  'Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · : palette · Ctrl-K palette · ↑/k ↓/j move · Tab pane · Shift-Tab pane · PageUp/PageDown scroll · 1/2/3/4 panes · / filter · t theme · ? keys · q quit · Ctrl-C quit';
 
 /** The keys that quit, switch panes, scroll, approve and refresh. */
 export const TUI_KEYS = {
@@ -289,6 +291,7 @@ export const TUI_KEYS = {
   review: ['r'],
   retry: ['R'],
   pause: ['p'],
+  steer: ['n'],
   focus: ['f'],
   scrollUp: ['up', 'k'],
   scrollDown: ['down', 'j'],
@@ -428,6 +431,7 @@ export function tuiActionForKey(input: string, key: {
   if (input === 'r') return { type: 'review-request' };
   if (input === 'R') return { type: 'retry-request' };
   if (input === 'p') return { type: 'pause-request' };
+  if (input === 'n') return { type: 'steer-request' };
   return { type: 'none' };
 }
 
@@ -684,6 +688,12 @@ export interface TuiModelState {
   architects: readonly TuiArchitectRow[];
   /** Epoch ms of the last successful tasks/dashboard refresh; null = never. */
   lastUpdateMs: number | null;
+  /** Task whose conversation is loaded (R-I05); null = none loaded. */
+  conversationTaskId: string | null;
+  /** Loaded entries; null = load failed ("conversation unavailable"). */
+  conversationEntries: readonly TuiConversationEntry[] | null;
+  /** Steering note input in the footer (R-I05); null = not steering. */
+  steering: { taskId: string; text: string } | null;
   /** Selected task's own worker-log lines (CORRECTION 1 item 6); empty ⇒ events fallback. */
   taskLogLines: readonly string[];
   /** Task the log pane is showing (item 6). */
@@ -754,6 +764,9 @@ export function createTuiModel(): TuiModelState {
     dashboardArrived: false,
     architects: [],
     lastUpdateMs: null,
+    conversationTaskId: null,
+    conversationEntries: null,
+    steering: null,
     taskLogLines: [],
     logTaskId: null,
     systemChanges: 0,
@@ -1471,6 +1484,60 @@ export function logPaneLines(state: TuiModelState, limit: number): readonly TuiL
   return agentLogLines(state, limit);
 }
 
+/** Store the selected task's conversation (null entries = unavailable). */
+export function setConversation(state: TuiModelState, taskId: string, entries: readonly TuiConversationEntry[] | null): TuiModelState {
+  return { ...state, conversationTaskId: taskId, conversationEntries: entries };
+}
+
+/** `n`: open the steer prompt, or explain why the task cannot be steered. */
+export function beginSteer(state: TuiModelState): TuiModelState {
+  const task = detailTaskFor(state) ?? state.tasks.find((t) => t.id === state.selectedTaskId) ?? state.tasks[0];
+  if (task === undefined) return state;
+  if (isTerminalStatus(task.status)) {
+    return { ...state, approvalMessage: `task is ${sanitize(task.status)}; it can no longer be steered` };
+  }
+  return { ...state, steering: { taskId: task.id, text: '' }, approvalMessage: null };
+}
+
+export function setSteerText(state: TuiModelState, text: string): TuiModelState {
+  return state.steering === null ? state : { ...state, steering: { ...state.steering, text: oneLine(text).slice(0, STEER_NOTE_MAX) } };
+}
+
+export function cancelSteer(state: TuiModelState): TuiModelState {
+  return state.steering === null ? state : { ...state, steering: null };
+}
+
+/** Enter: close the prompt; `send` is null for empty input (nothing happens). */
+export function submitSteer(state: TuiModelState): { state: TuiModelState; send: { taskId: string; text: string } | null } {
+  const st = state.steering;
+  if (st === null) return { state, send: null };
+  const text = st.text.trim();
+  return { state: { ...state, steering: null }, send: text === '' ? null : { taskId: st.taskId, text } };
+}
+
+/** Footer prompt text: `steer t1 › note▏`, tail-clipped to `width`. */
+export function steerPromptText(state: TuiModelState, width: number): string {
+  const st = state.steering;
+  if (st === null) return '';
+  const head = `steer ${sanitize(st.taskId)} › `;
+  const room = Math.max(1, width - displayWidth(head) - 1);
+  const tail = [...st.text].slice(-room).join('');
+  return `${head}${tail}▏`;
+}
+
+/** Conversation block rows for the detail column (empty until loaded). */
+export function conversationRowsFor(state: TuiModelState, taskId: string, width: number, maxEntries: number): TuiRow[] {
+  if (state.conversationTaskId !== taskId) return [];
+  const out: TuiRow[] = [{ segs: [{ text: 'conversation', tone: 'label', bold: true }] }];
+  const entries = state.conversationEntries;
+  if (entries === null) return [...out, { segs: [{ text: 'conversation unavailable', tone: 'dim' }] }];
+  if (entries.length === 0) return [...out, { segs: [{ text: '(no conversation yet)', tone: 'dim' }] }];
+  for (const e of entries.slice(-Math.max(3, maxEntries))) {
+    out.push({ segs: truncateSegs([{ text: conversationLine(e), tone: e.kind === 'note' ? 'accent' : 'plain' }], width) });
+  }
+  return out;
+}
+
 /** Set the selected task's worker-log lines (CORRECTION 1 item 6). */
 export function setTaskLog(state: TuiModelState, taskId: string | null, lines: readonly string[]): TuiModelState {
   return {
@@ -2134,6 +2201,7 @@ export function detailColumnRows(state: TuiModelState, width: number, budgetRows
     }
   }
   for (const r of learningRows) lines.push(r);
+  for (const r of conversationRowsFor(state, task.id, width, Math.floor((budgetRows - lines.length) / 4))) lines.push(r);
   const logLines = logPaneLines(state, TUI_WINDOW);
   const logBudget = Math.max(0, budgetRows - lines.length - 2);
   const timeline = timelineRowsFor(state, task.id, Math.max(0, budgetRows - lines.length - logBudget - 1));
@@ -2277,6 +2345,9 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
 
 /** Footer rows (addendum): two rows at wide, one at medium/narrow. */
 export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narrow', width: number): TuiRow[] {
+  if (state.steering !== null) {
+    return [{ segs: truncateSegs([{ text: steerPromptText(state, Math.max(1, width - 24)), tone: 'plain' }, { text: '  Enter send · Esc cancel', tone: 'dim' }], width) }];
+  }
   if (state.confirming) {
     return [{ segs: [{ text: 'y', tone: 'key', bold: true }, { text: ' confirm · ', tone: 'dim' }, { text: 'Esc', tone: 'key', bold: true }, { text: ' cancel', tone: 'dim' }] }];
   }
@@ -2315,6 +2386,7 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     hint('r', 'review'),
     hint('R', 'retry'),
     hint('p', 'pause'),
+    hint('n', 'note'),
     focusHint,
     hint(':', 'palette'),
   ]);
@@ -2688,6 +2760,7 @@ export function helpText(state: TuiModelState): string {
     'i  integrate locally (two-step confirm)',
     'r  review (two-step confirm)',
     'R  retry · p  pause',
+    'n  note: steer the selected task (Enter sends, Esc cancels; delivered when the worker next calls the controller)',
     'NO_COLOR / reduced-motion: no colour baked in; status stays textual',
   ];
   return lines.join('\n');

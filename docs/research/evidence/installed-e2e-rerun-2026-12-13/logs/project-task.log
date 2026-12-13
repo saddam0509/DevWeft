@@ -1,0 +1,66 @@
+== owner 35169 before any rl02 mutation check ==
+{"error":{"code":"unauthenticated","message":"missing or invalid credentials"}}
+== project add ==
+rl02  /home/sadi/.local/opt/devweft-review/rl02-disposable  main
+onboard: devweft onboard --project rl02 skip|analyse|import|manual
+exit:0
+== project list ==
+rl02  /home/sadi/.local/opt/devweft-review/rl02-disposable  main
+exit:0
+== task plan alpha ==
+rl02-alpha  draft  task/rl02-alpha-rl02-alpha  attempt 0
+exit:0
+== task plan bravo ==
+rl02-bravo  draft  task/rl02-bravo-rl02-bravo  attempt 0
+exit:0
+== task plan charlie ==
+rl02-charlie  draft  task/rl02-charlie-rl02-charlie  attempt 0
+exit:0
+== task list ==
+rl02-alpha  draft  task/rl02-alpha-rl02-alpha  attempt 0
+rl02-bravo  draft  task/rl02-bravo-rl02-bravo  attempt 0
+rl02-charlie  draft  task/rl02-charlie-rl02-charlie  attempt 0
+exit:0
+== tasks alias ==
+rl02-alpha  draft  task/rl02-alpha-rl02-alpha  attempt 0
+rl02-bravo  draft  task/rl02-bravo-rl02-bravo  attempt 0
+rl02-charlie  draft  task/rl02-charlie-rl02-charlie  attempt 0
+exit:0
+== status project ==
+controller: devweft 0.1.0 (api 1.0.0)
+project rl02: 3 task(s)
+  draft: 3
+exit:0
+== task status alpha positional ==
+rl02-alpha  draft  attempt 0
+exit:0
+== key/skill/plugin/recipe/knowledge ==
+(no vault keys)
+exit:0
+(no skills)
+exit:0
+(no plugins)
+exit:0
+free-student  Free student  [student, free, evidence 2026-12-11] Free models first, on a student machine
+offline-private  Offline & private  [learner, free, evidence 2026-12-11] Runs entirely on this machine
+omniroute-gateway  OmniRoute gateway  [professional, mixed, evidence 2026-12-11] One loopback gateway for every model
+magpie-gateway  Magpie gateway  [professional, paid, evidence 2026-12-11] Alternative loopback gateway, API-key only
+subscription-power-user  Subscription power user  [professional, paid, evidence 2026-12-11] Your existing subscriptions, parallel workers
+(no results)
+exit:0
+== provider/model (catalogue honesty) ==
+devweft provider: catalogue missing
+To get a catalogue: enable the opt-in refresh and run `devweft catalogue refresh`
+  (set "catalogueRefresh": true in /home/sadi/.local/opt/devweft-review/devweft-home-rl02/config/config.json)
+or place a models.dev-shaped snapshot at: /home/sadi/.local/opt/devweft-review/devweft-home-rl02/config/catalogue-snapshot.json
+exit:1
+devweft model: catalogue missing
+To get a catalogue: enable the opt-in refresh and run `devweft catalogue refresh`
+  (set "catalogueRefresh": true in /home/sadi/.local/opt/devweft-review/devweft-home-rl02/config/config.json)
+or place a models.dev-shaped snapshot at: /home/sadi/.local/opt/devweft-review/devweft-home-rl02/config/catalogue-snapshot.json
+exit:1
+== non-git / missing project add ==
+devweft project add: repository path is not a git work tree: /home/sadi/.local/opt/devweft-review/devweft-home-rl02
+exit:1
+devweft project add: repository path does not exist: /nonexistent-rl02
+exit:1

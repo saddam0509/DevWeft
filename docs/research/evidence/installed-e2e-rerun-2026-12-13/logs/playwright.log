@@ -1,0 +1,422 @@
+UI_URL_HOSTONLY http://127.0.0.1:35269/ui?t=REDACTED
+PASS browser-open url=http://127.0.0.1:35269/ title=DevWeft theme=dark
+PASS landing-visible Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Overview |  | Last refresh 5:49:35 PM · free-model runs 0 · pa
+---BODY0---
+Skip to main content
+DevWeft
+rl02
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Light
+Overview
+
+WORK
+
+Tasks
+Approvals
+
+AGENTS & PROVIDERS
+
+Providers
+Roles
+
+KNOWLEDGE
+
+Vault
+Recipes
+Skills
+Plugins
+
+ACTIVITY
+
+Logs
+
+SETTINGS
+
+Setup
+Settings
+About
+Collapse
+Overview
+
+Last refresh 5:49:35 PM · free-model runs 0 · paid-model runs 0
+
+ NEEDS ATTENTION
+
+Nothing needs attention right now.
+
+0
+Verified tasks
+0
+Running workers
+0
+Ready for review
+0
+Blocked tasks
+ LIVE AGENTS
+
+No agents are running.
+
+Draft
+3
+
+3 tasks — view in Tasks
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+rl02 — opencode
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+rl02 — claude
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+
+Tool-prune proposals are never applied automatically.
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+---SIDEBAR---
+Overview
+
+WORK
+
+Tasks
+Approvals
+
+AGENTS & PROVIDERS
+
+Providers
+Roles
+
+KNOWLEDGE
+
+Vault
+Recipes
+Skills
+Plugins
+
+ACTIVITY
+
+Logs
+
+SETTINGS
+
+Setup
+Settings
+About
+Collapse
+
+Skip to main content
+DevWeft
+rl02
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Light
+Overview
+
+WORK
+
+Tasks
+Approvals
+
+AGENTS & PROVIDERS
+
+Providers
+Roles
+
+KNOWLEDGE
+
+Vault
+Recipes
+Skills
+Plugins
+
+ACTIVITY
+
+Logs
+
+SETTINGS
+
+Setup
+Settings
+About
+Collapse
+Overview
+
+Last refresh 5:49:35 PM · free-model runs 0 · paid-model runs 0
+
+ NEEDS ATTENTION
+
+Nothing needs attention right now.
+
+0
+Verified tasks
+0
+Running workers
+0
+Ready for review
+0
+Blocked tasks
+ LIVE AGENTS
+
+No agents are running.
+
+Draft
+3
+
+3 tasks — view in Tasks
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+rl02 — opencode
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+rl02 — claude
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+
+Tool-prune proposals are never applied automatically.
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+PASS sidebar-groups found=WORK,Agents & providers,AGENTS & PROVIDERS,KNOWLEDGE,ACTIVITY,SETTINGS sidebar=Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse |  | Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or 
+PASS section-overview clicked=true hasLabel=true
+PASS section-tasks clicked=true hasLabel=true
+PASS tasks-with-project alpha=true bravo=true charlie=true snippet=Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Tasks | Status guid
+PASS d1-tasks-no-raw400 raw400=false
+PASS section-approvals clicked=true hasLabel=true
+PASS section-providers clicked=true hasLabel=true
+PASS section-roles clicked=true hasLabel=true
+PASS section-vault clicked=true hasLabel=true
+PASS section-recipes clicked=true hasLabel=true
+PASS section-skills clicked=true hasLabel=true
+PASS section-plugins clicked=true hasLabel=true
+PASS section-logs clicked=true hasLabel=true
+PASS section-setup clicked=true hasLabel=true
+PASS section-settings clicked=true hasLabel=true
+PASS section-about clicked=true hasLabel=true
+---ABOUT BODY---
+Skip to main content
+DevWeft
+rl02
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Light
+Overview
+
+WORK
+
+Tasks
+Approvals
+
+AGENTS & PROVIDERS
+
+Providers
+Roles
+
+KNOWLEDGE
+
+Vault
+Recipes
+Skills
+Plugins
+
+ACTIVITY
+
+Logs
+
+SETTINGS
+
+Setup
+Settings
+About
+Collapse
+About — third-party licences
+Name	Version	Licence
+@alcalzone/ansi-tokenize	0.3.2	MIT
+ansi-escapes	7.3.0	MIT
+ansi-regex	6.6.0	MIT
+ansi-styles	6.2.3	MIT
+ansi-styles	6.2.3	MIT
+ansi-styles	7.0.0	MIT
+auto-bind	5.0.1	MIT
+chalk	6.0.1	MIT
+cli-boxes	4.0.1	MIT
+cli-cursor	4.0.0	MIT
+cli-truncate	6.2.0	MIT
+code-excerpt	4.0.0	MIT
+convert-to-spaces	2.0.1	MIT
+entities	8.1.0	BSD-2-Clause
+environment	1.1.0	MIT
+es-toolkit	1.53.2	MIT
+escape-string-regexp	2.0.0	MIT
+framer-motion	15.0.2	MIT
+get-east-asian-width	1.7.0	MIT
+indent-string	5.0.0	MIT
+ink	8.0.0	MIT
+is-fullwidth-code-point	5.1.0	MIT
+is-in-ci	2.0.0	MIT
+linkify-it	6.1.0	MIT
+lucide-react	1.89.0	ISC
+markdown-it	15.0.3	MIT
+mdurl	2.1.0	MIT
+mimic-fn	2.1.0	MIT
+motion-dom	15.0.2	MIT
+motion-utils	15.0.0	MIT
+motion	15.0.2	MIT
+onetime	5.1.2	MIT
+patch-console	2.0.0	MIT
+playwright-core	1.65.2	Apache-2.0
+playwright	1.65.2	Apache-2.0
+punycode.js	2.3.1	MIT
+quick-lru	7.3.0	MIT
+react-dom	19.3.1	MIT
+react-reconciler	0.34.0	MIT
+react	19.3.1	MIT
+restore-cursor	4.0.0	MIT
+scheduler	0.28.0	MIT
+signal-exit	3.0.7	ISC
+slice-ansi	10.0.1	MIT
+stack-utils	2.0.6	MIT
+string-width	8.3.0	MIT
+strip-ansi	7.2.0	MIT
+tagged-tag	1.0.0	MIT
+terminal-size	4.0.1	MIT
+type-fest	5.10.0	(MIT OR CC0-1.0)
+uc.micro	3.0.0	MIT
+widest-line	6.0.0	MIT
+wrap-ansi	10.0.2	MIT
+yoga-layout	3.2.1	MIT
+
+5 new events
+TILES [{"tag":"BUTTON","text":"0 | Verified tasks","aria":""},{"tag":"BUTTON","text":"0 | Running workers","aria":""},{"tag":"BUTTON","text":"0 | Ready for review","aria":""},{"tag":"BUTTON","text":"0 | Blocked tasks","aria":""}]
+PASS overview-tiles-with-tasks tiles=0 | Verified tasks ; 0 | Running workers ; 0 | Ready for review ; 0 | Blocked tasks
+PASS tile-drill-verified Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Tasks | Status guide — | ▸ Running | ? Awaiting review | ✕ Fai
+PASS theme-toggle-1280 before=dark after=light
+PASS newtask-dialog dialog opened (not submitted)
+PASS palette-ctrlk Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Tasks | Status guide — | ▸ Running | ? Awaiting review | ✕ Fai
+PASS keyboard-tab tabbable=19/20 stops=BUTTON:Open task rl02-alpha || BUTTON:Open task rl02-bravo || BUTTON:Open task rl02-charlie || BODY:Skip to main contentDevWeftrl02Connected Search ⌘K || A:Skip to main content || BUTTON:Project: rl02 || BUTTON:Open command palette (Control K) || BUTTON:Switch to light theme
+PASS d2-about-licences bad=false lic=true
+MOBILE INFO {"tiles":[{"x":4,"y":218,"w":187,"h":66,"text":"0 Verified tasks"},{"x":199,"y":218,"w":187,"h":66,"text":"0 Running workers"},{"x":4,"y":292,"w":187,"h":66,"text":"0 Ready for review"},{"x":199,"y":292,"w":187,"h":66,"text":"0 Blocked tasks"}],"barVisible":true,"barH":61,"paddingBottom":"90px","hOverflow":false,"sw":390,"iw":390}
+PASS mobile-tiles-2x2 tiles=[{"x":4,"y":218,"w":187,"h":66,"text":"0 Verified tasks"},{"x":199,"y":218,"w":187,"h":66,"text":"0 Running workers"},{"x":4,"y":292,"w":187,"h":66,"text":"0 Ready for review"},{"x":199,"y":292,"w":187,"h":66,"text":"0 Blocked tasks"}]
+PASS mobile-bottom-bar barVisible=true barH=61 paddingBottom=90px hOverflow=false sw=390 iw=390
+EMPTY_UI_URL http://127.0.0.1:35270/ui?t=REDACTED
+---EMPTY HOME BODY---
+Skip to main content
+DevWeft
+No projects yet
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Light
+Overview
+
+WORK
+
+Tasks
+Approvals
+
+AGENTS & PROVIDERS
+
+Providers
+Roles
+
+KNOWLEDGE
+
+Vault
+Recipes
+Skills
+Plugins
+
+ACTIVITY
+
+Logs
+
+SETTINGS
+
+Setup
+Settings
+About
+Collapse
+Overview
+
+Last refresh 5:50:19 PM · free-model runs 0 · paid-model runs 0
+
+ NEEDS ATTENTION
+
+Nothing needs attention right now.
+
+—
+unknown
+Verified tasks
+—
+unknown
+Running workers
+—
+unknown
+Ready for review
+—
+unknown
+Blocked tasks
+ LIVE AGENTS
+
+No agents are running.
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+
+TokenEconomizer is not reporting yet. Enable it under Setup > Agent plugins, then its own measurements for each project appear here.
+
+devweft setup plugins
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+EMPTY TILES ["— | unknown | Verified tasks","— | unknown | Running workers","— | unknown | Ready for review","— | unknown | Blocked tasks"]
+PASS overview-tiles-empty-home tiles=— | unknown | Verified tasks ; — | unknown | Running workers ; — | unknown | Ready for review ; — | unknown | Blocked tasks bodyHasNoProjectsYet=true
+PASS tasks-no-project-empty raw400=false snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Tasks |  | No projects yet |  
+PASS theme-light-1280 scheme=light theme=light overflow=false
+PASS theme-dark-390 scheme=dark theme=dark overflow=false
+PASS theme-light-390 scheme=light theme=light overflow=false
+REUSE_CONSOLE ["Failed to load resource: the server responded with a status of 401 (Unauthorized)"]
+PASS ui-link-single-use firstOk=true expiredMsg=true reuseConsole=["Failed to load resource: the server responded with a status of 401 (Unauthorized)"] snippet=This DevWeft UI link has expired |  | Run devweft ui in your terminal to get a fresh one-time link.
+CONSOLE []
+PAGEERRORS []
+FAILEDREQS ["GET http://127.0.0.1:35269/v1/events net::ERR_ABORTED","GET http://127.0.0.1:35269/v1/events net::ERR_ABORTED","GET http://127.0.0.1:35269/v1/events net::ERR_ABORTED","GET http://127.0.0.1:35270/v1/events net::ERR_ABORTED"]
+PASS console-errors-zero console=[]
+PASS page-errors-zero pageErrors=[]
+DONE results written

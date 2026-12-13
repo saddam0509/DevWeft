@@ -1,0 +1,1611 @@
+[?1049h[?25l[?2026h[?25l[1m[40m[97mD E V W E F T[22m[37m v0.1.0        [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m○ [22mconnecting 05:54:22 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[40m[37m(no tasks)[39m                                                            [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 0[39m[49m[?2026l[?2004h[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:22 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:23 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:24 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:25 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:26 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:27 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:28 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:29 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:30 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:31 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:32 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:33 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:34 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:35 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:36 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:37 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:38 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:39 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:40 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:41 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:42 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:42 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:43 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:43 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:44 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:44 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:45 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:45 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:46 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:46 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:47 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:47 PM[39m [49m
+[40m[37mtabs: tasks  [1m[97m[detail][22m[37m  log  events[39m                                    [49m
+[1m[40m[37m+ [97mrl02-bravo[22m[37m  [1m[ready][39m[22m                                                 [49m
+[40m[37mproject [97mrl02[39m                                                          [49m
+[40m[37mbranch [97mtask/rl02-bravo-rl02-bravo[39m                                     [49m
+[40m[37mcheckout [97m—[39m                                                            [49m
+[40m[37mmodel [97m—[39m                                                               [49m
+[40m[37mrole [97m—[39m                                                                [49m
+[1m[40m[37m[ready][22m  started 9m ago[39m                                               [49m
+[1m[40m[37mtimeline[39m[22m                                                              [49m
+[1m[40m[37m● [22m[97m· queue-reconciled[37m · 05:45 PM[39m                                       [49m
+[1m[40m[37mlive log — rl02-bravo[39m[22m                                                 [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m[97m· rl02-alpha queue-blocker[39m                                            [49m
+[40m[97m· rl02-bravo queue-blocker[39m                                            [49m
+[40m[97m· rl02-charlie queue-blocker[39m                                          [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:48 PM[39m [49m
+[40m[37mtabs: tasks  [1m[97m[detail][22m[37m  log  events[39m                                    [49m
+[1m[40m[37m+ [97mrl02-bravo[22m[37m  [1m[ready][39m[22m                                                 [49m
+[40m[37mproject [97mrl02[39m                                                          [49m
+[40m[37mbranch [97mtask/rl02-bravo-rl02-bravo[39m                                     [49m
+[40m[37mcheckout [97m—[39m                                                            [49m
+[40m[37mmodel [97m—[39m                                                               [49m
+[40m[37mrole [97m—[39m                                                                [49m
+[1m[40m[37m[ready][22m  started 9m ago[39m                                               [49m
+[1m[40m[37mtimeline[39m[22m                                                              [49m
+[1m[40m[37m● [22m[97m· queue-reconciled[37m · 05:45 PM[39m                                       [49m
+[1m[40m[37mlive log — rl02-bravo[39m[22m                                                 [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m[97m· rl02-alpha queue-blocker[39m                                            [49m
+[40m[97m· rl02-bravo queue-blocker[39m                                            [49m
+[40m[97m· rl02-charlie queue-blocker[39m                                          [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:48 PM[39m [49m
+[40m[37mtabs: tasks  detail  [1m[97m[log][22m[37m  events[39m                                    [49m
+[1m[40m[37mlive log — rl02-bravo[39m[22m                                                 [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m[97m· rl02-alpha queue-blocker[39m                                            [49m
+[40m[97m· rl02-bravo queue-blocker[39m                                            [49m
+[40m[97m· rl02-charlie queue-blocker[39m                                          [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:49 PM[39m [49m
+[40m[37mtabs: tasks  detail  [1m[97m[log][22m[37m  events[39m                                    [49m
+[1m[40m[37mlive log — rl02-bravo[39m[22m                                                 [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m[97m· rl02-alpha queue-blocker[39m                                            [49m
+[40m[97m· rl02-bravo queue-blocker[39m                                            [49m
+[40m[97m· rl02-charlie queue-blocker[39m                                          [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:49 PM[39m [49m
+[40m[37mtabs: tasks  detail  log  [1m[97m[events][39m[22m                                    [49m
+[1m[40m[37mevents: · received 5[39m[22m                                                  [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m[97m· rl02-alpha queue-blocker[39m                                            [49m
+[40m[97m· rl02-bravo queue-blocker[39m                                            [49m
+[40m[97m· rl02-charlie queue-blocker[39m                                          [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:50 PM[39m [49m
+[40m[37mtabs: tasks  detail  log  [1m[97m[events][39m[22m                                    [49m
+[1m[40m[37mevents: · received 5[39m[22m                                                  [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m[97m· rl02-alpha queue-blocker[39m                                            [49m
+[40m[97m· rl02-bravo queue-blocker[39m                                            [49m
+[40m[97m· rl02-charlie queue-blocker[39m                                          [49m
+[40m[97m· queue-reconciled[39m                                                    [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:50 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:51 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:51 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[40m[97mdetail:[39m                                                               [49m
+[40m[97mtask: rl02-bravo[39m                                                      [49m
+[40m[97mstatus: draft[39m                                                         [49m
+[40m[97mproject: rl02[39m                                                         [49m
+[40m[97mbranch: task/rl02-bravo-rl02-bravo[39m                                    [49m
+[40m[97mattempt: 0[39m                                                            [49m
+[40m[97mtitle: Bravo task[39m                                                     [49m
+[40m[97mcreated: 2026-12-13T11:45:21.165Z[39m                                     [49m
+[40m[97mraw events (detail only):[39m                                             [49m
+[40m[97mqueue-blocker 3 {"classification":"missing-decomposition","missingFie…[39m[49m
+[40m[97mdetail:[39m                                                               [49m
+[40m[97mtask: rl02-bravo[39m                                                      [49m
+[40m[97mstatus: draft[39m                                                         [49m
+[40m[97mproject: rl02[39m                                                         [49m
+[40m[97mbranch: task/rl02-bravo-rl02-bravo[39m                                    [49m
+[40m[97mattempt: 0[39m                                                            [49m
+[40m[97mtitle: Bravo task[39m                                                     [49m
+[40m[97mcreated: 2026-12-13T11:45:21.165Z[39m                                     [49m
+[40m[97mraw events (detail only):[39m                                             [49m
+[40m[97mqueue-blocker 3 {"classification":"missing-decomposition","missingFi…[37m…[39m[49m
+[40m                                                                      [49m
+[1m[40m[97mEsc[22m[37m back · [1m[97m↑↓[22m[37m scroll detail · [1m[97ma[22m[37m approve[39m                               [49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:52 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[40m[97mdetail:[39m                                                               [49m
+[40m[97mtask: rl02-bravo[39m                                                      [49m
+[40m[97mstatus: draft[39m                                                         [49m
+[40m[97mproject: rl02[39m                                                         [49m
+[40m[97mbranch: task/rl02-bravo-rl02-bravo[39m                                    [49m
+[40m[97mattempt: 0[39m                                                            [49m
+[40m[97mtitle: Bravo task[39m                                                     [49m
+[40m[97mcreated: 2026-12-13T11:45:21.165Z[39m                                     [49m
+[40m[97mraw events (detail only):[39m                                             [49m
+[40m[97mqueue-blocker 3 {"classification":"missing-decomposition","missingFie…[39m[49m
+[40m[97mdetail:[39m                                                               [49m
+[40m[97mtask: rl02-bravo[39m                                                      [49m
+[40m[97mstatus: draft[39m                                                         [49m
+[40m[97mproject: rl02[39m                                                         [49m
+[40m[97mbranch: task/rl02-bravo-rl02-bravo[39m                                    [49m
+[40m[97mattempt: 0[39m                                                            [49m
+[40m[97mtitle: Bravo task[39m                                                     [49m
+[40m[97mcreated: 2026-12-13T11:45:21.165Z[39m                                     [49m
+[40m[97mraw events (detail only):[39m                                             [49m
+[40m[97mqueue-blocker 3 {"classification":"missing-decomposition","missingFi…[37m…[39m[49m
+[40m                                                                      [49m
+[1m[40m[97mEsc[22m[37m back · [1m[97m↑↓[22m[37m scroll detail · [1m[97ma[22m[37m approve[39m                               [49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:52 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:53 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:53 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[40m[97mHelp — DevWeft mission control[39m                                        [49m
+[40m[97mtheme: dark[39m                                                           [49m
+[40m[97mq / Ctrl-C  quit[39m                                                      [49m
+[40m[97mTab / Shift-Tab  cycle panes (Tasks · Detail · Log · Events)[39m          [49m
+[40m[97m1 / 2 / 3 / 4  jump to Tasks · Detail · Log · Events[39m                  [49m
+[40m[97m↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)[39m   [49m
+[40m[97mPageUp / PageDown  scroll[39m                                             [49m
+[40m[97mEnter  task detail (timeline · diff · evidence · raw JSON)[39m            [49m
+[40m[97m: / Ctrl-K  command palette (approve · integrate · review · retry · p…[39m[49m
+[40m[97m/  filter board and agents[39m                                            [49m
+[40m[97m?  this help[39m                                                          [49m
+[40m[97mt  cycle theme (dark · light · high-contrast)[39m                         [49m
+[40m[97mf  toggle focus mode (inside a review confirmation: verdict fail)[39m     [49m
+[40m[97ma  approve (scoped, two-step confirm)[39m                                 [49m
+[40m[97mi  integrate locally (two-step confirm)[39m                               [49m
+[40m[97mr  review (two-step confirm)[39m                                          [49m
+[40m[97mR  retry · p  pause[39m                                                   [49m
+[40m[97mNO_COLOR / reduced-motion: no colour baked in; status stays textual[39m   [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:54 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[40m[97mHelp — DevWeft mission control[39m                                        [49m
+[40m[97mtheme: dark[39m                                                           [49m
+[40m[97mq / Ctrl-C  quit[39m                                                      [49m
+[40m[97mTab / Shift-Tab  cycle panes (Tasks · Detail · Log · Events)[39m          [49m
+[40m[97m1 / 2 / 3 / 4  jump to Tasks · Detail · Log · Events[39m                  [49m
+[40m[97m↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)[39m   [49m
+[40m[97mPageUp / PageDown  scroll[39m                                             [49m
+[40m[97mEnter  task detail (timeline · diff · evidence · raw JSON)[39m            [49m
+[40m[97m: / Ctrl-K  command palette (approve · integrate · review · retry · p…[39m[49m
+[40m[97m/  filter board and agents[39m                                            [49m
+[40m[97m?  this help[39m                                                          [49m
+[40m[97mt  cycle theme (dark · light · high-contrast)[39m                         [49m
+[40m[97mf  toggle focus mode (inside a review confirmation: verdict fail)[39m     [49m
+[40m[97ma  approve (scoped, two-step confirm)[39m                                 [49m
+[40m[97mi  integrate locally (two-step confirm)[39m                               [49m
+[40m[97mr  review (two-step confirm)[39m                                          [49m
+[40m[97mR  retry · p  pause[39m                                                   [49m
+[40m[97mNO_COLOR / reduced-motion: no colour baked in; status stays textual[39m   [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:54 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:55 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:55 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[40m[97mpalette: (type to search)[39m                                             [49m
+[40m[97m▸ Approve task (approve)[39m                                              [49m
+[40m[97m  Integrate locally (integrate)[39m                                       [49m
+[40m[97m  Review task (review)[39m                                                [49m
+[40m[97m  Retry task (retry)[39m                                                  [49m
+[40m[97m  Pause task (pause)[39m                                                  [49m
+[40m[97m  Switch project (switch-project)[39m                                     [49m
+[40m[97m  Filter tasks (filter)[39m                                               [49m
+[40m[97m  Setup wizard (setup)[39m                                                [49m
+[40m[97m  Quit (quit)[39m                                                         [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[1m[40m[97m↑↓[22m[37m select · [1m[97mEnter[22m[37m run · [1m[97mEsc[22m[37m close palette[39m                             [49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:56 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[40m[97mpalette: (type to search)[39m                                             [49m
+[40m[97m▸ Approve task (approve)[39m                                              [49m
+[40m[97m  Integrate locally (integrate)[39m                                       [49m
+[40m[97m  Review task (review)[39m                                                [49m
+[40m[97m  Retry task (retry)[39m                                                  [49m
+[40m[97m  Pause task (pause)[39m                                                  [49m
+[40m[97m  Switch project (switch-project)[39m                                     [49m
+[40m[97m  Filter tasks (filter)[39m                                               [49m
+[40m[97m  Setup wizard (setup)[39m                                                [49m
+[40m[97m  Quit (quit)[39m                                                         [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[1m[40m[97m↑↓[22m[37m select · [1m[97mEnter[22m[37m run · [1m[97mEsc[22m[37m close palette[39m                             [49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:56 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:57 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:57 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m unfocus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit      · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:58 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m unfocus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit      · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:58 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[40m[97mD E V W E F T[22m[37m v0.1.0         [1m[96m◐ [97m0 [22m[37mrunning rl02 [1m[36m● [22mconnected[37m 05:54:59 PM[39m [49m
+[40m[37mtabs: [1m[97m[tasks][22m[37m  detail  log  events[39m                                    [49m
+[1m[40m[37mrl02[39m[22m                                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-alpha[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mAlpha task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m▸ [1m[37m+ [97mrl02-bravo[22m[37m [1mready[22m · attempt 0                                9m ago[39m[49m
+[40m[97m❯ [37mBravo task[39m                                                          [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m[97m  [1m[37m+ [97mrl02-charlie[22m[37m [1mready[22m · attempt 0                              9m ago[39m[49m
+[40m[97m❯ [37mCharlie task[39m                                                        [49m
+[40m[37m↳ · queue-reconciled[39m                                                  [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m                                                                      [49m
+[40m[37m [1m[97mMission[22m[37m  · [1m[97mr[22m[37m review · [1m[97mf[22m[37m focus · [1m[97mTab[22m[37m pane · [1m[97mq[22m[37m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:54:59 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:00 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:01 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:02 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:03 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:04 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:05 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:06 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:07 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:08 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:09 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:10 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:11 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?2026h[1;1H[J[1m[107m[34mD E V W E F T[22m v0.1.0         [1m◐ [30m0 [22m[34mrunning[30m rl02 [1m● [22mconnected 05:55:11 PM[39m [49m
+[107m[30mtabs: [1m[34m[tasks][22m[30m  [34mdetail[30m  [34mlog[30m  [34mevents[39m                                    [49m
+[1m[107m[30mrl02[39m[22m                                                                  [49m
+[107m[34m  [1m+ [30mrl02-alpha[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Alpha task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m▸ [1m+ [30mrl02-bravo[22m[34m [1mready[22m · attempt 0                                9m ago[39m[49m
+[107m[34m❯ Bravo task[39m                                                          [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m[34m  [1m+ [30mrl02-charlie[22m[34m [1mready[22m · attempt 0                              9m ago[39m[49m
+[107m[34m❯ Charlie task[39m                                                        [49m
+[107m[30m↳ [34m· queue-reconciled[39m                                                  [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m                                                                      [49m
+[107m[34m [1mMission[22m  · [1mr[22m review · [1mf[22m focus · [1mTab[22m pane · [1mq[22m quit        · received 5[39m[49m[?2026l[?25h[?2004l[?25h[?1049l[?25h[?25h

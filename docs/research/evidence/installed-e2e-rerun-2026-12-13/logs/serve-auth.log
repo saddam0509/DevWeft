@@ -1,0 +1,37 @@
+noauth version:
+{"error":{"code":"unauthenticated","message":"missing or invalid credentials"}}
+HTTP:401
+wrong bearer:
+{"error":{"code":"unauthenticated","message":"missing or invalid credentials"}}
+HTTP:401
+noauth root:
+HTTP:401
+LAN ip probe:
+ip=192.168.0.118
+HTTP:000
+curl_lan_exit:7
+ss:
+LISTEN 0      511        127.0.0.1:35269      0.0.0.0:*    users:(("node-MainThread",pid=2186210,fd=24))
+token mode:
+600 /home/sadi/.local/opt/devweft-review/devweft-home-rl02/config/api-token
+auth version:
+{"api":"1.0.0","devweft":"0.1.0"}
+HTTP:200
+auth root head:
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DevWeft</title>
+    <script type="module" crossorigin src="/assets/index-BtyiTheN.js"></script>
+    <link rel="stylesheet" crossorigin href="/a
+auth about licences count:
+entries 54 ["licences"]
+noauth about:
+HTTP:401
+auth tasks:
+{"tasks":[{"id":"rl02-alpha","projectId":"rl02","title":"Alpha task","objective":null,"sourceRequirement":null,"scopeIn":null,"scopeOut":null,"acceptanceCriteria":null,"expectedTests":null,"dependencies":null,"selectedSkills":null,"status":"draft","branch":"task/rl02-alpha-rl02-alpha","baseRef":null,"costCeiling":null,"attempt":0,"createdAt":1797162321081,"updatedAt":1797162321081,"role":"worker","minContext":null,"requireReasoning":null},{"id":"rl02-bravo","projectId":"rl02","title":"Bravo task","objective":null,"sourceRequirement":null,"scopeIn":null,"scopeOut":null,"acceptanceCriteria":null,"expectedTests":null,"dependencies":null,"selectedSkills":null,"status":"draft","branch":"task/rl02-bravo-rl02-bravo","baseRef":null,"costCeiling":null,"attempt":0,"createdAt":1797162321165,"updatedAt":1797162321165,"role":"worker","minContext":null,"requireReasoning":null},{"id":"rl02-charlie","projectId":"rl02","title":"Charlie task","objective":null,"sourceRequirement":null,"scopeIn":null,"scopeOut":null,"acceptanceCriteria":null,"expectedTests":null,"dependencies":null,"selectedSkills":null,"status":"draft","branch":"task/rl02-charlie-rl02-charlie","baseRef":null,"costCeiling":null,"attem
+bare tasks (400 expected):
+{"error":{"code":"bad-request","message":"project query parameter is required"}}
+HTTP:400

@@ -1,0 +1,24 @@
+D E V W E F T v0.1.0         ◐ 0 running rl02 ● connected 05:54:52 PM
+tabs: [tasks]  detail  log  events
+detail:
+task: rl02-bravo
+status: draft
+project: rl02
+branch: task/rl02-bravo-rl02-bravo
+attempt: 0
+title: Bravo task
+created: 2026-12-13T11:45:21.165Z
+raw events (detail only):
+queue-blocker 3 {"classification":"missing-decomposition","missingFie…
+detail:
+task: rl02-bravo
+status: draft
+project: rl02
+branch: task/rl02-bravo-rl02-bravo
+attempt: 0
+title: Bravo task
+created: 2026-12-13T11:45:21.165Z
+raw events (detail only):
+queue-blocker 3 {"classification":"missing-decomposition","missingFi……
+
+Esc back · ↑↓ scroll detail · a approve

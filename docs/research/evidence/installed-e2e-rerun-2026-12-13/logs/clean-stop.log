@@ -1,0 +1,36 @@
+serve pid 2186210 (35269) + 2190122 (35270) SIGTERM by PID only
+kill_exit:0
+ss after:
+35269/35270 freed
+livedata rl02:
+ls: cannot access '/home/sadi/.local/opt/devweft-review/devweft-home-rl02/data/livedata.json': No such file or directory
+livedata empty:
+ls: cannot access '/home/sadi/.local/opt/devweft-review/devweft-home-rl02-empty/data/livedata.json': No such file or directory
+ps serves:
+error: process ID list syntax error
+
+Usage:
+ ps [options]
+
+ Try 'ps --help <simple|list|output|threads|misc|all>'
+  or 'ps --help <s|l|o|t|m|a>'
+ for additional help text.
+
+For more details see ps(1).
+serve pids gone
+preview stop by PID 2190262 (node) then npm/bash wrappers 2190227/2190223 if still present:
+kill_preview:0
+error: process ID list syntax error
+
+Usage:
+ ps [options]
+
+ Try 'ps --help <simple|list|output|threads|misc|all>'
+  or 'ps --help <s|l|o|t|m|a>'
+ for additional help text.
+
+For more details see ps(1).
+45173 freed
+owner still alive:
+35169:401
+4173:200

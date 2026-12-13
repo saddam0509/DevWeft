@@ -1,0 +1,187 @@
+{
+  "results": [
+    {
+      "id": "browser-open",
+      "status": "PASS",
+      "detail": "url=http://127.0.0.1:35269/ title=DevWeft theme=dark"
+    },
+    {
+      "id": "landing-visible",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Overview |  | Last refresh 5:49:35 PM · free-model runs 0 · paid-model runs 0 |  |  NEEDS ATTENTION |  | Nothing needs attention right now. |  | 0 | Verif"
+    },
+    {
+      "id": "sidebar-groups",
+      "status": "PASS",
+      "detail": "found=WORK,Agents & providers,AGENTS & PROVIDERS,KNOWLEDGE,ACTIVITY,SETTINGS sidebar=Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse |  | Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Overview |  | Last refresh 5:49:35 PM · free-model runs 0 · paid-model r"
+    },
+    {
+      "id": "section-overview",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-tasks",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "tasks-with-project",
+      "status": "PASS",
+      "detail": "alpha=true bravo=true charlie=true snippet=Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Tasks | Status guide — | ▸ Running | ? Awaiting review | ✕ Failed | ✓ Done | ? Unknown / draft | All"
+    },
+    {
+      "id": "d1-tasks-no-raw400",
+      "status": "PASS",
+      "detail": "raw400=false"
+    },
+    {
+      "id": "section-approvals",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-providers",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-roles",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-vault",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-recipes",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-skills",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-plugins",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-logs",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-setup",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-settings",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "section-about",
+      "status": "PASS",
+      "detail": "clicked=true hasLabel=true"
+    },
+    {
+      "id": "overview-tiles-with-tasks",
+      "status": "PASS",
+      "detail": "tiles=0 | Verified tasks ; 0 | Running workers ; 0 | Ready for review ; 0 | Blocked tasks"
+    },
+    {
+      "id": "tile-drill-verified",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Tasks | Status guide — | ▸ Running | ? Awaiting review | ✕ Failed | ✓ Done | ? Unknown / draft | All | 3 | Draft | 3 | New task |  | No tasks match this filter and search. |  | Clear search | New task |  | 5 new events"
+    },
+    {
+      "id": "theme-toggle-1280",
+      "status": "PASS",
+      "detail": "before=dark after=light"
+    },
+    {
+      "id": "newtask-dialog",
+      "status": "PASS",
+      "detail": "dialog opened (not submitted)"
+    },
+    {
+      "id": "palette-ctrlk",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | rl02 | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Tasks | Status guide — | ▸ Running | ? Awaiting review | ✕ Failed | ✓ Done | ? Unknown / draft | All"
+    },
+    {
+      "id": "keyboard-tab",
+      "status": "PASS",
+      "detail": "tabbable=19/20 stops=BUTTON:Open task rl02-alpha || BUTTON:Open task rl02-bravo || BUTTON:Open task rl02-charlie || BODY:Skip to main contentDevWeftrl02Connected Search ⌘K || A:Skip to main content || BUTTON:Project: rl02 || BUTTON:Open command palette (Control K) || BUTTON:Switch to light theme"
+    },
+    {
+      "id": "d2-about-licences",
+      "status": "PASS",
+      "detail": "bad=false lic=true"
+    },
+    {
+      "id": "mobile-tiles-2x2",
+      "status": "PASS",
+      "detail": "tiles=[{\"x\":4,\"y\":218,\"w\":187,\"h\":66,\"text\":\"0 Verified tasks\"},{\"x\":199,\"y\":218,\"w\":187,\"h\":66,\"text\":\"0 Running workers\"},{\"x\":4,\"y\":292,\"w\":187,\"h\":66,\"text\":\"0 Ready for review\"},{\"x\":199,\"y\":292,\"w\":187,\"h\":66,\"text\":\"0 Blocked tasks\"}]"
+    },
+    {
+      "id": "mobile-bottom-bar",
+      "status": "PASS",
+      "detail": "barVisible=true barH=61 paddingBottom=90px hOverflow=false sw=390 iw=390"
+    },
+    {
+      "id": "overview-tiles-empty-home",
+      "status": "PASS",
+      "detail": "tiles=— | unknown | Verified tasks ; — | unknown | Running workers ; — | unknown | Ready for review ; — | unknown | Blocked tasks bodyHasNoProjectsYet=true"
+    },
+    {
+      "id": "tasks-no-project-empty",
+      "status": "PASS",
+      "detail": "raw400=false snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Light | Overview |  | WORK |  | Tasks | Approvals |  | AGENTS & PROVIDERS |  | Providers | Roles |  | KNOWLEDGE |  | Vault | Recipes | Skills | Plugins |  | ACTIVITY |  | Logs |  | SETTINGS |  | Setup | Settings | About | Collapse | Tasks |  | No projects yet |  | devweft project add <name> <path>"
+    },
+    {
+      "id": "theme-light-1280",
+      "status": "PASS",
+      "detail": "scheme=light theme=light overflow=false"
+    },
+    {
+      "id": "theme-dark-390",
+      "status": "PASS",
+      "detail": "scheme=dark theme=dark overflow=false"
+    },
+    {
+      "id": "theme-light-390",
+      "status": "PASS",
+      "detail": "scheme=light theme=light overflow=false"
+    },
+    {
+      "id": "ui-link-single-use",
+      "status": "PASS",
+      "detail": "firstOk=true expiredMsg=true reuseConsole=[\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\"] snippet=This DevWeft UI link has expired |  | Run devweft ui in your terminal to get a fresh one-time link."
+    },
+    {
+      "id": "console-errors-zero",
+      "status": "PASS",
+      "detail": "console=[]"
+    },
+    {
+      "id": "page-errors-zero",
+      "status": "PASS",
+      "detail": "pageErrors=[]"
+    }
+  ],
+  "consoleMsgs": [],
+  "pageErrors": [],
+  "failedReqs": [
+    "GET http://127.0.0.1:35269/v1/events net::ERR_ABORTED",
+    "GET http://127.0.0.1:35269/v1/events net::ERR_ABORTED",
+    "GET http://127.0.0.1:35269/v1/events net::ERR_ABORTED",
+    "GET http://127.0.0.1:35270/v1/events net::ERR_ABORTED"
+  ]
+}

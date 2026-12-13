@@ -1,0 +1,259 @@
+{
+  "binary": "/home/sadi/.local/opt/devweft-review/bin/devweft",
+  "home": "/home/sadi/.local/opt/devweft-review/devweft-home-rl02",
+  "argv": [
+    "/home/sadi/.local/opt/devweft-review/bin/devweft",
+    "tui",
+    "--project",
+    "rl02"
+  ],
+  "rows": 40,
+  "cols": 140,
+  "exit_status": 0,
+  "killed": false,
+  "clean_exit": true,
+  "raw_bytes": 1362141,
+  "wall_s": 109.4,
+  "steps": [
+    {
+      "step": "launch",
+      "name": "00-launch",
+      "wait_ok": true,
+      "elapsed_s": 0.84
+    },
+    {
+      "step": "01-initial",
+      "wait_ok": true,
+      "want": "rl02-alpha",
+      "screen_has_want": true,
+      "bytes_since_send": 23177,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "02-down-j",
+      "wait_ok": true,
+      "want": "rl02-bravo",
+      "screen_has_want": true,
+      "bytes_since_send": 23760,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "03-down-j-again",
+      "wait_ok": true,
+      "want": "rl02-charlie",
+      "screen_has_want": true,
+      "bytes_since_send": 23760,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "04-up-k",
+      "wait_ok": true,
+      "want": "rl02-bravo",
+      "screen_has_want": true,
+      "bytes_since_send": 23760,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "05-down-arrow",
+      "wait_ok": true,
+      "want": "rl02-bravo",
+      "screen_has_want": true,
+      "bytes_since_send": 23760,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "06-up-arrow",
+      "wait_ok": true,
+      "want": "rl02-bravo",
+      "screen_has_want": true,
+      "bytes_since_send": 31680,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "07-tab-cycle-1",
+      "wait_ok": false,
+      "want": "[detail]",
+      "screen_has_want": false,
+      "bytes_since_send": 118800,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "[detail]"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "08-tab-cycle-2",
+      "wait_ok": false,
+      "want": "[log]",
+      "screen_has_want": false,
+      "bytes_since_send": 134640,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "[log]"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "09-tab-cycle-3",
+      "wait_ok": false,
+      "want": "[events]",
+      "screen_has_want": false,
+      "bytes_since_send": 134640,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "[events]"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "10-tab-back-to-tasks",
+      "wait_ok": false,
+      "want": "[tasks]",
+      "screen_has_want": false,
+      "bytes_since_send": 134640,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "[tasks]"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "11-enter-detail",
+      "wait_ok": true,
+      "want": "rl02-",
+      "screen_has_want": true,
+      "bytes_since_send": 22926,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "12-escape-close-detail",
+      "wait_ok": false,
+      "want": "[tasks]",
+      "screen_has_want": false,
+      "bytes_since_send": 134640,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "[tasks]"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "13-help-open",
+      "wait_ok": true,
+      "want": "Help",
+      "screen_has_want": true,
+      "bytes_since_send": 14592,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "14-escape-close-help",
+      "wait_ok": false,
+      "want": "[tasks]",
+      "screen_has_want": false,
+      "bytes_since_send": 150480,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "[tasks]"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "15-palette-open",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 22932,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "16-palette-escape",
+      "wait_ok": false,
+      "want": "[tasks]",
+      "screen_has_want": false,
+      "bytes_since_send": 150480,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "[tasks]"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "17-focus-f",
+      "wait_ok": true,
+      "want": "focus",
+      "screen_has_want": true,
+      "bytes_since_send": 14284,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "18-unfocus-f",
+      "wait_ok": true,
+      "want": "focus",
+      "screen_has_want": true,
+      "bytes_since_send": 23760,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "19-theme-t",
+      "wait_ok": true,
+      "want": null,
+      "screen_has_want": null,
+      "bytes_since_send": 147915,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "20-quit-q",
+      "wait_ok": false,
+      "want": null,
+      "screen_has_want": null,
+      "bytes_since_send": 7515,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    }
+  ]
+}

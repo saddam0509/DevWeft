@@ -1,0 +1,24 @@
+D E V W E F T v0.1.0         ◐ 0 running rl02 ● connected 05:54:55 PM
+tabs: [tasks]  detail  log  events
+rl02
+  + rl02-alpha ready · attempt 0                                9m ago
+❯ Alpha task
+↳ · queue-reconciled
+▸ + rl02-bravo ready · attempt 0                                9m ago
+❯ Bravo task
+↳ · queue-reconciled
+  + rl02-charlie ready · attempt 0                              9m ago
+❯ Charlie task
+↳ · queue-reconciled
+
+
+
+
+
+
+
+
+
+
+
+ Mission  · r review · f focus · Tab pane · q quit        · received 5

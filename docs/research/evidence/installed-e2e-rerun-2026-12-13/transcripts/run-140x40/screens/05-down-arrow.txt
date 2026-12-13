@@ -1,0 +1,40 @@
+D E V W E F T v0.1.0                                          ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed rl02 ● connected 05:51:35 PM
+rl02                                                         │ + rl02-charlie  [ready]
+  + rl02-alpha ready · attempt 0                         6m ago│ project rl02
+❯ Alpha task                                                 │ branch task/rl02-charlie-rl02-charlie
+↳ · queue-reconciled                                         │ checkout —
+  + rl02-bravo ready · attempt 0                         6m ago│ model —
+❯ Bravo task                                                 │ role —
+↳ · queue-reconciled                                         │ [ready]  started 6m ago
+▸ + rl02-charlie ready · attempt 0                       6m ago│ timeline
+❯ Charlie task                                               │ ● · queue-reconciled · 05:45 PM
+↳ · queue-reconciled                                         │ live log — rl02-charlie
+                                                             │ · queue-reconciled
+                                                             │ · rl02-alpha queue-blocker
+                                                             │ · rl02-bravo queue-blocker
+                                                             │ · rl02-charlie queue-blocker
+                                                             │ · queue-reconciled
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+machine                                                      │ runs
+cpu   ██░░░░░░░░ 25% · load 1.97                             │ free —
+mem   █████░░░░░ 49% · 15.0 GB / 30.5 GB                     │ paid —
+swap  —————————— —                                           │ agent time —
+disk  ████████░░ 81% · 87.0 GB free / 467.3 GB               │ providers —
+workers cap ?↔?                                              │
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█▁▁▁▁▁▁                        │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · f focus · : palette
+↑/k ↓/j move · Tab pane · 1/2/3/4 panes · / filter · t theme · ? keys · q quit · received 5

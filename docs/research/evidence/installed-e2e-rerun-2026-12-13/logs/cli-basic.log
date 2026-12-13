@@ -1,0 +1,26 @@
+== binary ==
+-rwxr-xr-x 1 sadi sadi 155721552 Dec 13 17:42 /home/sadi/.local/opt/devweft-review/bin/devweft
+/home/sadi/.local/opt/devweft-review/bin/devweft: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=aa5e6831bed4ea27e12840a2d2c49ca99454e42c, for GNU/Linux 3.2.0, with debug_info, not stripped
+== version --json ==
+{"devweft":"0.1.0","api":"1.0.0"}
+exit:0
+== help exit ==
+exit:0
+== --help exit ==
+exit:0
+== no args ==
+devweft: missing command
+
+Usage: devweft [global options] <command> [options]
+pipestatus:2
+== bogus ==
+devweft: unknown command "boguscmd_xyz"
+
+Usage: devweft [global options] <command> [options]
+pipestatus:2
+== doctor --json ==
+{"supported":true,"paths":{"config":"/home/sadi/.local/opt/devweft-review/devweft-home-rl02/config","data":"/home/sadi/.local/opt/devweft-review/devweft-home-rl02/data","logs":"/home/sadi/.local/opt/devweft-review/devweft-home-rl02/logs","cache":"/home/sadi/.local/opt/devweft-review/devweft-home-rl02/cache"},"warnings":[],"checks":[],"sandboxLevels":[{"level":"L0","available":true,"label":"L0 (reduced isolation)"},{"level":"L1","available":true,"label":"L1"},{"level":"L2","available":true,"label":"L2 (sealed)"}],"agentPathsL1":[{"definitionId":"opencode","readOnly":["/home/sadi/.config/opencode","/home/sadi/.opencode/bin","/home/sadi/.local/opt/devweft-review/bin","/home/sadi/.local/opt/devweft-review/bin/devweft"],"writable":["/home/sadi/.local/share/opencode","/home/sadi/.local/state/opencode","/home/sadi/.cache/opencode"],"protected":["/home/sadi/.cache/opencode/bin","/home/sadi/.cache/opencode/node_modules"]},{"definitionId":"agent-manager","readOnly":["/home/sadi/.config/agent-manager","/home/sadi/.local/bin","/home/sadi/.local/opt/devweft-review/bin","/home/sadi/.local/opt/devweft-review/bin/devweft"],"writable":[],"protected":[]}],"tokenEconomizerBinds":{"readOnly":["/home/sadi/.tokeneconomizer","/home/sadi/Projects/TokenEconomizer/plugin/opencode"],"writable":[]},"platformTier":"Tier 1","outboundDestinations":[],"reviewedOverlay":{"status":"ok","detail":"no overlay file (no reviewed candidates)"},"gatewayToken":{"status":"ok","detail":"no gateway token file (no gateway configured)","configured":false},"remoteAccess":{"enabled":false,"allowedHosts":[],"sessions":[],"source":"configured"}}
+exit:0
+== about count ==
+54
+54

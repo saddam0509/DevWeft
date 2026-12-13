@@ -578,3 +578,38 @@ finding, and a held record SHALL remain surfaced on its last proven state
 - **WHEN** a tracked delivery is recorded `held` but has no usable message id
 - **THEN** the finding SHALL still name the affected session and delivery key,
   with the message id shown as unavailable rather than omitted silently
+
+### Requirement: Working candidate is probed via queued delivery
+
+The watchdog SHALL admit a higher-priority roster member that is `working` with quota history (reset passed) to the existing bounded per-target per-epoch probe, and SHALL deliver that probe only via Agent Manager queued `send`, never direct `type` or keys, so it is received at the next rest (ADR-040, DW-010).
+
+#### Scenario: Working primary receives a queued bounded probe
+
+- **WHEN** a backup holds an acked lease and a higher-priority member with quota history is `working` with its reset passed, no new banner, and probe budget remaining
+- **THEN** the planner SHALL emit exactly one bounded `probe-primary` for that member
+- **AND** the probe SHALL be sent via queued `send` (via=`send`), never via direct `type`
+
+#### Scenario: Working candidate is not re-probed inside the interval or over budget
+
+- **WHEN** a probe for the working member was sent inside `probe_interval_s`, or the per-epoch budget is spent
+- **THEN** the planner SHALL NOT emit another probe for that member in that pass
+
+### Requirement: Sustained working verifies recovery without a new banner
+
+When a quota-history member's reset has passed, it has been classified `available` while `working` for at least `handback_stable_s`, shows no new quota banner, and has no later failure event, the watchdog SHALL record `verified_ts` and classify it `available`, making it eligible for handback (ADR-040, DW-010).
+
+#### Scenario: Sustained working primary with no new banner is verified and hands back
+
+- **WHEN** the primary has quota history with a passed reset, has been working/`available` for at least `handback_stable_s`, and shows no quota banner or only the unchanged historical banner
+- **THEN** the watchdog SHALL record `verified_ts`, classify it `available`, and the ordered handback path SHALL proceed
+
+#### Scenario: Working primary showing a new banner is not verified
+
+- **WHEN** the pane shows a quota banner whose signature differs from the recorded episode
+- **THEN** the watchdog SHALL NOT record verification from sustained working
+- **AND** SHALL classify the member according to the new episode
+
+#### Scenario: Brief working does not verify
+
+- **WHEN** the member has been working/`available` for less than `handback_stable_s` since its last failed class
+- **THEN** the watchdog SHALL NOT verify recovery from sustained working alone

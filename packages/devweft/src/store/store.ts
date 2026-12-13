@@ -2696,6 +2696,10 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         clauses.push('project_id = ?');
         params.push(input.projectId);
       }
+      if (input.taskId !== undefined) {
+        clauses.push('task_id = ?');
+        params.push(input.taskId);
+      }
       if (input.afterId !== undefined) {
         clauses.push('id > ?');
         params.push(input.afterId);

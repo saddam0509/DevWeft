@@ -734,3 +734,30 @@ export async function postLearningExplain(taskId: string, projectId: string): Pr
   if (!result.ok) return result;
   return { ok: true, value: result.value as LearningExplainOutcomeView };
 }
+
+// --- R-H13 task-scoped conversation: owner steering notes. Delivery is
+// pull-based: the worker reads notes when it next calls the controller.
+
+export interface ConversationEntry {
+  at: number;
+  kind: 'note' | 'progress' | 'transition' | 'checkpoint';
+  actor: string;
+  text: string;
+  delivered?: boolean | undefined;
+}
+
+/** `GET /v1/tasks/:id/conversation` (read scope). */
+export async function getConversation(taskId: string): Promise<ApiResult<ConversationEntry[]>> {
+  const result = await getJson(`/v1/tasks/${encodeURIComponent(taskId)}/conversation`);
+  if (!result.ok) return result;
+  return { ok: true, value: (result.value as { entries?: ConversationEntry[] }).entries ?? [] };
+}
+
+/** `POST /v1/tasks/:id/notes` (local scope); the server's refusal text rides along. */
+export async function postTaskNote(taskId: string, text: string): Promise<ApiResult<{ noteId: string }> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/notes`, 'POST', { text });
+  if (!result.ok) return result;
+  const noteId = (result.value as { noteId?: unknown } | null)?.noteId;
+  if (typeof noteId !== 'string') return { ok: false, failure: classifyFailure({ kind: 'envelope', status: 502, code: 'malformed-response', message: 'The controller did not confirm the note; nothing was recorded.' }) };
+  return { ok: true, value: { noteId } };
+}

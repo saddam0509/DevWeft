@@ -4,11 +4,12 @@
 // trapped while open, Escape closes, focus restored on close. The
 // markup itself is the JSX-free `TaskSheet` in tasks-view.ts.
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { getLearningAids, getLearningExplanations, getTask, getTaskDiffWithSource, type DiffSource, type TaskDetail, type LearningAidsView, type LearningExplanationView, type StoredEventView, type TaskSummary } from './api.ts';
+import { getConversation, getLearningAids, getLearningExplanations, getTask, postTaskNote, type ConversationEntry, getTaskDiffWithSource, type DiffSource, type TaskDetail, type LearningAidsView, type LearningExplanationView, type StoredEventView, type TaskSummary } from './api.ts';
 import { classifyFailure, type FailureState } from './failure.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
 import { failedCheckIdFromEvents } from './learning.ts';
 import { TaskSheet } from './tasks-view.ts';
+import { ConversationSection, canSend, composedText } from './conversation.ts';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -27,13 +28,23 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
   const [learningExplanations, setLearningExplanations] = useState<LearningExplanationView[]>([]);
   const [diff, setDiff] = useState<string | null>(null);
   const [diffSource, setDiffSource] = useState<DiffSource | null>(null);
+  const [conversation, setConversation] = useState<ConversationEntry[]>([]);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const returnFocusRef = useRef<Element | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
+  const loadConversation = useCallback(async (): Promise<void> => {
+    const result = await getConversation(task.id);
+    if (result.ok) setConversation(result.value);
+  }, [task.id]);
+
   useEffect(() => {
     let cancelled = false;
+    void loadConversation();
     void (async () => {
       const result = await getTask(task.id);
       if (cancelled) return;
@@ -64,6 +75,7 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
         const parsed = JSON.parse(ev.data) as StoredEventView;
         if (parsed.taskId === task.id) {
           setEvents((prev) => [...prev.slice(-199), parsed]);
+          void loadConversation();
         }
       } catch { /* malformed frame: ignore, stay inert */ }
     };
@@ -71,7 +83,7 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
       if (!cancelled) setFailure(classifyFailure({ kind: 'network' }));
     };
     return () => { cancelled = true; source.close(); };
-  }, [task.id]);
+  }, [task.id, loadConversation]);
 
   // Focus management: move focus in on open, trap Tab, Escape closes,
   // restore focus to the opener on unmount.
@@ -130,6 +142,19 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
     </div>
   );
 
+  const send = useCallback((): void => {
+    const text = composedText(draft);
+    if (text === '') return;
+    setSending(true);
+    setNoteError(null);
+    void (async () => {
+      const result = await postTaskNote(task.id, text);
+      setSending(false);
+      if (result.ok) { setDraft(''); void loadConversation(); }
+      else setNoteError(result.serverMessage ?? result.failure.message);
+    })();
+  }, [draft, task.id, loadConversation]);
+
   const close = useCallback(() => onClose(), [onClose]);
 
   return (
@@ -144,6 +169,15 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
         learningAids,
         learningExplanations,
         failedCheckId: failedCheckIdFromEvents(events),
+        conversation: ConversationSection({
+          entries: conversation,
+          status: shown.status,
+          draft,
+          sending,
+          error: noteError,
+          onDraft: setDraft,
+          onSend: send,
+        }),
         children,
       })}
     </div>

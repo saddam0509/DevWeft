@@ -232,6 +232,8 @@ export interface TaskSheetProps {
   failedCheckId?: string | null;
   /** R-H10: where the shown diff came from. */
   diffSource?: DiffSource | null;
+  /** R-H13: the Conversation section (rendered after Task contract). */
+  conversation?: ReactNode;
 }
 
 /**
@@ -240,7 +242,7 @@ export interface TaskSheetProps {
  * lifecycle timeline, diff, evidence, and the caller's actions.
  * All task text is inert.
  */
-export function TaskSheet({ task, diff, diffContent, events, now, onClose, children, learningAids, learningExplanations, gitAction, failedCheckId, diffSource }: TaskSheetProps): ReactElement {
+export function TaskSheet({ task, diff, diffContent, events, now, onClose, children, learningAids, learningExplanations, gitAction, failedCheckId, diffSource, conversation }: TaskSheetProps): ReactElement {
   const stamp = now ?? Date.now();
   const timeline = taskTimeline(task);
   const age = taskAgeSource(task);
@@ -359,6 +361,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
                     ? h('p', null, c.lines[0])
                     : h('ul', null, c.lines.map((l, i) => h('li', { key: i }, l))))),
           ),
+      conversation ?? null,
       h(
         'section',
         { className: 'sheet-section', 'aria-labelledby': 'task-sheet-diff' },

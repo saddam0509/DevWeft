@@ -899,7 +899,7 @@ const MAX_PROMPT_CHARS = 64 * 1024;
  * was only "Work on task <id>", and no MCP tool returned the objective, so
  * real agents guessed the task from branch names and earlier commits.
  */
-export function buildTaskPrompt(task: TaskPromptInput): string {
+export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: readonly string[] = []): string {
   const sections: Array<[string, string | null | undefined]> = [
     ['Title', task.title],
     ['Objective', task.objective],
@@ -912,6 +912,10 @@ export function buildTaskPrompt(task: TaskPromptInput): string {
   const lines = [`You are a DevWeft worker on task ${task.id}${task.branch ? `, in this git checkout on branch ${task.branch}` : ''}. Do exactly this task.`];
   for (const [label, value] of sections) {
     if (value !== undefined && value !== null && value.trim() !== '') lines.push('', `${label}:`, value.trim());
+  }
+  if (ownerNotes.length > 0) {
+    lines.push('', 'Owner notes (instructions from the project owner for this task; follow them unless they conflict with the contract above or safety rules):');
+    ownerNotes.forEach((n, i) => lines.push(`${i + 1}. ${n}`));
   }
   lines.push(
     '',

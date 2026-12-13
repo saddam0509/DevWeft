@@ -875,6 +875,53 @@ export function resolveAgentLaunchPaths(
 }
 
 // ---------------------------------------------------------------------------
+// Task prompt (R-C02)
+// ---------------------------------------------------------------------------
+
+/** Task contract fields the worker prompt carries (a subset of the store's TaskRow). */
+export interface TaskPromptInput {
+  id: string;
+  title?: string | null;
+  objective?: string | null;
+  sourceRequirement?: string | null;
+  scopeIn?: string | null;
+  scopeOut?: string | null;
+  acceptanceCriteria?: string | null;
+  expectedTests?: string | null;
+  branch?: string | null;
+}
+
+// shortcut: the prompt rides one argv element (Linux caps one at 128 KiB); longer contracts are cut, upgrade to a prompt file if tasks grow that large.
+const MAX_PROMPT_CHARS = 64 * 1024;
+
+/**
+ * R-C02: the worker's prompt is its task contract. Before this the prompt
+ * was only "Work on task <id>", and no MCP tool returned the objective, so
+ * real agents guessed the task from branch names and earlier commits.
+ */
+export function buildTaskPrompt(task: TaskPromptInput): string {
+  const sections: Array<[string, string | null | undefined]> = [
+    ['Title', task.title],
+    ['Objective', task.objective],
+    ['Acceptance criteria', task.acceptanceCriteria],
+    ['In scope', task.scopeIn],
+    ['Out of scope', task.scopeOut],
+    ['Expected tests', task.expectedTests],
+    ['Source requirement', task.sourceRequirement],
+  ];
+  const lines = [`You are a DevWeft worker on task ${task.id}${task.branch ? `, in this git checkout on branch ${task.branch}` : ''}. Do exactly this task.`];
+  for (const [label, value] of sections) {
+    if (value !== undefined && value !== null && value.trim() !== '') lines.push('', `${label}:`, value.trim());
+  }
+  lines.push(
+    '',
+    'When the work meets the acceptance criteria and is committed on this branch, call the DevWeft MCP tool task_complete. Do not change files outside the task, and do not push.',
+  );
+  const prompt = lines.join('\n');
+  return prompt.length > MAX_PROMPT_CHARS ? `${prompt.slice(0, MAX_PROMPT_CHARS)}\n[task contract truncated]` : prompt;
+}
+
+// ---------------------------------------------------------------------------
 // Environment
 // ---------------------------------------------------------------------------
 

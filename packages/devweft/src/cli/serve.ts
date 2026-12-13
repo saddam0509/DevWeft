@@ -30,7 +30,7 @@ import { buildSupervisionView, createController, createLinuxProcessIdentityProbe
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
 import { createCheckoutProvider } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
-import { agentManagerDefinition, createAgentManagerExecutionBackend, createProcessExecutionBackend, mcpLaunchCommand, opencodeDefinition } from '../execution/index.ts';
+import { agentManagerDefinition, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, mcpLaunchCommand, opencodeDefinition } from '../execution/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -900,6 +900,8 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         // Names pass on only after successful activation (M3-08 decision 3).
         skills: selectedSkills,
         level,
+        // R-C02: the agent must be told its task contract.
+        prompt: buildTaskPrompt(row),
         mcpServerPath: options.mcpServerPath ?? mcpLaunchCommand(),
         ...(process.platform !== 'win32'
           ? { attemptSocketPath: socketPath, capability }

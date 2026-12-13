@@ -6,7 +6,7 @@ import {
   beginSteer, createTuiModel, frameLines, helpText, setConversation, setProject, setSteerText, setTasks,
   submitSteer, cancelSteer, tuiActionForKey, TUI_HELP_LINE,
 } from './model.ts';
-import { conversationLine, oneLine, parseConversation, STEER_QUEUED } from './conversation.ts';
+import { conversationLine, isTerminalStatus, oneLine, parseConversation, STEER_QUEUED } from './conversation.ts';
 
 const NOW = Date.parse('2026-12-14T10:00:00Z');
 const E = (kind: 'note' | 'progress' | 'transition' | 'checkpoint', text: string, delivered?: boolean) => ({ at: NOW, kind, actor: 'x', text, delivered });
@@ -75,7 +75,7 @@ test('terminal states cannot be steered', () => {
   for (const st of ['done', 'integrated', 'approved-merge', 'rejected', 'failed']) {
     const s = beginSteer(base(st));
     assert.equal(s.steering, null);
-    assert.equal(s.approvalMessage, `task is ${st}; it can no longer be steered`);
+    assert.equal(s.approvalMessage, `task is ${st}; no further worker attempt will read a note`);
   }
 });
 
@@ -138,4 +138,9 @@ test('n then Enter posts the note and shows the queued line; 4xx message shows i
     await wait(/note too long/);
   } finally { inst.unmount(); }
   assert.ok(STEER_QUEUED.length > 0);
+});
+
+test('awaiting-review cannot be steered: no further attempt reads notes (R-K16 F4)', () => {
+  assert.equal(isTerminalStatus('awaiting-review'), true);
+  assert.equal(isTerminalStatus('checkpointed'), false);
 });

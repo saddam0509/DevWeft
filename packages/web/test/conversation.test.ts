@@ -17,6 +17,8 @@ test('composer rules: trims, strips controls, blocks empty/oversized/terminal/in
   assert.equal(canSend('ok', 'running', false), true);
   assert.equal(isTerminalStatus('rejected'), true);
   assert.equal(isTerminalStatus('running'), false);
+  assert.equal(isTerminalStatus('awaiting-review'), true); // no further attempt reads notes
+  assert.equal(isTerminalStatus('retryable'), false);
 });
 
 test('actor labels', () => {
@@ -58,6 +60,6 @@ test('renders entries with delivery tags, composer label, placeholder and the pu
 test('terminal task: composer disabled with the reason', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await render({ status: 'integrated', draft: '', sending: false, error: null, entries: [] });
   assert.match(html, /<textarea[^>]*disabled/);
-  assert.match(html, /This task is integrated; it can no longer be steered/);
+  assert.match(html, /This task is integrated; no further worker attempt will read a note/);
   assert.match(html, /<button[^>]*disabled/);
 });

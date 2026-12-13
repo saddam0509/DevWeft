@@ -1608,8 +1608,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
               return;
             }
-            if (['done', 'integrated', 'approved-merge', 'rejected', 'failed'].includes(task.status)) {
-              writeEnvelope(res, 409, 'task-terminal', `task is ${task.status}; it can no longer be steered`, redactor);
+            // Only a worker attempt reads notes: refuse when none can run again (R-K16 F4: awaiting-review accepted, never delivered).
+            if (!['draft', 'ready', 'leased', 'running', 'checkpointed', 'blocked', 'retryable'].includes(task.status)) {
+              writeEnvelope(res, 409, 'task-terminal', `task is ${task.status}; no further worker attempt will read a note`, redactor);
               return;
             }
             let parsed: unknown = null;

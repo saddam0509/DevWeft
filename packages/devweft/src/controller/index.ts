@@ -4,7 +4,7 @@
 // worker spawning (M1-10), checkout (M1-09), HTTP API (M1-07), CLI (M1-11)
 // and restart reconciliation (M1-12) consume this port later.
 export { createController, buildSupervisionView } from './controller.ts';
-export { NOTE_MAX_CHARS, cleanNoteText, countPendingNotes, listTaskNotes, markNotesDelivered, takePendingNotes } from './notes.ts';
+export { NOTE_MAX_CHARS, cleanNoteText, countPendingNotes, listTaskNotes, markNotesDelivered, promptNotes, takePendingNotes } from './notes.ts';
 export type { TaskNote } from './notes.ts';
 export { classifyEmptyQueue } from './classify.ts';
 export type { ClassifyInput } from './classify.ts';

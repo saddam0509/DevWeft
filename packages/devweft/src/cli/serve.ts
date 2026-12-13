@@ -26,7 +26,7 @@ import { createOmniRouteGateway } from '../gateway/index.ts';
 import type { Gateway } from '../gateway/index.ts';
 import { buildCandidates } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
-import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, listTaskNotes, markNotesDelivered, reconcileStartup } from '../controller/index.ts';
+import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
 import { createCheckoutProvider } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
@@ -892,7 +892,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     }
 
     // R-H13: undelivered owner notes go into this attempt's prompt; marked delivered only once it starts.
-    const ownerNotes = listTaskNotes(store, taskId).filter((n) => !n.delivered);
+    const ownerNotes = promptNotes(store, taskId);
     let handle: ExecutionHandle;
     try {
       handle = await backend.start({
@@ -904,7 +904,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         skills: selectedSkills,
         level,
         // R-C02: the agent must be told its task contract.
-        prompt: buildTaskPrompt(row, ownerNotes.map((n) => n.text)),
+        prompt: buildTaskPrompt(row, ownerNotes.notes),
         mcpServerPath: options.mcpServerPath ?? mcpLaunchCommand(),
         ...(process.platform !== 'win32'
           ? { attemptSocketPath: socketPath, capability }
@@ -922,7 +922,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       });
       return { taskId, token: lease.token, attempt: attemptNo, outcome: 'refused', reason };
     }
-    markNotesDelivered(store, taskId, attemptId, ownerNotes);
+    markNotesDelivered(store, taskId, attemptId, ownerNotes.undelivered);
 
     // Record durable process identity for the launched attempt (pid from
     // the sandbox handle, /proc start ticks + boot id on Linux) so a restart

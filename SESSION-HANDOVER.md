@@ -22,11 +22,11 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 - Watchdog runs the R-B04 build (sha `97a89fa2…`, matching the tree).
 
 **Owner review environment** (keep it running; never use it for QA):
-- Installed SEA `~/.local/opt/devweft-review/bin/devweft`, rebuilt from `908568d` (R-K03, sha `f76683a5…`, `bin/SHA256SUMS` beside it). Earlier builds are kept as `bin/devweft.8057345c` and `bin/devweft.f9afcdf` for rollback.
+- Installed SEA `~/.local/opt/devweft-review/bin/devweft`, rebuilt from `041a7d0` (R-K04, with the R-C01 and R-M06 fixes; `bin/SHA256SUMS` beside it). Earlier builds are kept as `bin/devweft.f76683a5`, `bin/devweft.8057345c` and `bin/devweft.f9afcdf` for rollback.
 - Prefix modes tightened (R-M01 F-02).
 - Data lives in the default dirs; backups are `~/.local/share/devweft.bak-2026-12-13` and `~/.config/devweft.bak-2026-12-13`.
 - Managed terminals:
-  - `devweft-demo-serve`: `devweft serve` → `http://127.0.0.1:42825` (sign in with `devweft ui`; each link works once).
+  - `devweft-demo-serve`: `devweft serve` → `http://127.0.0.1:38713` (sign in with `devweft ui`; each link works once).
   - `devweft-demo-tui`: `devweft tui` (Mission Control).
   - `devweft-website-preview`: `vite preview` → `http://127.0.0.1:4173/`, serving the slice-3 build.
 
@@ -58,7 +58,7 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 - The owner's installed binary (R-K03) predates both fixes: reinstall it next (R-K04).
 
 **Next:**
-1. R-K04: reinstall the owner's review install from the current tree.
+1. R-K04 done (serve at http://127.0.0.1:38713).
 2. OA-23: AGENTS.md standing authorisation plus narrow Codex rules (R-B05).
 3. OA-24: build the emblem and light wordmark for owner review.
 

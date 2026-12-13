@@ -337,3 +337,10 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - Owner instances were restarted:
   - `devweft serve` now listens on **`127.0.0.1:42825`** (loopback only per `ss`; unauthenticated `/v1/version` returns 401).
   - The TUI was restarted.
+
+## 10. R-K04 reinstall (R-C01 + R-M06 fixes)
+
+- **Built from:** `041a7d0` (Node v26.15.0 SEA). SHA-256 `7fa30f08e73e32de4191e09ae2f593894c653bdafcaccf7e7ebe6c9b9801736d`; `bin/SHA256SUMS` refreshed; `sha256sum -c` OK; mode 0700.
+- **Rollback copy:** the previous R-K03 binary is kept as `bin/devweft.f76683a5`.
+- **Serve:** restarted in terminal `devweft-demo-serve`; it now listens on `http://127.0.0.1:38713`. The TUI (`devweft-demo-tui`) reconnected without a restart. `devweft status` reports controller 0.1.0, API 1.0.0.
+- **Not rebuilt:** the website preview build the owner is reviewing (http://127.0.0.1:4173/).

@@ -797,6 +797,17 @@ test('human-readable event sentences and folded scheduler noise (scenarios: Even
     humanEventText({ id: 4, kind: 'attempt-exited', taskId: 'greet', payload: { attempt: 1, reason: 'completed' } }),
     '■ greet attempt 1 exited · completed',
   );
+  // R-B07: a `transition-refused` carrying from/to keeps the pair; one
+  // without them (protected-approval gate) renders only the reason — never
+  // a fabricated `? → ?`.
+  assert.equal(
+    humanEventText({ id: 5, kind: 'transition-refused', taskId: 'run1', payload: { from: 'ready', to: 'ready', reason: 'cli-resume' } }),
+    '✖ run1 transition refused · ready → ready (cli-resume)',
+  );
+  assert.equal(
+    humanEventText({ id: 6, kind: 'transition-refused', taskId: 'fin1', payload: { reason: 'protected-approval-unavailable' } }),
+    '✖ fin1 transition refused (protected-approval-unavailable)',
+  );
   // Item 3: repeated capacity changes fold into one dimmed counter line;
   // the received total still counts every event.
   let state = createTuiModel();

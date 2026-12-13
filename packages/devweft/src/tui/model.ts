@@ -494,8 +494,17 @@ export function humanEventText(event: Record<string, unknown>): string {
       const verdict = str('verdict');
       return `${verdict === 'pass' ? '✓' : '◐'}${who} reviewed (${verdict || 'queued'})`;
     }
-    case 'transition-refused':
-      return `✖${who} transition refused · ${str('from') || '?'} → ${str('to') || '?'}${str('reason') ? ` (${str('reason')})` : ''}`;
+    case 'transition-refused': {
+      // A refusal may legitimately omit from/to (e.g. the protected-merge
+      // approval gate, where no transition was ever requested): render the
+      // reason alone rather than a fake `? → ?` (R-B07). When both states
+      // are present — the controller chokepoint always carries them — the
+      // `from → to` pair reads as before.
+      const from = str('from');
+      const to = str('to');
+      const states = from !== '' && to !== '' ? ` · ${from} → ${to}` : '';
+      return `✖${who} transition refused${states}${str('reason') ? ` (${str('reason')})` : ''}`;
+    }
     case 'supervision.escalated':
       return `✖${who} supervision escalated${str('reason') ? ` · ${str('reason')}` : ''}`;
     case 'concurrency-changed': {

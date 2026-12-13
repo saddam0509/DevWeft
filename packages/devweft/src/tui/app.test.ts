@@ -56,6 +56,25 @@ function makeHarness(): Harness {
 
 const tick = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Bounded conditional wait (R-B07): Ink/React commit frames asynchronously,
+ * so fixed sleeps flake under full-suite CPU load — the frame carrying the
+ * asserted text simply had not flushed within the old fixed `tick()`.
+ * Poll on the (monotonic) clock with a generous, bounded deadline instead,
+ * then assert exactly as before. Checking on a short cadence keeps the
+ * common case fast; the deadline only bites under load.
+ */
+async function waitForOutput(output: () => string, pattern: RegExp, label: string, timeoutMs = 10_000): Promise<string> {
+  const deadline = performance.now() + timeoutMs;
+  let last = output();
+  while (!pattern.test(last) && performance.now() < deadline) {
+    await tick(10);
+    last = output();
+  }
+  assert.match(last, pattern, `timed out waiting for ${label}`);
+  return last;
+}
+
 function fakeSource(): {
   follow: (h: { onStatus: (s: TuiConnection) => void; onEvents: (e: readonly Record<string, unknown>[]) => void }) => () => void;
   emit: (batch: readonly Record<string, unknown>[]) => void;
@@ -86,15 +105,14 @@ test('renders bounded events, status bar and help line (scenario: Flood of lines
     scopes: ['local'],
   }, { stdout: h.stdout, stdin: h.stdin });
   try {
-    await tick(150);
+    await waitForOutput(h.output, /connected/, 'initial connected frame');
     const burst: Array<Record<string, unknown>> = [];
     for (let i = 1; i <= 500; i += 1) burst.push({ id: i, kind: 'log', payload: { line: `event line ${i}` } });
     source.emit(burst);
-    await tick(200);
+    await waitForOutput(h.output, /received 500/, 'burst frame with received 500');
     // Events tab shows the folded window with the received counter (item 3).
     h.write('4');
-    await tick(200);
-    const out = h.output();
+    const out = await waitForOutput(h.output, /event line 500/, 'events pane showing event line 500');
     assert.match(out, /connected/);
     assert.match(out, /received 500/);
     assert.match(out, /event line 500/);

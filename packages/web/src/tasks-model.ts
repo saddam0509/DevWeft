@@ -123,9 +123,9 @@ export function taskAgeSource(task: TaskSummary): string | number | null {
   return null;
 }
 
-/** Attempt label ("attempt 2"); unknown attempts render "—". */
+/** Attempt number ("2"); unknown attempts render "—". */
 export function taskAttemptLabel(task: TaskSummary): string {
-  return typeof task.attempt === 'number' && Number.isFinite(task.attempt) ? `attempt ${task.attempt}` : '—';
+  return typeof task.attempt === 'number' && Number.isFinite(task.attempt) ? String(task.attempt) : '—';
 }
 
 /**
@@ -150,6 +150,7 @@ function matchesQuery(task: TaskSummary, needle: string): boolean {
     task.status,
     taskModel(task) ?? '',
     taskRole(task) ?? '',
+    task.owner ?? '',
   ];
   return haystacks.some((h) => h.toLowerCase().includes(needle));
 }
@@ -158,7 +159,7 @@ function matchesQuery(task: TaskSummary, needle: string): boolean {
  * Filter by state facet and search text. `filter === 'all'` keeps
  * every state; a specific state keeps only that status. The search
  * is a case-insensitive substring over id, title/objective, status,
- * model and role.
+ * model, role and owner.
  */
 export function filterTasks(
   tasks: readonly TaskSummary[],

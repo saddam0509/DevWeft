@@ -1,5 +1,5 @@
 // Tasks view markup (M9-01 correction 1): a desktop table (id,
-// title, state chip, model, role, attempt, relative age) with state
+// title, state chip, owner, attempt, relative age) with state
 // filter chips carrying counts and a search field; on phones the
 // same `<table>` restyles into cards via CSS (no dual markup — the
 // About-licences pattern). Clicking a row (or the id/title text link)
@@ -81,24 +81,13 @@ export function TasksView({
     );
   };
 
-  // Correction 2: a KNOWN model/role keeps its chip; unknown renders
-  // a muted dash (tooltip + sr text "not assigned yet"), no chip —
-  // an "unknown" chip repeated on every row is noise.
-  const cellFor = (value: string | null, chipClass: string, label: string): ReactNode => (
-    value !== null
-      ? h('span', { className: chipClass }, value)
-      : h('span', { className: 'cell-empty', title: 'not assigned yet', 'aria-label': `${label}: not assigned yet` }, '—')
-  );
-  const modelCell = (task: TaskSummary): ReactNode => cellFor(taskModel(task), 'model-chip', 'Model');
-  const roleCell = (task: TaskSummary): ReactNode => cellFor(taskRole(task), 'role-chip', 'Role');
-
   const rows = visible.map((task) =>
     h(
       'tr',
       { key: task.id, className: 'task-row', onClick: () => onOpenTask(task) },
       h(
         'td',
-        { 'data-label': 'Task' },
+        { 'data-label': 'ID', className: 'task-id' },
         h(
           'button',
           {
@@ -109,14 +98,17 @@ export function TasksView({
           },
           task.id,
         ),
-        h('span', { className: 'task-row-title' }, ` — ${taskTitle(task)}`),
       ),
+      h('td', { 'data-label': 'Title', className: 'task-title', title: taskTitle(task) }, taskTitle(task)),
       h('td', { 'data-label': 'State' }, h(StateChip, { state: task.status })),
-      // Correction 2: unknown model/role is a muted dash, not a chip —
-      // an "unknown" chip on every row is noise. Known values keep chips.
-      h('td', { 'data-label': 'Model' }, modelCell(task)),
-      h('td', { 'data-label': 'Role' }, roleCell(task)),
-      h('td', { 'data-label': 'Attempt' }, taskAttemptLabel(task)),
+      h(
+        'td',
+        { 'data-label': 'Owner' },
+        task.owner
+          ? task.owner
+          : h('span', { className: 'cell-empty', 'aria-label': 'no owner' }, '—'),
+      ),
+      h('td', { 'data-label': 'Attempt', className: 'task-attempt' }, taskAttemptLabel(task)),
       h('td', { 'data-label': 'Updated' }, ageCell(task)),
     ),
   );
@@ -159,7 +151,7 @@ export function TasksView({
         h('input', {
           type: 'search',
           'aria-label': 'Search tasks',
-          placeholder: 'Search id, title, model…',
+          placeholder: 'Search id, title, owner…',
           value: query,
           onChange: (e: React.ChangeEvent<HTMLInputElement>) => onQueryChange?.(e.target.value),
         }),
@@ -200,10 +192,10 @@ export function TasksView({
             h(
               'tr',
               null,
-              h('th', { scope: 'col' }, 'Task'),
+              h('th', { scope: 'col' }, 'ID'),
+              h('th', { scope: 'col' }, 'Title'),
               h('th', { scope: 'col' }, 'State'),
-              h('th', { scope: 'col' }, 'Model'),
-              h('th', { scope: 'col' }, 'Role'),
+              h('th', { scope: 'col' }, 'Owner'),
               h('th', { scope: 'col' }, 'Attempt'),
               h('th', { scope: 'col' }, 'Updated'),
             ),

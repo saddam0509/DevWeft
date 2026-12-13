@@ -205,6 +205,28 @@ test('task status via GET includes status, lease token, expiry and attempt', asy
   }
 });
 
+test('task list rows carry the current lease owner, null when unleased (R-H05)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-owner-'));
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(join(dir, 'devweft.db'));
+  store.insertTask({ id: 't1', projectId: 'p1', status: 'leased', attempt: 1 });
+  store.insertTask({ id: 't2', projectId: 'p1', status: 'draft', attempt: 1 });
+  assert.ok(store.acquireLease({ taskId: 't1', owner: 'worker-1', ttlMs: 60_000 }));
+  const server = createApiServer({ store, tokenFile, devweftVersion: '0.1.0-test' });
+  const { port } = await server.listen();
+  try {
+    const res = await request(port, 'GET', '/v1/tasks?project=p1', { headers: { authorization: `Bearer ${token}` } });
+    const rows = (JSON.parse(res.body) as { tasks: { id: string; owner: string | null }[] }).tasks;
+    assert.equal(rows.find((r) => r.id === 't1')?.owner, 'worker-1');
+    assert.equal(rows.find((r) => r.id === 't2')?.owner, null);
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('write endpoints without an injected handler return 501 not-implemented in the envelope', async () => {
   await withServer(async ({ port, auth }) => {
     const res = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{"objective":"x"}' });

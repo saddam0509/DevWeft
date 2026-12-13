@@ -4286,5 +4286,236 @@ class HandbackRecoveryEpoch9(unittest.TestCase):
         self.assertEqual(hb.get("to_id"), "bak1")
 
 
+class WorkingPrimaryRecovery(unittest.TestCase):
+    """R-B02 (ops-watchdog-working-primary-recovery): a recovered higher-priority
+    architect that is `working` (owner-woken after a quota episode) must become
+    eligible for the bounded probe and for verification/handback, without ever
+    injecting text mid-turn and without clearing on a new quota banner."""
+
+    def setUp(self):
+        orig = w._git_state_for_integration
+        w._git_state_for_integration = lambda _cfg: {"merge_in_progress": False, "clean": True}
+        self.addCleanup(setattr, w, "_git_state_for_integration", orig)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.fx = Path(self.tmp.name) / "fx"
+        self.fx.mkdir()
+        self.env = {"DEVWEFT_WATCHDOG_HOME": str(Path(self.tmp.name) / "home"),
+                    "DEVWEFT_WATCHDOG_FIXTURE": str(self.fx)}
+        self.old = {k: os.environ.get(k) for k in self.env}
+        os.environ.update(self.env)
+        w.ensure_home()
+        w.save_json(w.home() / "config.json", {"quota_timezone": "Asia/Dhaka", "mode": "active"})
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def sent(self):
+        p = self.fx / "sent.jsonl"
+        return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
+
+    def _clock(self, ts):
+        from unittest.mock import patch
+        return patch.object(w.time, "time", return_value=ts)
+
+    # ---- planner-level: _bounded_probe admits a working quota-history member ----
+
+    def _backup_lease(self, **extra):
+        lease = arch_lease("bak1", "architect-backup")
+        lease.update({"role": "backup", "epoch": 2, "acked_epoch": 2})
+        lease.update(extra)
+        return lease
+
+    def test_planner_probes_working_primary_with_passed_reset(self):
+        # R-B02 core defect: primary recovered and is `working` (owner-woken);
+        # class is available (classify() working) with quota history and a passed
+        # reset. The planner must emit exactly one bounded probe for it.
+        hist = {"architect": [(NOW - 4000, "quota"), (NOW - 900, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        a = plan(lease=self._backup_lease(), hist=hist,
+                 cls=classes(arch1="available", bak1="available"),
+                 resets_by_name={"architect": NOW - 600})
+        probes = [x for x in a if x.get("kind") == "probe-primary"]
+        self.assertEqual(len(probes), 1, a)
+        self.assertEqual(probes[0].get("to_name"), "architect")
+        self.assertEqual(probes[0].get("to_id"), "arch1")
+
+    def test_planner_probe_bounds_apply_to_working_primary(self):
+        hist = {"architect": [(NOW - 4000, "quota"), (NOW - 900, "available")],
+                "architect-backup": [(NOW - 4000, "available")]}
+        # inside probe_interval_s of the last probe: no second probe
+        recent = self._backup_lease(probe={"architect": {"epoch": 2, "n": 1,
+                                                          "t": w.iso_ts(NOW - 60),
+                                                          "session_id": "arch1",
+                                                          "nonce": "n1"}})
+        a = plan(lease=recent, hist=hist, cls=classes(arch1="available", bak1="available"),
+                 resets_by_name={"architect": NOW - 600})
+        self.assertNotIn("probe-primary", kinds_of(a))
+        # budget spent for this epoch (reserved after the reset, so the
+        # due-reset re-fire rule does not apply): no probe
+        spent = self._backup_lease(probe={"architect": {"epoch": 2, "n": 12,
+                                                         "t": w.iso_ts(NOW - 100),
+                                                         "session_id": "arch1",
+                                                         "nonce": "n1"}})
+        a = plan(lease=spent, hist=hist, cls=classes(arch1="available", bak1="available"),
+                 resets_by_name={"architect": NOW - 600})
+        self.assertNotIn("probe-primary", kinds_of(a))
+        # known future reset still hard-gates the working member
+        a = plan(lease=self._backup_lease(), hist=hist,
+                 cls=classes(arch1="available", bak1="available"),
+                 resets_by_name={"architect": NOW + 3600})
+        self.assertNotIn("probe-primary", kinds_of(a))
+
+    def test_working_probe_delivery_is_queued_send_never_type(self):
+        # Safety (a): a probe for a *working* target must go via queued `send`
+        # (Agent Manager holds it until rest) even for a direct-type tool;
+        # an idle target keeps its existing routing. No keys are ever used.
+        entries = roster(live_entries(
+            arch1={"name": "architect", "tool": "cursor", "status": "working",
+                   "running": True, "archived": False, "alive": True}))
+        lease = self._backup_lease()
+        w.save_lease(lease)
+        state = {}
+        done = []
+        out = w._apply_lease_plan(
+            [{"kind": "probe-primary", "to_id": "arch1", "to_name": "architect", "n": 1}],
+            lease, state, entries, cfg(), False, done)
+        self.assertIsNotNone(out)
+        rows = self.sent()
+        self.assertEqual(len(rows), 1, rows)
+        self.assertEqual(rows[0]["to"], "arch1")
+        self.assertEqual(rows[0]["via"], "send")  # never "type" into a working pane
+        # idle cursor target: existing direct-type routing is preserved
+        entries2 = roster(live_entries(
+            arch1={"name": "architect", "tool": "cursor", "status": "idle",
+                   "running": True, "archived": False, "alive": True}))
+        lease2 = self._backup_lease()
+        w.save_lease(lease2)
+        (self.fx / "sent.jsonl").write_text("")
+        out2 = w._apply_lease_plan(
+            [{"kind": "probe-primary", "to_id": "arch1", "to_name": "architect", "n": 1}],
+            lease2, {}, entries2, cfg(), False, [])
+        self.assertIsNotNone(out2)
+        rows2 = self.sent()
+        self.assertEqual(len(rows2), 1, rows2)
+        self.assertEqual(rows2[0]["via"], "type")
+
+    # ---- end-to-end through check(): sustained working verifies, new banner withholds ----
+
+    def _working_primary_fixture(self, pane, working_since_delta=700, reset_delta=-600,
+                                 probe=None, holder="bak1", holder_name="architect-backup",
+                                 epoch=2):
+        now = datetime(2026, 12, 13, 6, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        old_banner = "You've hit your usage limit. Upgrade to Pro or try again at 4:40 PM."
+        import hashlib as _h
+        sig = _h.sha256(old_banner.encode()).hexdigest()
+        snap = {"sessions": [
+            sess("arch1", "working", running=True, tool="claude", name="architect"),
+            sess("bak1", "idle", running=True, tool="codex", name="architect-backup"),
+            sess("cur1", "idle", running=True, tool="cursor", name="architect-backup-cursor"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text(pane)
+        (self.fx / "pane-bak1.txt").write_text("idle\n")
+        (self.fx / "pane-cur1.txt").write_text("idle\n")
+        lease = arch_lease(holder, holder_name, role="backup", epoch=epoch,
+                           acked_epoch=epoch, since=w.iso_ts(now - 1000))
+        if probe is not None:
+            lease["probe"] = probe
+        w.save_lease(lease)
+        state = {"lease_class_history": {"architect": [[now - 4000, "quota"]]},
+                 "quota_evidence_by_name": {"architect": {
+                     "last_ts": now - 500, "reset_ts": now + reset_delta,
+                     "banner_hash": sig, "first_ts": now - 4000, "session_id": "arch1"}},
+                 "working_runs": {"architect": now - working_since_delta}}
+        w.save_json(w.home() / "state.json", state)
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        return now
+
+    def test_sustained_working_primary_no_new_banner_verifies(self):
+        # R-B02 end-to-end: owner-woken primary, working for >= handback_stable_s
+        # after its reset, pane shows no banner -> verified and handed back path.
+        now = self._working_primary_fixture("Reviewing the change...\n")
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect") or {}
+        self.assertIn("verified_ts", rec, rec)
+        self.assertEqual(state["architect_classifications"].get("arch1"), "available", r)
+        # handback path is engaged (pending toward the recovered primary)
+        lease = w.load_lease()
+        self.assertEqual(lease.get("state"), "handback-pending", lease)
+        self.assertEqual(lease.get("handback_target"), "architect", lease)
+        log = (w.home() / "watchdog.log").read_text()
+        self.assertIn("working-recovery", log)
+
+    def test_sustained_working_primary_with_new_banner_not_verified(self):
+        # Safety (b): a NEW banner (different signature) still withholds
+        # verification from sustained working, exactly as in R-B01.
+        now = self._working_primary_fixture(
+            "You've hit your usage limit. Try again at 11:55 PM.\n")
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect") or {}
+        self.assertNotIn("verified_ts", rec, rec)
+        self.assertNotEqual(state["architect_classifications"].get("arch1"), "available", r)
+        lease = w.load_lease()
+        self.assertNotEqual(lease.get("handback_target"), "architect", lease)
+
+    def test_brief_working_primary_not_verified(self):
+        # Brief working (< handback_stable_s) never verifies on the sustained
+        # path alone: the D1 overlay keeps it `quota` and no handback starts.
+        now = self._working_primary_fixture("Reviewing the change...\n",
+                                            working_since_delta=120)
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect") or {}
+        self.assertNotIn("verified_ts", rec, rec)
+        self.assertEqual(state["architect_classifications"].get("arch1"), "quota", r)
+
+    def test_working_primary_probe_then_ack_verifies_e2e(self):
+        # Primary mechanism (option 2): the queued probe reserves a nonce for
+        # the working primary; its correlated ack after the reset verifies it
+        # (R-B01 rules) and the handback path engages.
+        now = self._working_primary_fixture("Working on the review...\n",
+                                            working_since_delta=120)
+        with self._clock(now):
+            r1 = w.check()
+        lease = w.load_lease()
+        pr = (lease.get("probe") or {}).get("architect") or {}
+        self.assertTrue(pr.get("nonce"), lease.get("probe"))
+        self.assertEqual(pr.get("session_id"), "arch1")
+        probe_sends = [m for m in self.sent() if "Availability probe" in m["text"]]
+        self.assertEqual(len(probe_sends), 1, self.sent())
+        self.assertEqual(probe_sends[0]["via"], "send")
+        # brief working alone must not have verified yet
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect") or {}
+        self.assertNotIn("verified_ts", rec, rec)
+        # correlated ack from the probed session itself (clock patched so the
+        # recorded ack time is deterministic relative to the fixture reset)
+        from unittest.mock import patch
+        with self._clock(now + 30), patch.dict(os.environ, {"AGENT_MANAGER_SESSION_ID": "arch1"}):
+            self.assertEqual(w.main(["lease", "probe-ack", "--nonce", pr["nonce"]]), 0)
+        with self._clock(now + 60):
+            r2 = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect") or {}
+        self.assertIn("verified_ts", rec, rec)
+        self.assertNotEqual(state["architect_classifications"].get("arch1"), "quota", r2)
+        lease2 = w.load_lease()
+        self.assertEqual(lease2.get("state"), "handback-pending", lease2)
+        self.assertEqual(lease2.get("handback_target"), "architect", lease2)
+        # no message storm: still exactly one probe send after the second pass
+        probe_sends2 = [m for m in self.sent() if "Availability probe" in m["text"]]
+        self.assertEqual(len(probe_sends2), 1, self.sent())
+
+
 if __name__ == "__main__":
     unittest.main()

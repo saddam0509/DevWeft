@@ -521,7 +521,14 @@ def _sustained_available(sid: str | None, name: str, roster_view: dict, classifi
         if entry.get("status") == "working":
             return True
         return _ordinary_idle_ok(sid, name, roster_view, classifications, history_of_classes, now, cfg)
-    # quota history: positive post-probe evidence frame only
+    # quota history: positive post-probe evidence frame only. Durable R-B01/R-B02
+    # verification (verified_ts at/after the anchored reset, recorded in check()
+    # from a correlated probe ack, the holder's epoch ack, or sustained working)
+    # clears the episode exactly as the overlay's own rule does.
+    _ev = (evidence_by_name or {}).get(name) or {}
+    _vts, _rts = _ev.get("verified_ts"), _ev.get("reset_ts")
+    if isinstance(_vts, (int, float)) and isinstance(_rts, (int, float)) and _vts >= _rts:
+        return True
     if _probe_acked(lease, name):
         pr = _probe_entry(lease or {}, name)
         ack_t = parse_ts(pr.get("ack_t"))
@@ -910,9 +917,13 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
                 continue
             cls = (classifications or {}).get(sid)
             if cls not in ("quota", "context", "errored-sustained-candidate"):
+                # R-B02: a recovered member that is `working` (owner-woken after a
+                # quota episode) is probed too - being busy is itself evidence it
+                # is not quota-blocked. The probe is delivered via queued send
+                # only (see _apply_lease_plan), so it lands at the next rest.
                 if not (cls == "available" and _had_quota_history(name, history_of_classes)
                         and not _sustained_available(sid, name, roster_view, classifications, history_of_classes, now, cfg, lease, evidence_by_name=evidence_by_name)
-                        and (roster_view.get(sid) or {}).get("status") in ("idle", "finished")):
+                        and (roster_view.get(sid) or {}).get("status") in ("idle", "finished", "working")):
                     continue
             # Only gate on deadline when a resets view was supplied (production check()
             # always supplies one); legacy tests passing resets=None keep old behaviour.
@@ -3042,8 +3053,16 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
             if reserved is None:
                 continue
             lease = reserved
+            # R-B02 safety (a): a probe for a target that is currently `working`
+            # must never be typed into its pane mid-turn. Force queued `send`
+            # delivery (Agent Manager holds it until the next rest) regardless
+            # of tool; idle/finished targets keep their existing routing.
+            _target_status = (roster_view.get(target_id) or {}).get("status")
+            _probe_tool = session_tool(target_id, roster_view)
+            if _target_status == "working":
+                _probe_tool = None  # am_deliver routes None tool to queued send
             _send_lease_message(state, key, target_id, probe_text(lease, nonce), done, False,
-                                tool=session_tool(target_id, roster_view))
+                                tool=_probe_tool)
             # A fast response may have written the ack before send returned.
             lease = load_lease() or lease
     return lease
@@ -3213,9 +3232,39 @@ def check(dry_run: bool = False) -> dict:
                     and sig and sig == ev.get("banner_hash") and last_fail <= verified):
                 classifications[sid] = "available"
             # D1 overlay: uncleared confirmed episode dominates `working` (and any status).
-            # Legacy sustained-recovery carve-out: a member with quota history whose class
-            # has since been `available` sustained for the handback window (existing
-            # EndToEnd handback fixture) is a genuine recovery, not a bare working report.
+            # R-B02 sustained-working backstop: a member observed `working` with its
+            # reset passed, no new banner, and no later failure for at least
+            # handback_stable_s has durable recovery evidence even if no probe was
+            # ever delivered/acked. The working run is tracked durably in
+            # state["working_runs"] because this overlay rewrites the class
+            # history every pass, so class history alone can never show the run.
+            # A NEW banner signature withholds verification (R-B01 safety b).
+            elif isinstance(reset, (float, int)) and reset <= now and not (isinstance(ev.get("verified_ts"), (int, float))
+                                                          and ev["verified_ts"] >= reset):
+                _wruns = state.setdefault("working_runs", {})
+                _is_working = (roster_view.get(sid) or {}).get("status") == "working"
+                _no_new_banner = sig is None or sig == ev.get("banner_hash")
+                if _is_working and _no_new_banner and last_fail <= (reset or 0):
+                    if name not in _wruns:
+                        _wruns[name] = now
+                    _stable = int(cfg.get("handback_stable_s", DEFAULTS["handback_stable_s"]))
+                    _run_start = _wruns.get(name)
+                    # Evidence window is the post-reset portion of the working run:
+                    # busy-before-reset proves nothing (the limit may still stand).
+                    _eff_start = max(_run_start, reset) if isinstance(_run_start, (int, float)) else None
+                    if _eff_start is not None and now - _eff_start >= _stable:
+                        ev["verified_ts"] = _eff_start
+                        verified = _eff_start
+                        if classifications.get(sid) in ("available", "unknown"):
+                            classifications[sid] = "available"
+                        log("working-recovery", target_name=name, session_id=sid,
+                            verified_ts=iso_ts(_eff_start), run_start=iso_ts(_run_start))
+                    elif classifications.get(sid) in ("available", "unknown"):
+                        classifications[sid] = "quota"
+                else:
+                    _wruns.pop(name, None)
+                    if classifications.get(sid) in ("available", "unknown"):
+                        classifications[sid] = "quota"
             elif isinstance(reset, (float, int)) and not (isinstance(ev.get("verified_ts"), (int, float))
                                                           and ev["verified_ts"] >= reset):
                 if classifications.get(sid) in ("available", "unknown"):

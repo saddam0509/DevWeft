@@ -5,4 +5,4 @@
 - [x] 2.1 Fix verification condition in `check()` (accept missing or unchanged banner)
 - [x] 2.2 Holder epoch ack after reset counts as correlated evidence (`_holder_epoch_ack_t`) + 2 tests
 - [x] 3.1 Full watchdog suite green; `openspec validate --strict`
-- [ ] 4.1 Integrate, restart only the watchdog, verify running source checksum
+- [x] 4.1 Integrate (f23cd87), restart only the watchdog (16:10, sha d8058dd0 verified), live: Claude verified + holder kept at epoch 14

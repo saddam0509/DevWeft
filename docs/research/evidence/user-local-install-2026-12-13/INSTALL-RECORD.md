@@ -378,3 +378,9 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Built from:** `11f756f`. SHA-256 `95365b74344d28a80e1f4e0fd264da33a00c68a64fd11e0f70da8c46b2b2ba98`.
 - **Rollback copy:** `bin/devweft.648313c`.
 - **Serve:** restarted detached from `bin/`; it now listens on `http://127.0.0.1:46619`.
+
+## 16. R-K10 reinstall (R-I03 TUI live dashboard, R-H08 Overview workstream, R-H09 log paths)
+
+- **Built from:** `78c391a`. SHA-256 `f6e3fa30f5b634c975694054829f363e0749762466eaf4e7d85a3151b6c6755e`.
+- **Rollback copy:** `bin/devweft.11f756f`.
+- **Serve:** restarted detached from `bin/`; it now listens on `http://127.0.0.1:37465`.

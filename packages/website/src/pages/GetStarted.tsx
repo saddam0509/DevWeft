@@ -92,11 +92,11 @@ export function GetStarted() {
         </div>
         <img
           src={PRODUCT_ASSETS.settingsDark}
-          alt="DevWeft settings screen in the local web UI, shown after dw serve is running"
+          alt="DevWeft Settings showing this device and the selected project after dw serve is running"
         />
         <figcaption>
-          Settings, served by <code>dw serve</code> on this machine — what you get once the
-          steps above are running.
+          Settings, captured from the current build on seeded local data and served by{' '}
+          <code>dw serve</code> on this machine.
         </figcaption>
       </figure>
 

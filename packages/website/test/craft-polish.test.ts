@@ -248,7 +248,7 @@ test('M15: Home app-frame chrome stays free of invented metrics (spec scenario)'
   const home = read('src/pages/Home.tsx');
   const strip = home.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(home, /PRODUCT_ASSETS\.dashboardDark/);
-  assert.match(home, /alt="DevWeft dashboard showing a local project/);
+  assert.match(home, /alt="DevWeft Overview showing a local project with six ready tasks waiting for a worker"/);
   assert.doesNotMatch(strip, /testimonial|star rating|★★|⭐|uptime|users online|\d[\d,]*\s*users/i);
   // Status strip / live cue is optional chrome (M15-01); when the
   // merged home carries one, it must not invent numbers either.

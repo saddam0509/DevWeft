@@ -1584,10 +1584,16 @@ tbody tr:nth-child(even) {
      bar measures 78 px at 390 px (padding 0.35rem ×2 + 44 px item
      min-height + icon/gap excess); reserve exactly that plus the
      safe-area inset, keeping the pre-existing --space-3 padding on
-     top of the reservation. */
+     top of the reservation.
+     Phone gutter (R-J02): the previous --space-1 (4px) horizontal
+     padding left cards ~4px from the screen edge at 390px (R-L02).
+     Horizontal padding is now at least --space-3 plus the safe-area
+     insets on each side, so content never touches the edge. */
   .shell-main {
-    padding: var(--space-1) var(--space-1)
-      calc(78px + env(safe-area-inset-bottom, 0px) + var(--space-3));
+    padding: var(--space-1)
+      calc(var(--space-3) + env(safe-area-inset-right, 0px))
+      calc(78px + env(safe-area-inset-bottom, 0px) + var(--space-3))
+      calc(var(--space-3) + env(safe-area-inset-left, 0px));
   }
 
   /* Same clearance for programmatic scrolling: keyboard focus and

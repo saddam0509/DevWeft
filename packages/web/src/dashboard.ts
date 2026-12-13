@@ -248,6 +248,25 @@ function countOf(data: Dashboard, states: readonly string[]): number | null {
   return total;
 }
 
+/** One stage of the Overview's orchestration flow (R-H03; DESIGN.md §06, brand guide §03). */
+export interface FlowStage {
+  key: 'plan' | 'implement' | 'review' | 'verified';
+  label: string;
+  /** Real count from taskCounts, or null when the controller reported none. */
+  value: number | null;
+  drillState: string;
+}
+
+/** Plan -> Implement -> Review -> Verified, counted from the controller's real task states. */
+export function flowStages(data: Dashboard): FlowStage[] {
+  return [
+    { key: 'plan', label: 'Plan', value: countOf(data, ['draft', 'ready']), drillState: 'ready' },
+    { key: 'implement', label: 'Implement', value: countOf(data, ['leased', 'running']), drillState: 'running' },
+    { key: 'review', label: 'Review', value: countOf(data, ['awaiting-review']), drillState: 'awaiting-review' },
+    { key: 'verified', label: 'Verified', value: countOf(data, ['done', 'completed', 'reviewed', 'integrated', 'approved-merge']), drillState: 'done' },
+  ];
+}
+
 export function overviewMetrics(data: Dashboard): OverviewMetric[] {
   const runningAgents = data.agents.filter((a) => a.state === 'running' || a.state === 'leased').length;
   const runningFromCounts = countOf(data, ['leased', 'running']);

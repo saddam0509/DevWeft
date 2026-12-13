@@ -2234,3 +2234,80 @@ button.stat-tile-button {
     align-items: center;
   }
 }
+
+/* R-H03 (brand guide §03 Web UI): Overview as main column + right
+   inspector, with the Plan → Implement → Review → Verified flow. */
+.overview-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0 0 var(--space-1);
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.overview-main { min-width: 0; }
+
+.overview-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  position: sticky;
+  top: var(--space-2);
+}
+
+.overview-inspector .panel { margin: 0; }
+
+@media (max-width: 1100px) {
+  .overview-grid { grid-template-columns: minmax(0, 1fr); }
+  /* Needs attention stays above the fold on narrow screens. */
+  .overview-inspector { position: static; order: -1; }
+}
+
+.flow-panel { margin-bottom: var(--space-2); }
+
+.flow {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.flow-node { display: flex; align-items: center; gap: var(--space-2); }
+
+.flow-node + .flow-node::before {
+  content: "→";
+  color: var(--text-muted);
+}
+
+.flow-node button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 112px;
+  padding: 12px 20px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.flow-node button:disabled { cursor: default; }
+.flow-node button:hover:not(:disabled) { border-color: var(--border-strong); }
+.flow-implement button { color: var(--state-running); }
+.flow-review button { color: var(--state-review); }
+.flow-verified button { color: var(--state-done); }
+.flow-label { font-size: 0.9rem; }
+.flow-count { font-size: 1.25rem; font-weight: 700; }

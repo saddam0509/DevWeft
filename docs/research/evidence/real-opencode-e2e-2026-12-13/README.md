@@ -57,3 +57,10 @@ reviewed → approved-merge REFUSED      (protected-approval-unavailable; ADR-02
 - Every scratch controller was stopped by its own task or PID. Every agent process it started was confirmed gone (`pgrep` count 0).
 - The scratch homes and the demo repository are kept for inspection. They are not committed.
 - Raw agent logs are not committed because they contain scratch tokens.
+
+## Follow-up run: toolchain inside the sandbox (R-L03)
+
+- **Defect seen in the first run:** with the owner's Node.js installed by nvm under home, `npm test` failed inside L1 ("node: command not found"). The agent then ran the tests with a Node.js bundled in an unrelated desktop app.
+- **Fix (`b8a05c5`):** the user-only setting `sandboxToolchainPaths` binds owner-chosen folders read-only at L1/L2. `devweft doctor` suggests them and never exposes anything itself.
+- **Re-run (task `sub-1`, the same free route, only the nvm version folder exposed):** the agent ran plain `npm test` (3/3 pass), committed `f022d85`, and the task reached awaiting-review on its first attempt.
+- **Remaining gap (R-L04):** the sandbox hides `~/.gitconfig`, so the agent had no git identity and passed `-c user.name=…` itself. DevWeft should provide a fixed worker identity.

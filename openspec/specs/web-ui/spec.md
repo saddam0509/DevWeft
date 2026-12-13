@@ -427,7 +427,7 @@ state, provider health with honest signed-in/pause/unknown labels, free vs paid 
 recent escalations from `GET /v1/dashboard`; while the route is absent (404/501) it
 SHALL render contract fixtures with a visible fixture banner, and when the route returns
 200 it SHALL render the live data with no banner. Overview metrics SHALL additionally
-follow the real-counts requirement above. (DW-003, DW-024; ADR-041, ADR-018).
+follow the real-counts requirement above (DW-003, DW-024; ADR-041).
 
 #### Scenario: Fixture banner while the route is absent
 - **WHEN** `GET /v1/dashboard` returns 404

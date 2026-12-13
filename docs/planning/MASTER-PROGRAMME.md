@@ -94,7 +94,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-B06 | "L1 sandbox dies with its parent" failed when run alone | C | P1 | — | Integrated | root cause: launcher import built from process.cwd(); test-only fix, product already passes --die-with-parent; 5/5 isolated runs pass |
 | R-H01 | Web UI Control Center redesign (MM-14) | H | P0 | R-G01 | In Progress | worker `6550dc87`, OpenSpec `webui-control-center` |
 | R-I01 | TUI Mission Control (MM-15) | I | P0 | R-G01 | Integrated | merged + archived `tui-mission-control`; TUI 86/0, check 2091 pass / 0 fail; PTY 140x40/100x30/70x24; follow-ups: lease/branch header seam (no controller field), running/review/archived states not producible via CLI for PTY |
-| R-J01 | Website redesign on the brand (MM-16) | J | P1 | R-G01 | In Progress | slice 1 (chrome, hero, logo policy) integrated `2c217a0` after one correction round; `website` branch synced; slice 2 (remaining 7 pages) with worker `45f413fa` |
+| R-J01 | Website redesign on the brand (MM-16) | J | P1 | R-G01 | In Progress | slice 1 `2c217a0`, slice 2 (rhythm, motion tokens, honest Platforms) `835625b`, `website` synced; slice 3 (narrative copy, all pages) with worker `45f413fa` |
 | R-K02 | Rebuild SEA from integrated revision, reinstall to ~/.local/opt/devweft-review, restart owner instances | K | P0 | R-H01, R-I01, R-J01, R-M02, R-M03 | Backlog | after the redesign wave |
 | R-L02 | Human-style E2E on reinstalled product (Playwright installed Web UI + website, PTY TUI) | L | P0 | R-K02 | Backlog | evidence per task |
 | R-M04 | Leak guard fails open when git fails (#115) | M | P1 | R-M03 | In Progress | worker `02cf5ba0`, OpenSpec `leak-scan-fail-closed` |

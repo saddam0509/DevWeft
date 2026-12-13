@@ -155,6 +155,7 @@ export const STATE_LABELS: Record<string, string> = {
   queued: 'Queued',
   pending: 'Pending',
   draft: 'Draft',
+  ready: 'Ready',
   blocked: 'Blocked',
   // Controller verified lifecycle (controller.ts ALLOWED): a pass
   // moves awaiting-review → reviewed → integrated; approved-merge

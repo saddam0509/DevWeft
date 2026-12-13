@@ -46,7 +46,6 @@ function table(label: string, cols: string[], rows: ReactNode[]): ReactElement {
 
 export function AgentsView(p: AgentsViewProps): ReactElement {
   const out: ReactNode[] = [
-    h('p', { key: 'e', className: 'overview-eyebrow' }, 'Workspace / Agents'),
     h('h2', { key: 't', id: 'agents-heading', className: 'page-title' }, 'Agents'),
   ];
 

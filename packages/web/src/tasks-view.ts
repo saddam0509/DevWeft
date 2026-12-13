@@ -131,6 +131,8 @@ export function TasksView({
     h('li', null,
       h('span', { className: 'state-chip state-done' }, '✓ Done')),
     h('li', null,
+      h('span', { className: 'state-chip state-neutral' }, '○ Ready — planned, waiting for a runner')),
+    h('li', null,
       h('span', { className: 'state-chip state-neutral' }, '? Unknown / draft')),
   );
 
@@ -321,7 +323,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
               { key: step.key, className: step.current ? 'timeline-step is-current' : 'timeline-step' },
               h('span', { className: 'timeline-dot', 'aria-hidden': 'true' }),
               h('span', { className: 'timeline-label' }, step.label),
-              h('span', { className: 'timeline-detail' }, step.detail),
+              step.detail === '' ? null : h('span', { className: 'timeline-detail' }, step.detail),
             ),
           ),
         ),
@@ -382,6 +384,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
                   'li',
                   { key: e.id },
                   h('span', null, `${e.kind} — ${e.actor}`),
+                  h('span', { className: 'event-sep', 'aria-hidden': 'true' }, ' · '),
                   h(
                     'time',
                     {

@@ -17,7 +17,6 @@ export interface ProjectsViewProps {
 
 function head(): ReactNode[] {
   return [
-    h('p', { key: 'e', className: 'overview-eyebrow' }, 'Workspace / Projects'),
     h('h2', { key: 't', id: 'projects-heading', className: 'page-title' }, 'Projects'),
   ];
 }

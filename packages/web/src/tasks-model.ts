@@ -190,8 +190,8 @@ export interface TimelineStep {
 export function taskTimeline(task: TaskSummary): TimelineStep[] {
   const label = stateMeta(task.status).label;
   const steps: TimelineStep[] = [
-    { key: 'planned', label: 'Planned', detail: task.id, current: false },
-    { key: 'current', label: label, detail: task.status, current: true },
+    { key: 'planned', label: 'Planned', detail: '', current: false },
+    { key: 'current', label: label, detail: label.toLowerCase() === task.status.toLowerCase().replace(/-/g, ' ') ? '' : task.status, current: true },
   ];
   if (typeof task.attempt === 'number') {
     steps.push({ key: 'attempt', label: `Attempt ${task.attempt}`, detail: 'worker attempts so far', current: false });

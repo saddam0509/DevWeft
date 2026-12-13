@@ -45,6 +45,12 @@ export function CommandPalette({
     [query, tasks],
   );
 
+  // R-H12: keep the highlighted row visible so the last sections
+  // (Plugins, Settings, About) are reachable by keyboard.
+  useEffect(() => {
+    document.getElementById(`palette-item-${highlight}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [highlight, results]);
+
   const close = useCallback(() => {
     onOpenChange(false);
     const target = returnFocusRef.current;

@@ -35,7 +35,7 @@ test('timeline: svg rows with text labels, legend, windows and table toggle', SK
 test('data table lists transitions when shown; empty window says so', SKIP, async () => {
   const withTable = await render({ ...base, showTable: true, transitions: [tr(1, 'task-a', 'ready', 'running', NOW - 1000, 'go')] });
   assert.match(withTable, /<table/);
-  assert.match(withTable, /ready/); assert.match(withTable, /go/);
+  assert.match(withTable, /ready/i); assert.match(withTable, /go/);
   assert.match(withTable, /Hide data table/);
   const empty = await render({ ...base, transitions: [] });
   assert.match(empty, /No state changes recorded in this window\./);

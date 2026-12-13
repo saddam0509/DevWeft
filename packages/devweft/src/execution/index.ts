@@ -347,6 +347,62 @@ function coversHome(p: string, home: string): boolean {
   return homeResolved.startsWith(prefix);
 }
 
+/**
+ * R-L03: validate the owner's `sandboxToolchainPaths` (user-only config).
+ * Each entry must be an absolute, existing folder that is not home or an
+ * ancestor of home (a symlink to home is home). Returns realpaths; any bad
+ * entry refuses the start, so a typo never silently drops a binding.
+ */
+export function checkToolchainPaths(paths: readonly string[], home: string): string[] {
+  return paths.map((p) => {
+    if (!isAbsolute(p)) throw new StartRefusedError(`sandboxToolchainPaths entry must be absolute: ${p}`);
+    let st: Stats;
+    try {
+      st = lstatSync(realpathSync(p));
+    } catch {
+      throw new StartRefusedError(`sandboxToolchainPaths entry does not exist: ${p}`);
+    }
+    if (!st.isDirectory()) throw new StartRefusedError(`sandboxToolchainPaths entry is not a folder: ${p}`);
+    if (coversHome(p, home)) throw new StartRefusedError(`sandboxToolchainPaths entry would expose all of home: ${p}`);
+    return realpathSync(p);
+  });
+}
+
+/** Common project tools whose home-installed copies the sandbox hides. */
+const TOOLCHAIN_COMMANDS = ['node', 'npm', 'pnpm', 'yarn', 'bun', 'deno', 'python3', 'python', 'pip', 'uv', 'cargo', 'rustc', 'go', 'java', 'mvn', 'gradle', 'ruby', 'php', 'dotnet'];
+
+/**
+ * R-L03: suggest `sandboxToolchainPaths` for `devweft doctor`: for each
+ * common tool found on PATH under home and not already covered, its tool
+ * root (the parent of its `bin/`, e.g. an nvm version folder) when that
+ * sits at least three levels below home, else only its own folder, so a
+ * shallow folder like `~/.local` is never suggested. Suggestion only.
+ */
+export function suggestToolchainPaths(options: { home: string; pathEnv: string; configured: readonly string[] }): string[] {
+  const home = options.home;
+  const covered = options.configured.map((c) => realOrResolve(c));
+  const inside = (p: string): boolean => covered.some((c) => p === c || p.startsWith(c.endsWith(sep) ? c : `${c}${sep}`));
+  const out: string[] = [];
+  const homeDepth = realOrResolve(home).split(sep).length;
+  for (const cmd of TOOLCHAIN_COMMANDS) {
+    for (const dir of options.pathEnv.split(delimiter)) {
+      if (dir === '') continue;
+      const candidate = join(dir, cmd);
+      if (!existsSync(candidate)) continue;
+      const real = realOrResolve(candidate);
+      if (underHome(real, home) && !inside(real)) {
+        const binDir = dirname(real);
+        const root = dirname(binDir);
+        const pick = root.split(sep).length - homeDepth >= 3 ? root : binDir;
+        out.push(pick);
+        covered.push(pick);
+      }
+      break; // only the first match on PATH is the one a shell would run
+    }
+  }
+  return out;
+}
+
 /** True when `p` sits strictly under the home directory. */
 function underHome(p: string, home: string): boolean {
   const resolved = realOrResolve(p);
@@ -916,6 +972,12 @@ export interface ProcessBackendOptions {
    */
   agentDataParent?: string;
   /**
+   * R-L03: owner-chosen toolchain folders (config `sandboxToolchainPaths`,
+   * user-only) bound read-only at L1/L2 so project tools installed under
+   * home (nvm's node, pyenv, rustup...) run inside the sandbox.
+   */
+  toolchainPaths?: readonly string[];
+  /**
    * Test seam: override the CLI version the probe reports (the fake CLI
    * asserts this number itself). Production probes run the real CLI.
    */
@@ -1137,6 +1199,8 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       ...(input.mcpServerPath ? { mcpServerPath: input.mcpServerPath, execPath: input.mcpServerPath[0] } : {}),
     });
     const agentFolders = resolveAgentHomeFolders(def, { home: homeDir, env: parentEnv });
+    // R-L03: validated before any per-attempt state exists, so a refusal leaves nothing behind.
+    const toolchainPaths = input.level === 'L1' || input.level === 'L2' ? checkToolchainPaths(options.toolchainPaths ?? [], homeDir) : [];
     const dedupe = (paths: readonly string[]): string[] => [...new Set(paths)];
     const agentReadOnlyPaths = input.level === 'L1' ? dedupe([...launch.readOnlyPaths, ...agentFolders.readOnlyPaths]) : [];
     let agentWritablePaths = input.level === 'L1' ? dedupe(agentFolders.writablePaths) : [];
@@ -1211,6 +1275,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       ...(input.attemptSocketPath ? [input.attemptSocketPath] : []),
       ...input.checkout.readOnlyPaths,
       ...teBinds.readOnlyPaths,
+      ...toolchainPaths,
     ]);
     const writablePaths = dedupe([
       ...input.checkout.writablePaths,

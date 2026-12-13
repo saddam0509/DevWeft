@@ -10,8 +10,9 @@ import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots, OwnerOnlyDirCheck } from '../platform/index.ts';
 import { createSandboxBackend, platformTier } from '../sandbox/index.ts';
-import { agentManagerDefinition, opencodeDefinition, resolveAgentHomeFolders, resolveAgentLaunchPaths, resolveAgentProtectedPaths, resolveTokenEconomizerBinds } from '../execution/index.ts';
+import { agentManagerDefinition, opencodeDefinition, resolveAgentHomeFolders, resolveAgentLaunchPaths, resolveAgentProtectedPaths, resolveTokenEconomizerBinds, suggestToolchainPaths } from '../execution/index.ts';
 import type { AgentCliDefinition } from '../execution/index.ts';
+import { homedir } from 'node:os';
 import { createRedactor } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
 import { checkOwnerOnlyFile, loadReviewedOverlay } from '../models/index.ts';
@@ -371,6 +372,21 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
     for (const p of teInfo.readOnly) io.stdout(`      read-only: ${sanitize(p)}\n`);
     for (const p of teInfo.writable) io.stdout(`      writable:  ${sanitize(p)}\n`);
     if (teInfo.readOnly.length === 0 && teInfo.writable.length === 0) io.stdout('      (none on this host)\n');
+    // R-L03: project tools installed under home are hidden unless the owner lists them.
+    let toolchain: string[] = [];
+    try {
+      toolchain = loadConfig({ userFile: join(options.roots.config, 'config.json') }).get('sandboxToolchainPaths') as string[];
+    } catch {
+      // An unreadable config is reported elsewhere; suggestions still help.
+    }
+    const suggested = suggestToolchainPaths({ home: options.home ?? homedir(), pathEnv: process.env.PATH ?? '', configured: toolchain });
+    io.stdout('  toolchain (L1/L2):\n');
+    for (const p of toolchain) io.stdout(`      read-only: ${sanitize(p)}\n`);
+    for (const p of suggested) io.stdout(`      suggest:   ${sanitize(p)}\n`);
+    if (suggested.length > 0) {
+      io.stdout(`      agents cannot run these tools until you expose them: devweft config set sandboxToolchainPaths '${sanitize(JSON.stringify([...toolchain, ...suggested]))}'\n`);
+    }
+    if (toolchain.length === 0 && suggested.length === 0) io.stdout('      (none needed on this host)\n');
     io.stdout('  prerequisites:\n');
     if (process.platform === 'linux') {
       io.stdout('    bwrap (L1), systemd-run or prlimit (limits)\n');

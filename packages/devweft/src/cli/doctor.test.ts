@@ -258,3 +258,32 @@ test('real: doctor passes the owner-only check for a token under a fresh root', 
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+// R-L03: doctor lists configured toolchain folders and suggests home-installed ones.
+test('doctor suggests sandboxToolchainPaths for a home-installed node (text)', { skip: process.platform === 'win32' ? 'POSIX home paths; L1 is not offered on Windows' : false }, async () => {
+  const { runDoctor } = await import('./doctor.ts');
+  const { Platform } = await import('../platform/index.ts');
+  const { chmodSync, writeFileSync, realpathSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-doctor-toolchain-'));
+  const savedPath = process.env.PATH;
+  try {
+    const roots = Platform.paths({ env: { DEVWEFT_HOME: dir } });
+    Platform.ensureRoots(roots);
+    const home = join(dir, 'home');
+    const root = join(home, '.nvm', 'versions', 'node', 'v1');
+    mkdirSync(join(root, 'bin'), { recursive: true });
+    writeFileSync(join(root, 'bin', 'node'), '');
+    chmodSync(join(root, 'bin', 'node'), 0o755);
+    process.env.PATH = `${join(root, 'bin')}:/usr/bin:/bin`;
+    let out = '';
+    const io = { stdout: (s: string) => { out += s; }, stderr: (_s: string) => {} } as never;
+    const code = await runDoctor({ roots, home, bundle: false, json: false, cwd: dir }, io);
+    assert.equal(code, 0, out);
+    assert.match(out, /toolchain \(L1\/L2\):/, out);
+    assert.ok(out.includes(`suggest:   ${realpathSync(root)}`), out);
+    assert.match(out, /devweft config set sandboxToolchainPaths/, out);
+  } finally {
+    process.env.PATH = savedPath;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

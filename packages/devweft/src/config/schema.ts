@@ -14,6 +14,7 @@ export const CONFIG_SCHEMA_ID = 'urn:devweft:schema:config:v1';
 
 export type ConfigKey =
   | 'allowedRunners'
+  | 'sandboxToolchainPaths'
   | 'egressAllowlist'
   | 'budgetCeiling'
   | 'approvalMode'
@@ -64,6 +65,9 @@ export const KEY_SPECS: readonly KeySpec[] = [
   { key: 'preset', kind: 'string-enum', enumValues: ['standard', 'student'], default: 'standard', trust: { kind: 'order', order: ['standard', 'student'] } },
   { key: 'learning', kind: 'boolean', default: false },
   { key: 'testCommand', kind: 'string', default: '' },
+  // R-L03: toolchain folders under home (nvm, pyenv, rustup...) bound read-only
+  // inside L1/L2. user-only: a repository file must never widen the sandbox.
+  { key: 'sandboxToolchainPaths', kind: 'string-array', default: [], trust: { kind: 'user-only' } },
   // M2-08a: catalogue refresh is boolean with wider direction `true`
   // (false is tighter), so `false` is declared second in the order.
   { key: 'catalogueRefresh', kind: 'boolean', default: false, trust: { kind: 'order', order: ['true', 'false'] } },

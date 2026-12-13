@@ -1,0 +1,24 @@
+D E V W E F T v0.1.0         ◐ 0 running demo ● connected 05:13:13 PM
+tabs: [tasks]  detail  log  events
+Help — DevWeft mission control
+theme: dark
+q / Ctrl-C  quit
+Tab / Shift-Tab  cycle panes (Tasks · Detail · Log · Events)
+1 / 2 / 3 / 4  jump to Tasks · Detail · Log · Events
+↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)
+PageUp / PageDown  scroll
+Enter  task detail (timeline · diff · evidence · raw JSON)
+: / Ctrl-K  command palette (approve · integrate · review · retry · p…
+/  filter board and agents
+?  this help
+t  cycle theme (dark · light · high-contrast)
+f  toggle focus mode (inside a review confirmation: verdict fail)
+a  approve (scoped, two-step confirm)
+i  integrate locally (two-step confirm)
+r  review (two-step confirm)
+R  retry · p  pause
+NO_COLOR / reduced-motion: no colour baked in; status stays textual
+demo
+  + fin1 ready · attempt 0                                     12m ago
+❯ Objective for fin1
+↳ ✖ fin1 transition refused · ? → ? (protected-approval-unavailable)

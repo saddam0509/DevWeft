@@ -1,0 +1,40 @@
+D E V W E F T v0.1.0                                         ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed demo ○ connecting 05:08:54 PM
+(no tasks)                                                   │ (no task selected)
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+machine                                                      │ runs
+cpu   —————————— —                                           │ free —
+mem   —————————— —                                           │ paid —
+swap  —————————— —                                           │ agent time —
+disk  —————————— —                                           │ providers —
+workers cap ?↔?                                              │
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁                        │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · f focus · : palette
+↑/k ↓/j move · Tab pane · 1/2/3/4 panes · / filter · t theme · ? keys · q quit · received 0

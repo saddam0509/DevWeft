@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TUI_WINDOW,
+  TUI_KEYS,
   AGENTS_EMPTY_LINE,
   attemptOwnerFor,
   appendEvents,
@@ -66,9 +67,17 @@ import {
   setTasksForProject,
   sparkline,
   statusDot,
+  statusAscii,
+  taskGroupLabel,
+  quotaLabel,
+  isArchivedTask,
+  toggleFocusMode,
   streamOpened,
   tasksEqual,
   statusWord,
+  pctText,
+  sizeText,
+  durationText,
   statusLine,
   taskAgeLabel,
   taskBoardRow,
@@ -162,7 +171,10 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
     assert.ok(help.includes(token), `help missing ${token}: ${help}`);
   }
   // CORRECTION 1 item 7: with a layout, 1–4 jump to tabs Tasks/Detail/Log/Events.
-  const layout = layoutForCols(160);
+  // §08 wide starts at 120 cols (R-I01); 119 and below are standard/narrow.
+  const layout = layoutForCols(120);
+  assert.equal(layoutForCols(119).mode, 'medium');
+  assert.equal(layoutForCols(79).mode, 'narrow');
   assert.deepEqual(tuiActionForKey('1', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'tasks' });
   assert.deepEqual(tuiActionForKey('2', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'detail' });
   assert.deepEqual(tuiActionForKey('3', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'log' });
@@ -346,7 +358,7 @@ test('review and integrate confirmations show the item first and require local s
   assert.equal(setConfirmationVerdict(integrate, 'fail'), integrate, 'f/p only apply to review confirmations');
   assert.deepEqual(tuiActionForKey('f', {}, 'events', true), { type: 'verdict-fail' });
   assert.deepEqual(tuiActionForKey('p', {}, 'events', true), { type: 'verdict-pass' });
-  assert.deepEqual(tuiActionForKey('f', {}, 'events', false), { type: 'none' });
+  assert.deepEqual(tuiActionForKey('f', {}, 'events', false), { type: 'focus-toggle' }, '§08 focus mode outside confirmation (R-I01)');
   assert.match(viewText(review, 160, NOW), /p pass · f fail/);
   const reviewText = viewText(review, 160, NOW);
   assert.match(reviewText, /Review t1: pass/);
@@ -475,6 +487,9 @@ test('status glyphs and words: green done, amber running, violet review (scenari
   assert.equal(statusDot('approved-merge'), '●');
   assert.equal(statusDot('failed'), '✖');
   assert.equal(statusDot('ready'), '○');
+  assert.equal(statusDot('unknown'), '○');
+  assert.equal(statusWord('unknown'), 'unknown');
+  assert.equal(statusWord('definitely-not-a-status'), 'unknown', 'unrecognised states are unknown, never idle/healthy (R-I01)');
   assert.equal(statusWord('running'), 'running');
   assert.equal(statusWord('awaiting-review'), 'review');
   assert.equal(statusWord('approved-merge'), 'done');
@@ -502,7 +517,7 @@ test('task board groups by state and filter narrows (scenario: Filter narrows th
   assert.ok(groups.includes('Queued'));
   assert.ok(groups.includes('Failed'));
   // CORRECTION 1 item 4: header counts per group, rows keep id + title + age.
-  assert.match(boardSummaryLine(state), /Running 1 · Awaiting review 1 · Reviewed 0 · Queued 1/);
+  assert.match(boardSummaryLine(state), /Running 1 · Awaiting review 1 · Reviewed 0 · Queued 1 .*Archived 0/);
   const row = taskBoardRow({ id: 'contrib', status: 'ready', projectId: 'p1', branch: null, attempt: 1, title: 'Contribute a change', createdAt: NOW - 120_000 }, false, NOW);
   assert.ok(row.includes('contrib'));
   assert.ok(row.includes('Contribute a change'));
@@ -579,9 +594,10 @@ test('help overlay and theme cycle (scenarios: Help overlay lists every binding;
   assert.deepEqual(keyed, { type: 'theme-cycle' });
   state = setHelpOpen(state, true);
   assert.match(helpText(state), /theme: light/);
-  for (const token of ['command palette', 'filter board', 'high-contrast', 'task detail', '1 / 2 / 3 / 4']) {
+  for (const token of ['command palette', 'filter board', 'high-contrast', 'task detail', '1 / 2 / 3 / 4', 'Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'focus mode', 'move-or-scroll']) {
     assert.match(helpText(state), new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
+  assert.doesNotMatch(helpText(state), /hjkl/, 'h/l are inert and must not be documented as scroll keys (R-I01)');
   assert.match(viewText(state, 160, NOW), /Help — DevWeft mission control/);
 });
 
@@ -608,6 +624,159 @@ test('provider strip and ticker (scenarios: Provider strip shows health and quot
   assert.equal(statusDot('running'), '◐');
   assert.equal(statusDot('failed'), '✖');
   assert.equal(statusDot('approved-merge'), '●');
+});
+
+test('MISSION CONTROL §08 widths (R-I01): 120 wide / 80–119 standard / <80 narrow, exact fit at each PTY size', () => {
+  const state = mcState();
+  assert.equal(layoutForCols(140).mode, 'wide');
+  assert.equal(layoutForCols(120).mode, 'wide');
+  assert.equal(layoutForCols(119).mode, 'medium');
+  assert.equal(layoutForCols(100).mode, 'medium');
+  assert.equal(layoutForCols(80).mode, 'medium');
+  assert.equal(layoutForCols(79).mode, 'narrow');
+  assert.equal(layoutForCols(70).mode, 'narrow');
+  for (const [cols, rows] of [[140, 40], [120, 30], [100, 30], [80, 24], [70, 24]] as const) {
+    const frame = frameLines(state, cols, rows, NOW);
+    assert.equal(frame.length, rows, `${cols}x${rows}: exact height`);
+    for (const line of frame) assert.ok(displayWidth(line) <= cols, `${cols}x${rows}: wide line`);
+    assert.match(frame[0] ?? '', /^D E V W E F T/);
+    assert.match(frame[frame.length - 1] ?? '', /received/);
+  }
+  const wide = viewText(state, 140, NOW, 40);
+  assert.match(wide, /machine/);
+  assert.match(wide, /runs/);
+  const standard = viewText(state, 100, NOW, 30);
+  assert.match(standard, /tabs:/);
+  assert.ok(!standard.includes('machine'), 'standard hides the inspector/bottom band');
+  const narrow = viewText(state, 70, NOW, 24);
+  assert.match(narrow, /tabs:/);
+  assert.ok(!narrow.includes('machine'), 'narrow hides the machine box');
+  assert.ok(!narrow.includes('runs'), 'narrow hides the runs box');
+});
+
+test('MISSION CONTROL focus mode (R-I01): f toggles, preserves state, keeps confirmation meaning', () => {
+  let state = mcState();
+  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, {}), { type: 'focus-toggle' });
+  assert.deepEqual(tuiActionForKey('f', {}, state.focus, true), { type: 'verdict-fail' }, 'f inside confirmation stays verdict-fail');
+  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { helpOpen: true }), { type: 'none' }, 'f inert inside help overlay');
+  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { detailOpen: true }), { type: 'none' }, 'f inert inside detail overlay');
+  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { filtering: true }), { type: 'none' }, 'f is filter text, not focus mode');
+  state = toggleFocusMode(state);
+  assert.equal(state.focusMode, true);
+  const wideFocus = viewText(state, 140, NOW, 40);
+  assert.match(wideFocus, /1\/2\/3\/4 panes/, 'focus mode at wide still exposes the pane jumps');
+  assert.ok(!wideFocus.includes('machine'), 'wide focus hides the machine box');
+  assert.ok(!wideFocus.includes('runs'), 'wide focus hides the runs box');
+  assert.equal(frameLines(state, 140, 40, NOW).length, 40, 'exact height in focus mode');
+  for (const line of frameLines(state, 140, 40, NOW)) assert.ok(displayWidth(line) <= 140, 'focus frame fits width');
+  const standardFocus = viewText(state, 100, NOW, 30);
+  assert.match(standardFocus, /tabs:/);
+  // Standard focus shows exactly one pane body (no stacked tree-over-detail):
+  // the tasks body has no `timeline` detail block below it.
+  assert.ok(!standardFocus.includes('timeline'), 'standard focus shows the single selected pane only');
+  assert.equal(frameLines(state, 100, 30, NOW).length, 30);
+  assert.equal(toggleFocusMode(state).focusMode, false);
+  assert.match(viewText(toggleFocusMode(state), 140, NOW, 40), /machine/, 'toggling back restores the inspector');
+});
+
+test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => {
+  let state = createTuiModel();
+  state = setTasks(state, [
+    { id: 'run1', status: 'running', projectId: 'p1', branch: null, attempt: 1, title: 'Run one' },
+    { id: 'rev1', status: 'awaiting-review', projectId: 'p1', branch: null, attempt: 1, title: 'Review one' },
+    { id: 'fin1', status: 'integrated', projectId: 'p1', branch: null, attempt: 1, title: 'Finished one' },
+  ]);
+  assert.equal(taskGroupLabel('integrated'), 'Archived');
+  assert.equal(taskGroupLabel('approved-merge'), 'Archived');
+  assert.equal(isArchivedTask({ id: 'fin1', status: 'integrated', projectId: 'p1', branch: null, attempt: 1 }), true);
+  assert.equal(isArchivedTask({ id: 'run1', status: 'running', projectId: 'p1', branch: null, attempt: 1 }), false);
+  const summary = boardSummaryLine(state);
+  assert.match(summary, /Archived 1/);
+  assert.ok(summary.indexOf('Running') < summary.indexOf('Archived'), 'Archived renders last');
+  const tree = viewText(state, 140, NOW, 40);
+  assert.match(tree, /Archived/);
+  const archIdx = tree.indexOf('Archived');
+  const runIdx = tree.indexOf('run1');
+  const revIdx = tree.indexOf('rev1');
+  const finIdx = tree.indexOf('fin1');
+  assert.ok(runIdx > 0 && runIdx < archIdx, 'active running task above Archived heading');
+  assert.ok(revIdx > 0 && revIdx < archIdx, 'awaiting-review task above Archived heading');
+  assert.ok(finIdx > archIdx, 'integrated task sits below the Archived heading, never interleaved as active');
+  assert.ok(!tree.includes('opensource'), 'no invented project data');
+  // ASCII fallback (§03): narrow uses `>`/`?`/`v`; wide keeps Unicode dots.
+  assert.equal(statusAscii('running'), '>');
+  assert.equal(statusAscii('ready'), '+');
+  assert.equal(statusAscii('reviewed'), 'v');
+  assert.equal(statusAscii('awaiting-review'), '?');
+  assert.equal(statusAscii('blocked'), '!');
+  assert.equal(statusAscii('failed'), 'x');
+  assert.equal(statusAscii('unknown'), '?');
+  const narrow = viewText(state, 70, NOW, 24);
+  // At 70 cols the tree truncates the meta tail: the ASCII glyph+word still
+  // leads the row (`> run1 running`, `? rev1 review`, `v fin1 done`).
+  assert.match(narrow, /> run1 running/);
+  assert.match(narrow, /\? rev1 review/);
+  assert.match(narrow, /v fin1 done/);
+  assert.doesNotMatch(narrow, /◐ run1/, 'tree rows use the ASCII running symbol at narrow width');
+  const wide = viewText(state, 140, NOW, 40);
+  assert.match(wide, /◐/);
+  assert.doesNotMatch(wide, /> running/, 'no ASCII fallback at wide width');
+});
+
+test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, checked against TUI_KEYS', () => {
+  // TUI_KEYS is the single documented surface: its shapes must match the
+  // footer help line so a new binding cannot land without Help coverage.
+  assert.deepEqual([...TUI_KEYS.focus], ['f']);
+  assert.deepEqual([...TUI_KEYS.paneDetail], ['2']);
+  assert.deepEqual([...TUI_KEYS.ctrlQuit], ['ctrl-c']);
+  assert.deepEqual([...TUI_KEYS.ctrlPalette], ['ctrl-k']);
+  assert.deepEqual([...TUI_KEYS.shiftTab], ['shift-tab']);
+  assert.deepEqual([...TUI_KEYS.tabCycle], ['tab']);
+  assert.deepEqual([...TUI_KEYS.pageUp], ['pageup']);
+  assert.deepEqual([...TUI_KEYS.pageDown], ['pagedown']);
+  // Every TUI_KEYS entry must be named in TUI_HELP_LINE (footer) — no drift.
+  const helpLineText = helpLine();
+  assert.match(helpLineText, /f focus/);
+  assert.match(helpLineText, /Ctrl-K/);
+  assert.match(helpLineText, /Ctrl-C/);
+  assert.match(helpLineText, /Shift-Tab/);
+  assert.match(helpLineText, /PageUp\/PageDown/);
+  assert.match(helpLineText, /1\/2\/3\/4/);
+  // Every documented key is acted on by tuiActionForKey.
+  const base = createTuiModel();
+  assert.equal(tuiActionForKey('q', {}, base.focus, false).type, 'quit');
+  assert.equal(tuiActionForKey('c', { ctrl: true }, base.focus, false).type, 'quit');
+  assert.equal(tuiActionForKey('f', {}, base.focus, false).type, 'focus-toggle');
+  assert.equal(tuiActionForKey('', { tab: true }, 'tasks', false, { layout: layoutForCols(120) }).type, 'tab-jump');
+  assert.equal(tuiActionForKey('', { tab: true, shift: true }, 'tasks', false, { layout: layoutForCols(120), mcFocus: 'tasks' }).type, 'tab-jump', 'Shift-Tab cycles back');
+  assert.equal(tuiActionForKey('k', { ctrl: true }, base.focus, false).type, 'palette');
+  // h/l are inert and undocumented as scroll keys.
+  assert.equal(tuiActionForKey('h', {}, base.focus, false).type, 'none');
+  assert.equal(tuiActionForKey('l', {}, base.focus, false).type, 'none');
+  assert.doesNotMatch(helpLineText, /hjkl/);
+  assert.doesNotMatch(helpText(base), /hjkl/);
+  // Existing bindings are unchanged (no removal/rebind by R-I01).
+  assert.equal(tuiActionForKey('a', {}, base.focus, false).type, 'approve-request');
+  assert.equal(tuiActionForKey('i', {}, base.focus, false).type, 'integrate-request');
+  assert.equal(tuiActionForKey('r', {}, base.focus, false).type, 'review-request');
+  assert.equal(tuiActionForKey('R', {}, base.focus, false).type, 'retry-request');
+  assert.equal(tuiActionForKey('p', {}, base.focus, false).type, 'pause-request');
+  assert.equal(tuiActionForKey('t', {}, base.focus, false).type, 'theme-cycle');
+  assert.equal(tuiActionForKey('/', {}, base.focus, false).type, 'filter-open');
+  assert.equal(tuiActionForKey(':', {}, base.focus, false).type, 'palette');
+  assert.equal(tuiActionForKey('?', {}, base.focus, false).type, 'help-open');
+});
+
+test('MISSION CONTROL verified states only (R-I01): unknown quota/machine never fabricated', () => {
+  const state = mcState();
+  assert.equal(quotaLabel(null), '?');
+  assert.equal(providerLabel({ id: 'local', healthy: null, quotaUsedPct: null }), 'local:? ?');
+  assert.match(providerStripLine(state), /local:\? \?/);
+  assert.equal(pctText(null), '—');
+  assert.equal(sizeText(null), '—');
+  assert.equal(durationText(null), '—');
+  assert.equal(statusWord('mystery-state'), 'unknown');
+  assert.equal(statusAscii('mystery-state'), '?');
 });
 
 test('human-readable event sentences and folded scheduler noise (scenarios: Event sentences, not JSON; Scheduler noise folds)', () => {

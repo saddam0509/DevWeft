@@ -1,0 +1,24 @@
+D E V W E F T v0.1.0         ◐ 0 running demo ● connected 05:13:00 PM
+tabs: [tasks]  detail  log  events
+demo
+  + fin1 ready · attempt 0                                     12m ago
+❯ Objective for fin1
+↳ ✖ fin1 transition refused · ? → ? (protected-approval-unavailable)
+▸ + rev1 ready · attempt 0                                     12m ago
+❯ Objective for rev1
+↳ · rev1 egm-review-finished
+  + run1 ready · attempt 0                                     12m ago
+❯ Objective for run1
+↳ ✖ run1 transition refused · ready → ready (cli-resume)
+
+
+
+
+
+
+
+
+
+
+
+ Mission  · r review · f unfocus · Tab pane · q quit     · received 14

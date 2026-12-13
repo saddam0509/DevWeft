@@ -1,0 +1,40 @@
+D E V W E F T v0.1.0                                          ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed demo ● connected 05:09:42 PM
+demo                                                         │ + rev1  [ready]
+  + fin1 ready · attempt 0                               9m ago│ project demo
+❯ Objective for fin1                                         │ branch task/rev1-rev1
+↳ ✖ fin1 transition refused · ? → ? (protected-approval-unava……│ checkout —
+▸ + rev1 ready · attempt 0                               9m ago│ model —
+❯ Objective for rev1                                         │ role —
+↳ · rev1 egm-review-finished                                 │ [ready]  started 9m ago
+  + run1 ready · attempt 0                               9m ago│ timeline
+❯ Objective for run1                                         │ ● · rev1 egm-review-finished · 05:02 PM
+↳ ✖ run1 transition refused · ready → ready (cli-resume)     │ live log — rev1
+                                                             │ · queue-reconciled
+                                                             │ ○ rev1 draft → ready (scheduler) · draft-complete
+                                                             │ ○ run1 draft → ready (scheduler) · draft-complete
+                                                             │ · rev1 no-eligible-candidate
+                                                             │ · run1 no-eligible-candidate
+                                                             │ · queue-reconciled
+                                                             │ ○ fin1 draft → ready (scheduler) · draft-complete
+                                                             │ · fin1 no-eligible-candidate
+                                                             │ · queue-reconciled
+                                                             │ scheduler: capacity 2↔1 · 1 change · CPU load 14.32 on 8 CPUs
+                                                             │ ✖ fin1 transition refused · ? → ? (protected-approval-unavailable)
+                                                             │ ✖ run1 transition refused · ready → ready (cli-resume)
+                                                             │ · rev1 egm-review-started
+                                                             │ · rev1 egm-review-finished
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+machine                                                      │ runs
+cpu   ██████████ 100% · load 9.28                            │ free —
+mem   █████░░░░░ 51% · 15.6 GB / 30.5 GB                     │ paid —
+swap  —————————— —                                           │ agent time —
+disk  ███░░░░░░░ 30% · 10.6 GB free / 15.3 GB                │ providers —
+workers cap 2↔1 · CPU load 14.32 on 8 CPUs · 1 change        │
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█▂▃▁▁▁▁▁▁▁                        │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · f focus · : palette
+↑/k ↓/j move · Tab pane · 1/2/3/4 panes · / filter · t theme · ? keys · q quit · received 14

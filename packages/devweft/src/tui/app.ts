@@ -54,6 +54,7 @@ import {
   setTaskLog,
   setTasks,
   setTasksForProject,
+  toggleFocusMode,
   tuiActionForKey,
 } from './model.ts';
 import type { TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
@@ -620,6 +621,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         break;
       case 'theme-cycle':
         setState((s) => cycleTheme(s));
+        break;
+      case 'focus-toggle':
+        setState((s) => toggleFocusMode(s));
         break;
       case 'tab-cycle':
         break;

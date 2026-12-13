@@ -220,6 +220,7 @@ export type TuiAction =
   | { type: 'detail-close' }
   | { type: 'help-open'; open: boolean }
   | { type: 'theme-cycle' }
+  | { type: 'focus-toggle' }
   | { type: 'tab-cycle' }
   | { type: 'tab-jump'; pane: TuiMcPaneId }
   | { type: 'select'; delta: number }
@@ -263,29 +264,34 @@ export interface TuiDashboardRow {
 
 /** Documented keybindings, shown verbatim in the on-screen help line (addendum footer). */
 export const TUI_HELP_LINE =
-  'Enter detail · a approve · i integrate · r review · R retry · p pause · : palette · ↑/k ↓/j move · Tab pane · / filter · t theme · ? keys · q quit';
+  'Enter detail · a approve · i integrate · r review · R retry · p pause · f focus · : palette · Ctrl-K palette · ↑/k ↓/j move · Tab pane · Shift-Tab pane · PageUp/PageDown scroll · 1/2/3/4 panes · / filter · t theme · ? keys · q quit · Ctrl-C quit';
 
 /** The keys that quit, switch panes, scroll, approve and refresh. */
 export const TUI_KEYS = {
   quit: ['q'],
+  ctrlQuit: ['ctrl-c'],
   paneEvents: ['4'],
   paneTasks: ['1'],
-  paneAgents: ['2'],
+  paneDetail: ['2'],
   paneLog: ['3'],
   detail: ['return'],
   review: ['r'],
   retry: ['R'],
   pause: ['p'],
+  focus: ['f'],
   scrollUp: ['up', 'k'],
   scrollDown: ['down', 'j'],
   pageUp: ['pageup'],
   pageDown: ['pagedown'],
+  tabCycle: ['tab'],
+  shiftTab: ['shift-tab'],
   approve: ['a'],
   integrate: ['i'],
   theme: ['t'],
   help: ['?'],
   filter: ['/'],
   palette: [':'],
+  ctrlPalette: ['ctrl-k'],
 } as const;
 
 /** Mission-control pane identifiers (M9-06; CORRECTION 1 item 7 adds `events`). */
@@ -297,7 +303,7 @@ export interface TuiMcLayout {
   visiblePanes: readonly TuiMcPaneId[];
   tabbedPanes: readonly TuiMcPaneId[];
   widePanes: readonly TuiMcPaneId[];
-  /** `wide` ≥140, `medium` 80–139, `narrow` <80 (CORRECTION 1 item 7). */
+  /** `wide` ≥120, `medium` (standard) 80–119, `narrow` <80 (DESIGN.md §08; R-I01). */
   mode: 'wide' | 'medium' | 'narrow';
 };
 
@@ -333,7 +339,8 @@ export function tuiActionForKey(input: string, key: {
   if (confirming) {
     // Mid-confirmation the only keys that act are y/Enter (confirm), Esc
     // (cancel) and — for a review verdict — p/f (pass/fail): q/r/a must not
-    // quit, refresh or re-arm under the prompt.
+    // quit, refresh or re-arm under the prompt. `f` keeps its verdict-fail
+    // meaning here (R-I01/Mission Control); it never toggles focus mode.
     if (input === 'y' || key.return === true) return { type: 'approve-confirm' };
     if (input === 'p') return { type: 'verdict-pass' };
     if (input === 'f') return { type: 'verdict-fail' };
@@ -341,14 +348,25 @@ export function tuiActionForKey(input: string, key: {
   }
   const layout = mc?.layout;
   if (key.shift === true && key.tab === true && layout) {
-    const idx = layout.visiblePanes.indexOf(focus as never);
-    const prev = layout.visiblePanes[idx - 1] ?? layout.visiblePanes[layout.visiblePanes.length - 1];
-    if (prev) return { type: 'focus', pane: prev as never };
+    const cur = (mc?.mcFocus ?? mcFocusOf(focus)) as TuiMcPaneId;
+    const idx = layout.tabbedPanes.indexOf(cur);
+    const prev = layout.tabbedPanes[idx - 1] ?? layout.tabbedPanes[layout.tabbedPanes.length - 1];
+    if (prev) return { type: 'tab-jump', pane: prev as TuiMcPaneId };
+    const legacyIdx = layout.visiblePanes.indexOf(focus as never);
+    const legacyPrev = layout.visiblePanes[legacyIdx - 1] ?? layout.visiblePanes[layout.visiblePanes.length - 1];
+    if (legacyPrev) return { type: 'focus', pane: legacyPrev as never };
   }
   if (input === 'q' || (key.ctrl === true && input === 'c')) return { type: 'quit' };
   if (mc?.paletteOpen) {
     if (key.return === true) return { type: 'none' };
     return { type: 'palette-query', text: input ?? '' };
+  }
+  // R-I01 (§08 focus mode): `f` toggles focus mode everywhere outside the
+  // overlays above and outside an armed confirmation. In the palette/filter/
+  // help/detail overlays `f` is plain input (covered by the modal branches);
+  // the layout/tab actions below are untouched.
+  if (input === 'f' && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering) {
+    return { type: 'focus-toggle' };
   }
   if (input === ':' && !mc?.filtering) return { type: 'palette', open: true };
   if (key.ctrl === true && input === 'k') return { type: 'palette', open: true };
@@ -600,6 +618,8 @@ export interface TuiModelState {
   mcFocus: TuiMcPaneId;
   /** Mission-control layout at the last known terminal size. */
   mcLayout: TuiMcLayout;
+  /** Focus mode (§08): wide hides the inspector + bottom band; standard shows one pane. */
+  focusMode: boolean;
   /** Current theme (M9-06). */
   theme: TuiTheme;
   /** Whether colour is suppressed (NO_COLOR / high-contrast forced plain). */
@@ -687,6 +707,7 @@ export function createTuiModel(): TuiModelState {
     lastEventId: 0,
     mcFocus: 'tasks',
     mcLayout: { pane: 'tasks', visiblePanes: ['tasks', 'detail', 'log', 'events'], tabbedPanes: ['tasks', 'detail', 'log', 'events'], widePanes: ['tasks', 'detail', 'log', 'events'], mode: 'wide' },
+    focusMode: false,
     theme: 'dark',
     noColor: false,
     reducedMotion: false,
@@ -1119,6 +1140,11 @@ export function setTheme(state: TuiModelState, theme: TuiTheme): TuiModelState {
   return { ...state, theme };
 }
 
+/** Toggle §08 focus mode (R-I01): preserves selection/scroll/connection state. */
+export function toggleFocusMode(state: TuiModelState): TuiModelState {
+  return { ...state, focusMode: !state.focusMode };
+}
+
 /** Force plain rendering (NO_COLOR / reduced-motion; M9-06). */
 export function setNoColor(state: TuiModelState, noColor: boolean): TuiModelState {
   return { ...state, noColor };
@@ -1145,10 +1171,10 @@ export function nextMcPane(pane: TuiMcPaneId, dir: 1 | -1): TuiMcPaneId {
   return MC_PANE_ORDER[next] as TuiMcPaneId;
 }
 
-/** Layout at a terminal width (addendum): ≥140 wide, 80–139 medium (tree over detail + status line), <80 narrow (tree only). */
+/** Layout at a terminal width (§08; R-I01): ≥120 wide (tree + inspector + machine/runs), 80–119 standard (inspector hidden), <80 narrow (one tabbed pane). */
 export function layoutForCols(cols: number): TuiMcLayout {
   const all: readonly TuiMcPaneId[] = ['tasks', 'detail', 'log', 'events'];
-  if (cols >= 140) return { pane: 'tasks', visiblePanes: all, tabbedPanes: all, widePanes: all, mode: 'wide' };
+  if (cols >= 120) return { pane: 'tasks', visiblePanes: all, tabbedPanes: all, widePanes: all, mode: 'wide' };
   if (cols >= 80) return { pane: 'tasks', visiblePanes: ['tasks'], tabbedPanes: all, widePanes: all, mode: 'medium' };
   return { pane: 'tasks', visiblePanes: ['tasks'], tabbedPanes: all, widePanes: all, mode: 'narrow' };
 }
@@ -1220,7 +1246,9 @@ export function awaySummaryText(before: ReadonlyMap<string, string>, after: read
  * stable (input order) so the lane never reshuffles under the cursor.
  */
 export function needsYouTasks(tasks: readonly TuiTaskRow[]): TuiTaskRow[] {
-  return tasks.filter((t) => t.status === 'awaiting-review' || t.status === 'escalated' || t.status === 'approved-merge');
+  // §08 (R-I01): finished (approved-merge/integrated) work is archived, never
+  // floated as needing the user; only live review/escalation states lane here.
+  return tasks.filter((t) => t.status === 'awaiting-review' || t.status === 'escalated');
 }
 
 /** Latest attempt owner per task from the bounded window (CORRECTION 2 item 3). */
@@ -1440,6 +1468,23 @@ export function statusDot(state: string): string {
   return '○';
 }
 
+/**
+ * ASCII fallback symbol per lifecycle state (DESIGN.md §03; R-I01): used at
+ * narrow widths so a 16-colour/ASCII terminal keeps glyph + word legible.
+ * Unknown states fall back to `?` (word `unknown` via `statusWord`).
+ */
+export function statusAscii(state: string): string {
+  switch (state) {
+    case 'running': case 'leased': case 'checkpointed': return '>';
+    case 'ready': case 'draft': case 'queued': case 'retryable': return '+';
+    case 'reviewed': case 'approved-merge': case 'integrated': return 'v';
+    case 'awaiting-review': case 'escalated': return '?';
+    case 'blocked': return '!';
+    case 'failed': case 'rejected': return 'x';
+    default: return '?';
+  }
+}
+
 /** Lifecycle group key for the task board (CORRECTION 1 item 4). */
 export function taskGroupLabel(status: string): string {
   switch (status) {
@@ -1453,14 +1498,20 @@ export function taskGroupLabel(status: string): string {
     case 'queued': return 'Queued';
     case 'blocked': return 'Blocked';
     case 'failed': return 'Failed';
+    // Finished/integrated work is archived, kept out of the active list (§08; R-I01).
     case 'integrated':
-    case 'approved-merge': return 'Done';
+    case 'approved-merge': return 'Archived';
     default: return 'Other';
   }
 }
 
-/** Task board group order (M9-06; CORRECTION 1 item 4: counts per group). */
-export const TASK_GROUP_ORDER = ['Running', 'Awaiting review', 'Reviewed', 'Queued', 'Blocked', 'Failed', 'Rejected', 'Done', 'Other'] as const;
+/** Whether a task is finished/archived and must stay out of the active list. */
+export function isArchivedTask(task: TuiTaskRow): boolean {
+  return task.status === 'integrated' || task.status === 'approved-merge';
+}
+
+/** Task board group order (M9-06; CORRECTION 1 item 4: counts per group; Archived last, §08). */
+export const TASK_GROUP_ORDER = ['Running', 'Awaiting review', 'Reviewed', 'Queued', 'Blocked', 'Failed', 'Rejected', 'Done', 'Archived', 'Other'] as const;
 
 /** Group filtered tasks by lifecycle label (M9-06). */
 export function groupedTasks(state: TuiModelState): Array<{ label: string; tasks: TuiTaskRow[] }> {
@@ -1602,15 +1653,19 @@ export function statusWord(state: string): string {
     case 'checkpointed': return 'checkpointed';
     case 'retryable': return 'retryable';
     case 'escalated': return 'needs you';
-    default: return sanitize(state) || 'idle';
+    // Verified states only (§03/§08): an unrecognised state is `unknown`,
+    // never a fabricated healthy/idle word.
+    case 'unknown': return 'unknown';
+    default: return 'unknown';
   }
 }
 
 /** Segment for a status: glyph + coloured word (addendum: never colour alone). */
-export function statusSegs(status: string): TuiSeg[] {
+export function statusSegs(status: string, ascii = false): TuiSeg[] {
   const word = statusWord(status);
+  const glyph = ascii ? statusAscii(status) : statusDot(status);
   return [
-    { text: `${statusDot(status)} `, tone: statusTone(status), bold: true },
+    { text: `${glyph} `, tone: statusTone(status), bold: true },
     { text: word, tone: statusTone(status), bold: true },
   ];
 }
@@ -1837,7 +1892,9 @@ export function treeRows(state: TuiModelState, width: number, nowMs: number): Tu
     const age = relativeAgeLabel(task.createdAt ?? task.updatedAt, nowMs);
     const line1: TuiSeg[] = [
       { text: selected ? '▸ ' : '  ', tone: 'accent' },
-      { text: `${statusDot(task.status)} `, tone, bold: true },
+      // §08 narrow fallback (R-I01): below 80 cols the ASCII symbol replaces
+      // the Unicode dot; the word always follows, so meaning is glyph-independent.
+      { text: `${width < 80 ? statusAscii(task.status) : statusDot(task.status)} `, tone, bold: true },
       { text: sanitize(task.id), tone: 'name', bold: true },
       { text: ' ', tone: 'idle' },
       { text: statusWord(task.status), tone, bold: true },
@@ -1857,8 +1914,10 @@ export function treeRows(state: TuiModelState, width: number, nowMs: number): Tu
       { segs: truncateSegs(line3, width) },
     ];
   };
+  const active = rest.filter((t) => !isArchivedTask(t));
+  const archived = rest.filter((t) => isArchivedTask(t));
   const byProject = new Map<string, TuiTaskRow[]>();
-  for (const t of rest) {
+  for (const t of active) {
     const arr = byProject.get(t.projectId) ?? [];
     arr.push(t);
     byProject.set(t.projectId, arr);
@@ -1875,6 +1934,12 @@ export function treeRows(state: TuiModelState, width: number, nowMs: number): Tu
     out.push({ segs: [{ text: sanitize(projectId), tone: 'label', bold: true }] });
     for (const t of list) out.push(...taskBlock(t, { nameProject: false }));
   }
+  // §08 (R-I01): finished work renders under its own heading, after every
+  // active task — never interleaved as active.
+  if (archived.length > 0) {
+    out.push({ segs: [{ text: 'Archived', tone: 'label', bold: true }] });
+    for (const t of archived) out.push(...taskBlock(t, { nameProject: multiProject }));
+  }
   return out;
 }
 
@@ -1887,7 +1952,7 @@ export function detailColumnRows(state: TuiModelState, width: number, budgetRows
   const task = detailTaskFor(state);
   if (task === undefined) return [{ segs: [{ text: '(no task selected)', tone: 'dim' }] }];
   const title: TuiSeg[] = [
-    { text: `${statusDot(task.status)} `, tone: statusTone(task.status), bold: true },
+    { text: `${width < 80 ? statusAscii(task.status) : statusDot(task.status)} `, tone: statusTone(task.status), bold: true },
     { text: sanitize(task.id), tone: 'name', bold: true },
     { text: '  ', tone: 'idle' },
     { text: `[${statusWord(task.status)}]`, tone: statusTone(task.status), bold: true },
@@ -2093,6 +2158,8 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     { text: key, tone: 'key', bold: true },
     { text: ` ${word}`, tone: 'dim' },
   ];
+  // Focus mode is a real binding: name it in the footer so `f` is discoverable.
+  const focusHint = hint('f', state.focusMode ? 'unfocus' : 'focus');
   const join = (groups: TuiSeg[][]): TuiSeg[] => {
     const out: TuiSeg[] = [];
     groups.forEach((g, i) => {
@@ -2109,11 +2176,13 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     hint('r', 'review'),
     hint('R', 'retry'),
     hint('p', 'pause'),
+    focusHint,
     hint(':', 'palette'),
   ]);
   const row2Segs = join([
     hint('↑/k ↓/j', 'move'),
     hint('Tab', 'pane'),
+    hint('1/2/3/4', 'panes'),
     hint('/', 'filter'),
     hint('t', 'theme'),
     hint('?', 'keys'),
@@ -2140,6 +2209,7 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     hint('a', 'approve'),
     hint('i', 'integrate'),
     hint('r', 'review'),
+    focusHint,
     hint('Tab', 'pane'),
     hint('q', 'quit'),
   ];
@@ -2271,7 +2341,14 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     return outRows;
   };
 
-  if (isWide) {
+  if (isWide && state.focusMode) {
+    // §08 focus mode at wide (R-I01): the inspector (detail column) and the
+    // machine/runs bottom band hide; the tree fills the width. The tab bar
+    // still shows so the other panes stay one jump away; selection/scroll/
+    // connection are untouched.
+    const body = padSegRows(treeRows(state, width, nowMs), Math.max(1, paneBudget - awayTaken));
+    out.push(...body);
+  } else if (isWide) {
     const treeW = Math.max(28, Math.floor(width * 0.45));
     const detailW = Math.max(20, width - treeW - 3);
     const bottomRows = 7;
@@ -2282,7 +2359,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     const machine: TuiRow[] = [{ segs: [{ text: 'machine', tone: 'label', bold: true }] }, ...padSegRows(machineRows(state, nowMs, Math.max(10, treeW - 14)), bottomRows - 1)];
     const runs: TuiRow[] = [{ segs: [{ text: 'runs', tone: 'label', bold: true }] }, ...padSegRows(runsRows(state), bottomRows - 1)];
     out.push(...joinSegRows(machine, runs, treeW, { divider: true }));
-  } else if (mode === 'medium') {
+  } else if (mode === 'medium' && !state.focusMode) {
     // Medium stacks the tree over the detail column by default; choosing a
     // non-default tab (Detail/Log/Events) replaces that stacked body with the
     // selected full-width pane instead of silently ignoring the tab bar.
@@ -2321,8 +2398,9 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       out.push({ segs: truncateSegs(statusSegs, width) });
     }
   } else {
-    // Narrow: tree only; detail/log/events through the tab bar; the detail
-    // overlay (Enter) takes the body when open.
+    // Narrow, or focus mode at standard: exactly the selected pane fills the
+    // body (the stacked tree-over-detail default becomes tree-only, like
+    // narrow); Enter detail overlay still takes the body when open.
     const bodyBudget = Math.max(1, paneBudget - awayTaken);
     let body: TuiRow[];
     if (state.detailOpen) {
@@ -2457,17 +2535,20 @@ export function helpText(state: TuiModelState): string {
     'Help — DevWeft mission control',
     `theme: ${state.theme}${state.noColor ? ' · no-colour' : ''}${state.reducedMotion ? ' · reduced-motion' : ''}`,
     'q / Ctrl-C  quit',
-    'Tab / Shift-Tab  cycle panes (Tasks · Agents · Log · Events)',
-    '1 / 2 / 3 / 4  jump to Tasks · Agents · Log · Events',
-    '↑↓ / hjkl  scroll',
+    'Tab / Shift-Tab  cycle panes (Tasks · Detail · Log · Events)',
+    '1 / 2 / 3 / 4  jump to Tasks · Detail · Log · Events',
+    '↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)',
+    'PageUp / PageDown  scroll',
     'Enter  task detail (timeline · diff · evidence · raw JSON)',
     ': / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · setup)',
     '/  filter board and agents',
     '?  this help',
     't  cycle theme (dark · light · high-contrast)',
+    'f  toggle focus mode (inside a review confirmation: verdict fail)',
     'a  approve (scoped, two-step confirm)',
     'i  integrate locally (two-step confirm)',
     'r  review (two-step confirm)',
+    'R  retry · p  pause',
     'NO_COLOR / reduced-motion: no colour baked in; status stays textual',
   ];
   return lines.join('\n');

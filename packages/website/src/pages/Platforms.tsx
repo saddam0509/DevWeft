@@ -1,11 +1,15 @@
 // Platforms route (M14 task 4.3; DW-001/DW-024; ADR-022/023; M15 task 3.2;
-// M16 task 3.4 — dealt moment `os-matrix` on the section).
-// Linux, macOS and Windows are all considered targets. The Windows
-// card carries the README disclosure verbatim in substance: Windows
-// runs at sandbox level L0 with reduced isolation. Each card is a
-// real <button> in a pressed group so keyboard tab + Enter/Space and
-// pointer users can highlight any OS; the note below always states
-// the Windows L0 disclosure regardless of selection.
+// M16 task 3.4 — dealt moment `os-matrix` on the section; R-J01 slice 2
+// — OA-20 honesty pass).
+// Linux, macOS and Windows are all considered targets. Only Linux is
+// verified on hardware today; macOS L1/L2 evidence comes from GitHub
+// runner CI, not a real Mac, and Windows carries no verified sandbox
+// behaviour beyond the L0 disclosure below. The Windows card carries
+// the README disclosure verbatim in substance: Windows runs at sandbox
+// level L0 with reduced isolation. Each card is a real <button> in a
+// pressed group so keyboard tab + Enter/Space and pointer users can
+// highlight any OS; the note below always states the Windows L0
+// disclosure regardless of selection.
 import { useState } from 'react';
 
 const PLATFORM_CARDS = [
@@ -13,17 +17,17 @@ const PLATFORM_CARDS = [
     id: 'linux',
     title: 'Linux',
     level: 'L1 · bubblewrap',
-    body: 'The reference platform. Linux workers run under bubblewrap at L1 today, with L2 available where the host supports it. L1 currently allows network egress — there is no allowlist yet (ADR-022).',
+    body: 'The reference platform — the only OS verified on real hardware today. Linux workers run under bubblewrap at L1, with L2 available where the host supports it. L1 currently allows network egress — there is no allowlist yet (ADR-022).',
     detail:
-      'Linux is the reference platform: workers run under bubblewrap at L1 today, with L2 available where the host supports it. L1 currently allows network egress — there is no allowlist yet (ADR-022).',
+      'Linux is the reference platform — the only OS verified on real hardware today: workers run under bubblewrap at L1, with L2 available where the host supports it. L1 currently allows network egress — there is no allowlist yet (ADR-022).',
   },
   {
     id: 'macos',
     title: 'macOS',
     level: 'L1 · Seatbelt',
-    body: 'macOS workers run under Seatbelt at L1, with L2 where supported. macOS L1 and L2 are proven on GitHub macOS runners; they are not yet proven on a real Mac running a real agent.',
+    body: 'macOS workers run under Seatbelt at L1, with L2 where supported. L1 and L2 are exercised on GitHub macOS runners in CI; they are not yet verified on a real Mac running a real agent.',
     detail:
-      'macOS workers run under Seatbelt at L1, with L2 where supported. macOS L1 and L2 are proven on GitHub macOS runners; they are not yet proven on a real Mac running a real agent.',
+      'macOS workers run under Seatbelt at L1, with L2 where supported. L1 and L2 are exercised on GitHub macOS runners in CI; they are not yet verified on a real Mac running a real agent.',
   },
   {
     id: 'windows',
@@ -48,7 +52,8 @@ export function Platforms() {
       </h1>
       <p className="lede">
         All three operating systems are considered in every design. What differs is
-        how far the worker sandbox goes on each one.
+        how far the worker sandbox goes on each one — and how far it is actually
+        verified: Linux on real hardware, macOS in CI only, Windows at L0.
       </p>
 
       <div className="platform-controls" role="group" aria-label="Operating systems">
@@ -91,9 +96,10 @@ export function Platforms() {
         <h2>Windows L0 disclosure</h2>
         <p>
           Windows is supported at sandbox level L0 only — reduced isolation, with no
-          L1 or L2 available. Linux and macOS carry the stronger sandbox levels
-          described above. If that gap matters for your threat model, run workers on
-          Linux or macOS, or keep Windows tasks to code you already trust.
+          L1 or L2 available. Linux carries the stronger, hardware-verified sandbox
+          levels described above; macOS levels are CI-only evidence for now. If that
+          gap matters for your threat model, run workers on verified Linux, or keep
+          Windows tasks to code you already trust.
         </p>
       </div>
 

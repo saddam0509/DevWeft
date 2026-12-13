@@ -143,7 +143,15 @@ test('platforms page names Linux, macOS and Windows with Windows L0 disclosure',
   // Linux/macOS sandbox facts from README stay accurate.
   assert.match(page, /bubblewrap/);
   assert.match(page, /Seatbelt/);
-  assert.match(page, /not yet proven on a real Mac/i);
+  // R-J01 slice 2 (OA-20): only Linux is verified on hardware. macOS
+  // levels are GitHub-runner CI evidence, never verified behaviour on
+  // a real Mac, and Windows carries no verified sandbox claim.
+  assert.match(page, /only OS verified on real hardware/i);
+  assert.match(page, /exercised on GitHub macOS runners in CI/i);
+  assert.match(page, /not yet verified on a real Mac/i);
+  assert.doesNotMatch(page, /proven on GitHub macOS runners/i);
+  assert.doesNotMatch(page, /proven on a real Mac/i);
+  assert.match(page, /macOS levels are CI-only evidence/i);
 });
 
 test('platforms matrix is keyboard-operable with visible pressed state (M15-03)', () => {
@@ -185,10 +193,15 @@ test('architecture hub stays keyboard-complete; reduced-motion kills only thread
   // allowed; reduced-motion disables that motion and nothing else —
   // step buttons and the detail panel remain fully operable.
   const css = read('src/styles.css');
+  // R-J01 slice 2: the M15-03 thread-flow rule and keyframes are
+  // retired; one token-driven rule (arch-thread-flow-m16 below) owns
+  // the thread motion now, still gated on no-preference.
   const block = css.slice(css.indexOf('/* M15-03 interactive'));
-  assert.match(block, /@media \(prefers-reduced-motion: no-preference\)\s*\{[\s\S]*?\.arch-hub \.arch-thread\s*\{[^}]*animation:/);
   assert.match(block, /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\.arch-hub \.arch-thread\s*\{[^}]*animation:\s*none/);
-  assert.match(block, /@keyframes arch-thread-flow/);
+  assert.doesNotMatch(block, /@keyframes arch-thread-flow\s*\{/);
+  const m16 = css.slice(css.indexOf('[data-moment="hub-pulse"]'));
+  assert.match(m16, /@media \(prefers-reduced-motion: no-preference\)\s*\{[\s\S]*?\.arch-hub \.arch-thread\s*\{[^}]*animation:/);
+  assert.match(m16, /@keyframes arch-thread-flow-m16/);
   // Reduced-motion must not hide or disable selection controls.
   assert.doesNotMatch(block, /\.arch-step-btn[^{]*\{[^}]*(?:display:\s*none|visibility:\s*hidden|pointer-events:\s*none)/);
   assert.doesNotMatch(block, /violet|purple|lavender/i);

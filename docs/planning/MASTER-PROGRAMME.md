@@ -89,7 +89,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-L01 | Human-style E2E on installed product | L | P1 | R-K01 | Verified | evidence `installed-e2e-2026-12-13/REPORT.md` accepted (epoch 13); D1/D2/D4 fixed in binary; D3 papercut noted; commit when keyboard allows |
 | R-M01 | Baseline security review | M | P1 | — | Review | evidence `baseline-security-review-2026-12-13/REPORT.md` accepted (epoch 13); Critical remains OA-20; commit when keyboard allows |
 | R-M02 | Sandbox F3: OpenCode snapshot git config in writable data dir → host code execution | M | P0 | R-D01 | In Progress | GitHub #113; worker `328fb00e`, OpenSpec `sandbox-private-agent-data` |
-| R-M03 | Sandbox F4: host git on agent worktrees runs agent-controlled fsmonitor/hooks | M | P0 | — | In Progress | GitHub #114; worker `41ef9ef8`, OpenSpec `host-git-hardening` |
+| R-M03 | Sandbox F4: host git on agent worktrees runs agent-controlled fsmonitor/hooks | M | P0 | — | Integrated | #114 closed; merged + archived `host-git-hardening` (`c1dd90c`); check 2057 pass / 0 fail; 7 regression tests incl. unhardened control |
 | R-B05 | Agent CLIs that gate commit/merge on the keyboard (Grok, Codex) cannot integrate as lease holders; owner had to commit by hand 3 times on 2026-12-13 | B | P0 | — | Backlog | decide per-CLI non-interactive policy within existing approvals; document in AGENTS.md |
 | R-B06 | Pre-existing failure: "L1 sandbox dies with its parent" (`sandbox.test.ts:717`) fails 3/3 on docs/foundation | C | P1 | — | Backlog | investigate |
 | R-H01 | Web UI Control Center redesign (MM-14) | H | P0 | R-G01 | In Progress | worker `6550dc87`, OpenSpec `webui-control-center` |
@@ -97,6 +97,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-J01 | Website redesign on the brand (MM-16) | J | P1 | R-G01 | In Progress | worker `45f413fa`, OpenSpec `website-brand-redesign`; then sync `website` branch |
 | R-K02 | Rebuild SEA from integrated revision, reinstall to ~/.local/opt/devweft-review, restart owner instances | K | P0 | R-H01, R-I01, R-J01, R-M02, R-M03 | Backlog | after the redesign wave |
 | R-L02 | Human-style E2E on reinstalled product (Playwright installed Web UI + website, PTY TUI) | L | P0 | R-K02 | Backlog | evidence per task |
+| R-M04 | Leak guard fails open when git fails (#115) | M | P1 | R-M03 | In Progress | worker `02cf5ba0`, OpenSpec `leak-scan-fail-closed` |
 
 ## 5. Owner-only items (consolidated)
 

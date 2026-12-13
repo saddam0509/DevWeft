@@ -18,6 +18,16 @@ While you hold the lease, complete the approved roadmap continuously: plan → s
 6. Handback is automatic: when the primary has been available for 10 minutes, the watchdog asks the backup holder to reach a safe checkpoint (no merge in progress, clean tree, own REVIEW claims finished or released) and run `$W lease handback-ready`; an idle backup with a clean tree and no REVIEW claims counts as that checkpoint.
 7. Planned absence: `$W lease hold --reason TEXT --until ISO-TIME` stops failover until then; `$W lease handover --to NAME` transfers cooperatively. Development pause: `$W pause "reason"` (no failover while paused).
 
+## Architect activation protocol
+
+Identical for Claude (primary), Codex and native Grok (backups). `W=python3 scripts/ops/devweft_watchdog.py`, run from a DevWeft checkout (integration baseline or your worktree). The digest records which revision of the common instructions you loaded; a mismatch is a finding only — it never fails over or revokes the lease.
+
+1. `$W lease check` — exit 0 prints your epoch plus `instructions: matched|mismatch|not acknowledged`; exit 3 names the holder (then you are on standby: do not assign, approve or integrate).
+2. `$W instructions digest` — read-only (the MASTER-PROGRAMME task register, §4, is status and is excluded, so register updates never require a re-ack); prints `digest: <sha256>` and one `<sha256>  <path>` line per file (`AGENTS.md`, `docs/planning/MASTER-PROGRAMME.md`, `docs/operations/ARCHITECT-HANDOVER.md`, `docs/operations/WORKER-PROCEDURE.md` in that fixed order).
+3. Read the four files (or the ones named in a mismatch), then `$W lease ack --instructions <digest-from-step-2>` — records `acked_instructions` alongside `acked_epoch`. A legacy `$W lease ack` without the argument still works and is reported as `instructions: not acknowledged`.
+4. Re-run `$W lease check` — expect `instructions: matched`. If it reports `mismatch`, re-read the changed files named there and repeat steps 2–3; the watchdog sends one bounded notice per new digest and never repeats it for the same digest.
+5. `$W status` shows the same state for the lease (`acked_instructions`, `instructions`, `instructions_changed`) — use it after any interruption (quota, crash, compaction) as well as `lease check`.
+
 ## Development watchdog
 
 Deterministic supervision outside any model and usage limit: `scripts/ops/devweft_watchdog.py` (Python standard library). It costs zero tokens and messages the lease holder only for a recovery or coordination decision.

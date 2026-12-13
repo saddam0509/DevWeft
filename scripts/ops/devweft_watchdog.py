@@ -14,6 +14,9 @@ Subcommands:
   mode      observe | active (active enables automatic cleanup and native kills).
   status    Print the current state as JSON.
   logs      Print the action log (-n lines, -f to follow).
+  instructions  Read-only instruction-revision digest (R-B04, MM-02):
+                `instructions digest` prints the aggregate sha256 and per-file
+                hashes; ack it with `lease ack --instructions <digest>`.
 
 Machine-local state lives in $DEVWEFT_WATCHDOG_HOME or $XDG_STATE_HOME/devweft-watchdog
 (default ~/.local/state/devweft-watchdog), mode 0700. Nothing there belongs in Git.
@@ -146,6 +149,19 @@ def load_config() -> dict:
 
 LEASE_FILE = "architect-lease.json"
 
+# Instruction-revision digest (R-B04, MM-02): deterministic sha256 over the common
+# architect instructions in this fixed order. Each file contributes its relative
+# path and per-file sha256 to the aggregate, so a rename or any byte change in any
+# listed file changes the digest. The ack records `acked_instructions`; check/status
+# report matched/mismatch/not-acknowledged; a mismatch is a finding only (one notice
+# per new digest) and never fails over or revokes the lease.
+INSTRUCTION_FILES = (
+    "AGENTS.md",
+    "docs/planning/MASTER-PROGRAMME.md",
+    "docs/operations/ARCHITECT-HANDOVER.md",
+    "docs/operations/WORKER-PROCEDURE.md",
+)
+
 
 def iso_ts(ts: float) -> str:
     return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
@@ -171,6 +187,70 @@ def _lease_fresh(holder: str, holder_name: str, role: str, epoch: int = 1) -> di
             "acked_epoch": epoch, "history": [{"t": iso_ts(now), "epoch": epoch, "event": "init",
                                                "from": None, "to": holder, "to_name": holder_name,
                                                "class": None, "reason": "init"}]}
+
+
+def _instructions_root() -> Path:
+    """Repo root holding the instruction files: DEVWEFT_INSTRUCTIONS_ROOT override,
+    else the checkout containing this script (scripts/ops/devweft_watchdog.py)."""
+    env = os.environ.get("DEVWEFT_INSTRUCTIONS_ROOT")
+    if env:
+        return Path(env)
+    return Path(__file__).resolve().parents[2]
+
+
+# Status sections that change on every review are not instructions: excluded from the
+# digest so routine register updates do not trigger re-ack notices (R-B04 review).
+INSTRUCTION_EXCLUDED_SECTIONS = {
+    "docs/planning/MASTER-PROGRAMME.md": ("## 4. Master task register", "## 5."),
+}
+
+
+def _file_sha256(path: Path, rel: str | None = None) -> str:
+    data = path.read_bytes()
+    section = INSTRUCTION_EXCLUDED_SECTIONS.get(rel or "")
+    if section:
+        text = data.decode("utf-8", "replace")
+        start = text.find(section[0])
+        end = text.find(section[1], start + 1) if start >= 0 else -1
+        if start >= 0 and end > start:
+            data = (text[:start] + text[end:]).encode()
+    return hashlib.sha256(data).hexdigest()
+
+
+def instruction_digest(root: Path | None = None) -> tuple[str, list[tuple[str, str]]]:
+    """(aggregate digest, [(relative path, per-file sha256), ...]) in fixed order."""
+    root = Path(root) if root is not None else _instructions_root()
+    per_file = [(rel, _file_sha256(root / rel, rel)) for rel in INSTRUCTION_FILES]
+    agg = hashlib.sha256("".join(f"{rel}\n{hx}\n" for rel, hx in per_file).encode()).hexdigest()
+    return agg, per_file
+
+
+def _instructions_state(lease: dict | None, root: Path | None = None) -> dict:
+    """Instruction-revision state of a lease against the current tree (R-B04).
+
+    Pure/read-only. `state` is "not acknowledged" (no acked digest recorded),
+    "matched", or "mismatch". On mismatch, `changed` names exactly the listed
+    files whose current per-file hash differs from the hashes recorded at ack
+    time (`acked_instructions_files`); when no per-file record exists (legacy
+    aggregate-only ack, or an acked digest that did not match the tree at ack
+    time) it falls back to all listed files, since the aggregate alone cannot
+    attribute the change."""
+    acked = (lease or {}).get("acked_instructions")
+    if not acked:
+        return {"state": "not acknowledged", "acked": None, "current": None, "changed": []}
+    try:
+        current, per_file = instruction_digest(root)
+    except OSError:
+        return {"state": "mismatch", "acked": acked, "current": None,
+                "changed": list(INSTRUCTION_FILES)}
+    if current == acked:
+        return {"state": "matched", "acked": acked, "current": current, "changed": []}
+    stored = (lease or {}).get("acked_instructions_files")
+    if isinstance(stored, dict) and stored:
+        changed = [rel for rel, hx in per_file if stored.get(rel) != hx]
+    else:
+        changed = [rel for rel, _ in per_file]
+    return {"state": "mismatch", "acked": acked, "current": current, "changed": changed}
 
 
 def _lease_record(lease: dict, event: str, **kw) -> dict:
@@ -1922,6 +2002,28 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
                        "will not resend while held.")})
     state["held_deliveries"] = [dict(e) for e in held_deliveries]
 
+    # -- instruction revision (R-B04, MM-02): a holder whose acked digest is stale
+    # gets exactly one finding per new digest (keyed by the current digest, so
+    # plan_notifications never repeats it for the same digest). Finding only:
+    # never a blocker, never a failover/revocation trigger. Pure: reads the tree,
+    # never writes the lease.
+    _instr = _instructions_state(lease)
+    state["instructions"] = {"state": _instr["state"], "acked": _instr["acked"],
+                             "current": _instr["current"], "changed": list(_instr["changed"])}
+    if _instr["state"] == "mismatch" and _instr["current"]:
+        _changed = ", ".join(_instr["changed"]) or ", ".join(INSTRUCTION_FILES)
+        findings.append({
+            "key": f"instructions-mismatch:{_instr['current']}",
+            "kind": "instructions-mismatch",
+            "session": architect,
+            "acked_instructions": _instr["acked"],
+            "current_instructions": _instr["current"],
+            "changed_files": list(_instr["changed"]),
+            "text": (f"instructions changed since your ack: re-read {_changed} and re-ack "
+                     f"(python3 {os.path.realpath(__file__)} instructions digest; "
+                     f"python3 {os.path.realpath(__file__)} lease ack --instructions "
+                     f"{_instr['current']})")})
+
     for k in list(first):  # timers of conditions that cleared start again next time
         if k not in live_timers:
             del first[k]
@@ -3668,6 +3770,14 @@ def cmd_lease(args) -> int:
             return 3
         if sid and lease.get("holder") == sid:
             print(lease.get("epoch"))
+            _ist = _instructions_state(lease)
+            if _ist["state"] == "matched":
+                print("instructions: matched")
+            elif _ist["state"] == "mismatch":
+                _ch = ", ".join(_ist["changed"]) or ", ".join(INSTRUCTION_FILES)
+                print(f"instructions: mismatch (changed: {_ch})")
+            else:
+                print("instructions: not acknowledged")
             return 0
         print(f"lease check: you are not the DevWeft architect; the holder is "
               f"{lease.get('holder_name')} ({lease.get('holder')}) at epoch {lease.get('epoch')}",
@@ -3701,6 +3811,8 @@ def cmd_lease(args) -> int:
             print(err, file=sys.stderr)
             return 3
 
+        _instr_arg = getattr(args, "instructions", None)
+
         def _ack(current):
             current = dict(current)
             current["acked_epoch"] = current.get("epoch")
@@ -3710,12 +3822,31 @@ def cmd_lease(args) -> int:
             if current.get("state") == "no-architect" and current.get("reason") in ("ack-timeout", "activation-failed"):
                 current["state"] = "active"
                 current["reason"] = "ack"
-            _lease_record(current, "ack")
+            _kw = {}
+            if _instr_arg:
+                current["acked_instructions"] = _instr_arg
+                # Record per-file hashes when the acked digest matches the tree
+                # now, so a later mismatch can name exactly the changed files.
+                # Legacy/foreign digests keep only the aggregate (R-B04).
+                try:
+                    _cur, _per = instruction_digest()
+                except OSError:
+                    _cur, _per = None, []
+                if _cur == _instr_arg:
+                    current["acked_instructions_files"] = {rel: hx for rel, hx in _per}
+                else:
+                    current.pop("acked_instructions_files", None)
+                _kw["acked_instructions"] = _instr_arg
+            _lease_record(current, "ack", **_kw)
             return current, f"acked epoch {current.get('epoch')}"
 
         _, message = _mutate_lease(_ack)
         print(message)
-        log("lease-ack", session=sid, epoch=lease.get("epoch"))
+        if _instr_arg:
+            log("lease-ack", session=sid, epoch=lease.get("epoch"),
+                acked_instructions=_instr_arg)
+        else:
+            log("lease-ack", session=sid, epoch=lease.get("epoch"))
         return 0
 
     if sub in ("hold", "release-hold"):
@@ -4088,6 +4219,27 @@ def cmd_mode(args) -> int:
     return 0
 
 
+def cmd_instructions(args) -> int:
+    """Read-only instruction-revision digest (R-B04, MM-02): prints the aggregate
+    sha256 and one `<sha256>  <relative path>` line per listed file. Writes
+    nothing (no lease, state, or Agent Manager record)."""
+    sub = getattr(args, "instructions_cmd", None)
+    if sub != "digest":
+        print("instructions: expected subcommand `digest`", file=sys.stderr)
+        return 2
+    root = _instructions_root()
+    try:
+        digest, per_file = instruction_digest(root)
+    except OSError as exc:
+        print(f"instructions digest: cannot read instruction files under {root}: {exc}",
+              file=sys.stderr)
+        return 2
+    print(f"digest: {digest}")
+    for rel, hx in per_file:
+        print(f"{hx}  {rel}")
+    return 0
+
+
 def cmd_status(_args) -> int:
     state = load_json(home() / "state.json", {})
     cfg = load_config()
@@ -4132,7 +4284,10 @@ def cmd_status(_args) -> int:
                       "queue": state.get("queue"), "open_findings": state.get("open_findings"),
                       "lease": ({"epoch": lease.get("epoch"), "holder": lease.get("holder"),
                                  "holder_name": lease.get("holder_name"), "role": lease.get("role"),
-                                 "state": lease.get("state"), "acked_epoch": lease.get("acked_epoch")} if lease else None),
+                                 "state": lease.get("state"), "acked_epoch": lease.get("acked_epoch"),
+                                 "acked_instructions": lease.get("acked_instructions"),
+                                 "instructions": _instructions_state(lease)["state"],
+                                 "instructions_changed": _instructions_state(lease)["changed"]} if lease else None),
                       "memory": {"available_gib": round(avail, 2), "level": level, "launch_policy": LAUNCH_POLICY[level]},
                       "home": str(home())}, indent=1))
     return 0
@@ -4175,8 +4330,15 @@ def main(argv=None) -> int:
     p_check.add_argument("--session", required=False)
     lease_sub.add_parser("show")
     lease_sub.add_parser("probe-ack").add_argument("--nonce", required=True)
-    for _n in ("ack", "handback-ready", "reset-freeze"):
+    p_ack = lease_sub.add_parser("ack")
+    p_ack.add_argument("--session", required=False)
+    p_ack.add_argument("--instructions", required=False,
+                       help="instruction-revision digest from `instructions digest` (R-B04)")
+    for _n in ("handback-ready", "reset-freeze"):
         lease_sub.add_parser(_n).add_argument("--session", required=False)
+    inst_p = sub.add_parser("instructions", help="instruction-revision digest (R-B04, read-only)")
+    inst_sub = inst_p.add_subparsers(dest="instructions_cmd", required=True)
+    inst_sub.add_parser("digest")
     p_rel = lease_sub.add_parser("release-hold")
     p_rel.add_argument("--session", required=False)
     p_hold = lease_sub.add_parser("hold")
@@ -4197,6 +4359,8 @@ def main(argv=None) -> int:
         return 0
     if args.cmd == "lease":
         return cmd_lease(args)
+    if args.cmd == "instructions":
+        return cmd_instructions(args)
     return {"hook": cmd_hook, "run": cmd_run, "start": cmd_start, "stop": cmd_stop, "pause": cmd_pause,
             "resume": cmd_pause, "mode": cmd_mode, "status": cmd_status, "logs": cmd_logs}[args.cmd](args)
 

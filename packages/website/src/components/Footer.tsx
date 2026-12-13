@@ -12,12 +12,7 @@ export function Footer({ routes }: FooterProps) {
     <footer className="site-footer">
       <div className="wrap footer-bar">
         <p>
-          <img
-            className="footer-wordmark"
-            src="/brand/devweft-wordmark.svg"
-            alt="DevWeft wordmark"
-            height="36"
-          />
+          <span className="footer-wordmark-text">DevWeft</span>
           Apache-2.0 · Open source · No tracking on this site
         </p>
         <ul className="footer-links" aria-label="Footer">

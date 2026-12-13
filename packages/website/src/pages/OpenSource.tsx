@@ -62,6 +62,22 @@ export function OpenSource() {
         </article>
       </div>
 
+      <figure className="oss-brand-block">
+        <span className="logo-inset">
+          <img
+            className="logo-inset-img"
+            src="/DevWeft%20Logo.png"
+            alt="DevWeft logo — woven pathways converging into a D"
+            width="160"
+          />
+        </span>
+        <figcaption className="oss-brand-caption">
+          The original DevWeft logo, shown on a light surface as the brand guidelines
+          require. The header and footer use the text wordmark until a simplified
+          vector emblem is approved.
+        </figcaption>
+      </figure>
+
       <p className="page-copy oss-doctor">
         Verify it on your own machine: run <code>dw doctor</code> to see the paths, sandbox
         levels and overlay status DevWeft reports locally — nothing is uploaded to make that

@@ -15,22 +15,12 @@ export function Home() {
     <>
       <section className="hero hero-split wrap" aria-labelledby="page-title" data-enter>
         <div>
-          <p className="brand-signal">
-            <img
-              className="brand-signal-mark"
-              src="/brand/devweft-mark.svg"
-              alt=""
-              role="img"
-              aria-label="DevWeft brand mark: three threads woven into one band"
-            />
-            <span className="brand-signal-name">DevWeft</span>
-          </p>
           <h1 id="page-title" tabIndex={-1}>
-            Many agents. One mission, woven on your machine.
+            One workflow. Many agents. You stay in control.
           </h1>
           <p className="lede">
-            DevWeft is a local-first, open-source platform that runs multiple AI agents
-            together under a single controller, on the providers you already use.
+            Coordinate AI coding agents, manage development tasks and inspect progress
+            from one workspace — on the providers you already use.
           </p>
           <p className="hero-fact">
             A single local controller owns the task store on your machine — no mandatory
@@ -41,15 +31,15 @@ export function Home() {
               className="cta"
               href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md"
             >
-              Get started — read the README
+              Get started
             </a>
-            <a
-              className="cta-secondary"
-              href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md"
-            >
-              First 10 minutes guide
+            <a className="cta-secondary" href="#/how-it-works">
+              See it in action
             </a>
           </div>
+          <p className="capture-note">
+            Screenshots on this page are captured from the current build.
+          </p>
         </div>
 
         <figure className="app-frame home-app-frame">
@@ -64,7 +54,10 @@ export function Home() {
             src={PRODUCT_ASSETS.dashboardDark}
             alt="DevWeft dashboard showing a local project with tasks and agent work in progress"
           />
-          <figcaption>DevWeft dashboard — one local controller for plan, build and review.</figcaption>
+          <figcaption>
+            DevWeft dashboard — one local controller for plan, build and review. Captured
+            from the current build.
+          </figcaption>
         </figure>
       </section>
 
@@ -106,7 +99,10 @@ export function Home() {
             src={PRODUCT_ASSETS.tasksDark}
             alt="DevWeft tasks screen showing local tasks and their states"
           />
-          <figcaption>DevWeft tasks — planned, running and awaiting-review work on your machine.</figcaption>
+          <figcaption>
+            DevWeft tasks — planned, running and awaiting-review work on your machine.
+            Captured from the current build.
+          </figcaption>
         </figure>
       </section>
 

@@ -16,7 +16,7 @@ import { useHashRoute } from './router.tsx';
 import type { RouteDef } from './router.tsx';
 
 const ROUTES: readonly RouteDef[] = [
-  { id: 'home', path: '/', label: 'Home', title: 'DevWeft — Many agents. One mission.', component: Home },
+  { id: 'home', path: '/', label: 'Home', title: 'DevWeft — One workflow. Many agents. You stay in control.', component: Home },
   { id: 'how-it-works', path: '/how-it-works', label: 'How it works', title: 'DevWeft — How it works', component: HowItWorks },
   { id: 'audiences', path: '/audiences', label: 'Audiences', title: 'DevWeft — Who it is for', component: Audiences },
   { id: 'architecture', path: '/architecture', label: 'Architecture', title: 'DevWeft — Architecture', component: Architecture },

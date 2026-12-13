@@ -1,0 +1,40 @@
+D E V W E F T v0.1.0                                          ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed demo ● connected 05:10:32 PM
+Help — DevWeft mission control
+theme: dark
+q / Ctrl-C  quit
+Tab / Shift-Tab  cycle panes (Tasks · Detail · Log · Events)
+1 / 2 / 3 / 4  jump to Tasks · Detail · Log · Events
+↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)
+PageUp / PageDown  scroll
+Enter  task detail (timeline · diff · evidence · raw JSON)
+: / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · setup)
+/  filter board and agents
+?  this help
+t  cycle theme (dark · light · high-contrast)
+f  toggle focus mode (inside a review confirmation: verdict fail)
+a  approve (scoped, two-step confirm)
+i  integrate locally (two-step confirm)
+r  review (two-step confirm)
+R  retry · p  pause
+NO_COLOR / reduced-motion: no colour baked in; status stays textual
+demo                                                         │ + rev1  [ready]
+  + fin1 ready · attempt 0                               9m ago│ project demo
+❯ Objective for fin1                                         │ branch task/rev1-rev1
+↳ ✖ fin1 transition refused · ? → ? (protected-approval-unava……│ checkout —
+▸ + rev1 ready · attempt 0                               9m ago│ model —
+❯ Objective for rev1                                         │ role —
+↳ · rev1 egm-review-finished                                 │ [ready]  started 9m ago
+  + run1 ready · attempt 0                               9m ago│ timeline
+❯ Objective for run1                                         │ ● · rev1 egm-review-finished · 05:02 PM
+↳ ✖ run1 transition refused · ready → ready (cli-resume)     │ live log — rev1
+                                                             │ · queue-reconciled
+                                                             │ ○ rev1 draft → ready (scheduler) · draft-complete
+                                                             │ ○ run1 draft → ready (scheduler) · draft-complete
+                                                             │ · rev1 no-eligible-candidate
+                                                             │ · run1 no-eligible-candidate
+                                                             │ · queue-reconciled
+                                                             │ ○ fin1 draft → ready (scheduler) · draft-complete
+                                                             │ · fin1 no-eligible-candidate
+                                                             │ · queue-reconciled
+                                                             │ scheduler: capacity 2↔1 · 1 change · CPU load 14.32 on 8 CPUs
+                                                             │ ✖ fin1 transition refused · ? → ? (protected-approval-unavailable)

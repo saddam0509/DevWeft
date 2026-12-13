@@ -1,0 +1,148 @@
+{
+  "binary": "/home/sadi/.nvm/versions/node/v24.21.0/bin/node packages/devweft/src/main.ts",
+  "home": "/tmp/opencode/r-i01-tui-mission-control/home",
+  "argv": [
+    "/home/sadi/.nvm/versions/node/v24.21.0/bin/node packages/devweft/src/main.ts",
+    "tui",
+    "--project",
+    "demo"
+  ],
+  "rows": 24,
+  "cols": 70,
+  "exit_status": 0,
+  "killed": false,
+  "clean_exit": true,
+  "raw_bytes": 220315,
+  "wall_s": 74.92,
+  "steps": [
+    {
+      "step": "launch",
+      "name": "00-launch",
+      "wait_ok": false,
+      "elapsed_s": 20.05
+    },
+    {
+      "step": "01-initial",
+      "wait_ok": false,
+      "want": "TUI fin1 title",
+      "screen_has_want": false,
+      "bytes_since_send": 83633,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "TUI fin1 title"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "02-down-j",
+      "wait_ok": false,
+      "want": "TUI rev1 title",
+      "screen_has_want": false,
+      "bytes_since_send": 34242,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "03-tab-to-detail",
+      "wait_ok": true,
+      "want": "[detail]",
+      "screen_has_want": true,
+      "bytes_since_send": 5468,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "04-tab-to-log",
+      "wait_ok": true,
+      "want": "[log]",
+      "screen_has_want": true,
+      "bytes_since_send": 5162,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "05-tab-to-events",
+      "wait_ok": true,
+      "want": "[events]",
+      "screen_has_want": true,
+      "bytes_since_send": 5150,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "06-tab-to-tasks",
+      "wait_ok": true,
+      "want": "[tasks]",
+      "screen_has_want": true,
+      "bytes_since_send": 5268,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "07-focus-mode-f",
+      "wait_ok": true,
+      "want": null,
+      "screen_has_want": null,
+      "bytes_since_send": 34242,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "08-focus-mode-unf",
+      "wait_ok": true,
+      "want": null,
+      "screen_has_want": null,
+      "bytes_since_send": 34242,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "09-help-question-mark",
+      "wait_ok": true,
+      "want": "Help",
+      "screen_has_want": true,
+      "bytes_since_send": 5148,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "10-close-help",
+      "wait_ok": true,
+      "want": "[tasks]",
+      "screen_has_want": true,
+      "bytes_since_send": 5268,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "11-quit-q",
+      "wait_ok": false,
+      "want": null,
+      "screen_has_want": null,
+      "bytes_since_send": 2492,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    }
+  ]
+}

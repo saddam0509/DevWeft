@@ -1,0 +1,30 @@
+tabs: [tasks]  detail  log  events
+demo
+  ○ fin1 ready · attempt 0                                                                   11m ago
+❯ Objective for fin1
+↳ ✖ fin1 transition refused · ? → ? (protected-approval-unavailable)
+▸ ○ rev1 ready · attempt 0                                                                   11m ago
+❯ Objective for rev1
+↳ · rev1 egm-review-finished
+  ○ run1 ready · attempt 0                                                                   11m ago
+❯ Objective for run1
+↳ ✖ run1 transition refused · ready → ready (cli-resume)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Mission  · a approve · i integrate · r review · f unfocus · [1mTab pane · q quit         · received
+ 14

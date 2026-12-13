@@ -1,0 +1,30 @@
+D E V W E F T v0.1.0  ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed demo ● connected 05:11:31 PM
+tabs: tasks  detail  [log]  events
+live log — rev1
+· queue-reconciled
+○ rev1 draft → ready (scheduler) · draft-complete
+○ run1 draft → ready (scheduler) · draft-complete
+· rev1 no-eligible-candidate
+· run1 no-eligible-candidate
+· queue-reconciled
+○ fin1 draft → ready (scheduler) · draft-complete
+· fin1 no-eligible-candidate
+· queue-reconciled
+scheduler: capacity 2↔1 · 1 change · CPU load 14.32 on 8 CPUs
+✖ fin1 transition refused · ? → ? (protected-approval-unavailable)
+✖ run1 transition refused · ready → ready (cli-resume)
+· rev1 egm-review-started
+· rev1 egm-review-finished
+
+
+
+
+
+
+
+
+
+
+
+
+ Mission  · a approve · i integrate · r review · f focus · Tab pane · q quit           · received 14

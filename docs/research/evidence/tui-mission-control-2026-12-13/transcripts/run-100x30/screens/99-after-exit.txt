@@ -1,0 +1,30 @@
+tabs: [tasks]  detail  log  events
+demo
+  ○ fin1 ready · attempt 0                                                                   11m ago
+❯ Objective for fin1
+↳ ✖ fin1 transition refused · ? → ? (protected-approval-unavailable)
+▸ ○ rev1 ready · attempt 0                                                                   11m ago
+❯ Objective for rev1
+↳ · rev1 egm-review-finished
+  ○ run1 ready · attempt 0                                                                   11m ago
+❯ Objective for run1
+↳ ✖ run1 transition refused · ready → ready (cli-resume)
+
+
+
+○ rev1  [ready]
+project demo
+branch task/rev1-rev1
+checkout —
+model —
+role —
+[ready]  started 11m ago
+timeline
+● · rev1 egm-review-finished · 05:02 PM
+live log — rev1
+✖ fin1 transition refused · ? → ? (protected-approval-unavailable)
+✖ run1 transition refused · ready → ready (cli-resume)
+· rev1 egm-review-started
+cpu 94% · mem 53% · workers cap 2↔1 · ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed
+ Mission37m  · a approve · i integrate · r review · f focus · Tab pane · q quit           · received
+ 14

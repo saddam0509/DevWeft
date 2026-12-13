@@ -17,13 +17,6 @@ export function Nav({ routes, currentPath }: NavProps) {
   return (
     <nav className="nav-bar wrap" aria-label="Primary">
       <a className="brand-link" href="#/" aria-label="DevWeft home">
-        <img
-          className="brand-mark"
-          src="/brand/devweft-mark.svg"
-          alt=""
-          role="img"
-          aria-label="DevWeft brand mark: three threads woven into one band"
-        />
         <span className="brand-name">DevWeft</span>
       </a>
 

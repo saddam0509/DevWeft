@@ -14,30 +14,38 @@ const pkgDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** The real href attributes in Home (TerminalStage has none). */
 const EXPECTED_CTA_HREFS = [
   'https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md',
-  'https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md',
+  '#/how-it-works',
 ] as const;
 
 function read(rel: string): string {
   return readFileSync(join(pkgDir, rel), 'utf8');
 }
 
-test('home hero carries a brand-level DevWeft signal outside the nav', () => {
+test('home hero carries the header wordmark signal without duplicating it (R-J01 review)', () => {
   const home = read('src/pages/Home.tsx');
-  assert.match(home, /className="brand-signal"/);
-  assert.match(home, /brand\/devweft-mark\.svg/);
-  assert.match(home, /<span className="brand-signal-name">DevWeft<\/span>/);
-  assert.match(home, /role="img"[^>]*aria-label="[^"]*DevWeft brand mark[^"]*"/);
+  // Architect correction 3: the hero does NOT repeat the DevWeft wordmark;
+  // the header carries the brand on dark. Correction 4: the original PNG
+  // inset lives on the Open source page, not in the hero.
+  assert.doesNotMatch(home, /className="brand-signal/);
+  assert.doesNotMatch(home, /className="logo-inset/);
+  assert.doesNotMatch(home, /DevWeft%20Logo\.png/);
+  // R-J01 (§02): dark surfaces use a text wordmark; the former pine/ochre
+  // mark SVG is retired from header and hero (owner replacement pending).
+  assert.doesNotMatch(home, /brand\/devweft-mark\.svg/);
   // Exactly one h1, and it stays the page title the router focuses.
   assert.equal((home.match(/<h1\b/g) ?? []).length, 1);
   assert.match(home, /<h1 id="page-title" tabIndex=\{-1\}>/);
+  assert.match(home, /One workflow\. Many agents\. You stay in control\./);
 });
 
-test('home hero states one hard fact and keeps exactly the two absolute CTAs', () => {
+test('home hero states one hard fact and keeps exactly the two CTAs', () => {
   const home = read('src/pages/Home.tsx');
   assert.match(home, /className="hero-fact"/);
   assert.match(home, /single local controller owns the task store/);
   assert.match(home, /no paid DevWeft subscription/);
   assert.match(home, /hero-split/);
+  assert.match(home, /Captured\s+from the current build/);
+  assert.match(home, /captured from the current build/i);
   const hrefs = [...home.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(hrefs, [...EXPECTED_CTA_HREFS]);
 });
@@ -79,7 +87,7 @@ test('terminal stage progressively reveals serve, lease, status and human merge'
   // same TERMINAL_LINES entry via data-terminal-step={line.id}.
   for (const id of ['serve', 'lease', 'status', 'human-merge']) {
     assert.match(stage, new RegExp(`id: '${id}'`), id);
-    assert.match(stage, new RegExp(`data-terminal-step=\{line\.id\}`), id);
+    assert.match(stage, new RegExp(`data-terminal-step={line.id}`), id);
   }
   assert.match(stage, /data-terminal-line=\{line\.id\}/);
   assert.equal((stage.match(/--terminal-step/g) ?? []).length >= 2, true);

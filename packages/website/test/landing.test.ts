@@ -54,18 +54,32 @@ test('document title contains DevWeft and there is exactly one main landmark', (
   assert.doesNotMatch(read('src/App.tsx'), /<main\b/);
 });
 
-test('hero presents DevWeft as the primary brand signal with an original SVG', () => {
+test('hero presents DevWeft as the primary brand signal with a text wordmark (R-J01 §02)', () => {
   const nav = read('src/components/Nav.tsx');
-  assert.match(nav, /DevWeft/);
-  assert.match(nav, /brand\/devweft-(?:mark|wordmark)\.svg/);
-  assert.match(nav, /role="img"[^>]*aria-label="[^"]*DevWeft[^"]*"/);
+  const footer = read('src/components/Footer.tsx');
+  const home = read('src/pages/Home.tsx');
+  assert.match(nav, /<span className="brand-name">DevWeft<\/span>/);
+  assert.match(footer, /footer-wordmark-text/);
+  assert.doesNotMatch(nav, /brand\/devweft-(?:mark|wordmark)\.svg/);
+  assert.doesNotMatch(home, /brand\/devweft-mark\.svg/);
+  // Original PNG stays byte-identical (brand-parity) and appears only in
+  // the light inset on the Open source page after architect review —
+  // never in the hero, never directly on dark. Favicon/og:image no
+  // longer point at the retired mark.
+  assert.doesNotMatch(home, /className="logo-inset"/);
+  assert.doesNotMatch(home, /DevWeft%20Logo\.png/);
+  const openSource = read('src/pages/OpenSource.tsx');
+  assert.match(openSource, /className="oss-brand-block"/);
+  assert.match(openSource, /className="logo-inset"/);
+  assert.match(openSource, /DevWeft%20Logo\.png/);
+  const html = read('index.html');
+  assert.doesNotMatch(html, /brand\/devweft-mark\.svg/);
+  assert.doesNotMatch(html, /rel="icon"/);
+  // Retired mark files remain on disk for owner replacement (not deleted,
+  // not traced into a new emblem by this change).
   const mark = read('public/brand/devweft-mark.svg');
   assert.match(mark, /<svg\b[^>]*>/);
-  // No external references (the SVG xmlns namespace URI is not a fetch).
   assert.doesNotMatch(mark, /(?:src|href|xlink:href)\s*=\s*["']https?:\/\//);
-  const wordmark = read('public/brand/devweft-wordmark.svg');
-  assert.match(wordmark, /<svg\b[^>]*>/);
-  assert.match(wordmark, /DevWeft/);
 });
 
 test('supporting sentence reflects the vision without a free-forever promise', () => {
@@ -81,13 +95,13 @@ test('CTAs target hosted in-repo documentation on the integrated ref', () => {
   const hrefs = [...home.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(hrefs, [
     'https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md',
-    'https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md',
+    '#/how-it-works',
   ]);
-  for (const href of hrefs) {
-    assert.doesNotMatch(href, /^\.\./, href);
-    assert.doesNotMatch(href, /^\//, href);
-    assert.match(href, /^https:\/\/github\.com\/saddam0509\/DevWeft\/blob\/docs\/foundation\//, href);
-  }
+  // External CTA: absolute in-repo URL on the integrated ref.
+  assert.match(hrefs[0]!, /^https:\/\/github\.com\/saddam0509\/DevWeft\/blob\/docs\/foundation\//, hrefs[0]);
+  assert.doesNotMatch(hrefs[0]!, /^\.\./, hrefs[0]!);
+  // Secondary CTA: in-site hash route (no same-origin 404 surface).
+  assert.equal(hrefs[1], '#/how-it-works');
 });
 
 test('no analytics or telemetry scripts ship in source or index', () => {

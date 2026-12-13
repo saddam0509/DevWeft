@@ -27,6 +27,16 @@
   --radius-frame: 10px;
   --radius-card: 16px;
   --max-width: 72rem;
+  /* §09 motion tokens (brand.tokens.json): duration + standard easing. */
+  --motion-fast: 120ms;
+  --motion-normal: 180ms;
+  --motion-panel: 240ms;
+  --motion-reveal: 320ms;
+  --motion-hero: 650ms;
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Canonical light canvas for the §02 logo light inset only. */
+  --p-logo-inset-bg: #f5f7fc;
+  --p-logo-inset-ink: #101b30;
 }
 
 * {
@@ -231,7 +241,12 @@ button:focus-visible {
 .hero {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-4) 0;
+  /* R-J01 review fix: `.hero` is combined with `.wrap` on the same
+     element (Home: `hero hero-split wrap`). This shorthand must keep
+     the wrap inline gutter instead of zeroing it — a later rule of
+     equal specificity would otherwise wipe the header's padding and
+     leave hero text flush to the viewport edge on mobile. */
+  padding: var(--space-4) var(--space-3);
   border-bottom: 1px solid var(--p-line);
 }
 
@@ -293,7 +308,7 @@ button:focus-visible {
   padding: 0.75rem 1.25rem;
   border-radius: var(--radius-control);
   border: 1px solid var(--p-accent);
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  transition: transform var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease);
 }
 
 .cta:hover {
@@ -318,7 +333,7 @@ button:focus-visible {
   border: 1px solid var(--p-line);
   border-radius: var(--radius-control);
   background: var(--p-surface);
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  transition: transform var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease);
 }
 
 .cta-secondary:hover,
@@ -1760,20 +1775,9 @@ button:focus-visible {
    sticky/fixed positioning, no scroll-jacking, no parallax) and the
    reduced-motion block below forces every enter/rail transition off
    while all content remains in the DOM. */
-.hero[data-enter] {
-  animation: m16-hero-enter 0.45s ease both;
-}
-
-@keyframes m16-hero-enter {
-  from {
-    opacity: 0;
-    transform: translateY(0.375rem);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
+/* R-J01 (§09): the hero entrance is retimed to the 650ms hero token in the
+   R-J01 block at the end of this file; the former 450ms m16 rule is retired
+   here so a single rule owns `.hero[data-enter]`. */
 
 .home-fragment-section,
 .home-tasks-section {
@@ -2167,3 +2171,129 @@ section[data-page-id="get-started"][data-moment="cta-enter"] .cta-row {
   }
 }
 
+
+/* R-J01 website-brand-redesign — §02 text wordmark on dark, §02 light logo
+   inset (Open source page only, after architect review), §05 hero narrative
+   support, §09 token-timed motion (MASTER MM-16). Tokens only; entrances
+   never hide content (no resting opacity:0); reduced-motion forces every
+   animation/transition off. */
+/* Architect correction 2 (vertical rhythm, DESIGN §04 4px scale): the hero
+   stack H1 -> subhead -> fact -> CTAs needs token margins at both widths.
+   `.hero .lede` stays scoped so other pages' `.lede` keeps its own rules. */
+.hero .lede {
+  margin-top: var(--space-2);
+}
+
+.hero .hero-fact {
+  margin-top: var(--space-3);
+}
+
+.hero .cta-row {
+  margin-top: var(--space-3);
+}
+
+.capture-note {
+  margin-top: var(--space-2);
+}
+
+/* Architect correction 4: the original PNG lives once on the Open source
+   page, smaller, inside a light Frost inset — never in the hero, never
+   directly on dark. */
+.logo-inset {
+  display: inline-block;
+  background: var(--p-logo-inset-bg);
+  border-radius: var(--radius-frame);
+  padding: var(--space-2) var(--space-3);
+}
+
+.logo-inset-img {
+  display: block;
+  width: 160px;
+  max-width: 100%;
+  height: auto;
+}
+
+.oss-brand-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.oss-brand-caption {
+  margin: 0;
+  max-width: 32rem;
+  color: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+
+.capture-note {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+}
+
+.footer-wordmark-text {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--p-ink);
+  margin-bottom: var(--space-1);
+}
+
+.hero[data-enter] {
+  animation: rj01-hero-in var(--motion-hero) var(--motion-ease) both;
+}
+
+@keyframes rj01-hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.weave-panel {
+  animation: rj01-weave-in var(--motion-reveal) var(--motion-ease) both;
+}
+
+@keyframes rj01-weave-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero[data-enter],
+  .weave-panel {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-app-frame,
+  .home-tasks-frame {
+    transition: transform var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+  }
+
+  .home-app-frame:hover,
+  .home-tasks-frame:hover {
+    transform: translateY(-2px);
+  }
+}

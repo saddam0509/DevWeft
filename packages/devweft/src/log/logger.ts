@@ -61,7 +61,8 @@ const DEFAULT_RETENTION_DAYS = 14;
 const DEFAULT_WORKER_RETENTION_DAYS = 30;
 
 const nodeFs: LogFileSystem = {
-  appendFile(path, data) { appendFileSync(path, data, 'utf8'); },
+  // shortcut: mode applies only when the file is created; a pre-existing wider log keeps its mode until rotation.
+  appendFile(path, data) { appendFileSync(path, data, { encoding: 'utf8', mode: 0o600 }); },
   mkdir(path) { mkdirSync(path, { recursive: true, mode: 0o700 }); }, // user-only, like the platform roots
   statSize(path) {
     try { return statSync(path).size; } catch { return 0; }

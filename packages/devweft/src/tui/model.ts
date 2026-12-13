@@ -140,6 +140,14 @@ export interface TuiProviderRow {
   quotaUsedPct: number | null;
 }
 
+/** Architect lease row from the dashboard (R-I03); expiresAt/renewedAt are not shown. */
+export interface TuiArchitectRow {
+  projectId: string;
+  holder: string;
+  epoch: number;
+  live: boolean;
+}
+
 /** Machine-gauge reading (CORRECTION 1 addendum): null = unknown (`—`). */
 export interface TuiMachineReading {
   cpuPct: number | null;
@@ -262,6 +270,7 @@ export interface TuiDashboardRow {
   recentEscalations: ReadonlyArray<{ taskId: string; at: string; reason: string }>;
   freeRuns: number;
   paidRuns: number;
+  architects?: ReadonlyArray<{ projectId: string; holder: string; epoch: number; expiresAt?: string; renewedAt?: string; live: boolean }>;
 }
 
 /** Documented keybindings, shown verbatim in the on-screen help line (addendum footer). */
@@ -671,6 +680,10 @@ export interface TuiModelState {
   eventTimes: readonly number[];
   /** Whether a dashboard row has arrived at least once. */
   dashboardArrived: boolean;
+  /** Architect leases from the dashboard (R-I03); empty when absent. */
+  architects: readonly TuiArchitectRow[];
+  /** Epoch ms of the last successful tasks/dashboard refresh; null = never. */
+  lastUpdateMs: number | null;
   /** Selected task's own worker-log lines (CORRECTION 1 item 6); empty ⇒ events fallback. */
   taskLogLines: readonly string[];
   /** Task the log pane is showing (item 6). */
@@ -739,6 +752,8 @@ export function createTuiModel(): TuiModelState {
     projectName: null,
     eventTimes: [],
     dashboardArrived: false,
+    architects: [],
+    lastUpdateMs: null,
     taskLogLines: [],
     logTaskId: null,
     systemChanges: 0,
@@ -1450,8 +1465,61 @@ export function setTaskLog(state: TuiModelState, taskId: string | null, lines: r
 }
 
 /** Set the dashboard agents/providers (M9-06). */
-export function setDashboard(state: TuiModelState, agents: readonly TuiAgentRow[], providers: readonly TuiProviderRow[]): TuiModelState {
-  return { ...state, agents: [...agents], providers: [...providers], dashboardArrived: true, dashboardUnavailable: false };
+export function setDashboard(
+  state: TuiModelState,
+  agents: readonly TuiAgentRow[],
+  providers: readonly TuiProviderRow[],
+  extra?: { runs?: TuiRunsReading | null; architects?: readonly TuiArchitectRow[]; nowMs?: number },
+): TuiModelState {
+  return {
+    ...state,
+    agents: [...agents],
+    providers: [...providers],
+    dashboardArrived: true,
+    dashboardUnavailable: false,
+    ...(extra?.runs !== undefined ? { runs: extra.runs } : {}),
+    ...(extra?.architects !== undefined ? { architects: [...extra.architects] } : {}),
+    ...(extra?.nowMs !== undefined ? { lastUpdateMs: extra.nowMs } : {}),
+  };
+}
+
+/** Record a successful tasks refresh (LAST UPDATE, R-I03). */
+export function setLastUpdate(state: TuiModelState, nowMs: number): TuiModelState {
+  return { ...state, lastUpdateMs: nowMs };
+}
+
+/** Honest provider status copy (R-I03): never "healthy"/"active". */
+export function providerStatusText(healthy: boolean | null): string {
+  return healthy === true ? 'signed in' : healthy === false ? 'paused' : 'unknown';
+}
+
+/** One NEXT ACTION line from real task counts (R-I03). */
+export function nextActionLine(state: TuiModelState): string {
+  const n = (pred: (s: string) => boolean): number => state.tasks.filter((t) => pred(t.status)).length;
+  const review = n((s) => s === 'awaiting-review');
+  const bad = n((s) => s === 'failed' || s === 'blocked');
+  const running = n((s) => s === 'running' || s === 'leased');
+  const ready = n((s) => s === 'ready' || s === 'queued');
+  const pl = (c: number, w: string): string => `${c} ${w}${c === 1 ? '' : 's'}`;
+  if (review > 0) return `Open ${review} ready review${review === 1 ? '' : 's'}`;
+  if (bad > 0) return `Inspect ${pl(bad, 'blocked/failed task')}`;
+  if (running > 0) return `${pl(running, 'worker')} running`;
+  if (ready > 0) return `${pl(ready, 'task')} ready to start`;
+  return 'Nothing needs you';
+}
+
+/** Architect segment for the header (R-I03): live lease of the selected project only. */
+export function architectHeaderText(state: TuiModelState, withHolder: boolean): string {
+  const a = state.projectId === null
+    ? (state.architects.length === 1 ? state.architects[0] : undefined)
+    : state.architects.find((x) => x.projectId === state.projectId);
+  if (a === undefined || !a.live) return '';
+  return withHolder ? `epoch ${a.epoch} · ${sanitize(a.holder)}` : `epoch ${a.epoch}`;
+}
+
+/** LAST UPDATE label (R-I03): relative time, `—` before the first refresh. */
+export function lastUpdateLabel(state: TuiModelState, nowMs: number): string {
+  return state.lastUpdateMs === null ? '—' : relativeAgeLabel(state.lastUpdateMs, nowMs);
 }
 
 /** Mark the dashboard as unavailable (M9-06 feature detection). */
@@ -1841,7 +1909,7 @@ export function machineRows(state: TuiModelState, nowMs: number, sparkCells: num
  * runs and agent time, each with dim subtext, plus provider health chips
  * with quota bars (`—` while sources are unwired).
  */
-export function runsRows(state: TuiModelState): TuiRow[] {
+export function runsRows(state: TuiModelState, nowMs?: number): TuiRow[] {
   const r = state.runs;
   const big = (label: string, value: number | null, sub: string): TuiRow => ({
     segs: [
@@ -1862,6 +1930,9 @@ export function runsRows(state: TuiModelState): TuiRow[] {
       ],
     },
   ];
+  if (nowMs !== undefined) {
+    rows.push({ segs: [{ text: 'last update ', tone: 'label' }, { text: lastUpdateLabel(state, nowMs), tone: 'dim' }] });
+  }
   if (state.providers.length === 0) {
     rows.push({ segs: [{ text: 'providers ', tone: 'label' }, { text: state.dashboardUnavailable ? 'dashboard-unavailable (fixtures)' : '—', tone: 'dim' }] });
   } else {
@@ -1869,8 +1940,8 @@ export function runsRows(state: TuiModelState): TuiRow[] {
       rows.push({
         segs: [
           { text: `${sanitize(p.id)} `, tone: 'label' },
-          ...(p.healthy === true ? [{ text: '✓ ', tone: 'done' as const, bold: true }] : p.healthy === false ? [{ text: '✖ ', tone: 'failed' as const, bold: true }] : [{ text: '? ', tone: 'dim' as const }]),
-          { text: quotaLabel(p.quotaUsedPct), tone: p.quotaUsedPct === null ? 'dim' : 'accent' },
+          { text: `${p.healthy === true ? '✓' : p.healthy === false ? '✖' : '?'} ${providerStatusText(p.healthy)}`, tone: p.healthy === true ? 'done' : p.healthy === false ? 'warn' : 'dim' },
+          ...(p.quotaUsedPct === null ? [] : [{ text: ` ${quotaLabel(p.quotaUsedPct)}`, tone: 'accent' as const }]),
         ],
       });
     }
@@ -1985,6 +2056,9 @@ export function detailColumnRows(state: TuiModelState, width: number, budgetRows
     ['role', task.role ?? '—'],
   ];
   const lines: TuiRow[] = [{ segs: truncateSegs(title, width) }];
+  if (width >= 30 && budgetRows >= 12) {
+    lines.push({ segs: truncateSegs([{ text: 'next action ', tone: 'label', bold: true }, { text: nextActionLine(state), tone: 'accent' }], width) });
+  }
   for (const [label, value] of meta) {
     lines.push({ segs: truncateSegs([{ text: `${label} `, tone: 'label' }, { text: sanitize(value), tone: 'plain' }], width) });
   }
@@ -2104,7 +2178,13 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
     { text: ` v${state.version}`, tone: 'dim' },
   ];
   const countsW = counts.reduce((n, s) => n + displayWidth(s.text), 0);
-  const rightPlain = ` ${project} `;
+  const room = (txt: string): boolean => txt !== '' && width - (leftWBase + countsW + displayWidth(` ${project} · ${txt} `) + pillWBase + displayWidth(time) + 2 + displayWidth(state.dashboardUnavailable ? ' (fixtures)' : '')) >= 1;
+  const leftWBase = displayWidth('D E V W E F T') + displayWidth(` v${state.version}`);
+  const pillWBase = pill.reduce((n, s) => n + displayWidth(s.text), 0);
+  const holderTxt = architectHeaderText(state, true);
+  const epochTxt = architectHeaderText(state, false);
+  const archTxt = room(holderTxt) ? holderTxt : room(epochTxt) ? epochTxt : '';
+  const rightPlain = archTxt === '' ? ` ${project} ` : ` ${project} · ${archTxt} `;
   const pillW = pill.reduce((n, s) => n + displayWidth(s.text), 0);
   const clockW = displayWidth(time);
   const leftW = left.reduce((n, s) => n + displayWidth(s.text), 0);
@@ -2377,7 +2457,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     const detail = padSegRows(detailColumnRows(state, detailW, topBudget, nowMs), topBudget);
     out.push(...joinSegRows(tree, detail, treeW, { divider: true }));
     const machine: TuiRow[] = [{ segs: [{ text: 'machine', tone: 'label', bold: true }] }, ...padSegRows(machineRows(state, nowMs, Math.max(10, treeW - 14)), bottomRows - 1)];
-    const runs: TuiRow[] = [{ segs: [{ text: 'runs', tone: 'label', bold: true }] }, ...padSegRows(runsRows(state), bottomRows - 1)];
+    const runs: TuiRow[] = [{ segs: [{ text: 'runs', tone: 'label', bold: true }] }, ...padSegRows(runsRows(state, nowMs), bottomRows - 1)];
     out.push(...joinSegRows(machine, runs, treeW, { divider: true }));
   } else if (mode === 'medium' && !state.focusMode) {
     // Medium stacks the tree over the detail column by default; choosing a

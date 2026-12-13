@@ -35,3 +35,23 @@ export function dashboardFromTasks(
 export function isFixtureDashboard(state: { dashboardUnavailable: boolean }): boolean {
   return state.dashboardUnavailable;
 }
+
+/**
+ * Dashboard seam over the loopback client (R-I03): `GET /v1/dashboard`.
+ * A 404 envelope ("not found", an older controller) resolves `null` so the
+ * app keeps its task-derived fixtures; any other failure throws so the
+ * app keeps the last-known values.
+ */
+export function dashboardSourceFrom(
+  request: (method: string, path: string) => Promise<{ ok: true; value: unknown } | { ok: false; message: string }>,
+): { getDashboard(): Promise<unknown> } {
+  return {
+    getDashboard: async () => {
+      const res = await request('GET', '/v1/dashboard');
+      if (res.ok) return res.value;
+      // The API's canonical 404 text (api.ts errorMessageFor('not-found')).
+      if (res.message === 'not found') return null;
+      throw new Error(res.message);
+    },
+  };
+}

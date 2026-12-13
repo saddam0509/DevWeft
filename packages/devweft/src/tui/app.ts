@@ -44,6 +44,7 @@ import {
   streamOpened,
   setDashboard,
   setDashboardUnavailable,
+  setLastUpdate,
   setFilterText,
   setFiltering,
   setHelpOpen,
@@ -57,7 +58,7 @@ import {
   toggleFocusMode,
   tuiActionForKey,
 } from './model.ts';
-import type { TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
+import type { TuiArchitectRow, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
 import { dashboardFromTasks } from './dashboard.ts';
 
 /**
@@ -176,7 +177,7 @@ export interface TuiAppProps {
   pollMs?: number | undefined;
 }
 
-function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; providers: TuiProviderRow[] } | null {
+export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; providers: TuiProviderRow[]; runs: TuiRunsReading | null; architects: TuiArchitectRow[] } | null {
   if (value === null || typeof value !== 'object') return null;
   const row = value as TuiDashboardRow;
   if (!Array.isArray(row.agents) || !Array.isArray(row.providers)) return null;
@@ -192,6 +193,12 @@ function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; prov
       quotaUsedPct: null,
     })),
     providers: row.providers.map((p) => ({ id: p.id, healthy: p.healthy, quotaUsedPct: p.quotaUsedPct })),
+    runs: typeof row.freeRuns === 'number' && typeof row.paidRuns === 'number'
+      ? { freeRuns: row.freeRuns, paidRuns: row.paidRuns, agentTimeMs: null, lastMs: null, avgMs: null }
+      : null,
+    architects: Array.isArray(row.architects)
+      ? row.architects.map((a) => ({ projectId: a.projectId, holder: a.holder, epoch: a.epoch, live: a.live === true }))
+      : [],
   };
 }
 
@@ -261,6 +268,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   });
   const [now, setNow] = useState<number>(() => (props.now ? props.now() : Date.now()));
   const stateRef = useRef(state);
+  const nowFn = (): number => (props.now ? props.now() : Date.now());
+  const dashboard404 = useRef(false);
   stateRef.current = state;
 
   // Throttled clock: header/footer repaint no faster than once a second,
@@ -356,11 +365,14 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   const refreshTasks = useRef((): void => { /* replaced below */ });
   refreshTasks.current = (): void => {
     const applyDashboard = (current: TuiModelState, tasks: readonly TuiTaskRow[]): TuiModelState => {
-      if (current.dashboardArrived) return current;
+      // A live dashboard owns the panes; with a seam present the fixture is
+      // used only after the controller answered 404 (older controllers).
+      if (props.dashboard && !dashboard404.current) return setLastUpdate(current, nowFn());
+      if (current.dashboardArrived && !dashboard404.current) return current;
       // Fixture fallback (M9-06): until /v1/dashboard lands, derive the
       // agents/providers panes from the task list the app already has.
       const derived = dashboardFromTasks(tasks);
-      return setDashboard(setDashboardUnavailable(current), derived.agents, derived.providers);
+      return setLastUpdate(setDashboardUnavailable(setDashboard(current, derived.agents, derived.providers)), nowFn());
     };
     const settle = (tasks: readonly TuiTaskRow[]): void => {
       setState((s) => applyDashboard(setTasks(s, tasks), tasks));
@@ -405,14 +417,19 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       void props.dashboard.getDashboard().then(
         (value) => {
           if (value === null) {
-            setState((s) => setDashboardUnavailable(s));
+            // 404: older controller; keep the task-derived fixtures.
+            dashboard404.current = true;
+            const derived = dashboardFromTasks(stateRef.current.tasks);
+            setState((s) => setDashboardUnavailable(setDashboard(s, derived.agents, derived.providers)));
             return;
           }
           const rows = dashboardRowsFromUnknown(value);
-          if (rows) setState((s) => setDashboard(s, rows.agents, rows.providers));
-          else setState((s) => setDashboardUnavailable(s));
+          if (rows) {
+            dashboard404.current = false;
+            setState((s) => setDashboard(s, rows.agents, rows.providers, { runs: rows.runs, architects: rows.architects, nowMs: nowFn() }));
+          }
         },
-        () => setState((s) => setDashboardUnavailable(s)),
+        () => { /* other errors keep the last-known values */ },
       );
     }
   };

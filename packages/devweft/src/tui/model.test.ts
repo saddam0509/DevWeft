@@ -4,6 +4,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  providerStatusText,
+  nextActionLine,
+  architectHeaderText,
+  lastUpdateLabel,
+  runsRows,
+  rowText,
+  headerRow,
   TUI_WINDOW,
   TUI_KEYS,
   AGENTS_EMPTY_LINE,
@@ -1067,4 +1074,51 @@ test('live log shows tool paths relative to the task checkout (R-H07)', () => {
   state = setTasks(state, [{ id: 't1', status: 'running', projectId: 'p1', branch: 'b', attempt: 1, checkoutPath: '/home/u/.devweft/checkouts/t1' }]);
   state = setTaskLog(state, 't1', [JSON.stringify({ type: 'tool_use', part: { tool: 'write', state: { input: { path: '/home/u/.devweft/checkouts/t1/src/divide.js' } } } })]);
   assert.deepEqual(logPaneLines(state, 10).map((l) => l.text), ['[tool] write src/divide.js']);
+});
+
+// R-I03: live dashboard data, next action, architect epoch.
+const t = (id: string, status: string) => ({ id, status, projectId: 'p1', branch: null, attempt: 1 }) as unknown as Parameters<typeof setTasks>[1][number];
+
+test('provider status copy is honest (R-I03)', () => {
+  assert.equal(providerStatusText(true), 'signed in');
+  assert.equal(providerStatusText(false), 'paused');
+  assert.equal(providerStatusText(null), 'unknown');
+});
+
+test('next action derives from real counts in priority order (R-I03)', () => {
+  const at = (...rows: Array<[string, string]>) => setTasks(createTuiModel(), rows.map(([i, st]) => t(i, st)));
+  assert.equal(nextActionLine(at(['a', 'awaiting-review'], ['b', 'awaiting-review'], ['c', 'failed'])), 'Open 2 ready reviews');
+  assert.equal(nextActionLine(at(['a', 'awaiting-review'])), 'Open 1 ready review');
+  assert.equal(nextActionLine(at(['a', 'blocked'], ['b', 'running'])), 'Inspect 1 blocked/failed task');
+  assert.equal(nextActionLine(at(['a', 'running'], ['b', 'leased'])), '2 workers running');
+  assert.equal(nextActionLine(at(['a', 'ready'])), '1 task ready to start');
+  assert.equal(nextActionLine(at(['a', 'integrated'])), 'Nothing needs you');
+});
+
+test('setDashboard records runs, architects and last update (R-I03)', () => {
+  let s = createTuiModel();
+  assert.equal(lastUpdateLabel(s, 10_000), '—');
+  s = setDashboard(s, [], [{ id: 'omniroute', healthy: true, quotaUsedPct: null }, { id: 'x', healthy: null, quotaUsedPct: null }], {
+    runs: { freeRuns: 4, paidRuns: 0, agentTimeMs: null, lastMs: null, avgMs: null },
+    architects: [{ projectId: 'p1', holder: 'claude', epoch: 7, live: true }],
+    nowMs: 8_000,
+  });
+  assert.equal(lastUpdateLabel(s, 10_000), '2s ago');
+  const text = runsRows(s, 10_000).map(rowText).join('\n');
+  assert.match(text, /free 4/);
+  assert.match(text, /paid 0/);
+  assert.match(text, /omniroute ✓ signed in/);
+  assert.match(text, /x \? unknown/);
+  assert.match(text, /last update 2s ago/);
+  assert.doesNotMatch(text, /healthy|active/);
+});
+
+test('header shows epoch only for a live lease of the selected project (R-I03)', () => {
+  let s = setDashboard(createTuiModel(), [], [], { architects: [{ projectId: 'p1', holder: 'claude', epoch: 7, live: true }, { projectId: 'p2', holder: 'codex', epoch: 3, live: false }] });
+  s = { ...s, projectId: 'p1', projectName: 'alpha' };
+  assert.equal(architectHeaderText(s, false), 'epoch 7');
+  assert.match(rowText(headerRow(s, 140, 0)), /alpha · epoch 7 · claude/);
+  assert.equal(architectHeaderText({ ...s, projectId: 'p2' }, false), '');
+  assert.equal(architectHeaderText({ ...s, projectId: 'p9' }, false), '');
+  assert.doesNotMatch(rowText(headerRow({ ...s, projectId: 'p2' }, 140, 0)), /epoch/);
 });

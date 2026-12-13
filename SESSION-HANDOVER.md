@@ -22,11 +22,11 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 - Watchdog runs the R-B04 build (sha `97a89fa2…`, matching the tree).
 
 **Owner review environment** (keep it running; never use it for QA):
-- Installed SEA `~/.local/opt/devweft-review/bin/devweft`, rebuilt from `807f3f0` (R-K02, sha `8057345c…`, `bin/SHA256SUMS` beside it). The previous build is kept as `bin/devweft.f9afcdf` for rollback.
+- Installed SEA `~/.local/opt/devweft-review/bin/devweft`, rebuilt from `908568d` (R-K03, sha `f76683a5…`, `bin/SHA256SUMS` beside it). Earlier builds are kept as `bin/devweft.8057345c` and `bin/devweft.f9afcdf` for rollback.
 - Prefix modes tightened (R-M01 F-02).
 - Data lives in the default dirs; backups are `~/.local/share/devweft.bak-2026-12-13` and `~/.config/devweft.bak-2026-12-13`.
 - Managed terminals:
-  - `devweft-demo-serve`: `devweft serve` → `http://127.0.0.1:35169` (sign in with `devweft ui`; each link works once).
+  - `devweft-demo-serve`: `devweft serve` → `http://127.0.0.1:42825` (sign in with `devweft ui`; each link works once).
   - `devweft-demo-tui`: `devweft tui` (Mission Control).
   - `devweft-website-preview`: `vite preview` → `http://127.0.0.1:4173/`, serving the slice-3 build.
 
@@ -37,14 +37,12 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 - Install: R-K02 reinstall.
 - The R-A01, R-F01 and R-M01 evidence is done.
 
-**In progress:**
-- R-L02 human-style E2E on the reinstall: worker `4f9cc828`, IMPL `1c3c1ed2` / REVIEW `64185eec`, worktree `r-l02-installed-e2e-rerun`. It runs in scratch home `devweft-home-rl02` and must not touch the owner instances.
+**Also integrated:** R-L02 (E2E all PASS), R-J02 (product screenshots, phone gutter), R-H02 (docs; Gate H), R-K03 (second reinstall), second branch cleanup (OA-26 pending for remote M17).
+
+**In progress:** none. No worker is running.
 - Codex read-only R-B04 verification is pending, queued behind old messages. Grok's verification passed, with a digest identical to Claude's.
 
-**Next:**
-1. Review R-L02 and fix what it finds.
-2. Refresh the product screenshots on the website How it works page; they predate R-H01.
-3. Rebuild the SEA again, so the prefix gets R-M05 and the newest website.
+**Next:** every gate is met on Linux or waits only on the owner items below. Remaining eligible work: Codex's R-B04 verification reply; a real model run for Gate C once quota allows.
 
 **Owner-only:**
 - OA-23: Codex and Grok cannot commit without the owner's keyboard (R-B05).

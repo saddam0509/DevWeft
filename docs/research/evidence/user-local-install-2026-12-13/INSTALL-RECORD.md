@@ -327,3 +327,13 @@ Applied by the lead architect on 2026-12-13 after the reinstall:
 - **F-04:** the build's own `dist/SHA256SUMS` is copied to `bin/SHA256SUMS` (`0600`). `cd ~/.local/opt/devweft-review/bin && sha256sum -c SHA256SUMS` prints `devweft: OK` for `8057345c…`.
   - Recommended install step: copy `dist/SHA256SUMS` beside the binary on every (re)install.
 - **F-03** (log files `664`) is fixed in code by R-M05 (`8ad0822`). It takes effect in this prefix at the next rebuild. Log files that already exist keep their mode until rotation.
+
+## 9. Second reinstall (R-K03, 2026-12-13)
+
+Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phone gutter, refreshed product screenshots) and R-H02 (docs). Same commands as §8.
+
+- New SEA: `f76683a56ddb0452b04a208d942504fc4e80c097f1e083917b16ae4d804ee0b5`. `bin/SHA256SUMS` was updated and `sha256sum -c` prints `devweft: OK`.
+- Previous builds are kept for rollback: `bin/devweft.8057345c` (R-K02) and `bin/devweft.f9afcdf` (R-K01). The website builds are kept likewise as `website/dist.8057345c` and `website/dist.f9afcdf`.
+- Owner instances were restarted:
+  - `devweft serve` now listens on **`127.0.0.1:42825`** (loopback only per `ss`; unauthenticated `/v1/version` returns 401).
+  - The TUI was restarted.

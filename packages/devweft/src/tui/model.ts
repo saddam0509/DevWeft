@@ -1524,6 +1524,22 @@ export function nextActionLine(state: TuiModelState): string {
   return 'Nothing needs you';
 }
 
+/** Task-specific next action from one task's state (R-K12 F5). */
+export function taskNextAction(status: string): string {
+  switch (status) {
+    case 'draft': return 'waiting to be scheduled';
+    case 'ready': case 'queued': return 'waiting for an eligible runner';
+    case 'leased': case 'running': return 'worker running — follow the log';
+    case 'checkpointed': return 'stopped at a checkpoint — resume it';
+    case 'awaiting-review': return 'review the diff, then approve or reject';
+    case 'failed': case 'rejected': return 'retry or inspect the log';
+    case 'blocked': case 'escalated': return 'inspect why it is blocked';
+    case 'reviewed': case 'approved-merge': return 'integrate it';
+    case 'integrated': return 'nothing to do';
+    default: return 'inspect the task';
+  }
+}
+
 /** Architect segment for the header (R-I03): live lease of the selected project only. */
 export function architectHeaderText(state: TuiModelState, withHolder: boolean): string {
   const a = state.projectId === null
@@ -2073,7 +2089,8 @@ export function detailColumnRows(state: TuiModelState, width: number, budgetRows
   ];
   const lines: TuiRow[] = [{ segs: truncateSegs(title, width) }];
   if (width >= 30 && budgetRows >= 12) {
-    lines.push({ segs: truncateSegs([{ text: 'next action ', tone: 'label', bold: true }, { text: nextActionLine(state), tone: 'accent' }], width) });
+    lines.push({ segs: truncateSegs([{ text: 'next action ', tone: 'label', bold: true }, { text: taskNextAction(task.status), tone: 'accent' }], width) });
+    lines.push({ segs: truncateSegs([{ text: 'queue ', tone: 'label' }, { text: nextActionLine(state), tone: 'dim' }], width) });
   }
   for (const [label, value] of meta) {
     lines.push({ segs: truncateSegs([{ text: `${label} `, tone: 'label' }, { text: sanitize(value), tone: 'plain' }], width) });
@@ -2228,14 +2245,20 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
   }
   // At narrow widths the counts are what make room: drop whole count groups
   // (from the right) before ever truncating the pill or the clock.
-  let shownCounts = counts;
-  let shownW = countsW;
-  while (width - protectedW - shownW - displayWidth(rightPlain) < 1 && shownCounts.length > 0) {
-    const lastDot = shownCounts.map((s, i) => (s.text === ' · ' ? i : -1)).filter((i) => i >= 0).pop() ?? -1;
-    const cutFrom = lastDot > 0 ? lastDot : 0;
-    shownW -= shownCounts.slice(cutFrom).reduce((n, s) => n + displayWidth(s.text), 0);
-    shownCounts = shownCounts.slice(0, cutFrom);
+  // Failures must never be hidden: drop done, then review, then running.
+  const groups: TuiSeg[][] = [[]];
+  for (const sg of counts) { if (sg.text === ' · ') groups.push([]); else groups[groups.length - 1]!.push(sg); }
+  const gw = (g: TuiSeg[]): number => g.reduce((n, x) => n + displayWidth(x.text), 0);
+  const sepW = displayWidth(' · ');
+  const keep = groups.map(() => true);
+  const widthOf = (): number => groups.reduce((n, g, i) => n + (keep[i] ? gw(g) : 0), 0) + sepW * Math.max(0, keep.filter(Boolean).length - 1);
+  for (const i of [2, 1, 0]) {
+    if (width - protectedW - widthOf() - displayWidth(rightPlain) >= 1) break;
+    if (keep[i]) keep[i] = false;
   }
+  const shownCounts: TuiSeg[] = [];
+  groups.forEach((g, i) => { if (keep[i]) { if (shownCounts.length > 0) shownCounts.push({ text: ' · ', tone: 'dim' }); shownCounts.push(...g); } });
+  const shownW = widthOf();
   // Reserve always-visible elements (pill, clock, fixtures marker) and let
   // only the gap shrink: at the narrowest widths the project name then
   // truncates before the connection state ever disappears.

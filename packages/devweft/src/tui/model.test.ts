@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import {
   providerStatusText,
   nextActionLine,
+  taskNextAction,
+  detailColumnRows,
   architectHeaderText,
   lastUpdateLabel,
   runsRows,
@@ -1131,4 +1133,27 @@ test('live log paths are relative even when the checkout path was not probed (R-
   const tool = (path: string) => JSON.stringify({ type: 'tool_use', part: { tool: 'read', state: { input: { path } } } });
   state = setTaskLog(state, 't2', [tool('/data/checkouts/p1/t2'), tool('/data/checkouts/p1/t2/a/b.js'), tool('/data/checkouts/p1/t20/c.js')]);
   assert.deepEqual(logPaneLines(state, 10).map((l) => l.text), ['[tool] read .', '[tool] read a/b.js', '[tool] read /data/checkouts/p1/t20/c.js']);
+});
+
+test('task next action is per-state (R-K12 F5)', () => {
+  assert.equal(taskNextAction('ready'), 'waiting for an eligible runner');
+  assert.equal(taskNextAction('awaiting-review'), 'review the diff, then approve or reject');
+  assert.equal(taskNextAction('failed'), 'retry or inspect the log');
+  assert.equal(taskNextAction('running'), 'worker running — follow the log');
+  assert.equal(taskNextAction('integrated'), 'nothing to do');
+  const s = setTasks(createTuiModel(), [t('a', 'failed'), t('b', 'ready'), t('c', 'ready')]);
+  const text = detailColumnRows(s, 80, 20, 0).map(rowText).join('\n');
+  assert.match(text, /next action .*retry or inspect the log/);
+  assert.match(text, /queue .*Inspect 1 blocked\/failed task|queue .*2 tasks ready to start/);
+});
+
+test('header keeps the failed count at 100 columns (R-K12 F7)', () => {
+  const rows: Array<[string, string]> = [['a', 'running'], ['b', 'awaiting-review'], ['c', 'integrated'], ['d', 'failed']];
+  const s = { ...setTasks(createTuiModel(), rows.map(([i, st]) => t(i, st))), projectId: 'p1', projectName: 'a-fairly-long-project-name', architects: [{ projectId: 'p1', holder: 'claude', epoch: 7, live: true }] };
+  for (const w of [100, 90, 80]) assert.match(rowText(headerRow(s, w, 0)), /✖ 1 failed/, `width ${w}`);
+});
+
+test('taskNextAction: checkpointed is stopped, not running (R-I04 review)', () => {
+  assert.equal(taskNextAction('checkpointed'), 'stopped at a checkpoint — resume it');
+  assert.equal(taskNextAction('draft'), 'waiting to be scheduled');
 });

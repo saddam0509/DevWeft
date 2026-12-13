@@ -10,7 +10,7 @@ import { VERSION } from '../index.ts';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXPECTED_API_MAJOR } from './client.ts';
-import { sanitize, jsonLine } from './render.ts';
+import { sanitize, jsonLine, humanTaskStatus } from './render.ts';
 import { runServe, parseServeRemoteHosts } from './serve.ts';
 import { runDoctor } from './doctor.ts';
 import { runLogs } from './logs.ts';
@@ -832,7 +832,7 @@ async function listTasks(io: CliIo, roots: DataRoots, host: string | undefined, 
     for (const task of listed.value.tasks) io.stdout(`${jsonLine(task)}\n`);
   } else {
     for (const task of listed.value.tasks) {
-      io.stdout(`${task.id}  ${task.status}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+      io.stdout(`${task.id}  ${humanTaskStatus(task.status)}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
     }
     if (listed.value.tasks.length === 0) io.stdout(`(no tasks in project ${project})\n`);
   }
@@ -895,7 +895,7 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
     }
     const task = created.value.task;
     if (opts.json) io.stdout(`${jsonLine(task)}\n`);
-    else io.stdout(`${task.id}  ${task.status}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+    else io.stdout(`${task.id}  ${humanTaskStatus(task.status)}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
     return EXIT_OK;
   }
 

@@ -56,14 +56,14 @@ Verdicts are updated only with evidence links. `open` = not yet evidenced.
 
 | Gate | Scope | Verdict | Evidence |
 |---|---|---|---|
-| A | Dev operational reliability | open — handback deadlock found 2026-12-13 (R-B01) | §4 |
-| B | Repository integrity (3 branches, workers archived) | open — 202 local branches, 183 worktrees at 2026-12-13 | — |
-| C | Core product functionality | open — `worker-sandbox` defective (OA-20) per capability matrix | `docs/research/evidence/` |
-| D | Brand and UX | open — supplied brand not yet applied; website uses M14 pine/ochre direction | — |
-| E | Local installed product | open — only isolated installs under /tmp exist | SESSION-HANDOVER |
-| F | End-to-end acceptance | open | — |
-| G | Security | partial — BLA assessed: Rejected (`docs/research/evidence/bla-assessment-2026-12-13/REPORT.md`); baseline review pending | — |
-| H | Docs and release readiness | open | — |
+| A | Dev operational reliability | met on Linux for the Claude-led cycle; partial overall — R-B05 (Codex/Grok cannot commit without the owner's keyboard) waits on OA-23 | R-B01–R-B04 rows; watchdog sha matches tree; R-B04 digest matched by Claude and Grok |
+| B | Repository integrity (3 branches, workers archived) | met locally (`docs/foundation`, `website` + the one active task branch); remote has one extra superseded branch pending OA-26; only the architects and the active worker are unarchived | `docs/research/evidence/branch-cleanup-2026-12-13/README.md` (second pass) |
+| C | Core product functionality | partial — sandbox fixed on Linux (M10-06); E2E reached ready/draft/retryable states only: real model execution not run (quota rule) and macOS/Windows sandbox evidence is OA-25 | `installed-e2e-rerun-2026-12-13/REPORT.md` row 22 |
+| D | Brand and UX | met except the vector emblem / light wordmark (OA-24): brand tokens projected to web, website, TUI with parity tests; Control Center, Mission Control and website redesigned | R-G01, R-H01, R-I01, R-J01 rows; R-J02 screenshot refresh in progress |
+| E | Local installed product | met on Linux: user-local SEA rebuilt from integrated code, checksum beside it, prefix modes tightened, rollback kept | `user-local-install-2026-12-13/INSTALL-RECORD.md` §8 |
+| F | End-to-end acceptance | met for the automated human-style run on Linux (all PASS); owner-run acceptance (#29 + OA-11/15/17) outstanding | `installed-e2e-rerun-2026-12-13/REPORT.md` |
+| G | Security | met on Linux: baseline review done; F-01–F-04 fixed; #113/#114/#115 closed; BLA rejected; macOS/Windows evidence is OA-25 | `baseline-security-review-2026-12-13/REPORT.md`; R-M02–R-M05 |
+| H | Docs and release readiness | open — README/install docs not yet re-checked against the redesigned product; release tagging and website publication are owner-only | — |
 
 ## 4. Master task register
 
@@ -104,4 +104,4 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 
 ## 5. Owner-only items (consolidated)
 
-Publication of the website, public tags/releases, changes to `main`, spending or paid fallback, provider authentication changes, OmniRoute/DSH changes, personal acceptance (#29, OA-11, OA-15, OA-17); architect commit-confirmation policy (OA-23); brand emblem (OA-24); macOS/Windows on-platform evidence (OA-25). Tracked in [OWNER-ACTIONS](../operations/OWNER-ACTIONS.md). They block only their own dependants.
+Publication of the website, public tags/releases, changes to `main`, spending or paid fallback, provider authentication changes, OmniRoute/DSH changes, personal acceptance (#29, OA-11, OA-15, OA-17); architect commit-confirmation policy (OA-23); brand emblem (OA-24); macOS/Windows on-platform evidence (OA-25); deleting the superseded remote M17 branch (OA-26). Tracked in [OWNER-ACTIONS](../operations/OWNER-ACTIONS.md). They block only their own dependants.

@@ -286,3 +286,13 @@ test('unknown metric renders a short dash plus a visible "unknown" sublabel, wit
   assert.match(styles, /\.stat-value-unknown\s*\{[^}]*display:\s*inline-flex/);
   assert.match(styles, /\.stat-unknown-word\s*\{[^}]*color:\s*var\(--text-muted\)/);
 });
+
+test('flowStages: Plan -> Implement -> Review -> Verified from real counts; unknown stays unknown (R-H03)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  const stages = mod.flowStages(makeDashboard({ taskCounts: { draft: 1, ready: 2, running: 3, 'awaiting-review': 4, reviewed: 5, 'approved-merge': 1 } }));
+  assert.deepEqual(stages.map((s) => [s.key, s.label, s.value]), [
+    ['plan', 'Plan', 3], ['implement', 'Implement', 3], ['review', 'Review', 4], ['verified', 'Verified', 6],
+  ]);
+  assert.deepEqual(stages.map((s) => s.drillState), ['ready', 'running', 'awaiting-review', 'done']);
+  assert.ok(mod.flowStages(makeDashboard({ taskCounts: {} })).every((s) => s.value === null), 'no counts means unknown');
+});

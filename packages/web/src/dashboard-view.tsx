@@ -38,6 +38,7 @@ import {
   attentionItems,
   boardColumnModel,
   DASHBOARD_POLL_MS,
+  flowStages,
   isTaskEventRefresh,
   loadDashboard,
   overviewMetrics,
@@ -371,7 +372,8 @@ export function DashboardView({
 
   return (
     <section aria-labelledby="dashboard-heading">
-      <h2 id="dashboard-heading" className="page-title">Overview</h2>
+      <p className="overview-eyebrow">Control center / Overview</p>
+      <h2 id="dashboard-heading" className="page-title">Development overview</h2>
       <p className="overview-refresh">
         Last refresh <span className="counter">{refreshStamp}</span> · free-model runs{' '}
         <span className="counter">{data.freeRuns}</span> · paid-model runs{' '}
@@ -398,33 +400,8 @@ export function DashboardView({
         </p>
       ) : null}
 
-      <div className="panel attention-panel" aria-labelledby="attention-heading">
-        <h3 id="attention-heading" className="section-label">
-          <AlertTriangle size={16} aria-hidden="true" /> Needs attention
-        </h3>
-        {attention.length === 0 ? (
-          <p className="attention-empty">Nothing needs attention right now.</p>
-        ) : (
-          <ul className="attention-list">
-            {attention.map((item) => (
-              <li key={item.key}>
-                {item.taskId ? (
-                  <button type="button" className="task-link" onClick={() => onOpenTask(item.taskId!)}>
-                    {item.text}
-                  </button>
-                ) : item.drillState && onViewTasksInState ? (
-                  <button type="button" className="task-link" onClick={() => onViewTasksInState(item.drillState!)}>
-                    {item.text}
-                  </button>
-                ) : (
-                  <span>{item.text}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
+      <div className="overview-grid">
+      <div className="overview-main">
       <div className="kpi-row" role="group" aria-label="Overview metrics">
         {metrics.map((metric) => {
           const iconByKey = {
@@ -454,6 +431,25 @@ export function DashboardView({
             />
           );
         })}
+      </div>
+
+      <div className="panel flow-panel" aria-labelledby="flow-heading">
+        <h3 id="flow-heading" className="section-label">Orchestration flow</h3>
+        <ol className="flow">
+          {flowStages(data).map((stage) => (
+            <li key={stage.key} className={`flow-node flow-${stage.key}`}>
+              <button
+                type="button"
+                disabled={!onViewTasksInState}
+                onClick={() => onViewTasksInState?.(stage.drillState)}
+                aria-label={`${stage.label}: ${stage.value ?? 'unknown'}`}
+              >
+                <span className="flow-label">{stage.label}</span>
+                <span className="flow-count counter">{stage.value ?? '—'}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
       </div>
 
       <div className="thread-host" ref={hostRef}>
@@ -594,38 +590,6 @@ export function DashboardView({
         </div>
       </div>
 
-      <div className="panel">
-        <h3 className="section-label">
-          <Server size={16} aria-hidden="true" /> Provider health
-        </h3>
-        {data.providers.length === 0 ? (
-          <p>No providers reported.</p>
-        ) : (
-          <ul className="tasks">
-            {data.providers.map((p) => {
-              // R-H01 / OP-8: honest copy only — `healthy: true` means
-              // signed-in with no pause reported (see providerHealth-
-              // Copy); a missing percent is "quota — unknown", never
-              // an invented figure, and never the word "Healthy".
-              const health = providerHealthCopy(p);
-              return (
-                <li key={p.id}>
-                  <span>{p.id}</span>
-                  <span className={`state-chip ${health.className}`}>
-                    <span aria-hidden="true">{health.symbol}</span> {health.label}
-                  </span>
-                  {p.quotaUsedPct !== null ? (
-                    <span className="counter">quota used {p.quotaUsedPct}%</span>
-                  ) : (
-                    <span aria-label="quota unknown" title="quota unknown">quota — unknown</span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
       <TokenEconomizerPanel
         rows={data.tokenEconomizer}
         onOpenAgentPlugins={onOpenSetupStep ? () => onOpenSetupStep('plugins') : undefined}
@@ -649,6 +613,69 @@ export function DashboardView({
             ))}
           </ul>
         )}
+      </div>
+      </div>
+      <aside className="overview-inspector" aria-label="Needs attention and providers">
+        <div className="panel attention-panel" aria-labelledby="attention-heading">
+          <h3 id="attention-heading" className="section-label">
+            <AlertTriangle size={16} aria-hidden="true" /> Needs attention
+          </h3>
+          {attention.length === 0 ? (
+            <p className="attention-empty">Nothing needs attention right now.</p>
+          ) : (
+            <ul className="attention-list">
+              {attention.map((item) => (
+                <li key={item.key}>
+                  {item.taskId ? (
+                    <button type="button" className="task-link" onClick={() => onOpenTask(item.taskId!)}>
+                      {item.text}
+                    </button>
+                  ) : item.drillState && onViewTasksInState ? (
+                    <button type="button" className="task-link" onClick={() => onViewTasksInState(item.drillState!)}>
+                      {item.text}
+                    </button>
+                  ) : (
+                    <span>{item.text}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="panel">
+          <h3 className="section-label">
+            <Server size={16} aria-hidden="true" /> Provider health
+          </h3>
+          {data.providers.length === 0 ? (
+            <p>No providers reported.</p>
+          ) : (
+            <ul className="tasks">
+              {data.providers.map((p) => {
+                // R-H01 / OP-8: honest copy only — `healthy: true` means
+                // signed-in with no pause reported (see providerHealth-
+                // Copy); a missing percent is "quota — unknown", never
+                // an invented figure, and never the word "Healthy".
+                const health = providerHealthCopy(p);
+                return (
+                  <li key={p.id}>
+                    <span>{p.id}</span>
+                    <span className={`state-chip ${health.className}`}>
+                      <span aria-hidden="true">{health.symbol}</span> {health.label}
+                    </span>
+                    {p.quotaUsedPct !== null ? (
+                      <span className="counter">quota used {p.quotaUsedPct}%</span>
+                    ) : (
+                      <span aria-label="quota unknown" title="quota unknown">quota — unknown</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+      </aside>
       </div>
     </section>
   );

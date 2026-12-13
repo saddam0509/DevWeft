@@ -9,16 +9,15 @@ export const themeStorageKey = 'devweft-theme';
 
 /**
  * The first theme to apply: a stored `dark`/`light` choice wins;
- * otherwise a known OS preference (`prefers-color-scheme: light`)
- * seeds light; anything unknown falls back to the dark default.
+ * otherwise dark. R-H03: the owner's brand guide is dark-first, so an OS
+ * light preference no longer picks the theme; the toggle still switches
+ * and remembers. `osPrefersLight` stays in the signature for callers.
  */
 export function resolveInitialTheme(
   stored: string | null | undefined,
-  osPrefersLight: boolean | undefined,
+  _osPrefersLight: boolean | undefined,
 ): ThemeName {
   if (stored === 'dark' || stored === 'light') return stored;
-  if (osPrefersLight === true) return 'light';
-  if (osPrefersLight === false) return 'dark';
   return 'dark';
 }
 

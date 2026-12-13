@@ -13,9 +13,10 @@ test('stored light preference wins over a dark OS scheme (scenario: Dark theme i
   assert.equal(resolveInitialTheme('light', false), 'light');
 });
 
-test('no stored preference follows the OS scheme (scenario: Dark theme is the default, light theme selectable)', () => {
+test('no stored preference is dark whatever the OS scheme (scenario: Dark theme is the default, light theme selectable)', () => {
   assert.equal(resolveInitialTheme(null, false), 'dark');
-  assert.equal(resolveInitialTheme(null, true), 'light');
+  // R-H03: dark-first brand; an OS light preference does not pick the theme.
+  assert.equal(resolveInitialTheme(null, true), 'dark');
 });
 
 test('unknown or missing preference falls back to dark (scenario: Dark theme is the default, light theme selectable)', () => {

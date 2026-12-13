@@ -4517,5 +4517,240 @@ class WorkingPrimaryRecovery(unittest.TestCase):
         self.assertEqual(len(probe_sends2), 1, self.sent())
 
 
+class ArchitectActivationProtocol(unittest.TestCase):
+    """R-B04 (MM-02): instruction-revision digest + acked-instructions lease field.
+
+    Digest is sha256 over the four common instruction files in fixed order.
+    `lease ack --instructions <digest>` records `acked_instructions`; `lease
+    check`/`status` report matched/mismatch/not-acknowledged; a mismatch
+    produces exactly one bounded queued notice per new digest and never fails
+    over or revokes the lease. Legacy ack (no argument) is reported but not
+    punished. All fixtures: scratch watchdog home + scratch instruction tree."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "home"
+        self.root = Path(self.tmp.name) / "repo"
+        for rel in w.INSTRUCTION_FILES:
+            p = self.root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(f"content of {rel}\n")
+        self.old = {k: os.environ.get(k) for k in (
+            "DEVWEFT_WATCHDOG_HOME", "AGENT_MANAGER_SESSION_ID",
+            "DEVWEFT_WATCHDOG_FIXTURE", "DEVWEFT_INSTRUCTIONS_ROOT")}
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(self.home)
+        os.environ["DEVWEFT_INSTRUCTIONS_ROOT"] = str(self.root)
+        os.environ.pop("AGENT_MANAGER_SESSION_ID", None)
+        os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+        w.ensure_home()
+        w.save_json(w.home() / "state.json", {"roster": {
+            "arch1": {"name": "architect", "tool": "claude"},
+            "bak1": {"name": "architect-backup", "tool": "codex"},
+            "grk1": {"name": "architect-backup-grok", "tool": "grok"},
+        }})
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def cli(self, *argv):
+        import io, contextlib
+        old = dict(os.environ)
+        so, se = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
+                rc = w.main(list(argv))
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        return rc, so.getvalue(), se.getvalue()
+
+    def _digest(self):
+        return w.instruction_digest(self.root)[0]
+
+    def test_register_section_edits_do_not_change_digest(self):
+        p = self.root / "docs/planning/MASTER-PROGRAMME.md"
+        p.write_text("# Programme\nrules A\n## 4. Master task register\n| R-1 | Backlog |\n## 5. Owner\nrules B\n")
+        before = self._digest()
+        p.write_text("# Programme\nrules A\n## 4. Master task register\n| R-1 | Integrated |\n| R-2 | new |\n## 5. Owner\nrules B\n")
+        self.assertEqual(before, self._digest())  # status-only edit: no re-ack notice
+        p.write_text("# Programme\nrules A CHANGED\n## 4. Master task register\n| R-1 | Integrated |\n| R-2 | new |\n## 5. Owner\nrules B\n")
+        self.assertNotEqual(before, self._digest())  # instruction edit outside the register
+
+    def test_digest_stable_order_fixed_and_readonly(self):
+        # stable: same tree -> same aggregate, twice
+        d1, per1 = w.instruction_digest(self.root)
+        d2, per2 = w.instruction_digest(self.root)
+        self.assertEqual(d1, d2)
+        self.assertEqual(per1, per2)
+        # order-fixed: exactly the four files, in the specified order
+        self.assertEqual([rel for rel, _ in per1], list(w.INSTRUCTION_FILES))
+        # per-file hash is the plain sha256 of the file bytes
+        import hashlib as _h
+        for rel, hx in per1:
+            self.assertEqual(hx, _h.sha256((self.root / rel).read_bytes()).hexdigest())
+        # aggregate is sha256 over "<relpath>\n<hex>\n" lines in order
+        agg = _h.sha256("".join(f"{rel}\n{hx}\n" for rel, hx in per1).encode()).hexdigest()
+        self.assertEqual(d1, agg)
+        # CLI: `instructions digest` prints digest + per-file lines, writes nothing
+        rc, out, err = self.cli("instructions", "digest")
+        self.assertEqual(rc, 0, err)
+        self.assertIn(f"digest: {d1}", out)
+        for rel, hx in per1:
+            self.assertIn(f"{hx}  {rel}", out)
+        self.assertIsNone(w.load_lease())  # read-only: no lease file created
+
+    def test_digest_changes_when_any_listed_file_changes(self):
+        base, per_base = w.instruction_digest(self.root)
+        for rel in w.INSTRUCTION_FILES:
+            p = self.root / rel
+            orig = p.read_bytes()
+            p.write_bytes(orig + b"X")
+            try:
+                d, per = w.instruction_digest(self.root)
+                self.assertNotEqual(d, base, rel)
+                changed = [r for (r, h), (_, hb) in zip(per, per_base) if h != hb]
+                self.assertEqual(changed, [rel], rel)
+            finally:
+                p.write_bytes(orig)
+        self.assertEqual(w.instruction_digest(self.root)[0], base)
+
+    def test_ack_with_instructions_matched_in_check_and_status(self):
+        self.cli("lease", "init", "--session", "arch1")
+        d = self._digest()
+        rc, out, err = self.cli("lease", "ack", "--session", "arch1", "--instructions", d)
+        self.assertEqual(rc, 0, err)
+        lease = w.load_lease()
+        self.assertEqual(lease.get("acked_instructions"), d)
+        self.assertEqual(lease.get("acked_epoch"), lease.get("epoch"))
+        rc, out, _ = self.cli("lease", "check", "--session", "arch1")
+        self.assertEqual(rc, 0)
+        self.assertIn("instructions: matched", out)
+        rc, out, _ = self.cli("lease", "check", "--session", "bak1")  # non-holder: unchanged refusal
+        self.assertEqual(rc, 3)
+        rc, out, err = self.cli("status")
+        self.assertEqual(rc, 0, err)
+        doc = json.loads(out)
+        self.assertEqual(doc["lease"]["acked_instructions"], d)
+        self.assertEqual(doc["lease"]["instructions"], "matched")
+
+    def test_legacy_ack_reported_not_acknowledged_not_punished(self):
+        self.cli("lease", "init", "--session", "arch1")
+        rc, out, err = self.cli("lease", "ack", "--session", "arch1")  # no --instructions
+        self.assertEqual(rc, 0, err)
+        self.assertFalse(w.load_lease().get("acked_instructions"))
+        rc, out, _ = self.cli("lease", "check", "--session", "arch1")
+        self.assertEqual(rc, 0)  # full authority kept
+        self.assertIn("instructions: not acknowledged", out)
+        rc, out, _ = self.cli("status")
+        doc = json.loads(out)
+        self.assertEqual(doc["lease"]["instructions"], "not acknowledged")
+        # no mismatch finding and no failover planning on this ground alone
+        r, _ = assess([sess("arch1", tool="claude", name="architect")], [],
+                      lease=w.load_lease())
+        self.assertNotIn("instructions-mismatch", kinds(r))
+        self.assertEqual(r["blockers"], [])
+
+    def test_mismatch_one_notice_per_digest_no_failover_then_reack(self):
+        self.cli("lease", "init", "--session", "arch1")
+        d0 = self._digest()
+        self.cli("lease", "ack", "--session", "arch1", "--instructions", d0)
+        lease0 = w.load_lease()
+        # one listed file changes after the ack -> mismatch against acked digest
+        (self.root / "AGENTS.md").write_text("changed instructions\n")
+        d1 = self._digest()
+        self.assertNotEqual(d1, d0)
+        rc, out, _ = self.cli("lease", "check", "--session", "arch1")
+        self.assertEqual(rc, 0)
+        self.assertIn("instructions: mismatch", out)
+        self.assertIn("AGENTS.md", out)
+        rc, out, _ = self.cli("status")
+        doc = json.loads(out)
+        self.assertEqual(doc["lease"]["instructions"], "mismatch")
+        self.assertEqual(doc["lease"]["instructions_changed"], ["AGENTS.md"])
+        # assess(): exactly one finding, text names changed file + re-ack, not a blocker
+        sessions = [sess("arch1", tool="claude", name="architect")]
+        r, state = assess(sessions, [], lease=w.load_lease())
+        mm = [f for f in r["findings"] if f["kind"] == "instructions-mismatch"]
+        self.assertEqual(len(mm), 1, r["findings"])
+        self.assertEqual(mm[0]["key"], f"instructions-mismatch:{d1}")
+        self.assertIn("instructions changed since your ack: re-read AGENTS.md and re-ack",
+                      mm[0]["text"])
+        self.assertEqual(r["blockers"], [])
+        # one notice per digest through plan_notifications; repeats stay silent
+        lines1, _ = w.plan_notifications(r, state, cfg())
+        notice = [ln for ln in lines1 if "instructions changed since your ack" in ln]
+        self.assertEqual(len(notice), 1, lines1)
+        r2, state = assess(sessions, [], state=state, lease=w.load_lease())
+        lines2, _ = w.plan_notifications(r2, state, cfg())
+        self.assertEqual([ln for ln in lines2 if "instructions changed" in ln], [])
+        # a second change = a new digest = exactly one more notice
+        (self.root / "docs/operations/WORKER-PROCEDURE.md").write_text("changed again\n")
+        d2 = self._digest()
+        r3, state = assess(sessions, [], state=state, lease=w.load_lease())
+        lines3, _ = w.plan_notifications(r3, state, cfg())
+        notice3 = [ln for ln in lines3 if "instructions changed since your ack" in ln]
+        self.assertEqual(len(notice3), 1, lines3)
+        self.assertIn("AGENTS.md", notice3[0])
+        self.assertIn("docs/operations/WORKER-PROCEDURE.md", notice3[0])
+        # mismatch alone never fails over: planner sees a healthy acked holder
+        planned = w.plan_lease(w.load_lease(), {}, {}, {}, False, time.time(),
+                               {"merge_in_progress": False, "clean": True}, [], cfg())
+        self.assertEqual([a.get("kind") for a in planned], ["nothing"], planned)
+        # re-ack with the current digest clears the mismatch everywhere
+        rc, out, err = self.cli("lease", "ack", "--session", "arch1", "--instructions", d2)
+        self.assertEqual(rc, 0, err)
+        rc, out, _ = self.cli("lease", "check", "--session", "arch1")
+        self.assertIn("instructions: matched", out)
+        r4, _ = assess(sessions, [], lease=w.load_lease())
+        self.assertNotIn("instructions-mismatch", kinds(r4))
+        self.assertEqual(w.load_lease()["epoch"], lease0["epoch"])
+        self.assertEqual(w.load_lease()["holder"], lease0["holder"])
+
+    def test_activation_protocol_identical_for_all_runtimes(self):
+        # The documented protocol commands are runtime-agnostic: same strings
+        # for Claude/Codex/Grok holders (verified via lease check/ack flows).
+        # Handover resolves sessions through the fixture snapshot (never live AM).
+        fx = Path(self.tmp.name) / "fx"
+        fx.mkdir(exist_ok=True)
+        (fx / "snapshot.json").write_text(json.dumps({"sessions": [
+            {"id": "arch1", "name": "architect", "tool": "claude", "status": "idle",
+             "running": True, "archived": False},
+            {"id": "bak1", "name": "architect-backup", "tool": "codex", "status": "idle",
+             "running": True, "archived": False},
+            {"id": "grk1", "name": "architect-backup-grok", "tool": "grok", "status": "idle",
+             "running": True, "archived": False},
+        ]}))
+        (fx / "tasks.json").write_text("[]")
+        (fx / "git.json").write_text(json.dumps({"merge_in_progress": False, "clean": True}))
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(fx)
+        w.save_json(w.home() / "config.json", {
+            "mode": "observe",
+            "architects": {"primary": "architect",
+                           "backups": ["architect-backup", "architect-backup-grok"]},
+            "backup_tools": {"architect-backup": "codex", "architect-backup-grok": "grok"}})
+        for sid, _name in (("arch1", "architect"), ("bak1", "architect-backup"),
+                           ("grk1", "architect-backup-grok")):
+            self.cli("lease", "init", "--session", sid)
+            rc, out, err = self.cli("lease", "ack", "--session", sid,
+                                    "--instructions", self._digest())
+            self.assertEqual(rc, 0, (sid, err))
+            rc, out, _ = self.cli("lease", "check", "--session", sid)
+            self.assertEqual(rc, 0, sid)
+            self.assertIn("instructions: matched", out)
+            # hand the lease on so the next runtime is the holder
+            nxt = {"arch1": "bak1", "bak1": "grk1"}.get(sid)
+            if nxt:
+                rc, _, err = self.cli("lease", "handover", "--to",
+                                      {"bak1": "architect-backup",
+                                       "grk1": "architect-backup-grok"}[nxt],
+                                      "--session", sid)
+                self.assertEqual(rc, 0, (sid, err))
+
+
 if __name__ == "__main__":
     unittest.main()

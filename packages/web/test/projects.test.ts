@@ -150,3 +150,9 @@ test('an envelope error classifies as a failure', async () => {
     },
   );
 });
+
+test('parseProjects keeps the epoch-ms createdAt the list route sends (R-H07)', async () => {
+  const { parseProjects } = await import('../src/projects.ts');
+  const list = parseProjects({ projects: [{ id: 'demo', repositoryPath: '/r', targetBranch: 'main', createdAt: 1765401600000 }] });
+  assert.equal(list?.[0]?.createdAt, '2025-12-10T21:20:00.000Z');
+});

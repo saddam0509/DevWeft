@@ -1060,3 +1060,11 @@ test('task row is one line and truncates the title to fit (R-I02)', () => {
   const row = rows.find((r) => r.includes('par-div')) ?? '';
   assert.ok(displayWidth(row) <= 60 && row.includes('…') && row.includes('1h 0m'), row);
 });
+
+test('live log shows tool paths relative to the task checkout (R-H07)', () => {
+  let state = createTuiModel();
+  state = setProject(state, 'p1', 'demo');
+  state = setTasks(state, [{ id: 't1', status: 'running', projectId: 'p1', branch: 'b', attempt: 1, checkoutPath: '/home/u/.devweft/checkouts/t1' }]);
+  state = setTaskLog(state, 't1', [JSON.stringify({ type: 'tool_use', part: { tool: 'write', state: { input: { path: '/home/u/.devweft/checkouts/t1/src/divide.js' } } } })]);
+  assert.deepEqual(logPaneLines(state, 10).map((l) => l.text), ['[tool] write src/divide.js']);
+});

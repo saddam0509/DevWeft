@@ -4,7 +4,7 @@
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import { architectCopy, type DashboardArchitect } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
-import { idleLabel, incidentLabel, type Supervision } from './agents-model.ts';
+import { idleLabel, incidentLabel, incidentsOf, type Supervision } from './agents-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 
 const h = createElement;
@@ -83,10 +83,11 @@ export function AgentsView(p: AgentsViewProps): ReactElement {
             h('td', { 'data-label': 'Owner' }, text(r.owner)),
             h('td', { 'data-label': 'Project' }, text(r.projectId)),
             h('td', { 'data-label': 'Last activity' }, when(r.lastActivityAt, p.now), ` · ${idleLabel(r.idleMs)}`))));
-    incidents = sup.recent.length === 0
+    const shown = incidentsOf(sup.recent);
+    incidents = shown.length === 0
       ? h('p', null, 'No recent stalls, crashes or escalations.')
       : table('Recent incidents', ['Kind', 'Task', 'Time', 'Reason'],
-          sup.recent.map((r) => h('tr', { key: r.id },
+          shown.map((r) => h('tr', { key: r.id },
             h('td', { 'data-label': 'Kind' }, incidentLabel(r.kind)),
             h('td', { 'data-label': 'Task', className: 'task-id' }, taskLink(r.taskId, p.onOpenTask)),
             h('td', { 'data-label': 'Time' }, when(r.at, p.now)),

@@ -1422,12 +1422,15 @@ function logTone(l: TuiLine): TuiSeg['tone'] {
 export function logPaneLines(state: TuiModelState, limit: number): readonly TuiLine[] {
   if (state.taskLogLines.length > 0) {
     const out: TuiLine[] = [];
+    // R-H07: tool paths read relative to the task checkout, so the file name survives truncation.
+    const checkout = state.tasks.find((t) => t.id === state.logTaskId)?.checkoutPath ?? null;
+    const rel = (text: string): string => (checkout ? text.split(`${checkout.replace(/\/+$/, '')}/`).join('') : text);
     state.taskLogLines.slice(-Math.max(0, limit)).forEach((raw, i) => {
       const f = formatAgentLogLine(raw);
       if (f === null) return;
       out.push({
         id: -(i + 1),
-        text: f.tag === 'log' ? f.text : `[${f.tag}] ${f.text}`,
+        text: f.tag === 'log' ? f.text : `[${f.tag}] ${rel(f.text)}`,
         tone: f.tone === 'error' ? 'warn' : f.tone === 'ok' ? 'ok' : 'neutral',
         rawJson: raw,
       });
@@ -1927,7 +1930,7 @@ export function treeRows(state: TuiModelState, width: number, nowMs: number): Tu
       if (role !== null && role !== '') meta.push(sanitize(role));
       meta.push(`attempt ${task.attempt}`);
       const latest = latestEventFor(state, task.id);
-      rows.push({ segs: truncateSegs([{ text: '  ↳ ', tone: 'label' }, { text: `${meta.join(' · ')} · ${latest ?? '(no events yet)'}`, tone: 'dim' }], width) });
+      rows.push({ segs: truncateSegs([{ text: '  ↳ ', tone: 'label' }, { text: `${meta.join(' · ')} · ${(latest ?? '(no events yet)').replace(/^[·\s]+/, '')}`, tone: 'dim' }], width) });
     }
     return rows;
   };

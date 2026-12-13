@@ -89,3 +89,10 @@ export function idleLabel(idleMs: number | null | undefined): string {
   if (m < 60) return `idle ${m} min`;
   return `idle ${Math.floor(m / 60)} h`;
 }
+
+/** Clean exits are not incidents (R-H07): the supervision feed also lists completed attempts. */
+const CLEAN_EXIT_REASONS = new Set(['completed', 'exited']);
+
+export function incidentsOf(recent: readonly SupervisionIncident[]): SupervisionIncident[] {
+  return recent.filter((e) => !(e.kind === 'attempt-exit' && CLEAN_EXIT_REASONS.has(e.reason ?? '')));
+}

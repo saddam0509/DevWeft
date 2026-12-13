@@ -391,3 +391,9 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Rollback copy:** `bin/devweft.78c391a`.
 - **Serve:** restarted detached from `bin/`; it now listens on `http://127.0.0.1:41063`.
 - **Website preview:** the `:4173` preview's `dist` was rebuilt in place from `1d9d242` (hero and new screenshots). It is not published.
+
+## 18. R-K13 reinstall (R-H11 worker state history)
+
+- **Built from:** `6ef6deb`. SHA-256 `9e056705c65bfd23dcfa667a01dbe9c624faa6963556931010e309c3d0ec2cc2`.
+- **Rollback copy:** `bin/devweft.79ff009`.
+- **Serve:** restarted detached; it now listens on `http://127.0.0.1:37779`.

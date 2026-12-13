@@ -20,6 +20,7 @@ import {
   parseVersionOutput,
   versionInRange,
   buildWorkerEnv,
+  buildTaskPrompt,
   type ExecutionBackend,
 } from './index.ts';
 
@@ -620,4 +621,15 @@ test('real OpenCode definition is in range on this host (opt-in)', { skip: proce
   const found = parseVersionOutput(`${r.stdout ?? ''}${r.stderr ?? ''}`);
   assert.ok(found, 'opencode --version output unparsable');
   assert.equal(versionInRange(found, opencodeDefinition().testedRange), true, `opencode ${found} outside tested range`);
+});
+
+test('buildTaskPrompt states the contract, skips empty fields and caps its length (R-C02)', () => {
+  const p = buildTaskPrompt({ id: 't9', branch: 'task/t9', objective: 'Do X', acceptanceCriteria: 'X works', scopeIn: '  ', scopeOut: null });
+  assert.match(p, /task t9, in this git checkout on branch task\/t9/);
+  assert.match(p, /Objective:\nDo X/);
+  assert.match(p, /Acceptance criteria:\nX works/);
+  assert.doesNotMatch(p, /In scope|Out of scope|Expected tests/);
+  assert.match(p, /task_complete/);
+  const long = buildTaskPrompt({ id: 't', objective: 'y'.repeat(100_000) });
+  assert.ok(long.length < 70_000 && long.endsWith('[task contract truncated]'));
 });

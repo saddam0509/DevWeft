@@ -68,9 +68,12 @@ function fakeHandle(taskId: string, attempt: number): FakeHandle {
   };
 }
 
+const startPrompts: Array<string | undefined> = [];
+
 function fakeBackend(controller: ReturnType<typeof createController>, handles: FakeHandle[], stops: Array<{ taskId: string; reason: StopReason }>): ExecutionBackend {
   return {
     start(input) {
+      startPrompts.push(input.prompt);
       // Mirror the real adapter: the fenced lease gate marks the task
       // running before the worker starts (execution/index.ts step 3).
       controller.markRunning(input.taskId, input.lease.owner, input.lease.token);
@@ -437,4 +440,25 @@ test('the real serve tick loop supervises live attempts before each scheduler ti
   const supervise = loop.indexOf('dispatcher.supervise()');
   assert.ok(supervise > 0, 'tick loop calls dispatcher.supervise()');
   assert.ok(supervise < loop.indexOf('activeHandler.tick()'), 'supervise runs before the expiry sweep');
+});
+
+test('the worker prompt carries the task contract (R-C02)', async () => {
+  const s = setup();
+  try {
+    startPrompts.length = 0;
+    s.controller.createTask({ id: 't1', projectId: 'p1', objective: 'Create divide.js exporting divide(a, b)', acceptanceCriteria: 'npm test passes with a divide test', scopeOut: 'Do not touch math.js' });
+    s.controller.tick();
+    const pending = s.dispatcher.dispatchLeased();
+    pending.catch(() => {});
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    for (const h of s.handles) h.finish(0, 'completed');
+    await pending.catch(() => {});
+    await s.dispatcher.shutdown();
+    const prompt = startPrompts[0] ?? '';
+    assert.match(prompt, /Create divide\.js exporting divide\(a, b\)/, prompt);
+    assert.match(prompt, /npm test passes with a divide test/, prompt);
+    assert.match(prompt, /Do not touch math\.js/, prompt);
+    assert.match(prompt, /task_complete/, prompt);
+  } finally { s.store.close(); }
 });

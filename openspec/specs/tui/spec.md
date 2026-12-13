@@ -95,14 +95,14 @@ The TUI SHALL be admitted like the CLI through `admit()` (bearer token; the `loc
 
 ### Requirement: Adaptive multi-pane layout
 
-The TUI SHALL fit exactly within `rows × cols`, with the header on line 1 and footer last. At ≥140 cols it SHALL show tree, detail, machine and runs; at 80–139 cols it SHALL stack tree/detail or show the focused Detail/Log/Events pane; below 80 cols it SHALL show one tabbed pane. Resize SHALL preserve selection, scroll, connection and event state without restarting the stream. (DW-003, DW-024; ADR-020, ADR-041 decision 7).
+The TUI SHALL fit exactly within `rows × cols`, with the header on line 1 and footer last. At ≥120 cols (wide) it SHALL show tree, detail, machine and runs; at 80–119 cols (standard) it SHALL stack tree/detail or show the focused Detail/Log/Events pane; below 80 cols (narrow) it SHALL show one tabbed pane. Resize SHALL preserve selection, scroll, connection and event state without restarting the stream. (DW-003, DW-024; ADR-020, ADR-041 decision 7).
 
 #### Scenario: Wide terminal shows all panes
-- **WHEN** the terminal is at least 140 columns wide
+- **WHEN** the terminal is at least 120 columns wide
 - **THEN** the task tree, selected-task detail, machine panel and runs panel are all visible, with human-readable lifecycle/log/event text and no raw JSON outside task detail
 
 #### Scenario: Medium terminal shows the focused pane
-- **WHEN** the terminal is 80–139 columns wide and the user jumps to Events with `4`
+- **WHEN** the terminal is 80–119 columns wide and the user jumps to Events with `4`
 - **THEN** the Events pane replaces the stacked tree/detail body, shows the bounded event window and received counter, and Tab or `1` returns to the stacked tree/detail view
 
 #### Scenario: Narrow terminal shows one pane
@@ -344,3 +344,55 @@ pane, including the board. (DW-003, DW-021; ADR-020).
 - **WHEN** the task board is focused and the user presses PageUp/PageDown
 - **THEN** the event window scrolls by ten lines and the task selection
   is unchanged
+
+### Requirement: Mission Control layouts per §08
+
+The TUI SHALL place Mission Control panes by terminal width per DESIGN.md §08: at ≥120 cols the tree sits beside the detail/inspector column with the machine/runs bottom band; at 80–119 cols the inspector is hidden by default (stacked tree over detail, or the selected tab full-width); below 80 cols exactly one pane shows with a tab switcher. (DW-003, DW-024; ADR-020, ADR-041 decision 7).
+
+#### Scenario: 120-wide shows tree plus inspector, 70-wide shows one tabbed pane
+- **WHEN** the same session renders at 140×40, then 100×30, then 70×24
+- **THEN** the 140-wide frame shows tree, detail, machine and runs side by side; the 100-wide frame shows the stacked tree/detail (inspector hidden) with a tab bar; the 70-wide frame shows exactly one pane plus the tab switcher (`tasks`) — and no frame exceeds its width or loses the received counter
+
+### Requirement: Focus mode
+
+Pressing `f` SHALL toggle focus mode: at wide the inspector and bottom band hide and the tree fills the width; at standard/narrow exactly the selected pane fills the body. Focus mode SHALL NOT change any other binding and SHALL NOT act inside the palette/filter/help/detail overlays or while a confirmation is armed (`f` keeps its verdict-fail meaning there). (DW-003, DW-021, DW-024; ADR-020, ADR-041 decision 7).
+
+#### Scenario: f toggles focus mode without breaking bindings
+- **WHEN** the user presses `f` (outside any overlay/confirmation) then presses `f` again
+- **THEN** the first press enters focus mode (wide: inspector + bottom band hidden, tree full-width; standard: single selected pane only) and the second returns to the size-aware layout; inside a review confirmation `f` still selects verdict-fail, and `?` Help documents both meanings
+
+#### Scenario: Focus mode preserves state and exact fit
+- **WHEN** the terminal resizes while focus mode is on
+- **THEN** selection, scroll and connection state are preserved, the frame fits exactly within `rows × cols` (header line 1, footer last), and the received counter is never clipped mid-number
+
+### Requirement: Archived work kept out of the active list
+
+The TUI SHALL keep finished/archived work separate from active work: tasks in `integrated` or `approved-merge` SHALL group under an `Archived` heading that renders after every active lifecycle group (Running, Awaiting review, Reviewed, Queued, Blocked, Failed, Rejected) in the board summary and the needs-you-free tree; finished work SHALL never float above active work nor be counted as active. (DW-003, DW-024; ADR-020, ADR-041 decision 7).
+
+#### Scenario: Archived group renders last, separately
+- **WHEN** the board contains an active running task, an awaiting-review task, and an integrated task
+- **THEN** the grouped summary lists the active groups first and `Archived` last, and the tree shows the integrated task only after the `Archived` heading, below every active task
+
+### Requirement: Status glyph, word, colour with ASCII fallback
+
+Every task/agent status SHALL render as glyph + word + colour (DESIGN.md §03); `unknown` SHALL render as the word `unknown` (glyph `?`) and never as a fabricated percent, healthy or zero. At widths below 80 cols the glyph SHALL use the §03 ASCII fallback symbol (`>` running, `+` ready, `v` verified/done, `?` review/unknown, `!` waiting/blocked, `x` failed, `-` idle/archived); the word always follows the symbol. (DW-003, DW-021, DW-024; ADR-020, ADR-041 decision 7).
+
+#### Scenario: Narrow ASCII fallback keeps glyph plus word
+- **WHEN** a running task renders in a 70-col terminal
+- **THEN** the tree row shows the ASCII fallback symbol `>` followed by the word `running`, and the frame contains no fabricated quota/percent for unknown values
+
+#### Scenario: NO_COLOR and high-contrast keep glyph plus word
+- **WHEN** `NO_COLOR` is set, or the high-contrast theme is active
+- **THEN** every status still shows its glyph and word with no colour required to read it
+
+### Requirement: Help lists the actual bindings
+
+The `?` help overlay and the footer help line SHALL list every actual keybinding with no invented or inert bindings: `q`/Ctrl-C quit, Tab/Shift-Tab cycle, `1`–`4` jump to Tasks/Detail/Log/Events, ↑↓/`j`/`k` move-or-scroll, PageUp/PageDown scroll, Enter task detail, `a`/`i`/`r`/`R`/`p` tree actions, `f` focus mode, `t` theme, `/` filter, `:`/Ctrl-K palette, `?` help. Existing bindings SHALL NOT be removed or rebound. (DW-021; ADR-020).
+
+#### Scenario: Documented bindings are exactly the acted-on bindings
+- **WHEN** a consistency check compares `TUI_KEYS`/`TUI_HELP_LINE` against `tuiActionForKey` and the help text
+- **THEN** every actual binding is documented, every documented key maps to a real action, and `h`/`l` are not documented as scroll keys
+
+#### Scenario: Help/keymap consistency is enforced
+- **WHEN** a user opens Help with `?`
+- **THEN** every binding named in `TUI_KEYS`/`TUI_HELP_LINE` appears in the help text with a real action mapping, and `h`/`l` are not documented as scroll keys

@@ -41,8 +41,8 @@ const STEPS: readonly Step[] = [
     body: 'Write down what’s wanted and how you’ll know it’s done — objective plus acceptance criteria. The task moves to ready and waits there until a runner your spend policy allows is actually eligible.',
     command: 'dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "README greets"',
     screenshot: 'tasksDark' as const,
-    screenshotAlt: 'DevWeft tasks screen listing six ready tasks with their objectives',
-    screenshotCaption: 'Planned tasks at ready in the local web UI, waiting for an eligible runner.',
+    screenshotAlt: 'DevWeft tasks screen listing ten tasks with their state, owner and attempt',
+    screenshotCaption: 'Tasks in the local web UI after agent runs: five reviewed, five awaiting review.',
   },
   {
     id: 'worker-checkout',

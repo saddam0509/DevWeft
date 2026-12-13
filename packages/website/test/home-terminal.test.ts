@@ -78,7 +78,7 @@ test('home hero shows the current-build dashboard screenshot in an app-frame', (
   // modifier carrying the status-strip bar.
   assert.match(home, /className="app-frame home-app-frame"/);
   assert.match(home, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
-  assert.match(home, /alt="DevWeft Overview showing a local project with six ready tasks waiting for a worker"/);
+  assert.match(home, /alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"/);
 });
 
 test('terminal stage is a CSS mock with an accessible name about ongoing work', () => {
@@ -149,7 +149,7 @@ test('home app-frame chrome has a muted status strip without invented social pro
   assert.match(home, /local · loopback/);
   // The real screenshot and its alt text survive the chrome addition.
   assert.match(home, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
-  assert.match(home, /alt="DevWeft Overview showing a local project with six ready tasks waiting for a worker"/);
+  assert.match(home, /alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"/);
   // Strip comments first (the header notes the ban in prose).
   const strip = home.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(strip, /testimonial/i);

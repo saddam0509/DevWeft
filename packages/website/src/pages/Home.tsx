@@ -65,11 +65,11 @@ export function Home() {
           </div>
           <img
             src={PRODUCT_ASSETS.dashboardDark}
-            alt="DevWeft Overview showing a local project with six ready tasks waiting for a worker"
+            alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"
           />
           <figcaption>
             DevWeft Overview — one local controller for plan, build and review. Captured
-            from the current build on seeded local data.
+            from the current build on a local test project whose tasks real agents ran.
           </figcaption>
         </figure>
       </section>
@@ -110,11 +110,11 @@ export function Home() {
           </div>
           <img
             src={PRODUCT_ASSETS.tasksDark}
-            alt="DevWeft tasks screen listing six ready tasks with objectives and worker role"
+            alt="DevWeft tasks screen listing ten tasks with their state, owner, attempt and last update"
           />
           <figcaption>
-            DevWeft tasks — six planned tasks waiting at ready on your machine.
-            Captured from the current build on seeded local data.
+            DevWeft tasks — ten tasks real agents ran on your machine, five reviewed
+            and five awaiting review. Captured from the current build.
           </figcaption>
         </figure>
       </section>

@@ -985,3 +985,25 @@ which comes first on narrow screens.
 
 - **WHEN** the dashboard reports task counts
 - **THEN** each flow stage shows the sum of its states, or unknown when none is reported
+
+### Requirement: Overview shows the current architect lease
+The Overview inspector SHALL show a "Current architect" panel listing each project's leadership lease holder, epoch and a status of Live lease, Lease expired or Vacant, taken from the dashboard `architects` field. When the field is absent or empty it SHALL show "No architect lease reported." and SHALL NOT invent a holder.
+
+#### Scenario: Live lease
+- **WHEN** the dashboard reports an architect with a holder and an unexpired lease
+- **THEN** the panel shows the holder, "epoch N" and "Live lease"
+
+#### Scenario: Older controller
+- **WHEN** the dashboard response has no `architects` field
+- **THEN** the panel shows "No architect lease reported."
+
+### Requirement: Tasks table follows the brand guide
+The Tasks table SHALL show the columns ID, Title, State, Owner, Attempt and Updated with one line per task at 1280px and wider; Title SHALL be truncated with the full text in a `title` attribute, and Owner SHALL come from the current lease owner and read "—" (aria-label "no owner") when none is known, never a guess. (MM-14; DESIGN §06).
+
+#### Scenario: One-line row with owner
+- **WHEN** a leased task with a long objective is listed
+- **THEN** its row shows the ID, a truncated title, the state chip, the lease owner, the attempt number and the age, with no Model or Role column
+
+#### Scenario: Unowned task
+- **WHEN** a task has no current lease
+- **THEN** the Owner cell shows "—" labelled "no owner"

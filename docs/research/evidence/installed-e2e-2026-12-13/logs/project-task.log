@@ -1,0 +1,26 @@
+== status --project disposable ==
+{"api":"1.0.0","devweft":"0.1.0","project":"disposable","tasks":{"total":0,"byStatus":{}},"blockedAmbiguous":[]}
+exit:0
+== tasks --project disposable (empty?) ==
+exit:0
+== task list --project disposable ==
+exit:0
+== tasks no --project (usage) ==
+Usage: devweft tasks --project <id> [--json]
+
+Exit codes:
+  0 ok
+  1 failure
+  2 usage error
+  3 not admitted
+  4 controller unreachable
+exit:2
+== task plan create (refresh) ==
+{"id":"R-L01 installed-e2e refresh task","projectId":"disposable","status":"draft","branch":"task/R-L01 installed-e2e refresh task-r-l01-installed-e2e-refresh-task","attempt":0}
+exit:0
+== tasks after create ==
+{"id":"R-L01 installed-e2e refresh task","projectId":"disposable","title":null,"objective":null,"sourceRequirement":null,"scopeIn":null,"scopeOut":null,"acceptanceCriteria":null,"expectedTests":null,"dependencies":null,"selectedSkills":null,"status":"draft","branch":"task/R-L01 installed-e2e refresh task-r-l01-installed-e2e-refresh-task","baseRef":null,"costCeiling":null,"attempt":0,"createdAt":1797155893778,"updatedAt":1797155893778,"role":"worker","minContext":null,"requireReasoning":null}
+exit:0
+== status after create ==
+{"api":"1.0.0","devweft":"0.1.0","project":"disposable","tasks":{"total":1,"byStatus":{"draft":1}},"blockedAmbiguous":[]}
+exit:0

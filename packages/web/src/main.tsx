@@ -553,7 +553,7 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
                       const command = confirming.command;
                       const result = await postSkillDecision(s.id, command);
                       setConfirming(null);
-                      say(result.ok ? `Skill ${s.id} ${command}d.` : result.failure.message);
+                      say(result.ok ? `Skill ${s.id} ${command === 'approve' ? 'approved' : 'rejected'}.` : result.failure.message);
                       if (result.ok) void reload();
                     }}
                   >
@@ -632,7 +632,7 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
         const result = await postPluginCommand(id, pluginCommandBody(command, detail, acknowledged));
         setConfirming(null);
         setAcknowledged(false);
-        say(result.ok ? `Plugin ${id} ${command}d.` : result.failure.message);
+        say(result.ok ? `Plugin ${id} ${command === 'approve' ? 'approved' : command === 'reject' ? 'rejected' : 'revoked'}.` : result.failure.message);
         if (result.ok) void reload();
       } finally {
         setSending(false);

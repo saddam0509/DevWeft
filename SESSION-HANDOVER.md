@@ -13,6 +13,26 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 - The repository is the single source of truth, not chat memory. If repository content is unavailable, explain the access limitation, use the handover prompt as provisional context, and request only genuinely missing evidence. Do not invent progress.
 
 
+## Current architect continuity (2026-12-13, epoch 13)
+
+Lease epoch **13** held by Grok `architect-backup-grok` `f1c1843a` (acked). Claude primary `92f67aac` is now `available` with `verified_ts` (post R-B01). Codex `4a0d0f77` available/standby (pane previously stuck). Integration branch `docs/foundation` @ `f23cd87`. Keyboard gate still blocks commit/push/merge/publish/delete in this Grok CLI session.
+
+- **Watchdog continuation:** ready REVIEWs `f7f40df3` (M10-06/OA-20), `5dced3dc` (M17), `5f013392` (Skill CLI), `b03d4d16` (typo) are **APPROVED** and left pending for keyboard integrate — do not idle-hold. Preserve worker `c5ba1b22`.
+- **Recovery 2026-12-13 16:16:** watchdog non-holder REVIEW alert — `impl-r-a01-audit` `3b0f56bb` had re-held those four; unarchive+revive+send release; confirmed `pending`/`owner=None` (release was already clear; worker reported RELEASED). Session kill→archive again. Do not reclaim.
+- **R-B01** Integrated (attribution): owner terminal made commit `4465857` and merge `f23cd87` on `docs/foundation` (= origin); Claude standby did the 16:10 watchdog restart (pid `1739876`); source_sha256 `d8058dd084b3c9a6a2334d943ae47393c1f04d8d54deff73666555d9aa71e2bd` matches tree. Lease still epoch 13 Grok; `handback_requested` true but `handback_target` still Codex `4a0d0f77` — do not `handback-ready` onto stuck Codex; prefer handback once target is Claude and tree is clean.
+- **Dirty-tree handback blocker:** uncommitted `SESSION-HANDOVER.md`, `MASTER-PROGRAMME.md`, and six evidence dirs (R-A01/R-M01/R-D06/R-F01/R-K01/R-L01). Scrub 2026-12-13: no live secrets/`ui?t=` tokens (REDACTED); redacted one `Projects/TokenEconomizer` host path in installed-e2e `cli-basic.log`. Commit/push of that pack awaits keyboard OK in this Grok session (Claude asked; wrapper still gates git writes).
+- **R-A01** audit DONE: evidence `docs/research/evidence/architecture-product-audit-2026-12-13/REPORT.md` (copied to foundation tree, uncommitted). REVIEW `fe589755` finished.
+- **R-G01** brand OpenSpec APPROVED (propose-only): worktree `r-g01-brand-design-system` change `brand-design-system` validates `--strict`; IMPL `460ac199` / REVIEW `34c5eaa6` done. Open Qs: ADR-041 amendment vs delta; JSON path; Geist follow-on. Apply/archive awaits keyboard integrate.
+- **R-K01** user-local install DONE: prefix `~/.local/opt/devweft-review` (SEA `bin/devweft` 0.1.0, sha256 `f73b90a…`); evidence `docs/research/evidence/user-local-install-2026-12-13/INSTALL-RECORD.md`. REVIEW `1c388377` finished. npm-prefix entrypoint gap recorded (SEA is supported path).
+- **R-F01** UX research DONE: `docs/research/evidence/ux-research-2026-12-13/REPORT.md` (secondary research; 3 personas + journeys). REVIEW `b1a4a33c` finished.
+- **R-M01** baseline security DONE: `docs/research/evidence/baseline-security-review-2026-12-13/REPORT.md` (Critical still OA-20/M10-06; BLA stays Rejected). REVIEW `5b36d457` finished.
+- **R-D06** inventory DONE (no deletes): `docs/research/evidence/branch-worktree-inventory-2026-12-13/INVENTORY.md` — 209 local branches / 190 worktrees; only M10-06 tips unmerged; 69 PRESERVE-DIRTY. REVIEW `857769db` finished.
+- **R-L01** installed E2E DONE: evidence `docs/research/evidence/installed-e2e-2026-12-13/REPORT.md` against `~/.local/opt/devweft-review` (sha256 `f73b90a…`); D1/D2/D4 re-verified fixed; free-model launch SKIP (quota); D3 papercut noted. IMPL `462bb94d` / REVIEW `97fddc2b` finished; worker `c6cf6566` kill→archive.
+- **Keyboard unblock order:** (1) commit+push dirty evidence/status docs so handback can clear `dirty-tree`; (2) `lease handback-ready` when watchdog asks and target is Claude (not stuck Codex); (3) Claude picks up R-B03 worktree + M10-06/M17 integrates; (4) optional SAFE-AFTER-CONFIRM branch cleanup per inventory.
+- **R-B03** held-message surface APPROVED: worktree `r-b03-held-message` change `ops-watchdog-held-message-surface` (208 tests OK); IMPL `eeb65f12` / REVIEW `292e506f` finished; worker `d41e1569` kill→archive. Stays in worktree for Claude post-handback (per Claude 16:18).
+- **Independent Ready remaining:** dirty-tree docs commit (keyboard), then handback to Claude; R-B02/B04 backlog; R-D05 after R-D01–04; owner OA items. Empty independent queue ≠ roadmap complete.
+- Workers kill→archive after REVIEW: `impl-r-a01-audit`, `impl-r-g01-brand`, `impl-r-k01-install`, `impl-r-f01-ux`, `impl-r-m01-security`, `impl-r-d06-inventory`, `impl-r-l01-e2e`, `impl-r-b03-held`.
+
 ## Current architect continuity (2026-12-13, epoch 9)
 
 Lease epoch **10** held by Codex `4a0d0f77` (`architect-backup`), acked after automatic #111 Grok→Codex handback (no manual `lease handover`). Claude remains quota until **2026-12-13 15:00 Asia/Dhaka**. Grok `f1c1843a` is standby. **Product-completion mandate** in force. Integration branch `docs/foundation`. Website-only line: `website/premium-redesign`.

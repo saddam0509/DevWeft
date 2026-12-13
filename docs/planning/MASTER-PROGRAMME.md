@@ -72,22 +72,22 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | Id | Title | WS | Pri | Depends | State | Next action |
 |---|---|---|---|---|---|---|
 | R-E01 | Persist mandate as this programme + register | E | P0 | — | Integrated | keep current at each handover |
-| R-B01 | Watchdog: probe-ack recovery requires the stale quota banner still on screen (sig None never verifies) → permanent handback deadlock (observed 2026-12-13 15:03–15:16 Dhaka; manual handover used) | B | P0 | — | Ready | OpenSpec delta to `development-architect-lease` + regression test + deploy + checksum |
+| R-B01 | Watchdog: probe-ack recovery requires the stale quota banner still on screen (sig None never verifies) → permanent handback deadlock (observed 2026-12-13 15:03–15:16 Dhaka; manual handover used) | B | P0 | — | Integrated | owner commit `4465857` + merge `f23cd87`; Claude restarted watchdog 16:10 (pid 1739876, sha `d8058dd0…`); Claude `available`+verified_ts |
 | R-B02 | Watchdog: a recovered primary that is `working` (woken by the owner) is never probed | B | P1 | R-B01 | Backlog | decide in R-B01 design |
-| R-B03 | Agent Manager held messages to Codex while its UI was in transcript view; watchdog reported nothing | B | P2 | — | Backlog | detect held delivery via message_status, surface finding |
+| R-B03 | Agent Manager held messages to Codex while its UI was in transcript view; watchdog reported nothing | B | P2 | — | Review | APPROVED in `r-b03-held-message` (OpenSpec `ops-watchdog-held-message-surface`, 208 tests OK); keyboard commit/merge + watchdog restart |
 | R-B04 | Activation protocol: instruction revision acknowledgement for Claude/Codex/Grok (MM-02) | B | P0 | R-B01 | Backlog | spec + verify on all three runtimes |
 | R-D01 | REVIEW M10-06 `f7f40df3` (claim held by Claude, no longer stale) | D | P0 | — | Review | review preserved diff; platform-limited claims |
 | R-D02 | REVIEW M17 website premium vibe `5dced3dc` | J | P1 | — | Review | review; reconcile with supplied brand (R-G01) |
 | R-D03 | REVIEW Skill CLI consent decision result `5f013392` | C | P1 | — | Review | review + integrate |
 | R-D04 | REVIEW rejection notice typo `b03d4d16` | H | P2 | — | Review | review + integrate |
 | R-D05 | Reconcile 8 finished/idle OpenCode sessions (kill → archive after their reviews) | D | P0 | R-D01–04 | Ready | per WORKER-PROCEDURE |
-| R-D06 | Branch/worktree inventory and safe cleanup to 3 permanent branches; create `website` from `website/premium-redesign` | D | P1 | R-D02 | Ready | delegate inventory; Claude deletes |
-| R-A01 | Independent architecture/product/requirements audit | A | P1 | — | Ready | delegate |
-| R-F01 | UX research + personas/journeys | F | P1 | — | Ready | delegate |
-| R-G01 | OpenSpec: adopt supplied brand as single design system (tokens for web, website, TUI; logo derivatives) | G | P0 | — | Ready | propose |
-| R-K01 | Real user-local install (~/.local) + review instances | K | P0 | — | Ready | delegate build; Claude verifies |
-| R-L01 | Human-style E2E on installed product | L | P1 | R-K01 | Backlog | after install |
-| R-M01 | Baseline security review | M | P1 | — | Ready | delegate |
+| R-D06 | Branch/worktree inventory and safe cleanup to 3 permanent branches; create `website` from `website/premium-redesign` | D | P1 | R-D02 | Review | inventory accepted (`branch-worktree-inventory-2026-12-13/INVENTORY.md`); deletes still owner/Claude after confirm; rename to `website` pending |
+| R-A01 | Independent architecture/product/requirements audit | A | P1 | — | Review | evidence `architecture-product-audit-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
+| R-F01 | UX research + personas/journeys | F | P1 | — | Review | evidence `ux-research-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
+| R-G01 | OpenSpec: adopt supplied brand as single design system (tokens for web, website, TUI; logo derivatives) | G | P0 | — | Review | change `brand-design-system` APPROVED propose-only; apply/archive pending keyboard integrate |
+| R-K01 | Real user-local install (~/.local) + review instances | K | P0 | — | Verified | `~/.local/opt/devweft-review` SEA install + INSTALL-RECORD accepted (epoch 13); commit evidence when keyboard allows |
+| R-L01 | Human-style E2E on installed product | L | P1 | R-K01 | Verified | evidence `installed-e2e-2026-12-13/REPORT.md` accepted (epoch 13); D1/D2/D4 fixed in binary; D3 papercut noted; commit when keyboard allows |
+| R-M01 | Baseline security review | M | P1 | — | Review | evidence `baseline-security-review-2026-12-13/REPORT.md` accepted (epoch 13); Critical remains OA-20; commit when keyboard allows |
 
 ## 5. Owner-only items (consolidated)
 

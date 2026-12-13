@@ -1,0 +1,15 @@
+== GET /v1/tasks/<enc-id> bearer ==
+{"error":{"code":"not-found","message":"not found"}}
+HTTP:404
+== GET /v1/tasks?project=disposable ==
+{"tasks":[{"id":"R-L01 installed-e2e refresh task","projectId":"disposable","title":null,"objective":null,"sourceRequirement":null,"scopeIn":null,"scopeOut":null,"acceptanceCriteria":null,"expectedTests":null,"dependencies":null,"selectedSkills":null,"status":"draft","branch":"task/R-L01 installed-e2e refresh task-r-l01-installed-e2e-refresh-task","baseRef":null,"costCeiling":null,"attempt":0,"createdAt":1797155893778,"updatedAt":1797155893778,"role":"worker","minContext":null,"requireReasoning":null}]}
+HTTP:200
+== GET /v1/tasks (no project param, bearer) ==
+{"error":{"code":"bad-request","message":"project query parameter is required"}}
+HTTP:400
+== GET /v1/about/licences bearer ==
+HTTP:200
+licences entries: 54
+== GET /v1/about/licences no-auth ==
+{"error":{"code":"unauthenticated","message":"missing or invalid credentials"}}
+HTTP:401

@@ -1,0 +1,47 @@
+== status (via CLI) ==
+{"api":"1.0.0","devweft":"0.1.0"}
+exit:0
+== /v1/version no-auth ==
+{"error":{"code":"unauthenticated","message":"missing or invalid credentials"}}
+HTTP:401
+== /v1/version wrong bearer ==
+{"error":{"code":"unauthenticated","message":"missing or invalid credentials"}}
+HTTP:401
+== / token mode ==
+600 /home/sadi/.local/opt/devweft-review/devweft-home/config/api-token
+== /v1/version bearer ==
+{"api":"1.0.0","devweft":"0.1.0"}
+HTTP:200
+== GET / no-auth ==
+{"error":{"code":"unauthenticated","message":"missing or invalid credentials"}}
+HTTP:401
+== GET / bearer (head) ==
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DevWeft</title>
+    <script type="module" crossorigin src="/assets/index-Yb35KfgA.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CYkV9oyG.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>DevWeft needs 
+== ui ==
+http://127.0.0.1:35039/ui?t=REDACTED
+exit:0
+== project list ==
+{"id":"disposable","repositoryPath":"/home/sadi/.local/opt/devweft-review/disposable-repo","targetBranch":"main","createdAt":1797155162416}
+exit:0
+== logs ==
+sandbox level selected
+controller started
+sandbox level selected
+controller started
+exit:0
+== LAN bind check ==
+LISTEN 0      511        127.0.0.1:35039      0.0.0.0:*   
+LAN IP 192.168.0.118
+lan-curl HTTP:000
+lan-curl failed (refused expected)

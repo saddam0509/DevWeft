@@ -555,6 +555,20 @@ def _probe_acked(lease: dict | None, target_name: str) -> bool:
     return pr.get("ack_t") is not None and pr.get("ack_epoch") == lease.get("epoch", 1)
 
 
+def _holder_epoch_ack_t(lease: dict | None, name: str, sid: str | None) -> float | None:
+    """R-B01: the holder is never probed, but its acknowledgement of the current epoch is an
+    equally correlated live response from that session. Returns that ack time, else None."""
+    if not lease or not sid or lease.get("holder") != sid or lease.get("holder_name") != name:
+        return None
+    epoch = lease.get("epoch")
+    if lease.get("acked_epoch") != epoch:
+        return None
+    acks = [parse_ts(h.get("t")) for h in lease.get("history") or []
+            if h.get("event") == "ack" and h.get("epoch") == epoch]
+    acks = [a for a in acks if a is not None]
+    return max(acks) if acks else None
+
+
 def _quota_session_owner(state: dict, sid: str | None) -> str | None:
     """Roster name that authoritatively owns session `sid`, or None when unknown."""
     if not sid:
@@ -3177,11 +3191,15 @@ def check(dry_run: bool = False) -> dict:
             # via _probe_acked) at/after reset, unchanged banner hash, no later last_fail.
             # Bare working never verifies. Pre-reset acks record a structured refusal.
             ack_t = parse_ts(pr.get("ack_t")) if _probe_acked(lease, name) and pr.get("session_id") == sid else None
+            if ack_t is None:
+                ack_t = _holder_epoch_ack_t(lease, name, sid)
             if ack_t is not None and isinstance(reset, (float, int)):
                 if ack_t < reset:
                     _record_quota_refusal(state, name, sid, "probe-ack-before-reset", now,
                                           detail=f"ack {iso_ts(ack_t)} < reset {reset}")
-                elif sig and sig == ev.get("banner_hash") and last_fail <= ack_t:
+                # R-B01: a scrolled-away banner (sig None) is recovery evidence, not its
+                # absence; only a NEW banner (different signature) withholds verification.
+                elif (sig is None or sig == ev.get("banner_hash")) and last_fail <= ack_t:
                     ev["verified_ts"] = ack_t
             # also honour probe-correlated working recorded via _record_probe_ack in a later epoch
             verified = ev.get("verified_ts", 0) or 0

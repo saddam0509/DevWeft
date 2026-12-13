@@ -1,0 +1,188 @@
+== binary ==
+-rwxr-xr-x 1 sadi sadi 155683792 Dec 13 15:43 /home/sadi/.local/opt/devweft-review/bin/devweft
+/home/sadi/.local/opt/devweft-review/bin/devweft: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=aa5e6831bed4ea27e12840a2d2c49ca99454e42c, for GNU/Linux 3.2.0, with debug_info, not stripped
+f73b90a29034a7bce4ff694fa5dcf3b2eb104f0ac227d8efa0894b43cc41aa03  /home/sadi/.local/opt/devweft-review/bin/devweft
+== version --json ==
+{"devweft":"0.1.0","api":"1.0.0"}
+exit:0
+== --version ==
+devweft 0.1.0
+exit:0
+== version (text) ==
+devweft 0.1.0
+exit:0
+== help exit ==
+exit:0
+== --help exit ==
+exit:0
+== no args ==
+devweft: missing command
+
+Usage: devweft [global options] <command> [options]
+
+Commands:
+  serve [--remote-host <host>]  start the controller and loopback API (remote mode off by default)
+  provider list|show [p]     read-only catalogue providers
+  model list [--provider p]  read-only catalogue models
+  catalogue refresh          opt-in catalogue refresh (off by default)
+  status [--project <id>]    controller status (version + task counts)
+  tasks --project <id>       list tasks (alias of task list)
+  task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
+  project add|list|remove <args> register, list and remove projects (M8-04)
+  logs [-f] [--task <id>] [--events]
+  tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
+  doctor [--bundle]
+  config get|set|unset|explain <key> [value] [--project] [--all]
+  account add|status|list|sign-in|sign-out|pause|clear-pause <args>
+  key add|list|verify|rotate|remove|export|import <args>  OS-backed key vault (M9-02)
+  quota [--json]               read-only provider quota view
+  leader show|set|auto --project <id> [candidates…]
+  roles show|set|enable|disable|preview [args]  roles designer (M9-04)
+  overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] --evidence "<text>" [--yes]
+  recipe list|show <id>|plan <id>|apply <id> [--confirm-overlay]|import <file>|export --out <file>
+  knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
+  supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
+  device                     device profile and worker recommendation (M6-01)
+  learn status|explanation|explain|structure|aids [--project <id>] [--task <id>]
+  remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
+  remote-access pair|status|revoke <args>  remote mode pairing + sessions (M7-03)
+  skill list|show|approve|override|reject <args>
+  plugin add|list|show|approve|reject|revoke <args>
+  onboard --project <id> analyse|import|manual|skip|defer
+  approve <gate-id>
+  ui
+  about --licences           third-party notices (name, version, licence)
+  setup detect [--refresh]    locally discovered agents, gateways, servers, key names, device (M9-03)
+  setup plugins|plugins install <id> --agent <a>  agent plugin catalogue + consent-gated install (M10-01)
+  providers test <id>         one-call provider connection test (M9-03)
+  version
+  help
+
+Global options:
+  --home <dir>               data roots under <dir> for this invocation only
+  --json                     emit one JSON object per line to stdout
+  --host <host> --port <n>   controller endpoint (default: livedata.json)
+  --help                     show this help
+
+Exit codes:
+  0 ok
+  1 failure
+  2 usage error
+  3 not admitted
+  4 controller unreachable
+exit:2
+== bogus command ==
+devweft: unknown command "boguscmd"
+
+Usage: devweft [global options] <command> [options]
+
+Commands:
+  serve [--remote-host <host>]  start the controller and loopback API (remote mode off by default)
+  provider list|show [p]     read-only catalogue providers
+  model list [--provider p]  read-only catalogue models
+  catalogue refresh          opt-in catalogue refresh (off by default)
+  status [--project <id>]    controller status (version + task counts)
+  tasks --project <id>       list tasks (alias of task list)
+  task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
+  project add|list|remove <args> register, list and remove projects (M8-04)
+  logs [-f] [--task <id>] [--events]
+  tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
+  doctor [--bundle]
+  config get|set|unset|explain <key> [value] [--project] [--all]
+  account add|status|list|sign-in|sign-out|pause|clear-pause <args>
+  key add|list|verify|rotate|remove|export|import <args>  OS-backed key vault (M9-02)
+  quota [--json]               read-only provider quota view
+  leader show|set|auto --project <id> [candidates…]
+  roles show|set|enable|disable|preview [args]  roles designer (M9-04)
+  overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] --evidence "<text>" [--yes]
+  recipe list|show <id>|plan <id>|apply <id> [--confirm-overlay]|import <file>|export --out <file>
+  knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
+  supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
+  device                     device profile and worker recommendation (M6-01)
+  learn status|explanation|explain|structure|aids [--project <id>] [--task <id>]
+  remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
+  remote-access pair|status|revoke <args>  remote mode pairing + sessions (M7-03)
+  skill list|show|approve|override|reject <args>
+  plugin add|list|show|approve|reject|revoke <args>
+  onboard --project <id> analyse|import|manual|skip|defer
+  approve <gate-id>
+  ui
+  about --licences           third-party notices (name, version, licence)
+  setup detect [--refresh]    locally discovered agents, gateways, servers, key names, device (M9-03)
+  setup plugins|plugins install <id> --agent <a>  agent plugin catalogue + consent-gated install (M10-01)
+  providers test <id>         one-call provider connection test (M9-03)
+  version
+  help
+
+Global options:
+  --home <dir>               data roots under <dir> for this invocation only
+  --json                     emit one JSON object per line to stdout
+  --host <host> --port <n>   controller endpoint (default: livedata.json)
+  --help                     show this help
+
+Exit codes:
+  0 ok
+  1 failure
+  2 usage error
+  3 not admitted
+  4 controller unreachable
+exit:2
+== doctor --json ==
+{"supported":true,"paths":{"config":"/home/sadi/.local/opt/devweft-review/devweft-home/config","data":"/home/sadi/.local/opt/devweft-review/devweft-home/data","logs":"/home/sadi/.local/opt/devweft-review/devweft-home/logs","cache":"/home/sadi/.local/opt/devweft-review/devweft-home/cache"},"warnings":[],"checks":[],"sandboxLevels":[{"level":"L0","available":true,"label":"L0 (reduced isolation)"},{"level":"L1","available":true,"label":"L1"},{"level":"L2","available":true,"label":"L2 (sealed)"}],"agentPathsL1":[{"definitionId":"opencode","readOnly":["/home/sadi/.config/opencode","/home/sadi/.opencode/bin","/home/sadi/.local/opt/devweft-review/bin","/home/sadi/.local/opt/devweft-review/bin/devweft"],"writable":["/home/sadi/.local/share/opencode","/home/sadi/.local/state/opencode","/home/sadi/.cache/opencode"]},{"definitionId":"agent-manager","readOnly":["/home/sadi/.config/agent-manager","/home/sadi/.local/bin","/home/sadi/.local/opt/devweft-review/bin","/home/sadi/.local/opt/devweft-review/bin/devweft"],"writable":[]}],"tokenEconomizerBinds":{"readOnly":["/home/sadi/.tokeneconomizer","<redacted-host-project>/TokenEconomizer/plugin/opencode"],"writable":[]},"platformTier":"Tier 1","outboundDestinations":[],"reviewedOverlay":{"status":"ok","detail":"no overlay file (no reviewed candidates)"},"gatewayToken":{"status":"ok","detail":"no gateway token file (no gateway configured)","configured":false},"remoteAccess":{"enabled":false,"allowedHosts":[],"sessions":[],"source":"configured"}}
+exit:0
+== doctor (text, head) ==
+devweft doctor
+
+Paths:
+  config: /home/sadi/.local/opt/devweft-review/devweft-home/config
+  data:   /home/sadi/.local/opt/devweft-review/devweft-home/data
+  logs:   /home/sadi/.local/opt/devweft-review/devweft-home/logs
+  cache:  /home/sadi/.local/opt/devweft-review/devweft-home/cache
+
+Checks:
+  (none registered)
+
+Reviewed overlay:
+  reviewed-overlay: ok — no overlay file (no reviewed candidates)
+
+Gateway:
+  gateway-token: ok — no gateway token file (no gateway configured)
+
+Remote access:
+  remote-access: off
+
+Sandbox levels:
+  tier: Tier 1 (linux)
+  L0 (reduced isolation): available
+  L1: available
+  L2 (sealed): available
+  agent paths (L1):
+    opencode:
+      read-only: /home/sadi/.config/opencode
+      read-only: /home/sadi/.opencode/bin
+      read-only: /home/sadi/.local/opt/devweft-review/bin
+      read-only: /home/sadi/.local/opt/devweft-review/bin/devweft
+      writable:  /home/sadi/.local/share/opencode
+      writable:  /home/sadi/.local/state/opencode
+      writable:  /home/sadi/.cache/opencode
+    agent-manager:
+      read-only: /home/sadi/.config/agent-manager
+      read-only: /home/sadi/.local/bin
+      read-only: /home/sadi/.local/opt/devweft-review/bin
+      read-only: /home/sadi/.local/opt/devweft-review/bin/devweft
+    tokeneconomizer:
+exit:0
+== about --licences (head) ==
+@alcalzone/ansi-tokenize 0.3.2 MIT
+ansi-escapes 7.3.0 MIT
+ansi-regex 6.6.0 MIT
+ansi-styles 6.2.3 MIT
+ansi-styles 6.2.3 MIT
+ansi-styles 7.0.0 MIT
+auto-bind 5.0.1 MIT
+chalk 6.0.1 MIT
+pipestatus:0
+== about --licences count ==
+54
+== about --licences --json (count) ==
+json entries: 54

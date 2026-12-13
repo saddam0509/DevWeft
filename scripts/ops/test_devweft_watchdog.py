@@ -3976,6 +3976,103 @@ class QuotaHardeningEndToEnd(unittest.TestCase):
         rec = (state.get("quota_evidence_by_name") or {}).get("architect-backup") or {}
         self.assertIn("verified_ts", rec, rec)
 
+    def _ack_after_reset_fixture(self, pane):
+        # R-B01: probe acked after reset; `pane` is what bak1 shows at check time.
+        now = datetime(2026, 12, 13, 6, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        banner = "You've hit your usage limit. Upgrade to Pro or try again at 4:40 PM."
+        import hashlib as _h
+        sig = _h.sha256(banner.encode()).hexdigest()
+        snap = {"sessions": [
+            sess("arch1", "errored", running=True, tool="claude", name="architect"),
+            sess("bak1", "working", running=True, tool="codex", name="architect-backup"),
+            sess("cur1", "idle", running=True, tool="cursor", name="architect-backup-cursor"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text("You've hit your usage limit. Try again in 30m.\n")
+        (self.fx / "pane-bak1.txt").write_text(pane)
+        w.save_lease(arch_lease("cur1", "architect-backup-cursor", role="backup", epoch=2,
+                                acked_epoch=2, since=w.iso_ts(now - 1000),
+                                probe={"architect-backup": {"epoch": 2, "n": 1,
+                                                            "t": w.iso_ts(now - 900),
+                                                            "session_id": "bak1",
+                                                            "nonce": "n9",
+                                                            "ack_t": w.iso_ts(now - 60),
+                                                            "ack_epoch": 2}}))
+        w.save_json(w.home() / "state.json",
+                    {"lease_class_history": {"architect-backup": [[now - 4000, "quota"]]},
+                     "quota_evidence_by_name": {"architect-backup": {
+                         "last_ts": now - 500, "reset_ts": now - 3600,
+                         "banner_hash": sig, "first_ts": now - 4000, "session_id": "bak1"}}})
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        return r, state, (state.get("quota_evidence_by_name") or {}).get("architect-backup") or {}
+
+    def test_post_reset_ack_verifies_when_banner_scrolled_away(self):
+        # R-B01 regression (live 2026-12-13 epoch 10): owner-woken architect's pane no
+        # longer shows the banner; the correlated ack must still verify recovery.
+        r, state, rec = self._ack_after_reset_fixture("Working on the review...\n")
+        self.assertIn("verified_ts", rec, rec)
+        self.assertNotEqual(state["architect_classifications"].get("bak1"), "quota", r)
+
+    def test_post_reset_ack_with_new_banner_does_not_verify(self):
+        r, state, rec = self._ack_after_reset_fixture(
+            "You've hit your usage limit. Try again at 11:55 PM.\n")
+        self.assertNotIn("verified_ts", rec, rec)
+
+    def test_holder_epoch_ack_after_reset_verifies_and_holder_is_not_failed_over(self):
+        # R-B01 regression (live epoch 11, 2026-12-13): Claude acked epoch 11 after its reset,
+        # was never probed as holder, stayed `quota` and was failed over 2 minutes later.
+        now = datetime(2026, 12, 13, 6, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        snap = {"sessions": [
+            sess("arch1", "working", running=True, tool="claude", name="architect"),
+            sess("bak1", "idle", running=True, tool="codex", name="architect-backup"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text("Reviewing the change...\n")
+        lease = arch_lease("arch1", "architect", epoch=11, acked_epoch=11,
+                           since=w.iso_ts(now - 200))
+        lease["history"] = [{"epoch": 11, "event": "ack", "t": w.iso_ts(now - 180)}]
+        w.save_lease(lease)
+        w.save_json(w.home() / "state.json",
+                    {"lease_class_history": {"architect": [[now - 9000, "quota"]]},
+                     "quota_evidence_by_name": {"architect": {
+                         "last_ts": now - 400, "reset_ts": now - 600,
+                         "banner_hash": "0" * 64, "first_ts": now - 9000, "session_id": "arch1"}}})
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        with self._clock(now):
+            r = w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect") or {}
+        self.assertIn("verified_ts", rec, rec)
+        self.assertNotEqual(state["architect_classifications"].get("arch1"), "quota", r)
+        self.assertEqual(w.load_lease()["holder"], "arch1")
+
+    def test_holder_epoch_ack_before_reset_does_not_verify(self):
+        now = datetime(2026, 12, 13, 6, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
+        snap = {"sessions": [
+            sess("arch1", "working", running=True, tool="claude", name="architect"),
+            sess("bak1", "idle", running=True, tool="codex", name="architect-backup"),
+        ], "terminals": []}
+        (self.fx / "snapshot.json").write_text(json.dumps(snap))
+        (self.fx / "pane-arch1.txt").write_text("Reviewing the change...\n")
+        lease = arch_lease("arch1", "architect", epoch=11, acked_epoch=11,
+                           since=w.iso_ts(now - 2000))
+        lease["history"] = [{"epoch": 11, "event": "ack", "t": w.iso_ts(now - 1900)}]
+        w.save_lease(lease)
+        w.save_json(w.home() / "state.json",
+                    {"lease_class_history": {"architect": [[now - 9000, "quota"]]},
+                     "quota_evidence_by_name": {"architect": {
+                         "last_ts": now - 400, "reset_ts": now - 600,
+                         "banner_hash": "0" * 64, "first_ts": now - 9000, "session_id": "arch1"}}})
+        (self.fx / "tasks.json").write_text(json.dumps([LEASE]))
+        with self._clock(now):
+            w.check()
+        state = w.load_json(w.home() / "state.json", {})
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect") or {}
+        self.assertNotIn("verified_ts", rec, rec)
+
     def test_later_failure_after_ack_invalidates_verification(self):
         # task 3.2(c): last_fail after verification discards it.
         now = datetime(2026, 12, 13, 6, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()

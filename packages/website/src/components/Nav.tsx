@@ -17,7 +17,7 @@ export function Nav({ routes, currentPath }: NavProps) {
   return (
     <nav className="nav-bar wrap" aria-label="Primary">
       <a className="brand-link" href="#/" aria-label="DevWeft home">
-        <span className="brand-name">DevWeft</span>
+        <span className="brand-name">Dev<span className="brand-weft">Weft</span></span>
       </a>
 
       <button

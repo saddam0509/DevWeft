@@ -35,7 +35,7 @@ test('home hero carries the header wordmark signal without duplicating it (R-J01
   // Exactly one h1, and it stays the page title the router focuses.
   assert.equal((home.match(/<h1\b/g) ?? []).length, 1);
   assert.match(home, /<h1 id="page-title" tabIndex=\{-1\}>/);
-  assert.match(home, /One workflow\. Many agents\. You stay in control\./);
+  assert.match(home, /One workflow\. Many agents\.<br \/>\s*<span className="accent">You stay in control\./);
 });
 
 test('home hero states one hard fact and keeps exactly the two CTAs', () => {
@@ -43,11 +43,33 @@ test('home hero states one hard fact and keeps exactly the two CTAs', () => {
   assert.match(home, /className="hero-fact"/);
   assert.match(home, /single local controller owns the task store/);
   assert.match(home, /no paid DevWeft subscription/);
-  assert.match(home, /hero-split/);
+  assert.match(home, /hero hero-center wrap/);
+  assert.doesNotMatch(home, /hero-split/);
   assert.match(home, /Captured\s+from the current build/);
   assert.match(home, /captured from the current build/i);
   const hrefs = [...home.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(hrefs, [...EXPECTED_CTA_HREFS]);
+});
+
+test('home hero follows the brand guide: eyebrow, accent line, flow panel, screenshot below (R-J03)', () => {
+  const home = read('src/pages/Home.tsx');
+  assert.match(home, /className="eyebrow"[^>]*>\s*Open-source AI development orchestration/);
+  assert.match(home, /One workflow\. Many agents\.<br \/>\s*<span className="accent">You stay in control\.<\/span>/);
+  const order = ['Goal', 'Plan', 'Execute', 'Verify'].map((n) => home.indexOf(`<strong>${n}</strong>`));
+  assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), `flow order ${order}`);
+  assert.match(home, /<ol className="flow"/);
+  for (const role of ['Owner', 'Architect', 'Workers', 'Review']) assert.match(home, new RegExp(`<small>${role}</small>`));
+  // Flow panel and the screenshot both sit after the hero section closes.
+  const heroEnd = home.indexOf('</section>');
+  assert.ok(home.indexOf('How orchestration works') > heroEnd);
+  assert.ok(home.indexOf('home-app-frame') > home.indexOf('className="flow"'));
+  assert.ok(home.indexOf('home-app-frame') > heroEnd);
+  const css = read('src/styles.css');
+  assert.match(css, /\.hero-center[^{]*\{[^}]*text-align:\s*center/);
+  assert.match(css, /radial-gradient\(/);
+  const nav = read('src/components/Nav.tsx');
+  assert.match(nav, /<span className="brand-name">Dev<span className="brand-weft">Weft<\/span><\/span>/);
+  assert.doesNotMatch(css, /\.nav-links a \{[^}]*font-family: var\(--font-mono\)/);
 });
 
 test('home hero shows the current-build dashboard screenshot in an app-frame', () => {
@@ -104,7 +126,7 @@ test('terminal stage progressively reveals serve, lease, status and human merge'
 
 test('terminal CSS staggers lines when motion is allowed and shows all static under reduced motion', () => {
   const css = read('src/styles.css');
-  const block = css.slice(css.indexOf('/* M15-02 terminal+home */'));
+  const block = css.slice(css.indexOf('/* M15-02 terminal+home */'), css.indexOf('/* R-J03'));
   assert.ok(block.length > 0, 'M15-02 block present');
   assert.match(block, /\.terminal-stage\[data-motion="progressive"\] \.terminal-line\s*\{[^}]*animation:/);
   assert.match(block, /@keyframes terminal-line-in/);
@@ -146,7 +168,7 @@ test('placeholder panel CSS is gone from the stylesheet', () => {
 
 test('terminal cursor exists in CSS and is static under reduced motion', () => {
   const css = read('src/styles.css');
-  const block = css.slice(css.indexOf('/* M14-02'));
+  const block = css.slice(css.indexOf('/* M14-02'), css.indexOf('/* R-J03'));
   assert.ok(block.length > 0, 'M14-02 style block present');
   assert.match(block, /\.terminal-stage \.terminal-cursor\s*\{[^}]*animation:\s*terminal-blink/);
   assert.match(block, /@keyframes terminal-blink/);

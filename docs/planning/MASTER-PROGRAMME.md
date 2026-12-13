@@ -72,22 +72,26 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | Id | Title | WS | Pri | Depends | State | Next action |
 |---|---|---|---|---|---|---|
 | R-E01 | Persist mandate as this programme + register | E | P0 | — | Integrated | keep current at each handover |
-| R-B01 | Watchdog: probe-ack recovery requires the stale quota banner still on screen (sig None never verifies) → permanent handback deadlock (observed 2026-12-13 15:03–15:16 Dhaka; manual handover used) | B | P0 | — | Integrated | owner commit `4465857` + merge `f23cd87`; Claude restarted watchdog 16:10 (pid 1739876, sha `d8058dd0…`); Claude `available`+verified_ts |
+| R-B01 | Watchdog: probe-ack recovery required the stale quota banner on screen, and the holder was never verified → handback deadlock and bounce (live 2026-12-13 15:03–16:10) | B | P0 | — | Verified | merged `f23cd87` (sig-None + holder epoch-ack); live: Claude verified 16:12 and kept epoch 14 without bounce; archived |
 | R-B02 | Watchdog: a recovered primary that is `working` (woken by the owner) is never probed | B | P1 | R-B01 | Backlog | decide in R-B01 design |
-| R-B03 | Agent Manager held messages to Codex while its UI was in transcript view; watchdog reported nothing | B | P2 | — | Review | APPROVED in `r-b03-held-message` (OpenSpec `ops-watchdog-held-message-surface`, 208 tests OK); keyboard commit/merge + watchdog restart |
+| R-B03 | Agent Manager held messages (e.g. Codex transcript view) were invisible to the watchdog | B | P2 | — | Integrated | `ops-watchdog-held-message-surface` merged + archived; 212 tests; watchdog restarted, running sha `989fce30…` |
 | R-B04 | Activation protocol: instruction revision acknowledgement for Claude/Codex/Grok (MM-02) | B | P0 | R-B01 | Backlog | spec + verify on all three runtimes |
-| R-D01 | REVIEW M10-06 `f7f40df3` (claim held by Claude, no longer stale) | D | P0 | — | Review | review preserved diff; platform-limited claims |
-| R-D02 | REVIEW M17 website premium vibe `5dced3dc` | J | P1 | — | Review | review; reconcile with supplied brand (R-G01) |
-| R-D03 | REVIEW Skill CLI consent decision result `5f013392` | C | P1 | — | Review | review + integrate |
-| R-D04 | REVIEW rejection notice typo `b03d4d16` | H | P2 | — | Review | review + integrate |
-| R-D05 | Reconcile 8 finished/idle OpenCode sessions (kill → archive after their reviews) | D | P0 | R-D01–04 | Ready | per WORKER-PROCEDURE |
+| R-D01 | REVIEW M10-06 `f7f40df3` | D | P0 | — | In Progress | independent security review: APPROVE-WITH-FIXES — F1 absent protected path, F2 symlink swap (both HIGH, reproduced live); correction sent to worker `c5ba1b22`; Linux-only claims; OA-20 open |
+| R-D02 | REVIEW M17 website premium vibe `5dced3dc` | J | P1 | — | Done | superseded by owner brand (Geist, new palette); preserved unmerged as `f240e20` on `task/m17-website-premium-vibe` for R-G01 reuse; worker archived |
+| R-D03 | Skill CLI consent decision result `5f013392` | C | P1 | — | Integrated | merged + archived `skill-cli-decision-result`; skill tests 23/23, web 360/0, typecheck, boundaries |
+| R-D04 | Rejection notice typo `b03d4d16` | H | P2 | — | Integrated | merged `3004ec4` |
+| R-D05 | Reconcile finished/idle OpenCode sessions | D | P0 | — | Done | 7 workers kill→archive (work verified integrated or preserved); 7 empty groups deleted; kept `c5ba1b22` (M10-06 correction) |
 | R-D06 | Branch/worktree inventory and safe cleanup to 3 permanent branches; create `website` from `website/premium-redesign` | D | P1 | R-D02 | Review | inventory accepted (`branch-worktree-inventory-2026-12-13/INVENTORY.md`); deletes still owner/Claude after confirm; rename to `website` pending |
 | R-A01 | Independent architecture/product/requirements audit | A | P1 | — | Review | evidence `architecture-product-audit-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
 | R-F01 | UX research + personas/journeys | F | P1 | — | Review | evidence `ux-research-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
-| R-G01 | OpenSpec: adopt supplied brand as single design system (tokens for web, website, TUI; logo derivatives) | G | P0 | — | Review | change `brand-design-system` APPROVED propose-only; apply/archive pending keyboard integrate |
-| R-K01 | Real user-local install (~/.local) + review instances | K | P0 | — | Verified | `~/.local/opt/devweft-review` SEA install + INSTALL-RECORD accepted (epoch 13); commit evidence when keyboard allows |
+| R-G01 | Brand design system: one token source for web, website, TUI | G | P0 | — | In Progress | Grok's `brand-design-system` proposal adopted; apply delegated to worker `aad9de16` (`task/r-g01-brand-system`) |
+| R-K01 | Real user-local install (~/.local) + review instances | K | P0 | — | Verified | SEA at `~/.local/opt/devweft-review/bin/devweft`, on PATH via `~/.local/bin/devweft`; owner instance on default data dir (backup `~/.local/share/devweft.bak-2026-12-13`); controller `127.0.0.1:46559`; rebuild after next integrations |
 | R-L01 | Human-style E2E on installed product | L | P1 | R-K01 | Verified | evidence `installed-e2e-2026-12-13/REPORT.md` accepted (epoch 13); D1/D2/D4 fixed in binary; D3 papercut noted; commit when keyboard allows |
 | R-M01 | Baseline security review | M | P1 | — | Review | evidence `baseline-security-review-2026-12-13/REPORT.md` accepted (epoch 13); Critical remains OA-20; commit when keyboard allows |
+| R-M02 | Sandbox F3: OpenCode snapshot git config in writable data dir → host code execution | M | P0 | — | Backlog | GitHub #113; private sandbox data dir or snapshots off |
+| R-M03 | Sandbox F4: host git on agent worktrees runs agent-controlled fsmonitor/hooks | M | P0 | — | Backlog | GitHub #114; also affects architect reviews: use `git -c core.fsmonitor= -c core.hooksPath=/dev/null` |
+| R-B05 | Agent CLIs that gate commit/merge on the keyboard (Grok, Codex) cannot integrate as lease holders; owner had to commit by hand 3 times on 2026-12-13 | B | P0 | — | Backlog | decide per-CLI non-interactive policy within existing approvals; document in AGENTS.md |
+| R-B06 | Pre-existing failure: "L1 sandbox dies with its parent" (`sandbox.test.ts:717`) fails 3/3 on docs/foundation | C | P1 | — | Backlog | investigate |
 
 ## 5. Owner-only items (consolidated)
 

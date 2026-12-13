@@ -13,6 +13,16 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 - The repository is the single source of truth, not chat memory. If repository content is unavailable, explain the access limitation, use the handover prompt as provisional context, and request only genuinely missing evidence. Do not invent progress.
 
 
+## Current architect continuity (2026-12-13, epoch 14)
+
+Lease epoch **14** held by Claude `92f67aac` (`architect`), owner-initiated handover from Grok ~16:23 Asia/Dhaka, acked; not bounced since (R-B01 live proof). Authoritative programme: [MASTER-PROGRAMME](docs/planning/MASTER-PROGRAMME.md) (register §4). Watchdog running sha `989fce30…` (R-B01 + R-B03).
+
+- **Owner review environment (keep running, never use for QA):** installed SEA `~/.local/opt/devweft-review/bin/devweft` (0.1.0), on PATH as `devweft`. Data in the default dirs (`~/.local/share/devweft`, backup `~/.local/share/devweft.bak-2026-12-13`). Managed terminals: `devweft-demo-serve` runs `devweft serve` → `http://127.0.0.1:46559` (sign in with `devweft ui`); `devweft-demo-tui` runs `devweft tui`; `devweft-website-preview` runs `vite preview` → `http://127.0.0.1:4173/` (loopback only). Old `/tmp` instances (44851, 44992) and an all-interfaces `serve` on 4173 were stopped.
+- **Integrated today:** R-B01 (`f23cd87`), typo (`3004ec4`), Skill CLI decision result (archived), R-B03 held-delivery surface (archived). M17 preserved unmerged (`f240e20`), superseded by the owner brand.
+- **In progress:** R-G01 brand system, worker `aad9de16`; M10-06 correction F1/F2, worker `c5ba1b22` (security review APPROVE-WITH-FIXES; Linux-only claims; OA-20 open).
+- **New HIGH security items:** #113 (F3 OpenCode snapshot git config), #114 (F4 host git on agent worktrees: review worker worktrees with `git -c core.fsmonitor= -c core.hooksPath=/dev/null`).
+- **Process defect R-B05:** Grok and Codex CLIs need the owner's keyboard to commit or merge, so as holders they stall integration.
+
 ## Current architect continuity (2026-12-13, epoch 13)
 
 Lease epoch **13** held by Grok `architect-backup-grok` `f1c1843a` (acked). Claude primary `92f67aac` is now `available` with `verified_ts` (post R-B01). Codex `4a0d0f77` available/standby (pane previously stuck). Integration branch `docs/foundation` @ `f23cd87`. Keyboard gate still blocks commit/push/merge/publish/delete in this Grok CLI session.

@@ -30,6 +30,8 @@ const ACTION_LABELS: Record<PaletteActionId, string> = {
 /** Section labels as shown in the sidebar (kept in sync by test). */
 export const SECTION_LABELS: Record<SectionId, string> = {
   dashboard: 'Overview',
+  projects: 'Projects',
+  agents: 'Agents',
   tasks: 'Tasks',
   providers: 'Providers',
   setup: 'Setup',

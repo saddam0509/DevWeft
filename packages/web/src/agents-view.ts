@@ -1,0 +1,100 @@
+// Agents page view (R-H06, DESIGN §06 "Agent and provider pages"):
+// architect lease, running workers and recent stalls/crashes/
+// escalations. JSX-free for node --test; all values are inert text.
+import { createElement, type ReactElement, type ReactNode } from 'react';
+import { architectCopy, type DashboardArchitect } from './dashboard.ts';
+import type { FailureState } from './failure.ts';
+import { idleLabel, incidentLabel, type Supervision } from './agents-model.ts';
+import { absoluteTime, relativeTime } from './time.ts';
+
+const h = createElement;
+
+export interface AgentsViewProps {
+  architects: readonly DashboardArchitect[] | null;
+  /** null = not loaded yet. */
+  supervision: Supervision | null;
+  /** The supervision seam answered 501/404. */
+  supervisionUnavailable: boolean;
+  failure: FailureState | null;
+  now: number;
+  onRetry?: () => void;
+  onOpenTask?: (taskId: string) => void;
+}
+
+function when(value: string | number | null | undefined, now: number): ReactNode {
+  const abs = absoluteTime(value);
+  if (abs === '') return '—';
+  return h('time', { dateTime: new Date(value as string | number).toISOString(), title: abs }, relativeTime(value, now));
+}
+
+function taskLink(id: string, onOpenTask?: (id: string) => void): ReactNode {
+  return onOpenTask
+    ? h('button', { type: 'button', className: 'task-link', onClick: () => onOpenTask(id) }, id)
+    : id;
+}
+
+const text = (v: string | null | undefined): string => (v ? v : '—');
+
+function table(label: string, cols: string[], rows: ReactNode[]): ReactElement {
+  return h('div', { className: 'tasks-table-wrap' },
+    h('table', { className: 'tasks-table agents-table', 'aria-label': label },
+      h('thead', null, h('tr', null, cols.map((c) => h('th', { key: c, scope: 'col' }, c)))),
+      h('tbody', null, rows)));
+}
+
+export function AgentsView(p: AgentsViewProps): ReactElement {
+  const out: ReactNode[] = [
+    h('p', { key: 'e', className: 'overview-eyebrow' }, 'Workspace / Agents'),
+    h('h2', { key: 't', id: 'agents-heading', className: 'page-title' }, 'Agents'),
+  ];
+
+  out.push(h('section', { key: 'arch', className: 'panel', 'aria-labelledby': 'agents-architect' },
+    h('h3', { id: 'agents-architect', className: 'section-label' }, 'Architect'),
+    p.architects === null
+      ? h('p', { className: 'note' }, p.failure ? 'Architect lease unavailable.' : 'Loading…')
+      : p.architects.length === 0
+        ? h('p', null, 'No architect lease reported.')
+        : p.architects.map((a) => {
+            const c = architectCopy(a, p.now);
+            return h('div', { key: a.projectId, className: 'architect-row' },
+              h('strong', null, a.projectId),
+              h('span', null, c.holder),
+              h('span', { className: 'architect-epoch' }, c.epochLabel),
+              h('span', { className: `architect-status ${c.className}` }, c.status));
+          })));
+
+  const sup = p.supervision;
+  let workers: ReactNode;
+  let incidents: ReactNode;
+  if (p.supervisionUnavailable) {
+    workers = incidents = h('p', { className: 'note' }, 'Worker supervision is not available on this controller.');
+  } else if (sup === null) {
+    workers = incidents = p.failure
+      ? h('div', { role: 'status' }, h('p', null, p.failure.message),
+          p.failure.retryable && p.onRetry ? h('button', { type: 'button', onClick: p.onRetry }, 'Retry') : null)
+      : h('p', { className: 'note', role: 'status' }, 'Loading…');
+  } else {
+    workers = sup.running.length === 0
+      ? h('p', null, 'No workers running.')
+      : table('Running workers', ['Task', 'Attempt', 'Owner', 'Project', 'Last activity'],
+          sup.running.map((r) => h('tr', { key: `${r.taskId}:${r.attempt}` },
+            h('td', { 'data-label': 'Task', className: 'task-id' }, taskLink(r.taskId, p.onOpenTask)),
+            h('td', { 'data-label': 'Attempt', className: 'task-attempt' }, r.attempt === undefined || r.attempt === null ? '—' : String(r.attempt)),
+            h('td', { 'data-label': 'Owner' }, text(r.owner)),
+            h('td', { 'data-label': 'Project' }, text(r.projectId)),
+            h('td', { 'data-label': 'Last activity' }, when(r.lastActivityAt, p.now), ` · ${idleLabel(r.idleMs)}`))));
+    incidents = sup.recent.length === 0
+      ? h('p', null, 'No recent stalls, crashes or escalations.')
+      : table('Recent incidents', ['Kind', 'Task', 'Time', 'Reason'],
+          sup.recent.map((r) => h('tr', { key: r.id },
+            h('td', { 'data-label': 'Kind' }, incidentLabel(r.kind)),
+            h('td', { 'data-label': 'Task', className: 'task-id' }, taskLink(r.taskId, p.onOpenTask)),
+            h('td', { 'data-label': 'Time' }, when(r.at, p.now)),
+            h('td', { 'data-label': 'Reason', className: 'agents-reason' }, text(r.reason)))));
+  }
+  out.push(h('section', { key: 'run', className: 'panel', 'aria-labelledby': 'agents-running' },
+    h('h3', { id: 'agents-running', className: 'section-label' }, 'Running workers'), workers));
+  out.push(h('section', { key: 'inc', className: 'panel', 'aria-labelledby': 'agents-incidents' },
+    h('h3', { id: 'agents-incidents', className: 'section-label' }, 'Recent stalls, crashes and escalations'), incidents));
+  return h('section', { className: 'agents-page', 'aria-labelledby': 'agents-heading' }, out);
+}

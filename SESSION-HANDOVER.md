@@ -60,7 +60,7 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 **Next:**
 1. R-K04 done (serve at http://127.0.0.1:38713).
 2. OA-23 done: standby architects integrate with `~/.local/bin/devweft-lease-git` (AGENTS.md § Git). A live Codex commit through it is still unverified (Codex quota).
-3. OA-24: build the emblem and light wordmark for owner review.
+3. OA-24 draft built: `docs/brand/oa-24-review/review.html`; waiting for owner review. On approval, wire it into the website (favicon, og:image, nav) and the Web UI, then close brand-design-system 5.1/5.2.
 
 **Owner-only:**
 - OA-24: brand emblem / light wordmark approval (R-G01 tasks 5.1/5.2).

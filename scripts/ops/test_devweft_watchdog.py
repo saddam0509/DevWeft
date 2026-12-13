@@ -2828,6 +2828,295 @@ class ContinuationWakeup(unittest.TestCase):
                     os.environ["DEVWEFT_WATCHDOG_HOME"] = old
 
 
+class HeldDeliverySurface(unittest.TestCase):
+    """R-B03 / ops-watchdog-held-message-surface: a tracked message reported `held`
+    by message-status must surface a durable `held-delivery` finding to the lease
+    holder (session + message id + reason when available), never resend while
+    held, and clear automatically on release. Isolated fixtures only."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "home"
+        self.home.mkdir()
+        self.old_home = os.environ.get("DEVWEFT_WATCHDOG_HOME")
+        self.old_fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(self.home)
+        w.ensure_home()
+        self.addCleanup(self._tear_down)
+
+    def _tear_down(self):
+        if self.old_home is None:
+            os.environ.pop("DEVWEFT_WATCHDOG_HOME", None)
+        else:
+            os.environ["DEVWEFT_WATCHDOG_HOME"] = self.old_home
+        if self.old_fixture is None:
+            os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+        else:
+            os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = self.old_fixture
+        self.tmp.cleanup()
+
+    def _fixture_with_status(self, doc):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        (Path(d.name) / "message-status.json").write_text(json.dumps(doc))
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = d.name
+        return d.name
+
+    def _rewrite_status(self, doc):
+        fx = os.environ["DEVWEFT_WATCHDOG_FIXTURE"]
+        (Path(fx) / "message-status.json").write_text(json.dumps(doc))
+
+    def _held_findings(self, r):
+        return [f for f in r["findings"] if f.get("kind") == "held-delivery"]
+
+    def _activation_world(self, acked_epoch=2, delivery="queued", reason=None,
+                          holder="bak1", holder_name="architect-backup"):
+        # holder bak1 (Codex) at epoch 2, already acked; its activation message 288
+        # is tracked in durable state against session bak1.
+        lease = arch_lease(holder=holder, holder_name=holder_name, role="backup",
+                           epoch=2, acked_epoch=acked_epoch,
+                           since=w.iso_ts(time.time() - 100))
+        key = "2:activate:architect-backup"
+        state = {"sent_lease_messages": {key: w.iso_ts(time.time() - 90)},
+                 "lease_message_ids": {key: 288},
+                 "lease_message_targets": {key: holder},
+                 "lease_message_delivery": {key: delivery}}
+        w.save_lease(lease)
+        return lease, state, key
+
+    def _assess(self, state, lease, now):
+        sessions = [sess("bak1", "idle", running=True, tool="codex",
+                         name="architect-backup"),
+                    sess("arch1", "errored", running=True, tool="claude",
+                         name="architect")]
+        # mirror check(): refresh tracked deliveries before assessment (R-B03 D1)
+        w._refresh_tracked_deliveries(state, now)
+        return assess(sessions, [LEASE], state, now=now, lease=lease)
+
+    def test_tracked_activation_held_surfaces_finding_with_session_message_and_reason(self):
+        lease, state, key = self._activation_world()
+        self._fixture_with_status({"288": {"state": "held",
+                                           "reason": "dialog blocking delivery"}})
+        r, state = self._assess(state, lease, time.time())
+        held = self._held_findings(r)
+        self.assertEqual(len(held), 1, r["findings"])
+        f = held[0]
+        self.assertEqual(f.get("session"), "bak1")
+        self.assertIn("288", f["text"])
+        self.assertIn("bak1", f["text"])
+        self.assertIn("dialog blocking delivery", f["text"])
+        entries = r.get("held_deliveries") or []
+        self.assertEqual(len(entries), 1, entries)
+        self.assertEqual(entries[0].get("message_id"), 288)
+        self.assertEqual(entries[0].get("session"), "bak1")
+        self.assertEqual(entries[0].get("reason"), "dialog blocking delivery")
+        # state.json persistence + status visibility are covered end-to-end below;
+        # assess() alone must already expose the durable record.
+        self.assertEqual(state.get("held_deliveries"), r.get("held_deliveries"))
+
+    def test_held_activation_is_never_resent(self):
+        lease, state, key = self._activation_world()
+        self._fixture_with_status({"288": "held"})
+        done = []
+        accepted, dstate = w._send_lease_message(state, key, "bak1", "activation",
+                                                 done, False, tool="codex")
+        self.assertFalse(accepted)          # dedupe hit: no second send
+        self.assertEqual(dstate, "held")
+        self.assertEqual(done, [])
+        r, _ = self._assess(state, lease, time.time())
+        self.assertEqual(len(self._held_findings(r)), 1)
+        # refresh must not duplicate the send either
+        done2 = []
+        accepted2, dstate2 = w._send_lease_message(state, key, "bak1", "activation",
+                                                   done2, False, tool="codex")
+        self.assertFalse(accepted2)
+        self.assertEqual(dstate2, "held")
+        self.assertEqual(done2, [])
+
+    def test_transient_held_does_not_wake_unacked_holder(self):
+        # unacked holder + first held sighting (inside dwell): visible in
+        # held_deliveries but NOT a waking finding yet.
+        lease, state, key = self._activation_world(acked_epoch=1)
+        self._fixture_with_status({"288": "held"})
+        now = time.time()
+        r, state = self._assess(state, lease, now)
+        self.assertEqual(self._held_findings(r), [])
+        self.assertEqual(len(r.get("held_deliveries") or []), 1)
+        # released promptly: no wake ever, and the entry clears
+        self._rewrite_status({"288": {"state": "answered"}})
+        r, state = self._assess(state, lease, now + 5)
+        self.assertEqual(self._held_findings(r), [])
+        self.assertEqual(r.get("held_deliveries"), [])
+
+    def test_parked_held_wakes_once_and_clears_on_release(self):
+        lease, state, key = self._activation_world(acked_epoch=2)
+        self._fixture_with_status({"288": "held"})
+        now = time.time()
+        notified_state = {}
+        r, state = self._assess(state, lease, now)
+        self.assertEqual(len(self._held_findings(r)), 1)  # acked holder: parked
+        lines, _ = w.plan_notifications(r, notified_state, cfg(), now=now)
+        self.assertTrue(any("held" in l for l in lines), lines)
+        # still held next pass: same finding key, no second wake
+        r, state = self._assess(state, lease, now + 10)
+        self.assertEqual(len(self._held_findings(r)), 1)
+        lines, _ = w.plan_notifications(r, notified_state, cfg(), now=now + 10)
+        self.assertFalse(any("held" in l for l in lines), lines)
+        # released to answered: finding + status entry clear, no stuck alert
+        self._rewrite_status({"288": {"state": "answered"}})
+        r, state = self._assess(state, lease, now + 20)
+        self.assertEqual(self._held_findings(r), [])
+        self.assertEqual(r.get("held_deliveries"), [])
+        lines, _ = w.plan_notifications(r, notified_state, cfg(), now=now + 20)
+        self.assertFalse(any("held" in l for l in lines), lines)
+
+    def test_held_to_dropped_clears_without_stuck_alert(self):
+        lease, state, key = self._activation_world()
+        self._fixture_with_status({"288": "held"})
+        now = time.time()
+        r, state = self._assess(state, lease, now)
+        self.assertEqual(len(self._held_findings(r)), 1)
+        self._rewrite_status({"288": "dropped"})
+        r, state = self._assess(state, lease, now + 30)
+        self.assertEqual(self._held_findings(r), [])
+        self.assertEqual(r.get("held_deliveries"), [])
+
+    def test_unknown_refresh_neither_creates_nor_clears(self):
+        lease, state, key = self._activation_world()
+        self._fixture_with_status({"288": "held"})
+        now = time.time()
+        r, state = self._assess(state, lease, now)
+        self.assertEqual(len(self._held_findings(r)), 1)
+        # manager unreachable: status unknown -> last proven held verdict stands
+        self._rewrite_status({})
+        r, state = self._assess(state, lease, now + 30)
+        self.assertEqual(len(self._held_findings(r)), 1)
+        self.assertEqual(len(r.get("held_deliveries") or []), 1)
+        # and unknown never creates a finding from nothing
+        lease2, state2, _ = self._activation_world()
+        state2["lease_message_delivery"]["2:activate:architect-backup"] = "queued"
+        r2, _ = self._assess(state2, lease2, now + 40)
+        self.assertEqual(self._held_findings(r2), [])
+        self.assertEqual(r2.get("held_deliveries"), [])
+
+    def test_held_continuation_surfaces(self):
+        # continuation wake-up for the acked holder itself is held: it must
+        # surface as a finding (session = holder, key = continuation), not just wait.
+        lease = arch_lease(holder="arch", name="architect", epoch=1, acked_epoch=1)
+        w.save_lease(lease)
+        state = {"continuation": {"fingerprint": "fp1", "epoch": 1, "holder": "arch",
+                                  "attempts": 1, "delivery": "held",
+                                  "last_message_id": 501, "last_sent": time.time() - 10,
+                                  "acked": False}}
+        self._fixture_with_status({"501": {"state": "held",
+                                           "reason": "pane at dialog"}})
+        sessions = [sess("arch", "finished", tool="claude", name="architect")]
+        w._refresh_tracked_deliveries(state, time.time())
+        r, state = assess(sessions, [LEASE], state, now=time.time(), lease=lease)
+        held = self._held_findings(r)
+        self.assertEqual(len(held), 1, r["findings"])
+        self.assertEqual(held[0].get("session"), "arch")
+        self.assertIn("501", held[0]["text"])
+        self.assertIn("pane at dialog", held[0]["text"])
+        entries = r.get("held_deliveries") or []
+        self.assertEqual(len(entries), 1, entries)
+        self.assertEqual(entries[0].get("key"), "continuation")
+
+    def test_idless_held_record_still_surfaces_with_session_and_key(self):
+        lease, state, key = self._activation_world()
+        state["lease_message_ids"] = {}          # no usable message id
+        state["lease_message_delivery"] = {key: "held"}
+        self._fixture_with_status({})
+        r, state = self._assess(state, lease, time.time())
+        held = self._held_findings(r)
+        self.assertEqual(len(held), 1, r["findings"])
+        self.assertIn("bak1", held[0]["text"])
+        self.assertIn("unavailable", held[0]["text"])
+        entries = r.get("held_deliveries") or []
+        self.assertEqual(len(entries), 1, entries)
+        self.assertEqual(entries[0].get("session"), "bak1")
+        self.assertIsNone(entries[0].get("message_id"))
+
+    def test_restart_held_activation_resolved_from_persisted_targets(self):
+        # Watchdog restart: only persisted state survives. The affected session
+        # must resolve from lease_message_targets without any manager re-read of
+        # the send path.
+        lease, state, key = self._activation_world()
+        state["lease_message_targets"] = {key: "bak1"}
+        state["lease_message_delivery"] = {key: "held"}
+        state = json.loads(json.dumps(state))  # restart round-trip
+        self._fixture_with_status({})
+        r, _ = self._assess(state, lease, time.time())
+        held = self._held_findings(r)
+        self.assertEqual(len(held), 1, r["findings"])
+        self.assertEqual(held[0].get("session"), "bak1")
+        # a fresh send records its target for the next restart
+        fresh = {}
+        done = []
+        # fixture send path: _send_lease_message records target bookkeeping
+        ok, _ds = w._send_lease_message(fresh, "2:probe:architect:1", "arch1",
+                                        "probe", done, False, tool="claude")
+        if ok:
+            self.assertEqual((fresh.get("lease_message_targets") or {})
+                             .get("2:probe:architect:1"), "arch1")
+
+    def test_check_end_to_end_held_holder_suppresses_send_and_status_shows(self):
+        # End-to-end through check(): the holder's own continuation is held.
+        # The watchdog must NOT queue another notification behind the same
+        # dialog, but `status` must show the held delivery durably.
+        orig_git = w._git_state_for_integration
+        w._git_state_for_integration = lambda _cfg: {"merge_in_progress": False, "clean": True}
+        orig_mem = w.mem_available_gib
+        w.mem_available_gib = lambda: 16.0
+        self.addCleanup(setattr, w, "_git_state_for_integration", orig_git)
+        self.addCleanup(setattr, w, "mem_available_gib", orig_mem)
+        fx = Path(self.old_fixture or self.tmp.name)  # placeholder, replaced below
+        staged = tempfile.TemporaryDirectory()
+        self.addCleanup(staged.cleanup)
+        fx = Path(staged.name)
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(fx)
+        snap = {"sessions": [
+            sess("arch", "finished", running=True, tool="claude", name="architect"),
+            sess("w1", "waiting", running=True, tool="opencode"),
+        ], "terminals": []}
+        (fx / "snapshot.json").write_text(json.dumps(snap))
+        (fx / "tasks.json").write_text(json.dumps(
+            [LEASE, task("T1", "w1"), task("T2", state="pending", title="IMPL next")]))
+        (fx / "message-status.json").write_text(json.dumps(
+            {"501": {"state": "held", "reason": "transcript view open"}}))
+        w.save_json(w.home() / "config.json", {"stall_s": 0, "mode": "active"})
+        lease = arch_lease(holder="arch", name="architect", epoch=1, acked_epoch=1,
+                           since=w.iso_ts(time.time() - 100))
+        w.save_lease(lease)
+        state = {"continuation": {"fingerprint": "x", "epoch": 1, "holder": "arch",
+                                  "attempts": 1, "delivery": "held",
+                                  "last_message_id": 501,
+                                  "last_sent": time.time() - 100, "acked": False}}
+        w.save_json(w.home() / "state.json", state)
+        result = w.check()
+        kinds = [f.get("kind") for f in result.get("findings", [])]
+        self.assertIn("held-delivery", kinds, result.get("findings"))
+        held_entries = result.get("held_deliveries") or []
+        self.assertEqual(len(held_entries), 1, held_entries)
+        self.assertEqual(held_entries[0].get("session"), "arch")
+        self.assertEqual(held_entries[0].get("message_id"), 501)
+        self.assertEqual(held_entries[0].get("reason"), "transcript view open")
+        persisted = w.load_json(w.home() / "state.json", {})
+        self.assertEqual(len(persisted.get("held_deliveries") or []), 1)
+        # nothing was posted to the blocked holder this pass
+        sent = fx / "sent.jsonl"
+        posted = [json.loads(l) for l in sent.read_text().splitlines()] if sent.exists() else []
+        self.assertEqual([m for m in posted if m.get("to") == "arch"], [], posted)
+        # and `status` exposes the field without any manager call
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = w.cmd_status(None)
+        self.assertEqual(rc, 0)
+        status_doc = json.loads(buf.getvalue())
+        self.assertEqual(len(status_doc.get("held_deliveries") or []), 1)
+
+
 class ContinuationEndToEnd(unittest.TestCase):
     """check() against fixture Manager documents: a finished holder is woken once with
     aggregated ready/blocked/completed evidence, delivery is reconciled by message id,

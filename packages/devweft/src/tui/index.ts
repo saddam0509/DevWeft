@@ -28,6 +28,11 @@ export {
   setTasks,
   setDashboard,
   setDashboardUnavailable,
+  setLastUpdate,
+  providerStatusText,
+  nextActionLine,
+  architectHeaderText,
+  lastUpdateLabel,
   setProject,
   insertPaste,
   canApproveInTui,
@@ -147,6 +152,7 @@ export type {
   TuiTaskRow,
   TuiAgentRow,
   TuiProviderRow,
+  TuiArchitectRow,
   TuiDashboardRow,
   TuiApprovalItem,
   TuiAction,
@@ -162,7 +168,7 @@ export type {
 } from './model.ts';
 export { TuiApp, renderTui, TUI_PALETTE, TUI_THEME_PROPS } from './app.ts';
 export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiMachineSource, TuiTaskCommands, TuiAppProps } from './app.ts';
-export { dashboardFromTasks, isFixtureDashboard } from './dashboard.ts';
+export { dashboardFromTasks, dashboardSourceFrom, isFixtureDashboard } from './dashboard.ts';
 export { attemptOwnerFor, eventRowsFor, setTasksForProject } from './model.ts';
 export {
   discoveryStep,

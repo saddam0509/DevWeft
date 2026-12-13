@@ -784,3 +784,34 @@ test('palette setup runs the walk seam and shows its line without secrets (m12 s
     inst.unmount();
   }
 });
+
+test('dashboard seam: live providers and runs render; 404 keeps fixtures (R-I03)', { skip: inkMissing }, async () => {
+  for (const mode of ['live', '404'] as const) {
+    const h = makeHarness();
+    h.stdout.columns = 140;
+    h.stdout.rows = 40;
+    const tasks: TuiTaskRow[] = [{ id: 't1', status: 'awaiting-review', projectId: 'p1', branch: 'task/t1-x', attempt: 1 }];
+    const inst = renderTui({
+      events: fakeSource(),
+      tasks: { listTasks: async () => tasks },
+      dashboard: { getDashboard: async () => (mode === '404' ? null : { agents: [], providers: [{ id: 'omniroute', healthy: true, quotaUsedPct: null }], taskCounts: {}, recentEscalations: [], freeRuns: 9, paidRuns: 2, architects: [{ projectId: 'p1', holder: 'claude', epoch: 5, live: true }] }) },
+      approver: { approve: async () => ({ ok: true }) },
+      scopes: ['local'],
+      project: 'p1',
+    }, { stdout: h.stdout, stdin: h.stdin });
+    try {
+      if (mode === 'live') {
+        await waitForOutput(h.output, /omniroute ✓ signed in/, 'live provider row');
+        const out = stripAnsi(h.output());
+        assert.match(out, /free 9/);
+        assert.match(out, /epoch 5/);
+        assert.match(out, /Open 1 ready review/);
+      } else {
+        await waitForOutput(h.output, /fixtures/, 'fixture marker');
+        assert.doesNotMatch(stripAnsi(h.output()), /signed in/);
+      }
+    } finally {
+      inst.unmount();
+    }
+  }
+});

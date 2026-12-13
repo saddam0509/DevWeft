@@ -608,6 +608,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       machine: {
         sample: () => sampleMachine(options.roots.data),
       },
+      dashboard: ink.dashboardSourceFrom((method, path) => client.request<unknown>(method, path)),
       commands: {
         review: async (taskId, verdict) => {
           const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'review', verdict });

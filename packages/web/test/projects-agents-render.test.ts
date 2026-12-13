@@ -21,7 +21,7 @@ const row = (id: string, active: boolean) => ({
 
 test('projects table lists rows, marks active, Switch only on others', SKIP, async () => {
   const html = await render('../src/projects-view.ts', 'ProjectsView', { rows: [row('alpha', true), row('beta', false)], failure: null });
-  assert.match(html, /Workspace \/ Projects/);
+  assert.doesNotMatch(html, /overview-eyebrow/); // eyebrow now rendered once by the shell (R-H12)
   assert.match(html, /Repository path/);
   assert.match(html, /Active/);
   assert.match(html, /3 running · 2 awaiting review/);
@@ -42,7 +42,7 @@ const base = { architects: [], supervision: null, supervisionUnavailable: false,
 
 test('agents: no architect lease and unavailable supervision are honest', SKIP, async () => {
   const html = await render('../src/agents-view.ts', 'AgentsView', { ...base, supervisionUnavailable: true });
-  assert.match(html, /Workspace \/ Agents/);
+  assert.doesNotMatch(html, /overview-eyebrow/);
   assert.match(html, /No architect lease reported\./);
   assert.match(html, /not available on this controller/);
 });

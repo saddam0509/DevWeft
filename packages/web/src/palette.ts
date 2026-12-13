@@ -5,7 +5,7 @@
 // section table.
 
 import type { TaskSummary } from './api.ts';
-import { SECTION_IDS, type SectionId } from './sections.ts';
+import { SECTION_GROUPS, SECTION_IDS, type SectionId } from './sections.ts';
 
 export { SECTION_IDS, type SectionId };
 
@@ -45,6 +45,13 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   settings: 'Settings',
   about: 'About',
 };
+
+/** Brand-guide "AREA / PAGE" eyebrow from the sidebar group (R-H12). */
+export function sectionEyebrow(id: SectionId): string {
+  if (id === 'dashboard') return 'Control center / Overview';
+  const group = SECTION_GROUPS.find((g) => g.sections.includes(id));
+  return `${group?.label ?? 'Settings'} / ${SECTION_LABELS[id]}`;
+}
 
 function sectionItems(): PaletteItem[] {
   return SECTION_IDS.map((id) => ({

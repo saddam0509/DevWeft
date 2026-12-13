@@ -26,7 +26,7 @@ import {
   BOTTOM_BAR_REST,
   type SectionId,
 } from './sections.ts';
-import { SECTION_LABELS } from './palette.ts';
+import { SECTION_LABELS, sectionEyebrow } from './palette.ts';
 import { SECTION_ICONS } from './section-icons.ts';
 import { BottomBar } from './bottom-bar.ts';
 import { ProjectSwitcher } from './project-switcher.ts';
@@ -649,7 +649,11 @@ export function AppShell({
         onToggleCollapse={toggleCollapsed}
         onSelect={onSelectSection}
       />
-      <main id="main-content" className="shell-main" tabIndex={-1}>{children}</main>
+      <main id="main-content" className="shell-main" tabIndex={-1}>
+        {/* R-H12: one shared eyebrow; Overview renders its own richer one. */}
+        {section === 'dashboard' ? null : <p className="overview-eyebrow">{sectionEyebrow(section)}</p>}
+        {children}
+      </main>
       <BottomBar current={section} onSelect={onSelectSection} onMore={() => setMoreOpen(true)} moreOpen={moreOpen} />
       {moreOpen ? (
         <MoreSheet

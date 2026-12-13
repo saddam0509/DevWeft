@@ -2230,3 +2230,21 @@ button.stat-tile-button {
 /* R-H12 polish */
 .events .event-sep { color: var(--text-muted); margin: 0 0.25rem; }
 .shell-main > .overview-eyebrow { margin-bottom: var(--space-1); }
+
+/* R-H13 conversation */
+.conversation-log { list-style: none; margin: 0 0 var(--space-3, 12px); padding: 0; max-height: 18rem; overflow-y: auto; }
+.conversation-entry { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--border, #c9d1de); }
+.conversation-meta { font-size: 0.8125rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.conversation-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation-note .conversation-text { border-left: 3px solid var(--state-running); padding-left: 8px; }
+.conversation-tag { font-size: 0.75rem; font-weight: 600; }
+.conversation-pending { color: var(--text-muted); }
+.conversation-composer { display: flex; flex-direction: column; gap: 6px; }
+.conversation-composer textarea { width: 100%; min-height: 4.5rem; box-sizing: border-box; font: inherit; color: inherit; background: transparent; border: 1px solid var(--border, #c9d1de); border-radius: 6px; padding: 8px; resize: vertical; }
+.conversation-composer textarea:focus-visible, .conversation-composer button:focus-visible { outline: 2px solid var(--state-running); outline-offset: 2px; }
+.conversation-help { margin: 0; font-size: 0.8125rem; color: var(--text-muted); }
+.conversation-error { margin: 0; font-size: 0.875rem; font-weight: 600; }
+.conversation-actions { display: flex; justify-content: space-between; align-items: center; }
+.conversation-count { font-size: 0.8125rem; color: var(--text-muted); }
+.conversation-actions button { min-height: 32px; padding: 4px 16px; border: 1px solid var(--state-running); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.conversation-actions button:disabled { opacity: 0.5; cursor: not-allowed; }

@@ -14,6 +14,7 @@ import { createRedactor } from '../log/index.ts';
 import type { Redactor } from '../log/index.ts';
 import { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from '../store/index.ts';
 import type { Store, StoredAccount, StoredEvent, StoredSkillIntake, StoredVaultKey } from '../store/index.ts';
+import { NOTE_MAX_CHARS, cleanNoteText, listTaskNotes } from '../controller/index.ts';
 import { catalogueStatus } from '../catalogue/index.ts';
 import { skillPathsFor, verdictFor } from '../skills/index.ts';
 import type { SkillPathPlatform } from '../skills/index.ts';
@@ -340,7 +341,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation';
 }
 
 const ROUTES: readonly Route[] = [
@@ -378,6 +379,10 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'catalogue', 'refresh'], scope: 'local', kind: 'catalogue-refresh' },
   { method: 'POST', segments: ['v1', 'tasks'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
+  // R-H13 owner steering note (local scope; same admit() Origin/CSRF gate as
+  // every UI write) and the merged task conversation (read scope).
+  { method: 'POST', segments: ['v1', 'tasks', ':id', 'notes'], scope: 'local', kind: 'task-note' },
+  { method: 'GET', segments: ['v1', 'tasks', ':id', 'conversation'], scope: 'read', kind: 'task-conversation' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-merge'], scope: 'approve', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'approve-reject'], scope: 'approve', kind: 'command' },
   // Provider accounts (ADR-021; M2-03): reads are read-scope and served
@@ -1594,6 +1599,58 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               branch: task.branch ?? null,
               ...(egmReview ? { egmReview } : {}),
             }, redactor);
+            return;
+          }
+          case 'task-note': {
+            const id = decodeURIComponent(params.id as string);
+            const task = internals.store.getTask(id);
+            if (task === null) {
+              writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+              return;
+            }
+            if (['done', 'integrated', 'approved-merge', 'rejected', 'failed'].includes(task.status)) {
+              writeEnvelope(res, 409, 'task-terminal', `task is ${task.status}; it can no longer be steered`, redactor);
+              return;
+            }
+            let parsed: unknown = null;
+            try { parsed = JSON.parse(await readBody(req)) as unknown; } catch { parsed = null; }
+            const rawText = parsed !== null && typeof parsed === 'object' ? (parsed as { text?: unknown }).text : undefined;
+            const text = cleanNoteText(rawText);
+            if (text === '' || text.length > NOTE_MAX_CHARS) {
+              writeEnvelope(res, 400, 'bad-request', `note text must be 1-${NOTE_MAX_CHARS} characters`, redactor);
+              return;
+            }
+            const noteId = randomBytes(8).toString('hex');
+            internals.store.appendEvent({ projectId: task.projectId, taskId: id, kind: 'operator-note', actor: principal.id, payload: { text, noteId } });
+            writeJson(res, 201, { noteId }, redactor);
+            return;
+          }
+          case 'task-conversation': {
+            const id = decodeURIComponent(params.id as string);
+            const task = internals.store.getTask(id);
+            if (task === null) {
+              writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+              return;
+            }
+            const entries: Array<{ at: number; kind: string; actor: string; text: string; delivered?: boolean }> = [];
+            const notes = new Map(listTaskNotes(internals.store, id).map((n) => [n.noteId, n]));
+            for (const e of internals.store.listEvents({ taskId: id })) {
+              const p = (e.payload ?? {}) as Record<string, unknown>;
+              if (e.kind === 'operator-note' && typeof p.noteId === 'string') {
+                const n = notes.get(p.noteId);
+                if (n) entries.push({ at: e.createdAt, kind: 'note', actor: e.actor, text: n.text, delivered: n.delivered });
+              } else if (e.kind === 'transition') {
+                const reason = typeof p.reason === 'string' && p.reason !== '' ? ` (${p.reason})` : '';
+                entries.push({ at: e.createdAt, kind: 'transition', actor: e.actor, text: `${String(p.from)} -> ${String(p.to)}${reason}` });
+              }
+            }
+            // The checkpoint tool records progress in the checkpoints table (no event): only the latest is readable.
+            const cp = internals.store.latestCheckpoint(id);
+            if (cp !== null && cp.progress !== null && cp.progress !== '') {
+              entries.push({ at: cp.createdAt, kind: 'checkpoint', actor: 'worker', text: cp.progress });
+            }
+            entries.sort((a, b) => a.at - b.at);
+            writeJson(res, 200, { entries: entries.slice(-500) }, redactor);
             return;
           }
           case 'task-diff': {

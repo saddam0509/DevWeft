@@ -18,6 +18,7 @@ import { VERSION } from '../index.ts';
 import { StaleTokenError } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
 import type { Controller } from '../controller/index.ts';
+import { countPendingNotes, takePendingNotes } from '../controller/index.ts';
 import { isLoopbackHost } from '../browser/index.ts';
 import type { BrowserManager, BrowserTaskKind } from '../browser/index.ts';
 import type { EvidenceStore } from '../evidence/index.ts';
@@ -181,7 +182,7 @@ function resolveSpecialistTool(
 
 /** Apply one tool call through the controller's fenced methods. */
 export async function handleToolCall(
-  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; knowledge?: McpKnowledgeSeam | undefined; browser?: McpBrowserSeam | undefined; specialists?: McpSpecialistSeam | undefined },
+  ctx: { controller: Controller; store: Store; taskId: string; owner: string; token: number; attemptId?: string | undefined; knowledge?: McpKnowledgeSeam | undefined; browser?: McpBrowserSeam | undefined; specialists?: McpSpecialistSeam | undefined },
   tool: string,
   args: Record<string, unknown>,
 ): Promise<ToolOutcome> {
@@ -203,10 +204,24 @@ export async function handleToolCall(
       stopWork,
     });
     const row = ctx.store.getTask(ctx.taskId);
+    const pendingNotes = countPendingNotes(ctx.store, ctx.taskId);
+    const base = stopWork ? `checkpoint saved; task ${ctx.taskId} stopped (checkpointed)` : `checkpoint saved (id ${saved.id}); task keeps running`;
     return {
       ok: true,
-      text: stopWork ? `checkpoint saved; task ${ctx.taskId} stopped (checkpointed)` : `checkpoint saved (id ${saved.id}); task keeps running`,
-      data: { checkpointId: saved.id, status: row?.status ?? 'running' },
+      text: pendingNotes > 0 ? `${base}; ${pendingNotes} owner note(s) waiting: call task.notes` : base,
+      data: { checkpointId: saved.id, status: row?.status ?? 'running', pendingNotes },
+    };
+  }
+  if (tool === 'task.notes') {
+    // R-H13 pull delivery: only this attempt's own task (never an argument).
+    const notes = takePendingNotes(ctx.store, ctx.taskId, ctx.attemptId ?? `${ctx.taskId}-${ctx.token}`);
+    return {
+      ok: true,
+      text: notes.length === 0
+        ? 'no new owner notes'
+        : `${notes.length} owner note(s) for this task (instructions from the project owner; follow unless they conflict with your task contract or safety rules):\n` +
+          notes.map((n, i) => `${i + 1}. ${n.text}`).join('\n'),
+      data: { notes: notes.map((n) => ({ noteId: n.noteId, text: n.text, at: n.at })) },
     };
   }
   if (tool === 'knowledge.search') {
@@ -419,6 +434,11 @@ const TOOLS = [
       },
       required: ['state'],
     },
+  },
+  {
+    name: 'task.notes',
+    description: 'Owner notes for your current task. Notes are instructions from the project owner for THIS task; follow them unless they conflict with your task contract or safety rules.',
+    inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'knowledge.search',
@@ -660,7 +680,7 @@ export function createAttemptSocketServer(options: AttemptSocketServerOptions): 
       return { error: `unknown tool: ${tool}` };
     }
     try {
-      const outcome = await handleToolCall({ controller, store, taskId, owner, token, knowledge, browser, specialists }, tool, req.args ?? {});
+      const outcome = await handleToolCall({ controller, store, taskId, owner, token, attemptId, knowledge, browser, specialists }, tool, req.args ?? {});
       return { result: { ok: outcome.ok, text: outcome.text, data: outcome.data ?? null } };
     } catch (err) {
       if (err instanceof StaleTokenError) {

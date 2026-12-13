@@ -43,7 +43,7 @@ const FIXTURE = fileURLToPath(new URL('../plugins/fixture-plugin.ts', import.met
 const NODE = process.execPath;
 const human: Principal = { kind: 'cli', id: 'owner@local', scopes: ['local'] };
 const SECRET_TOKEN = 'sk-projAbcdef1234567890';
-const BUILT_INS = ['browser.check', 'checkpoint', 'knowledge.search', 'task_complete'];
+const BUILT_INS = ['browser.check', 'checkpoint', 'knowledge.search', 'task.notes', 'task_complete'];
 
 function freeCandidate() {
   return {

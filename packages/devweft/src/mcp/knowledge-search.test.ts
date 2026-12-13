@@ -149,7 +149,7 @@ test('tools/list advertises knowledge.search', async () => {
     const s = makeSession(w);
     const list = await s.send('tools/list', {});
     const tools = (list.result?.tools ?? []) as Array<{ name: string }>;
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['browser.check', 'checkpoint', 'knowledge.search', 'task_complete']);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['browser.check', 'checkpoint', 'knowledge.search', 'task.notes', 'task_complete']);
     s.server.close();
   } finally { w.cleanup(); }
 });

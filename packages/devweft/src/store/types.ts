@@ -62,6 +62,8 @@ export interface AppendEventInput {
 /** Input for `listEvents`. */
 export interface ListEventsInput {
   projectId?: string;
+  /** Only events for this task (R-H13 conversation reads). */
+  taskId?: string;
   /** Only events with id strictly greater than this (SSE Last-Event-ID resume). */
   afterId?: number;
   limit?: number;

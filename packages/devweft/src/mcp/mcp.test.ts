@@ -118,7 +118,7 @@ test('initialize negotiates and tools/list advertises task_complete, checkpoint,
     s.notify('notifications/initialized', {});
     const list = await s.send('tools/list', {});
     const tools = (list.result?.tools ?? []) as Array<{ name: string }>;
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['browser.check', 'checkpoint', 'knowledge.search', 'task_complete']);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['browser.check', 'checkpoint', 'knowledge.search', 'task.notes', 'task_complete']);
     const ping = await s.send('ping', {});
     assert.ok(ping.result);
     s.server.close();

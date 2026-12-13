@@ -1,8 +1,20 @@
 # DevWeft — project status
 
-Updated: 2026-12-10 | Stage: releases 0.3–0.4 development (M3–M7), automatic architect failover live
+Updated: 2026-12-13 | Stage: master mandate (gates A–H) — brand redesign, security fixes and installed-product acceptance; Claude architect at epoch 14
 
 > **Note on counts (IMPL-AUDIT-07):** Dated sections below are historical snapshots at their date/baseline, not current totals — historical numbers are preserved as written. Verified current at HEAD `60ad0ae` (`docs/foundation`): `openspec validate --all --strict` = **46 living specs, 0 failed**. Rerun the checks for current test totals.
+
+**Latest (2026-12-13, master mandate — epoch 14, Claude):** see [SESSION-HANDOVER](SESSION-HANDOVER.md) epoch 14 and [MASTER-PROGRAMME](docs/planning/MASTER-PROGRAMME.md) §4.
+- **Integrated:**
+  - Watchdog: R-B01 through R-B04; architects now acknowledge an instruction digest (R-B04).
+  - Branches cleaned to `main`, `docs/foundation`, `website` (R-D06).
+  - Security: M10-06 sandbox protected paths; #113, #114 and #115 fixed and closed; log files 0600.
+  - Design: brand tokens from the owner's DESIGN.md (R-G01); TUI Mission Control (R-I01); Web UI Control Center (R-H01); website redesign slices 1–3 (R-J01).
+- **Installed review build** rebuilt from `807f3f0` (R-K02): Web UI at http://127.0.0.1:35169 (`devweft ui`), website preview at http://127.0.0.1:4173/.
+- **Checks at `70b840a`:** `npm run check` 2122 pass / 0 fail; website 77/0; `openspec validate --all --strict` 47 passed.
+- **In progress:** R-L02, the full human-style E2E on the reinstall.
+- **Owner-only:** OA-23, OA-24, OA-25; #29 + OA-11/15/17; website publication.
+- Older "Latest" blocks below are historical; their lease holders and URLs are superseded.
 
 **Latest (2026-12-13, product-completion mandate — epoch 9):**
 - **OPS watchdog handback recovery (#111):** OpenSpec `ops-watchdog-handback-recovery` archived as `2026-12-13-ops-watchdog-handback-recovery`. Integrated `43946ee` / merge `60d4d6e` on `docs/foundation`. Fixes: tried-name exclusions scoped to failed-activation sequence; unknown `reset_ts` → bounded periodic probe (future deadlines still gate); strict quota-evidence identity (no Codex banner under Grok). Suite **198/198**; `openspec validate --all --strict` 46/46. Live watchdog restarted pid **591068** with matching `source_sha256`; automatic Codex probe→verify→handback to epoch **10** (Codex acked); no manual `lease handover`; OA-20 preserved.

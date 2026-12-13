@@ -15,13 +15,43 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-13, epoch 14)
 
-Lease epoch **14** held by Claude `92f67aac` (`architect`), owner-initiated handover from Grok ~16:23 Asia/Dhaka, acked; not bounced since (R-B01 live proof). Authoritative programme: [MASTER-PROGRAMME](docs/planning/MASTER-PROGRAMME.md) (register §4). Watchdog running sha `989fce30…` (R-B01 + R-B03).
+Lease epoch **14** is held by Claude `92f67aac` (`architect`).
+- Owner-initiated handover from Grok at about 16:23 Asia/Dhaka; acked.
+- Instruction digest acked: `lease check` shows `instructions: matched` (R-B04).
+- Authoritative programme: [MASTER-PROGRAMME](docs/planning/MASTER-PROGRAMME.md), register §4.
+- Watchdog runs the R-B04 build (sha `97a89fa2…`, matching the tree).
 
-- **Owner review environment (keep running, never use for QA):** installed SEA `~/.local/opt/devweft-review/bin/devweft` (0.1.0), on PATH as `devweft`. Data in the default dirs (`~/.local/share/devweft`, backup `~/.local/share/devweft.bak-2026-12-13`). Managed terminals: `devweft-demo-serve` runs `devweft serve` → `http://127.0.0.1:46559` (sign in with `devweft ui`); `devweft-demo-tui` runs `devweft tui`; `devweft-website-preview` runs `vite preview` → `http://127.0.0.1:4173/` (loopback only). Old `/tmp` instances (44851, 44992) and an all-interfaces `serve` on 4173 were stopped.
-- **Integrated today:** R-B01 (`f23cd87`), typo (`3004ec4`), Skill CLI decision result (archived), R-B03 held-delivery surface (archived). M17 preserved unmerged (`f240e20`), superseded by the owner brand.
-- **In progress:** R-G01 brand system, worker `aad9de16`; M10-06 correction F1/F2, worker `c5ba1b22` (security review APPROVE-WITH-FIXES; Linux-only claims; OA-20 open).
-- **New HIGH security items:** #113 (F3 OpenCode snapshot git config), #114 (F4 host git on agent worktrees: review worker worktrees with `git -c core.fsmonitor= -c core.hooksPath=/dev/null`).
-- **Process defect R-B05:** Grok and Codex CLIs need the owner's keyboard to commit or merge, so as holders they stall integration.
+**Owner review environment** (keep it running; never use it for QA):
+- Installed SEA `~/.local/opt/devweft-review/bin/devweft`, rebuilt from `807f3f0` (R-K02, sha `8057345c…`, `bin/SHA256SUMS` beside it). The previous build is kept as `bin/devweft.f9afcdf` for rollback.
+- Prefix modes tightened (R-M01 F-02).
+- Data lives in the default dirs; backups are `~/.local/share/devweft.bak-2026-12-13` and `~/.config/devweft.bak-2026-12-13`.
+- Managed terminals:
+  - `devweft-demo-serve`: `devweft serve` → `http://127.0.0.1:35169` (sign in with `devweft ui`; each link works once).
+  - `devweft-demo-tui`: `devweft tui` (Mission Control).
+  - `devweft-website-preview`: `vite preview` → `http://127.0.0.1:4173/`, serving the slice-3 build.
+
+**Integrated this epoch** (all on `docs/foundation`, pushed):
+- Ops: R-B01, R-B02, R-B03, R-B04, R-B06, R-B07; R-D06 (branches reduced to `main`, `docs/foundation`, `website`; `website` = `docs/foundation` at `531c35a`).
+- Security: M10-06 (sandbox protected paths, OA-20 closed), R-M02 (#113), R-M03 (#114), R-M04 (#115), R-M05 (log files 0600).
+- Design: R-G01 brand tokens, R-I01 TUI Mission Control, R-H01 Web UI Control Center, R-J01 website slices 1–3.
+- Install: R-K02 reinstall.
+- The R-A01, R-F01 and R-M01 evidence is done.
+
+**In progress:**
+- R-L02 human-style E2E on the reinstall: worker `4f9cc828`, IMPL `1c3c1ed2` / REVIEW `64185eec`, worktree `r-l02-installed-e2e-rerun`. It runs in scratch home `devweft-home-rl02` and must not touch the owner instances.
+- Codex read-only R-B04 verification is pending, queued behind old messages. Grok's verification passed, with a digest identical to Claude's.
+
+**Next:**
+1. Review R-L02 and fix what it finds.
+2. Refresh the product screenshots on the website How it works page; they predate R-H01.
+3. Rebuild the SEA again, so the prefix gets R-M05 and the newest website.
+
+**Owner-only:**
+- OA-23: Codex and Grok cannot commit without the owner's keyboard (R-B05).
+- OA-24: brand emblem / light wordmark approval (R-G01 tasks 5.1/5.2).
+- OA-25: macOS/Windows on-platform evidence.
+- #29 + OA-11/15/17.
+- Website publication.
 
 ## Current architect continuity (2026-12-13, epoch 13)
 

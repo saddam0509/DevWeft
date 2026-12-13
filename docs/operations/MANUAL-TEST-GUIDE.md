@@ -29,7 +29,7 @@ You should see: `dw version` prints `devweft 0.1.0`.
 
 | Command | You should see |
 |---|---|
-| `dw doctor` | Paths, `reviewed-overlay` (absent is fine), `remote-access: off`, sandbox levels. On Linux: `L1: available`, `L2 (sealed): available`, and under L1 the agent paths it will expose (your `~/.opencode/bin`, Node's `bin`, the DevWeft `src` tree, OpenCode's config and data folders). |
+| `dw doctor` | Paths, `reviewed-overlay` (absent is fine), `remote-access: off`, sandbox levels. On Linux (verified on real hardware): `L1: available`, `L2 (sealed): available`, and under L1 the agent paths it will expose (your `~/.opencode/bin`, Node's `bin`, the DevWeft `src` tree, OpenCode's config and data folders). |
 | `dw status` | Exit 4 with "no live controller … start one with: devweft serve". |
 | `dw config explain --all` | Every setting with its value and where it comes from (`default`, `user`, `project`). |
 | `dw about --licences` | Third-party notices. |
@@ -46,7 +46,7 @@ address. In another terminal (same `DEVWEFT_HOME` and alias):
 | Command | You should see |
 |---|---|
 | `dw status` | `controller: devweft 0.1.0 (api 1.0.0)` and task counts. |
-| `dw provider list` | "catalogue missing" plus how to enable the opt-in refresh. DevWeft fetches nothing unless you turn `catalogueRefresh` on. |
+| `dw provider list` | "catalogue missing" plus how to enable the opt-in refresh, exit 1 by design while the catalogue is missing. DevWeft fetches nothing unless you turn `catalogueRefresh` on. |
 | `dw skill list` / `dw plugin list` | `(no skills)` / `(no plugins)`. |
 | `dw device` | Your hardware profile and a worker-count recommendation. |
 | `dw supervise` | No running attempts. |
@@ -82,13 +82,34 @@ tool, such as a real agent in step 6):
 | `dw task approve-merge t1` | Exit 3: protected-branch merges stay with you in Git (ADR-028). `main` is unchanged. |
 | Stop and restart `dw serve`, then `dw task status t1` | The same state as before the restart (reconciled, not re-run). |
 
-## 5. Web UI and terminal UI
+## 5. Web UI (Control Center) and terminal UI (Mission Control)
 
 | Command | You should see |
 |---|---|
 | `dw ui` | A one-time sign-in link for the browser. Opening a used link shows a short page telling you to run `devweft ui` again, which mints a fresh one. |
-| Web views | Tasks with live status (updates without reload), task detail with diff and evidence, Plugins (decisions need the local scope; full-network access needs the acknowledgement checkbox). |
-| `dw tui --project demo` | Connected header, task list and event pane that update live; the help line lists the keys. In a pipe (`dw tui \| cat`) it prints plain lines instead. |
+| Web views | The first page is **Overview**: four real-count tiles — Verified tasks, Running workers, Ready for review, Blocked tasks — each drilling into Tasks filtered to that state, plus Live agents, provider health and recent escalations. The sidebar is grouped as Work, Agents & providers, Knowledge, Activity and Settings, with About pinned last; surfaces are flat and phones get a bottom bar (Overview, Tasks, Logs, Approvals, Skills, **More**). Tasks with live status (updates without reload), task detail with diff and evidence, Plugins (decisions need the local scope; full-network access needs the acknowledgement checkbox). |
+| `dw tui --project demo` | Mission Control: a connected header, a task board grouped Running · Awaiting review · Reviewed · Queued · Blocked · Failed · Rejected · Done · Archived (integrated / approved-merge work) · Other, and a live event pane. Resizing wider than 120 cols switches to the wide layout (task tree beside the inspector, machine/runs band below); 80–119 uses the standard layout (one tabbed pane, Tasks stacking the tree over the detail); below 80 cols uses the narrow layout (exactly one pane) with ASCII status symbols instead of dots. In a pipe (`dw tui \| cat`) it prints bounded plain lines and exits 0 instead of the live view. |
+
+Mission Control keys (the footer help line shows the short form; press `?`
+for the full on-screen list):
+
+| Key | Action |
+|---|---|
+| `q` / `Ctrl-C` | Quit |
+| `Tab` / `Shift-Tab` | Cycle panes (Tasks · Detail · Log · Events) |
+| `1` / `2` / `3` / `4` | Jump to Tasks · Detail · Log · Events |
+| `↑`/`k`, `↓`/`j` | Move the ▸ board selection when Tasks is focused; scroll the held window in Log/Events |
+| `PageUp` / `PageDown` | Scroll |
+| `Enter` | Open the selected task's detail (timeline · diff · evidence · raw JSON) |
+| `f` | Toggle focus mode (the inspector hides at wide; only the selected pane shows at standard/narrow). Inside a review confirmation, `f` means verdict fail instead |
+| `:` / `Ctrl-K` | Command palette (approve · integrate · review · retry · pause · switch project · filter · setup) |
+| `/` | Filter the board and agents |
+| `?` | This help overlay |
+| `t` | Cycle theme (dark · light · high-contrast) |
+| `a` | Approve (two-step confirm) |
+| `i` | Integrate locally (two-step confirm) |
+| `r` | Review (two-step confirm; `p` pass / `f` fail inside the confirmation) |
+| `R` / `p` | Retry / pause the selected task |
 
 ## 6. A real agent task (your acceptance run)
 
@@ -113,5 +134,5 @@ the task reaches `awaiting-review` with one launch. Then do step 4.
 - L1 allows network egress (no allowlist yet, ADR-022).
 - The catalogue is empty until you opt in to `catalogue refresh`; eligibility then relies
   on your reviewed overlay.
-- macOS L1 and L2 are proven on GitHub's macOS runners, not yet on a real Mac with a real
-  agent.
+- Linux is the only platform verified on real hardware so far. macOS L1 and L2 are proven
+  on GitHub's macOS runners (CI-only evidence), not yet on a real Mac with a real agent.

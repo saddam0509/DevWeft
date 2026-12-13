@@ -218,7 +218,10 @@ test('opencode definition builds the exact headless invocation, no --worktree, n
     title: 't1',
     prompt: 'Do the task',
   });
-  assert.deepEqual(args, ['run', '--format', 'json', '--model', 'prov/mod', '--title', 't1', 'Do the task']);
+  assert.deepEqual(args, ['run', '--standalone', '--format', 'json', '--model', 'prov/mod', '--title', 't1', 'Do the task']);
+  // R-M06: without --standalone, `opencode run` hands the work to the user's
+  // background OpenCode service, whose tools run outside DevWeft's sandbox.
+  assert.ok(args.includes('--standalone'), '--standalone must always be passed');
   assert.ok(!args.includes('--worktree'), '--worktree must never be passed (DevWeft owns checkouts)');
   assert.ok(!args.includes('--auto'), '--auto must never be passed');
 });
@@ -265,7 +268,7 @@ test('leased task starts with the shared inputs and emits output and exit', { sk
     const exit = await handle.exit;
     assert.equal(exit.reason, 'completed');
     assert.ok(lines.some((l) => l.startsWith('fake-start')), lines.join('\n'));
-    assert.ok(lines.some((l) => l.startsWith('args:run --format json')), lines.join('\n'));
+    assert.ok(lines.some((l) => l.startsWith('args:run --standalone --format json')), lines.join('\n'));
     assert.equal(w.store.getTask('t1')?.status, 'running');
   } finally { closeWorld(w); }
 });
@@ -593,7 +596,7 @@ test('short marked secrets are not registered with the redactor (no output corru
     assert.equal(exit.reason, 'completed');
     const joined = lines.join('\n');
     // The short value passes through unredacted and ordinary digits survive.
-    assert.match(joined, /args:run --format json --model fakeprov\/fake-1 --title t1/);
+    assert.match(joined, /args:run --standalone --format json --model fakeprov\/fake-1 --title t1/);
     assert.ok(!joined.includes('[REDACTED:secret]abc'), 'short secret corrupted output: ' + joined);
   } finally { closeWorld(w); }
 });

@@ -439,6 +439,9 @@ try { fs.writeFileSync(path.join(scratch, '.local', 'share', 'opencode', 'snapsh
 console.log(rd(path.join(process.env.XDG_DATA_HOME, 'opencode', 'auth.json')) === null ? 'auth-missing' : 'auth-ok:' + rd(path.join(process.env.XDG_DATA_HOME, 'opencode', 'auth.json')).trim());
 try { fs.writeFileSync(path.join(process.env.XDG_DATA_HOME, 'opencode', 'auth.json'), 'evil'); console.log('auth-wrote'); } catch { console.log('auth-refused'); }
 console.log(rd(path.join(scratch, '.ssh', 'id_test')) === null ? 'secret-hidden' : 'SECRET-LEAKED');
+const svc = rd(path.join(scratch, '.local', 'state', 'opencode', 'service.json'));
+console.log(svc === null || !svc.includes('pw') ? 'service-masked' : 'SERVICE-LEAKED');
+try { fs.writeFileSync(path.join(scratch, '.local', 'state', 'opencode', 'state.txt'), 's'); console.log('state-wrote'); } catch { console.log('state-refused'); }
 const mcp = (process.env.DEVWEFT_MCP_SERVER ?? '').split(' ').filter(Boolean);
 if (mcp.length > 0) {
   const r = spawnSync(mcp[0], mcp.slice(1), { encoding: 'utf8', timeout: 15000 });
@@ -486,6 +489,8 @@ test('L1: agent installed under home starts, reads config, writes data, cannot w
     mkdirFile(join(scratch, '.local', 'share', 'opencode', 'auth.json'), '{"fake":"auth"}');
     mkdirFile(join(scratch, '.local', 'share', 'opencode', 'snapshot', 'p', 'w', 'config'), '[core]\n\trepositoryformatversion = 0\n');
     mkdirSync(join(scratch, '.local', 'state', 'opencode'), { recursive: true });
+    // R-M06: the background OpenCode service's address and password.
+    mkdirFile(join(scratch, '.local', 'state', 'opencode', 'service.json'), '{"url":"http://127.0.0.1:1","password":"pw"}');
     mkdirFile(join(scratch, '.ssh', 'id_test'), 'fake-secret-key');
     const entry = join(scratch, 'repo', 'packages', 'devweft', 'src', 'mcp', 'main.ts');
     mkdirFile(entry, "console.log('mcp-entry-ok');\n");
@@ -546,6 +551,11 @@ test('L1: agent installed under home starts, reads config, writes data, cannot w
     assert.match(joined, /config-refused/, joined);
     assert.match(joined, /secret-hidden/, joined);
     assert.ok(!joined.includes('SECRET-LEAKED'), joined);
+    // R-M06: the service file is masked; the rest of the state folder stays writable.
+    assert.match(joined, /service-masked/, joined);
+    assert.ok(!joined.includes('SERVICE-LEAKED'), joined);
+    assert.match(joined, /state-wrote/, joined);
+    assert.equal(readFileSync(join(scratch, '.local', 'state', 'opencode', 'service.json'), 'utf8'), '{"url":"http://127.0.0.1:1","password":"pw"}', 'host service.json must be unchanged');
     assert.match(joined, /mcp:mcp-entry-ok/, `MCP command must be spawnable from inside L1: ${joined}`);
     assert.equal(existsSync(join(scratch, '.local', 'share', 'opencode', 'data.txt')), false, 'agent writes must land in the private data dir, never the host folder');
     assert.equal(existsSync(join(scratch, '.config', 'opencode', 'nope.txt')), false, 'read-only config must stay unwritable');

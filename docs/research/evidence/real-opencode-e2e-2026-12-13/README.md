@@ -14,6 +14,8 @@
 
 ## Result: PASS (after two P0 fixes)
 
+> **Correction (later the same day):** this PASS was overstated. The four-agent run below showed that agents were never given their task contract (R-C02). `mult-1` and `sub-1` succeeded because the agent guessed the work from the task id and earlier commits. Gate C is supported only by the concurrent re-run below.
+
 Final run (task `mult-1`), from controller events:
 
 ```
@@ -64,3 +66,27 @@ reviewed → approved-merge REFUSED      (protected-approval-unavailable; ADR-02
 - **Fix (`b8a05c5`):** the user-only setting `sandboxToolchainPaths` binds owner-chosen folders read-only at L1/L2. `devweft doctor` suggests them and never exposes anything itself.
 - **Re-run (task `sub-1`, the same free route, only the nvm version folder exposed):** the agent ran plain `npm test` (3/3 pass), committed `f022d85`, and the task reached awaiting-review on its first attempt.
 - **Remaining gap (R-L04):** the sandbox hides `~/.gitconfig`, so the agent had no git identity and passed `-c user.name=…` itself. DevWeft should provide a fixed worker identity.
+
+## Several agents at once (R-C02 found and fixed)
+
+**Setup:** same scratch home and free route, `maxWorkers = 3`, four tasks queued together. Each task asked for a different new file with specific behaviour (`divide.js` throwing on zero, `power.js` without `Math.pow`/`**`, `maxof.js` throwing on an empty array, `reverse.js`) and for `math.js` to stay unchanged.
+
+**First run (`par-*`).** The concurrency mechanics passed:
+- three sandboxes ran in parallel and the fourth waited `ready` for a free slot;
+- one launch per task, no lease expiry or retry, all four exited `completed`;
+- no processes were left behind.
+
+**But no agent followed its task.** Each edited `math.js` with an invented variant (`max(a, b)` instead of `maxOf(list)`, `pow` instead of `power`). The trace showed why:
+- the prompt was only "Work on task <id>";
+- no MCP tool returns the objective; the agent's knowledge search was empty and its question went unanswered;
+- so it inferred the work from branch names and earlier commits.
+
+**Fix (R-C02, `100e989`):** `serve` passes each attempt its task contract as the prompt (objective, acceptance criteria, scope, expected tests, the `task_complete` step). A dispatch test failed before the fix (empty prompt). Archived `worker-task-prompt`.
+
+**Re-run (`c-*`), same tasks, new ids:**
+- Same concurrency pattern; no lease expiry or retry; about 80 seconds end to end.
+- Every agent implemented exactly its contract and touched only its own two new files. `power` uses a loop; `maxOf` and `divide` throw as specified.
+- All four commits are authored `DevWeft Worker <worker@devweft.invalid>`, so R-L04 is confirmed live.
+- All four were reviewed (`devweft task review`) and merged one after another into the demo `main` with `git merge --no-ff`. There were no conflicts, and the combined `node --test` run passes 23/23.
+
+**Not covered:** long tasks, tasks that touch the same files (conflict handling), and provider rate limits under heavier load.

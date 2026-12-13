@@ -10,10 +10,11 @@ Updated: 2026-12-13 | Stage: master mandate (gates A–H) — brand redesign, se
   - Branches cleaned to `main`, `docs/foundation`, `website` (R-D06).
   - Security: M10-06 sandbox protected paths; #113, #114 and #115 fixed and closed; log files 0600.
   - Design: brand tokens from the owner's DESIGN.md (R-G01); TUI Mission Control (R-I01); Web UI Control Center (R-H01); website redesign slices 1–3 (R-J01).
+- **Concurrent real run:** four OpenCode agents (3 parallel, 1 queued) each followed its task contract and merged cleanly, after the R-C02 fix (agents were not being given their task). Gate C is met on Linux on that basis.
 - **Real OpenCode E2E PASS** on the free route ([evidence](docs/research/evidence/real-opencode-e2e-2026-12-13/README.md)): it reached awaiting-review with a correct, tested diff and was merged by the owner with git. Gate C is met on Linux.
 - **Two P0 defects found by that run, fixed:** R-C01 (task leases were never renewed) and R-M06 (OpenCode ran outside the sandbox through the user's background service).
-- **Installed review build:** R-K05 from `ef04f96` (R-C01, R-M06, R-L03, R-L04), at http://127.0.0.1:44299 (`devweft ui`). Agents need `sandboxToolchainPaths` to see home-installed tools; `devweft doctor` suggests it. Website preview: http://127.0.0.1:4173/.
-- **Checks at `ef04f96`:** `npm run check` 2128 pass / 0 fail; `openspec validate --all --strict` 47 passed.
+- **Installed review build:** R-K06 from `100e989` (R-C01, R-C02, R-M06, R-L03, R-L04), at http://127.0.0.1:36443 (`devweft ui`). Agents need `sandboxToolchainPaths` to see home-installed tools; `devweft doctor` suggests it. Website preview: http://127.0.0.1:4173/.
+- **Checks at `100e989`:** `npm run check` 2130 pass / 0 fail; `openspec validate --all --strict` 47 passed.
 - **Owner-only:** OA-24 review (emblem; build in progress); OA-25 parked; #29 + OA-11/15/17; website publication.
 - Older "Latest" blocks below are historical; their lease holders and URLs are superseded.
 

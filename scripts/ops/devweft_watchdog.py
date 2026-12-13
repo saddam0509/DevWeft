@@ -67,6 +67,7 @@ DEFAULTS = {
     "max_probes": 12,
     "ack_timeout_s": 600,
     "continuation_max_len": 500,    # single-line Continuation: bound (ops-watchdog-quota-hardening D6)
+    "held_dwell_s": 60,             # parked-held dwell before an unacked holder is woken (R-B03)
     "wake_cooldown_s": 900,         # min gap between continuation wake-up retries (per unchanged condition)
     "wake_max_retries": 3,          # bounded wake-up retries per unchanged condition, then silence
     "max_transfers": 3,
@@ -1875,6 +1876,41 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
                                   f"and no outstanding claim: verify, then stop and archive it "
                                   f"(worker-lifecycle reconciliation; keep its worktree and "
                                   f"conversation). This is an alert only - nothing was stopped.")})
+    # -- held Agent Manager deliveries (R-B03): parked `held` tracked messages are
+    # an architect-visible finding, not only an internal wait. Pure: reads the
+    # durable state view refreshed by check() before assessment; never sends.
+    held_records = _tracked_held_records(state, lease)
+    held_deliveries = []
+    for held_rec in held_records:
+        held_deliveries.append({"session": held_rec.get("session"),
+                                "message_id": held_rec.get("message_id"),
+                                "key": held_rec.get("key"),
+                                "reason": held_rec.get("reason")})
+        if not held_rec.get("parked"):
+            continue  # visible in held_deliveries/status; not yet a wake (dwell)
+        sid_h = held_rec.get("session") or "unknown session"
+        mid_h = held_rec.get("message_id")
+        mid_text = str(mid_h) if mid_h is not None else "message id unavailable"
+        reason_h = held_rec.get("reason")
+        if held_rec.get("source") == "continuation":
+            what_h = "continuation wake-up"
+        else:
+            what_h = f"{held_rec.get('kind_label') or 'message'} message"
+        findings.append({
+            "key": f"held-delivery:{held_rec.get('key')}:{mid_h if mid_h is not None else 'none'}:{sid_h}",
+            "kind": "held-delivery",
+            "session": held_rec.get("session"),
+            "message_id": mid_h,
+            "delivery_key": held_rec.get("key"),
+            "reason": reason_h,
+            "text": (f"watchdog {what_h} ({held_rec.get('key')}) to {sid_h} "
+                     f"(message {mid_text}) is held by Agent Manager and has not "
+                     f"reached its pane."
+                     + (f" Reason: {reason_h}" if reason_h else "")
+                     + " Reconcile with agent-manager message-status; the watchdog "
+                       "will not resend while held.")})
+    state["held_deliveries"] = [dict(e) for e in held_deliveries]
+
     for k in list(first):  # timers of conditions that cleared start again next time
         if k not in live_timers:
             del first[k]
@@ -1893,6 +1929,7 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
             "abandoned": [c for c in stdio if c["verdict"] == "abandoned"],
             "unattributed": [c for c in stdio if c["verdict"] == "unattributed"],
             "queue": {"pending": len(pending), "ready": len(ready), "in_progress": len(in_prog)},
+            "held_deliveries": held_deliveries,
             "continuation": continuation,
             "done_tasks": [t["id"] for t in work if t.get("state") == "done"]}
 
@@ -2111,6 +2148,168 @@ def plan_notifications(result: dict, state: dict, cfg: dict, now: float | None =
         if k not in live:
             del notified[k]
     return lines, escalations
+
+
+# ----------------------------------------------------------------------------- held deliveries (R-B03)
+
+def _tracked_held_records(state: dict, lease: dict | None) -> list[dict]:
+    """Held tracked deliveries visible to the current lease scope (R-B03).
+
+    Scope: lease-message keys recorded against the current holder session or
+    belonging to the current epoch (activate/standby/probe/handback-request),
+    plus the persisted continuation record when it belongs to the current
+    epoch/holder. Foreign-epoch records never wake the new holder (epoch
+    fencing). Each record carries session/message/key/reason(episode reason
+    staged by the refresh or recorded at send time) and `parked` (dwell or
+    acknowledged holder)."""
+    if not isinstance(state, dict):
+        return []
+    epoch = (lease or {}).get("epoch")
+    holder = (lease or {}).get("holder")
+    acked = lease is not None and lease.get("acked_epoch", epoch) == epoch
+    dwell = int(DEFAULTS.get("held_dwell_s", 60))
+    now = time.time()
+    held_since = state.get("held_since") or {}
+    targets = state.get("lease_message_targets") or {}
+    ids = state.get("lease_message_ids") or {}
+    delivery = state.get("lease_message_delivery") or {}
+    reasons = state.get("lease_message_reasons") or {}
+    records: list[dict] = []
+
+    def _parse_key(k):
+        s = str(k)
+        parts = s.split(":")
+        try:
+            ep = int(parts[0]) if parts and parts[0].isdigit() else None
+        except ValueError:
+            ep = None
+        kind = parts[1] if len(parts) > 1 else s
+        return ep, kind
+
+    for key, dstate in delivery.items():
+        if dstate != "held":
+            continue
+        ep, kind = _parse_key(key)
+        session_id = targets.get(key)
+        # current-scope test: recorded against the current holder, or an
+        # activation/probe/handback key of the current epoch. Foreign-epoch
+        # non-holder keys are fenced out.
+        in_scope = False
+        if session_id and holder and session_id == holder:
+            in_scope = True
+        if not in_scope and epoch is not None and ep == epoch and kind in (
+                "activate", "probe", "handback-request", "standby"):
+            in_scope = True
+        if not in_scope:
+            continue
+        if not session_id:
+            # fall back to the lease holder for current-epoch keys (the
+            # activation recipient), else unknown session -> skip labelling
+            session_id = holder if (epoch is not None and ep == epoch) else None
+        mid = ids.get(key)
+        try:
+            mid = int(mid) if mid is not None and str(mid) != "" else None
+        except (TypeError, ValueError):
+            mid = None
+        since = held_since.get(key)
+        parked = bool(acked) or (isinstance(since, (int, float))
+                                 and now - since >= dwell)
+        records.append({"session": session_id, "message_id": mid,
+                        "key": key, "kind_label": kind,
+                        "reason": reasons.get(key), "parked": parked,
+                        "source": "lease"})
+    rec = state.get("continuation")
+    if isinstance(rec, dict) and rec:
+        if rec.get("delivery") == "held" and epoch is not None \
+                and rec.get("epoch") == epoch and rec.get("holder") == holder:
+            mid = rec.get("last_message_id")
+            try:
+                mid = int(mid) if mid is not None and str(mid) != "" else None
+            except (TypeError, ValueError):
+                mid = None
+            since = held_since.get("__continuation__")
+            parked = bool(acked) or (isinstance(since, (int, float))
+                                     and now - since >= dwell)
+            records.append({"session": holder, "message_id": mid,
+                            "key": "continuation", "kind_label": "continuation",
+                            "reason": rec.get("reason") or reasons.get("__continuation__"),
+                            "parked": parked, "source": "continuation"})
+    return records
+
+
+def _refresh_tracked_deliveries(state: dict, now: float,
+                                fixture: str | None = None) -> dict:
+    """Refresh every live tracked delivery through message-status (R-B03, D1/D5).
+
+    Runs before assessment: for each lease-message key whose persisted delivery
+    is still live (queued/held/unknown/delivered) and for the continuation
+    record, re-query the manager; a proven verdict overwrites the persisted
+    one, `unknown` never overwrites (last proven state wins). Maintains the
+    durable `held_since` dwell anchors and staged held reasons. Never sends."""
+    if not isinstance(state, dict):
+        return state
+    ids = state.get("lease_message_ids") or {}
+    delivery = state.setdefault("lease_message_delivery", {})
+    held_since = state.setdefault("held_since", {})
+    reasons = state.setdefault("lease_message_reasons", {})
+
+    def _note(key, refreshed):
+        if refreshed == "held":
+            held_since.setdefault(key, now)
+        else:
+            held_since.pop(key, None)
+            if refreshed != "unknown":
+                reasons.pop(key, None)
+
+    for key in list(ids.keys()):
+        cur = delivery.get(key, "queued")
+        if cur in ("dropped", "answered"):
+            continue  # terminal/receipt owned by the existing reconcile paths
+        mid = ids.get(key)
+        if mid is None or str(mid) == "":
+            _note(key, cur)
+            continue
+        refreshed, reason = _message_delivery_state_with_reason(mid, fixture=fixture)
+        if refreshed == "unknown":
+            _note(key, cur)
+            continue
+        delivery[key] = refreshed
+        if reason:
+            reasons[key] = reason
+        _note(key, refreshed)
+    # persisted held records without an id entry still anchor their dwell
+    for key, dstate in list(delivery.items()):
+        if dstate == "held" and key not in ids:
+            held_since.setdefault(key, now)
+    rec = state.get("continuation")
+    if isinstance(rec, dict) and rec:
+        cur = rec.get("delivery")
+        ckey = "__continuation__"
+        if cur in ("dropped", "answered"):
+            held_since.pop(ckey, None)
+        else:
+            mid = rec.get("last_message_id")
+            refreshed, reason = ("unknown", None)
+            if mid is not None and str(mid) != "":
+                refreshed, reason = _message_delivery_state_with_reason(
+                    mid, fixture=fixture)
+            if refreshed == "held":
+                rec["delivery"] = "held"
+                rec["reason"] = reason or rec.get("reason")
+                reasons[ckey] = rec["reason"]
+                held_since.setdefault(ckey, now)
+            elif refreshed != "unknown":
+                # delivered/queued/dropped leave held: clear the anchor; the
+                # existing _reconcile_continuations owns ack/retry semantics.
+                if refreshed in ("delivered", "queued", "dropped"):
+                    rec["delivery"] = refreshed
+                held_since.pop(ckey, None)
+                reasons.pop(ckey, None)
+                if refreshed == "held":
+                    held_since.setdefault(ckey, now)
+            else:
+                _note(ckey, cur or "unknown")
+    return state
 
 
 # ----------------------------------------------------------------------------- one pass
@@ -2505,12 +2704,13 @@ def _delivery_terminal(state_name: str | None) -> bool:
     return state_name == "dropped"
 
 
-def _message_delivery_state(message_id, fixture: str | None = None) -> str:
-    """Actual queued delivery state for a sent message via `agent-manager message-status`.
-    Returns queued|held|delivered|dropped|answered|unknown. Fixtures may stage
-    message-status.json: {"<id>": "dropped"} (or a default "state")."""
+def _message_delivery_state_with_reason(message_id, fixture: str | None = None) -> tuple[str, str | None]:
+    """Actual queued delivery state plus the manager's held reason, when reported.
+    Returns (queued|held|delivered|dropped|answered|unknown, reason|None).
+    Fixtures may stage message-status.json: {"<id>": "dropped"},
+    {"<id>": {"state": "held", "reason": "..."}} (or a default "state")."""
     if message_id is None:
-        return "unknown"
+        return "unknown", None
     fixture = fixture or os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
     if fixture:
         p = Path(fixture) / "message-status.json"
@@ -2521,26 +2721,37 @@ def _message_delivery_state(message_id, fixture: str | None = None) -> str:
                 if isinstance(state_name, dict):
                     # real message-status entries: {"state": "answered", "delivered_at": ...}
                     inner = state_name.get("state")
-                    return inner if isinstance(inner, str) else "unknown"
+                    reason = state_name.get("reason")
+                    return (inner if isinstance(inner, str) else "unknown",
+                            reason if isinstance(reason, str) and reason else None)
                 if isinstance(state_name, str):
-                    return state_name
+                    return state_name, None
             except (OSError, ValueError, AttributeError):
                 pass
-        return "unknown"
+        return "unknown", None
     try:
         out = subprocess.run(["agent-manager", "message-status", str(message_id), "--json"],
                              capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
+        return "unknown", None
     if out.returncode != 0:
-        return "unknown"
+        return "unknown", None
     try:
         doc = json.loads(out.stdout)
         if isinstance(doc, dict):
-            return doc.get("state") or "unknown"
-        return "unknown"
+            state_name = doc.get("state") or "unknown"
+            reason = doc.get("reason")
+            return state_name, reason if isinstance(reason, str) and reason else None
+        return "unknown", None
     except ValueError:
-        return "unknown"
+        return "unknown", None
+
+
+def _message_delivery_state(message_id, fixture: str | None = None) -> str:
+    """Actual queued delivery state for a sent message via `agent-manager message-status`.
+    Returns queued|held|delivered|dropped|answered|unknown. Fixtures may stage
+    message-status.json: {"<id>": "dropped"} (or a default "state")."""
+    return _message_delivery_state_with_reason(message_id, fixture=fixture)[0]
 
 
 def am_message_id(session_id: str, text: str, *, tool: str | None = None) -> int | None:
@@ -2568,7 +2779,18 @@ def _send_lease_message(state: dict, key: str | None, session_id, text: str, don
     """
     if not key or not session_id:
         return False, "unknown"
+    # Durable recipient per dedupe key (R-B03): lets held-delivery surfacing
+    # name the affected session after a watchdog restart, when only state
+    # survives. Recorded before the dedupe branch (backfills pre-R-B03 sends).
+    _tmap = state.setdefault("lease_message_targets", {})
+    if not _tmap.get(key):
+        _tmap[key] = session_id
     sent_msgs = state.setdefault("sent_lease_messages", {})
+    if key in sent_msgs:
+        # Durable recipient per dedupe key (R-B03): lets held-delivery surfacing
+        # name the affected session after a watchdog restart, when only state
+        # survives. Recorded on dedupe hits too (backfills pre-R-B03 sends).
+        state.setdefault("lease_message_targets", {})[key] = session_id
     if key in sent_msgs:
         # Dedupe hit (possibly after a watchdog restart): never resend, but refresh the
         # persisted queued delivery via message-status so a queued->dropped/answered
@@ -2593,6 +2815,7 @@ def _send_lease_message(state: dict, key: str | None, session_id, text: str, don
     sent_msgs[key] = iso_ts(time.time())
     state.setdefault("lease_message_delivery", {})[key] = dstate
     state.setdefault("lease_message_ids", {})[key] = mid
+    state.setdefault("lease_message_targets", {})[key] = session_id
     via = "type" if needs_direct_type(tool) else "send"
     done.append(("lease-message", key, session_id, via))
     log("lease-message-sent", key=key, to=session_id, via=via, tool=tool, delivery=dstate)
@@ -2842,6 +3065,11 @@ def check(dry_run: bool = False) -> dict:
             save_json(home() / "state.json", state)
         return {"error": str(exc)}
     fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    # R-B03: refresh tracked deliveries before assessment so a message that
+    # became `held` after its first observation is recorded (and surfaced by
+    # assess()) this pass. Read-only; never sends.
+    if not dry_run:
+        _refresh_tracked_deliveries(state, now, fixture=fixture)
     # fixture runs never see (or signal) real processes
     procs = {int(k): v for k, v in load_json(Path(fixture) / "procs.json", {}).items()} if fixture else proc_table()
     me = os.getuid()
@@ -3039,6 +3267,15 @@ def check(dry_run: bool = False) -> dict:
         # before planning: delivered/answered ack it, dropped makes it retryable.
         _reconcile_continuations(state, result, cfg, now, fixture=fixture)
     lines, escalations = plan_notifications(result, state, cfg, now=now)
+    # R-B03 (D3): never post a notification to the very session whose pane holds
+    # the delivery - it could only queue behind the same dialog. Record the
+    # refusal and leave the finding un-notified for a later unblocked pass.
+    _held_blocked_target = None
+    for _hd in (result.get("held_deliveries") or []):
+        if _hd.get("session") and _hd.get("session") == result.get("architect"):
+            _held_blocked_target = (_hd.get("session"), _hd.get("message_id"),
+                                    _hd.get("key"))
+            break
     has_continuation = any(l.startswith("Continuation:") for l in lines)
     holder_acked = lease is not None and lease.get("acked_epoch") == lease.get("epoch")
     for b in result["blockers"]:
@@ -3052,13 +3289,22 @@ def check(dry_run: bool = False) -> dict:
         target_class = classifications.get(target) if target else None
         exhausted = target_class in EXHAUSTED_CLASSES
         if (paused or dry_run or not target or result["blockers"] or not holder_acked
-                or target != (lease or {}).get("holder") or exhausted):
+                or target != (lease or {}).get("holder") or exhausted
+                or _held_blocked_target is not None):
             reason = "paused" if paused else "dry-run" if dry_run else \
+                "held-delivery" if _held_blocked_target is not None else \
                 "notify-suppressed" if exhausted else \
                 "architect-unavailable" if not target or result["blockers"] else "holder-unacked"
             log("notify-suppressed", reason=reason, target=target,
                 classification=target_class, target_name=(lease or {}).get("holder_name"),
+                held_session=(_held_blocked_target[0] if _held_blocked_target else None),
+                held_message_id=(_held_blocked_target[1] if _held_blocked_target else None),
+                held_key=(_held_blocked_target[2] if _held_blocked_target else None),
                 lines=lines)
+            if _held_blocked_target is not None:
+                for _f in result["findings"]:
+                    if _f.get("kind") == "held-delivery":
+                        state.get("notified", {}).pop(_f["key"], None)
             if exhausted and target:
                 _tname = ((roster_view.get(target) or {}).get("name")
                           or (lease or {}).get("holder_name"))
@@ -3107,6 +3353,7 @@ def check(dry_run: bool = False) -> dict:
     state.update({"memory_level": result["memory"]["level"], "last_check": now, "last_error": None,
                   "architect": result["architect"], "architect_status": result["architect_status"],
                   "blockers": result["blockers"], "queue": result["queue"],
+                  "held_deliveries": result.get("held_deliveries") or [],
                   "open_findings": [f["key"] for f in result["findings"]], "resource": result["memory"],
                   "lease": ({"epoch": (lease or {}).get("epoch"), "holder": (lease or {}).get("holder"),
                              "holder_name": (lease or {}).get("holder_name"), "state": (lease or {}).get("state")}
@@ -3832,6 +4079,7 @@ def cmd_status(_args) -> int:
                       "quota_evidence": state.get("quota_evidence"),
                       "architect_classifications": state.get("architect_classifications"),
                       "architect_status": state.get("architect_status"), "blockers": state.get("blockers"),
+                      "held_deliveries": state.get("held_deliveries") or [],
                       "queue": state.get("queue"), "open_findings": state.get("open_findings"),
                       "lease": ({"epoch": lease.get("epoch"), "holder": lease.get("holder"),
                                  "holder_name": lease.get("holder_name"), "role": lease.get("role"),

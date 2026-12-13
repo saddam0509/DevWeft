@@ -98,7 +98,7 @@ function fakeBackend(controller: ReturnType<typeof createController>, handles: F
   };
 }
 
-function setup(opts: { stallMinutes?: number; maxAttempts?: number } = {}) {
+function setup(opts: { stallMinutes?: number; maxAttempts?: number; leaseTtlMs?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dw-m309-'));
   dirs.push(dir);
   let now = 1_700_000_000_000;
@@ -108,7 +108,7 @@ function setup(opts: { stallMinutes?: number; maxAttempts?: number } = {}) {
     candidates: [freeCandidate()],
     projects: [{ id: 'p1', trainingConsent: true }],
     maxAttempts: opts.maxAttempts ?? 3,
-    leaseTtlMs: 60 * 60_000, // keep lease expiry out of the stall window
+    leaseTtlMs: opts.leaseTtlMs ?? 60 * 60_000, // keep lease expiry out of the stall window
   });
   const handles: FakeHandle[] = [];
   const stops: Array<{ taskId: string; reason: StopReason }> = [];
@@ -397,5 +397,35 @@ test('stalled final attempt escalates once (scenario: Repeated crashes escalate 
 
     await pending.catch(() => {});
     await s.dispatcher.shutdown();
+  } finally { s.store.close(); }
+});
+
+test('a live worker keeps its lease past the lease lifetime (scenario: Live attempt renews its lease)', async () => {
+  const s = setup({ stallMinutes: 15, leaseTtlMs: 60_000 });
+  try {
+    s.controller.createTask({ id: 't1', projectId: 'p1', objective: 'Build', acceptanceCriteria: 'Pass' });
+    s.controller.tick();
+    const pending = s.dispatcher.dispatchLeased();
+    pending.catch(() => {});
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    assert.equal(s.store.getTask('t1')?.status, 'running');
+    const handle = s.handles[0];
+    assert.ok(handle, 'fake worker launched');
+    // Three ticks 40 s apart: 120 s in total, twice the 60 s lease lifetime.
+    for (let i = 0; i < 3; i++) {
+      s.advance(40_000);
+      handle.emit('stdout', 'working…');
+      await s.dispatcher.reconcileAndTick();
+    }
+    const status = s.store.getTask('t1')?.status;
+    const expiries = s.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'transition' && (e.payload as { reason?: string }).reason === 'lease-expiry').length;
+    const launches = s.handles.length;
+    for (const h of s.handles) h.finish(0, 'completed');
+    await pending.catch(() => {});
+    await s.dispatcher.shutdown();
+    assert.equal(status, 'running', 'still running under the first lease');
+    assert.equal(expiries, 0, 'no lease-expiry while the worker is live');
+    assert.equal(launches, 1, 'no second agent launched');
   } finally { s.store.close(); }
 });

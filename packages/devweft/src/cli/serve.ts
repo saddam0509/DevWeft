@@ -496,6 +496,20 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
   // exit mapping and the escalation reasons see it. The task leaves
   // `running` via the controller: -> retryable, or the tick's phase 3
   // fails it when the budget is used (which emits supervision.escalated).
+  // R-C01: a live, unstalled attempt keeps its task lease, renewed with the
+  // lease's own lifetime before the scheduler's expiry sweep; a dead or
+  // stalled worker stops renewing and expires as before.
+  function renewLiveLeases(): void {
+    for (const rec of live.values()) {
+      if (rec.stalled) continue;
+      const lease = store.currentLease(rec.taskId);
+      if (!lease || lease.token !== rec.token) continue;
+      try {
+        store.renewLease(rec.taskId, lease.owner, rec.token, lease.expiry - lease.renewedAt);
+      } catch { /* store closing during shutdown */ }
+    }
+  }
+
   async function checkStalled(): Promise<void> {
     const at = now();
     for (const rec of live.values()) {
@@ -995,6 +1009,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       // before the scheduler tick, so a stalled attempt's exit is mapped
       // through the controller in the same pass.
       await checkStalled();
+      renewLiveLeases();
       controller.tick();
     },
 

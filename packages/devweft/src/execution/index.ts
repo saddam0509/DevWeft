@@ -893,13 +893,14 @@ export interface TaskPromptInput {
 
 // shortcut: the prompt rides one argv element (Linux caps one at 128 KiB); longer contracts are cut, upgrade to a prompt file if tasks grow that large.
 const MAX_PROMPT_CHARS = 64 * 1024;
+const OWNER_NOTES_MAX_CHARS = 8000;
 
 /**
  * R-C02: the worker's prompt is its task contract. Before this the prompt
  * was only "Work on task <id>", and no MCP tool returned the objective, so
  * real agents guessed the task from branch names and earlier commits.
  */
-export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: readonly string[] = []): string {
+export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: ReadonlyArray<string | { text: string; earlier?: boolean }> = []): string {
   const sections: Array<[string, string | null | undefined]> = [
     ['Title', task.title],
     ['Objective', task.objective],
@@ -915,10 +916,18 @@ export function buildTaskPrompt(task: TaskPromptInput, ownerNotes: readonly stri
   }
   if (ownerNotes.length > 0) {
     lines.push('', 'Owner notes (instructions from the project owner for this task; follow them unless they conflict with the contract above or safety rules):');
-    ownerNotes.forEach((n, i) => lines.push(`${i + 1}. ${n}`));
+    // Cap: keep the newest notes within the budget (R-H14).
+    let kept = ownerNotes.map((n) => (typeof n === 'string' ? { text: n, earlier: false } : { text: n.text, earlier: n.earlier === true }));
+    let total = 0;
+    let from = kept.length;
+    while (from > 0 && total + kept[from - 1]!.text.length <= OWNER_NOTES_MAX_CHARS) total += kept[--from]!.text.length;
+    if (from > 0) lines.push('(older notes omitted)');
+    kept = kept.slice(from);
+    kept.forEach((n, i) => lines.push(`${i + 1}. ${n.earlier ? '(earlier) ' : ''}${n.text}`));
   }
   lines.push(
     '',
+    'The owner may add notes while you work: call task.notes after each major step and before task_complete.',
     'When the work meets the acceptance criteria and is committed on this branch, call the DevWeft MCP tool task_complete. Do not change files outside the task, and do not push.',
   );
   const prompt = lines.join('\n');

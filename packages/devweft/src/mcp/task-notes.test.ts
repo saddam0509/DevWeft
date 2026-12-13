@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store/index.ts';
-import { createController, listTaskNotes, markNotesDelivered } from '../controller/index.ts';
+import { createController, listTaskNotes, markNotesDelivered, promptNotes } from '../controller/index.ts';
 import { buildTaskPrompt } from '../execution/index.ts';
 import { handleToolCall, listedToolsFor } from './index.ts';
 
@@ -74,5 +74,63 @@ test('launch marks only the notes it put in the prompt; a note posted meanwhile 
     markNotesDelivered(w.store, 't1', 't1-1', inPrompt);
     const after = listTaskNotes(w.store, 't1');
     assert.deepEqual(after.map((n) => [n.noteId, n.delivered]), [['n1', true], ['n2', false]]);
+  } finally { w.cleanup(); }
+});
+
+test('task_complete with a pending note defers, delivers and records; the second call completes (R-H14)', async () => {
+  const w = world();
+  try {
+    w.note('t1', 'also add docs', 'n1');
+    const r = await handleToolCall(w.ctx, 'task_complete', {});
+    assert.equal(r.ok, true);
+    assert.match(r.text, /Owner notes arrived while you worked[\s\S]*1\. also add docs/);
+    assert.equal(w.store.getTask('t1')?.status, 'running');
+    assert.equal(listTaskNotes(w.store, 't1')[0]?.delivered, true);
+    const ev = w.store.listEvents({ taskId: 't1' }).find((e) => e.kind === 'completion-deferred');
+    assert.deepEqual(ev?.payload, { attemptId: 't1-1', noteIds: ['n1'] });
+    const r2 = await handleToolCall(w.ctx, 'task_complete', {});
+    assert.match(r2.text, /queued for review/);
+    assert.notEqual(w.store.getTask('t1')?.status, 'running');
+  } finally { w.cleanup(); }
+});
+
+test('task_complete without notes is unchanged (R-H14)', async () => {
+  const w = world();
+  try {
+    const r = await handleToolCall(w.ctx, 'task_complete', {});
+    assert.match(r.text, /queued for review/);
+    assert.ok(!w.store.listEvents({ taskId: 't1' }).some((e) => e.kind === 'completion-deferred'));
+  } finally { w.cleanup(); }
+});
+
+test('prompt: instruction line, earlier labels and the cap (R-H14)', () => {
+  assert.match(buildTaskPrompt({ id: 't1', objective: 'X' }), /call task\.notes after each major step and before task_complete/);
+  const p = buildTaskPrompt({ id: 't1', objective: 'X' }, [{ text: 'old', earlier: true }, { text: 'new' }]);
+  assert.match(p, /1\. \(earlier\) old\n2\. new/);
+  const big = buildTaskPrompt({ id: 't1', objective: 'X' }, [{ text: 'a'.repeat(5000) }, { text: 'b'.repeat(5000) }]);
+  assert.match(big, /\(older notes omitted\)\n1\. b{5000}/);
+  assert.ok(!big.includes('aaaa'));
+});
+
+test('promptNotes keeps earlier-delivered notes for a retry and returns only undelivered ones to mark (R-H14)', () => {
+  const w = world();
+  try {
+    w.note('t1', 'one', 'n1');
+    markNotesDelivered(w.store, 't1', 't1-1', listTaskNotes(w.store, 't1'));
+    w.note('t1', 'two', 'n2');
+    const r = promptNotes(w.store, 't1');
+    assert.deepEqual(r.notes, [{ text: 'one', earlier: true }, { text: 'two', earlier: false }]);
+    assert.deepEqual(r.undelivered.map((n) => n.noteId), ['n2']);
+  } finally { w.cleanup(); }
+});
+
+test('task_complete from a stale lease never takes owner notes (R-H14 review)', async () => {
+  const w = world();
+  try {
+    w.note('t1', 'for the live attempt only', 'n1');
+    const stale = { ...w.ctx, token: w.ctx.token + 99, attemptId: 't1-stale' };
+    await handleToolCall(stale, 'task_complete', {}).catch(() => undefined);
+    assert.equal(listTaskNotes(w.store, 't1')[0]?.delivered, false);
+    assert.ok(!w.store.listEvents({ taskId: 't1' }).some((e) => e.kind === 'completion-deferred'));
   } finally { w.cleanup(); }
 });

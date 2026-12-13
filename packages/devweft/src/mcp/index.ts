@@ -187,6 +187,25 @@ export async function handleToolCall(
   args: Record<string, unknown>,
 ): Promise<ToolOutcome> {
   if (tool === 'task_complete') {
+    // R-H14: owner notes that arrived while the worker ran are delivered now; completion waits for the next call.
+    // Only the live lease holder may take them; a stale attempt falls through to completeTask's fencing error.
+    const live = ctx.store.currentLease(ctx.taskId);
+    const isLive = live !== null && live !== undefined && live.owner === ctx.owner && live.token === ctx.token;
+    const pending = !isLive ? [] : takePendingNotes(ctx.store, ctx.taskId, ctx.attemptId ?? `${ctx.taskId}-${ctx.token}`);
+    if (pending.length > 0) {
+      ctx.store.appendEvent({
+        projectId: ctx.store.getTask(ctx.taskId)?.projectId ?? null,
+        taskId: ctx.taskId,
+        kind: 'completion-deferred',
+        actor: 'controller',
+        payload: { attemptId: ctx.attemptId ?? `${ctx.taskId}-${ctx.token}`, noteIds: pending.map((n) => n.noteId) },
+      });
+      return {
+        ok: true,
+        text: 'Owner notes arrived while you worked. Address them, commit, then call task_complete again:\n' + pending.map((n, i) => `${i + 1}. ${n.text}`).join('\n'),
+        data: { status: ctx.store.getTask(ctx.taskId)?.status ?? 'running', deferred: true, notes: pending.map((n) => ({ noteId: n.noteId, text: n.text, at: n.at })) },
+      };
+    }
     ctx.controller.completeTask(ctx.taskId, ctx.owner, ctx.token);
     const row = ctx.store.getTask(ctx.taskId);
     return {

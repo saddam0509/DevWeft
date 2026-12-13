@@ -59,3 +59,9 @@ export function markNotesDelivered(store: Store, taskId: string, attemptId: stri
 export function countPendingNotes(store: Store, taskId: string): number {
   return listTaskNotes(store, taskId).filter((n) => !n.delivered).length;
 }
+
+/** R-H14: every note for a launch prompt, oldest first; ones already delivered to an earlier attempt are flagged. */
+export function promptNotes(store: Store, taskId: string): { notes: Array<{ text: string; earlier: boolean }>; undelivered: TaskNote[] } {
+  const all = listTaskNotes(store, taskId);
+  return { notes: all.map((n) => ({ text: n.text, earlier: n.delivered })), undelivered: all.filter((n) => !n.delivered) };
+}

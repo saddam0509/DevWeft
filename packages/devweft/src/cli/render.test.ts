@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitize, parseConfigValue, jsonLine } from './render.ts';
+import { sanitize, parseConfigValue, jsonLine, humanTaskStatus } from './render.ts';
 import { KEY_SPECS } from '../config/index.ts';
 
 test('sanitize strips CSI/OSC and C0/C1 controls, keeps tab and newline', () => {
@@ -54,4 +54,9 @@ test('jsonLine emits exactly one JSON object per line', () => {
   const line = jsonLine({ id: 't1', status: 'draft' });
   assert.ok(!line.includes('\n'));
   assert.deepEqual(JSON.parse(line), { id: 't1', status: 'draft' });
+});
+
+test('humanTaskStatus labels draft honestly and leaves other states (R-K12 F1)', () => {
+  assert.equal(humanTaskStatus('draft'), 'draft (not yet scheduled)');
+  assert.equal(humanTaskStatus('ready'), 'ready');
 });

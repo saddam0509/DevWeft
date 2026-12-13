@@ -56,6 +56,15 @@ export function sanitize(text: string): string {
   return out;
 }
 
+/**
+ * Human-renderer status word (R-K12 F1). The scheduler promotes `draft` to
+ * `ready` on its next tick (about a second), so a freshly planned task is
+ * honestly labelled; JSON output keeps the raw state.
+ */
+export function humanTaskStatus(status: string): string {
+  return status === 'draft' ? 'draft (not yet scheduled)' : status;
+}
+
 /** One JSON object on exactly one line (no embedded newlines). */
 export function jsonLine(value: unknown): string {
   return JSON.stringify(value);

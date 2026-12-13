@@ -8,4 +8,13 @@
 - [x] 1.6 Screenshots: Playwright vs `vite preview` :4180 (not 4173) — Home + two pages at 1280 and 390, saved under `docs/research/evidence/website-brand-redesign-2026-12-13/`; stop preview afterwards. List retired mark SVGs for owner replacement in the evidence note.
 - [x] 1.7 Finish: claim task finished via Agent Manager; report to architect session 92f67aac (pages changed, narrative outline, motion + reduced-motion evidence, files, check counts, screenshot paths, owner-replacement assets, Skills applied). No commit/push/archive by worker.
 
+### Slice 2 — remaining pages (R-J01, architect brief 2026-12-13)
+
+- [x] 2.1 Page rhythm: every page section keeps the `.wrap` inline gutter (no `padding: … 0` shorthand after `.wrap` at equal specificity — the slice-1 `.proofs` defect class); `.page` lede-to-content gap is an explicit token margin on every route.
+- [x] 2.2 Legacy motion cleanup: remove `.brand-signal*` CSS; give every hover transition the `--motion-fast`/`--motion-ease` token and every one-shot entrance the `--motion-reveal` token; add `--motion-loop`/`--motion-blink` tokens mirroring the ambient thread-flow/cursor replays; delete the duplicate thread-flow keyframe (`arch-thread-flow` superseded by `arch-thread-flow-m16`); one token-driven rule per behaviour. Reduced-motion blocks keep forcing animation/transition off with content in the DOM.
+- [x] 2.3 Platforms honesty (OA-20): macOS card/note state only what is proven — Linux is the verified-on-hardware platform; macOS L1/L2 evidence is GitHub-runner CI, not a real Mac; Windows stays L0. No claim of verified macOS/Windows behaviour. Claim guards updated to pin the new wording; all other claim guards intact.
+- [x] 2.4 Checks: `npm run typecheck`; `npx oxlint --deny-warnings` on changed files; `node scripts/check-boundaries.ts`; `npm run website:test`; `npm run website:build`; `openspec validate website-brand-redesign --strict` (zero warnings). Record exact counts in the evidence note.
+- [x] 2.5 Screenshots: `vite preview` :4180 (not 4173, run from `packages/website`) — every page at 1280 and 390 with `reducedMotion: 'reduce'` plus Home motion captures at both widths, saved under `docs/research/evidence/website-brand-redesign-2026-12-13/`; visually inspect; stop preview afterwards and confirm 4180 free / 4173 untouched.
+- [x] 2.6 Report: send the slice-2 report (pages changed, rhythm/motion summary, Platforms wording, check counts, screenshot paths, Skills applied) to architect session `92f67aac`. No commit/push/merge by worker.
+
 Final: lean-architect review + archive (not worker scope).

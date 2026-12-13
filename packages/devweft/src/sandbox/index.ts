@@ -10,6 +10,13 @@ import { isAbsolute, join, resolve } from 'node:path';
 
 export type SandboxLevel = 'L0' | 'L1' | 'L2';
 
+/** One cross-path read-only file bind (R-M02, #113): existing host file
+ * `source`, bind-mounted read-only onto the sandbox path `target`. */
+export interface ReadOnlyFileBind {
+  source: string;
+  target: string;
+}
+
 export interface SandboxLimits {
   tasksMax?: number;
   memoryMaxBytes?: number;
@@ -49,6 +56,20 @@ export interface SandboxSpec {
    * swappable link. On win32 L0 the list stays advisory.
    */
   protectedPaths?: string[] | undefined;
+  /**
+   * Cross-path read-only file binds (R-M02, #113; ADR-022, ADR-042):
+   * `source` (a host file) bound read-only onto `target` (a different
+   * path inside the sandbox) — how the host `auth.json` stays readable
+   * inside the private per-attempt data dir without ever being writable.
+   * Every mount list above is same-path (source == target); this is the
+   * one cross-path bind. Applies at L1 and sealed L2 (never the L1-only
+   * agent fields), after every writable bind/rule, so no later rule can
+   * re-expose the target writable. Fail-closed like
+   * `protectedPaths`: source and target must each exist as a real
+   * regular file — never a symlink — and differ, or the run refuses.
+   * On win32 L0 the list stays advisory.
+   */
+  readOnlyFileBinds?: ReadOnlyFileBind[] | undefined;
   network?: boolean | undefined;
   env?: Record<string, string> | undefined;
   limits?: SandboxLimits | undefined;
@@ -164,6 +185,36 @@ function firstProtectedRefusal(paths: readonly string[] | undefined, base: strin
   return null;
 }
 
+/** Fail-closed validation for one cross-path read-only file bind (R-M02,
+ * #113): source and target must each exist (lstat) as a real regular
+ * file — never a symlink (the link would let the agent swap the target
+ * path) — and differ. Returns a refusal reason, or null when usable. */
+function readOnlyFileBindRefusal(bind: ReadOnlyFileBind, base: string): string | null {
+  const source = isAbsolute(bind.source) ? bind.source : resolve(base, bind.source);
+  const target = isAbsolute(bind.target) ? bind.target : resolve(base, bind.target);
+  if (source === target) return `read-only file bind ${source} -> ${target} has identical source and target; refusing to launch (fail closed)`;
+  for (const [role, p] of [['source', source], ['target', target]] as const) {
+    let st: ReturnType<typeof lstatSync>;
+    try {
+      st = lstatSync(p);
+    } catch {
+      return `read-only file bind ${role} ${p} does not exist; refusing to launch (fail closed)`;
+    }
+    if (st.isSymbolicLink()) return `read-only file bind ${role} ${p} is a symlink; refusing to launch (fail closed)`;
+    if (!st.isFile()) return `read-only file bind ${role} ${p} is not a regular file; refusing to launch (fail closed)`;
+  }
+  return null;
+}
+
+/** First refusal reason among `binds` (made absolute against `base`), or null. */
+function firstReadOnlyFileBindRefusal(binds: readonly ReadOnlyFileBind[] | undefined, base: string): string | null {
+  for (const b of binds ?? []) {
+    const reason = readOnlyFileBindRefusal(b, base);
+    if (reason !== null) return reason;
+  }
+  return null;
+}
+
 /** Escape a path for an SBPL string literal: backslash first, then quote. */
 export function seatbeltEscape(path: string): string {
   return path.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -261,6 +312,11 @@ export function seatbeltProfile(spec: SandboxSpec, sealed = false, launchCwd?: s
   const protectedPaths = sealed
     ? normalizeSealedMounts(spec.protectedPaths, launchCwd)
     : (spec.protectedPaths ?? []);
+  // R-M02 (#113): cross-path read-only file binds (host auth.json onto
+  // the private data dir). Same-path mount lists cannot express them,
+  // so they ride their own list, at L1 and sealed L2 alike. At L2 the
+  // target literal rules are inert (nothing is writable there).
+  const readOnlyFileBinds = spec.readOnlyFileBinds ?? [];
   const allReadOnly = [...(readOnlyPaths ?? []), ...agentReadOnlyPaths, ...protectedPaths];
   const allWritable = [...(writablePaths ?? []), ...agentWritablePaths];
   const lines: string[] = ['(version 1)', '(deny default)'];
@@ -311,6 +367,14 @@ export function seatbeltProfile(spec: SandboxSpec, sealed = false, launchCwd?: s
   // /dev/null, so the deny is inert but harmless.
   for (const p of protectedPaths) {
     lines.push(`(deny file-write* (subpath "${seatbeltEscape(p)}"))`);
+  }
+  // R-M02 (#113): the read-only file-bind targets are readable and
+  // never writable, shielded after every write allowance above (the
+  // same last-match-wins shape as the protected shields). `literal`,
+  // not `subpath`: a bind is one file, not a tree.
+  for (const b of readOnlyFileBinds) {
+    lines.push(`(allow file-read* (literal "${seatbeltEscape(b.target)}"))`);
+    lines.push(`(deny file-write* (literal "${seatbeltEscape(b.target)}"))`);
   }
   // Exec: the sandboxed command itself (node, git, a shell) must be
   // allowed, otherwise deny-default refuses it. Granted for the system
@@ -753,7 +817,7 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
         child,
         'L0',
         info.label,
-        `L0 reduced isolation: environment cleared to the spec map, whole-tree kill via taskkill /T; writable/read-only paths are advisory at L0 (no mount confinement)${(spec.protectedPaths?.length ?? 0) > 0 ? `; protected executable paths are advisory at L0: ${spec.protectedPaths?.join(', ')}` : ''}`,
+        `L0 reduced isolation: environment cleared to the spec map, whole-tree kill via taskkill /T; writable/read-only paths are advisory at L0 (no mount confinement)${(spec.protectedPaths?.length ?? 0) > 0 ? `; protected executable paths are advisory at L0: ${spec.protectedPaths?.join(', ')}` : ''}${(spec.readOnlyFileBinds?.length ?? 0) > 0 ? `; read-only file binds are advisory at L0: ${(spec.readOnlyFileBinds ?? []).map((b) => `${b.source} -> ${b.target}`).join(', ')}` : ''}`,
         [],
         limitNames,
         null,
@@ -773,7 +837,7 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
           child,
           'L0',
           info.label,
-          'L0 reduced isolation: environment cleared to the spec map, own process group, whole-group kill; writable/read-only paths are advisory at L0 (no mount confinement)',
+          `L0 reduced isolation: environment cleared to the spec map, own process group, whole-group kill; writable/read-only paths are advisory at L0 (no mount confinement)${(spec.readOnlyFileBinds?.length ?? 0) > 0 ? `; read-only file binds are advisory at L0: ${(spec.readOnlyFileBinds ?? []).map((b) => `${b.source} -> ${b.target}`).join(', ')}` : ''}`,
           [],
           limitNames,
           null,
@@ -791,6 +855,10 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
         const base = spec.cwd !== undefined && spec.cwd !== '' ? resolve(spec.cwd) : process.cwd();
         const refusal = firstProtectedRefusal(spec.protectedPaths, base);
         if (refusal !== null) return unavailableHandle(level, info.label, refusal);
+        // R-M02 (#113): same fail-closed gate for the cross-path
+        // read-only file binds — never launch with writable auth.
+        const bindRefusal = firstReadOnlyFileBindRefusal(spec.readOnlyFileBinds, base);
+        if (bindRefusal !== null) return unavailableHandle(level, info.label, bindRefusal);
       }
       // Seatbelt matches resolved paths (/var is /private/var on macOS).
       // Absolute against the LAUNCH cwd first, then resolved: Seatbelt only
@@ -810,6 +878,15 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
         // resolved paths); at L2 sealed the profile drops them anyway.
         agentReadOnlyPaths: real(spec.agentReadOnlyPaths),
         agentWritablePaths: real(spec.agentWritablePaths),
+        // R-M02 (#113): file-bind targets resolve the same way
+        // (Seatbelt matches resolved paths; /var is /private/var). The
+        // fail-closed lstat validation above already refused symlinks
+        // on the spelled paths. Sources are not granted (a direct read
+        // of home needs home read anyway, which deny-default refuses).
+        readOnlyFileBinds: (spec.readOnlyFileBinds ?? []).map((b) => ({
+          source: existsSync(b.source) ? realpathSync(b.source) : b.source,
+          target: existsSync(b.target) ? realpathSync(b.target) : b.target,
+        })),
         // M10-06 (#92): protected paths resolve the same way; the
         // profile shields them at L1 and sealed L2 alike. F2: the
         // fail-closed lstat validation above already refused symlinks
@@ -863,7 +940,7 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
         child,
         'L0',
         info.label,
-        'L0 reduced isolation: environment cleared to the spec map, own process group, whole-group kill; writable/read-only paths are advisory at L0 (no mount confinement)',
+        `L0 reduced isolation: environment cleared to the spec map, own process group, whole-group kill; writable/read-only paths are advisory at L0 (no mount confinement)${(spec.readOnlyFileBinds?.length ?? 0) > 0 ? `; read-only file binds are advisory at L0: ${(spec.readOnlyFileBinds ?? []).map((b) => `${b.source} -> ${b.target}`).join(', ')}` : ''}`,
         wrapped.applied,
         wrapped.unenforced,
         cpuLimit,
@@ -882,6 +959,10 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       const base = spec.cwd !== undefined && spec.cwd !== '' ? resolve(spec.cwd) : process.cwd();
       const refusal = firstProtectedRefusal(spec.protectedPaths, base);
       if (refusal !== null) return unavailableHandle(level, info.label, refusal);
+      // R-M02 (#113): same fail-closed gate for the cross-path
+      // read-only file binds — never launch with writable auth.
+      const bindRefusal = firstReadOnlyFileBindRefusal(spec.readOnlyFileBinds, base);
+      if (bindRefusal !== null) return unavailableHandle(level, info.label, bindRefusal);
     }
     // L2 sealed: note any home-covering mounts the argv excluded
     // (compared after the same launch-cwd resolution the argv applies).
@@ -980,6 +1061,29 @@ export function bubblewrapArgv(spec: SandboxSpec, bwrapPath: string, sealed = fa
       continue;
     }
     argv.push('--ro-bind', p, p);
+  }
+  // R-M02 (#113, ADR-022/ADR-042): cross-path read-only file binds
+  // (host auth.json onto the private data dir) shielded LAST — after
+  // every writable bind above, protected shields included — so no
+  // later rule can re-expose the target writable. Deliberately NOT
+  // passed through excludeHomeCoveringMounts: the source lives under
+  // home, but a single-file bind does not re-expose home (that filter
+  // exists to stop broad mounts). Invalid binds are skipped here —
+  // the runner refuses the launch fail-closed before spawning.
+  for (const b of spec.readOnlyFileBinds ?? []) {
+    const source = isAbsolute(b.source) ? b.source : resolve(spec.cwd ?? process.cwd(), b.source);
+    const target = isAbsolute(b.target) ? b.target : resolve(spec.cwd ?? process.cwd(), b.target);
+    if (source === target) continue;
+    let usable = true;
+    for (const p of [source, target]) {
+      try {
+        const st = lstatSync(p);
+        if (st.isSymbolicLink() || !st.isFile()) usable = false;
+      } catch {
+        usable = false;
+      }
+    }
+    if (usable) argv.push('--ro-bind', source, target);
   }
   argv.push('--clearenv');
   for (const [k, v] of Object.entries(spec.env ?? {})) argv.push('--setenv', k, v);

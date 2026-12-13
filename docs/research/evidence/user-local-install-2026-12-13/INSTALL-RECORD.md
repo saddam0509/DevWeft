@@ -317,3 +317,13 @@ Rebuilt by the lead architect from `docs/foundation` at `807f3f0`, which include
   - `devweft tui` in `devweft-demo-tui` renders the Mission Control header, machine pane and two-row key bar.
 - Web UI check (Playwright, loopback, one-time `devweft ui` link): grouped sidebar and flat light surfaces render. On this empty home the four tiles read "— unknown", which is correct because no task data exists. A second page load with the same link shows "This DevWeft UI link has expired", which is the expected single-use behaviour.
 - Not rerun here: the npm-prefix side install (§4.1 caveat unchanged). That is R-L02 (full hands-on E2E on this install).
+
+### 8.1 Security review follow-up on the prefix (R-M01 F-02, F-04)
+
+Applied by the lead architect on 2026-12-13 after the reinstall:
+
+- **F-02:** the prefix root, `release/`, `npm-prefix/`, `website/` and `disposable-repo/` were changed `775` → `750`, `bin/` → `700` and `serve.log` `664` → `640`. The R-L02 scratch folders (`devweft-home-rl02*`, `rl02-disposable`) were already `700` or worker-owned and were left alone.
+  - Recommended install step: `chmod 750 <prefix> && chmod 700 <prefix>/bin`.
+- **F-04:** the build's own `dist/SHA256SUMS` is copied to `bin/SHA256SUMS` (`0600`). `cd ~/.local/opt/devweft-review/bin && sha256sum -c SHA256SUMS` prints `devweft: OK` for `8057345c…`.
+  - Recommended install step: copy `dist/SHA256SUMS` beside the binary on every (re)install.
+- **F-03** (log files `664`) is fixed in code by R-M05 (`8ad0822`). It takes effect in this prefix at the next rebuild. Log files that already exist keep their mode until rotation.

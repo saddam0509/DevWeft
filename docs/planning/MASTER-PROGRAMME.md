@@ -82,12 +82,12 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-D04 | Rejection notice typo `b03d4d16` | H | P2 | — | Integrated | merged `3004ec4` |
 | R-D05 | Reconcile finished/idle OpenCode sessions | D | P0 | — | Done | 7 workers kill→archive (work verified integrated or preserved); 7 empty groups deleted; kept `c5ba1b22` (M10-06 correction) |
 | R-D06 | Branch/worktree cleanup to 3 permanent branches | D | P1 | — | Verified | `main`, `docs/foundation`, `website` (created from foundation 1c559a8); ~190 merged branches/worktrees removed; evidence `branch-cleanup-2026-12-13/` |
-| R-A01 | Independent architecture/product/requirements audit | A | P1 | — | Review | evidence `architecture-product-audit-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
-| R-F01 | UX research + personas/journeys | F | P1 | — | Review | evidence `ux-research-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
+| R-A01 | Independent architecture/product/requirements audit | A | P1 | — | Done | evidence committed (3cae5a1); its §6 recommendations are all register rows now Integrated |
+| R-F01 | UX research + personas/journeys | F | P1 | — | Done | evidence committed (eff202c); fed R-G01/R-H01/R-I01/R-J01 |
 | R-G01 | Brand design system: one token source for web, website, TUI | G | P0 | — | Integrated | merged `e9d3c39` (brand.tokens.json + parity tests; web 366/0, website 77/0, TUI 76/0); change stays open for logo derivatives 5.1/5.2 (owner-approved emblem) |
 | R-K01 | Real user-local install (~/.local) + review instances | K | P0 | — | Verified | SEA at `~/.local/opt/devweft-review/bin/devweft`, on PATH via `~/.local/bin/devweft`; owner instance on default data dir (backup `~/.local/share/devweft.bak-2026-12-13`); controller `127.0.0.1:46559`; rebuild after next integrations |
 | R-L01 | Human-style E2E on installed product | L | P1 | R-K01 | Verified | evidence `installed-e2e-2026-12-13/REPORT.md` accepted (epoch 13); D1/D2/D4 fixed in binary; D3 papercut noted; commit when keyboard allows |
-| R-M01 | Baseline security review | M | P1 | — | Review | evidence `baseline-security-review-2026-12-13/REPORT.md` accepted (epoch 13); macOS/Windows evidence is OA-25; commit when keyboard allows |
+| R-M01 | Baseline security review | M | P1 | — | Done | evidence committed (3cae5a1); F-01 → M10-06 (R-D01), F-02/F-04 fixed on the prefix (INSTALL-RECORD §8.1), F-03 → R-M05; macOS/Windows evidence is OA-25 |
 | R-M02 | Sandbox F3: OpenCode snapshot git config in writable data dir → host code execution | M | P0 | R-D01 | Integrated | #113 closed; private per-attempt XDG_DATA_HOME (verified vs OpenCode 2.4.4); archived `sandbox-private-agent-data` (`8e21457`); check 2084 pass / 0 fail; Linux-only (OA-25) |
 | R-M03 | Sandbox F4: host git on agent worktrees runs agent-controlled fsmonitor/hooks | M | P0 | — | Integrated | #114 closed; merged + archived `host-git-hardening` (`c1dd90c`); check 2057 pass / 0 fail; 7 regression tests incl. unhardened control |
 | R-B05 | Agent CLIs that gate commit/merge on the keyboard (Grok, Codex) cannot integrate as lease holders; owner had to commit by hand 3 times on 2026-12-13 | B | P0 | — | Blocked | owner decision OA-23 |
@@ -98,6 +98,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-K02 | Rebuild SEA from integrated revision, reinstall to ~/.local/opt/devweft-review, restart owner instances | K | P0 | R-H01, R-I01, R-J01, R-M02, R-M03 | Integrated | SEA `8057345c…` from 807f3f0 installed atomically (old kept as `devweft.f9afcdf`); serve :35169 + TUI restarted on it; INSTALL-RECORD §8 |
 | R-L02 | Human-style E2E on reinstalled product (Playwright installed Web UI + website, PTY TUI) | L | P0 | R-K02 | In Progress | worker impl-r-l02-e2e-rerun (4f9cc828), IMPL 1c3c1ed2 / REVIEW 64185eec, worktree r-l02-installed-e2e-rerun at aebbdcd |
 | R-M04 | Leak guard fails open when git fails (#115) | M | P1 | R-M03 | Integrated | scanned/unavailable result; completion refuses on unavailable; base commit recorded at checkout (existing column), merge-base fallback for legacy rows; check 2121/0; archived |
+| R-M05 | Log files created owner-only 0600 (R-M01 F-03) | M | P1 | R-M01 | Integrated | logger creates controller and worker logs `0600`; test fails before the fix under umask 0002; check 2122/0; archived `log-files-owner-only` |
 | R-B07 | Flaky TUI test "renders bounded events"; refused transition shown as `? → ?` | I | P2 | R-I01 | Integrated | bounded output wait (20/20, 5/5); serve.ts refusal now carries from/to; archived `transition-refused-states` |
 
 ## 5. Owner-only items (consolidated)

@@ -1,0 +1,42 @@
+D E V W E F T v0.1.0                                            ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 01:19:41 AM
+Help — DevWeft mission control
+theme: dark · no-colour
+q / Ctrl-C  quit
+Tab / Shift-Tab  cycle panes (Tasks · Detail · Log · Events)
+1 / 2 / 3 / 4  jump to Tasks · Detail · Log · Events
+↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)
+PageUp / PageDown  scroll
+Enter  task detail (timeline · diff · evidence · raw JSON)
+: / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · setup)
+/  filter board and agents
+?  this help
+t  cycle theme (dark · light · high-contrast)
+f  toggle focus mode (inside a review confirmation: verdict fail)
+a  approve (scoped, two-step confirm)
+i  integrate locally (two-step confirm)
+r  review (two-step confirm)
+R  retry · p  pause
+NO_COLOR / reduced-motion: no colour baked in; status stays textual
+demo                                                             │ ○ t1  [ready]
+▸ + t1 ready  Add a greeting                                 3m ago│ next action 3 tasks ready to start
+  ↳ attempt 0 · queue-reconciled                                 │ project demo
+  + t2 ready  Package scripts                                3m ago│ branch task/t1-t1
+  + t3 ready  Docs pass                                      3m ago│ checkout /tmp/claude-1000/s/420666277159/scratchpad/acc.E2NR/home/data/checkou……
+                                                                 │ model —
+                                                                 │ role —
+                                                                 │ [ready]  started 3m ago
+                                                                 │ timeline
+                                                                 │ ● · queue-reconciled · 01:16 AM
+                                                                 │ live log — t1
+                                                                 │ · queue-reconciled
+                                                                 │ ○ t1 draft → ready (scheduler) · draft-complete
+                                                                 │ ○ t2 draft → ready (scheduler) · draft-complete
+                                                                 │ ○ t3 draft → ready (scheduler) · draft-complete
+                                                                 │ · t1 no-eligible-candidate
+                                                                 │ · t2 no-eligible-candidate
+                                                                 │ · t3 no-eligible-candidate
+                                                                 │ · queue-reconciled
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │

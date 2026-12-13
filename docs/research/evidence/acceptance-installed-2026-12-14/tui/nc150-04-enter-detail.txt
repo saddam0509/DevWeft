@@ -1,0 +1,42 @@
+D E V W E F T v0.1.0                                            ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 01:19:44 AM
+detail:
+task: t1
+status: ready
+project: demo
+branch: task/t1-t1
+attempt: 0
+title: Add a greeting
+created: 2026-12-13T19:16:40.326Z
+raw events (detail only):
+transition 2 {"from":"draft","to":"ready","reason":"draft-complete"}
+no-eligible-candidate 5 {"reasons":[],"candidateCount":0}
+demo                                                             │ ○ t1  [ready]
+▸ + t1 ready  Add a greeting                                 3m ago│ next action 3 tasks ready to start
+  ↳ attempt 0 · queue-reconciled                                 │ project demo
+  + t2 ready  Package scripts                                3m ago│ branch task/t1-t1
+  + t3 ready  Docs pass                                      3m ago│ checkout /tmp/claude-1000/s/420666277159/scratchpad/acc.E2NR/home/data/checkou……
+                                                                 │ model —
+                                                                 │ role —
+                                                                 │ [ready]  started 3m ago
+                                                                 │ timeline
+                                                                 │ ● · queue-reconciled · 01:16 AM
+                                                                 │ live log — t1
+                                                                 │ · queue-reconciled
+                                                                 │ ○ t1 draft → ready (scheduler) · draft-complete
+                                                                 │ ○ t2 draft → ready (scheduler) · draft-complete
+                                                                 │ ○ t3 draft → ready (scheduler) · draft-complete
+                                                                 │ · t1 no-eligible-candidate
+                                                                 │ · t2 no-eligible-candidate
+                                                                 │ · t3 no-eligible-candidate
+                                                                 │ · queue-reconciled
+                                                                 │
+                                                                 │
+                                                                 │
+machine                                                          │ runs
+cpu   █████░░░░░ 52% · load 4.18                                 │ free 0
+mem   █████░░░░░ 46% · 14.0 GB / 30.5 GB                         │ paid 0
+swap  —————————— —                                               │ agent time —
+disk  ███░░░░░░░ 31% · 10.5 GB free / 15.3 GB                    │ last update 2s ago
+workers cap ?↔?                                                  │ providers —
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█▁▁▁                            │
+Esc back · ↑↓ scroll detail · a approve

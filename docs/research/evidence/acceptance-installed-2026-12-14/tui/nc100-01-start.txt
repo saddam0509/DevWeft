@@ -1,0 +1,30 @@
+D E V W E F T v0.1.0       ◐ 0 running · ◆ 0 review · ● 0 done all projects ● connected 01:19:49 AM
+tabs: [tasks]  detail  log  events
+demo
+▸ ○ t1 ready  Add a greeting                                                                  3m ago
+  ↳ attempt 0 · queue-reconciled
+  ○ t2 ready  Package scripts                                                                 3m ago
+  ○ t3 ready  Docs pass                                                                       3m ago
+
+
+
+
+
+
+
+
+○ t1  [ready]
+next action 3 tasks ready to start
+project demo
+branch task/t1-t1
+checkout /tmp/claude-1000/s/420666277159/scratchpad/acc.E2NR/home/data/checkouts/demo/t1
+model —
+role —
+[ready]  started 3m ago
+timeline
+● · queue-reconciled · 01:16 AM
+live log — t1
+· t2 no-eligible-candidate
+· t3 no-eligible-candidate
+cpu 50% · mem 46% · workers cap ?↔? · ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed
+ Mission  · a approve · i integrate · r review · f focus · Tab pane · q quit            · received 8

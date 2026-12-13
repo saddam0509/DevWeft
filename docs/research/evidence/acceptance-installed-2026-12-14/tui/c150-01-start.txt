@@ -1,0 +1,42 @@
+D E V W E F T v0.1.0                                            ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed all projects ● connected 01:19:20 AM
+demo                                                             │ ○ t1  [ready]
+▸ + t1 ready  Add a greeting                                 2m ago│ next action 3 tasks ready to start
+  ↳ attempt 0 · queue-reconciled                                 │ project demo
+  + t2 ready  Package scripts                                2m ago│ branch task/t1-t1
+  + t3 ready  Docs pass                                      2m ago│ checkout /tmp/claude-1000/s/420666277159/scratchpad/acc.E2NR/home/data/checkou……
+                                                                 │ model —
+                                                                 │ role —
+                                                                 │ [ready]  started 2m ago
+                                                                 │ timeline
+                                                                 │ ● · queue-reconciled · 01:16 AM
+                                                                 │ live log — t1
+                                                                 │ · queue-reconciled
+                                                                 │ ○ t1 draft → ready (scheduler) · draft-complete
+                                                                 │ ○ t2 draft → ready (scheduler) · draft-complete
+                                                                 │ ○ t3 draft → ready (scheduler) · draft-complete
+                                                                 │ · t1 no-eligible-candidate
+                                                                 │ · t2 no-eligible-candidate
+                                                                 │ · t3 no-eligible-candidate
+                                                                 │ · queue-reconciled
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+                                                                 │
+machine                                                          │ runs
+cpu   ███████░░░ 67% · load 5.34                                 │ free 0
+mem   █████░░░░░ 46% · 14.1 GB / 30.5 GB                         │ paid 0
+swap  —————————— —                                               │ agent time —
+disk  ███░░░░░░░ 31% · 10.5 GB free / 15.3 GB                    │ last update 2s ago
+workers cap ?↔?                                                  │ providers —
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█▁▁                            │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · f focus · : palette
+↑/k ↓/j move · Tab pane · 1/2/3/4 panes · / filter · t theme · ? keys · q quit · received 8

@@ -1,11 +1,10 @@
-// Home route (M14 task 2.1; M16 task 3.1): split hero with
+// Home route (M14 task 2.1; M16 task 3.1; R-J03 brand-guide §02): centred hero with
 // brand-level DevWeft signal, one h1, one hard fact from VISION/README,
-// absolute GitHub docs/foundation CTAs, and the verified dashboard
-// screenshot in an app-frame. The first viewport stays brand + headline
-// + one fact + CTA group + that one dominant visual; the hero carries
-// the one-shot enter marker, while TerminalStage, the live UiFragment
-// board, and the tasks screenshot each sit in their own section below
-// the fold. Claims stay inside VISION.md/README.md.
+// absolute GitHub docs/foundation CTAs, then the four-node flow panel and
+// the verified dashboard screenshot in an app-frame, full content width.
+// The hero carries the one-shot enter marker; TerminalStage, the live
+// UiFragment board, and the tasks screenshot each sit in their own
+// section below. Claims stay inside VISION.md/README.md.
 import { PRODUCT_ASSETS } from '../assets.ts';
 import { TerminalStage } from '../components/TerminalStage.tsx';
 import { UiFragment } from '../components/UiFragment.tsx';
@@ -13,35 +12,49 @@ import { UiFragment } from '../components/UiFragment.tsx';
 export function Home() {
   return (
     <>
-      <section className="hero hero-split wrap" aria-labelledby="page-title" data-enter>
-        <div>
-          <h1 id="page-title" tabIndex={-1}>
-            One workflow. Many agents. You stay in control.
-          </h1>
-          <p className="lede">
-            Coordinate AI coding agents, manage development tasks and inspect progress
-            from one workspace — on the providers you already use.
-          </p>
-          <p className="hero-fact">
-            A single local controller owns the task store on your machine — no mandatory
-            cloud account and no paid DevWeft subscription.
-          </p>
-          <div className="cta-row">
-            <a
-              className="cta"
-              href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md"
-            >
-              Get started
-            </a>
-            <a className="cta-secondary" href="#/how-it-works">
-              See it in action
-            </a>
-          </div>
-          <p className="capture-note">
-            Screenshots on this page are captured from the current build.
-          </p>
+      <section className="hero hero-center wrap" aria-labelledby="page-title" data-enter>
+        <p className="eyebrow">Open-source AI development orchestration</p>
+        <h1 id="page-title" tabIndex={-1}>
+          One workflow. Many agents.<br />
+          <span className="accent">You stay in control.</span>
+        </h1>
+        <p className="lede">
+          Coordinate AI coding agents, manage development tasks and inspect progress
+          from one workspace — on the providers you already use.
+        </p>
+        <div className="cta-row">
+          <a
+            className="cta"
+            href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md"
+          >
+            Get started
+          </a>
+          <a className="cta-secondary" href="#/how-it-works">
+            See it in action
+          </a>
         </div>
+        <p className="hero-fact">
+          A single local controller owns the task store on your machine — no mandatory
+          cloud account and no paid DevWeft subscription.
+        </p>
+        <p className="capture-note">
+          Screenshots on this page are captured from the current build.
+        </p>
+      </section>
 
+      <section className="wrap flow-section" aria-labelledby="flow-title">
+        <div className="flow-panel">
+          <h2 id="flow-title" className="flow-title">How orchestration works</h2>
+          <ol className="flow">
+            <li><strong>Goal</strong><small>Owner</small></li>
+            <li><strong>Plan</strong><small>Architect</small></li>
+            <li><strong>Execute</strong><small>Workers</small></li>
+            <li><strong>Verify</strong><small>Review</small></li>
+          </ol>
+        </div>
+      </section>
+
+      <section className="wrap home-shot-section" aria-label="Product screenshot">
         <figure className="app-frame home-app-frame">
           <div className="app-frame-bar" aria-hidden="true">
             <span className="app-frame-title">DevWeft — local controller</span>

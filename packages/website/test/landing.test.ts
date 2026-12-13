@@ -58,7 +58,7 @@ test('hero presents DevWeft as the primary brand signal with a text wordmark (R-
   const nav = read('src/components/Nav.tsx');
   const footer = read('src/components/Footer.tsx');
   const home = read('src/pages/Home.tsx');
-  assert.match(nav, /<span className="brand-name">DevWeft<\/span>/);
+  assert.match(nav, /<span className="brand-name">Dev<span className="brand-weft">Weft<\/span><\/span>/);
   assert.match(footer, /footer-wordmark-text/);
   assert.doesNotMatch(nav, /brand\/devweft-(?:mark|wordmark)\.svg/);
   assert.doesNotMatch(home, /brand\/devweft-mark\.svg/);

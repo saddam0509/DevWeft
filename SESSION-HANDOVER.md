@@ -22,11 +22,11 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 - Watchdog runs the R-B04 build (sha `97a89fa2…`, matching the tree).
 
 **Owner review environment** (keep it running; never use it for QA):
-- Installed SEA `~/.local/opt/devweft-review/bin/devweft`, rebuilt from `041a7d0` (R-K04, with the R-C01 and R-M06 fixes; `bin/SHA256SUMS` beside it). Earlier builds are kept as `bin/devweft.f76683a5`, `bin/devweft.8057345c` and `bin/devweft.f9afcdf` for rollback.
+- Installed SEA `~/.local/opt/devweft-review/bin/devweft`, rebuilt from `ef04f96` (R-K05: R-C01, R-M06, R-L03, R-L04; `bin/SHA256SUMS` beside it). Earlier builds are kept as `bin/devweft.041a7d0`, `bin/devweft.f76683a5`, `bin/devweft.8057345c` and `bin/devweft.f9afcdf` for rollback.
 - Prefix modes tightened (R-M01 F-02).
 - Data lives in the default dirs; backups are `~/.local/share/devweft.bak-2026-12-13` and `~/.config/devweft.bak-2026-12-13`.
 - Managed terminals:
-  - `devweft-demo-serve`: `devweft serve` → `http://127.0.0.1:38713` (sign in with `devweft ui`; each link works once).
+  - `devweft-demo-serve`: `devweft serve` → `http://127.0.0.1:44299` (sign in with `devweft ui`; each link works once).
   - `devweft-demo-tui`: `devweft tui` (Mission Control).
   - `devweft-website-preview`: `vite preview` → `http://127.0.0.1:4173/`, serving the slice-3 build.
 
@@ -57,8 +57,10 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
   - **R-M06:** OpenCode ran in the user's unsandboxed background service; `--standalone` plus a `service.json` mask; `opencode-sandbox-standalone`.
 - The owner's installed binary (R-K03) predates both fixes: reinstall it next (R-K04).
 
+**Since then:** R-L03 (user-only `sandboxToolchainPaths` binds owner-chosen toolchain folders read-only; a real re-run ran `npm test` with the nvm `node`) and R-L04 (workers commit as `DevWeft Worker`) are integrated, then installed as R-K05. #112 and #92 are closed; a status note is posted on #29.
+
 **Next:**
-1. R-K04 done (serve at http://127.0.0.1:38713).
+1. R-K04 done (serve at http://127.0.0.1:44299).
 2. OA-23 done: standby architects integrate with `~/.local/bin/devweft-lease-git` (AGENTS.md § Git). A live Codex commit through it is still unverified (Codex quota).
 3. OA-24 draft built: `docs/brand/oa-24-review/review.html`; waiting for owner review. On approval, wire it into the website (favicon, og:image, nav) and the Web UI, then close brand-design-system 5.1/5.2.
 

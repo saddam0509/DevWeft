@@ -344,3 +344,10 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Rollback copy:** the previous R-K03 binary is kept as `bin/devweft.f76683a5`.
 - **Serve:** restarted in terminal `devweft-demo-serve`; it now listens on `http://127.0.0.1:38713`. The TUI (`devweft-demo-tui`) reconnected without a restart. `devweft status` reports controller 0.1.0, API 1.0.0.
 - **Not rebuilt:** the website preview build the owner is reviewing (http://127.0.0.1:4173/).
+
+## 11. R-K05 reinstall (R-L03 toolchain folders, R-L04 worker git identity)
+
+- **Built from:** `ef04f96`. SHA-256 `95c07baa5b4937a1df0bfda967982ddf0a90a830581724ef993b0c72c9a2b291`; `sha256sum -c` OK; mode 0700.
+- **Rollback copy:** the previous R-K04 binary is kept as `bin/devweft.041a7d0`.
+- **Serve:** restarted in `devweft-demo-serve`; it now listens on `http://127.0.0.1:44299`.
+- **Settings left alone:** `sandboxToolchainPaths` is not set on the owner's install, because exposing folders is the owner's choice. `devweft doctor` shows the suggested command.

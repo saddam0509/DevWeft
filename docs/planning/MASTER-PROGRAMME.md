@@ -91,13 +91,14 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-M02 | Sandbox F3: OpenCode snapshot git config in writable data dir → host code execution | M | P0 | R-D01 | Integrated | #113 closed; private per-attempt XDG_DATA_HOME (verified vs OpenCode 2.4.4); archived `sandbox-private-agent-data` (`8e21457`); check 2084 pass / 0 fail; Linux-only |
 | R-M03 | Sandbox F4: host git on agent worktrees runs agent-controlled fsmonitor/hooks | M | P0 | — | Integrated | #114 closed; merged + archived `host-git-hardening` (`c1dd90c`); check 2057 pass / 0 fail; 7 regression tests incl. unhardened control |
 | R-B05 | Agent CLIs that gate commit/merge on the keyboard (Grok, Codex) cannot integrate as lease holders; owner had to commit by hand 3 times on 2026-12-13 | B | P0 | — | Backlog | decide per-CLI non-interactive policy within existing approvals; document in AGENTS.md |
-| R-B06 | Pre-existing failure: "L1 sandbox dies with its parent" (`sandbox.test.ts`) fails on docs/foundation | C | P1 | — | In Progress | worker on `task/r-b06-sandbox-parent-death` |
+| R-B06 | "L1 sandbox dies with its parent" failed when run alone | C | P1 | — | Integrated | root cause: launcher import built from process.cwd(); test-only fix, product already passes --die-with-parent; 5/5 isolated runs pass |
 | R-H01 | Web UI Control Center redesign (MM-14) | H | P0 | R-G01 | In Progress | worker `6550dc87`, OpenSpec `webui-control-center` |
 | R-I01 | TUI Mission Control (MM-15) | I | P0 | R-G01 | In Progress | worker `70cf7f5d`, OpenSpec `tui-mission-control` |
 | R-J01 | Website redesign on the brand (MM-16) | J | P1 | R-G01 | In Progress | slice 1 (chrome, hero, logo policy) integrated `2c217a0` after one correction round; `website` branch synced; slice 2 (remaining 7 pages) with worker `45f413fa` |
 | R-K02 | Rebuild SEA from integrated revision, reinstall to ~/.local/opt/devweft-review, restart owner instances | K | P0 | R-H01, R-I01, R-J01, R-M02, R-M03 | Backlog | after the redesign wave |
 | R-L02 | Human-style E2E on reinstalled product (Playwright installed Web UI + website, PTY TUI) | L | P0 | R-K02 | Backlog | evidence per task |
 | R-M04 | Leak guard fails open when git fails (#115) | M | P1 | R-M03 | In Progress | worker `02cf5ba0`, OpenSpec `leak-scan-fail-closed` |
+| R-B07 | Flaky TUI test "renders bounded events" (failed once in a full run, passes alone) | I | P2 | R-I01 | Backlog | revisit after TUI Mission Control merges |
 
 ## 5. Owner-only items (consolidated)
 

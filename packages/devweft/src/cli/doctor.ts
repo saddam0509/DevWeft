@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots, OwnerOnlyDirCheck } from '../platform/index.ts';
 import { createSandboxBackend, platformTier } from '../sandbox/index.ts';
-import { agentManagerDefinition, opencodeDefinition, resolveAgentHomeFolders, resolveAgentLaunchPaths, resolveTokenEconomizerBinds } from '../execution/index.ts';
+import { agentManagerDefinition, opencodeDefinition, resolveAgentHomeFolders, resolveAgentLaunchPaths, resolveAgentProtectedPaths, resolveTokenEconomizerBinds } from '../execution/index.ts';
 import type { AgentCliDefinition } from '../execution/index.ts';
 import { createRedactor } from '../log/index.ts';
 import { loadConfig } from '../config/index.ts';
@@ -216,13 +216,16 @@ export function gatewayTokenDoctorInfo(configRoot: string, options?: DoctorAclOp
  * sign-in/data folders. Resolved for this host; missing folders are
  * omitted by the resolver. Names only — doctor never reads contents.
  */
-function agentPathsL1Info(env: Record<string, string | undefined>, home: string | undefined): Array<{ definitionId: string; readOnly: string[]; writable: string[] }> {
+function agentPathsL1Info(env: Record<string, string | undefined>, home: string | undefined): Array<{ definitionId: string; readOnly: string[]; writable: string[]; protected: string[] }> {
   const definitions: AgentCliDefinition[] = [opencodeDefinition(), agentManagerDefinition()];
   return definitions.map((def) => {
     const folders = resolveAgentHomeFolders(def, home === undefined ? { env } : { env, home });
     const launch = resolveAgentLaunchPaths(def, home === undefined ? { pathEnv: env.PATH ?? '' } : { pathEnv: env.PATH ?? '', home });
     const readOnly = [...new Set([...folders.readOnlyPaths, ...launch.readOnlyPaths])];
-    return { definitionId: def.id, readOnly, writable: folders.writablePaths };
+    // M10-06 (#92, ADR-042): protected executable subpaths the sandbox
+    // keeps read-only inside the writable folders (existing paths only).
+    const protectedPaths = resolveAgentProtectedPaths(def, home === undefined ? { env } : { env, home });
+    return { definitionId: def.id, readOnly, writable: folders.writablePaths, protected: protectedPaths };
   });
 }
 
@@ -356,7 +359,9 @@ export async function runDoctor(options: DoctorOptions, io: CliIo): Promise<numb
       io.stdout(`    ${sanitize(agent.definitionId)}:\n`);
       for (const p of agent.readOnly) io.stdout(`      read-only: ${sanitize(p)}\n`);
       for (const p of agent.writable) io.stdout(`      writable:  ${sanitize(p)}\n`);
-      if (agent.readOnly.length === 0 && agent.writable.length === 0) io.stdout('      (none on this host)\n');
+      // M10-06 (#92, ADR-042): protected executable subpaths stay read-only.
+      for (const p of agent.protected) io.stdout(`      protected: ${sanitize(p)}\n`);
+      if (agent.readOnly.length === 0 && agent.writable.length === 0 && agent.protected.length === 0) io.stdout('      (none on this host)\n');
     }
     // M10-01 (ADR-042): TokenEconomizer binds at L1/L2 — state folder
     // read-write when present, OpenCode plugin folder read-only when

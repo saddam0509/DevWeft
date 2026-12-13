@@ -284,6 +284,69 @@ test('seatbelt L2 profile: agent path fields never grant home folders (sealed un
   assert.doesNotMatch(profile, /\(allow network\*\)/);
 });
 
+// ---------- protected executable paths (M10-06, #92) ----------
+
+test('seatbelt L1 profile: protected subfolder of a writable folder is deny-write after the allows', () => {
+  const profile = seatbeltProfile({
+    command: '/bin/true',
+    writablePaths: ['/home/user/ws'],
+    agentWritablePaths: ['/home/user/.cache/opencode'],
+    protectedPaths: ['/home/user/.cache/opencode/bin'],
+    network: false,
+    env: {},
+  });
+  // Usable inside the sandbox: read, exec and map-executable granted.
+  assert.match(profile, /\(allow file-read\* \(subpath "\/home\/user\/\.cache\/opencode\/bin"\)\)/);
+  assert.match(profile, /\(allow process-exec\* \(subpath "\/home\/user\/\.cache\/opencode\/bin"\)\)/);
+  assert.match(profile, /\(allow file-map-executable \(subpath "\/home\/user\/\.cache\/opencode\/bin"\)\)/);
+  // The parent folder stays writable...
+  assert.match(profile, /\(allow file-write\* \(subpath "\/home\/user\/\.cache\/opencode"\)\)/);
+  // ...but the protected subfolder gets a trailing deny-write (last rule wins).
+  const deny = '(deny file-write* (subpath "/home/user/.cache/opencode/bin"))';
+  assert.ok(profile.includes(deny), `missing deny-write:\n${profile}`);
+  const denyIdx = profile.indexOf(deny);
+  const allowIdx = profile.indexOf('(allow file-write* (subpath "/home/user/.cache/opencode"))');
+  assert.ok(denyIdx > allowIdx, 'deny-write must come after the parent write allowance');
+  assert.doesNotMatch(profile, /\(allow file-write\* \(subpath "\/home\/user\/\.cache\/opencode\/bin"\)\)/);
+});
+
+test('seatbelt L1 profile: ordinary writable parent is denied too (not only agent fields)', () => {
+  const profile = seatbeltProfile({
+    command: '/bin/true',
+    writablePaths: ['/home/user/.tokeneconomizer'],
+    protectedPaths: ['/home/user/.tokeneconomizer/bin'],
+    network: false,
+    env: {},
+  });
+  assert.ok(profile.includes('(deny file-write* (subpath "/home/user/.tokeneconomizer/bin"))'));
+});
+
+test('seatbelt L2 sealed profile: protected paths stay read-only, no write allowance', () => {
+  const profile = seatbeltProfile(
+    {
+      command: '/bin/true',
+      writablePaths: ['/home/user/.cache/opencode'],
+      protectedPaths: ['/home/user/.cache/opencode/bin'],
+      network: true,
+      env: {},
+    },
+    true,
+  );
+  const writeLines = profile.split('\n').filter((l) => l.includes('file-write'));
+  assert.deepEqual(writeLines, [
+    '(allow file-write* (literal "/dev/null"))',
+    '(deny file-write* (subpath "/home/user/.cache/opencode/bin"))',
+  ]);
+});
+
+test('seatbelt profile: absent protected path emits nothing', () => {
+  const base = { command: '/bin/true', writablePaths: ['/tmp/ws'], network: false, env: {} };
+  const withEmpty = seatbeltProfile({ ...base, protectedPaths: [] });
+  const without = seatbeltProfile({ ...base });
+  assert.equal(withEmpty, without);
+  assert.doesNotMatch(without, /deny file-write\* \(subpath "\/home\/user\/\.cache\/opencode\/bin"\)/);
+});
+
 test('Seatbelt profile uses only operation names sandbox-exec accepts (CI on macos-latest rejected posix-shm-read*)', () => {
   const profile = seatbeltProfile({ command: '/bin/echo', writablePaths: ['/tmp/wt'] });
   assert.match(profile, /\(allow ipc-posix-shm-read\*\)/);

@@ -372,3 +372,9 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Built from:** `648313c`. SHA-256 `c84b99f656fbc9b3637e55d141d4850d43e745d059eaa77bceabf8b751444b20`.
 - **Rollback copy:** `bin/devweft.688ed6c`.
 - **Serve:** restarted detached from `bin/`; it now listens on `http://127.0.0.1:36811`.
+
+## 15. R-K09 reinstall (R-H06 Projects/Agents, R-I02 readable TUI, R-H07 review fixes)
+
+- **Built from:** `11f756f`. SHA-256 `95365b74344d28a80e1f4e0fd264da33a00c68a64fd11e0f70da8c46b2b2ba98`.
+- **Rollback copy:** `bin/devweft.648313c`.
+- **Serve:** restarted detached from `bin/`; it now listens on `http://127.0.0.1:46619`.

@@ -302,3 +302,18 @@ export DEVWEFT_HOME=~/.local/opt/devweft-review/devweft-home
 ~/.local/opt/devweft-review/bin/devweft ui        # fresh one-time web UI URL
 ~/.local/opt/devweft-review/bin/devweft tui --project disposable
 ```
+
+## 8. Reinstall from the integrated baseline (R-K02, 2026-12-13)
+
+Rebuilt by the lead architect from `docs/foundation` at `807f3f0`, which includes R-G01 brand tokens, R-I01 TUI Mission Control, R-H01 Web UI Control Center, M10-06, R-M02/R-M03/R-M04 security fixes and website slices 1–2. It used the same commands as §2, run in the main checkout with Node v26.15.0:
+`npm run website:build && npm run sea`.
+
+- New SEA: `8057345cfac06992613d870498d5067147c900083ef81ee5666e210883f7595a` (155721552 bytes, unsigned).
+- The new binary was smoke-tested by absolute path (`version --json`, `doctor --json` → `supported: true`) before the swap.
+- The swap was atomic: copy to `bin/devweft.new`, then rename over `bin/devweft`. The previous binary is kept as `bin/devweft.f9afcdf` (`f73b90a2…`), and the previous website build as `website/dist.f9afcdf`.
+- Rollback: `mv ~/.local/opt/devweft-review/bin/devweft.f9afcdf ~/.local/opt/devweft-review/bin/devweft`.
+- Owner instances were restarted on the new binary:
+  - `devweft serve` in terminal `devweft-demo-serve` now listens on `127.0.0.1:35169` (loopback only).
+  - `devweft tui` in `devweft-demo-tui` renders the Mission Control header, machine pane and two-row key bar.
+- Web UI check (Playwright, loopback, one-time `devweft ui` link): grouped sidebar and flat light surfaces render. On this empty home the four tiles read "— unknown", which is correct because no task data exists. A second page load with the same link shows "This DevWeft UI link has expired", which is the expected single-use behaviour.
+- Not rerun here: the npm-prefix side install (§4.1 caveat unchanged). That is R-L02 (full hands-on E2E on this install).

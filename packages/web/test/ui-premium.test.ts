@@ -12,7 +12,6 @@ const available = dependencyAvailable('react-dom');
 const SKIP_MSG = 'SKIP: react-dom not installed (run npm install at the workspace root to install web dependencies)';
 
 async function render(element: unknown): Promise<string> {
-  const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');
   return renderToStaticMarkup(element as never);
 }
@@ -42,41 +41,61 @@ test('bottom-bar CSS pins it fixed to the viewport bottom with safe-area padding
   assert.match(rule, /position:\s*fixed/);
   assert.match(rule, /bottom:\s*0/);
   assert.match(css, /env\(safe-area-inset-bottom/);
-  // Main content is padded so nothing hides under the bar.
-  assert.match(css, /padding-bottom:\s*calc\(72px \+ env\(safe-area-inset-bottom/);
+  // Main content is padded so nothing hides under the bar (the bar
+  // measures 78 px at 390 px; R-H01 correction round 4).
+  assert.match(css, /padding-bottom:\s*calc\(78px \+ env\(safe-area-inset-bottom/);
 });
 
 test('phone bottom-bar clearance: scrollable main reserves bar height and root scroll-padding matches', () => {
-  // IMPL-MOBILE-SETTINGS regression: the 72 px reservation lived only
-  // on the .app-shell grid container, which gains no document scroll
+  // IMPL-MOBILE-SETTINGS regression: the reservation lived only on
+  // the .app-shell grid container, which gains no document scroll
   // room when content is shorter than the viewport — focus/scroll-
   // into-view targets landed under the fixed bar (Providers measured
   // 61 px under it at 390 px). The scrolling content itself must
   // carry the clearance, and the root scroller must honour it.
+  // R-H01 correction round 4: the bar measures 78 px (0.35rem
+  // padding ×2 + 44 px item min-height + icon/gap excess), so the
+  // reservation is 78 px + safe area, with --space-3 preserved.
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const phone = css.slice(css.indexOf('@media (max-width: 720px)'));
-  // .shell-main bottom padding >= bar height (72 px) + safe area,
+  // .shell-main bottom padding >= bar height (78 px) + safe area,
   // with the pre-existing --space-3 bottom padding preserved.
   const mainStart = phone.indexOf('.shell-main {');
   const mainRule = phone.slice(mainStart, phone.indexOf('}', mainStart));
-  assert.match(mainRule, /padding:\s*var\(--space-1\) var\(--space-1\)\s*calc\(72px \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--space-3\)\)/);
+  assert.match(mainRule, /padding:\s*var\(--space-1\) var\(--space-1\)\s*calc\(78px \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--space-3\)\)/);
   // Root scroller scroll padding carries the same clearance so
   // keyboard focus and scrollIntoView stop above the bar.
   const rootStart = phone.indexOf(':root {');
   const rootRule = phone.slice(rootStart, phone.indexOf('}', rootStart));
-  assert.match(rootRule, /scroll-padding-bottom:\s*calc\(72px \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--space-3\)\)/);
-  // The established .app-shell reservation is unchanged.
+  assert.match(rootRule, /scroll-padding-bottom:\s*calc\(78px \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--space-3\)\)/);
+  // The established .app-shell reservation follows the same height.
   const shellStart = phone.indexOf('.app-shell {');
   const shellRule = phone.slice(shellStart, phone.indexOf('}', shellStart));
-  assert.match(shellRule, /padding-bottom:\s*calc\(72px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+  assert.match(shellRule, /padding-bottom:\s*calc\(78px \+ env\(safe-area-inset-bottom, 0px\)\)/);
 });
 
-test('glass tokens ship the translucent fill, blur and hairline in both themes', () => {
+test('phone metric tiles lay out 2x2, never a single tall column (R-H01 correction round)', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const phone = css.slice(css.indexOf('@media (max-width: 720px)'));
+  const rowStart = phone.indexOf('.kpi-row {');
+  const rowRule = phone.slice(rowStart, phone.indexOf('}', rowStart));
+  assert.match(rowRule, /display:\s*grid/);
+  assert.match(rowRule, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  const tileStart = phone.indexOf('.kpi-row .stat-tile {');
+  const tileRule = phone.slice(tileStart, phone.indexOf('}', tileStart));
+  assert.match(tileRule, /min-width:\s*0/);
+});
+
+test('flat app surfaces: no glow layer, no backdrop frost (R-H01 correction round, DESIGN §03)', () => {
   const css = readFileSync(new URL('../src/tokens.css', import.meta.url), 'utf8');
-  assert.match(css, /--glass:/);
-  assert.match(css, /--glass-blur:\s*16px/);
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  assert.match(styles, /backdrop-filter:\s*blur\(16px\)/);
+  // The flat surface tokens still ship in both themes…
+  assert.match(css, /--bg-base:/);
+  assert.match(css, /--bg-surface:/);
+  // …and the app shell consumes them flat: no aurora glow layer, no
+  // backdrop-filter frost anywhere in the product stylesheet.
+  assert.doesNotMatch(styles, /\.aurora-/);
+  assert.doesNotMatch(styles, /backdrop-filter:\s*blur/);
   assert.match(styles, /border-radius:\s*var\(--radius-lg\)/);
   // The dark hairline is the 8%-white token the correction specifies.
   assert.match(css, /--border-hairline:\s*rgb\(255 255 255 \/ 0\.08\)/);
@@ -91,19 +110,11 @@ test('diff lines: added green-on-tint, removed red-on-tint (correction 2)', () =
   assert.match(styles, /\.diff-del::first-letter/);
 });
 
-test('aurora background is a fixed layer with slow drift', () => {
-  const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  assert.match(styles, /\.aurora-layer/);
-  assert.match(styles, /position:\s*fixed/);
-  assert.match(styles, /60s/);
-});
-
-test('reduced motion freezes the aurora and the threads', () => {
+test('reduced motion freezes the threads and settles animated chrome (no aurora layer remains)', () => {
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const reduced = styles.slice(styles.indexOf('@media (prefers-reduced-motion: reduce)'));
-  assert.match(reduced, /\.aurora-blob/);
-  assert.match(reduced, /animation:\s*none/);
   assert.match(reduced, /\.thread-active/);
+  assert.doesNotMatch(reduced, /\.aurora-/);
 });
 
 test('no horizontal page overflow: border-box everywhere, shrinkable main track, 0-min main', () => {

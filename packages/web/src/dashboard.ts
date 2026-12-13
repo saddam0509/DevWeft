@@ -141,6 +141,12 @@ export const STATE_LABELS: Record<string, string> = {
   pending: 'Pending',
   draft: 'Draft',
   blocked: 'Blocked',
+  // Controller verified lifecycle (controller.ts ALLOWED): a pass
+  // moves awaiting-review → reviewed → integrated; approved-merge
+  // is the owner's final state. Labels say more than the raw key.
+  reviewed: 'Reviewed',
+  integrated: 'Integrated',
+  'approved-merge': 'Approved for merge',
 };
 
 /** Dashboard auto-refresh cadence (M10-05): reload every 10 s, plus
@@ -211,6 +217,145 @@ export interface StateMeta {
   label: string;
 }
 
+/**
+ * Overview metrics (R-H01 / MM-14, DESIGN §06): verified tasks,
+ * running workers, ready reviews, blocked tasks — every value from
+ * `taskCounts` (the authoritative per-state counts the server
+ * builds over ALL projects) or, for running workers, additionally
+ * the live agent list. taskCounts groups real rows, so once it has
+ * any key a missing state is a true 0; an EMPTY taskCounts (no task
+ * data) is unknown (`null`), never a guessed zero. Pure so the
+ * view only renders the model and tests pin the honesty rules.
+ */
+export type OverviewMetricKey = 'verified' | 'running' | 'review' | 'blocked';
+
+export interface OverviewMetric {
+  key: OverviewMetricKey;
+  label: string;
+  /** Real count, or null when the payload carries no such state. */
+  value: number | null;
+  /** Tasks-view state filter the tile drills into (null = no drill). */
+  drillState: string | null;
+}
+
+function countOf(data: Dashboard, states: readonly string[]): number | null {
+  // The server builds taskCounts by grouping real task rows, so a state with no
+  // tasks has no key: once any count exists, a missing state is a true 0. Only an
+  // empty taskCounts (no task data at all) is unknown.
+  if (Object.keys(data.taskCounts).length === 0) return null;
+  let total = 0;
+  for (const s of states) total += data.taskCounts[s] ?? 0;
+  return total;
+}
+
+export function overviewMetrics(data: Dashboard): OverviewMetric[] {
+  const runningAgents = data.agents.filter((a) => a.state === 'running' || a.state === 'leased').length;
+  const runningFromCounts = countOf(data, ['leased', 'running']);
+  return [
+    {
+      key: 'verified',
+      label: 'Verified tasks',
+      // The controller's verified lifecycle is
+      // awaiting-review → reviewed → integrated → approved-merge
+      // (controller.ts ALLOWED); `done`/`completed` are the tasks
+      // view's display aliases for the same states. Count every real
+      // key so a task that reached review-pass shows a number, while
+      // an absent state stays unknown (null), never a guessed zero.
+      value: countOf(data, ['done', 'completed', 'reviewed', 'integrated', 'approved-merge']),
+      drillState: 'done',
+    },
+    {
+      key: 'running',
+      label: 'Running workers',
+      // taskCounts is authoritative; the agent list is live truth for
+      // leased/running only.taskCounts first, agents as fallback.
+      value: runningFromCounts ?? (data.agents.length > 0 ? runningAgents : null),
+      drillState: 'running',
+    },
+    {
+      key: 'review',
+      label: 'Ready for review',
+      value: countOf(data, ['awaiting-review', 'review']),
+      drillState: 'awaiting-review',
+    },
+    {
+      key: 'blocked',
+      label: 'Blocked tasks',
+      value: countOf(data, ['blocked']),
+      drillState: 'blocked',
+    },
+  ];
+}
+
+/** One persistent "needs attention" entry (DESIGN §06 L112). */
+export interface AttentionItem {
+  key: string;
+  text: string;
+  /** Task to open when activated (escalation), else undefined. */
+  taskId?: string;
+  /** Tasks-view state filter to open when activated. */
+  drillState?: string;
+}
+
+/**
+ * Needs-attention items from the dashboard payload only (R-H01):
+ * ready reviews, blocked tasks, and the latest escalation. The
+ * first-run setup banner stays the caller's separate concern
+ * (discovery-driven). Empty result renders the honest
+ * "Nothing needs attention right now" line in the view.
+ */
+export function attentionItems(data: Dashboard): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  const review = countOf(data, ['awaiting-review', 'review']);
+  if (review !== null && review > 0) {
+    items.push({
+      key: 'review',
+      text: `${review} task${review === 1 ? '' : 's'} ready for review`,
+      drillState: 'awaiting-review',
+    });
+  }
+  const blocked = countOf(data, ['blocked']);
+  if (blocked !== null && blocked > 0) {
+    items.push({
+      key: 'blocked',
+      text: `${blocked} blocked task${blocked === 1 ? '' : 's'}`,
+      drillState: 'blocked',
+    });
+  }
+  const latest = data.recentEscalations[0];
+  if (latest) {
+    items.push({
+      key: 'escalation',
+      text: `Latest escalation on ${latest.taskId}: ${latest.reason}`,
+      taskId: latest.taskId,
+    });
+  }
+  return items;
+}
+
+/**
+ * Honest provider health copy (DESIGN §03: never an optimistic
+ * "Healthy" from thin telemetry; the seam's `healthy: true` means
+ * only "signed in, no active limit pause reported" — serve.ts
+ * dashboardView). Symbol + label, never colour alone. Quota percent
+ * exists only when the seam reports one (live build: always null).
+ */
+export interface ProviderHealthCopy {
+  label: string;
+  symbol: string;
+  className: string;
+}
+
+export function providerHealthCopy(p: DashboardProvider): ProviderHealthCopy {
+  if (p.healthy === true) {
+    return { label: 'Signed in — no limit pause reported', symbol: '✓', className: 'state-done' };
+  }
+  if (p.healthy === false) {
+    return { label: 'Limit paused', symbol: '!', className: 'state-failed' };
+  }
+  return { label: 'Unknown', symbol: '?', className: 'state-neutral' };
+}
+
 /** CSS class + label for a lifecycle state (icon is added by the view). */
 export function stateMeta(state: string): StateMeta {
   const label = STATE_LABELS[state] ?? state;
@@ -224,6 +369,10 @@ export function stateMeta(state: string): StateMeta {
       return { className: 'state-failed', label };
     case 'done':
     case 'completed':
+    // Controller verified states share the done styling.
+    case 'reviewed':
+    case 'integrated':
+    case 'approved-merge':
       return { className: 'state-done', label };
     default:
       return { className: 'state-neutral', label };

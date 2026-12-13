@@ -21,7 +21,6 @@ import {
   BadgeCheck,
   Ban,
   Circle,
-  Clock,
   Code2,
   Compass,
   Eye,
@@ -33,14 +32,16 @@ import {
   Play,
   Server,
   Wrench,
-  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import {
+  attentionItems,
   boardColumnModel,
   DASHBOARD_POLL_MS,
   isTaskEventRefresh,
   loadDashboard,
+  overviewMetrics,
+  providerHealthCopy,
   stateMeta,
   type Dashboard,
   type DashboardAgent,
@@ -51,7 +52,6 @@ import type { FailureState } from './failure.ts';
 import { transitionFor, SPRING_PRESETS } from './motion.ts';
 import { buildThreadPaths, pairDotIndex, rectInViewport, type ThreadEnd, type ThreadPath } from './threads.ts';
 import { elapsedLabel } from './time.ts';
-import { seedSeries } from './feed.ts';
 import { StatTile, RelativeTime } from './primitives.tsx';
 
 function stateIcon(state: string): LucideIcon {
@@ -339,7 +339,7 @@ export function DashboardView({
   if (failure) {
     return (
       <section className="panel" role="status" aria-label="Request state">
-        <h2>Dashboard</h2>
+        <h2>Overview</h2>
         <p>{failure.message}</p>
         {failure.retryable ? (
           <button type="button" onClick={() => { setReloadNonce((n) => n + 1); setFailure(null); }}>
@@ -352,19 +352,31 @@ export function DashboardView({
   if (!data) {
     return (
       <section className="panel" aria-labelledby="dashboard-heading">
-        <h2 id="dashboard-heading">Dashboard</h2>
-        <p role="status">Loading dashboard…</p>
+        <h2 id="dashboard-heading">Overview</h2>
+        <p role="status">Loading overview…</p>
       </section>
     );
   }
 
   const layoutTransition = transitionFor(SPRING_PRESETS.layout!, reducedMotion);
-  const runningCount = data.agents.filter((a) => a.state === 'running').length;
-  const reviewCount = data.agents.filter((a) => a.state === 'awaiting-review' || a.state === 'review').length;
+  // R-H01 / MM-14 (DESIGN §06): the four Overview metrics come from
+  // `taskCounts` only (see `overviewMetrics` in dashboard.ts) — a
+  // state with no key is unknown (`—`), never a guessed zero, and no
+  // sparkline is drawn: no endpoint returns a real series today, so
+  // the old seed-derived trend (fabricated from the tile total) is
+  // gone. Tiles drill into Tasks via the existing state-filter path.
+  const metrics = overviewMetrics(data);
+  const attention = attentionItems(data);
+  const refreshStamp = new Date().toLocaleTimeString();
 
   return (
     <section aria-labelledby="dashboard-heading">
-      <h2 id="dashboard-heading" className="page-title">Dashboard</h2>
+      <h2 id="dashboard-heading" className="page-title">Overview</h2>
+      <p className="overview-refresh">
+        Last refresh <span className="counter">{refreshStamp}</span> · free-model runs{' '}
+        <span className="counter">{data.freeRuns}</span> · paid-model runs{' '}
+        <span className="counter">{data.paidRuns}</span>
+      </p>
       {setupBanner ? (
         <div className="setup-banner panel" role="status" aria-label="Finish setup">
           <p>
@@ -386,35 +398,62 @@ export function DashboardView({
         </p>
       ) : null}
 
-      <div className="kpi-row" role="group" aria-label="Run summary">
-        <StatTile
-          icon={<Play size={18} aria-hidden="true" />}
-          value={runningCount}
-          label="Agents running now"
-          series={seedSeries(runningCount)}
-          tintClass="stat-icon-tint-running"
-        />
-        <StatTile
-          icon={<Hourglass size={18} aria-hidden="true" />}
-          value={reviewCount}
-          label="Awaiting review"
-          series={seedSeries(reviewCount)}
-          tintClass="stat-icon-tint-review"
-        />
-        <StatTile
-          icon={<Zap size={18} aria-hidden="true" />}
-          value={data.freeRuns}
-          label="Free-model runs"
-          series={seedSeries(data.freeRuns)}
-          tintClass="stat-icon-tint-accent"
-        />
-        <StatTile
-          icon={<Clock size={18} aria-hidden="true" />}
-          value={data.paidRuns}
-          label="Paid-model runs"
-          series={seedSeries(data.paidRuns)}
-          tintClass="stat-icon-tint-done"
-        />
+      <div className="panel attention-panel" aria-labelledby="attention-heading">
+        <h3 id="attention-heading" className="section-label">
+          <AlertTriangle size={16} aria-hidden="true" /> Needs attention
+        </h3>
+        {attention.length === 0 ? (
+          <p className="attention-empty">Nothing needs attention right now.</p>
+        ) : (
+          <ul className="attention-list">
+            {attention.map((item) => (
+              <li key={item.key}>
+                {item.taskId ? (
+                  <button type="button" className="task-link" onClick={() => onOpenTask(item.taskId!)}>
+                    {item.text}
+                  </button>
+                ) : item.drillState && onViewTasksInState ? (
+                  <button type="button" className="task-link" onClick={() => onViewTasksInState(item.drillState!)}>
+                    {item.text}
+                  </button>
+                ) : (
+                  <span>{item.text}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="kpi-row" role="group" aria-label="Overview metrics">
+        {metrics.map((metric) => {
+          const iconByKey = {
+            verified: <BadgeCheck size={18} aria-hidden="true" />,
+            running: <Play size={18} aria-hidden="true" />,
+            review: <Hourglass size={18} aria-hidden="true" />,
+            blocked: <Ban size={18} aria-hidden="true" />,
+          }[metric.key];
+          const tintByKey = {
+            verified: 'stat-icon-tint-done',
+            running: 'stat-icon-tint-running',
+            review: 'stat-icon-tint-review',
+            blocked: 'stat-icon-tint-failed',
+          }[metric.key];
+          return (
+            <StatTile
+              key={metric.key}
+              icon={iconByKey}
+              value={metric.value}
+              label={metric.label}
+              tintClass={tintByKey}
+              onActivate={
+                metric.drillState && onViewTasksInState
+                  ? () => onViewTasksInState(metric.drillState!)
+                  : undefined
+              }
+            />
+          );
+        })}
       </div>
 
       <div className="thread-host" ref={hostRef}>
@@ -563,29 +602,26 @@ export function DashboardView({
           <p>No providers reported.</p>
         ) : (
           <ul className="tasks">
-            {data.providers.map((p) => (
-              <li key={p.id}>
-                <span>{p.id}</span>
-                {p.healthy === true ? (
-                  <span className="state-chip state-done">
-                    <BadgeCheck size={13} aria-hidden="true" /> Healthy
+            {data.providers.map((p) => {
+              // R-H01 / OP-8: honest copy only — `healthy: true` means
+              // signed-in with no pause reported (see providerHealth-
+              // Copy); a missing percent is "quota — unknown", never
+              // an invented figure, and never the word "Healthy".
+              const health = providerHealthCopy(p);
+              return (
+                <li key={p.id}>
+                  <span>{p.id}</span>
+                  <span className={`state-chip ${health.className}`}>
+                    <span aria-hidden="true">{health.symbol}</span> {health.label}
                   </span>
-                ) : p.healthy === false ? (
-                  <span className="state-chip state-failed">
-                    <Ban size={13} aria-hidden="true" /> Unhealthy
-                  </span>
-                ) : (
-                  <span className="state-chip state-neutral">
-                    <Circle size={13} aria-hidden="true" /> Unknown
-                  </span>
-                )}
-                {p.quotaUsedPct !== null ? (
-                  <span className="counter">quota used {p.quotaUsedPct}%</span>
-                ) : (
-                  <span aria-label="quota unknown" title="quota unknown">quota —</span>
-                )}
-              </li>
-            ))}
+                  {p.quotaUsedPct !== null ? (
+                    <span className="counter">quota used {p.quotaUsedPct}%</span>
+                  ) : (
+                    <span aria-label="quota unknown" title="quota unknown">quota — unknown</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

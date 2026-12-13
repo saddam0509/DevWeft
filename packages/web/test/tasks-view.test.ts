@@ -131,3 +131,58 @@ test('malicious task text renders inert (escaped, never raw HTML)', { skip: avai
   assert.doesNotMatch(html, /<script>alert/);
   assert.match(html, /&lt;script&gt;/);
 });
+
+// R-H01 (DESIGN §06, web-ui delta "Tasks legend and review-versus-
+// verified honesty"): the legend names each state symbol+label above
+// the table, and the sheet distinguishes implemented from verified.
+test('status legend precedes the table: Running, Awaiting review, Failed, Done (scenario: Legend precedes the table)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await render({ tasks, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
+  assert.match(html, /class="status-legend"/);
+  assert.match(html, /Status guide/);
+  assert.match(html, /Awaiting review/);
+  assert.match(html, /✓ Done/);
+  assert.match(html, /✕ Failed/);
+  const legendAt = html.indexOf('status-legend');
+  const tableAt = html.indexOf('<table');
+  assert.ok(legendAt >= 0 && tableAt > legendAt, 'legend must render before the table');
+});
+
+test('awaiting-review sheet says implemented, needs review to be verified (scenario: Awaiting-review sheet distinguishes implemented from verified)', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  const awaiting = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    task: tasks[1], diff: '', events: [], now: NOW, onClose: () => undefined,
+  }));
+  assert.match(awaiting, /Implemented — a review pass is needed before this counts as verified/);
+  // Crucially it does NOT claim the task IS verified (OP-5).
+  assert.doesNotMatch(awaiting, /<p class="review-note"[^>]*>Verified|>Verified —|Verified\. /);
+});
+
+test('done sheet names the protected-branch merge as the human\'s in Git (scenario: Awaiting-review sheet distinguishes implemented from verified)', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  const done = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    task: tasks[2], diff: '', events: [], now: NOW, onClose: () => undefined,
+  }));
+  assert.match(done, /Merging to a protected branch is yours to do in Git/);
+});
+
+// R-H01 correction round: the controller's real verified states
+// (reviewed after a recordReview pass) carry the same sheet note
+// and done styling as the done/completed display aliases.
+test('reviewed sheet carries the verified note and a done chip (scenario: Awaiting-review sheet distinguishes implemented from verified)', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  const reviewed = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    task: { id: 't-4', projectId: 'alpha', status: 'reviewed', title: 'Reviewed widget', attempt: 1 },
+    diff: '', events: [], now: NOW, onClose: () => undefined,
+  }));
+  assert.match(reviewed, /Merging to a protected branch is yours to do in Git/);
+  const chipMod = await import('../src/state-chip.ts');
+  const chip = renderToStaticMarkup(React.createElement(chipMod.StateChip, { state: 'reviewed' }));
+  assert.match(chip, /state-done/);
+  assert.match(chip, /Reviewed/);
+});

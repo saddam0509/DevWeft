@@ -64,24 +64,47 @@ export function Sparkline({ values, stroke }: { values: readonly number[]; strok
 }
 
 export function StatTile({
-  icon, value, label, series, tintClass,
+  icon, value, label, series, tintClass, onActivate, unknownLabel,
 }: {
   icon: ReactNode;
-  value: number;
+  /** Real count, or null for honest "unknown" (R-H01: never a guessed zero). */
+  value: number | null;
   label: string;
   series?: readonly number[];
   tintClass?: string;
+  /** When set the tile is a real button drilling into filtered evidence. */
+  onActivate?: () => void;
+  unknownLabel?: string;
 }) {
-  return (
-    <div className="stat-tile">
+  // Unknown rendering (correction round 3): the visible dash is SHORT
+  // (never a loading-skeleton bar), its parent span carries the word
+  // "unknown" in the accessible name, and a visible sublabel repeats
+  // that word beside the real label — an unknown value never reads as
+  // a number or a blank. Plain text sibling, NOT sr-only: the word
+  // must be seen, not only heard.
+  const unknownWord = unknownLabel ?? 'unknown';
+  const body = (
+    <>
       <span className={`stat-icon ${tintClass ?? ''}`} aria-hidden="true">{icon}</span>
-      <div className="stat-body">
-        <div className="stat-value"><TweenedNumber value={value} /></div>
-        <div className="stat-label">{label}</div>
-      </div>
+      <span className="stat-body">
+        <span className="stat-value">
+          {value === null
+            ? <span className="stat-value-unknown" aria-label={`${label}: ${unknownWord}`}>{unknownLabel ?? '—'} <span className="stat-unknown-word">{unknownWord}</span></span>
+            : <TweenedNumber value={value} />}
+        </span>
+        <span className="stat-label">{label}</span>
+      </span>
       {series && series.length > 0 ? <Sparkline values={series} /> : null}
-    </div>
+    </>
   );
+  if (onActivate) {
+    return (
+      <button type="button" className="stat-tile stat-tile-button" onClick={onActivate}>
+        {body}
+      </button>
+    );
+  }
+  return <div className="stat-tile">{body}</div>;
 }
 
 /**

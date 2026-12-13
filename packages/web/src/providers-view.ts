@@ -4,7 +4,7 @@
 // container (`providers-hub.tsx`) owns fetches and the per-row test.
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
-import { PROVIDERS_EMPTY_HINT, PROVIDERS_EMPTY_MESSAGE, healthLabel, type ProviderRow } from './providers-model.ts';
+import { PROVIDERS_EMPTY_HINT, PROVIDERS_EMPTY_MESSAGE, PROVIDER_QUOTA_UNKNOWN_LABEL, healthLabel, type ProviderRow } from './providers-model.ts';
 import { failureHeading, testOutcome, type ConnectionTestResult } from './setup-model.ts';
 
 export interface ProvidersHubViewProps {
@@ -61,6 +61,11 @@ function rowCard(row: ProviderRow, props: ProvidersHubViewProps): ReactElement {
   if (row.models.length > 0) {
     children.push(h('p', { key: 'models', className: 'setup-card-meta' }, `Models: ${row.models.join(', ')}`));
   }
+  // R-H01 / OP-8: no quota percent exists on this contract — say so
+  // plainly instead of implying a health figure.
+  children.push(
+    h('p', { key: 'quota', className: 'setup-card-meta provider-quota-note' }, PROVIDER_QUOTA_UNKNOWN_LABEL),
+  );
   if (props.canWrite) {
     children.push(
       h(

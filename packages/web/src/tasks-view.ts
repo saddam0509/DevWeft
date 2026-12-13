@@ -121,8 +121,28 @@ export function TasksView({
     ),
   );
 
+  // R-H01 (DESIGN §06, OP-4): plain-language status legend, always
+  // visible above the table — each state pairs its symbol with its
+  // label, never colour alone. Static help text; no new data.
+  const legend = h(
+    'ul',
+    { key: 'legend', className: 'status-legend', 'aria-label': 'Task state meanings' },
+    h('li', null, 'Status guide — '),
+    h('li', null,
+      h('span', { className: 'state-chip state-running' }, '▸ Running')),
+    h('li', null,
+      h('span', { className: 'state-chip state-review' }, '? Awaiting review')),
+    h('li', null,
+      h('span', { className: 'state-chip state-failed' }, '✕ Failed')),
+    h('li', null,
+      h('span', { className: 'state-chip state-done' }, '✓ Done')),
+    h('li', null,
+      h('span', { className: 'state-chip state-neutral' }, '? Unknown / draft')),
+  );
+
   const children: ReactNode[] = [
     h('h2', { key: 'title', id: 'tasks-heading' }, 'Tasks'),
+    legend,
     h(
       'div',
       { key: 'toolbar', className: 'tasks-toolbar' },
@@ -232,6 +252,16 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
   // model's identity) when neither the summary nor the API carries one.
   const model = taskModel(task, events);
   const role = taskRole(task);
+  // R-H01 (DESIGN §06, OP-5/OP-6): review visibility. An
+  // awaiting-review task is implemented, NOT verified; after a pass
+  // the protected-branch merge is still the human's in Git.
+  const reviewNote = task.status === 'awaiting-review'
+    ? 'Implemented — a review pass is needed before this counts as verified.'
+    // Controller verified states (reviewed/integrated/approved-merge)
+    // carry the same sheet copy as the done/completed display aliases.
+    : (task.status === 'done' || task.status === 'completed' || task.status === 'reviewed' || task.status === 'integrated' || task.status === 'approved-merge')
+      ? 'Verified locally. Merging to a protected branch is yours to do in Git — DevWeft never merges it for you.'
+      : null;
   const factFor = (label: string, value: string | null, chipClass: string): ReactNode => (
     value !== null
       ? h('span', { className: chipClass }, value)
@@ -276,6 +306,9 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
           h('dt', null, 'Role'),
           h('dd', null, factFor('Role', role, 'role-chip'))),
       ),
+      reviewNote
+        ? h('p', { className: 'review-note', role: 'status' }, reviewNote)
+        : null,
       h(
         'section',
         { className: 'sheet-section', 'aria-labelledby': 'task-sheet-timeline' },

@@ -17,7 +17,14 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dependencyAvailable } from './deps.ts';
-import { LIVE_SECTION_IDS, SECTION_IDS, isLiveSection } from '../src/sections.ts';
+import {
+  LIVE_SECTION_IDS,
+  SECTION_GROUPS,
+  SECTION_IDS,
+  SECTION_PINNED_FIRST,
+  SECTION_PINNED_LAST,
+  isLiveSection,
+} from '../src/sections.ts';
 
 const available = dependencyAvailable('react-dom');
 const SKIP_MSG = 'SKIP: react-dom not installed (run npm install at the workspace root to install web dependencies)';
@@ -48,6 +55,18 @@ test('every SectionId is in LIVE_SECTION_IDS (no placeholder ids remain)', () =>
     assert.equal(isLiveSection(id), true, `${id} must be live`);
     assert.ok(LIVE_SECTION_IDS.includes(id), `${id} missing from LIVE_SECTION_IDS`);
   }
+});
+
+// R-H01 / MM-14 (DESIGN §06 groups): grouping is presentation only —
+// the union of pinned + grouped sections must be exactly SECTION_IDS
+// with no duplicates and no losses (every route stays reachable).
+test('section groups partition SECTION_IDS exactly once (R-H01)', () => {
+  const grouped = SECTION_GROUPS.flatMap((g) => [...g.sections]);
+  const all = [...SECTION_PINNED_FIRST, ...grouped, ...SECTION_PINNED_LAST];
+  assert.deepEqual([...all].sort(), [...SECTION_IDS].sort());
+  assert.equal(new Set(all).size, SECTION_IDS.length);
+  assert.deepEqual(SECTION_GROUPS.map((g) => g.label),
+    ['Work', 'Agents & providers', 'Knowledge', 'Activity', 'Settings']);
 });
 
 test('the section-fixture module is deleted, not emptied', () => {

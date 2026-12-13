@@ -284,7 +284,8 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
 
   return [
     section('agents', 'Agents detected', agentRows, 'agents'),
-    section('gateways', 'Gateways on this machine', gatewayRows, 'gateways'),
+    // R-H01 gloss at point of use: what "gateway" means, here.
+    section('gateways', 'Gateways on this machine — services that connect DevWeft to model providers', gatewayRows, 'gateways'),
     section('local', 'Local model servers', localRows, 'local servers'),
     h(
       'p',
@@ -314,7 +315,7 @@ function detectStep(props: SetupWizardViewProps): ReactElement {
           )
         : null,
     ),
-    h('p', { key: 'intro' }, 'DevWeft looks only on this machine (loopback). Nothing leaves your computer during detection.'),
+    h('p', { key: 'intro' }, 'DevWeft looks only on this machine (loopback). Nothing leaves your computer during detection. Terms: a gateway connects DevWeft to model providers; an overlay is your reviewed allow-list of models; a lease is a time-limited claim so only one worker runs a task at a time.'),
   ];
   if (props.discoveryFailure) {
     children.push(h('div', { key: 'fail' }, failureBlock(props.discoveryFailure, props.onRescan, 'Retry detection')));
@@ -529,7 +530,7 @@ function keyStep(props: SetupWizardViewProps): ReactElement {
       ),
     );
   } else {
-    children.push(h('p', { key: 'intro' }, 'A gateway answered but needs a key. The key is stored by your operating system keychain and is never shown again — only its last 4 characters.'));
+    children.push(h('p', { key: 'intro' }, 'A gateway (a service that connects DevWeft to model providers) answered but needs a key. The key is stored by your operating system keychain and is never shown again — only its last 4 characters.'));
     const options = needing.map((g) =>
       h(
         'label',

@@ -36,6 +36,31 @@ export const SECTION_IDS: readonly SectionId[] = [
   'about',
 ];
 
+/**
+ * Sidebar groups (R-H01 / MM-14, DESIGN §06): progressive grouping of
+ * the SAME thirteen sections — no id, route or order changes, and
+ * groups never hide content (every section stays keyboard reachable
+ * in the expanded sidebar, the phone More sheet and the palette).
+ * `dashboard` (Overview) is pinned first and `about` last, ungrouped.
+ */
+export interface SectionGroup {
+  id: string;
+  label: string;
+  sections: readonly SectionId[];
+}
+
+export const SECTION_GROUPS: readonly SectionGroup[] = [
+  { id: 'work', label: 'Work', sections: ['tasks', 'approvals'] },
+  { id: 'agents-providers', label: 'Agents & providers', sections: ['providers', 'roles'] },
+  { id: 'knowledge', label: 'Knowledge', sections: ['vault', 'recipes', 'skills', 'plugins'] },
+  { id: 'activity', label: 'Activity', sections: ['logs'] },
+  { id: 'settings', label: 'Settings', sections: ['setup', 'settings'] },
+];
+
+/** Sections pinned outside the groups (first/last in the sidebar). */
+export const SECTION_PINNED_FIRST: readonly SectionId[] = ['dashboard'];
+export const SECTION_PINNED_LAST: readonly SectionId[] = ['about'];
+
 /** Sections shown in the phone bottom bar (the six primary views). */
 export const BOTTOM_BAR_SECTION_IDS: readonly SectionId[] = [
   'dashboard',

@@ -13,7 +13,12 @@ function stateIcon(state: string): LucideIcon {
     case 'review': return Hourglass;
     case 'failed': return Ban;
     case 'done':
-    case 'completed': return BadgeCheck;
+    case 'completed':
+    // Controller verified states (reviewed/integrated/approved-merge).
+    case 'reviewed':
+    case 'integrated':
+    case 'approved-merge':
+      return BadgeCheck;
     default: return Circle;
   }
 }

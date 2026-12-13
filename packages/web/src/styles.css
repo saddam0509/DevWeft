@@ -95,62 +95,19 @@ input, select {
   filter: brightness(1.08);
 }
 
-/* === Aurora background (correction 1) ===
-   Two large blurred low-opacity blobs on a fixed layer behind
-   everything: violet top-left, teal bottom-right, drifting slowly
-   (60 s). Static under prefers-reduced-motion. */
-.aurora-layer {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 0;
-}
+/* Flat app surfaces (R-H01 correction round, DESIGN §03): app chrome
+   and cards use flat --bg-base/--bg-surface tokens only — no glow
+   layer, no backdrop frost. Gradients stay in marketing artwork and
+   selected brand details, never the product surface. */
 
-.aurora-blob {
-  position: absolute;
-  width: 55vmax;
-  height: 55vmax;
-  border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.55;
-  will-change: transform;
-}
-
-.aurora-violet {
-  background: var(--aurora-violet);
-  top: -18vmax;
-  left: -14vmax;
-  animation: aurora-drift-a 60s ease-in-out infinite alternate;
-}
-
-.aurora-teal {
-  background: var(--aurora-teal);
-  right: -16vmax;
-  bottom: -20vmax;
-  animation: aurora-drift-b 60s ease-in-out infinite alternate;
-}
-
-@keyframes aurora-drift-a {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(6vmax, 4vmax, 0) scale(1.15); }
-}
-
-@keyframes aurora-drift-b {
-  from { transform: translate3d(0, 0, 0) scale(1.1); }
-  to { transform: translate3d(-5vmax, -4vmax, 0) scale(0.95); }
-}
-
-/* Glass panels (correction 1): translucent fill, 16 px backdrop blur,
-   1 px hairline, 16 px radius, soft shadow, top-edge highlight. */
+/* Glass panels (correction 1 history): flat --bg-surface fill with a
+   1 px hairline, 16 px radius, soft shadow and top-edge highlight. */
 .panel {
   position: relative;
   z-index: 1;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
-  background: var(--glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--bg-surface);
   box-shadow: var(--shadow-panel), inset 0 1px 0 var(--edge-highlight);
   padding: var(--space-2);
   margin: var(--space-2) 0;
@@ -389,9 +346,7 @@ tbody tr:nth-child(even) {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
-  background: var(--glass-bar);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--bg-surface);
   border-bottom: 1px solid var(--border-hairline);
   position: sticky;
   top: 0;
@@ -463,9 +418,7 @@ tbody tr:nth-child(even) {
   grid-area: sidebar;
   width: 248px;
   border-right: 1px solid var(--border-hairline);
-  background: var(--glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--bg-surface);
   padding: var(--space-2) var(--space-1);
   display: flex;
   flex-direction: column;
@@ -701,9 +654,7 @@ tbody tr:nth-child(even) {
   gap: var(--space-1);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
-  background: var(--glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--bg-surface);
   box-shadow: var(--shadow-panel), inset 0 1px 0 var(--edge-highlight);
   padding: var(--space-1) var(--space-2);
   min-width: 12rem;
@@ -740,6 +691,23 @@ tbody tr:nth-child(even) {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
+}
+
+/* Unknown value (correction round 3): a short dash plus a small,
+   visible "unknown" word — never a full-width bar that could be
+   mistaken for a loading skeleton, and never a blank. */
+.stat-value-unknown {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.stat-unknown-word {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  color: var(--text-muted);
 }
 
 .stat-label {
@@ -895,9 +863,7 @@ tbody tr:nth-child(even) {
 .board-column {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
-  background: var(--glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--bg-surface);
   box-shadow: var(--shadow-panel), inset 0 1px 0 var(--edge-highlight);
   padding: var(--space-1);
   min-height: 8rem;
@@ -967,7 +933,7 @@ tbody tr:nth-child(even) {
 .kpi {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
-  background: var(--glass);
+  background: var(--bg-surface);
   padding: var(--space-1) var(--space-2);
   min-width: 9rem;
 }
@@ -1566,8 +1532,10 @@ tbody tr:nth-child(even) {
     grid-template-areas:
       "topbar"
       "main";
-    /* Room for the fixed bottom bar (+ safe area) so nothing hides. */
-    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    /* Room for the fixed bottom bar (+ safe area) so nothing hides:
+       the bar measures 78 px (0.35rem padding ×2 + a 44 px min-height
+       item + icon gaps; R-H01 correction round 4). */
+    padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
   }
 
   .sidebar {
@@ -1584,9 +1552,7 @@ tbody tr:nth-child(even) {
     right: 0;
     bottom: 0;
     z-index: 40;
-    background: var(--glass-bar);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: var(--bg-surface);
     border-top: 1px solid var(--border-hairline);
     padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
   }
@@ -1611,21 +1577,36 @@ tbody tr:nth-child(even) {
     font-weight: 700;
   }
 
-  /* Bottom-bar clearance (IMPL-MOBILE-SETTINGS): the scrollable
-     main content itself must carry at least the bar's height, or
-     short pages gain no scroll room past the fixed bar and
-     focus/scroll-into-view targets land under it. The existing
-     bottom padding (--space-3) is preserved on top of the bar
-     reservation. */
+  /* Bottom-bar clearance (IMPL-MOBILE-SETTINGS; R-H01 correction
+     round 4): the scrollable main content itself must carry at least
+     the bar's height, or short pages gain no scroll room past the
+     fixed bar and focus/scroll-into-view targets land under it. The
+     bar measures 78 px at 390 px (padding 0.35rem ×2 + 44 px item
+     min-height + icon/gap excess); reserve exactly that plus the
+     safe-area inset, keeping the pre-existing --space-3 padding on
+     top of the reservation. */
   .shell-main {
     padding: var(--space-1) var(--space-1)
-      calc(72px + env(safe-area-inset-bottom, 0px) + var(--space-3));
+      calc(78px + env(safe-area-inset-bottom, 0px) + var(--space-3));
   }
 
   /* Same clearance for programmatic scrolling: keyboard focus and
      scrollIntoView respect the root scroller's scroll padding. */
   :root {
-    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px) + var(--space-3));
+    scroll-padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + var(--space-3));
+  }
+
+  /* Overview metric tiles on phones (R-H01 correction round 4):
+     a 2×2 grid, never a single tall column. Tiles may shrink
+     (min-width: 0) and the icon stays fixed-size. */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi-row .stat-tile {
+    min-width: 0;
+    flex: none;
   }
 
   /* Compact phone header (correction 1): logo, project switcher and
@@ -1849,8 +1830,7 @@ tbody tr:nth-child(even) {
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--glass-bar);
-  backdrop-filter: blur(var(--glass-blur));
+  background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   padding: var(--space-1) var(--space-2);
@@ -1879,7 +1859,7 @@ tbody tr:nth-child(even) {
 .setup-step-todo { color: var(--text-muted); }
 
 .setup-step {
-  background: var(--glass);
+  background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   padding: var(--space-2);
@@ -2027,18 +2007,14 @@ tbody tr:nth-child(even) {
 }
 
 /* Reduced motion (M9-01 + correction 1): everything animated above
-   settles to instant/static under the user's preference — the aurora
-   blobs are static, threads freeze, skeletons stop shimmering. */
+   settles to instant/static under the user's preference — threads
+   freeze, skeletons stop shimmering. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-
-  .aurora-blob {
-    animation: none;
   }
 
   .thread-active {
@@ -2152,5 +2128,103 @@ tbody tr:nth-child(even) {
 @media (max-width: 720px) {
   .settings-doctor-paths dl > div {
     grid-template-columns: 1fr;
+  }
+}
+
+/* === Control Center (R-H01 / MM-14, DESIGN §06): grouped sidebar,
+   needs-attention panel, metric tiles as drill-down buttons, Tasks
+   legend + sheet review note, providers quota line. All values are
+   existing tokens.css tokens — no new hex, no second palette. The
+   reduced-motion block above already freezes every transition here. */
+
+.nav-group {
+  display: contents;
+}
+
+.nav-group-heading {
+  margin: var(--space-2) 0 var(--space-1);
+  padding: 0 var(--space-1);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border-hairline);
+  padding-top: var(--space-2);
+}
+
+.sidebar .nav-group-heading:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+
+.overview-refresh {
+  color: var(--text-muted);
+  margin: 0 0 var(--space-2);
+  font-size: 0.9rem;
+}
+
+.attention-panel {
+  margin-bottom: var(--space-2);
+}
+
+.attention-list {
+  margin: 0;
+  padding-left: var(--space-3);
+}
+
+.attention-empty {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+button.stat-tile-button {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.stat-icon-tint-failed {
+  background: var(--state-failed-tint);
+  color: var(--state-failed);
+}
+
+.status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.review-note {
+  border-left: 3px solid var(--state-review);
+  background: var(--state-review-tint);
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  margin: var(--space-2) 0;
+}
+
+.provider-quota-note {
+  color: var(--text-muted);
+}
+
+/* Phone target size (WCAG 2.2 AA): the drill-down tiles and alert
+   links keep a 44 px minimum height on narrow screens. */
+@media (max-width: 720px) {
+  button.stat-tile-button {
+    min-height: 44px;
+  }
+
+  .attention-panel .task-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
   }
 }

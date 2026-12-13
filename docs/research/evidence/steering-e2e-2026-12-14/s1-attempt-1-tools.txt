@@ -1,0 +1,8 @@
+read <SCRATCH-HOME>/data/checkouts/demo/s1
+read <SCRATCH-HOME>/data/checkouts/demo/s1/package.json
+read <SCRATCH-HOME>/data/checkouts/demo/s1/math.js
+read <SCRATCH-HOME>/data/checkouts/demo/s1/math.test.js
+write <SCRATCH-HOME>/data/checkouts/demo/s1/divide.js
+write <SCRATCH-HOME>/data/checkouts/demo/s1/divide.test.js
+shell npm test; echo EXIT:$?; git status --short; git branch --show-current
+shell git add divide.js divide.test.js && git commit -m "Add divide and safeDivide" && git log --oneline -

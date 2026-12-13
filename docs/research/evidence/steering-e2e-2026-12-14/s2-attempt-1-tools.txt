@@ -1,0 +1,15 @@
+read <SCRATCH-HOME>/data/checkouts/demo/s2
+read <SCRATCH-HOME>/data/checkouts/demo/s2/math.js
+read <SCRATCH-HOME>/data/checkouts/demo/s2/math.test.js
+read <SCRATCH-HOME>/data/checkouts/demo/s2/package.json
+write <SCRATCH-HOME>/data/checkouts/demo/s2/stats.js
+write <SCRATCH-HOME>/data/checkouts/demo/s2/stats.test.js
+shell cd <SCRATCH-HOME>/data/checkouts/demo/s2 && npm test 2>&1
+shell node -e " import('./stats.js').then(({mean,median,mode,variance})=>{   console.log('mean NaN', mean(
+edit <SCRATCH-HOME>/data/checkouts/demo/s2/stats.js
+edit <SCRATCH-HOME>/data/checkouts/demo/s2/stats.test.js
+edit <SCRATCH-HOME>/data/checkouts/demo/s2/stats.test.js
+shell npm test 2>&1 | tail -20; echo ---; git diff --stat; echo ---; git status --short; echo ---math unch
+shell git add stats.js stats.test.js && git commit -m "Add stats module (mean, median, mode, variance) wit
+execute await search({query: "task_complete"});
+execute const r = await tools.devweft.task_complete({}); return r;

@@ -1,0 +1,21 @@
+diff --git a/divide.js b/divide.js
+new file mode 100644
+index 0000000..963b2d4
+--- /dev/null
++++ b/divide.js
+@@ -0,0 +1,2 @@
++export function divide(a, b) { return a / b; }
++export function safeDivide(a, b) { return b === 0 ? null : a / b; }
+diff --git a/divide.test.js b/divide.test.js
+new file mode 100644
+index 0000000..604afb4
+--- /dev/null
++++ b/divide.test.js
+@@ -0,0 +1,7 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { divide, safeDivide } from './divide.js';
++test('divide', () => assert.equal(divide(6, 3), 2));
++test('divide fractional', () => assert.equal(divide(1, 2), 0.5));
++test('safeDivide', () => assert.equal(safeDivide(6, 3), 2));
++test('safeDivide by zero returns null', () => assert.equal(safeDivide(6, 0), null));

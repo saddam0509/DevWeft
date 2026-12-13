@@ -1,0 +1,32 @@
+queue-reconciled 1 {"classification":"complete","taskIds":[],"reasons":[],"groups":{}}
+operator-note 2 {"text":"Owner note: also export a function named safeDivide(a, b) that returns null when b is 0, and test it.","noteId":"84ee01a220ce20b2"}
+transition 3 {"from":"draft","to":"ready","reason":"draft-complete"}
+no-eligible-candidate 4 {"reasons":["training-consent-missing"],"candidateCount":1}
+queue-reconciled 5 {"classification":"quota","taskIds":["s1"],"reasons":["s1: training-consent-missing"],"groups":{"quota":{"taskIds":["s1"],"reasons":["s1: training-consent-missing"]}}}
+transition 6 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+queue-reconciled 7 {"classification":"inactivity","taskIds":["s1"],"reasons":["task s1 is leased"],"groups":{"inactivity":{"taskIds":["s1"],"reasons":["task s1 is leased"]}}}
+transition 8 {"from":"leased","to":"running"}
+operator-note-delivered 9 {"noteId":"84ee01a220ce20b2","attemptId":"s1-1"}
+attempt-launched 10 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":3249900}
+queue-reconciled 11 {"classification":"inactivity","taskIds":["s1"],"reasons":["task s1 is running"],"groups":{"inactivity":{"taskIds":["s1"],"reasons":["task s1 is running"]}}}
+attempt-exited 12 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+transition 13 {"from":"running","to":"retryable","reason":"exited-without-report"}
+queue-reconciled 14 {"classification":"recoverable-failure","taskIds":["s1"],"reasons":["task s1 is retryable with attempts remaining"],"groups":{"recoverable-failure":{"taskIds":["s1"],"reasons":["task s1 is retryable with attempts remaining"]}}}
+transition 15 {"from":"retryable","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":2}
+transition 16 {"from":"leased","to":"running"}
+attempt-launched 17 {"token":2,"attempt":2,"owner":"omniroute/coding-free-fallback","pid":3251441}
+queue-reconciled 18 {"classification":"inactivity","taskIds":["s1"],"reasons":["task s1 is running"],"groups":{"inactivity":{"taskIds":["s1"],"reasons":["task s1 is running"]}}}
+transition 19 {"from":"running","to":"awaiting-review"}
+review-queued 20 {"branch":"task/s1-s1"}
+queue-reconciled 21 {"classification":"awaiting-review","taskIds":["s1"],"reasons":["task s1 awaits review"],"groups":{"awaiting-review":{"taskIds":["s1"],"reasons":["task s1 awaits review"]}}}
+attempt-exited 22 {"token":2,"attempt":2,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+transition 23 {"from":"draft","to":"ready","reason":"draft-complete"}
+transition 24 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 25 {"from":"leased","to":"running"}
+attempt-launched 26 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":3257448}
+operator-note 27 {"text":"Owner note: add a README line 'Steered by owner'","noteId":"7aae4b72756a0ceb"}
+queue-reconciled 28 {"classification":"inactivity","taskIds":["s1","s2"],"reasons":["task s2 is running"],"groups":{"awaiting-review":{"taskIds":["s1"],"reasons":["task s1 awaits review"]},"inactivity":{"taskIds":["s2"],"reasons":["task s2 is running"]}}}
+transition 29 {"from":"running","to":"awaiting-review"}
+review-queued 30 {"branch":"task/s2-s2"}
+queue-reconciled 31 {"classification":"awaiting-review","taskIds":["s1","s2"],"reasons":["task s1 awaits review","task s2 awaits review"],"groups":{"awaiting-review":{"taskIds":["s1","s2"],"reasons":["task s1 awaits review","task s2 awaits review"]}}}
+attempt-exited 32 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}

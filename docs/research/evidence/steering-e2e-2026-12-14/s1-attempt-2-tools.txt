@@ -1,0 +1,10 @@
+read <SCRATCH-HOME>/data/checkouts/demo/s1
+read <SCRATCH-HOME>/data/checkouts/demo/s1/divide.js
+read <SCRATCH-HOME>/data/checkouts/demo/s1/divide.test.js
+read <SCRATCH-HOME>/data/checkouts/demo/s1/math.test.js
+read <SCRATCH-HOME>/data/checkouts/demo/s1/package.json
+read <SCRATCH-HOME>/data/checkouts/demo/s1/math.js
+shell npm test
+shell git status; git log --oneline -5; git branch --show-current
+execute return await search({query: "task_complete"})
+execute return await tools.devweft.task_complete()

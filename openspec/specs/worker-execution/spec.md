@@ -316,3 +316,17 @@ When the coder role configures an enabled non-empty chain, serve SHALL launch th
 #### Scenario: Empty coder chain keeps today's resolution
 - **WHEN** the coder role has an empty chain (the default)
 - **THEN** the launch candidate resolves from the lease owner exactly as before this change
+
+### Requirement: Live attempts keep their task lease
+While an attempt's worker process is live and not stalled, the dispatcher SHALL renew that task's lease, with the attempt's fencing token and the lease's lifetime, before each scheduler expiry sweep. A worker that has exited or been stopped as stalled SHALL NOT be renewed, so expiry and retry behave as before. (DW-014; R-C01)
+
+#### Scenario: Live attempt renews its lease
+- **WHEN** a worker keeps producing output for twice the lease lifetime
+- **THEN** the task stays `running` under its first lease, no `lease-expiry` transition is recorded, and no second worker is launched
+
+### Requirement: OpenCode runs inside the sandbox it is given
+The OpenCode launch SHALL pass `--standalone`, so the run never goes to a background service outside the sandbox. At L1/L2, each home file a definition masks (OpenCode: its service file) that exists SHALL be covered by an empty read-only file. If the file exists but cannot be masked, the start SHALL be refused. (ADR-022, ADR-042; R-M06)
+
+#### Scenario: Background service stays out of reach
+- **WHEN** an L1 attempt starts and the user's OpenCode service file exists
+- **THEN** the command includes `--standalone`, the agent cannot read the service file, the state folder stays writable, and the host file is unchanged

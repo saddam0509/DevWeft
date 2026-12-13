@@ -39,7 +39,7 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 
 **Also integrated:** R-L02 (E2E all PASS), R-J02 (product screenshots, phone gutter), R-H02 (docs; Gate H), R-K03 (second reinstall), second branch cleanup (OA-26 pending for remote M17).
 
-**In progress:** none. No worker is running.
+**In progress:** none. No worker or scratch controller is running.
 - Codex read-only R-B04 verification is pending, queued behind old messages. Grok's verification passed, with a digest identical to Claude's.
 
 **Owner decisions 2026-12-13 ~18:30 (act on these; do not re-ask):**
@@ -50,7 +50,17 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 5. OA-25 parked.
 6. Owner is reviewing the local website at http://127.0.0.1:4173/ (opened for them); website publication still waits on their review.
 
-**Next (previous note):** none. Every gate is met on Linux or waits only on the owner items below. Gate C's last gap, a real agent run reaching awaiting-review, is the owner's acceptance step (MANUAL-TEST-GUIDE §6, #29/OA-11): only the owner may declare a runner zero-cost in the reviewed overlay. The watchdog is paused with that reason; `resume` it when owner input arrives.
+**Owner item 1 done: real OpenCode E2E PASS** ([evidence](docs/research/evidence/real-opencode-e2e-2026-12-13/README.md)).
+- Task `mult-1` on `omniroute/coding-free-fallback` in a scratch home: one attempt, awaiting-review, then reviewed, then owner-style `git merge --ff-only`; `npm test` 2/2. Gate C is met on Linux.
+- The run found two P0 defects, both fixed test-first and archived:
+  - **R-C01:** task leases were never renewed (second agent after 60 s); `live-attempt-lease-renewal`.
+  - **R-M06:** OpenCode ran in the user's unsandboxed background service; `--standalone` plus a `service.json` mask; `opencode-sandbox-standalone`.
+- The owner's installed binary (R-K03) predates both fixes: reinstall it next (R-K04).
+
+**Next:**
+1. R-K04: reinstall the owner's review install from the current tree.
+2. OA-23: AGENTS.md standing authorisation plus narrow Codex rules (R-B05).
+3. OA-24: build the emblem and light wordmark for owner review.
 
 **Owner-only:**
 - OA-23: Codex and Grok cannot commit without the owner's keyboard (R-B05).

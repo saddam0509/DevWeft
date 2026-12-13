@@ -10,10 +10,11 @@ Updated: 2026-12-13 | Stage: master mandate (gates A–H) — brand redesign, se
   - Branches cleaned to `main`, `docs/foundation`, `website` (R-D06).
   - Security: M10-06 sandbox protected paths; #113, #114 and #115 fixed and closed; log files 0600.
   - Design: brand tokens from the owner's DESIGN.md (R-G01); TUI Mission Control (R-I01); Web UI Control Center (R-H01); website redesign slices 1–3 (R-J01).
-- **Installed review build** rebuilt from `807f3f0` (R-K02): Web UI at http://127.0.0.1:35169 (`devweft ui`), website preview at http://127.0.0.1:4173/.
-- **Checks at `70b840a`:** `npm run check` 2122 pass / 0 fail; website 77/0; `openspec validate --all --strict` 47 passed.
-- **In progress:** R-L02, the full human-style E2E on the reinstall.
-- **Owner-only:** OA-23, OA-24, OA-25; #29 + OA-11/15/17; website publication.
+- **Real OpenCode E2E PASS** on the free route ([evidence](docs/research/evidence/real-opencode-e2e-2026-12-13/README.md)): it reached awaiting-review with a correct, tested diff and was merged by the owner with git. Gate C is met on Linux.
+- **Two P0 defects found by that run, fixed:** R-C01 (task leases were never renewed) and R-M06 (OpenCode ran outside the sandbox through the user's background service).
+- **Installed review build:** R-K03, at http://127.0.0.1:42825 (`devweft ui`); it predates R-C01 and R-M06, so R-K04 reinstalls it next. Website preview: http://127.0.0.1:4173/.
+- **Checks at `041a7d0`:** `npm run check` 2124 pass / 0 fail; `openspec validate --all --strict` 47 passed.
+- **Owner-only:** OA-24 review (emblem; build in progress); OA-25 parked; #29 + OA-11/15/17; website publication.
 - Older "Latest" blocks below are historical; their lease holders and URLs are superseded.
 
 **Latest (2026-12-13, product-completion mandate — epoch 9):**

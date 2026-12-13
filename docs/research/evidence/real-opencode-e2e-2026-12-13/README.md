@@ -1,0 +1,59 @@
+# Real OpenCode end-to-end run (2026-12-13)
+
+**Authorisation:** owner, 2026-12-13: "Use opencode to test the solution. Create a dummy project with devweft solution."
+**Route:** `omniroute/coding-free-fallback` only (free route; no paid credits).
+**Platform:** Ubuntu Linux, L1 bubblewrap sandbox. No macOS or Windows claim.
+**Binary:** SEA built from `docs/foundation` at `041a7d0`.
+
+## Setup
+
+- **Scratch home:** `DEVWEFT_HOME=~/.local/opt/devweft-review/devweft-home-real2`, mode 0700, separate from the owner's install.
+- **Runner:** `allowedRunners = ["omniroute/coding-free-fallback"]`, plus a reviewed overlay entry (access `free-tier`, cost 0/0, file mode 0600). Doctor: `reviewed-overlay: ok`.
+- **Dummy project:** `~/.local/opt/devweft-review/real-demo`, a minimal ESM package with `add()` and one `node:test` case.
+- **Task:** "Add a multiply(a, b) function to math.js, export it, and add a node:test case for it in math.test.js"; acceptance "npm test passes with a multiply test; add() is unchanged".
+
+## Result: PASS (after two P0 fixes)
+
+Final run (task `mult-1`), from controller events:
+
+```
+draft → ready → leased (eligible:omniroute/coding-free-fallback, attempt 1) → running
+attempt-launched token 1
+running → awaiting-review              (agent called the DevWeft MCP tool task_complete)
+attempt-exited code 0 completed
+awaiting-review → reviewed             (devweft task review mult-1)
+reviewed → approved-merge REFUSED      (protected-approval-unavailable; ADR-028: owner merges with git)
+```
+
+- **One attempt:** one launch, no `lease-expiry` and no retry.
+- **Agent diff:** commit `1ea4a53`, "feat: add multiply(a, b) to math.js (task mult-1)". It changed 2 files (+3/−1): `multiply` exported, `add()` untouched, plus one `multiply` test.
+- **Tests:** `npm test` in the checkout passed 2/2. After the owner-style `git fetch` of the reviewed branch and `merge --ff-only`, `main` passed 2/2.
+- **Containment:** every agent shell output was scanned for the controller's files and secrets (UI link, live-data file, API token, database, service password). None were visible. `ls` of the DevWeft home inside the sandbox showed only `checkouts/` and `runtime/`.
+
+## Defects found by the real run (fixed before the final run)
+
+### R-C01: task leases were never renewed (P0)
+
+- **Symptom:** after the 60 s lease lifetime, the running task went `retryable` with reason `lease-expiry`. A second agent then launched into the same checkout while the first was still working.
+- **Cause:** `store.renewLease()` had no caller. In addition, the production 1 s tick loop never ran the dispatcher's supervision (stall check), only at startup.
+- **Fix:** `c9344b3`, then `914cb31`. Live, unstalled attempts renew their lease before every scheduler tick, and the real tick loop calls `dispatcher.supervise()`.
+- **OpenSpec:** `live-attempt-lease-renewal` (archived).
+- **Tests:** written first; they failed before the fix.
+
+### R-M06: OpenCode ran outside the sandbox (P0 security)
+
+- **Symptom:** the agent's file tools read paths the sandbox hides: the controller data folder (including the one-time UI link) and the DevWeft repository. The agent then used the user's global browser MCP to call the controller API with the link's token.
+- **Cause:** OpenCode 2.4.x `opencode run` sends the run to the user's background OpenCode service unless `--standalone` is passed. That service runs outside the sandbox.
+  - A replay of the captured sandbox arguments showed those paths are hidden inside the sandbox.
+  - The service process shares the host mount namespace.
+  - The writable OpenCode state folder also exposed `service.json`, the service URL and password.
+- **Fix:** `b44cd92`. The OpenCode definition always passes `--standalone`. `maskedHomeFiles` covers `state/opencode/service.json` with an empty read-only file at L1/L2, and the start is refused if masking fails.
+- **OpenSpec:** `opencode-sandbox-standalone` (archived).
+- **Tests:** written first. The real-bubblewrap test failed with `SERVICE-LEAKED` before the fix.
+- **Exposure:** limited to the disposable scratch controller. Its API token was deleted and the controller stopped; no owner credential was involved.
+
+## Cleanup
+
+- Every scratch controller was stopped by its own task or PID. Every agent process it started was confirmed gone (`pgrep` count 0).
+- The scratch homes and the demo repository are kept for inspection. They are not committed.
+- Raw agent logs are not committed because they contain scratch tokens.

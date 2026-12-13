@@ -16,30 +16,30 @@ const LANES = [
   {
     id: 'free',
     title: 'Free',
-    body: 'Models offered at no cost by their provider. A model counts here only while its price and access evidence say so — availability is checked at dispatch time, never assumed.',
+    body: 'Models their provider offers at no cost. A model stays in this lane only while its price and access evidence back that up — checked fresh at dispatch, never assumed.',
     detail:
-      'Free candidates are eligible only while reviewed price and access evidence say the model is offered at no cost. Eligibility is re-derived at every dispatch, and an unknown price counts as paid, so an unpriced model never enters the free lane by accident. DevWeft makes no promise that any provider keeps a model free — when the evidence changes, the lane changes or the work waits.',
+      'A model earns the free lane only while reviewed price and access evidence say it costs nothing — re-checked at every dispatch, with an unknown price treated as paid, so an unpriced model never slips in by accident. And DevWeft makes no promise that any provider keeps a model free: when the evidence changes, the lane changes or the work waits.',
   },
   {
     id: 'subscription',
     title: 'Subscription',
-    body: 'Models covered by a plan you already pay for. The controller uses your existing accounts and signs in natively; it never routes a request to a different provider on your behalf.',
+    body: 'Models covered by a plan you already pay for. DevWeft uses your existing accounts and signs in natively — it never sends a request to a different provider on your behalf.',
     detail:
-      'Subscription candidates run through accounts you already hold. The controller signs in natively and never routes a request to a different provider on your behalf. Dynamic worker selection still applies: after eligibility, subscription candidates are ranked by merit alongside the other lanes, not by which plan you bought.',
+      'These run through accounts you already hold, signed in the normal way. DevWeft never routes a request to a different provider behind your back. And once a candidate passes eligibility, it competes on merit with every other lane — your plan doesn’t buy it a better rank.',
   },
   {
     id: 'metered',
     title: 'Metered',
-    body: 'Pay-per-use API access. Metered runs happen only under an explicit spend policy you set — by default the spend policy is free-only, so metered candidates stay parked.',
+    body: 'Pay-per-use API access. Metered models run only when you’ve explicitly allowed spending — the default policy is free-only, so they stay parked until you opt in.',
     detail:
-      'Metered candidates are pay-per-use API access, and they run only under an explicit spend policy you set. The default spend policy is free-only, so metered candidates stay parked until you opt in — and if price evidence is missing, the unknown price counts as paid, so nothing can spend unexpectedly.',
+      'Metered means pay-per-use, and it only ever runs under a spend policy you set yourself. Out of the box that policy is free-only: metered candidates stay parked until you opt in, and missing price evidence counts as paid — so nothing can spend unexpectedly.',
   },
   {
     id: 'local',
     title: 'Local',
-    body: 'Models running on your own hardware. Local candidates avoid network calls and per-token charges, at the cost of capability headroom your machine can actually supply.',
+    body: 'Models running on your own hardware. No network model calls and no per-token charges — in exchange for whatever capability your machine can actually supply.',
     detail:
-      'Local candidates run on your own hardware, so they avoid network model calls and per-token charges. They still pass the same eligibility filter — capability, context fit and reviewed evidence — and are ranked by merit at dispatch time like every other lane.',
+      'Local models run on your hardware, so there are no network calls and no per-token charges. They pass the same eligibility filter as every other lane — capability, context fit, reviewed evidence — then compete on merit at dispatch like everyone else.',
   },
 ] as const;
 
@@ -64,8 +64,9 @@ export function Providers() {
         Provider-neutral. Your accounts, your call.
       </h1>
       <p className="lede">
-        DevWeft runs on free, subscription, metered and local models. Selection is
-        dynamic: eligibility first, then a deterministic merit ranking per task.
+        Bring whatever access you already have — free, subscription, metered or local
+        models. For every task, DevWeft first filters out anything ineligible, then
+        ranks what’s left by merit. The same pick, every time, for the same inputs.
       </p>
 
       <div className="provider-controls" role="group" aria-label="Provider lanes">
@@ -92,11 +93,10 @@ export function Providers() {
         <h2>{active.title} lane</h2>
         <p>{active.detail}</p>
         <p>
-          Dynamic worker selection runs the same two steps for every lane:
-          eligibility first (reviewed price and access evidence, your spend policy,
-          minimum context), then a deterministic merit ranking. An unknown price
-          counts as paid. When nothing is eligible, work waits instead of spending
-          unexpectedly.
+          Every lane goes through the same two steps: eligibility first — reviewed
+          price and access evidence, your spend policy, minimum context — then a
+          merit ranking. An unknown price counts as paid. And when nothing qualifies,
+          the work waits rather than spending by accident.
         </p>
       </div>
 
@@ -116,17 +116,16 @@ export function Providers() {
 
       <h2 className="providers-h2">How a worker gets picked</h2>
       <p className="page-copy">
-        Every dispatch runs the same two steps. First the eligibility filter: a
-        candidate must have reviewed price and access evidence, must fit the spend
-        policy, and must meet the task&apos;s minimum context. An unknown price counts
-        as paid, so an unpriced model is never treated as free by accident.
+        Every dispatch runs the same two steps. First, the eligibility filter: reviewed
+        price and access evidence, a fit with your spend policy, and enough context for
+        the task. An unknown price counts as paid, so an unpriced model is never
+        mistaken for a free one.
       </p>
       <p className="page-copy">
-        Second, the surviving candidates are ordered by merit — capability fit,
-        catalogue headroom, recorded pass rate, your preference order, and account
-        headroom — with canonical tie-breaks, so identical inputs always produce the
-        identical pick. Ranking can never promote a candidate that eligibility
-        already rejected.
+        Then the survivors are ranked by merit — capability fit, catalogue headroom,
+        recorded pass rate, your preference order, and the headroom left on the account
+        that would run it — with fixed tie-breaks, so the same inputs always produce
+        the same pick. Ranking can never resurrect a candidate eligibility rejected.
       </p>
 
       <ul className="merit-list" aria-label="The five merit inputs">
@@ -140,17 +139,17 @@ export function Providers() {
       <div className="providers-note" role="note">
         <h2>What DevWeft does not promise</h2>
         <p>
-          Third-party access terms change. A provider can reprice, rate-limit or
-          withdraw a model at any time, so DevWeft makes no promise that any model
-          stays free or available. Eligibility is re-derived from the catalogue
-          snapshot, live listings and your reviewed overlay on every dispatch — and
-          when nothing is eligible, work waits instead of spending unexpectedly.
+          Provider terms change whenever the provider wants: a model can be repriced,
+          rate-limited or withdrawn at any time. So DevWeft promises nothing about any
+          model staying free or available. Instead, eligibility is re-derived on every
+          dispatch — from the catalogue snapshot, live listings and your reviewed
+          overlay — and when nothing qualifies, the work waits.
         </p>
       </div>
 
       <p className="page-copy" data-page-id="providers">
-        Local-first means the controller, store and scheduler run on your machine;
-        only the model calls you have authorised leave it.
+        The controller, store and scheduler all run on your machine. The only traffic
+        that leaves it is the model calls you have authorised.
       </p>
     </section>
   );

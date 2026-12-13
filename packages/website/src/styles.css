@@ -190,7 +190,10 @@ button:focus-visible {
 
 .footer-bar {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* Brand column capped (minmax) so the "Apache-2.0 · Open source · No
+     tracking" line can never collapse to one word while the links take
+     the row; links keep their auto column beside it. */
+  grid-template-columns: minmax(14rem, 22rem) 1fr;
   align-items: start;
   gap: var(--space-3);
   padding-top: var(--space-3);
@@ -1889,6 +1892,21 @@ button:focus-visible {
   font-size: 0.875rem;
   color: var(--p-accent) !important;
   margin: 0 0 var(--space-1) !important;
+}
+
+.audience-rail-detail.audience-band {
+  border-top: 2px solid var(--p-accent);
+}
+
+.audience-line {
+  color: var(--p-ink) !important;
+  font-size: 1.0625rem;
+  margin: 0 0 var(--space-2) !important;
+  max-width: 44rem;
+}
+
+.audience-line-lead {
+  font-weight: 600;
 }
 
 .audience-band.is-active {

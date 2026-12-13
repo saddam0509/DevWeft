@@ -319,6 +319,8 @@ export interface ServeDispatcherOptions {
 export interface ServeDispatcher {
   /** Reconcile persisted attempts, then tick once. Call before the first dispatch. */
   reconcileAndTick(): Promise<void>;
+  /** R-C01: stall check plus lease renewal for live attempts; the real tick loop runs it before every scheduler tick. */
+  supervise(): Promise<void>;
   /** Launch every eligible leased task the scheduler leased but nobody started. */
   dispatchLeased(): Promise<DispatchResult[]>;
   /** Stop live attempts and close their attempt sockets. */
@@ -1008,9 +1010,12 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       // --- M3-09 (design 2): stall check runs on every dispatcher tick,
       // before the scheduler tick, so a stalled attempt's exit is mapped
       // through the controller in the same pass.
+      await this.supervise();
+      controller.tick();
+    },
+    async supervise(): Promise<void> {
       await checkStalled();
       renewLiveLeases();
-      controller.tick();
     },
 
     // --- M3-09 (design 1/4): activity snapshot + read-only supervision view ---
@@ -4681,6 +4686,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   const timer = setInterval(() => {
     void (async () => {
       try {
+        // R-C01: live attempts renew their leases (and stalls are stopped) before the expiry sweep.
+        if (dispatcher) await dispatcher.supervise();
         activeHandler.tick();
         if (dispatcher) await dispatcher.dispatchLeased();
       } catch (err) {

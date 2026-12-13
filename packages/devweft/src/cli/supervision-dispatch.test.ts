@@ -429,3 +429,12 @@ test('a live worker keeps its lease past the lease lifetime (scenario: Live atte
     assert.equal(launches, 1, 'no second agent launched');
   } finally { s.store.close(); }
 });
+
+test('the real serve tick loop supervises live attempts before each scheduler tick (scenario: Live attempt renews its lease)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./serve.ts', import.meta.url), 'utf8');
+  const loop = src.slice(src.indexOf('const timer = setInterval('), src.indexOf('}, tickMs);'));
+  const supervise = loop.indexOf('dispatcher.supervise()');
+  assert.ok(supervise > 0, 'tick loop calls dispatcher.supervise()');
+  assert.ok(supervise < loop.indexOf('activeHandler.tick()'), 'supervise runs before the expiry sweep');
+});

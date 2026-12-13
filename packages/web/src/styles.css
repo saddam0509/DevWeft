@@ -2334,3 +2334,12 @@ button.stat-tile-button {
   .tasks-table .task-title { width: 100%; max-width: none; overflow: visible; text-overflow: clip; }
   .tasks-table .task-attempt { text-align: left; }
 }
+
+/* R-H06 projects and agents */
+.projects-table .project-path { font-family: var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; white-space: normal; }
+.projects-table .project-active { margin-left: 0.5rem; }
+.agents-table .agents-reason { white-space: normal; overflow-wrap: anywhere; }
+.agents-page .panel { margin-block: var(--space-2, 1rem); }
+@media (max-width: 720px) {
+  .projects-table .project-active { margin-left: 0; }
+}

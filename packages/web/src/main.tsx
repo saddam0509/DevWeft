@@ -85,6 +85,7 @@ import { canApprove } from './scope.ts';
 import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts, type ConnectionState } from './shell.tsx';
 import { CommandPalette } from './palette-view.tsx';
 import { DashboardView } from './dashboard-view.tsx';
+import { AgentsPage, ProjectsPage } from './projects-agents-pages.tsx';
 import { SettingsView } from './settings-view.tsx';
 import { VaultContainer } from './vault-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
@@ -1528,6 +1529,17 @@ function App() {
   }, []);
   const showSetupBanner = firstRunBannerVisible(discoveryForBanner);
 
+  const selectProject = (id: string) => {
+    const next = id.trim();
+    setTasksStateRequest(null);
+    setProjectId(next);
+    // Correction 3: remember the choice (empty = no selection,
+    // never overwrite the stored id with '').
+    if (next) rememberProject(next);
+    setKnownTasks(null);
+    void probe();
+  };
+
   const view = (() => {
     if (section === 'dashboard') {
       return (
@@ -1539,6 +1551,12 @@ function App() {
           setupBanner={showSetupBanner ? { onOpenSetup: () => setSection('setup') } : null}
         />
       );
+    }
+    if (section === 'projects') {
+      return <ProjectsPage key={`projects-${reloadNonce}`} projectId={projectId} onSelectProject={selectProject} />;
+    }
+    if (section === 'agents') {
+      return <AgentsPage key={`agents-${reloadNonce}`} onOpenTask={openTask} />;
     }
     if (section === 'vault') {
       return <VaultContainer onNotice={stableNotice} />;
@@ -1634,16 +1652,7 @@ function App() {
         section={section}
         onSelectSection={selectSection}
         projectId={projectId}
-        onSelectProject={(id) => {
-          const next = id.trim();
-          setTasksStateRequest(null);
-          setProjectId(next);
-          // Correction 3: remember the choice (empty = no selection,
-          // never overwrite the stored id with '').
-          if (next) rememberProject(next);
-          setKnownTasks(null);
-          void probe();
-        }}
+        onSelectProject={selectProject}
         projectRegistrationDisabledReason={projectRegistrationDisabledReason}
         connection={connection}
         onOpenPalette={() => setPaletteOpen(true)}

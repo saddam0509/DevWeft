@@ -69,6 +69,17 @@ test('section groups partition SECTION_IDS exactly once (R-H01)', () => {
     ['Work', 'Agents & providers', 'Knowledge', 'Activity', 'Settings']);
 });
 
+// R-H06: Projects first in Work, Agents first in Agents & providers;
+// the phone bar's five primary items are unchanged (More reaches them).
+test('Projects and Agents lead their groups and stay out of the bottom bar (R-H06)', async () => {
+  const s = await import('../src/sections.ts');
+  assert.equal(SECTION_GROUPS.find((g) => g.id === 'work')!.sections[0], 'projects');
+  assert.equal(SECTION_GROUPS.find((g) => g.id === 'agents-providers')!.sections[0], 'agents');
+  assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['dashboard', 'tasks', 'logs', 'approvals', 'skills']);
+  assert.ok(s.BOTTOM_BAR_REST.includes('projects') && s.BOTTOM_BAR_REST.includes('agents'));
+  assert.equal(SECTION_IDS.length, 15);
+});
+
 test('the section-fixture module is deleted, not emptied', () => {
   assert.equal(existsSync(join(srcDir, 'fixtures.ts')), false);
 });
@@ -92,7 +103,7 @@ test('main.tsx mounts every live container and has no placeholder branch', () =>
   assert.doesNotMatch(main, /isLiveSection/);
   assert.doesNotMatch(main, /Coming next/);
   // Each live section still mounts its container (smoke wiring).
-  for (const section of ['providers', 'roles', 'recipes', 'vault', 'settings', 'setup']) {
+  for (const section of ['providers', 'roles', 'recipes', 'vault', 'settings', 'setup', 'projects', 'agents']) {
     assert.match(main, new RegExp(`section === '${section}'`), `main.tsx must route '${section}'`);
   }
   assert.match(main, /<SettingsView/);
@@ -101,6 +112,8 @@ test('main.tsx mounts every live container and has no placeholder branch', () =>
   assert.match(main, /<RecipesContainer/);
   assert.match(main, /<VaultContainer/);
   assert.match(main, /<SetupWizard/);
+  assert.match(main, /<ProjectsPage/);
+  assert.match(main, /<AgentsPage/);
 });
 
 test('palette tip no longer claims a coming-next placeholder', () => {

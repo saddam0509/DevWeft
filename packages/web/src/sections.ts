@@ -1,4 +1,4 @@
-// Shell sections (M9-01, ADR-041): the thirteen sidebar entries in
+// Shell sections (M9-01, ADR-041): the fifteen sidebar entries in
 // order. Every section now has a live backend (m12-tui-setup-web-
 // settings-doctor promoted Settings); settings renders the live
 // doctor-backed view. The wave-9 placeholder path is retired
@@ -7,7 +7,9 @@
 
 export type SectionId =
   | 'dashboard'
+  | 'projects'
   | 'tasks'
+  | 'agents'
   | 'providers'
   | 'setup'
   | 'roles'
@@ -22,7 +24,9 @@ export type SectionId =
 
 export const SECTION_IDS: readonly SectionId[] = [
   'dashboard',
+  'projects',
   'tasks',
+  'agents',
   'providers',
   'setup',
   'roles',
@@ -50,8 +54,8 @@ export interface SectionGroup {
 }
 
 export const SECTION_GROUPS: readonly SectionGroup[] = [
-  { id: 'work', label: 'Work', sections: ['tasks', 'approvals'] },
-  { id: 'agents-providers', label: 'Agents & providers', sections: ['providers', 'roles'] },
+  { id: 'work', label: 'Work', sections: ['projects', 'tasks', 'approvals'] },
+  { id: 'agents-providers', label: 'Agents & providers', sections: ['agents', 'providers', 'roles'] },
   { id: 'knowledge', label: 'Knowledge', sections: ['vault', 'recipes', 'skills', 'plugins'] },
   { id: 'activity', label: 'Activity', sections: ['logs'] },
   { id: 'settings', label: 'Settings', sections: ['setup', 'settings'] },
@@ -109,6 +113,8 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'about',
   'vault',
   'settings',
+  'projects',
+  'agents',
 ];
 
 export function isLiveSection(id: SectionId): boolean {

@@ -5,8 +5,10 @@
 // re-exports this table; the bottom bar uses it directly.
 import {
   Blocks,
+  Bot,
   BookOpen,
   ClipboardCheck,
+  FolderOpen,
   Info,
   KeyRound,
   LayoutDashboard,
@@ -23,6 +25,8 @@ import type { SectionId } from './sections.ts';
 
 export const SECTION_ICONS: Record<SectionId, LucideIcon> = {
   dashboard: LayoutDashboard,
+  projects: FolderOpen,
+  agents: Bot,
   tasks: ListTodo,
   providers: Server,
   setup: Rocket,

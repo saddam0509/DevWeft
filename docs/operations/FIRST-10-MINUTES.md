@@ -42,7 +42,7 @@ dw ui             # prints a fresh one-time sign-in URL for the browser
 
 Open the URL `dw ui` prints. It is single-use: if you lose the tab or
 see a “run `devweft ui` again” page, mint a new one with `dw ui`. The
-dashboard is the landing view.
+**Overview** page is the landing view.
 
 > Packaged-binary note: the source build (`npm run web:build` +
 > `node …/main.ts`) and the SEA binary (`npm run sea` on Node 26)
@@ -52,25 +52,36 @@ dashboard is the landing view.
 > for steps 1–3; for release-candidate checks prefer a fresh SEA
 > install under an isolated `DEVWEFT_HOME`.
 
-## 2. Glance at the dashboard (about 1 minute)
+## 2. Glance at Overview (about 1 minute)
 
-![Dashboard (desktop, dark)](../research/evidence/first-10-minutes-2026-12-11/dashboard-1440-dark.png)
+![Overview: four real-count tiles (Verified tasks, Running workers, Ready for review, Blocked tasks), Live agents, provider health and recent escalations, with the grouped sidebar](../../packages/website/public/product/dashboard-1440-dark.png)
 
-The four counters (agents running, awaiting review, free-model runs,
-paid-model runs) start at zero. “No providers reported” and
-“No recent escalations” are the normal scratch state. On a phone the
-same cards stack and navigation moves to the bottom bar; every other
-section stays reachable through **More** or the command palette
-(`Ctrl`/`Cmd`-`K`).
+The sidebar is grouped as **Work** (Tasks, Approvals), **Agents &
+providers** (Providers, Roles), **Knowledge** (Vault, Recipes, Skills,
+Plugins), **Activity** (Logs) and **Settings** (Setup, Settings), with
+Overview pinned first and About last. Surfaces are flat.
+
+Overview shows four real-count tiles — **Verified tasks**, **Running
+workers**, **Ready for review** and **Blocked tasks** — each counted
+from real task rows (an empty scratch store shows an unknown `—`,
+never a guessed zero) and each drilling into Tasks filtered to that
+state. The header line also reports free-model and paid-model run
+totals. “No providers reported” and “No recent escalations” are the
+normal scratch state. On a phone the tiles stack and navigation moves
+to a bottom bar (Overview, Tasks, Logs, Approvals, Skills and **More**);
+the **More** sheet follows the same sidebar groups, and every section
+stays reachable through the command palette (`Ctrl`/`Cmd`-`K`):
+
+![Command palette open over Tasks, listing every section (Overview highlighted) to jump to](../../packages/website/public/product/command-palette-1440-dark.png)
 
 ## 3. Run the setup wizard (about 3 minutes)
 
-Open **Setup** in the sidebar (desktop), or press `Ctrl`/`Cmd`-`K`,
-type `Setup` and press `Enter` (works at any width). The wizard has
-five steps; you can use **Skip for now** on any step and come back
-later. **Start over** resets the wizard’s own progress only.
+Open **Setup** under the **Settings** sidebar group (desktop), or press
+`Ctrl`/`Cmd`-`K`, type `Setup` and press `Enter` (works at any width).
+The wizard has five steps; you can use **Skip for now** on any step and
+come back later. **Start over** resets the wizard’s own progress only.
 
-![Setup wizard, Detect step (desktop, dark)](../research/evidence/first-10-minutes-2026-12-11/setup-detect-1440-dark.png)
+![Setup Detect step: detected agent cards with paths, sign-in state and model counts, under the five-step wizard strip](../../packages/website/public/product/setup-detect-1440-dark.png)
 
 1. **Detect** — “Detect what is on this machine”. DevWeft looks only
    on this machine (loopback): agent CLIs found (with version, path
@@ -78,8 +89,6 @@ later. **Start over** resets the wizard’s own progress only.
    local model servers, and your device line. **Rescan** re-runs the
    scan; the same result is available from the CLI with
    `dw setup detect` (`--refresh` to force a fresh scan).
-   Screenshot evidence is in
-   [`docs/research/evidence/first-10-minutes-2026-12-11/`](../research/evidence/first-10-minutes-2026-12-11/manifest.txt).
 2. **Recipe** — “Pick a recipe”. Recipes are starting points (for
    example free/student, offline/private, or a gateway). Picking one
    shows its plan first; nothing is written until you apply it from
@@ -113,11 +122,13 @@ dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "R
 dw logs --events -f   # follows live events; Ctrl-C to stop
 ```
 
-The task stays `ready` until an eligible runner exists. That is the
-safe default: no unknown-price model ever runs under the default
-`free-only` policy. To watch the dispatch machinery end-to-end with
-**no model calls at all**, use the documented fake runner from the
-runbook’s eligible-runner prerequisite
+`dw task plan` creates the task in `draft`; the controller moves it to
+`ready` on its own (`draft → ready` fires without a runner). It stays
+`ready` until an eligible runner exists. That is the safe default: no
+unknown-price model ever runs under the default `free-only` policy. To
+watch the dispatch machinery end-to-end with **no model calls at all**,
+use the documented fake runner from the runbook’s eligible-runner
+prerequisite
 ([details](RELEASE-0.1-RUNBOOK.md#prerequisite-for-scenarios-8-and-10-an-eligible-runner)):
 
 1. Allow it and record zero-cost reviewed evidence:
@@ -162,10 +173,9 @@ branch only, and protected-branch merges stay yours to do in Git
 - The formal gate commands and scenarios are in the
   [Release 0.1 runbook](RELEASE-0.1-RUNBOOK.md).
 
-Screenshots in this guide and in the [README](../../README.md) were
-captured against a scratch `DEVWEFT_HOME` holding only the `demo`
-project; see
-[`docs/research/evidence/first-10-minutes-2026-12-11/manifest.txt`](../research/evidence/first-10-minutes-2026-12-11/manifest.txt)
-for viewport, theme, page and commit. Detection details (agent
+Screenshots in this guide and in the [README](../../README.md) are the
+refreshed desktop-dark product images under
+`packages/website/public/product/` (1440×900), captured against a
+scratch `DEVWEFT_HOME` (project `demo`). Detection details (agent
 versions, model lists, device line) are that machine’s real answers
 and will differ on yours.

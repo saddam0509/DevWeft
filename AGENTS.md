@@ -1,6 +1,6 @@
 # DevWeft agent instructions
 
-Start with [PROJECT-STATUS.md](PROJECT-STATUS.md) and [SESSION-HANDOVER.md](SESSION-HANDOVER.md). Read README, product vision, PRD, architecture, execution rules, decision log and technology register before proposing changes. Confirmed requirements take precedence over proposals. Do not interpret candidate repositories as approved dependencies.
+Start with [PROJECT-STATUS.md](PROJECT-STATUS.md), [SESSION-HANDOVER.md](SESSION-HANDOVER.md) and the authoritative remaining programme [docs/planning/MASTER-PROGRAMME.md](docs/planning/MASTER-PROGRAMME.md) (owner mandate 2026-12-13; every architect inherits it). Read README, product vision, PRD, architecture, execution rules, decision log and technology register before proposing changes. Confirmed requirements take precedence over proposals. Do not interpret candidate repositories as approved dependencies.
 
 ## OpenSpec is mandatory ([ADR-036](docs/decisions/ADR-036-OPENSPEC-WORKFLOW.md))
 

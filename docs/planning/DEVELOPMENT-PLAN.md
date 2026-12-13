@@ -1,5 +1,7 @@
 # Development plan (Point 5)
 
+> **Current programme (2026-12-13):** the owner's master mandate is the authoritative remaining work — see [MASTER-PROGRAMME](MASTER-PROGRAMME.md) (requirements MM-01…MM-20, workstreams A–N, gates A–H, master task register). The milestone tables below are the historical M1–M7 record.
+
 Status: revised 2026-12-09 for the integration-first architecture ([ADR-038](../decisions/ADR-038-INTEGRATION-FIRST.md), [matrix](../architecture/INTEGRATION-MATRIX.md)). The owner authorised application development on 2026-12-09. Development operations: [ADR-039](../decisions/ADR-039-DEVELOPMENT-OPERATIONS.md); owner items: [OWNER-ACTIONS](../operations/OWNER-ACTIONS.md).
 
 Sources:

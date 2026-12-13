@@ -1,0 +1,35 @@
+{
+    "entries": [
+        {
+            "at": 1797192644278,
+            "kind": "transition",
+            "actor": "scheduler",
+            "text": "draft -> ready (draft-complete)"
+        },
+        {
+            "at": 1797192644279,
+            "kind": "transition",
+            "actor": "scheduler",
+            "text": "ready -> leased (eligible:omniroute/coding-free-fallback)"
+        },
+        {
+            "at": 1797192644360,
+            "kind": "transition",
+            "actor": "omniroute/coding-free-fallback",
+            "text": "leased -> running"
+        },
+        {
+            "at": 1797192644409,
+            "kind": "note",
+            "actor": "cli",
+            "text": "Owner note: also add a README.md line 'Steered by owner'",
+            "delivered": true
+        },
+        {
+            "at": 1797192718965,
+            "kind": "transition",
+            "actor": "omniroute/coding-free-fallback",
+            "text": "running -> awaiting-review"
+        }
+    ]
+}

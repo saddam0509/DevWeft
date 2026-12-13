@@ -1,0 +1,23 @@
+queue-reconciled 1 {"classification":"complete","taskIds":[],"reasons":[],"groups":{}}
+onboarding-choice 2 {"choice":"skip","outcome":"skipped"}
+transition 3 {"from":"draft","to":"ready","reason":"draft-complete"}
+transition 4 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 5 {"from":"leased","to":"running"}
+attempt-launched 6 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":3294781}
+queue-reconciled 7 {"classification":"inactivity","taskIds":["r1"],"reasons":["task r1 is running"],"groups":{"inactivity":{"taskIds":["r1"],"reasons":["task r1 is running"]}}}
+transition 8 {"from":"running","to":"awaiting-review"}
+review-queued 9 {"branch":"task/r1-r1"}
+queue-reconciled 10 {"classification":"awaiting-review","taskIds":["r1"],"reasons":["task r1 awaits review"],"groups":{"awaiting-review":{"taskIds":["r1"],"reasons":["task r1 awaits review"]}}}
+attempt-exited 11 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+operator-note 12 {"text":"Owner note: also add a README.md line 'Steered by owner'","noteId":"1bb09fcdb6a80355"}
+transition 13 {"from":"draft","to":"ready","reason":"draft-complete"}
+transition 14 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 15 {"from":"leased","to":"running"}
+attempt-launched 16 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":3298100}
+operator-note 17 {"text":"Owner note: also add a README.md line 'Steered by owner'","noteId":"dc9a184ca6aaaf8e"}
+queue-reconciled 18 {"classification":"inactivity","taskIds":["r1","r2"],"reasons":["task r2 is running"],"groups":{"awaiting-review":{"taskIds":["r1"],"reasons":["task r1 awaits review"]},"inactivity":{"taskIds":["r2"],"reasons":["task r2 is running"]}}}
+operator-note-delivered 19 {"noteId":"dc9a184ca6aaaf8e","attemptId":"r2-1"}
+transition 20 {"from":"running","to":"awaiting-review"}
+review-queued 21 {"branch":"task/r2-r2"}
+queue-reconciled 22 {"classification":"awaiting-review","taskIds":["r1","r2"],"reasons":["task r1 awaits review","task r2 awaits review"],"groups":{"awaiting-review":{"taskIds":["r1","r2"],"reasons":["task r1 awaits review","task r2 awaits review"]}}}
+attempt-exited 23 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}

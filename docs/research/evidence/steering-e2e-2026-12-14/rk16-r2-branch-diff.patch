@@ -1,0 +1,53 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..435b05b
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,3 @@
++# Demo
++
++Steered by owner
+diff --git a/stats2.js b/stats2.js
+new file mode 100644
+index 0000000..44ffad5
+--- /dev/null
++++ b/stats2.js
+@@ -0,0 +1,38 @@
++'use strict';
++
++exports.mean = function mean(arr) {
++  if (!Array.isArray(arr) || arr.length === 0) return null;
++  return arr.reduce((sum, v) => sum + Number(v), 0) / arr.length;
++};
++
++exports.median = function median(arr) {
++  if (!Array.isArray(arr) || arr.length === 0) return null;
++  const sorted = arr.slice().sort((x, y) => Number(x) - Number(y));
++  const mid = Math.floor(sorted.length / 2);
++  return sorted.length % 2 === 0
++    ? (sorted[mid - 1] + sorted[mid]) / 2
++    : sorted[mid];
++};
++
++exports.mode = function mode(arr) {
++  if (!Array.isArray(arr) || arr.length === 0) return null;
++  const counts = new Map();
++  for (const v of arr) {
++    counts.set(v, (counts.get(v) || 0) + 1);
++  }
++  let max = 0;
++  counts.forEach((c) => {
++    if (c > max) max = c;
++  });
++  const result = [];
++  counts.forEach((c, v) => {
++    if (c === max) result.push(v);
++  });
++  return result.sort((a, b) => Number(a) - Number(b));
++};
++
++exports.variance = function variance(arr) {
++  if (!Array.isArray(arr) || arr.length === 0) return null;
++  const m = exports.mean(arr);
++  return arr.reduce((sum, v) => sum + (Number(v) - m) ** 2, 0) / arr.length;
++};

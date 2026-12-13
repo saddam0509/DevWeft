@@ -340,7 +340,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor';
 }
 
 const ROUTES: readonly Route[] = [
@@ -359,6 +359,7 @@ const ROUTES: readonly Route[] = [
   // buildSupervisionView to the dispatcher's activity map); absent ⇒ 501.
   { method: 'GET', segments: ['v1', 'supervision'], scope: 'read', kind: 'supervision' },
   { method: 'GET', segments: ['v1', 'tasks'], scope: 'read', kind: 'task-list' },
+  { method: 'GET', segments: ['v1', 'history'], scope: 'read', kind: 'history' },
   { method: 'GET', segments: ['v1', 'tasks', ':id'], scope: 'read', kind: 'task-get' },
   // Recorded task diff (M5-02, DW-003/DW-024; ADR-019): read scope,
   // store-backed from the latest checkpoint state; read-only.
@@ -1511,6 +1512,32 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               owner: t.status === 'leased' || t.status === 'running' ? (internals.store.currentLease(t.id)?.owner ?? null) : null,
             }));
             writeJson(res, 200, { tasks }, redactor);
+            return;
+          }
+          case 'history': {
+            // R-H11: read-only view of stored 'transition' events (oldest first).
+            const projectId = url.searchParams.get('project');
+            if (projectId === null || projectId === '') {
+              writeEnvelope(res, 400, 'bad-request', 'project query parameter is required', redactor);
+              return;
+            }
+            const generatedAt = Date.now();
+            const sinceRaw = Number(url.searchParams.get('since'));
+            const since = url.searchParams.get('since') !== null && Number.isFinite(sinceRaw) ? sinceRaw : generatedAt - 24 * 3600_000;
+            const limitRaw = Number(url.searchParams.get('limit'));
+            const limit = Number.isFinite(limitRaw) && limitRaw >= 1 ? Math.min(Math.floor(limitRaw), 10000) : 2000;
+            // shortcut: scans the project's events (no kind/time index filter in the store); add one if histories grow large.
+            const transitions: Array<Record<string, unknown>> = [];
+            for (const e of internals.store.listEvents({ projectId })) {
+              if (e.kind !== 'transition' || e.taskId === null || e.createdAt < since) continue;
+              const p = (e.payload ?? {}) as Record<string, unknown>;
+              transitions.push({
+                id: e.id, taskId: e.taskId, from: typeof p.from === 'string' ? p.from : null, to: typeof p.to === 'string' ? p.to : null,
+                at: e.createdAt, attempt: typeof p.attempt === 'number' ? p.attempt : null, reason: typeof p.reason === 'string' ? p.reason : null,
+              });
+            }
+            // Over the limit: keep the newest, so the panel shows the current state.
+            writeJson(res, 200, { generatedAt, transitions: transitions.slice(-limit) }, redactor);
             return;
           }
           case 'task-get': {

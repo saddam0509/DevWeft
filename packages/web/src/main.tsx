@@ -1557,7 +1557,7 @@ function App() {
       return <ProjectsPage key={`projects-${reloadNonce}`} projectId={projectId} onSelectProject={selectProject} />;
     }
     if (section === 'agents') {
-      return <AgentsPage key={`agents-${reloadNonce}`} onOpenTask={openTask} />;
+      return <AgentsPage key={`agents-${reloadNonce}`} onOpenTask={openTask} projectId={projectId} />;
     }
     if (section === 'vault') {
       return <VaultContainer onNotice={stableNotice} />;

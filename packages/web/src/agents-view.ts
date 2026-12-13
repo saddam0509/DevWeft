@@ -19,6 +19,8 @@ export interface AgentsViewProps {
   now: number;
   onRetry?: () => void;
   onOpenTask?: (taskId: string) => void;
+  /** R-H11 state history panel, rendered after the running workers. */
+  history?: ReactNode;
 }
 
 function when(value: string | number | null | undefined, now: number): ReactNode {
@@ -95,6 +97,7 @@ export function AgentsView(p: AgentsViewProps): ReactElement {
   }
   out.push(h('section', { key: 'run', className: 'panel', 'aria-labelledby': 'agents-running' },
     h('h3', { id: 'agents-running', className: 'section-label' }, 'Running workers'), workers));
+  if (p.history) out.push(h('div', { key: 'hist' }, p.history));
   out.push(h('section', { key: 'inc', className: 'panel', 'aria-labelledby': 'agents-incidents' },
     h('h3', { id: 'agents-incidents', className: 'section-label' }, 'Recent stalls, crashes and escalations'), incidents));
   return h('section', { className: 'agents-page', 'aria-labelledby': 'agents-heading' }, out);

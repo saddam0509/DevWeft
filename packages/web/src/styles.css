@@ -2207,3 +2207,22 @@ button.stat-tile-button {
 .contract-checklist li { position: relative; padding-left: 1.5rem; margin-bottom: 4px; }
 .contract-checklist li::before { content: ""; position: absolute; left: 0; top: 0.3em; width: 0.75rem; height: 0.75rem; border: 1px solid currentColor; border-radius: 3px; opacity: 0.6; }
 .diff-source { margin: 0 0 8px; font-size: 0.8125rem; opacity: 0.75; }
+
+/* R-H11 state history */
+.history-controls { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.history-windows { display: inline-flex; gap: 4px; }
+.history-window, .history-toggle { min-height: 32px; padding: 4px 12px; border: 1px solid var(--border, #c9d1de); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.history-window[aria-pressed='true'] { background: var(--state-running-tint); border-color: var(--state-running); font-weight: 600; }
+.history-scroll { overflow-x: auto; max-width: 100%; }
+/* Fills the panel; text scales at most ~1.2x at 1440. Phones scroll at the 720px floor. */
+.history-svg { display: block; width: 100%; height: auto; min-width: 720px; }
+.history-label, .history-tick { font-size: 11px; fill: currentColor; }
+/* Dark ink on the light state fills (white on the review lilac failed contrast). */
+.history-seg-text { font-size: 11px; font-weight: 700; fill: #0b1020; pointer-events: none; }
+.history-seg-waiting, .history-seg-unknown { fill: currentColor; }
+.history-grid { stroke: currentColor; stroke-opacity: 0.15; }
+.history-rowlabel { cursor: pointer; }
+.history-rowlabel:focus-visible { outline: 2px solid var(--state-running); outline-offset: 2px; }
+.history-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; padding: 0; margin: 8px 0; }
+.history-legend li { display: inline-flex; align-items: center; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { .history-panel * { transition: none; animation: none; } }

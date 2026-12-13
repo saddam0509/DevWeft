@@ -10,6 +10,8 @@ import { loadSupervision, type Supervision } from './agents-model.ts';
 import { AgentsView } from './agents-view.ts';
 import { DASHBOARD_POLL_MS, isTaskEventRefresh, loadDashboard, type DashboardArchitect } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
+import { loadHistory, type HistoryTransition } from './history-model.ts';
+import { HistoryPanel } from './history-view.ts';
 
 export function ProjectsPage({ projectId, onSelectProject }: { projectId: string; onSelectProject: (id: string) => void }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -39,19 +41,28 @@ export function ProjectsPage({ projectId, onSelectProject }: { projectId: string
   );
 }
 
-export function AgentsPage({ onOpenTask }: { onOpenTask: (taskId: string) => void }) {
+export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId: string) => void; projectId?: string }) {
   const [architects, setArchitects] = useState<DashboardArchitect[] | null>(null);
   const [supervision, setSupervision] = useState<Supervision | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [windowMs, setWindowMs] = useState(24 * 3600_000);
+  const [history, setHistory] = useState<HistoryTransition[] | null>(null);
+  const [historyFailure, setHistoryFailure] = useState<FailureState | null>(null);
   const inFlight = useRef(false);
 
   const reload = useCallback(async () => {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      const [dash, sup] = await Promise.all([loadDashboard(), loadSupervision()]);
+      const [dash, sup, hist] = await Promise.all([
+        loadDashboard(), loadSupervision(),
+        projectId === '' ? Promise.resolve(null) : loadHistory(projectId, Date.now() - windowMs),
+      ]);
+      if (hist !== null) {
+        if (hist.ok) { setHistory(hist.transitions); setHistoryFailure(null); } else setHistoryFailure(hist.failure);
+      }
       // Fixture dashboards carry no real lease: never present them as one.
       if (dash.ok) setArchitects(dash.source === 'live' ? (dash.data.architects ?? []) : []);
       if (sup.ok) {
@@ -66,7 +77,7 @@ export function AgentsPage({ onOpenTask }: { onOpenTask: (taskId: string) => voi
     } finally {
       inFlight.current = false;
     }
-  }, []);
+  }, [projectId, windowMs]);
 
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => {
@@ -92,6 +103,7 @@ export function AgentsPage({ onOpenTask }: { onOpenTask: (taskId: string) => voi
       now={now}
       onRetry={() => { void reload(); }}
       onOpenTask={onOpenTask}
+      history={<HistoryPanel projectId={projectId} transitions={history} failure={historyFailure} now={now} windowMs={windowMs} onWindow={(ms) => { if (ms !== windowMs) { setHistory(null); setWindowMs(ms); } }} onOpenTask={onOpenTask} />}
     />
   );
 }

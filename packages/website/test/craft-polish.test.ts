@@ -126,19 +126,22 @@ test('M15: HowItWorks progress strip mirrors the four chapter ids with real butt
   assert.match(src, /protected branch/i);
 });
 
-test('M15: Audiences bands keep VISION lines and add a contextual next link each', () => {
+test('M15: Audiences rail panel keeps VISION lines and a contextual next link each (R-J01 slice 3 review: single presentation)', () => {
   const src = read('src/pages/Audiences.tsx');
   assert.match(src, /discover free models, learn by building/);
   assert.match(src, /use existing tools and accounts, execute several projects, recover failures/);
   assert.match(src, /reproducible requirements, independently assigned tasks/);
-  // One verb kicker + one link per band (students -> guided path,
-  // independents -> README, teams -> in-site how-it-works).
+  // One verb kicker + one link per audience in the single rail panel
+  // (students -> guided path, independents -> README, teams ->
+  // in-site how-it-works).
   for (const verb of ['Learn by building', 'Run several projects', 'Review and evidence']) {
     assert.match(src, new RegExp(verb.replace(/ /g, '\\s+')), verb);
   }
   assert.match(src, /className="audience-link"/);
-  assert.match(src, /href=\{audience\.linkHref\}/);
+  assert.match(src, /href=\{active\.linkHref\}/);
   assert.match(src, /'#\/how-it-works'/);
+  // The duplicated second card set must not return.
+  assert.doesNotMatch(src, /audience-bands/);
 });
 
 test('M15: OpenSource doctor note and GetStarted proof lines stay claim-scoped', () => {
@@ -194,13 +197,14 @@ test('M15: provider lanes and platform honesty scenarios hold in merged form', (
   // Spec scenario "Provider lane selection updates the explanation":
   // M15-02 adds aria-pressed lane buttons + aria-live detail panel.
   // Until it merges, the static lanes must still name all four
-  // classes with the unknown-price rule and dynamic selection.
+  // classes with the unknown-price rule and per-dispatch selection.
   const providers = read('src/pages/Providers.tsx');
   for (const lane of ['Free', 'Subscription', 'Metered', 'Local']) {
     assert.match(providers, new RegExp(lane, 'i'), lane);
   }
   assert.match(providers, /unknown price counts\s+as paid/i);
-  assert.match(providers, /dynamic/i);
+  // Slice 3 voice: eligibility is re-derived per dispatch, not "dynamic".
+  assert.match(providers, /re-derived on every\s+dispatch/);
   assert.doesNotMatch(providers, /forever free|free forever|guaranteed free/i);
   const interactiveLanes = /aria-pressed/.test(providers) && /aria-live="polite"/.test(providers);
   if (interactiveLanes) {

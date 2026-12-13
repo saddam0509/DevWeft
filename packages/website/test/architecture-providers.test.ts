@@ -60,7 +60,7 @@ test('architecture styles are tokenised, sharp, and static under reduced-motion'
   assert.doesNotMatch(block, /violet|purple|lavender/i);
 });
 
-test('providers page names free/subscription/metered/local and dynamic merit selection', () => {
+test('providers page names free/subscription/metered/local and per-dispatch merit selection (R-J01 slice 3)', () => {
   const page = read('src/pages/Providers.tsx');
   assert.doesNotMatch(page, /PlaceholderPage/);
   assert.match(page, /data-page-id="providers"/);
@@ -68,7 +68,8 @@ test('providers page names free/subscription/metered/local and dynamic merit sel
     assert.match(page, new RegExp(`title: '${lane}'`), lane);
   }
   assert.match(page, /\blocal\b/i);
-  assert.match(page, /dynamic/i);
+  // Slice 3 voice: selection is re-run per dispatch, never a static pick.
+  assert.match(page, /re-derived on every\s+dispatch/);
   // Merit inputs follow the real ranking port (capability, catalogue,
   // passRate, preference, headroom) without inventing new signals.
   for (const input of ['Capability', 'Catalogue', 'Pass rate', 'Preference', 'Headroom']) {
@@ -107,7 +108,7 @@ test('providers lanes are real pressed buttons driving one live detail panel (M1
   assert.doesNotMatch(block, /border-radius:\s*(?:999|50%)/);
 });
 
-test('providers detail panel teaches dynamic selection without free-forever promises (M15-03)', () => {
+test('providers detail panel teaches per-dispatch selection without free-forever promises (M15-03, R-J01 slice 3)', () => {
   const page = read('src/pages/Providers.tsx');
   // aria-live detail panel keyed to the pressed lane.
   assert.match(page, /aria-live="polite"/);
@@ -118,8 +119,10 @@ test('providers detail panel teaches dynamic selection without free-forever prom
   assert.match(page, /id:\s*'subscription'/);
   assert.match(page, /id:\s*'metered'/);
   assert.match(page, /id:\s*'local'/);
-  // Every lane detail names dynamic worker selection / eligibility.
-  assert.match(page, /Dynamic worker selection/);
+  // Slice 3 voice: the panel owns the plain "same two steps" sentence;
+  // the removed "Dynamic worker selection" jargon must not return.
+  assert.match(page, /Every lane goes through the same two steps/);
+  assert.doesNotMatch(page, /Dynamic worker selection/);
   assert.match(page, /eligibility/i);
   // Honesty rules from DESIGN.md spine / ADR-021.
   assert.match(page, /unknown price counts as paid/i);
@@ -169,7 +172,10 @@ test('platforms matrix is keyboard-operable with visible pressed state (M15-03)'
   assert.match(page, /activeId === card\.id \? 'platform-card is-active' : 'platform-card'/);
   assert.match(page, /aria-live="polite"/);
   assert.match(page, /L0 · reduced isolation/);
-  assert.match(page, /Windows is the honest exception: it runs at sandbox level L0 only/);
+  // Slice 3: the panel prefix already names the OS, so the detail
+  // sentence starts "The honest exception…" (no duplicated label).
+  assert.match(page, /The honest exception: it runs at sandbox level L0 only/);
+  assert.doesNotMatch(page, /Windows is the honest exception/);
   assert.match(page, /no L1 or L2 available on Windows yet/);
   // M15-03 CSS: pressed ochre state, sharp radius, no slop.
   const css = read('src/styles.css');

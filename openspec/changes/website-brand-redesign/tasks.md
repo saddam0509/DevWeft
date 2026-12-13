@@ -17,4 +17,20 @@
 - [x] 2.5 Screenshots: `vite preview` :4180 (not 4173, run from `packages/website`) — every page at 1280 and 390 with `reducedMotion: 'reduce'` plus Home motion captures at both widths, saved under `docs/research/evidence/website-brand-redesign-2026-12-13/`; visually inspect; stop preview afterwards and confirm 4180 free / 4173 untouched.
 - [x] 2.6 Report: send the slice-2 report (pages changed, rhythm/motion summary, Platforms wording, check counts, screenshot paths, Skills applied) to architect session `92f67aac`. No commit/push/merge by worker.
 
+### Slice 3 — narrative copy (R-J01, architect brief 2026-12-13)
+
+- [x] 3.1 §01/§05 voice rewrite of How it works, Audiences, Architecture, Providers, Platforms, Open source and Get started: plain, confident, concrete product copy — benefit first, mechanism second; no invented features, numbers, customers or testimonials.
+- [x] 3.2 Named defects fixed: Audiences lede loses its requirement language; Audiences no longer repeats the Students copy in rail detail + band; Platforms detail panel no longer duplicates its label ("Linux: Linux is…").
+- [x] 3.3 Claim guards updated only where copy legitimately changed; every factual claim stays true and guarded (incl. slice-2 Platforms OA-20 honesty wording intent); list every changed claim-guarded sentence in the report.
+- [x] 3.4 Checks: `npm run typecheck`; `npx oxlint --deny-warnings` on changed files; `node scripts/check-boundaries.ts`; `npm run website:test`; `npm run website:build`; `openspec validate website-brand-redesign --strict` (zero warnings). Record exact counts.
+- [x] 3.5 Screenshots: `vite preview` :4180 (not 4173, run from `packages/website`; stop only the started PID) — every page at 1280 and 390 with `reducedMotion: 'reduce'` plus Home motion captures at both widths; visually inspect; confirm 4180 free / 4173 untouched.
+- [x] 3.6 Report: send the slice-3 report to architect session `92f67aac`, including every sentence changed on a claim-guarded line. No commit/push/merge by worker.
+
+### Slice 3 review fixes (R-J01, architect brief 2026-12-13)
+
+- [x] 3.7 Audiences single presentation: rail + detail panel only (band cards deleted); panel carries the VISION line verbatim as a subtitle with a styled title lead-in, verb kicker and the one contextual link. Guards updated to pin the single-panel structure; line fragments unchanged.
+- [x] 3.8 Footer brand column: capped `minmax(14rem, 22rem)` first track so the licence line never collapses at 1280; stacked below 48rem unchanged. Verify every page footer at 1280 and 390.
+- [x] 3.9 Checks + screenshots: same suite as 3.4; re-capture audiences and every touched page at 1280 and 390 (reduced motion) plus Home motion pair; inspect; stop only the started preview PID.
+- [x] 3.10 Report: send the review-fix report to architect session `92f67aac`. No commit/push/merge by worker.
+
 Final: lean-architect review + archive (not worker scope).

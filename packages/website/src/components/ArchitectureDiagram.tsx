@@ -20,39 +20,39 @@ interface ArchStep {
   body: string;
 }
 
-// Copy stays inside ARCHITECTURE.md / README.md: one local controller
-// is the single writer of a durable store; plan/build/review workers
-// run around it; a human owns protected-branch merges.
+// Copy stays inside ARCHITECTURE.md / README.md (R-J01 slice 3 voice):
+// one local controller owns the durable store, plan/build/review work
+// runs around it, and a human owns protected-branch merges.
 const STEPS: readonly ArchStep[] = [
   {
     id: 'controller',
     label: 'Local controller',
-    title: 'Local controller — the single writer',
-    body: 'devweft serve runs on your machine and owns the store. The CLI, TUI and web UI drive it over loopback; it holds leases and heartbeats and schedules deterministically, so approved work continues without an active model session.',
+    title: 'Local controller — one process owns the store',
+    body: 'devweft serve runs on your machine and owns the store. The CLI, TUI and web UI drive it over loopback; it keeps leases and heartbeats straight and schedules work deterministically, so approved work keeps moving even with no model session active.',
   },
   {
     id: 'plan',
     label: 'Plan',
     title: 'Plan — ready work first',
-    body: 'Tasks are prepared ahead with their dependencies. The controller dispatches unblocked, already-approved work independently: an exhausted architect quota pauses new planning, it does not stop workers that are already eligible.',
+    body: 'Tasks are lined up ahead with their dependencies. The controller dispatches whatever is unblocked and already approved: an exhausted architect quota pauses new planning, but workers already eligible keep going.',
   },
   {
     id: 'build',
     label: 'Build',
     title: 'Build — an isolated checkout per task',
-    body: 'A worker adapter starts a native coding CLI, or a compatible harness, in a per-task clone on its own branch. Progress is checkpointed back to the controller, and the sandbox level follows your operating system — see Platforms.',
+    body: 'A worker adapter starts a native coding CLI, or a compatible harness, in a per-task clone on its own branch. Progress is checkpointed back to the controller, and the sandbox strength follows your operating system — see Platforms.',
   },
   {
     id: 'review',
     label: 'Review',
     title: 'Review — a human owns the merge',
-    body: 'Finished work lands in the review queue with its test evidence. Merging to a protected branch is yours to approve and do in Git; DevWeft never merges there automatically.',
+    body: 'Finished work lands in the review queue with its test evidence attached. Merging to a protected branch is yours to approve and do in Git — DevWeft never merges there on its own.',
   },
   {
     id: 'store',
     label: 'One-writer store',
-    title: 'One-writer store — durable truth',
-    body: 'Tasks and events live in a durable node:sqlite store behind a DevWeft Store port, with exactly one writer (ADR-017). Project state and Git hold the truth — not a chat transcript — so a restart reconciles leases instead of re-running finished work.',
+    title: 'One store, one writer — durable truth',
+    body: 'Tasks and events live in a durable node:sqlite store behind a DevWeft Store port, with one writer behind it (ADR-017). Project state and Git hold the truth — not a chat transcript — so a restart picks up from leases and checkpoints instead of re-running finished work.',
   },
 ];
 

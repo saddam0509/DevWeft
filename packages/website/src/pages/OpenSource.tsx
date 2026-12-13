@@ -25,8 +25,8 @@ export function OpenSource() {
             <a href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/LICENSE">
               LICENSE
             </a>
-            ). Read the code, run it locally, and modify it under the licence terms —
-            no account and no DevWeft paywall stands in the way.
+            ). Read every line, run it on your own machine, and modify it under the
+            licence terms — no account, no DevWeft paywall in the way.
           </p>
         </article>
 
@@ -35,7 +35,7 @@ export function OpenSource() {
           <p>
             No telemetry: no usage statistics, crash reports or identifiers leave
             your machine, and there is no tracking on this site either (ADR-035).
-            Catalogue refresh stays opt-in until you enable it yourself.
+            Even the catalogue refresh stays off until you turn it on yourself.
           </p>
         </article>
 
@@ -43,21 +43,19 @@ export function OpenSource() {
           <h2>No mandatory paid subscription</h2>
           <p>
             DevWeft runs as a local-first controller with no mandatory paid
-            DevWeft subscription and no mandatory cloud account. Bring the
-            model providers you already have access to — free, subscription,
-            metered or local. Third-party providers set their own terms and
-            prices, and DevWeft makes no promise about what any provider charges.
+            DevWeft subscription and no mandatory cloud account — use the model
+            access you already have: free, subscription, metered or local.
+            Providers set their own terms and prices; DevWeft makes no promise about what any provider charges.
           </p>
         </article>
 
         <article className="oss-principle">
           <h2>Human ownership of merges</h2>
           <p>
-            Agents work in per-task clones on their own branches. The human owns
-            the merge: protected branches never merge without you, and
+            Agents work in per-task clones on their own branches, so nothing reaches
+            your mainline by accident. The human owns the merge: protected branches never merge without you, and
             <code> approve-merge </code>
-            always refuses — merging to a protected branch is yours to approve
-            and do in Git.
+            always refuses — you approve the work, and the merge itself is yours to do in Git.
           </p>
         </article>
       </div>
@@ -72,16 +70,16 @@ export function OpenSource() {
           />
         </span>
         <figcaption className="oss-brand-caption">
-          The original DevWeft logo, shown on a light surface as the brand guidelines
-          require. The header and footer use the text wordmark until a simplified
-          vector emblem is approved.
+          This is the original DevWeft logo, on the light surface the brand guidelines
+          require. Until a simplified vector emblem is approved, the header and footer
+          carry the text wordmark instead.
         </figcaption>
       </figure>
 
       <p className="page-copy oss-doctor">
-        Verify it on your own machine: run <code>dw doctor</code> to see the paths, sandbox
-        levels and overlay status DevWeft reports locally — nothing is uploaded to make that
-        check work.
+        Don’t take our word for it — run <code>dw doctor</code> on your own machine to see
+        the paths, sandbox levels and overlay status DevWeft reports locally. Nothing is
+        uploaded to make that check work.
       </p>
 
       <div className="cta-row">

@@ -39,13 +39,17 @@ test('how-it-works route declares the four pinned-chapter step ids in order', ()
 test('how-it-works copy stays inside README/VISION claims', () => {
   const src = read('src/pages/HowItWorks.tsx');
   assert.match(src, /devweft serve/);
-  assert.match(src, /single writer/i);
+  // Slice 3 voice: one local process owns the store; the old
+  // "single writer" spec phrase must not return.
+  assert.match(src, /owns the store/);
+  assert.doesNotMatch(src, /single writer/i);
   assert.match(src, /plan/i);
   assert.match(src, /checkout/i);
   assert.match(src, /own branch/i);
   assert.match(src, /awaiting-review/);
   assert.match(src, /protected branch/i);
-  assert.match(src, /your approval/i);
+  // Slice 3 voice: human holds the merge — said plainly, not as a noun phrase.
+  assert.match(src, /you approve the work/i);
   // Banned inventions: automatic protected-branch merge, free-forever.
   assert.doesNotMatch(src, /automatically? merges? (to|into) (the )?protected/i);
   assert.doesNotMatch(src, /guaranteed free forever|free forever/i);
@@ -57,8 +61,14 @@ test('audiences route declares the three VISION audience ids and headings', () =
   assert.match(src, /Who it is for/);
   for (const id of AUDIENCE_IDS) {
     assert.match(src, new RegExp(`id:\\s*['"]${id}['"]`), id);
-    assert.match(src, /data-audience=\{audience\.id\}/, id);
   }
+  // R-J01 slice 3 review: ONE presentation — the rail + its detail
+  // panel. The former second set of band cards (data-audience per
+  // band) duplicated every title and line and must not return.
+  assert.doesNotMatch(src, /data-audience=\{audience\.id\}/);
+  assert.match(src, /data-audience=\{active\.id\}/);
+  assert.match(src, /className="audience-line"/);
+  assert.match(src, /className="audience-line-lead"/);
   // VISION.md audience lines, verbatim fragments.
   assert.match(src, /discover free models, learn by building, understand code and architecture, control costs/);
   assert.match(src, /use existing tools and accounts, execute several projects, recover failures/);

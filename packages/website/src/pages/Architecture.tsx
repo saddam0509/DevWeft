@@ -15,8 +15,8 @@ export function Architecture() {
         One local controller. Every agent. One writer.
       </h1>
       <p className="lede">
-        DevWeft keeps a single control plane on your machine. Plan, build and review
-        threads weave through it; the durable store has exactly one writer.
+        Everything runs through one small controller on your own machine, so the state
+        you see is the state there is — one writer, no drift between tools.
       </p>
 
       <ArchitectureDiagram />
@@ -25,36 +25,38 @@ export function Architecture() {
         <article>
           <h2>Local controller</h2>
           <p>
-            <code>devweft serve</code> is the single writer of the store. CLI, TUI and
-            web UI reach it over loopback HTTP/JSON with SSE events; agents and tool
-            adapters use MCP (ADR-018). The controller tracks leases, heartbeats,
-            dependencies and the review queue, and it keeps scheduling approved work
-            when no model session is active.
+            <code>devweft serve</code> is the one process that owns the store. The CLI, TUI
+            and web UI talk to it over loopback HTTP/JSON with SSE events; agents and tool
+            adapters connect over MCP (ADR-018). It keeps leases, heartbeats, dependencies
+            and the review queue straight — and it keeps scheduling approved work even
+            when no model session is currently active.
           </p>
         </article>
         <article>
           <h2>Plan, build, review</h2>
           <p>
-            Planning prepares independent tasks ahead. Workers run in per-task clones
-            on their own branches through thin adapters over native coding CLIs.
-            Finished work returns to the review queue with its evidence, and merging
-            to a protected branch stays yours.
+            Planning lines up independent tasks ahead of time, so workers never wait on
+            each other. Each one builds in its own clone on its own branch, through a
+            thin adapter over the coding CLI you already use. Finished work comes back
+            to the review queue with its evidence — and merging to a protected branch
+            stays yours to do.
           </p>
         </article>
         <article>
           <h2>One-writer store</h2>
           <p>
-            Tasks and events persist in <code>node:sqlite</code> behind a DevWeft Store
-            port with a single writer (ADR-017). Project state and Git hold the durable
-            truth — not a conversation — so restarts reconcile leases and checkpoints
-            rather than repeating finished work.
+            Tasks and events live in <code>node:sqlite</code>, behind one store with one
+            writer (ADR-017). Because project state and Git hold the durable truth — not
+            a chat transcript — a restart picks up from leases and checkpoints instead
+            of repeating work that already finished.
           </p>
         </article>
       </div>
 
       <p className="page-copy arch-note" data-page-id="architecture">
-        This page describes the shipped controller shape documented in the repository
-        architecture overview. Providers and platforms are covered on their own pages.
+        This is the controller shape that ships today, as documented in the repository
+        architecture overview. Model providers and operating-system support each get
+        their own page.
       </p>
     </section>
   );

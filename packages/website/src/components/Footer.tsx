@@ -1,6 +1,9 @@
-// Site footer (M14 task 1.3; DESIGN.md footer-columns deal).
+// Site footer (M14 task 1.3; DESIGN.md footer-columns deal;
+// R-J01 slice 3 review fix — capped brand column).
 // Product links stay on the marketing origin; GitHub/licence links
-// are absolute. No tracking claim is part of the locked copy.
+// are absolute. No tracking claim is part of the locked copy. The
+// `.footer-bar` brand track is capped in styles.css so the licence
+// line keeps a readable width beside the links at desktop widths.
 import type { RouteDef } from '../router.tsx';
 
 interface FooterProps {

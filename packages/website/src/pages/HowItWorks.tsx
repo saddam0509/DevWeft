@@ -27,7 +27,7 @@ const STEPS: readonly Step[] = [
     numeral: '01',
     title: 'Install and serve',
     progressLabel: 'Serve',
-    body: 'A single writer, `devweft serve`, owns the store on your machine; every CLI command goes through the loopback client. Leave it running, then open the web or terminal UI served same-origin behind admission.',
+    body: 'One local process — `devweft serve` — runs the controller on your machine and owns the store, so every command sees the same state. Leave it running, then open the web or terminal UI it serves.',
     command: 'dw serve',
     screenshot: 'setupDetectDark' as const,
     screenshotAlt: 'DevWeft guided setup detecting the local install before serving',
@@ -38,7 +38,7 @@ const STEPS: readonly Step[] = [
     numeral: '02',
     title: 'Plan a task',
     progressLabel: 'Plan',
-    body: 'Add a project, then plan a task with an objective and acceptance criteria. Tasks move draft to ready; a task stays ready until a runner is eligible under the free-only spend policy.',
+    body: 'Write down what’s wanted and how you’ll know it’s done — objective plus acceptance criteria. The task moves to ready and waits there until a runner your spend policy allows is actually eligible.',
     command: 'dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "README greets"',
     screenshot: 'tasksDark' as const,
     screenshotAlt: 'DevWeft tasks screen showing a planned task and its state',
@@ -49,7 +49,7 @@ const STEPS: readonly Step[] = [
     numeral: '03',
     title: 'A worker runs in its checkout',
     progressLabel: 'Worker',
-    body: 'Each task gets a shared checkout on its own branch, leased with bounded retries. Commits never touch the protected branch while the worker builds.',
+    body: 'Every task gets its own checkout on its own branch, leased so two workers never collide on the same job. While the worker builds, nothing lands on the protected branch.',
     command: 'dw logs --events -f',
   },
   {
@@ -57,7 +57,7 @@ const STEPS: readonly Step[] = [
     numeral: '04',
     title: 'You review and merge',
     progressLabel: 'Review',
-    body: 'Finished work moves to awaiting-review. Project state and Git own the durable truth, and no automatic protected-branch merge happens without your approval — merging is yours to do in Git.',
+    body: 'Done means awaiting-review, with the evidence attached. Nothing merges to a protected branch on its own — you approve the work, and the merge itself is yours to do in Git.',
   },
 ];
 
@@ -78,7 +78,8 @@ export function HowItWorks() {
         How it works
       </h1>
       <p className="lede">
-        Serve, plan, worker, review — one local controller, your checkout, your call.
+        Four steps, all on your machine: start the controller, plan the work, let a
+        worker build it on its own branch, then review it yourself before it lands.
       </p>
 
       <nav className="how-progress" aria-label="Chapter progress">
@@ -126,19 +127,20 @@ export function HowItWorks() {
       </ol>
 
       <div className="how-tui-section">
-        <h2 className="how-tui-heading">Serve, lease, review — in the terminal board</h2>
+        <h2 className="how-tui-heading">The same loop, in the terminal</h2>
         <p className="page-copy how-tui-lede">
-          The same loop in the terminal: one local controller running, a worker leased on its
-          own branch, work awaiting your review, and the merge held for you.
+          Everything above, in a keyboard-first board: the controller running locally, a
+          worker leased on its own branch, finished work waiting for your review — and
+          the merge still held for you.
         </p>
         <TuiStage />
       </div>
 
       <p className="page-copy how-closing">
-        Full walkthrough:{' '}
-        <a href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md">the README Quick start</a>{' '}
-        runs from a scratch DevWeft home through <code>dw serve</code> and one planned task — no paid model call
-        needed to see the loop.
+        Want the hands-on version?{' '}
+        <a href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md">The README Quick start</a>{' '}
+        takes you from an empty DevWeft home through <code>dw serve</code> to one planned task — and
+        you can follow the whole loop without a paid model call.
       </p>
     </section>
   );

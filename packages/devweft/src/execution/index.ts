@@ -915,6 +915,12 @@ export function buildWorkerEnv(input: BuildWorkerEnvInput): Record<string, strin
     const v = input.parentEnv[key];
     if (v !== undefined) env[key] = v;
   }
+  // R-L04: the sandbox hides ~/.gitconfig, so give task attempts a fixed,
+  // clearly-agent identity (account settings below may override it).
+  if (input.mcp) {
+    env.GIT_AUTHOR_NAME = env.GIT_COMMITTER_NAME = 'DevWeft Worker';
+    env.GIT_AUTHOR_EMAIL = env.GIT_COMMITTER_EMAIL = 'worker@devweft.invalid';
+  }
   if (input.accountId !== undefined) {
     const acct = input.accountEnv?.[input.accountId];
     if (acct) {

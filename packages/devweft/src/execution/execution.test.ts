@@ -255,6 +255,16 @@ test('buildWorkerEnv clears to allowlist plus selected account only', () => {
   assert.ok(!('DEVWEFT_CONTROLLER_DB' in env), 'worker env must not carry a database path');
 });
 
+test('buildWorkerEnv gives a task attempt a fixed git identity an account may override (R-L04)', () => {
+  const mcp = { taskId: 't1', owner: 'o', token: 1, checkoutPath: '/co', serverPath: ['/mcp'] };
+  const env = buildWorkerEnv({ parentEnv: { PATH: '/usr/bin' }, mcp });
+  for (const k of ['GIT_AUTHOR_NAME', 'GIT_COMMITTER_NAME']) assert.equal(env[k], 'DevWeft Worker');
+  for (const k of ['GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL']) assert.equal(env[k], 'worker@devweft.invalid');
+  const mine = buildWorkerEnv({ parentEnv: {}, accountId: 'a', accountEnv: { a: { GIT_AUTHOR_NAME: 'Owner Bot' } }, mcp });
+  assert.equal(mine.GIT_AUTHOR_NAME, 'Owner Bot', 'an account setting wins');
+  assert.equal(buildWorkerEnv({ parentEnv: {} }).GIT_AUTHOR_NAME, undefined, 'only task attempts get the identity');
+});
+
 // ---------------------------------------------------------------------------
 // Start / version gate (no process on refusal)
 // ---------------------------------------------------------------------------

@@ -121,16 +121,16 @@ export function Home() {
             role="img"
             aria-label="Diagram: three agent threads — plan, build, review — woven through one controller into a single delivered change"
           >
-            <rect x="4" y="4" width="632" height="212" rx="6" fill="#151c18" />
-            <path d="M40 60 C 200 20, 440 100, 600 60" fill="none" stroke="#e8f0e9" strokeWidth="3" />
-            <path d="M40 110 C 200 70, 440 150, 600 110" fill="none" stroke="#d9a441" strokeWidth="3" />
-            <path d="M40 160 C 200 120, 440 200, 600 160" fill="none" stroke="#e8f0e9" strokeWidth="3" />
-            <rect x="276" y="52" width="88" height="116" rx="4" fill="#0c1210" stroke="#d9a441" strokeWidth="2" />
-            <text className="weave-label" x="320" y="100" textAnchor="middle" fontSize="17" fill="#e8f0e9">controller</text>
-            <text className="weave-label" x="320" y="124" textAnchor="middle" fontSize="13" fill="#d9a441">one writer</text>
-            <text className="weave-label" x="48" y="48" fontSize="15" fill="#e8f0e9">plan</text>
-            <text className="weave-label" x="48" y="98" fontSize="15" fill="#d9a441">build</text>
-            <text className="weave-label" x="48" y="148" fontSize="15" fill="#e8f0e9">review</text>
+            <rect x="4" y="4" width="632" height="212" rx="6" fill="#111A2C" />
+            <path d="M40 60 C 200 20, 440 100, 600 60" fill="none" stroke="#F1F5FF" strokeWidth="3" />
+            <path d="M40 110 C 200 70, 440 150, 600 110" fill="none" stroke="#22D3EE" strokeWidth="3" />
+            <path d="M40 160 C 200 120, 440 200, 600 160" fill="none" stroke="#F1F5FF" strokeWidth="3" />
+            <rect x="276" y="52" width="88" height="116" rx="4" fill="#090E1C" stroke="#2563EB" strokeWidth="2" />
+            <text className="weave-label" x="320" y="100" textAnchor="middle" fontSize="17" fill="#F1F5FF">controller</text>
+            <text className="weave-label" x="320" y="124" textAnchor="middle" fontSize="13" fill="#80B2FF">one writer</text>
+            <text className="weave-label" x="48" y="48" fontSize="15" fill="#F1F5FF">plan</text>
+            <text className="weave-label" x="48" y="98" fontSize="15" fill="#22D3EE">build</text>
+            <text className="weave-label" x="48" y="148" fontSize="15" fill="#F1F5FF">review</text>
           </svg>
           <figcaption>Plan, build and review threads pass through one local controller — your code, your branches, your call.</figcaption>
         </figure>

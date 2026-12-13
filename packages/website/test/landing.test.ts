@@ -107,9 +107,10 @@ test('visual tokens live in package CSS, not purple-on-white AI defaults', () =>
   const display = /--font-display:\s*([^;]+);/.exec(css)?.[1] ?? '';
   assert.ok(display.length > 0, 'a display font token exists');
   assert.doesNotMatch(display, /^\s*(Inter|Roboto|Arial)\b(?![^,]*,)/);
-  // M14 locks IBM Plex via the system stack only (no Google Fonts CDN).
-  assert.match(display, /"IBM Plex Sans"/);
-  assert.match(css, /--font-mono:\s*"IBM Plex Mono"/);
+  // R-G01: Geist named first per brand §04, not bundled — the stack
+  // still resolves to Inter/system-ui today, with no Google Fonts CDN.
+  assert.match(display, /^Geist, Inter, system-ui/);
+  assert.match(css, /--font-mono:\s*Geist Mono, JetBrains Mono, ui-monospace/);
   assert.doesNotMatch(css, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
 });
 
@@ -183,7 +184,7 @@ test('weave SVG labels are hidden at phone widths (D1) but aria-label and figcap
   assert.match(home, /<figcaption>Plan, build and review threads pass through one local controller/);
 });
 
-test('secondary CTA has the ochre focus ring and a padded hit target (D2)', () => {
+test('secondary CTA has the brand focus ring and a padded hit target (D2)', () => {
   const css = read('src/styles.css');
   const focus = /\.cta-secondary:focus-visible\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
   assert.match(focus, /outline:\s*2px solid var\(--p-accent\)/);

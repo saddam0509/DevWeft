@@ -17,7 +17,7 @@ test('relative luminance follows the WCAG formula (white on black is 21:1)', () 
 });
 
 test('identical colours have a 1:1 ratio', () => {
-  assert.equal(contrastRatio('#0b0d1a', '#0b0d1a'), 1);
+  assert.equal(contrastRatio('#090e1c', '#090e1c'), 1);
 });
 
 test('\'#rgb\' shorthand expands like its long form', () => {

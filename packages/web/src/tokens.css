@@ -1,116 +1,156 @@
-/* DevWeft "Weft" design tokens (M9-01, ADR-041 decision 1; premium
-   correction 1): semantic CSS custom properties, dark-first deep
-   indigo night with a light theme. External stylesheet only — the
-   strict CSP forbids inline style. Hex values here mirror
-   `tokens-contrast.ts`, whose test asserts WCAG 2.2 AA over the pairs
-   the views render; keep them in step. State colours are semantic
-   tokens and are always paired with an icon and a label in markup —
-   never colour-only.
+/* DevWeft design tokens (R-G01 brand-design-system, ADR-041/019):
+   semantic CSS custom properties projected from the single canonical
+   source at repo-root `brand.tokens.json` (supplied DESIGN.md §03–04).
+   Dark-first with a selectable light theme. External stylesheet only —
+   the strict CSP forbids inline style. Hex values here mirror both
+   `brand.tokens.json` and `tokens-contrast.ts`, whose test asserts
+   WCAG 2.2 AA over the pairs the views render; keep them in step.
+   Status tints are locked blends of the status colour over the surface
+   (dark 18% over #111A2C, light 10% over #FFFFFF) from the canonical
+   source. State colours are semantic tokens and are always paired with
+   an icon and a label in markup — never colour-only.
 
-   Correction-1 premium surfaces: glass panels are a translucent fill
-   (≈4% white in dark, frosted white in light) over the aurora blobs,
-   16 px backdrop blur, a 1 px hairline border and a soft shadow with
-   a top-edge highlight. `--glass` below is the translucent fill used
-   by `.panel` and friends; `--glass-blur` is the shared blur radius.
-   Chrome bars (topbar, phone bottom bar) use `--glass-bar`: a near-
-   opaque frosted fill so scrolling content never bleeds through the
-   nav text, still blurred over the aurora. */
+   Glass: translucent fill (≈4% white in dark, frosted white in light)
+   over the background blobs, 16 px backdrop blur, a 1 px hairline
+   border and a soft shadow with a top-edge highlight. `--glass` is the
+   translucent fill used by `.panel` and friends; `--glass-blur` is the
+   shared blur radius. Chrome bars (topbar, phone bottom bar) use
+   `--glass-bar`: a near-opaque frosted fill so scrolling content never
+   bleeds through the nav text, still blurred over the background.
+   Glass is retained only where its composite pairs pass AA in
+   `tokens-contrast.ts`. */
 
 :root {
   color-scheme: light;
-  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Geist named first per brand §04; not bundled in R-G01 (OFL-1.1
+     verified upstream, self-hosting is a separate licence-reviewed
+     follow-on) — runtime resolves to Inter/system-ui today. No CDN. */
+  --font-sans: Geist, Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: Geist Mono, JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* 8 px grid */
-  --space-1: 8px;
-  --space-2: 16px;
-  --space-3: 24px;
-  --space-4: 32px;
-  --space-5: 40px;
-  --space-6: 48px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
+  /* 4 px base spacing scale (brand §04). */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Radius steps: 6px controls, 10px panels, 16px cards (brand §04). */
+  --radius-sm: 6px;
+  --radius-md: 10px;
   --radius-lg: 16px;
 
-  /* Type scale (correction 1): page title 28/600, section labels
-     small uppercase letterspaced, stat numerals 32/600 tabular. */
+  /* Type scale: page title 28/600, section labels small uppercase
+     letterspaced, stat numerals 32/600 tabular. */
   --text-page: 28px;
   --text-section: 0.72rem;
   --text-stat: 32px;
 
-  /* Motion budget: navigation never animates longer than 400 ms. */
-  --dur-nav: 400ms;
-  --dur-fast: 160ms;
+  /* Motion budget (brand §09): fast 120ms hover/press, normal 180ms,
+     panel 240ms drawer/inspector. Easing standard. */
+  --dur-fast: 120ms;
+  --dur-normal: 180ms;
   --dur-med: 240ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Aurora accent thread stops (soft violet → cyan → teal). */
-  --accent-1: #7c6cf0;
+  /* Brand primitives (canonical): Electric primary action, Cyan active
+     connection, Teal collaboration, Violet AI/architecture accent.
+     `--accent-1` keeps its legacy name but carries the link role (the
+     AA-safe text colour); `--accent-2/3` keep Cyan/Teal for threads
+     and decorative emphasis. Violet #8B5CF6 is decorative-only — it
+     never carries normal text (4.11–4.23:1 on the surfaces). */
+  --accent-1: #1d4ed8;
   --accent-2: #22d3ee;
-  --accent-3: #2dd4bf;
+  --accent-3: #14b8a6;
   --thread-gradient: linear-gradient(90deg, var(--accent-1), var(--accent-2) 55%, var(--accent-3));
 
-  /* Aurora blob colours (fixed background layer, styles.css). */
-  --aurora-violet: rgb(124 108 240 / 0.32);
-  --aurora-teal: rgb(45 212 191 / 0.26);
+  /* Background woven-flow blobs (fixed layer, styles.css). */
+  --aurora-violet: rgb(139 92 246 / 0.32);
+  --aurora-teal: rgb(20 184 166 / 0.26);
 
   /* Light theme (default palette; [data-theme="dark"] overrides).
-     Glass = frosted white over the aurora. */
-  --bg-base: #f6f7fc;
+     Glass = frosted white over the background. */
+  --bg-base: #f5f7fc;
   --bg-surface: #ffffff;
-  --bg-raised: #ffffff;
+  --bg-raised: #eaf0fa;
   --glass: rgb(255 255 255 / 0.62);
   --glass-bar: rgb(255 255 255 / 0.82);
   --glass-blur: 16px;
-  --border-hairline: #d9dcea;
-  --border-strong: #b9c0d8;
-  --text-primary: #161a33;
-  --text-muted: #4b5170;
-  --focus-ring: #b45309;
-  --state-running: #0369a1;
-  --state-running-tint: #e0f2fe;
-  --state-review: #92400e;
-  --state-review-tint: #fef3c7;
-  --state-failed: #b91c1c;
-  --state-failed-tint: #fee2e2;
-  --state-done: #065f46;
-  --state-done-tint: #d1fae5;
-  /* Primary-button fill (M11-02): white text on --accent-1 (#7c6cf0)
-     measured 3.99:1 — below AA for normal button text. The light fill
-     is the accent-text colour the contrast table already proves
-     (7.90:1); both fills are tabled in tokens-contrast.ts. */
-  --btn-primary-bg: #4338ca;
-  --shadow-panel: 0 1px 2px rgb(22 26 51 / 0.06), 0 8px 24px rgb(22 26 51 / 0.08);
+  --border-hairline: #cfd8e8;
+  --border-strong: #64748b;
+  --text-primary: #101b30;
+  --text-secondary: #46566f;
+  --text-muted: #586a83;
+  --link: #1d4ed8;
+  --focus-ring: #1d4ed8;
+  --state-running: #1d4ed8;
+  --state-running-tint: #e8edfb;
+  --state-ready: #0e7490;
+  --state-ready-tint: #e7f1f4;
+  --state-review: #6d28d9;
+  --state-review-tint: #f0eafb;
+  --state-waiting: #92400e;
+  --state-waiting-tint: #f4ece7;
+  --state-failed: #be123c;
+  --state-failed-tint: #f9e7ec;
+  --state-done: #047857;
+  --state-done-tint: #e6f2ee;
+  --state-idle: #586a83;
+  --state-idle-tint: #eef0f3;
+  --state-unknown: #586a83;
+  --state-unknown-tint: #eef0f3;
+  --danger: #be123c;
+  --bg-overlay: rgb(9 14 28 / 0.55);
+  /* Primary-button fill (canonical light action #2458CC): white text
+     meets AA (6.28:1). Dark fill is Electric #2563EB (5.17:1). Both
+     fills are tabled in tokens-contrast.ts. */
+  --btn-primary-bg: #2458cc;
+  --shadow-panel: 0 1px 2px rgb(16 27 48 / 0.06), 0 8px 24px rgb(16 27 48 / 0.08);
   --edge-highlight: rgb(255 255 255 / 0.65);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg-base: #0b0d1a;
-  --bg-surface: #141838;
-  --bg-raised: #1b2044;
-  /* ≈4% white over the indigo night; the aurora blobs show through. */
+  --bg-base: #090e1c;
+  --bg-surface: #111a2c;
+  --bg-raised: #18243b;
+  /* ≈4% white over the midnight canvas; the background blobs show
+     through. */
   --glass: rgb(255 255 255 / 0.04);
-  /* Chrome bars: indigo-night at 88% — frosted, but nav text stays
-     legible over scrolling content. */
-  --glass-bar: rgb(11 13 26 / 0.88);
+  /* Chrome bars: canvas at 88% — frosted, but nav text stays legible
+     over scrolling content. */
+  --glass-bar: rgb(9 14 28 / 0.88);
   --glass-blur: 16px;
   --border-hairline: rgb(255 255 255 / 0.08);
-  --border-strong: #3d4476;
-  --text-primary: #eef0ff;
-  --text-muted: #aeb4dd;
-  --focus-ring: #facc15;
-  --state-running: #7dd3fc;
-  --state-running-tint: #0e2a3d;
-  --state-review: #fbbf24;
-  --state-review-tint: #33240a;
-  --state-failed: #fca5a5;
-  --state-failed-tint: #3a1620;
-  --state-done: #6ee7b7;
-  --state-done-tint: #0d2f24;
-  /* Darker violet than --accent-1 so white button text meets AA
-     (5.52:1; accent-1 gave 3.99:1) — see tokens-contrast.ts. */
-  --btn-primary-bg: #6453db;
+  --border-strong: #687b9b;
+  --text-primary: #f1f5ff;
+  --text-secondary: #a9b7d0;
+  --text-muted: #8597b5;
+  --link: #80b2ff;
+  --focus-ring: #67e8f9;
+  --accent-1: #80b2ff;
+  --state-running: #60a5fa;
+  --state-running-tint: #1f3351;
+  --state-ready: #67e8f9;
+  --state-ready-tint: #203f51;
+  --state-review: #c4b5fd;
+  --state-review-tint: #313652;
+  --state-waiting: #fbbf24;
+  --state-waiting-tint: #3b382b;
+  --state-failed: #fda4af;
+  --state-failed-tint: #3b3344;
+  --state-done: #34d399;
+  --state-done-tint: #173b40;
+  --state-idle: #a9b7d0;
+  --state-idle-tint: #2c364a;
+  --state-unknown: #a9b7d0;
+  --state-unknown-tint: #2c364a;
+  --danger: #fda4af;
+  --bg-overlay: rgb(9 14 28 / 0.55);
+  /* Electric action fill: white text meets AA (5.17:1) — see
+     tokens-contrast.ts. */
+  --btn-primary-bg: #2563eb;
   --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
   --edge-highlight: rgb(255 255 255 / 0.12);
 }

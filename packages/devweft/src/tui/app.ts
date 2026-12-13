@@ -195,20 +195,34 @@ function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; prov
 }
 
 /**
- * Addendum palette (dark navy base; teal/cyan wordmark + keys; status
- * tones stay glyph+word, never colour alone). `NO_COLOR` paints plain;
- * the high-contrast theme swaps to black/white with bold status words.
+ * Brand palette (R-G01 brand-design-system): each tone projects a
+ * canonical `brand.tokens.json` semantic/status role as truecolor hex.
+ * Ink degrades hex to ANSI 256/16 automatically where the terminal
+ * cannot show truecolor; status meaning never depends on that
+ * degradation because every status is glyph+word (see `statusSegs` in
+ * the pure model). `NO_COLOR` paints plain; the high-contrast theme
+ * keeps its black/white behaviour with bold status words.
+ *
+ * Tone → canonical role mapping:
+ * - accent/key → link role (dark #80B2FF / light #1D4ED8)
+ * - done → verified status, running → running status,
+ *   failed → failed status, review → review status,
+ *   warn → waiting status, idle → idle status
+ * - label → text-secondary, name → text-primary, dim → text-muted,
+ *   plain → text-primary
+ * The `ready`/`unknown` statuses reuse the `idle`/accent tones in the
+ * renderer vocabulary; their glyphs (+/?) and words carry the meaning.
  */
-const PALETTE: Record<TuiTheme, Record<TuiSeg['tone'], string>> = {
+export const TUI_PALETTE: Record<TuiTheme, Record<TuiSeg['tone'], string>> = {
   dark: {
-    accent: 'cyan', key: 'cyan', done: 'green', running: 'yellow', failed: 'red',
-    review: 'magenta', idle: 'gray', label: 'gray', name: 'white', dim: 'gray',
-    warn: 'yellow', plain: 'white',
+    accent: '#80B2FF', key: '#80B2FF', done: '#34D399', running: '#60A5FA', failed: '#FDA4AF',
+    review: '#C4B5FD', idle: '#A9B7D0', label: '#A9B7D0', name: '#F1F5FF', dim: '#8597B5',
+    warn: '#FBBF24', plain: '#F1F5FF',
   },
   light: {
-    accent: 'cyan', key: 'cyan', done: 'green', running: 'yellow', failed: 'red',
-    review: 'magenta', idle: 'black', label: 'black', name: 'black', dim: 'gray',
-    warn: 'yellow', plain: 'black',
+    accent: '#1D4ED8', key: '#1D4ED8', done: '#047857', running: '#1D4ED8', failed: '#BE123C',
+    review: '#6D28D9', idle: '#586A83', label: '#46566F', name: '#101B30', dim: '#586A83',
+    warn: '#92400E', plain: '#101B30',
   },
   'high-contrast': {
     accent: 'white', key: 'white', done: 'white', running: 'white', failed: 'white',
@@ -217,12 +231,17 @@ const PALETTE: Record<TuiTheme, Record<TuiSeg['tone'], string>> = {
   },
 };
 
-/** Theme → `<Box>` props (plain semantic colours, NO_COLOR = none). */
-function themeProps(theme: TuiTheme, noColor: boolean): { color?: string; backgroundColor?: string } {
+/**
+ * Theme → `<Box>` props projected from the canonical roles: dark =
+ * text-primary on canvas, light = text-primary on canvas,
+ * high-contrast = white on black (unchanged). NO_COLOR = no colour
+ * props at all, so no ANSI colour sequence is emitted.
+ */
+export function TUI_THEME_PROPS(theme: TuiTheme, noColor: boolean): { color?: string; backgroundColor?: string } {
   if (noColor) return {};
-  if (theme === 'light') return { color: 'black', backgroundColor: 'white' };
+  if (theme === 'light') return { color: '#101B30', backgroundColor: '#F5F7FC' };
   if (theme === 'high-contrast') return { color: 'white', backgroundColor: 'black' };
-  return { backgroundColor: 'blue' };
+  return { color: '#F1F5FF', backgroundColor: '#090E1C' };
 }
 
 /** The Ink component: renders the current model state, maps keys to actions. */
@@ -655,10 +674,10 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     // `scroll`; no renderer-side key mapping remains to drift.
   });
 
-  const toneProps = themeProps(state.theme, state.noColor);
+  const toneProps = TUI_THEME_PROPS(state.theme, state.noColor);
   const cols = Math.max(1, columns | 0);
   const frame = frameRows(state, cols, rows, now);
-  const palette = PALETTE[state.theme];
+  const palette = TUI_PALETTE[state.theme];
 
   // Paint the model's exact frame verbatim (one `<Text>` per segment;
   // the model guarantees every row fits `cols` and the frame fits `rows`).

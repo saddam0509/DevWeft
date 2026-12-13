@@ -1,6 +1,6 @@
 # DevWeft marketing site — design contract
 
-Status: locked for M14 (`website-premium-redesign`, #108).  
+Status: locked for R-G01 (`brand-design-system`, MASTER MM-12); supersedes the M14 pine/ochre lock.  
 Kind: **software** / developer-tool / AI multi-agent platform.  
 Bar: figma.com / x.ai clarity — real product UI, one system, no AI-slop.
 
@@ -8,34 +8,51 @@ Workers MUST follow this file. If copy or layout conflicts with this contract, t
 
 ## Brand and colour
 
-Dark terminal pine + existing ochre accent (keeps shipped SVG mark/wordmark identity).
+Single design system: one canonical token source at repo-root `brand.tokens.json` (supplied brand `DESIGN.md` §03–04), shared with the Web UI and TUI. The `:root` custom properties in `src/styles.css` are a checked projection of that source (dark theme below); a parity test fails on drift. The former pine/ochre values and the violet ban are retired — Violet is a brand primitive reserved for AI/architecture accents.
+
+Brand primitives (canonical):
+
+| Primitive | Hex | Reserved role |
+|---|---|---|
+| Midnight | `#0B1026` | brand ink, dark foundation |
+| Electric | `#2563EB` | primary brand action |
+| Cyan | `#22D3EE` | connected pathways and emphasis |
+| Teal | `#14B8A6` | collaboration accent |
+| Violet | `#8B5CF6` | AI/architecture accent (decorative; never normal text — 4.11–4.23:1 on the surfaces) |
+| Frost | `#F5F8FF` | light foundation |
+
+Site token projection (dark theme shipped by the site):
 
 | Token | Hex | Use |
 |---|---|---|
-| `--p-bg` | `#0c1210` | page ground |
-| `--p-surface` | `#151c18` | panels, cards, app frames |
-| `--p-ink` | `#e8f0e9` | primary text |
-| `--p-muted` | `#8a9a8e` | secondary text |
-| `--p-accent` | `#d9a441` | CTA fill, focus rings, highlights |
-| `--p-accent-ink` | `#0c1210` | text on accent |
-| `--p-line` | `#2a3830` | hairlines |
+| `--p-bg` | `#090E1C` | page ground (dark canvas) |
+| `--p-surface` | `#111A2C` | panels, cards, app frames (dark surface) |
+| `--p-ink` | `#F1F5FF` | primary text (dark text-primary) |
+| `--p-muted` | `#8597B5` | secondary/muted text (dark text-muted) |
+| `--p-accent` | `#2563EB` | CTA fill, focus rings, highlights (Electric action) |
+| `--p-accent-ink` | `#FFFFFF` | text on accent (action foreground) |
+| `--p-line` | `#2A3852` | hairlines (dark border/decorative) |
+| `--p-accent-hover` | `#1D4ED8` | CTA hover derivative (white label 6.70:1) |
+| `--p-accent-pressed` | `#1E40AF` | CTA pressed derivative (white label 8.72:1) |
 
-**Banned:** violet/lavender accents; cream+terracotta editorial; purple gradients; glow stacks; neon; emoji decoration; generic “AI neural” stock art.
+Dark semantic roles (canonical, beyond the projection above): raised `#18243B`, control border `#687B9B`, text-secondary `#A9B7D0`, link `#80B2FF`, focus `#67E8F9`. Light semantic roles (canonical `brand.tokens.json`, for the shared record): canvas `#F5F7FC`, surface `#FFFFFF`, raised `#EAF0FA`, border/decorative `#CFD8E8`, control border `#64748B`, text-primary `#101B30`, text-secondary `#46566F`, text-muted `#586A83`, action fill `#2458CC`, action foreground `#FFFFFF`, link `#1D4ED8`, focus `#1D4ED8`. Status colours (running/ready/verified/review/waiting/failed/idle/unknown) come from the same canonical mapping and are always paired with a symbol and a text label, never colour alone. The site ships the dark theme only; light values are locked here and in the canonical source for the follow-on redesigns.
+
+**Banned:** cream+terracotta editorial; purple gradients as decoration; glow stacks; neon; emoji decoration; generic “AI neural” stock art. (Violet *brand* accents are no longer banned — see the primitive table.)
 
 ## Typography
 
 | Role | Stack |
 |---|---|
-| Display / body | `"IBM Plex Sans", system-ui, sans-serif` |
-| Mono / CTAs / code | `"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace` |
+| Display / body | `Geist, Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` |
+| Mono / CTAs / code | `Geist Mono, JetBrains Mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace` |
 
-Display weight 500; tracking ≈ `-0.025em` at hero sizes.  
-**No** `fonts.googleapis.com` / `fonts.gstatic.com` (ADR-035). Optional later: self-host Apache-2.0 IBM Plex woff2 under `public/fonts/` with licence notice — not required for v1.
+Display weight 500; tracking ≈ `-0.025em` at hero sizes. Geist is named first per brand §04 but is **not bundled** in R-G01 (OFL-1.1 verified upstream; self-hosting is a separate licence-reviewed follow-on) — runtime resolves to Inter/system-ui today.  
+**No** `fonts.googleapis.com` / `fonts.gstatic.com` (ADR-035), no analytics.
 
 ## Shape and controls
 
-- Radius: **sharp** — controls 4px, frames 6px. No pill CTAs.
-- Buttons: solid accent primary; tonal/ghost secondary. Hover: 2px lift or background step; press darker. Focus: 2px ochre outline offset 2px.
+- Radius: controls 6px, frames/panels 10px, marketing cards 16px. No pill CTAs.
+- Buttons: solid accent primary; tonal/ghost secondary. Hover: 2px lift or background step; press darker. Focus: 2px brand outline offset 2px.
 - Max content width: 72rem; equal left/right edges via `.wrap`.
 - One section ≈ one viewport at 1440×900; hero alone on first screen.
 
@@ -91,7 +108,7 @@ Display weight 500; tracking ≈ `-0.025em` at hero sizes.
 ## Anti-slop checklist (gate before finish)
 
 - [ ] First screen: brand + what it is + one hard fact + CTA + real UI
-- [ ] No violet; tokens match table above
+- [ ] Tokens match the canonical `brand.tokens.json` projection above (Violet only in its reserved decorative role)
 - [ ] No Google Fonts / analytics
 - [ ] App-frame chrome shows a status strip / live cue only — no invented counts, uptime, or ratings; terminal stays static-visible under reduced-motion
 - [ ] Claims ⊆ VISION/README

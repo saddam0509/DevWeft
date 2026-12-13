@@ -1,0 +1,128 @@
+{
+  "meta": {
+    "name": "DevWeft brand design tokens",
+    "version": "1.0",
+    "source": "DESIGN.md v1.0 §03–04 (owner-supplied brand, MASTER MM-12)",
+    "canonical": true,
+    "note": "Single authority for website, Web UI and TUI. Each surface keeps a checked-in projection (CSS variables / TUI palette) that must match these values; parity tests fail on drift. Status tints are locked blends of the status foreground over the surface (dark 18% over #111A2C, light 10% over #FFFFFF) verified ≥4.5:1 for status-on-tint and text-on-tint."
+  },
+  "primitives": {
+    "midnight": "#0B1026",
+    "electric": "#2563EB",
+    "cyan": "#22D3EE",
+    "teal": "#14B8A6",
+    "violet": "#8B5CF6",
+    "frost": "#F5F8FF",
+    "white": "#FFFFFF"
+  },
+  "themes": {
+    "dark": {
+      "canvas": "#090E1C",
+      "surface": "#111A2C",
+      "raised": "#18243B",
+      "borderDecorative": "#2A3852",
+      "borderControl": "#687B9B",
+      "textPrimary": "#F1F5FF",
+      "textSecondary": "#A9B7D0",
+      "textMuted": "#8597B5",
+      "actionFill": "#2563EB",
+      "actionForeground": "#FFFFFF",
+      "link": "#80B2FF",
+      "focus": "#67E8F9"
+    },
+    "light": {
+      "canvas": "#F5F7FC",
+      "surface": "#FFFFFF",
+      "raised": "#EAF0FA",
+      "borderDecorative": "#CFD8E8",
+      "borderControl": "#64748B",
+      "textPrimary": "#101B30",
+      "textSecondary": "#46566F",
+      "textMuted": "#586A83",
+      "actionFill": "#2458CC",
+      "actionForeground": "#FFFFFF",
+      "link": "#1D4ED8",
+      "focus": "#1D4ED8"
+    }
+  },
+  "status": {
+    "running": { "dark": "#60A5FA", "light": "#1D4ED8", "symbol": ">", "label": "Running" },
+    "ready": { "dark": "#67E8F9", "light": "#0E7490", "symbol": "+", "label": "Ready" },
+    "verified": { "dark": "#34D399", "light": "#047857", "symbol": "v", "label": "Verified" },
+    "review": { "dark": "#C4B5FD", "light": "#6D28D9", "symbol": "?", "label": "Review" },
+    "waiting": { "dark": "#FBBF24", "light": "#92400E", "symbol": "!", "label": "Waiting" },
+    "failed": { "dark": "#FDA4AF", "light": "#BE123C", "symbol": "x", "label": "Failed" },
+    "idle": { "dark": "#A9B7D0", "light": "#586A83", "symbol": "-", "label": "Idle" },
+    "unknown": { "dark": "#A9B7D0", "light": "#586A83", "symbol": "?", "label": "Unknown" }
+  },
+  "statusTints": {
+    "recipe": {
+      "dark": "status colour at 18% over dark surface #111A2C",
+      "light": "status colour at 10% over light surface #FFFFFF"
+    },
+    "dark": {
+      "running": "#1F3351",
+      "ready": "#203F51",
+      "verified": "#173B40",
+      "review": "#313652",
+      "waiting": "#3B382B",
+      "failed": "#3B3344",
+      "idle": "#2C364A",
+      "unknown": "#2C364A"
+    },
+    "light": {
+      "running": "#E8EDFB",
+      "ready": "#E7F1F4",
+      "verified": "#E6F2EE",
+      "review": "#F0EAFB",
+      "waiting": "#F4ECE7",
+      "failed": "#F9E7EC",
+      "idle": "#EEF0F3",
+      "unknown": "#EEF0F3"
+    }
+  },
+  "spacing": {
+    "1": "4px",
+    "2": "8px",
+    "3": "12px",
+    "4": "16px",
+    "5": "20px",
+    "6": "24px",
+    "8": "32px",
+    "10": "40px",
+    "12": "48px",
+    "16": "64px",
+    "20": "80px",
+    "24": "96px"
+  },
+  "radius": {
+    "control": "6px",
+    "panel": "10px",
+    "card": "16px"
+  },
+  "motion": {
+    "instant": "0ms",
+    "fast": "120ms",
+    "normal": "180ms",
+    "panel": "240ms",
+    "reveal": "320ms",
+    "hero": "650ms",
+    "easingStandard": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    "easingExit": "ease-in"
+  },
+  "fonts": {
+    "sans": {
+      "stack": "Geist, Inter, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+      "note": "Geist named first per DESIGN.md §04 but not bundled in this change (OFL-1.1 verified; self-hosting is a separate licence-reviewed follow-on). Runtime today resolves to Inter/system-ui fallbacks. No CDN."
+    },
+    "mono": {
+      "stack": "Geist Mono, JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+      "note": "Same no-bundling decision as sans; ui-monospace is the effective fallback today. No CDN."
+    }
+  },
+  "derivedActionStates": {
+    "note": "Website CTA hover/pressed derivatives of Electric, locked so white label text stays ≥4.5:1. Not separate primitives.",
+    "electricHover": "#1D4ED8",
+    "electricPressed": "#1E40AF"
+  }
+}

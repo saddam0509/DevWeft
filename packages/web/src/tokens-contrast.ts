@@ -1,6 +1,7 @@
-// Design-token contrast table (M9-01, DW-021; ADR-041/019): the hex
-// values shipped in `tokens.css` and the pairs the views actually put
-// text (or a non-text indicator) on. `test/tokens-contrast.test.ts`
+// Design-token contrast table (R-G01 brand-design-system, DW-021;
+// ADR-041/019): the hex values shipped in `tokens.css` — a projection
+// of the canonical `brand.tokens.json` — and the pairs the views
+// actually put text (or a non-text indicator) on. `test/tokens-contrast.test.ts`
 // asserts WCAG 2.2 AA over this table, so a token edit that weakens
 // contrast fails the suite instead of shipping quietly. Pure.
 
@@ -8,7 +9,7 @@ export type ContrastKind = 'text' | 'large-text';
 
 export const REQUIRED_RATIOS: Record<ContrastKind, number> = {
   // WCAG 2.2 AA: 4.5:1 for normal text, 3:1 for large text and for
-  // non-text UI components/indicators (the focus ring).
+  // non-text UI components/indicators (the focus ring, control border).
   text: 4.5,
   'large-text': 3,
 };
@@ -49,14 +50,13 @@ export function contrastRatio(foreground: string, background: string): number {
 /**
  * The pairs the shell and views render. Backgrounds are the solid
  * surfaces behind glass (glass is translucent over these bases, so
- * solid-surface contrast is the conservative check). Correction 1
- * adds the glass-panel pairs: text on a frosted/translucent panel is
- * checked against the effective composite (glass fill over base),
+ * solid-surface contrast is the conservative check). Glass-panel pairs
+ * are checked against the effective composite (glass fill over base),
  * blended in `blendOver` below and carried as hex in the table.
- * State pairs are the state text colour on the surface it sits on;
- * the state tint backgrounds are decorative behind the icon + label,
- * never the sole carrier, and are shaped to stay close to the surface
- * luminance.
+ * Status pairs cover the state text colour on the surface and on its
+ * post-mix tint (canonical locked blends: dark 18% over #111A2C, light
+ * 10% over #FFFFFF) — tints carry text (chips, diff lines, avatars), so
+ * every status-on-tint pair is tabled and must stay ≥4.5:1.
  */
 
 /** Composite a translucent foreground over a solid background (§ alpha blend). */
@@ -72,132 +72,287 @@ export function blendOver(foreground: string, alpha: number, background: string)
   const hex = (n: number): string => n.toString(16).padStart(2, '0');
   return `#${hex(mix(fr, br))}${hex(mix(fg, bg))}${hex(mix(fb, bb))}`;
 }
+// Canonical theme roles (brand §03) shared by the three surfaces.
+const DARK = {
+  canvas: '#090e1c', surface: '#111a2c', raised: '#18243b',
+  text: '#f1f5ff', secondary: '#a9b7d0', muted: '#8597b5',
+  link: '#80b2ff', focus: '#67e8f9', action: '#2563eb', control: '#687b9b',
+};
+const LIGHT = {
+  canvas: '#f5f7fc', surface: '#ffffff', raised: '#eaf0fa',
+  text: '#101b30', secondary: '#46566f', muted: '#586a83',
+  link: '#1d4ed8', focus: '#1d4ed8', action: '#2458cc', control: '#64748b',
+};
+const DARK_STATUS = {
+  running: '#60a5fa', ready: '#67e8f9', verified: '#34d399', review: '#c4b5fd',
+  waiting: '#fbbf24', failed: '#fda4af', idle: '#a9b7d0', unknown: '#a9b7d0',
+};
+const LIGHT_STATUS = {
+  running: '#1d4ed8', ready: '#0e7490', verified: '#047857', review: '#6d28d9',
+  waiting: '#92400e', failed: '#be123c', idle: '#586a83', unknown: '#586a83',
+};
+// Locked tint blends from brand.tokens.json (dark 18% over surface,
+// light 10% over white); each is asserted against its status colour.
+const DARK_TINTS = {
+  running: '#1f3351', ready: '#203f51', verified: '#173b40', review: '#313652',
+  waiting: '#3b382b', failed: '#3b3344', idle: '#2c364a', unknown: '#2c364a',
+};
+const LIGHT_TINTS = {
+  running: '#e8edfb', ready: '#e7f1f4', verified: '#e6f2ee', review: '#f0eafb',
+  waiting: '#f4ece7', failed: '#f9e7ec', idle: '#eef0f3', unknown: '#eef0f3',
+};
+
 export const TOKEN_PAIRS: readonly TokenPair[] = [
   {
     name: 'text on base',
     kind: 'text',
-    dark: { foreground: '#eef0ff', background: '#0b0d1a' },
-    light: { foreground: '#161a33', background: '#f6f7fc' },
+    dark: { foreground: DARK.text, background: DARK.canvas },
+    light: { foreground: LIGHT.text, background: LIGHT.canvas },
   },
   {
     name: 'text on surface',
     kind: 'text',
-    dark: { foreground: '#eef0ff', background: '#141838' },
-    light: { foreground: '#161a33', background: '#ffffff' },
+    dark: { foreground: DARK.text, background: DARK.surface },
+    light: { foreground: LIGHT.text, background: LIGHT.surface },
+  },
+  {
+    name: 'text on raised',
+    kind: 'text',
+    dark: { foreground: DARK.text, background: DARK.raised },
+    light: { foreground: LIGHT.text, background: LIGHT.raised },
+  },
+  {
+    name: 'secondary text on surface',
+    kind: 'text',
+    dark: { foreground: DARK.secondary, background: DARK.surface },
+    light: { foreground: LIGHT.secondary, background: LIGHT.surface },
   },
   {
     name: 'muted text on base',
     kind: 'text',
-    dark: { foreground: '#aeb4dd', background: '#0b0d1a' },
-    light: { foreground: '#4b5170', background: '#f6f7fc' },
+    dark: { foreground: DARK.muted, background: DARK.canvas },
+    light: { foreground: LIGHT.muted, background: LIGHT.canvas },
   },
   {
     name: 'muted text on surface',
     kind: 'text',
-    dark: { foreground: '#aeb4dd', background: '#141838' },
-    light: { foreground: '#4b5170', background: '#ffffff' },
+    dark: { foreground: DARK.muted, background: DARK.surface },
+    light: { foreground: LIGHT.muted, background: LIGHT.surface },
+  },
+  {
+    name: 'muted text on raised',
+    kind: 'text',
+    dark: { foreground: DARK.muted, background: DARK.raised },
+    light: { foreground: LIGHT.muted, background: LIGHT.raised },
+  },
+  {
+    name: 'link on surface',
+    kind: 'text',
+    dark: { foreground: DARK.link, background: DARK.surface },
+    light: { foreground: LIGHT.link, background: LIGHT.surface },
   },
   {
     name: 'state running on surface',
     kind: 'text',
-    dark: { foreground: '#7dd3fc', background: '#141838' },
-    light: { foreground: '#0369a1', background: '#ffffff' },
+    dark: { foreground: DARK_STATUS.running, background: DARK.surface },
+    light: { foreground: LIGHT_STATUS.running, background: LIGHT.surface },
+  },
+  {
+    name: 'state ready on surface',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.ready, background: DARK.surface },
+    light: { foreground: LIGHT_STATUS.ready, background: LIGHT.surface },
+  },
+  {
+    name: 'state verified on surface',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.verified, background: DARK.surface },
+    light: { foreground: LIGHT_STATUS.verified, background: LIGHT.surface },
   },
   {
     name: 'state review on surface',
     kind: 'text',
-    dark: { foreground: '#fbbf24', background: '#141838' },
-    light: { foreground: '#92400e', background: '#ffffff' },
+    dark: { foreground: DARK_STATUS.review, background: DARK.surface },
+    light: { foreground: LIGHT_STATUS.review, background: LIGHT.surface },
+  },
+  {
+    name: 'state waiting on surface',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.waiting, background: DARK.surface },
+    light: { foreground: LIGHT_STATUS.waiting, background: LIGHT.surface },
   },
   {
     name: 'state failed on surface',
     kind: 'text',
-    dark: { foreground: '#fca5a5', background: '#141838' },
-    light: { foreground: '#b91c1c', background: '#ffffff' },
+    dark: { foreground: DARK_STATUS.failed, background: DARK.surface },
+    light: { foreground: LIGHT_STATUS.failed, background: LIGHT.surface },
   },
   {
-    name: 'state done on surface',
+    name: 'state idle on surface',
     kind: 'text',
-    dark: { foreground: '#6ee7b7', background: '#141838' },
-    light: { foreground: '#065f46', background: '#ffffff' },
+    dark: { foreground: DARK_STATUS.idle, background: DARK.surface },
+    light: { foreground: LIGHT_STATUS.idle, background: LIGHT.surface },
   },
   {
-    name: 'accent on surface',
+    name: 'state unknown on surface',
     kind: 'text',
-    dark: { foreground: '#a5b4fc', background: '#141838' },
-    light: { foreground: '#4338ca', background: '#ffffff' },
+    dark: { foreground: DARK_STATUS.unknown, background: DARK.surface },
+    light: { foreground: LIGHT_STATUS.unknown, background: LIGHT.surface },
   },
   {
     name: 'focus ring on base',
     kind: 'large-text',
-    dark: { foreground: '#facc15', background: '#0b0d1a' },
-    light: { foreground: '#b45309', background: '#f6f7fc' },
+    dark: { foreground: DARK.focus, background: DARK.canvas },
+    light: { foreground: LIGHT.focus, background: LIGHT.canvas },
   },
-  // Correction 1 glass panels: 4% white (dark) / 62% white (light)
-  // over the base, composited with blendOver above. Text sits on
-  // these effective backgrounds inside .panel / stat tiles / sheets.
+  {
+    name: 'focus ring on surface',
+    kind: 'large-text',
+    dark: { foreground: DARK.focus, background: DARK.surface },
+    light: { foreground: LIGHT.focus, background: LIGHT.surface },
+  },
+  // Glass panels: 4% white (dark) / 62% white (light) over the base,
+  // composited with blendOver above. Text sits on these effective
+  // backgrounds inside .panel / stat tiles / sheets.
   {
     name: 'text on glass panel',
     kind: 'text',
-    dark: { foreground: '#eef0ff', background: blendOver('#ffffff', 0.04, '#0b0d1a') },
-    light: { foreground: '#161a33', background: blendOver('#ffffff', 0.62, '#f6f7fc') },
+    dark: { foreground: DARK.text, background: blendOver('#ffffff', 0.04, DARK.canvas) },
+    light: { foreground: LIGHT.text, background: blendOver('#ffffff', 0.62, LIGHT.canvas) },
   },
   {
     name: 'muted text on glass panel',
     kind: 'text',
-    dark: { foreground: '#aeb4dd', background: blendOver('#ffffff', 0.04, '#0b0d1a') },
-    light: { foreground: '#4b5170', background: blendOver('#ffffff', 0.62, '#f6f7fc') },
+    dark: { foreground: DARK.muted, background: blendOver('#ffffff', 0.04, DARK.canvas) },
+    light: { foreground: LIGHT.muted, background: blendOver('#ffffff', 0.62, LIGHT.canvas) },
   },
   {
     name: 'state running on glass panel',
     kind: 'text',
-    dark: { foreground: '#7dd3fc', background: blendOver('#ffffff', 0.04, '#0b0d1a') },
-    light: { foreground: '#0369a1', background: blendOver('#ffffff', 0.62, '#f6f7fc') },
+    dark: { foreground: DARK_STATUS.running, background: blendOver('#ffffff', 0.04, DARK.canvas) },
+    light: { foreground: LIGHT_STATUS.running, background: blendOver('#ffffff', 0.62, LIGHT.canvas) },
   },
   {
-    name: 'state done on glass panel',
+    name: 'state verified on glass panel',
     kind: 'text',
-    dark: { foreground: '#6ee7b7', background: blendOver('#ffffff', 0.04, '#0b0d1a') },
-    light: { foreground: '#065f46', background: blendOver('#ffffff', 0.62, '#f6f7fc') },
+    dark: { foreground: DARK_STATUS.verified, background: blendOver('#ffffff', 0.04, DARK.canvas) },
+    light: { foreground: LIGHT_STATUS.verified, background: blendOver('#ffffff', 0.62, LIGHT.canvas) },
   },
   // Chrome bars (topbar, phone bottom bar): near-opaque frosted fills
-  // — 88% indigo-night (dark) / 82% white (light) over the base — so
-  // nav text keeps AA contrast over scrolling content.
+  // — 88% canvas (dark) / 82% white (light) over the base — so nav
+  // text keeps AA contrast over scrolling content.
   {
     name: 'text on glass bar',
     kind: 'text',
-    dark: { foreground: '#eef0ff', background: blendOver('#0b0d1a', 0.88, '#0b0d1a') },
-    light: { foreground: '#161a33', background: blendOver('#ffffff', 0.82, '#f6f7fc') },
+    dark: { foreground: DARK.text, background: blendOver(DARK.canvas, 0.88, DARK.canvas) },
+    light: { foreground: LIGHT.text, background: blendOver('#ffffff', 0.82, LIGHT.canvas) },
   },
   {
     name: 'muted text on glass bar',
     kind: 'text',
-    dark: { foreground: '#aeb4dd', background: blendOver('#0b0d1a', 0.88, '#0b0d1a') },
-    light: { foreground: '#4b5170', background: blendOver('#ffffff', 0.82, '#f6f7fc') },
+    dark: { foreground: DARK.muted, background: blendOver(DARK.canvas, 0.88, DARK.canvas) },
+    light: { foreground: LIGHT.muted, background: blendOver('#ffffff', 0.82, LIGHT.canvas) },
   },
-  // Correction 2 diffs: green/red line text on its own tint fill
-  // (state-done/--state-done-tint, state-failed/--state-failed-tint in
-  // tokens.css) — the +/- glyph leads the line, colour reinforces.
+  // Status text on its post-mix tint (chips, diff lines, avatars carry
+  // the status colour on the tint). Minima: dark running 5.00:1, light
+  // ready 4.67:1 — both above AA.
   {
-    name: 'diff added text on added tint',
+    name: 'state running on running tint',
     kind: 'text',
-    dark: { foreground: '#6ee7b7', background: '#0d2f24' },
-    light: { foreground: '#065f46', background: '#d1fae5' },
+    dark: { foreground: DARK_STATUS.running, background: DARK_TINTS.running },
+    light: { foreground: LIGHT_STATUS.running, background: LIGHT_TINTS.running },
   },
   {
-    // M11-02: white `.btn-primary` label on --btn-primary-bg. The old
-    // fill (--accent-1 #7c6cf0) with white text measured 3.99:1, below
-    // AA for normal button text; the tabled fills keep the violet
-    // identity in both themes.
+    name: 'state ready on ready tint',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.ready, background: DARK_TINTS.ready },
+    light: { foreground: LIGHT_STATUS.ready, background: LIGHT_TINTS.ready },
+  },
+  {
+    name: 'state verified on verified tint',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.verified, background: DARK_TINTS.verified },
+    light: { foreground: LIGHT_STATUS.verified, background: LIGHT_TINTS.verified },
+  },
+  {
+    name: 'state review on review tint',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.review, background: DARK_TINTS.review },
+    light: { foreground: LIGHT_STATUS.review, background: LIGHT_TINTS.review },
+  },
+  {
+    name: 'state waiting on waiting tint',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.waiting, background: DARK_TINTS.waiting },
+    light: { foreground: LIGHT_STATUS.waiting, background: LIGHT_TINTS.waiting },
+  },
+  {
+    name: 'state failed on failed tint',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.failed, background: DARK_TINTS.failed },
+    light: { foreground: LIGHT_STATUS.failed, background: LIGHT_TINTS.failed },
+  },
+  {
+    name: 'state idle on idle tint',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.idle, background: DARK_TINTS.idle },
+    light: { foreground: LIGHT_STATUS.idle, background: LIGHT_TINTS.idle },
+  },
+  {
+    name: 'state unknown on unknown tint',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.unknown, background: DARK_TINTS.unknown },
+    light: { foreground: LIGHT_STATUS.unknown, background: LIGHT_TINTS.unknown },
+  },
+  // Primary text on each status tint (tinted chips/avatars also set
+  // primary ink on the tint).
+  {
+    name: 'text on running tint',
+    kind: 'text',
+    dark: { foreground: DARK.text, background: DARK_TINTS.running },
+    light: { foreground: LIGHT.text, background: LIGHT_TINTS.running },
+  },
+  {
+    name: 'text on verified tint',
+    kind: 'text',
+    dark: { foreground: DARK.text, background: DARK_TINTS.verified },
+    light: { foreground: LIGHT.text, background: LIGHT_TINTS.verified },
+  },
+  {
+    name: 'text on failed tint',
+    kind: 'text',
+    dark: { foreground: DARK.text, background: DARK_TINTS.failed },
+    light: { foreground: LIGHT.text, background: LIGHT_TINTS.failed },
+  },
+  // Control border is a non-text UI boundary (inputs): ≥3:1 on surface.
+  {
+    name: 'control border on surface',
+    kind: 'large-text',
+    dark: { foreground: DARK.control, background: DARK.surface },
+    light: { foreground: LIGHT.control, background: LIGHT.surface },
+  },
+  {
+    // White `.btn-primary` label on --btn-primary-bg (canonical action
+    // fills): Electric #2563EB dark (5.17:1), #2458CC light (6.28:1).
     name: 'primary button text on button fill',
     kind: 'text',
-    dark: { foreground: '#ffffff', background: '#6453db' },
-    light: { foreground: '#ffffff', background: '#4338ca' },
+    dark: { foreground: '#ffffff', background: DARK.action },
+    light: { foreground: '#ffffff', background: LIGHT.action },
+  },
+  {
+    // Correction 2 diffs: green/red line text on its own tint fill
+    // (state-done/--state-done-tint, state-failed/--state-failed-tint) —
+    // the +/- glyph leads the line, colour reinforces. Same pairs as
+    // verified/failed-on-tint above, named for the diff view.
+    name: 'diff added text on added tint',
+    kind: 'text',
+    dark: { foreground: DARK_STATUS.verified, background: DARK_TINTS.verified },
+    light: { foreground: LIGHT_STATUS.verified, background: LIGHT_TINTS.verified },
   },
   {
     name: 'diff removed text on removed tint',
     kind: 'text',
-    dark: { foreground: '#fca5a5', background: '#3a1620' },
-    light: { foreground: '#b91c1c', background: '#fee2e2' },
+    dark: { foreground: DARK_STATUS.failed, background: DARK_TINTS.failed },
+    light: { foreground: LIGHT_STATUS.failed, background: LIGHT_TINTS.failed },
   },
 ];

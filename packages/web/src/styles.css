@@ -652,9 +652,10 @@ tbody tr:nth-child(even) {
 
 /* Correction 2: at rest no thread line — each linked pair (agent card
    + its board card) carries a small dot in a shared colour. The index
-   comes from `pairDotIndex` (threads.ts); colours stay fixed hexes good
-   on both themes. The dot is decorative pairing (identity is already
-   in the card's text), so it is aria-hidden in markup. */
+   comes from `pairDotIndex` (threads.ts); colours are the canonical
+   brand/status hexes (brand.tokens.json) good on both themes. The dot
+   is decorative pairing (identity is already in the card's text), so
+   it is aria-hidden in markup. */
 .thread-dot {
   display: inline-block;
   width: 0.55rem;
@@ -663,12 +664,12 @@ tbody tr:nth-child(even) {
   flex: 0 0 auto;
 }
 
-.thread-dot-0 { background: #7c6cf0; }
-.thread-dot-1 { background: #0891b2; }
-.thread-dot-2 { background: #0d9488; }
-.thread-dot-3 { background: #d97706; }
-.thread-dot-4 { background: #db2777; }
-.thread-dot-5 { background: #059669; }
+.thread-dot-0 { background: #2563eb; }
+.thread-dot-1 { background: #22d3ee; }
+.thread-dot-2 { background: #14b8a6; }
+.thread-dot-3 { background: #8b5cf6; }
+.thread-dot-4 { background: #fbbf24; }
+.thread-dot-5 { background: #34d399; }
 
 .board-card-dot {
   position: absolute;
@@ -1094,8 +1095,8 @@ tbody tr:nth-child(even) {
 }
 
 .new-task-error {
-  color: var(--danger, #e5484d);
-  border: 1px solid var(--danger, #e5484d);
+  color: var(--danger);
+  border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   padding: 0.5rem 0.7rem;
 }
@@ -1204,7 +1205,7 @@ tbody tr:nth-child(even) {
 .sheet-overlay {
   position: fixed;
   inset: 0;
-  background: rgb(5 6 18 / 0.5);
+  background: var(--bg-overlay);
   z-index: 70;
 }
 
@@ -1497,7 +1498,7 @@ tbody tr:nth-child(even) {
 .palette-overlay {
   position: fixed;
   inset: 0;
-  background: rgb(5 6 18 / 0.55);
+  background: var(--bg-overlay);
   z-index: 60;
 }
 

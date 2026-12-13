@@ -1,23 +1,31 @@
-/* DevWeft marketing site design tokens (M14; locked in docs/DESIGN.md).
-   Dark terminal pine + shipped ochre accent. Sharp radius, IBM Plex
-   system stacks only — no Google Fonts, no analytics (ADR-028/035). */
+/* DevWeft marketing site design tokens (R-G01 brand-design-system;
+   locked in docs/DESIGN.md). Projection of the canonical source at
+   repo-root `brand.tokens.json` (supplied DESIGN.md §03–04): dark
+   Midnight canvas/surface, Electric primary action. Radius 6/10/16.
+   Geist named first in the stacks but not bundled (OFL-1.1 verified;
+   self-hosting is a separate licence-reviewed follow-on) — runtime
+   resolves to Inter/system-ui today. No Google Fonts, no analytics
+   (ADR-028/035). */
 :root {
-  --p-bg: #0c1210;
-  --p-surface: #151c18;
-  --p-ink: #e8f0e9;
-  --p-muted: #8a9a8e;
-  --p-accent: #d9a441;
-  --p-accent-ink: #0c1210;
-  --p-line: #2a3830;
-  --font-display: "IBM Plex Sans", system-ui, sans-serif;
-  --font-body: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --p-bg: #090e1c;
+  --p-surface: #111a2c;
+  --p-ink: #f1f5ff;
+  --p-muted: #8597b5;
+  --p-accent: #2563eb;
+  --p-accent-ink: #ffffff;
+  --p-line: #2a3852;
+  --p-accent-hover: #1d4ed8;
+  --p-accent-pressed: #1e40af;
+  --font-display: Geist, Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-body: Geist, Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: Geist Mono, JetBrains Mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --space-1: 0.5rem;
   --space-2: 1rem;
   --space-3: 1.5rem;
   --space-4: 2.5rem;
-  --radius-control: 4px;
-  --radius-frame: 6px;
+  --radius-control: 6px;
+  --radius-frame: 10px;
+  --radius-card: 16px;
   --max-width: 72rem;
 }
 
@@ -39,7 +47,7 @@ body {
   color: var(--p-accent-ink);
 }
 
-/* Visible ochre focus everywhere interactive (DESIGN.md shape deal). */
+/* Visible brand focus everywhere interactive (DESIGN.md shape deal). */
 a:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--p-accent);
@@ -290,12 +298,12 @@ button:focus-visible {
 
 .cta:hover {
   transform: translateY(-2px);
-  background: #c79336;
+  background: var(--p-accent-hover);
 }
 
 .cta:active {
   transform: none;
-  background: #b8862f;
+  background: var(--p-accent-pressed);
 }
 
 .cta-secondary {
@@ -458,8 +466,8 @@ button:focus-visible {
 
 /* --- integrated from web-home --- */
 /* M14-02: Home split hero additions + TerminalStage mock (tasks 2.1–2.2).
-   DESIGN.md tokens only: p-bg #0c1210 ground, accent #d9a441, Plex system
-   stacks, sharp 4–6px radius. Flat colour only; no decorative effects. */
+   DESIGN.md tokens only: p-bg ground, brand accent, Geist-first system
+   stacks, 6/10px radius. Flat colour only; no decorative effects. */
 .hero .brand-signal {
   display: inline-flex;
   align-items: center;

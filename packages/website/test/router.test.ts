@@ -87,19 +87,22 @@ test('route page exists for every non-home route with page marker', () => {
   assert.ok(!existsSync(join(pkgDir, 'src/pages/PlaceholderPage.tsx')), 'no placeholder module');
 });
 
-test('DESIGN tokens: dark pine ground and ochre accent, sharp radius', () => {
+test('DESIGN tokens: shared brand dark ground and Electric accent, 6/10px radius', () => {
   const css = read('src/styles.css');
-  assert.match(css, /--p-bg:\s*#0c1210/);
-  assert.match(css, /--p-surface:\s*#151c18/);
-  assert.match(css, /--p-ink:\s*#e8f0e9/);
-  assert.match(css, /--p-muted:\s*#8a9a8e/);
-  assert.match(css, /--p-accent:\s*#d9a441/);
-  assert.match(css, /--p-accent-ink:\s*#0c1210/);
-  assert.match(css, /--p-line:\s*#2a3830/);
-  assert.match(css, /--radius-control:\s*4px/);
-  assert.match(css, /--radius-frame:\s*6px/);
+  assert.match(css, /--p-bg:\s*#090e1c/);
+  assert.match(css, /--p-surface:\s*#111a2c/);
+  assert.match(css, /--p-ink:\s*#f1f5ff/);
+  assert.match(css, /--p-muted:\s*#8597b5/);
+  assert.match(css, /--p-accent:\s*#2563eb/);
+  assert.match(css, /--p-accent-ink:\s*#ffffff/);
+  assert.match(css, /--p-line:\s*#2a3852/);
+  assert.match(css, /--radius-control:\s*6px/);
+  assert.match(css, /--radius-frame:\s*10px/);
   assert.doesNotMatch(css, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
-  assert.doesNotMatch(css, /violet|purple|lavender/i);
+  // R-G01 retired the violet ban: Violet #8B5CF6 is a brand primitive
+  // (decorative accent only), so the blanket word-ban is gone; the
+  // former pine/ochre hexes must not reappear as tokens.
+  assert.doesNotMatch(css, /#0c1210|#d9a441/i);
 });
 
 test('reduced-motion kill-switch disables transitions and animations', () => {

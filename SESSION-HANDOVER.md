@@ -42,7 +42,15 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 **In progress:** none. No worker is running.
 - Codex read-only R-B04 verification is pending, queued behind old messages. Grok's verification passed, with a digest identical to Claude's.
 
-**Next:** none. Every gate is met on Linux or waits only on the owner items below. Gate C's last gap, a real agent run reaching awaiting-review, is the owner's acceptance step (MANUAL-TEST-GUIDE §6, #29/OA-11): only the owner may declare a runner zero-cost in the reviewed overlay. The watchdog is paused with that reason; `resume` it when owner input arrives.
+**Owner decisions 2026-12-13 ~18:30 (act on these; do not re-ask):**
+1. Real E2E with the existing OpenCode connection is AUTHORISED: create a dummy project in a scratch DEVWEFT_HOME, allow runner `opencode` with model `omniroute/coding-free-fallback` (the approved free route) via `allowedRunners` + a reviewed overlay entry (owner-authorised zero cost; RELEASE-0.1-RUNBOOK prerequisite steps), plan a small real task (e.g. add CONTRIBUTING.md), and drive it to awaiting-review per RELEASE-0.1-RUNBOOK scenario 10. Record evidence; never touch the owner instances.
+2. OA-23 approved (see OWNER-ACTIONS for the exact implementation).
+3. OA-24 approved: build the emblem/light wordmark; owner reviews before shipping.
+4. OA-26 done (remote M17 deleted).
+5. OA-25 parked.
+6. Owner is reviewing the local website at http://127.0.0.1:4173/ (opened for them); website publication still waits on their review.
+
+**Next (previous note):** none. Every gate is met on Linux or waits only on the owner items below. Gate C's last gap, a real agent run reaching awaiting-review, is the owner's acceptance step (MANUAL-TEST-GUIDE §6, #29/OA-11): only the owner may declare a runner zero-cost in the reviewed overlay. The watchdog is paused with that reason; `resume` it when owner input arrives.
 
 **Owner-only:**
 - OA-23: Codex and Grok cannot commit without the owner's keyboard (R-B05).

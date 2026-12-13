@@ -117,6 +117,138 @@ test('skill CLI lists, shows and overrides through the loopback controller', asy
   }
 });
 
+/** Inert clean (low-risk, MIT, known licence) intake in the controller store. */
+function landClean(f: Fixture, intakeId: string, name: string): string {
+  const src = join(f.home, name);
+  mkdirSync(join(src, 'references'), { recursive: true });
+  writeFileSync(join(src, 'SKILL.md'), `---\nname: ${name}\ndescription: Does ${name} things.\n---\nBody\n`);
+  writeFileSync(join(src, 'references', 'a.md'), 'ref\n');
+  writeFileSync(join(src, 'LICENSE'), 'MIT License\n');
+  landSkill(f.store, { dataRoot: f.roots.data, sourceDir: src, intakeId, actor: 'test' });
+  inspectIntake(f.store, { dataRoot: f.roots.data, intakeId });
+  decideIntake(f.store, intakeId, 'test');
+  return f.store.getSkillIntake(intakeId)?.treeDigest ?? '';
+}
+
+/** Inert medium-risk (allowed-tools declaration) intake in the controller store. */
+function landMedium(f: Fixture, intakeId: string, name: string): void {
+  const src = join(f.home, name);
+  mkdirSync(join(src, 'references'), { recursive: true });
+  writeFileSync(join(src, 'SKILL.md'), `---\nname: ${name}\ndescription: Does ${name} things.\nallowed-tools: Bash(git:*)\n---\nBody\n`);
+  writeFileSync(join(src, 'references', 'a.md'), 'ref\n');
+  writeFileSync(join(src, 'LICENSE'), 'MIT License\n');
+  landSkill(f.store, { dataRoot: f.roots.data, sourceDir: src, intakeId, actor: 'test' });
+  inspectIntake(f.store, { dataRoot: f.roots.data, intakeId });
+  decideIntake(f.store, intakeId, 'test');
+}
+
+test('skill CLI human approve renders the one-click decision and exits 0 (scenario: Ordinary approve renders the decision and exits 0)', async () => {
+  const f = await setup();
+  try {
+    const digest = landClean(f, 'intake-cli-approve', 'approve-format');
+    const cap = captureIo();
+    const code = await runSkillCommand({ roots: f.roots, args: ['approve', '--id', 'intake-cli-approve'], json: false }, cap.io);
+    assert.equal(code, 0, cap.err.join(''));
+    const out = cap.out.join('');
+    assert.ok(out.includes('intake-cli-approve'), out);
+    assert.ok(out.includes('status: approved'), out);
+    assert.ok(out.includes('kind: one-click'), out);
+    assert.ok(out.includes(digest), out);
+    assert.equal(/\bsafe\b/i.test(out), false, out);
+    assert.equal(f.store.getSkillIntake('intake-cli-approve')?.status, 'approved');
+    const approvals = f.store.listSkillApprovals('intake-cli-approve');
+    assert.equal(approvals.length, 1);
+    assert.equal(approvals[0]?.kind, 'one-click');
+    assert.equal(approvals[0]?.treeDigest, digest);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('skill CLI human approve refusal prints the envelope, exits 1 and writes nothing (scenario: Ordinary refusal prints the envelope and exits 1)', async () => {
+  const f = await setup();
+  try {
+    landClean(f, 'intake-cli-refuse', 'refuse-format');
+    const first = await runSkillCommand({ roots: f.roots, args: ['approve', '--id', 'intake-cli-refuse'], json: false }, captureIo().io);
+    assert.equal(first, 0);
+    const cap = captureIo();
+    const code = await runSkillCommand({ roots: f.roots, args: ['approve', '--id', 'intake-cli-refuse'], json: false }, cap.io);
+    assert.equal(code, 1, cap.out.join(''));
+    assert.match(cap.err.join(''), /already approved/);
+    assert.equal(cap.out.join(''), '');
+    assert.equal(f.store.listSkillApprovals('intake-cli-refuse').length, 1);
+    assert.equal(f.store.getSkillIntake('intake-cli-refuse')?.status, 'approved');
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('skill CLI human reject renders the not-approved outcome and writes no approval (scenario: Reject renders the not-approved outcome)', async () => {
+  const f = await setup();
+  try {
+    landMedium(f, 'intake-cli-reject', 'reject-format');
+    assert.equal(f.store.getSkillIntake('intake-cli-reject')?.status, 'review');
+    const cap = captureIo();
+    const code = await runSkillCommand({ roots: f.roots, args: ['reject', '--id', 'intake-cli-reject'], json: false }, cap.io);
+    assert.equal(code, 0, cap.err.join(''));
+    const out = cap.out.join('');
+    assert.ok(out.includes('intake-cli-reject'), out);
+    assert.ok(out.includes('status: review'), out);
+    assert.ok(out.includes('approved: false'), out);
+    assert.equal(f.store.listSkillApprovals('intake-cli-reject').length, 0);
+    assert.equal(f.store.getSkillIntake('intake-cli-reject')?.status, 'review');
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('skill CLI human override renders the override decision and exits 0 (scenario: Override renders the override decision)', async () => {
+  const f = await setup();
+  try {
+    landBlocked(f, 'intake-cli-human-override');
+    const cap = captureIo();
+    const code = await runSkillCommand(
+      { roots: f.roots, args: ['override', '--id', 'intake-cli-human-override', '--reason', 'audited; banner only'], json: false },
+      cap.io,
+    );
+    assert.equal(code, 0, cap.err.join(''));
+    const out = cap.out.join('');
+    assert.ok(out.includes('intake-cli-human-override'), out);
+    assert.ok(out.includes('status: approved'), out);
+    assert.ok(out.includes('kind: override'), out);
+    assert.equal(f.store.getSkillIntake('intake-cli-human-override')?.status, 'approved');
+    const approvals = f.store.listSkillApprovals('intake-cli-human-override');
+    assert.equal(approvals.length, 1);
+    assert.equal(approvals[0]?.kind, 'override');
+    assert.equal(approvals[0]?.reason, 'audited; banner only');
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('skill CLI decision --json emits the returned result verbatim (scenario: Decision --json is the returned result verbatim)', async () => {
+  const f = await setup();
+  try {
+    const digest = landClean(f, 'intake-cli-json', 'json-format');
+    const cap = captureIo();
+    const code = await runSkillCommand({ roots: f.roots, args: ['approve', '--id', 'intake-cli-json'], json: true }, cap.io);
+    assert.equal(code, 0, cap.err.join(''));
+    const lines = cap.out.join('').trim().split('\n');
+    assert.equal(lines.length, 1, cap.out.join(''));
+    const out = JSON.parse(lines[0] as string) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(out).sort(), ['approver', 'intakeId', 'kind', 'status', 'treeDigest']);
+    assert.equal(out.intakeId, 'intake-cli-json');
+    assert.equal(out.kind, 'one-click');
+    assert.equal(out.status, 'approved');
+    assert.equal(out.treeDigest, digest);
+    assert.equal(typeof out.approver, 'string');
+    assert.equal(f.store.listSkillApprovals('intake-cli-json').length, 1);
+    assert.equal(f.store.getSkillIntake('intake-cli-json')?.status, 'approved');
+  } finally {
+    await teardown(f);
+  }
+});
+
 /** A clean skill folder the owner can add via `devweft skill add`. */
 function makeAddFolder(f: Fixture, name: string): string {
   const src = join(f.home, name);

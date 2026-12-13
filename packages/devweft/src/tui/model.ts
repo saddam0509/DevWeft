@@ -1438,8 +1438,24 @@ export function logPaneLines(state: TuiModelState, limit: number): readonly TuiL
   if (state.taskLogLines.length > 0) {
     const out: TuiLine[] = [];
     // R-H07: tool paths read relative to the task checkout, so the file name survives truncation.
-    const checkout = state.tasks.find((t) => t.id === state.logTaskId)?.checkoutPath ?? null;
-    const rel = (text: string): string => (checkout ? text.split(`${checkout.replace(/\/+$/, '')}/`).join('') : text);
+    const logTask = state.tasks.find((t) => t.id === state.logTaskId);
+    const root = logTask?.checkoutPath ? logTask.checkoutPath.replace(/\/+$/, '') : null;
+    // Checkouts live at `<checkoutsRoot>/<projectId>/<taskId>` (checkout/index.ts); used when the path was not probed.
+    const tail = logTask ? `/${logTask.projectId}/${logTask.id}` : null;
+    const relWord = (w: string): string => {
+      if (root !== null) {
+        if (w === root) return '.';
+        if (w.startsWith(`${root}/`)) return w.slice(root.length + 1);
+      }
+      if (tail !== null && w.startsWith('/')) {
+        const at = w.indexOf(`${tail}/`);
+        if (w.endsWith(tail)) return '.';
+        if (at >= 0) return w.slice(at + tail.length + 1);
+      }
+      return w;
+    };
+    // Files under the checkout lose the prefix; the checkout itself reads "."; a sibling such as `<task>0/` is left alone.
+    const rel = (text: string): string => text.split(' ').map(relWord).join(' ');
     state.taskLogLines.slice(-Math.max(0, limit)).forEach((raw, i) => {
       const f = formatAgentLogLine(raw);
       if (f === null) return;

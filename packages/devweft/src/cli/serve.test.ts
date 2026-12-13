@@ -208,6 +208,11 @@ test('Fix A end-to-end: unknown configured runner stays ready without a lease', 
     controller.abort();
     assert.match(eventsText, /transition-refused/, 'refusal recorded as an event');
     assert.match(eventsText, /protected-approval-unavailable/);
+    // R-B07: the refusal event carries the attempted transition's from/to
+    // (current status → approved-merge) like every controller refusal, so
+    // renderers never have to fabricate `? → ?`.
+    assert.match(eventsText, /"from"\s*:\s*"ready"/, 'refusal carries the current status as from');
+    assert.match(eventsText, /"to"\s*:\s*"approved-merge"/, 'refusal carries the attempted approved-merge as to');
   } finally {
     child.kill('SIGTERM');
     await new Promise<void>((resolvePromise) => {

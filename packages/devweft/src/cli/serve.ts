@@ -3347,7 +3347,7 @@ export class ServeHandler implements TaskCommandHandler {
           taskId: task.id,
           kind: 'transition-refused',
           actor: this.actor,
-          payload: { reason: 'protected-approval-unavailable' },
+          payload: { from: task.status, to: 'approved-merge', reason: 'protected-approval-unavailable' },
         });
         return envelope(
           501,

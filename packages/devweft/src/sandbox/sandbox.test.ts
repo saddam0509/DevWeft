@@ -4,7 +4,6 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { bubblewrapArgv, createSandboxBackend, excludeHomeCoveringMounts, normalizeSealedMounts } from './index.ts';
 
 const linuxOnly = process.platform !== 'linux';
@@ -717,7 +716,10 @@ test('L1 confines writes to listed paths and hides the real home', { skip: linux
 test('L1 sandbox dies with its parent', { skip: linuxOnly, timeout: 30000 }, async () => {
   const root = mkdtempSync(join(tmpdir(), 'dw-sbx-die-'));
   const launcherPath = join(root, 'launcher.mjs');
-  const indexUrl = pathToFileURL(join(process.cwd(), 'packages/devweft/src/sandbox/index.ts')).href;
+  // Resolve against this test file, not process.cwd(): the full suite runs
+  // from the repo root, but an isolated run may start in packages/devweft/,
+  // where a cwd-joined path pointed at a nonexistent nested packages/ tree.
+  const indexUrl = new URL('./index.ts', import.meta.url).href;
   writeFileSync(
     launcherPath,
     [
@@ -730,11 +732,20 @@ test('L1 sandbox dies with its parent', { skip: linuxOnly, timeout: 30000 }, asy
   );
   const launcher = spawn(process.execPath, [launcherPath], { stdio: ['ignore', 'pipe', 'pipe'] });
   let sandboxPid = 0;
+  // Surface launcher failures instead of reporting only "exited early": an
+  // unread pipe hid the module-not-found error behind the old cwd bug.
+  let launcherStderr = '';
+  launcher.stderr?.on('data', (d: Buffer) => {
+    launcherStderr += d.toString();
+  });
+  const launcherDetail = () => (launcherStderr.trim() ? `: ${launcherStderr.trim()}` : '');
   try {
     const line = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('launcher never reported a pid')), 15000);
+      const timer = setTimeout(() => reject(new Error(`launcher never reported a pid${launcherDetail()}`)), 15000);
+      let stdoutBuffer = '';
       launcher.stdout?.on('data', (d: Buffer) => {
-        const m = /HANDLE_PID=(\d+)/.exec(d.toString());
+        stdoutBuffer += d.toString();
+        const m = /HANDLE_PID=(\d+)/.exec(stdoutBuffer);
         if (m) {
           clearTimeout(timer);
           resolve(m[1] ?? '');
@@ -742,7 +753,7 @@ test('L1 sandbox dies with its parent', { skip: linuxOnly, timeout: 30000 }, asy
       });
       launcher.once('exit', () => {
         clearTimeout(timer);
-        reject(new Error('launcher exited early'));
+        reject(new Error(`launcher exited early${launcherDetail()}`));
       });
     });
     sandboxPid = Number(line);

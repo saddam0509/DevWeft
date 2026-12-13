@@ -53,11 +53,18 @@ import {
   setPaletteText,
   setLayout,
   setTaskLog,
+  setConversation,
+  beginSteer,
+  setSteerText,
+  cancelSteer,
+  submitSteer,
+  detailTaskFor,
   setTasks,
   setTasksForProject,
   toggleFocusMode,
   tuiActionForKey,
 } from './model.ts';
+import { STEER_QUEUED, type TuiConversationEntry } from './conversation.ts';
 import type { TuiArchitectRow, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
 import { dashboardFromTasks } from './dashboard.ts';
 
@@ -104,6 +111,16 @@ export interface TuiDashboardSource {
  */
 export interface TuiTaskLogSource {
   getTaskLog(taskId: string | null): Promise<readonly string[]>;
+}
+
+/**
+ * Task conversation seam (R-I05): `GET /v1/tasks/<id>/conversation` and
+ * `POST /v1/tasks/<id>/notes`. A rejected read renders "conversation
+ * unavailable"; a refused note shows the API message inline.
+ */
+export interface TuiConversationSource {
+  getConversation(taskId: string): Promise<readonly TuiConversationEntry[]>;
+  sendNote(taskId: string, text: string): Promise<{ ok: boolean; message?: string }>;
 }
 
 /** Machine-gauge seam (addendum): cli/tui.ts samples ≤ every 2 s. */
@@ -160,6 +177,8 @@ export interface TuiAppProps {
   commands?: TuiTaskCommands | undefined;
   /** Worker-log seam (item 6): absent ⇒ events-stream fallback only. */
   taskLog?: TuiTaskLogSource | undefined;
+  /** Conversation seam (R-I05): absent ⇒ no conversation block and `n` is a no-op. */
+  conversation?: TuiConversationSource | undefined;
   /** Setup-walk seam (m12-tui-setup-web-settings-doctor): absent ⇒ palette `setup` is a no-op. */
   setup?: TuiSetupSource | undefined;
   /** Scopes admitted for this principal (gates the approve control). */
@@ -362,6 +381,19 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     return () => { live = false; };
   }, [props.taskLog, selectedTaskId]);
 
+  // Conversation (R-I05): load for the detail task on selection change and
+  // again whenever the task list refreshes (the existing event refresh).
+  const convTaskId = detailTaskFor(state)?.id ?? null;
+  useEffect(() => {
+    if (!props.conversation || convTaskId === null) return;
+    let live = true;
+    void props.conversation.getConversation(convTaskId).then(
+      (entries) => { if (live) setState((s) => setConversation(s, convTaskId, entries)); },
+      () => { if (live) setState((s) => setConversation(s, convTaskId, null)); },
+    );
+    return () => { live = false; };
+  }, [props.conversation, convTaskId, state.tasks]);
+
   const refreshTasks = useRef((): void => { /* replaced below */ });
   refreshTasks.current = (): void => {
     const applyDashboard = (current: TuiModelState, tasks: readonly TuiTaskRow[]): TuiModelState => {
@@ -534,6 +566,26 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       setState((s) => setPaletteText(s, s.paletteText + input));
       return;
     }
+    if (current.steering !== null) {
+      if (key.escape === true) {
+        setState((s) => cancelSteer(s));
+      } else if (key.return === true) {
+        const { state: next, send } = submitSteer(current);
+        setState(next);
+        const conversation = props.conversation;
+        if (send && conversation) {
+          void conversation.sendNote(send.taskId, send.text).then(
+            (r) => setState((s) => recordApprovalOutcome(s, r.ok ? STEER_QUEUED : (r.message ?? 'note refused'))),
+            (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : 'note refused')),
+          );
+        }
+      } else if (key.backspace === true || key.delete === true) {
+        setState((s) => setSteerText(s, [...(s.steering?.text ?? '')].slice(0, -1).join('')));
+      } else if (key.ctrl !== true && key.meta !== true && key.tab !== true && key.upArrow !== true && key.downArrow !== true) {
+        setState((s) => setSteerText(s, (s.steering?.text ?? '') + input));
+      }
+      return;
+    }
     if (current.filtering) {
       if (key.escape === true) {
         setState((s) => setFiltering(setFilterText(s, ''), false));
@@ -592,6 +644,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         }
         break;
       }
+      case 'steer-request':
+        if (props.conversation) setState((s) => beginSteer(s));
+        break;
       case 'scroll':
         setState((s) => scrollBy(s, action.delta));
         break;

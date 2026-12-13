@@ -329,3 +329,11 @@ The CLI SHALL provide `devweft task egm-review <id> [--project p]`, posting the 
 #### Scenario: No rendering path reads summary fields from a decision
 - **WHEN** `approve`, `override` or `reject` succeeds, in human mode
 - **THEN** rendering reads only fields present on the returned decision object; a payload lacking `sourceName` or `licence` renders and exits `0` rather than throwing, and no summary field is synthesised to fill the line
+
+### Requirement: Honest draft label in human task output
+
+Human output of `devweft task plan` and `devweft task list` SHALL show the `draft` state as "draft (not yet scheduled)", because the scheduler promotes drafts to `ready` on its next tick. JSON output SHALL keep the raw state. (R-K12 F1)
+
+#### Scenario: Freshly planned task
+- **WHEN** a task is planned and listed before the scheduler tick
+- **THEN** the human line reads "draft (not yet scheduled)" and the JSON status is `draft`

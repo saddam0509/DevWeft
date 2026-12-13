@@ -330,3 +330,10 @@ The OpenCode launch SHALL pass `--standalone`, so the run never goes to a backgr
 #### Scenario: Background service stays out of reach
 - **WHEN** an L1 attempt starts and the user's OpenCode service file exists
 - **THEN** the command includes `--standalone`, the agent cannot read the service file, the state folder stays writable, and the host file is unchanged
+
+### Requirement: Task attempts commit under a fixed worker identity
+The worker environment of a task attempt SHALL set the git author and committer to `DevWeft Worker <worker@devweft.invalid>`, so commits work inside a sandbox that hides the user's git configuration. An account's configured environment MAY override these values. (R-L04)
+
+#### Scenario: Commit without home git configuration
+- **WHEN** an agent commits inside L1, where `~/.gitconfig` is hidden
+- **THEN** the commit succeeds with author `DevWeft Worker <worker@devweft.invalid>`

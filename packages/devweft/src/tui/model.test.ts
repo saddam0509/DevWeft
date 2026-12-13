@@ -1072,8 +1072,9 @@ test('live log shows tool paths relative to the task checkout (R-H07)', () => {
   let state = createTuiModel();
   state = setProject(state, 'p1', 'demo');
   state = setTasks(state, [{ id: 't1', status: 'running', projectId: 'p1', branch: 'b', attempt: 1, checkoutPath: '/home/u/.devweft/checkouts/t1' }]);
-  state = setTaskLog(state, 't1', [JSON.stringify({ type: 'tool_use', part: { tool: 'write', state: { input: { path: '/home/u/.devweft/checkouts/t1/src/divide.js' } } } })]);
-  assert.deepEqual(logPaneLines(state, 10).map((l) => l.text), ['[tool] write src/divide.js']);
+  const tool = (name: string, path: string) => JSON.stringify({ type: 'tool_use', part: { tool: name, state: { input: { path } } } });
+  state = setTaskLog(state, 't1', [tool('read', '/home/u/.devweft/checkouts/t1'), tool('write', '/home/u/.devweft/checkouts/t1/src/divide.js'), tool('read', '/home/u/.devweft/checkouts/t10/x.js')]);
+  assert.deepEqual(logPaneLines(state, 10).map((l) => l.text), ['[tool] read .', '[tool] write src/divide.js', '[tool] read /home/u/.devweft/checkouts/t10/x.js']);
 });
 
 // R-I03: live dashboard data, next action, architect epoch.
@@ -1121,4 +1122,13 @@ test('header shows epoch only for a live lease of the selected project (R-I03)',
   assert.equal(architectHeaderText({ ...s, projectId: 'p2' }, false), '');
   assert.equal(architectHeaderText({ ...s, projectId: 'p9' }, false), '');
   assert.doesNotMatch(rowText(headerRow({ ...s, projectId: 'p2' }, 140, 0)), /epoch/);
+});
+
+test('live log paths are relative even when the checkout path was not probed (R-H09)', () => {
+  let state = createTuiModel();
+  state = setProject(state, 'p1', 'demo');
+  state = setTasks(state, [{ id: 't2', status: 'awaiting-review', projectId: 'p1', branch: 'b', attempt: 1 }]);
+  const tool = (path: string) => JSON.stringify({ type: 'tool_use', part: { tool: 'read', state: { input: { path } } } });
+  state = setTaskLog(state, 't2', [tool('/data/checkouts/p1/t2'), tool('/data/checkouts/p1/t2/a/b.js'), tool('/data/checkouts/p1/t20/c.js')]);
+  assert.deepEqual(logPaneLines(state, 10).map((l) => l.text), ['[tool] read .', '[tool] read a/b.js', '[tool] read /data/checkouts/p1/t20/c.js']);
 });

@@ -41,7 +41,7 @@ The marketing package SHALL include original Apache-2.0 "DevWeft" brand assets w
 
 ### Requirement: Landing claims stay accurate and scoped
 
-The landing page and every explainer route SHALL make only claims consistent with the product vision and README (local-first, open source, multi-provider, no mandatory paid DevWeft subscription), SHALL NOT promise permanent free third-party models or unverified capabilities, and SHALL lead with the §05 hero ("One workflow. Many agents. You stay in control.") and Get started / See it in action CTAs that resolve to in-repository docs from the static build. (DW-001, DW-024; ADR-028, ADR-035)
+The landing page and every explainer route SHALL make only claims consistent with the product vision and README (local-first, open source, multi-provider, no mandatory paid DevWeft subscription), SHALL NOT promise permanent free third-party models or unverified capabilities, and SHALL lead with the centred brand-guide hero and Get started / See it in action CTAs resolving to in-repository docs from the static build. (DW-001, DW-024; ADR-028, ADR-035)
 
 #### Scenario: Vision-aligned supporting copy
 
@@ -428,3 +428,17 @@ The site chrome and hero SHALL present the brand on dark surfaces as a text word
 
 - **WHEN** the evidence note for this change is read
 - **THEN** it names `public/brand/devweft-mark.svg` and `public/brand/devweft-wordmark.svg` as pending owner replacement by an approved simplified emblem / light wordmark
+
+### Requirement: Home hero follows the brand guide
+
+The home hero SHALL follow brand-guide section 02: a centred layout with an uppercase eyebrow, a heavy headline whose second line is accent-coloured, a CSS-only radial glow, then primary and secondary CTAs. A four-step ordered "How orchestration works" flow (Goal, Plan, Execute, Verify) and the product screenshot at full content width SHALL follow below. (MM-16)
+
+#### Scenario: Hero and flow order
+
+- **WHEN** the home route is rendered
+- **THEN** the eyebrow, headline accent line and CTAs precede the flow list, and the screenshot frame follows the flow list
+
+#### Scenario: Brand wordmark in the nav
+
+- **WHEN** the primary navigation is rendered
+- **THEN** the wordmark shows "Dev" in the ink colour and "Weft" in the accent colour in bold

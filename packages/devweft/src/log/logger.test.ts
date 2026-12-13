@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, utimesSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, utimesSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLogger } from './logger.ts';
@@ -259,5 +259,25 @@ test('unwritable log folder does not block the task (scenario: Unwritable log fo
     assert.equal(log.takeFailureReport(), null);
   } finally {
     cleanup(dir);
+  }
+});
+
+test('log files are created owner-only (scenario: Log files are owner-only)', { skip: process.platform === 'win32' }, () => {
+  const root = tmpRoot();
+  const prev = process.umask(0o002);
+  try {
+    const file = join(root, 'controller.jsonl');
+    const log = createLogger({ filePath: file, tasksRoot: join(root, 'tasks') });
+    log.log('info', 'test', 'hello');
+    log.writeWorkerLine('stdout', 'out', { task: 't1', attempt: 1 });
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    const taskDir = join(root, 'tasks', 't1');
+    for (const name of readdirSync(taskDir, { recursive: true }) as string[]) {
+      const p = join(taskDir, name);
+      if (statSync(p).isFile()) assert.equal(statSync(p).mode & 0o777, 0o600, name);
+    }
+  } finally {
+    process.umask(prev);
+    rmSync(root, { recursive: true, force: true });
   }
 });

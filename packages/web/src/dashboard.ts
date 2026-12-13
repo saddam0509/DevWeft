@@ -188,45 +188,6 @@ export function isTaskEventRefresh(value: unknown): boolean {
   return false;
 }
 
-export type BoardColumnKind = 'cards' | 'link' | 'empty';
-
-export interface BoardColumn {
-  state: string;
-  label: string;
-  /** Total tasks in this state (`taskCounts[state]`, else the card count). */
-  count: number;
-  agents: DashboardAgent[];
-  /**
-   * `cards` — agent cards render; `link` — a positive count with no
-   * cards (the live builder only cards leased/running tasks), so the
-   * column shows the count with a "view in Tasks" link instead of
-   * claiming the state is empty; `empty` — a genuine zero.
-   */
-  kind: BoardColumnKind;
-}
-
-/**
- * Board columns (M10-05 architect fix): one per state in `taskCounts`
- * (fixture/key order preserved), with any agent-only states appended.
- * Pure — the view only renders the model.
- */
-export function boardColumnModel(data: Dashboard): BoardColumn[] {
-  const byState = new Map<string, DashboardAgent[]>();
-  for (const agent of data.agents) {
-    const list = byState.get(agent.state) ?? [];
-    list.push(agent);
-    byState.set(agent.state, list);
-  }
-  const order = Object.keys(data.taskCounts);
-  for (const s of byState.keys()) if (!order.includes(s)) order.push(s);
-  return order.map((state) => {
-    const agents = byState.get(state) ?? [];
-    const count = data.taskCounts[state] ?? agents.length;
-    const kind: BoardColumnKind = agents.length > 0 ? 'cards' : count > 0 ? 'link' : 'empty';
-    return { state, label: STATE_LABELS[state] ?? state, count, agents, kind };
-  });
-}
-
 export interface StateMeta {
   className: string;
   label: string;

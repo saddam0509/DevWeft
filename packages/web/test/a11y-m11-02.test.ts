@@ -157,7 +157,7 @@ test('labelled generic containers carry a role so the name is exposed (M11-02)',
   check('recipes-view.ts', /h\('div', \{ className: 'recipe-detail', role: 'group'/, 'recipe detail div needs role group');
   check('tasks-view.ts', /h\('div', \{ className: 'diff-viewer', role: 'group'/, 'tasks-view diff viewer needs role group');
   check('tasks-sheet.tsx', /<div className="diff-viewer" role="group"/, 'task-sheet diff viewer needs role group');
-  check('dashboard-view.tsx', /<div className="board" role="group"/, 'dashboard board needs role group');
+  check('workstream-view.ts', /className: 'panel workstream-panel', role: 'group'/, 'workstream panel div needs role group');
   assert.deepEqual(violations, []);
 });
 

@@ -132,34 +132,6 @@ function makeDashboard(partial: Record<string, unknown>): import('../src/dashboa
   } as import('../src/dashboard.ts').Dashboard;
 }
 
-test('boardColumnModel: a count without agent cards is a link column, not empty text (scenario: Draft count links instead of claiming empty)', async () => {
-  const mod = await import('../src/dashboard.ts');
-  const columns = mod.boardColumnModel(makeDashboard({ taskCounts: { draft: 2, done: 128 } }));
-  const draft = columns.find((c) => c.state === 'draft');
-  assert.equal(draft?.kind, 'link');
-  assert.equal(draft?.count, 2);
-  assert.equal(draft?.label, 'Draft');
-  const done = columns.find((c) => c.state === 'done');
-  assert.equal(done?.kind, 'link');
-  assert.equal(done?.count, 128);
-});
-
-test('boardColumnModel: a zero count keeps the honest empty kind (scenario: Zero count keeps the honest empty text)', async () => {
-  const mod = await import('../src/dashboard.ts');
-  const columns = mod.boardColumnModel(makeDashboard({ taskCounts: { draft: 0 } }));
-  assert.equal(columns[0]?.kind, 'empty');
-  assert.equal(columns[0]?.count, 0);
-});
-
-test('boardColumnModel: agents present make the cards kind with the count from taskCounts', async () => {
-  const mod = await import('../src/dashboard.ts');
-  const agent = { taskId: 't-1', title: 'Wire', model: 'm/x', role: 'coder', state: 'running', startedAt: null, attempt: 1 };
-  const columns = mod.boardColumnModel(makeDashboard({ agents: [agent], taskCounts: { running: 3 } }));
-  assert.equal(columns[0]?.kind, 'cards');
-  assert.equal(columns[0]?.count, 3);
-  assert.equal(columns[0]?.agents.length, 1);
-});
-
 test('isTaskEventRefresh accepts task/attempt events, rejects everything else (scenario: Task event refreshes live data)', async () => {
   const mod = await import('../src/dashboard.ts');
   assert.equal(mod.isTaskEventRefresh({ kind: 'attempt-launched', taskId: 't-1' }), true);

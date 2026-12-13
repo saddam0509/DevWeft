@@ -124,10 +124,10 @@ test('diff lines: added green-on-tint, removed red-on-tint (correction 2)', () =
   assert.match(styles, /\.diff-del::first-letter/);
 });
 
-test('reduced motion freezes the threads and settles animated chrome (no aurora layer remains)', () => {
+test('reduced motion settles animated chrome (no aurora or thread layer remains)', () => {
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const reduced = styles.slice(styles.indexOf('@media (prefers-reduced-motion: reduce)'));
-  assert.match(reduced, /\.thread-active/);
+  assert.doesNotMatch(styles, /\.thread-|\.board-card/);
   assert.doesNotMatch(reduced, /\.aurora-/);
 });
 

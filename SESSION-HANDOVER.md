@@ -15,6 +15,8 @@ Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversat
 
 ## Current architect continuity (2026-12-13, epoch 14)
 
+- **R-H03 (latest):** the owner said the Web UI still looked like the old design. The theme had followed the OS light preference, and the Overview lacked the guide layout. Fixed: dark by default, plus the guide's flow panel and right inspector. Integrated, archived and pushed. Owner install R-K07 is at http://127.0.0.1:46271 (rollback `bin/devweft.5ed8940`). Next: a Tasks table to the guide (ID/title/state/owner columns) and an architect/lease field on `GET /v1/dashboard` for the inspector.
+
 Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 - Owner-initiated handover from Grok at about 16:23 Asia/Dhaka; acked.
 - Instruction digest acked: `lease check` shows `instructions: matched` (R-B04).

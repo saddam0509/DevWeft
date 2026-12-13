@@ -357,3 +357,12 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Built from:** `100e989`. SHA-256 `db92ee81419368512197f6284049a7e45516690593ffa1b1cf503582f2b1d8be`; `sha256sum -c` OK.
 - **Rollback copy:** `bin/devweft.312cfc1`.
 - **Serve:** restarted in `devweft-demo-serve`; it now listens on `http://127.0.0.1:36443`.
+
+## 13. R-K07 reinstall (R-H03 Overview on the brand guide, dark by default)
+
+- **Why:** the owner reported that the Web UI still looked like the previous design. The theme
+  followed the OS light preference, and the Overview lacked the guide's flow and inspector.
+- **Built from:** the R-H03 commit (merged in `688ed6c`'s parent merge). SHA-256 `4f7ed0668758d8324bc2851a169afd73b562b1d392137e691906cbfe15b48b4c`.
+- **Rollback copy:** `bin/devweft.5ed8940`.
+- **Serve:** restarted detached from `bin/` (log `serve.log`); it now listens on
+  `http://127.0.0.1:46271`. The TUI terminal from R-K06 points at the old port and needs a restart.

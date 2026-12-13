@@ -121,22 +121,31 @@ test('no fonts.googleapis or analytics hosts in source, index, or dist', () => {
 test('DESIGN.md lists the locked tokens that styles.css defines', () => {
   const design = read('docs/DESIGN.md');
   const css = read('src/styles.css');
+  // R-G01: tokens project the canonical brand.tokens.json (dark theme).
   const tokens: Array<[string, string]> = [
-    ['--p-bg', '#0c1210'],
-    ['--p-surface', '#151c18'],
-    ['--p-ink', '#e8f0e9'],
-    ['--p-muted', '#8a9a8e'],
-    ['--p-accent', '#d9a441'],
-    ['--p-accent-ink', '#0c1210'],
-    ['--p-line', '#2a3830'],
+    ['--p-bg', '#090e1c'],
+    ['--p-surface', '#111a2c'],
+    ['--p-ink', '#f1f5ff'],
+    ['--p-muted', '#8597b5'],
+    ['--p-accent', '#2563eb'],
+    ['--p-accent-ink', '#ffffff'],
+    ['--p-line', '#2a3852'],
   ];
   for (const [token, hex] of tokens) {
-    assert.ok(design.includes(token) && design.includes(hex), `${token} ${hex} in DESIGN.md`);
-    assert.match(css, new RegExp(`${token.replace(/-/g, '\\-')}:\\s*${hex}`), `${token} in CSS`);
+    // Hex case is insignificant: DESIGN.md writes canonical uppercase,
+    // styles.css writes lowercase projections of the same values.
+    assert.ok(
+      design.includes(token) && design.toLowerCase().includes(hex.toLowerCase()),
+      `${token} ${hex} in DESIGN.md`,
+    );
+    assert.match(css, new RegExp(`${token.replace(/-/g, '\\-')}:\\s*${hex}`, 'i'), `${token} in CSS`);
   }
   assert.match(design, /No.*fonts\.googleapis\.com|fonts\.googleapis\.com.*no/i);
-  assert.match(css, /--radius-control:\s*4px/);
-  assert.match(css, /--radius-frame:\s*6px/);
+  assert.match(css, /--radius-control:\s*6px/);
+  assert.match(css, /--radius-frame:\s*10px/);
+  // The former pine/ochre lock is retired everywhere in the contract.
+  assert.doesNotMatch(design, /#0C1210|#D9A441|#0c1210|#d9a441/i);
+  assert.doesNotMatch(css, /#0c1210|#151c18|#e8f0e9|#8a9a8e|#d9a441|#2a3830|#c79336|#b8862f/i);
 });
 
 test('verified product screenshots reach the bundle through assets.ts', () => {

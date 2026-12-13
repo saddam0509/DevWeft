@@ -157,7 +157,7 @@ export type {
   TuiLearningExplanation,
   TuiLearningGitAid,
 } from './model.ts';
-export { TuiApp, renderTui } from './app.ts';
+export { TuiApp, renderTui, TUI_PALETTE, TUI_THEME_PROPS } from './app.ts';
 export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiMachineSource, TuiTaskCommands, TuiAppProps } from './app.ts';
 export { dashboardFromTasks, isFixtureDashboard } from './dashboard.ts';
 export { attemptOwnerFor, eventRowsFor, setTasksForProject } from './model.ts';

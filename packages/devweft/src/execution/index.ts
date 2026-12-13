@@ -4,9 +4,9 @@
 // streamed to the per-attempt log through the shared redactor, whole-tree
 // stop, and exit reasons mapped per the worker-execution table. Node built-ins
 // only; no packages; the only process spawns go through SandboxBackend.
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import type { Stats } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isSea } from 'node:sea';
@@ -14,7 +14,7 @@ import { eligible } from '../models/index.ts';
 import type { Candidate } from '../models/index.ts';
 import type { Lease } from '../store/index.ts';
 import type { Checkout } from '../checkout/index.ts';
-import type { SandboxBackend, SandboxLevel, SandboxHandle } from '../sandbox/index.ts';
+import type { ReadOnlyFileBind, SandboxBackend, SandboxLevel, SandboxHandle } from '../sandbox/index.ts';
 import type { Logger, WorkerStream } from '../log/index.ts';
 import type { Controller } from '../controller/index.ts';
 import { Platform } from '../platform/index.ts';
@@ -556,6 +556,164 @@ export function ensureAgentProtectedPaths(
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Private per-attempt agent data dir (R-M02, #113; ADR-022, ADR-042)
+// ---------------------------------------------------------------------------
+//
+// The host OpenCode data folder (~/.local/share/opencode) held the writable
+// L1 bind and, inside it, the snapshot git directories the host's own
+// unsandboxed OpenCode runs git against — a sandboxed agent could plant git
+// config there (core.fsmonitor, core.hooksPath, …) the host would execute
+// next session. At L1/L2 the agent instead gets a private per-attempt
+// folder: the worker env sets XDG_DATA_HOME to <priv>/ (verified against
+// the installed binary: data/db/log/repos/snapshot all resolve under it),
+// <priv>/opencode rides ordinary writablePaths (read-only at sealed L2),
+// and the host auth.json (when present) is seeded byte-wise into
+// <priv>/opencode/auth.json (0600, contents never read — a copy) and bound
+// read-only over it via readOnlyFileBinds, so auth stays readable but is
+// never writable inside the sandbox. The host data folder is filtered out
+// of agentWritablePaths. The dir is removed in the exit path; failed
+// removal retains it owner-only. Any creation failure refuses the start
+// fail-closed — never fall back to the host folder writable.
+// ---------------------------------------------------------------------------
+
+/** Result of `createPrivateAgentDataDir`: the layout `start()` needs. */
+export interface PrivateAgentDataDir {
+  /** Private attempt root; removed on exit (retained on removal failure). */
+  dir: string;
+  /** `XDG_DATA_HOME` value for the worker env (parent of `opencode/`). */
+  xdgDataHome: string;
+  /** Private `opencode/` folder (ordinary writablePaths entry). */
+  opencodeDir: string;
+  /** Host `auth.json` path when one existed (already seeded into the
+   * private folder); undefined when absent. Never the file contents. */
+  authSource?: string | undefined;
+}
+
+export interface CreatePrivateAgentDataDirOptions {
+  /** Parent under which the per-attempt dir is created.
+   * Default: `os.tmpdir()`. Tests inject a scratch parent. */
+  parent?: string;
+  /** Host data folder whose `auth.json` is seeded when present. */
+  hostDataFolder?: string;
+  /** Removal function (seam for the retained-on-failure path; tests). */
+  removeFn?: (dir: string) => void;
+  /** Random-name factory seam (tests); default: `mkdtempSync`. */
+  mkdtempFn?: (prefix: string) => string;
+}
+
+/** True when the definition declares a writable `data` home folder — the
+ * trigger for the private-dir substitution (OpenCode declares one; the
+ * agent-manager definition declares read-only config only). */
+export function definitionDeclaresWritableDataFolder(def: AgentCliDefinition): boolean {
+  return (def.homeFolders ?? []).some((f) => f.base === 'data' && f.access === 'writable');
+}
+
+/** Absolute host data folder for a definition, or undefined when it
+ * declares no writable `data` folder. `env` follows the XDG rules
+ * (`resolveAgentHomeFolders`): absolute base variables replace the home
+ * default, relative ones are ignored. */
+export function hostDataFolderFor(
+  def: AgentCliDefinition,
+  options: { home?: string; env?: Record<string, string | undefined> } = {},
+): string | undefined {
+  const folder = (def.homeFolders ?? []).find((f) => f.base === 'data' && f.access === 'writable');
+  if (!folder) return undefined;
+  const home = options.home ?? homedir();
+  const env = options.env ?? process.env;
+  const xdg = env[XDG_ENV[folder.base]];
+  const baseDir = xdg !== undefined && isAbsolute(xdg) ? xdg : defaultBaseDir(folder.base, home);
+  return join(baseDir, folder.rel);
+}
+
+/** Identity equality for mount paths (realpath when they exist, lexical
+ * otherwise) — the filter that keeps the host data folder out of
+ * `agentWritablePaths`. */
+function samePath(a: string, b: string): boolean {
+  return realOrResolve(a) === realOrResolve(b);
+}
+
+/** Create the private per-attempt agent data dir (R-M02, #113; ADR-022,
+ * ADR-042), fail-closed. `mkdtempSync` with a `0o700` suffix gives a
+ * random owner-only-friendly name; the result is re-validated with lstat
+ * (real directory, never a symlink, current uid) after creation and after
+ * `chmodSync(0o700)` (defeats a restrictive umask weakening the mode).
+ * The `opencode/` child is created for the seeded auth file and as the
+ * `XDG_DATA_HOME` target child. Any failure throws; the caller must refuse
+ * rather than fall back to the host data folder writable. */
+export function createPrivateAgentDataDir(options: CreatePrivateAgentDataDirOptions = {}): PrivateAgentDataDir {
+  const parent = options.parent ?? tmpdir();
+  const make = options.mkdtempFn ?? ((prefix: string) => mkdtempSync(prefix));
+  let dir: string;
+  try {
+    dir = make(join(parent, 'dw-agent-data-'));
+  } catch (err) {
+    throw new Error(`private agent data dir could not be created: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  const refuse = (reason: string): never => {
+    throw new Error(`private agent data dir ${dir} ${reason}; refusing to launch (fail closed)`);
+  };
+  let st: Stats;
+  try {
+    st = lstatSync(dir);
+  } catch {
+    return refuse('disappeared after creation');
+  }
+  if (st.isSymbolicLink() || !st.isDirectory() || !isOwnedRealDirectory(st)) {
+    return refuse('is not a real directory owned by the current user after creation');
+  }
+  try { chmodSync(dir, 0o700); } catch { /* non-POSIX: re-lstat below decides */ }
+  try {
+    st = lstatSync(dir);
+  } catch {
+    return refuse('could not be stat-validated after creation');
+  }
+  if (st.isSymbolicLink() || !st.isDirectory() || !isOwnedRealDirectory(st)) {
+    return refuse('is not a real directory owned by the current user after creation');
+  }
+  const opencodeDir = join(dir, 'opencode');
+  try {
+    mkdirSync(opencodeDir, { mode: 0o700 });
+    chmodSync(opencodeDir, 0o700);
+  } catch (err) {
+    throw new Error(`private agent data dir ${opencodeDir} could not be created: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  // Seed the host auth.json byte-wise (contents opaque: never read as
+  // text, never logged, never registered). The read-only file bind
+  // shadows this copy inside the sandbox, so the agent cannot write it.
+  let authSource: string | undefined;
+  const hostDataFolder = options.hostDataFolder;
+  if (hostDataFolder !== undefined) {
+    try {
+      const src = join(hostDataFolder, 'auth.json');
+      if (lstatSync(src).isFile()) {
+        copyFileSync(src, join(opencodeDir, 'auth.json'));
+        try { chmodSync(join(opencodeDir, 'auth.json'), 0o600); } catch { /* non-POSIX */ }
+        authSource = src;
+      }
+    } catch {
+      // Absent, unreadable, or a symlink: no seed, no bind. Host file
+      // state stays exactly as found; the agent starts unauthenticated
+      // (same as when no auth file exists). Never a fallback to a
+      // writable host folder.
+      authSource = undefined;
+    }
+  }
+  return { dir, xdgDataHome: dir, opencodeDir, authSource };
+}
+
+/** Remove a private agent data dir (R-M02 lifecycle): best-effort, never
+ * throws. Returns true when removed. On failure the caller retains the
+ * dir owner-only (0700) under temp — never opened for the host. */
+export function removePrivateAgentDataDir(dir: string, removeFn?: (dir: string) => void): boolean {
+  try {
+    (removeFn ?? ((d: string) => rmSync(d, { recursive: true, force: true })))(dir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export interface AgentLaunchPaths {
   /** Absolute path to launch: the resolved agent executable. */
   command: string;
@@ -739,6 +897,12 @@ export interface ProcessBackendOptions {
    * `os.homedir()`. Tests pass a scratch HOME (never the real home).
    */
   homeDir?: string;
+  /**
+   * R-M02 (#113): parent under which per-attempt private agent data
+   * dirs are created (`createPrivateAgentDataDir`). Default:
+   * `os.tmpdir()`. Tests inject a scratch parent (never the real home).
+   */
+  agentDataParent?: string;
   /**
    * Test seam: override the CLI version the probe reports (the fake CLI
    * asserts this number itself). Production probes run the real CLI.
@@ -963,7 +1127,38 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     const agentFolders = resolveAgentHomeFolders(def, { home: homeDir, env: parentEnv });
     const dedupe = (paths: readonly string[]): string[] => [...new Set(paths)];
     const agentReadOnlyPaths = input.level === 'L1' ? dedupe([...launch.readOnlyPaths, ...agentFolders.readOnlyPaths]) : [];
-    const agentWritablePaths = input.level === 'L1' ? dedupe(agentFolders.writablePaths) : [];
+    let agentWritablePaths = input.level === 'L1' ? dedupe(agentFolders.writablePaths) : [];
+    // R-M02 (#113, ADR-022/ADR-042): at L1/L2 a definition declaring a
+    // writable data folder gets a private per-attempt data dir instead
+    // of the host folder (which holds the snapshot git tree the host
+    // runs git against). Gated on the host folder existing: absent ⇒
+    // nothing at risk and the spec is exactly as before. The env redirect
+    // (XDG_DATA_HOME, verified honoured by the installed agent) points
+    // the agent at the private dir; the host auth.json (when present) is
+    // seeded into it and bound read-only over it. Any creation failure
+    // refuses the start — never fall back to the host folder writable.
+    let privateData: PrivateAgentDataDir | undefined;
+    let readOnlyFileBinds: ReadOnlyFileBind[] = [];
+    if (input.level === 'L1' || input.level === 'L2') {
+      const hostDataFolder = hostDataFolderFor(def, { home: homeDir, env: parentEnv });
+      if (hostDataFolder !== undefined && existsSync(hostDataFolder)) {
+        try {
+          privateData = createPrivateAgentDataDir({
+            ...(options.agentDataParent !== undefined ? { parent: options.agentDataParent } : {}),
+            hostDataFolder,
+          });
+        } catch (err) {
+          throw new StartRefusedError(
+            `private agent data dir creation failed before launch: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+        agentWritablePaths = agentWritablePaths.filter((p) => !samePath(p, hostDataFolder));
+        env.XDG_DATA_HOME = privateData.xdgDataHome;
+        if (privateData.authSource !== undefined) {
+          readOnlyFileBinds = [{ source: privateData.authSource, target: join(privateData.opencodeDir, 'auth.json') }];
+        }
+      }
+    }
     // M10-06 (#92, ADR-042): protected executable subpaths ride the
     // ordinary spec list (never the L1-only agent fields), so the
     // sandbox shields them at L1 and sealed L2 alike. At L0 they are
@@ -994,23 +1189,38 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       ...input.checkout.readOnlyPaths,
       ...teBinds.readOnlyPaths,
     ]);
-    const writablePaths = dedupe([...input.checkout.writablePaths, ...teBinds.writablePaths]);
-    const sandboxHandle = await sandbox.run(
-      {
-        command: launch.command,
-        args,
-        cwd: input.checkout.path,
-        writablePaths,
-        readOnlyPaths,
-        ...(agentReadOnlyPaths.length > 0 ? { agentReadOnlyPaths } : {}),
-        ...(agentWritablePaths.length > 0 ? { agentWritablePaths } : {}),
-        ...(protectedPaths.length > 0 ? { protectedPaths } : {}),
-        network: true,
-        env,
-        limits: input.limits,
-      },
-      input.level,
-    );
+    const writablePaths = dedupe([
+      ...input.checkout.writablePaths,
+      ...teBinds.writablePaths,
+      // R-M02 (#113): the private per-attempt data folder rides the
+      // ordinary writable list (never the L1-only agent fields), so at
+      // sealed L2 it survives as read-only like every listed path.
+      ...(privateData ? [privateData.opencodeDir] : []),
+    ]);
+    let sandboxHandle: SandboxHandle;
+    try {
+      sandboxHandle = await sandbox.run(
+        {
+          command: launch.command,
+          args,
+          cwd: input.checkout.path,
+          writablePaths,
+          readOnlyPaths,
+          ...(agentReadOnlyPaths.length > 0 ? { agentReadOnlyPaths } : {}),
+          ...(agentWritablePaths.length > 0 ? { agentWritablePaths } : {}),
+          ...(protectedPaths.length > 0 ? { protectedPaths } : {}),
+          ...(readOnlyFileBinds.length > 0 ? { readOnlyFileBinds } : {}),
+          network: true,
+          env,
+          limits: input.limits,
+        },
+        input.level,
+      );
+    } catch (err) {
+      // The private dir holds a seeded credential copy; never leak it.
+      if (privateData) removePrivateAgentDataDir(privateData.dir);
+      throw err;
+    }
 
     const listeners: Array<(stream: WorkerStream, line: string) => void> = [];
     /** Lines emitted before any listener attached; replayed on registration. */
@@ -1067,6 +1277,9 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       };
       if (reason === 'killed' && liveRec.stopReason !== null) exit.stopReason = liveRec.stopReason;
       if (reason === 'sandbox-unavailable') exit.detail = sandboxHandle.detail;
+      // R-M02 (#113): the private agent data dir dies with the attempt.
+      // Removal is best-effort: failure retains it owner-only under temp.
+      if (privateData) removePrivateAgentDataDir(privateData.dir);
       live.delete(handle);
       return exit;
     });

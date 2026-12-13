@@ -13,10 +13,11 @@ export interface TuiConversationEntry {
 
 export const STEER_NOTE_MAX = 2000;
 export const STEER_QUEUED = 'note queued — delivered when the worker next calls the controller';
-const TERMINAL = new Set(['done', 'completed', 'integrated', 'approved-merge', 'rejected', 'failed']);
+// Notes are read only by a worker attempt, so a task is steerable only while another attempt can still run (R-K16 F4).
+const STEERABLE = new Set(['draft', 'ready', 'leased', 'running', 'checkpointed', 'blocked', 'retryable']);
 
 export function isTerminalStatus(status: string | undefined): boolean {
-  return status !== undefined && TERMINAL.has(status);
+  return status !== undefined && !STEERABLE.has(status);
 }
 
 /** One-line plain text: control characters (incl. ESC, tab, newline) become nothing/space. */

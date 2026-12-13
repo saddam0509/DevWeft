@@ -1494,7 +1494,7 @@ export function beginSteer(state: TuiModelState): TuiModelState {
   const task = detailTaskFor(state) ?? state.tasks.find((t) => t.id === state.selectedTaskId) ?? state.tasks[0];
   if (task === undefined) return state;
   if (isTerminalStatus(task.status)) {
-    return { ...state, approvalMessage: `task is ${sanitize(task.status)}; it can no longer be steered` };
+    return { ...state, approvalMessage: `task is ${sanitize(task.status)}; no further worker attempt will read a note` };
   }
   return { ...state, steering: { taskId: task.id, text: '' }, approvalMessage: null };
 }

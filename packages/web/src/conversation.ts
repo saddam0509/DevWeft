@@ -10,14 +10,15 @@ import { absoluteTime, relativeTime } from './time.ts';
 const h = createElement;
 
 export const NOTE_MAX = 2000;
-const TERMINAL = new Set(['done', 'completed', 'integrated', 'approved-merge', 'rejected', 'failed']);
+// Notes are read only by a worker attempt, so a task is steerable only while another attempt can still run (R-K16 F4).
+const STEERABLE = new Set(['draft', 'ready', 'leased', 'running', 'checkpointed', 'blocked', 'retryable']);
 
 function scrollToNewest(el: HTMLOListElement | null): void {
   if (el) el.scrollTop = el.scrollHeight;
 }
 
 export function isTerminalStatus(status: string | undefined): boolean {
-  return status !== undefined && TERMINAL.has(status);
+  return status !== undefined && !STEERABLE.has(status);
 }
 
 export function actorLabel(entry: ConversationEntry): string {
@@ -83,7 +84,7 @@ export function ConversationSection(p: ConversationProps): ReactElement {
       }),
       h('p', { id: 'task-steer-help', className: 'conversation-help' },
         terminal
-          ? `This task is ${p.status}; it can no longer be steered.`
+          ? `This task is ${p.status}; no further worker attempt will read a note.`
           : 'Delivered when the worker next calls the controller; it cannot interrupt a running agent.'),
       p.error ? h('p', { role: 'alert', className: 'conversation-error' }, p.error) : null,
       h('div', { className: 'conversation-actions' },

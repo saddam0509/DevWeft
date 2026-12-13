@@ -28,6 +28,7 @@ async function withApi(fn: (f: { port: number; auth: Record<string, string>; sto
   store.addProject({ id: 'p', repositoryPath: root, targetBranch: 'main' });
   store.insertTask({ id: 'run', projectId: 'p', status: 'running' });
   store.insertTask({ id: 'fin', projectId: 'p', status: 'integrated' });
+  store.insertTask({ id: 'rev', projectId: 'p', status: 'awaiting-review' });
   const server = createApiServer({ store, tokenFile, remoteAccess: { allowedHosts: ['phone.test'] } });
   const { port } = await server.listen();
   try { await fn({ port, auth: { authorization: `Bearer ${token}` }, store, server }); }
@@ -59,6 +60,8 @@ test('note: stored, cleaned, listed in the conversation as pending; errors use t
     const term = await post(f, 'fin', 'hi');
     assert.equal(term.status, 409);
     assert.equal((term.json.error as { code: string }).code, 'task-terminal');
+    // R-K16 F4: no worker runs again once review starts, so a note could never be delivered.
+    assert.equal((await post(f, 'rev', 'hi')).status, 409);
     assert.equal((await request(f.port, 'GET', '/v1/tasks/nope/conversation', f.auth)).status, 404);
   });
 });

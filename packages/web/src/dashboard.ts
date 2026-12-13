@@ -47,6 +47,16 @@ export interface TokenEconomizerRow {
   toolpruneProposal: string[];
 }
 
+/** One project's architect leadership lease (R-H04); epoch = fencing token. */
+export interface DashboardArchitect {
+  projectId: string;
+  holder: string | null;
+  epoch: number;
+  expiresAt: string;
+  renewedAt: string;
+  live: boolean;
+}
+
 export interface Dashboard {
   agents: DashboardAgent[];
   taskCounts: Record<string, number>;
@@ -54,6 +64,8 @@ export interface Dashboard {
   recentEscalations: DashboardEscalation[];
   freeRuns: number;
   paidRuns: number;
+  /** Architect leases; absent on older controllers. */
+  architects?: DashboardArchitect[] | undefined;
   /** ADR-042 measurements; absent when the plugin reported nothing. */
   tokenEconomizer?: TokenEconomizerRow[] | undefined;
 }
@@ -76,6 +88,9 @@ export const DASHBOARD_FIXTURE: Dashboard = {
   ],
   freeRuns: 128,
   paidRuns: 4,
+  architects: [
+    { projectId: 'devweft', holder: 'claude/opus', epoch: 9, expiresAt: '2026-12-11T12:00:00Z', renewedAt: '2026-12-11T11:00:00Z', live: true },
+  ],
 };
 
 export type DashboardLoadResult =
@@ -373,6 +388,23 @@ export function providerHealthCopy(p: DashboardProvider): ProviderHealthCopy {
     return { label: 'Limit paused', symbol: '!', className: 'state-failed' };
   }
   return { label: 'Unknown', symbol: '?', className: 'state-neutral' };
+}
+
+export interface ArchitectCopy {
+  holder: string;
+  epochLabel: string;
+  status: 'Live lease' | 'Lease expired' | 'Vacant';
+  className: string;
+}
+
+/** Honest architect copy (R-H04): status is re-derived from `expiresAt` at `nowMs`, never trusted from a stale `live`. */
+export function architectCopy(entry: DashboardArchitect, nowMs: number): ArchitectCopy {
+  const epochLabel = `epoch ${entry.epoch}`;
+  if (entry.holder === null) return { holder: 'No holder', epochLabel, status: 'Vacant', className: 'state-neutral' };
+  const live = entry.live && Date.parse(entry.expiresAt) > nowMs;
+  return live
+    ? { holder: entry.holder, epochLabel, status: 'Live lease', className: 'state-done' }
+    : { holder: entry.holder, epochLabel, status: 'Lease expired', className: 'state-waiting' };
 }
 
 /** CSS class + label for a lifecycle state (icon is added by the view). */

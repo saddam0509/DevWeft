@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import {
   attentionItems,
+  architectCopy,
   boardColumnModel,
   DASHBOARD_POLL_MS,
   flowStages,
@@ -639,6 +640,28 @@ export function DashboardView({
                   )}
                 </li>
               ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="panel architect-panel">
+          <h3 className="section-label">
+            <Compass size={16} aria-hidden="true" /> Current architect
+          </h3>
+          {(data.architects ?? []).length === 0 ? (
+            <p>No architect lease reported.</p>
+          ) : (
+            <ul className="tasks">
+              {(data.architects ?? []).map((a) => {
+                const copy = architectCopy(a, Date.now());
+                return (
+                  <li key={a.projectId} className="architect-row">
+                    <strong>{copy.holder}</strong>
+                    <span className="architect-epoch">{a.projectId} · {copy.epochLabel}</span>
+                    <span className={`architect-status ${copy.className}`}>{copy.status}</span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

@@ -132,3 +132,31 @@ test('dashboard builder is read-only: counts and rows unchanged after a read', a
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('dashboard reports one architect lease per project with a lease row (R-H04)', async () => {
+  const { home, store, handler } = freshHome();
+  try {
+    store.addProject({ id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: 'main' });
+    store.addProject({ id: 'beta', repositoryPath: '/tmp/beta', targetBranch: 'main' });
+    store.addProject({ id: 'gamma', repositoryPath: '/tmp/gamma', targetBranch: 'main' });
+    const lease = store.acquireLeadershipLease({ projectId: 'alpha', holder: 'claude/opus/acct-1', ttlMs: 3_600_000 });
+    assert.ok(lease);
+    store.acquireLeadershipLease({ projectId: 'beta', holder: 'codex/sol/acct-2', ttlMs: 3_600_000 });
+    store.vacateLeadershipLease('beta', 'codex/sol/acct-2', 1);
+    const dash = await handler.dashboardView();
+    const byProject = new Map(dash.architects.map((a) => [a.projectId, a]));
+    // gamma has no lease row: omitted, never invented.
+    assert.deepEqual([...byProject.keys()].sort(), ['alpha', 'beta']);
+    const alpha = byProject.get('alpha');
+    assert.equal(alpha?.holder, 'claude/opus/acct-1');
+    assert.equal(alpha?.epoch, lease.token);
+    assert.equal(alpha?.live, true);
+    assert.match(alpha?.expiresAt ?? '', /^\d{4}-\d{2}-\d{2}T/);
+    assert.match(alpha?.renewedAt ?? '', /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(byProject.get('beta')?.holder, null);
+    assert.equal(byProject.get('beta')?.live, false);
+  } finally {
+    store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

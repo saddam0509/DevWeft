@@ -19,9 +19,14 @@
 - [x] 4.1 Failing-first: `packages/devweft/src/cli/doctor.test.ts` additions — text `protected:` line under the opencode agent when the cache `bin` exists, JSON `protected` field, nothing listed when absent
 - [x] 4.2 Implement the protected-paths info in `packages/devweft/src/cli/doctor.ts` (per-definition `protected` in `agentPathsL1Info`, text + JSON)
 
-## 5. Real-machine evidence and gates
+## 5. Security-review corrections F1/F2 (#92, architect correction 2026-12-13)
 
-- [x] 5.1 Real Linux check: launch the real L1 bubblewrap sandbox with a scratch home holding `.cache/opencode/bin/rg`; `touch`/overwrite inside `bin` fail (EROFS/EACCES), writing `.cache/opencode/log/x` succeeds; paste the transcript in the task report
-- [x] 5.2 `npx tsc --noEmit -p .` zero errors; `npm run check` green, also with `CI=true`; `openspec validate m10-06-protected-exec-paths --strict` green
-- [x] 5.3 Tick every task above except 5.4; leave this box unticked:
-- [ ] 5.4 Lead architect reviews, archives and updates status
+- [x] 5.1 F1: absent protected dirs are created owner-only (0700) by the host before L1/L2 launch (`ensureAgentProtectedPaths` in `packages/devweft/src/execution/index.ts`); the sandbox runner refuses a still-missing protected path fail-closed instead of launching unprotected. Regression: real-bwrap test `L1 real sandbox: absent protected cache bin is created read-only (F1)` plus sandbox `missing protected path fails closed (F1)`
+- [x] 5.2 F2: protected paths are validated with `lstatSync` — a real directory, never a symlink, owned by the current uid — in the execution resolver/ensurer, the bubblewrap argv builder, and both sandbox runners (Linux/macOS) before any `realpath` resolution keys the deny rule. Regression: `symlinked protected path refuses launch, fail closed (F2)` (real bwrap) plus sandbox `symlinked protected path fails closed before spawn (F2)`; macOS/Windows behaviour unverified on-platform (Linux-verified only, claims scoped accordingly)
+
+## 6. Real-machine evidence and gates
+
+- [x] 6.1 Real Linux check: launch the real L1 bubblewrap sandbox with a scratch home holding `.cache/opencode/bin/rg`; `touch`/overwrite inside `bin` fail (EROFS/EACCES), writing `.cache/opencode/log/x` succeeds; paste the transcript in the task report
+- [x] 6.2 `npx tsc --noEmit -p .` zero errors; `npm run check` green, also with `CI=true`; `openspec validate m10-06-protected-exec-paths --strict` green
+- [x] 6.3 Tick every task above except 6.4; leave this box unticked:
+- [ ] 6.4 Lead architect reviews, archives and updates status

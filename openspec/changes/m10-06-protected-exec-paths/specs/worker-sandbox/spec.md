@@ -11,9 +11,13 @@ The system SHALL treat each agent definition's declared executable subpaths insi
 - **WHEN** the Seatbelt profile is generated for an L1 run whose writable grants cover a home folder containing a protected subfolder
 - **THEN** the profile grants read and exec on the protected subfolder and denies file writes there after the writable allowances
 
-#### Scenario: Absent protected path changes nothing
-- **WHEN** a declared protected subfolder does not exist on the host
-- **THEN** no bind, grant or deny rule is emitted for it and the launch spec is unchanged
+#### Scenario: Absent protected path is created by the host before launch
+- **WHEN** a declared protected subfolder does not exist on the host at L1/L2 launch
+- **THEN** the host creates it as a real owner-only directory before the worker starts and shields it, so the worker cannot create files inside it (M10-06 correction F1)
+
+#### Scenario: Symlinked protected path refuses the launch fail-closed
+- **WHEN** a declared protected subfolder is a symlink (or not a real directory owned by the user) at L1/L2 launch
+- **THEN** the launch is refused before any worker starts and no bind, grant or deny rule follows the link (M10-06 correction F2)
 
 #### Scenario: Every executable folder in a writable agent folder is protected
 - **WHEN** a scratch home mirrors a real install with `bin` and `node_modules` folders inside an agent's writable folders

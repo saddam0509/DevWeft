@@ -4,7 +4,8 @@
 // streamed to the per-attempt log through the shared redactor, whole-tree
 // stop, and exit reasons mapped per the worker-execution table. Node built-ins
 // only; no packages; the only process spawns go through SandboxBackend.
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import type { Stats } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,8 +108,9 @@ export interface AgentHomeFolder {
  * One protected executable subpath inside a writable home folder
  * (M10-06, #92; ADR-022, ADR-042): path the host executes outside the
  * sandbox (e.g. OpenCode's cached `rg` and `opencode-pty` binaries).
- * Expressed like a home folder (base + `rel`); resolved only when it
- * exists strictly inside a writable declared folder.
+ * Expressed like a home folder (base + `rel`); before launch the host
+ * ensures it exists as a real, owner-only directory strictly inside a
+ * writable declared folder, or the launch refuses (F1/F2 corrections).
  */
 export interface AgentProtectedFolder {
   base: AgentHomeBase;
@@ -138,8 +140,9 @@ export interface AgentCliDefinition {
    * Protected executable subpaths inside the writable declared home
    * folders (M10-06, #92; ADR-042): the host executes these outside
    * the sandbox, so a sandboxed worker must never write them.
-   * Resolved at launch by `resolveAgentProtectedPaths`; only existing
-   * subpaths strictly inside a writable home folder are protected.
+   * `resolveAgentProtectedPaths` reports existing ones for display;
+   * `ensureAgentProtectedPaths` creates absent ones (0700) and refuses
+   * unsafe ones before launch (F1/F2 corrections).
    */
   protectedHomeFolders?: readonly AgentProtectedFolder[];
 }
@@ -423,13 +426,36 @@ function strictlyInside(p: string, parent: string): boolean {
 }
 
 /**
+ * Absolute path for one protected declaration (XDG rules shared with
+ * `resolveAgentHomeFolders`): absolute base variables replace the home
+ * default, relative ones are ignored.
+ */
+function protectedDeclarationPath(folder: AgentProtectedFolder, home: string, env: Record<string, string | undefined>): string {
+  const xdg = env[XDG_ENV[folder.base]];
+  const baseDir = xdg !== undefined && isAbsolute(xdg) ? xdg : defaultBaseDir(folder.base, home);
+  return join(baseDir, folder.rel);
+}
+
+/** True when stat `st` is usable as a protected directory (F2): a real
+ * directory (never a symlink) owned by the current uid. */
+function isOwnedRealDirectory(st: Stats): boolean {
+  if (st.isSymbolicLink() || !st.isDirectory()) return false;
+  const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
+  return uid === undefined || st.uid === uid;
+}
+
+/**
  * Resolve a definition's protected executable subpaths (M10-06, #92;
- * ADR-042) to absolute paths the sandbox keeps read-only. Same XDG
- * rules as `resolveAgentHomeFolders`; only paths that exist AND sit
- * strictly inside a writable declared home folder are returned — a
- * declaration at a read-only folder, outside the writable set, or at
- * the writable folder itself resolves to nothing. Resolution never
- * creates anything. De-duplicated, declaration order kept.
+ * ADR-042) to the absolute paths that already exist and are safe to
+ * shield, for display (e.g. doctor). Same XDG rules as
+ * `resolveAgentHomeFolders`; only paths that (a) exist, (b) are real
+ * directories — never symlinks (F2: `existsSync`/`realpath` follow the
+ * link, and the link itself sits in the writable parent where the
+ * agent can unlink and replace it) — owned by the current uid, and
+ * (c) sit strictly inside a writable declared home folder are
+ * returned. Resolution never creates anything; creating absent dirs
+ * before launch is `ensureAgentProtectedPaths`. De-duplicated,
+ * declaration order kept.
  */
 export function resolveAgentProtectedPaths(
   def: AgentCliDefinition,
@@ -444,11 +470,87 @@ export function resolveAgentProtectedPaths(
   const { writablePaths } = resolveAgentHomeFolders(def, { home, env });
   const out: string[] = [];
   for (const folder of def.protectedHomeFolders) {
-    const xdg = env[XDG_ENV[folder.base]];
-    const baseDir = xdg !== undefined && isAbsolute(xdg) ? xdg : defaultBaseDir(folder.base, home);
-    const abs = join(baseDir, folder.rel);
-    if (!existsSync(abs)) continue;
+    const abs = protectedDeclarationPath(folder, home, env);
+    let st: Stats;
+    try {
+      st = lstatSync(abs);
+    } catch {
+      continue; // absent: nothing to display/protect yet (F1 ensure creates it)
+    }
+    if (!isOwnedRealDirectory(st)) continue;
     if (!writablePaths.some((parent) => strictlyInside(abs, parent))) continue;
+    if (!out.includes(abs)) out.push(abs);
+  }
+  return out;
+}
+
+/**
+ * Ensure every declared protected executable subpath exists as a real
+ * directory before launch (M10-06 correction F1, #92; ADR-042), and
+ * return the absolute paths the sandbox must shield.
+ *
+ * F1: a protected path absent at launch used to be skipped silently, so
+ * the sandboxed agent could create e.g. `~/.cache/opencode/bin/rg` and
+ * the unsandboxed host would run it next session. Absent paths are now
+ * created owner-only (`0700`) by the host before launch.
+ * F2: an existing path is accepted only when `lstat` shows a real
+ * directory (never a symlink) owned by the current uid; anything else
+ * throws — the caller must refuse L1/L2 rather than launch with the
+ * path unprotected or follow a swappable link.
+ *
+ * Only declarations strictly inside a writable declared home folder are
+ * ensured (a declaration at the writable folder itself, or outside the
+ * writable set, resolves to nothing, as before). De-duplicated,
+ * declaration order kept.
+ */
+export function ensureAgentProtectedPaths(
+  def: AgentCliDefinition,
+  options: {
+    home?: string;
+    env?: Record<string, string | undefined>;
+  } = {},
+): string[] {
+  if (!def.protectedHomeFolders || def.protectedHomeFolders.length === 0) return [];
+  const home = options.home ?? homedir();
+  const env = options.env ?? process.env;
+  const { writablePaths } = resolveAgentHomeFolders(def, { home, env });
+  const out: string[] = [];
+  for (const folder of def.protectedHomeFolders) {
+    const abs = protectedDeclarationPath(folder, home, env);
+    // Validate the spelled path first (F2): strictlyInside resolves
+    // through symlinks, so a link pointing outside the writable parent
+    // must refuse here rather than silently skip the declaration.
+    let st: Stats | undefined;
+    try {
+      st = lstatSync(abs);
+    } catch {
+      st = undefined; // absent (F1): created below
+    }
+    if (st !== undefined) {
+      if (st.isSymbolicLink()) {
+        throw new Error(`protected executable path ${abs} is a symlink; refusing to launch (fail closed)`);
+      }
+      if (!st.isDirectory() || !isOwnedRealDirectory(st)) {
+        throw new Error(`protected executable path ${abs} is not a real directory owned by the current user; refusing to launch (fail closed)`);
+      }
+    }
+    if (!writablePaths.some((parent) => strictlyInside(abs, parent))) continue;
+    if (st === undefined) {
+      // Absent (F1): create owner-only before launch. The chmod defeats
+      // a restrictive umask weakening it; both stay best-effort on
+      // platforms without POSIX modes, where the re-lstat below is the
+      // fail-closed gate.
+      mkdirSync(abs, { recursive: true, mode: 0o700 });
+      try { chmodSync(abs, 0o700); } catch { /* non-POSIX: re-lstat decides */ }
+      try {
+        st = lstatSync(abs);
+      } catch (err) {
+        throw new Error(`protected executable path ${abs} could not be created before launch: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      if (st.isSymbolicLink() || !st.isDirectory() || !isOwnedRealDirectory(st)) {
+        throw new Error(`protected executable path ${abs} is not a real directory owned by the current user; refusing to launch (fail closed)`);
+      }
+    }
     if (!out.includes(abs)) out.push(abs);
   }
   return out;
@@ -865,11 +967,20 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     // M10-06 (#92, ADR-042): protected executable subpaths ride the
     // ordinary spec list (never the L1-only agent fields), so the
     // sandbox shields them at L1 and sealed L2 alike. At L0 they are
-    // advisory only, like every mount list there. Absent paths change
-    // nothing.
-    const protectedPaths = input.level === 'L1' || input.level === 'L2'
-      ? dedupe(resolveAgentProtectedPaths(def, { home: homeDir, env: parentEnv }))
-      : [];
+    // advisory only, like every mount list there. F1/F2 corrections:
+    // absent protected dirs are created owner-only before launch here,
+    // and a symlinked/non-owned protected path refuses the start —
+    // never launch with the path unprotected.
+    let protectedPaths: string[] = [];
+    if (input.level === 'L1' || input.level === 'L2') {
+      try {
+        protectedPaths = dedupe(ensureAgentProtectedPaths(def, { home: homeDir, env: parentEnv }));
+      } catch (err) {
+        throw new StartRefusedError(
+          `protected executable path check failed before launch: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
     // M10-01 (ADR-042): TokenEconomizer binds at L1/L2 through the
     // ordinary mount lists (never the L1-only agent fields). At L1 the
     // state folder is writable; the sandbox makes every listed path

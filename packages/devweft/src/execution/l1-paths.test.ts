@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { PassThrough, Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,7 @@ import {
   opencodeDefinition,
   resolveAgentHomeFolders,
   resolveAgentLaunchPaths,
+  ensureAgentProtectedPaths,
   resolveAgentProtectedPaths,
   resolveTokenEconomizerBinds,
   type ExecutionBackend,
@@ -110,10 +111,31 @@ test('opencode definition declares its cache bin and node_modules protected', ()
   ]);
 });
 
+// M10-06 correction F1/F2 (#92): a missing protected dir must be created
+// by the host before launch (or the launch refuses), and only a real
+// non-symlink directory owned by the current uid is acceptable.
+test('resolveAgentProtectedPaths: symlinked protected folder resolves to nothing', () => {
+  const home = scratchHome();
+  try {
+    const cacheBin = join(home, '.cache', 'opencode', 'bin');
+    const elsewhere = join(home, 'elsewhere');
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(join(elsewhere, 'rg'), 'rg');
+    mkdirSync(join(home, '.cache', 'opencode'), { recursive: true });
+    // existsSync follows the link and realpath lands inside the writable
+    // parent — the pure resolver must still refuse the spelling.
+    symlinkSync(elsewhere, cacheBin);
+    assert.deepEqual(resolveAgentProtectedPaths(opencodeDefinition(), { home, env: {} }), []);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('resolveAgentProtectedPaths: existing subfolders of writable folders only', () => {
   const home = scratchHome();
   try {
-    // Nothing exists yet: absent protected paths change nothing.
+    // Nothing exists yet: the pure resolver reports no existing paths and
+    // creates nothing (creation is the launch-time ensure step below).
     assert.deepEqual(resolveAgentProtectedPaths(opencodeDefinition(), { home, env: {} }), []);
     assert.equal(existsSync(join(home, '.cache', 'opencode')), false, 'resolution must never create folders');
 
@@ -166,6 +188,63 @@ test('resolveAgentProtectedPaths: a declaration outside the writable set resolve
       protectedHomeFolders: [{ base: 'cache' as const, rel: 'opencode' }],
     };
     assert.deepEqual(resolveAgentProtectedPaths(selfDecl, { home, env: {} }), []);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// M10-06 correction F1/F2 (#92): absent protected dirs are created 0700
+// by the host before launch; a symlinked protected path refuses the launch.
+test('ensureAgentProtectedPaths: creates absent protected dirs owner-only', () => {
+  const home = scratchHome();
+  try {
+    mkdirSync(join(home, '.cache', 'opencode'), { recursive: true });
+    const out = ensureAgentProtectedPaths(opencodeDefinition(), { home, env: {} });
+    assert.deepEqual(out, [
+      join(home, '.cache', 'opencode', 'bin'),
+      join(home, '.cache', 'opencode', 'node_modules'),
+    ]);
+    for (const p of out) {
+      const st = lstatSync(p);
+      assert.ok(st.isDirectory() && !st.isSymbolicLink(), `${p} must be a real directory`);
+      if (process.platform !== 'win32') {
+        assert.equal(st.mode & 0o777, 0o700, `${p} mode must be 0700`);
+        assert.equal(st.uid, process.getuid?.(), `${p} must be owned by the current uid`);
+      }
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('ensureAgentProtectedPaths: symlinked protected path refuses the launch', () => {
+  const home = scratchHome();
+  try {
+    const cacheBin = join(home, '.cache', 'opencode', 'bin');
+    const elsewhere = join(home, 'elsewhere');
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(join(elsewhere, 'rg'), 'rg');
+    mkdirSync(join(home, '.cache', 'opencode'), { recursive: true });
+    symlinkSync(elsewhere, cacheBin);
+    assert.throws(
+      () => ensureAgentProtectedPaths(opencodeDefinition(), { home, env: {} }),
+      /protected executable path .* is a symlink/,
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('ensureAgentProtectedPaths: an existing real directory is kept and returned', () => {
+  const home = scratchHome();
+  try {
+    mkdirFile(join(home, '.cache', 'opencode', 'bin', 'rg'), 'rg');
+    const out = ensureAgentProtectedPaths(opencodeDefinition(), { home, env: {} });
+    assert.deepEqual(out, [
+      join(home, '.cache', 'opencode', 'bin'),
+      join(home, '.cache', 'opencode', 'node_modules'),
+    ]);
+    assert.equal(readFileSync(join(home, '.cache', 'opencode', 'bin', 'rg'), 'utf8'), 'rg');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -518,6 +597,119 @@ test('L1 real sandbox: protected cache bin refuses writes while the cache log st
     assert.equal(readFileSync(join(cacheBin, 'rg'), 'utf8'), 'original-rg', 'protected binary must be unchanged on the host');
     assert.equal(existsSync(join(cacheBin, 'new-evil')), false, 'no file may be created inside the protected folder');
     assert.equal(readFileSync(join(home, '.cache', 'opencode', 'log', 'run.log'), 'utf8').trim(), 'ok');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// M10-06 correction F1 (#92): a protected dir absent at launch is created
+// by the host first, then bound read-only — the sandboxed agent cannot
+// create it (or plant rg inside it) for the unsandboxed host.
+test('L1 real sandbox: absent protected cache bin is created read-only (F1)', { skip: linuxOnly, timeout: 60000 }, async (t) => {
+  const backend0 = createSandboxBackend();
+  const l1 = (await backend0.levels()).find((l) => l.level === 'L1');
+  if (!l1?.available) return t.skip(`L1 unavailable on this host: ${l1?.reason ?? 'unknown'}`);
+  const home = scratchHome();
+  const work = mkdtempSync(join(tmpdir(), 'dw-prot-work-'));
+  try {
+    // Writable parent exists; bin/ and node_modules/ do NOT.
+    mkdirSync(join(home, '.cache', 'opencode', 'log'), { recursive: true });
+    mkdirSync(join(home, '.local', 'share', 'opencode'), { recursive: true });
+    mkdirSync(join(home, '.local', 'state', 'opencode'), { recursive: true });
+    mkdirSync(join(home, '.config', 'opencode'), { recursive: true });
+    const cacheBin = join(home, '.cache', 'opencode', 'bin');
+    const cacheModules = join(home, '.cache', 'opencode', 'node_modules');
+    assert.equal(existsSync(cacheBin), false);
+    assert.equal(existsSync(cacheModules), false);
+
+    // Production wiring: ensure creates both dirs, then they ride the spec.
+    const def = opencodeDefinition();
+    const folders = resolveAgentHomeFolders(def, { home, env: {} });
+    const protectedPaths = ensureAgentProtectedPaths(def, { home, env: {} });
+    assert.deepEqual(protectedPaths, [cacheBin, cacheModules]);
+    assert.ok(lstatSync(cacheBin).isDirectory());
+    assert.ok(lstatSync(cacheModules).isDirectory());
+
+    const script = [
+      `touch ${cacheBin}/rg 2>/dev/null && echo touch-wrote || echo touch-refused`,
+      `touch ${cacheModules}/evil.js 2>/dev/null && echo modules-wrote || echo modules-refused`,
+      `echo ok > ${join(home, '.cache', 'opencode', 'log', 'run.log')} && echo log-wrote`,
+    ].join('; ');
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: work,
+        writablePaths: [work],
+        agentWritablePaths: folders.writablePaths,
+        agentReadOnlyPaths: folders.readOnlyPaths,
+        protectedPaths,
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L1',
+    );
+    const chunks: Buffer[] = [];
+    for await (const chunk of handle.stdout as NodeJS.ReadableStream) chunks.push(chunk as Buffer);
+    const out = Buffer.concat(chunks).toString('utf8');
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', out);
+    assert.match(out, /touch-refused/, out);
+    assert.match(out, /modules-refused/, out);
+    assert.match(out, /log-wrote/, out);
+    assert.equal(existsSync(join(cacheBin, 'rg')), false, 'no file may be created inside the protected folder');
+    assert.equal(existsSync(join(cacheModules, 'evil.js')), false);
+    assert.equal(readFileSync(join(home, '.cache', 'opencode', 'log', 'run.log'), 'utf8').trim(), 'ok');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// M10-06 correction F2 (#92): a symlinked protected path is refused before
+// launch — bwrap must never bind through a link the agent can swap.
+test('L1 real sandbox: symlinked protected path refuses launch, fail closed (F2)', { skip: linuxOnly, timeout: 60000 }, async (t) => {
+  const backend0 = createSandboxBackend();
+  const l1 = (await backend0.levels()).find((l) => l.level === 'L1');
+  if (!l1?.available) return t.skip(`L1 unavailable on this host: ${l1?.reason ?? 'unknown'}`);
+  const home = scratchHome();
+  const work = mkdtempSync(join(tmpdir(), 'dw-prot-work-'));
+  try {
+    const elsewhere = join(home, 'elsewhere');
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(join(elsewhere, 'rg'), 'original-target');
+    const cacheBin = join(home, '.cache', 'opencode', 'bin');
+    mkdirSync(join(home, '.cache', 'opencode', 'log'), { recursive: true });
+    symlinkSync(elsewhere, cacheBin);
+    mkdirSync(join(home, '.local', 'share', 'opencode'), { recursive: true });
+    mkdirSync(join(home, '.local', 'state', 'opencode'), { recursive: true });
+    mkdirSync(join(home, '.config', 'opencode'), { recursive: true });
+
+    const def = opencodeDefinition();
+    const folders = resolveAgentHomeFolders(def, { home, env: {} });
+    const script = `printf evil > ${join(elsewhere, 'rg')} 2>/dev/null && echo wrote || echo refused`;
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: work,
+        writablePaths: [work],
+        agentWritablePaths: folders.writablePaths,
+        agentReadOnlyPaths: folders.readOnlyPaths,
+        // The symlink spelling itself: the sandbox must refuse it, not
+        // follow it to the (writable-parent) target.
+        protectedPaths: [cacheBin],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L1',
+    );
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'sandbox-unavailable', `symlinked protected path must fail closed, got ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.match(handle.detail, /protected executable path .* is a symlink; refusing to launch \(fail closed\)/);
+    assert.equal(handle.stdout, null, 'a refused launch must never have spawned');
+    assert.equal(readFileSync(join(elsewhere, 'rg'), 'utf8'), 'original-target', 'target must be untouched');
   } finally {
     rmSync(home, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });

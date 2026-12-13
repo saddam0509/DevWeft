@@ -867,6 +867,59 @@ test('macOS L1 Seatbelt confines writes to listed paths', { skip: darwinOnly, ti
   }
 });
 
+// M10-06 (#92): real Seatbelt mirror of the Linux L1 protected-bin proof —
+// a writable parent (the cache folder) whose executable subfolder (bin)
+// stays unwritable. Text ordering is covered in seatbelt.test.ts; this
+// proves the trailing deny-write actually refuses writes under sandbox-exec.
+test('macOS L1 Seatbelt: protected bin inside a writable cache refuses writes, log stays writable', { skip: darwinOnly, timeout: 60000 }, async (t) => {
+  const skip = await hostSandboxSkip('L1');
+  if (skip) return t.skip(skip);
+  const root = mkdtempSync(join(tmpdir(), 'dw-sbx-mac-prot-'));
+  const ws = join(root, 'ws');
+  // Scratch "home" mirroring the inspected install: cache writable, bin protected.
+  const cache = join(root, 'home', '.cache', 'opencode');
+  const cacheBin = join(cache, 'bin');
+  try {
+    mkdirSync(ws, { recursive: true });
+    mkdirSync(cacheBin, { recursive: true });
+    mkdirSync(join(cache, 'log'), { recursive: true });
+    writeFileSync(join(cacheBin, 'rg'), 'original-rg');
+    const script = [
+      `test -f ${cacheBin}/rg && echo rg-present`,
+      `touch ${cacheBin}/new-evil 2>/dev/null && echo touch-wrote || echo touch-refused`,
+      `printf evil > ${cacheBin}/rg 2>/dev/null && echo overwrite-wrote || echo overwrite-refused`,
+      `echo ok > ${join(cache, 'log', 'run.log')} && echo log-wrote`,
+    ].join('; ');
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-c', script],
+        cwd: ws,
+        writablePaths: [ws],
+        agentWritablePaths: [cache],
+        protectedPaths: [cacheBin],
+        network: false,
+        env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+      },
+      'L1',
+    );
+    const out = await collect(handle.stdout);
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', `unexpected exit ${JSON.stringify(exit)} detail=${handle.detail}\n${out}`);
+    assert.ok(out.includes('rg-present'), out);
+    assert.ok(out.includes('touch-refused'), `touch inside protected bin must fail: ${out}`);
+    assert.ok(!out.includes('touch-wrote'), out);
+    assert.ok(out.includes('overwrite-refused'), `overwrite of protected rg must fail: ${out}`);
+    assert.ok(!out.includes('overwrite-wrote'), out);
+    assert.ok(out.includes('log-wrote'), `log write in writable cache must succeed: ${out}`);
+    assert.equal(readFileSync(join(cacheBin, 'rg'), 'utf8'), 'original-rg', 'protected binary must be unchanged on the host');
+    assert.equal(existsSync(join(cacheBin, 'new-evil')), false, 'no file may be created inside the protected folder');
+    assert.equal(readFileSync(join(cache, 'log', 'run.log'), 'utf8').trim(), 'ok');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('macOS L1 Seatbelt: command can read and write inside the worktree', { skip: darwinOnly, timeout: 30000 }, async () => {
   const root = mkdtempSync(join(tmpdir(), 'dw-sbx-mac-rw-'));
   const ws = join(root, 'ws');
@@ -1351,7 +1404,80 @@ test('bubblewrap argv L2 sealed: protected path stays ro-bound after every liste
   }
 });
 
+// M10-06 correction F1/F2 (#92): a protected path that is missing or a
+// symlink must fail closed in the sandbox runner — never launch
+// unprotected, and never follow a link the agent can swap.
+test('sandbox L1: symlinked protected path fails closed before spawn (F2)', { skip: linuxOnly, timeout: 30000 }, async (t) => {
+  const backend = createSandboxBackend();
+  const info = (await backend.levels()).find((l) => l.level === 'L1');
+  if (!info?.available) return t.skip(`L1 unavailable on this host: ${info?.reason ?? 'unknown'}`);
+  const root = mkdtempSync(join(tmpdir(), 'dw-prot-f2-'));
+  try {
+    const target = join(root, 'target');
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, 'rg'), 'original');
+    const cache = join(root, 'opencode');
+    const bin = join(cache, 'bin');
+    mkdirSync(cache, { recursive: true });
+    const { symlinkSync } = await import('node:fs');
+    symlinkSync(target, bin);
+    const handle = await backend.run(
+      {
+        command: '/bin/sh',
+        args: ['-c', `echo spawned > ${join(root, 'ran.txt')}`],
+        cwd: root,
+        agentWritablePaths: [cache],
+        protectedPaths: [bin],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L1',
+    );
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'sandbox-unavailable', `must fail closed, got ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.match(handle.detail, /protected executable path .* is a symlink/);
+    assert.equal(existsSync(join(root, 'ran.txt')), false, 'worker must never have started');
+    assert.equal(readFileSync(join(target, 'rg'), 'utf8'), 'original');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('sandbox L1: missing protected path fails closed before spawn (F1)', { skip: linuxOnly, timeout: 30000 }, async (t) => {
+  const backend = createSandboxBackend();
+  const info = (await backend.levels()).find((l) => l.level === 'L1');
+  if (!info?.available) return t.skip(`L1 unavailable on this host: ${info?.reason ?? 'unknown'}`);
+  const root = mkdtempSync(join(tmpdir(), 'dw-prot-f1-'));
+  try {
+    const cache = join(root, 'opencode');
+    const bin = join(cache, 'bin'); // deliberately absent and never created
+    mkdirSync(cache, { recursive: true });
+    const handle = await backend.run(
+      {
+        command: '/bin/sh',
+        args: ['-c', `echo spawned > ${join(root, 'ran.txt')}`],
+        cwd: root,
+        agentWritablePaths: [cache],
+        protectedPaths: [bin],
+        network: false,
+        env: { PATH: '/usr/bin:/bin' },
+      },
+      'L1',
+    );
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'sandbox-unavailable', `must fail closed, got ${JSON.stringify(exit)} detail=${handle.detail}`);
+    assert.match(handle.detail, /protected executable path .* does not exist/);
+    assert.equal(existsSync(join(root, 'ran.txt')), false, 'worker must never have started');
+    assert.equal(existsSync(bin), false, 'the sandbox runner must not create protected paths');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('bubblewrap argv: absent protected path emits no bind (unchanged)', () => {
+  // The pure argv builder never creates or binds a missing path; the
+  // fail-closed refusal lives in the runner (tested above) and the
+  // host-side creation lives in the execution adapter (F1).
   const root = mkdtempSync(join(tmpdir(), 'dw-prot-argv4-'));
   try {
     const cache = join(root, 'opencode');

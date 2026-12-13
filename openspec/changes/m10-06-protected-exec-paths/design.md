@@ -34,9 +34,32 @@ Checked, recursively, under `~/.cache/opencode`, `~/.local/share/opencode`,
   unwritable inside the sandbox, so no protected declaration is needed there.
 
 Conclusion: the one executable subfolder is the cache `bin`. `node_modules`
-does not exist on this install; it is declared protected anyway (existing-only
-resolution keeps it a no-op until such a folder appears, matching the guard
-test's folder classes).
+does not exist on this install; it is declared protected anyway (see F1 below:
+the host creates and shields it before launch, so a future executable tree
+there is protected from its first appearance, matching the guard test's
+folder classes).
+
+### Correction F1/F2 (independent security review, 2026-12-13; Linux-verified)
+
+Two HIGH bypasses were reproduced live with bwrap on this host:
+
+- **F1 (absent path unprotected):** a protected path that did not exist at
+  launch was skipped (resolver `existsSync`, sandbox argv `existsSync`), so
+  the sandboxed agent could create e.g. `~/.cache/opencode/bin/rg` and the
+  unsandboxed host would run it next session. Fix: before L1/L2 launch the
+  host creates each declared protected directory (`mkdirSync` `0700`, then
+  `lstat`-validated) via `ensureAgentProtectedPaths` and shields it; if
+  creation/validation fails the launch refuses. A protected path still
+  missing at the sandbox runner likewise refuses fail-closed.
+- **F2 (symlinked protected path):** `existsSync`/`realpath` follow the
+  link, so bwrap ro-bound the target while the link itself sat in the
+  writable parent — the agent could unlink it, `mkdir` `bin`, and plant
+  `rg`. Fix: `lstatSync` everywhere — a protected path is accepted only as
+  a real directory (never a symlink) owned by the current uid, in the
+  execution resolver/ensurer, the argv builder, and both runners (Linux
+  bwrap and macOS Seatbelt, before any `realpath` keys the deny rule);
+  otherwise the launch refuses fail-closed. Claims are Linux-verified
+  only; macOS and Windows are unverified on-platform.
 
 ## Decisions
 
@@ -50,10 +73,12 @@ none (its only folder is read-only config).
 
 `resolveAgentProtectedPaths(def, { home, env })` resolves each declaration
 with the same XDG rules as `resolveAgentHomeFolders` and returns only paths
-that (a) exist and (b) sit strictly inside one of the definition's writable
-home folders (segment-aware prefix check on the joined path). A declaration
+that (a) exist as real, non-symlink directories owned by the current uid
+(F2) and (b) sit strictly inside one of the definition's writable home
+folders (segment-aware prefix check on the joined path). A declaration
 pointing outside the writable set, at home itself, or at a missing path
-resolves to nothing. Resolution never creates anything.
+resolves to nothing. Resolution never creates anything — creating absent
+dirs before launch is `ensureAgentProtectedPaths` (F1, above).
 
 The launch spec gains `protectedPaths` alongside the existing mount lists
 (never the L1-only `agent*` fields), so the rule also binds at sealed L2 via
@@ -71,8 +96,9 @@ explicit bind keeps one rule for both levels):
 --ro-bind <protected> <protected>
 ```
 
-Only for paths that exist (`existsSync` in the sandbox module, mirroring the
-agent-folder resolution contract). Ordering is the mechanism: the shield
+Only for paths that exist and are not symlinks (`existsSync` + `lstatSync`
+in the sandbox module; the runner additionally refuses missing/symlinked
+protected paths fail-closed — F1/F2). Ordering is the mechanism: the shield
 bind is the last bind touching the path, so no later rule re-exposes it.
 Non-home-covering filtering still applies (`excludeHomeCoveringMounts`): a
 home-covering "protected" path would re-expose home read-only, so it is
@@ -87,7 +113,9 @@ emits `(deny file-write* (subpath "<path>"))` for each. At sealed L2 the
 existing read-only treatment already covers them; the deny lines are emitted
 there too (harmless, one shape). Resolution mirrors the other mount lists:
 the darwin runner resolves protected paths against the launch cwd and through
-`realpathSync` before the profile is built.
+`realpathSync` before the profile is built — but only after the F2 fail-closed
+`lstat` validation of the spelled path, so the deny rule cannot be keyed on a
+swapped link's target (macOS unverified on-platform; Linux-verified only).
 
 ### D4. Windows: no confined level exists to fail closed into
 
@@ -127,9 +155,12 @@ write allowance. A missed declaration fails this test, not a code review.
   launch spec carries `protectedPaths` at L1/L2, unchanged when absent.
 - Sandbox (`sandbox.test.ts`, `seatbelt.test.ts`): argv order (protected
   `--ro-bind` after writable parent bind, after `agent*` binds, at L1 and
-  L2; absent path emits nothing); Seatbelt text (deny-write after allows,
-  read/exec granted, absent path emits nothing); Windows L0 detail names
-  protected paths as advisory.
+  L2; absent path emits no bind in the pure builder); Seatbelt text
+  (deny-write after allows, read/exec granted, absent path emits nothing);
+  Windows L0 detail names protected paths as advisory. F1/F2 regressions:
+  absent dir created by the host then EROFS inside (real bwrap); symlinked
+  protected path refuses launch fail-closed (real bwrap + sandbox runner);
+  missing protected path refuses fail-closed in the runner.
 - Real Linux check: L1 bubblewrap with a scratch home holding
   `.cache/opencode/bin/rg` — `touch` and overwrite inside `bin` fail
   (EROFS/EACCES), writing `.cache/opencode/log/x` and reading `rg` succeed.
@@ -137,9 +168,10 @@ write allowance. A missed declaration fails this test, not a code review.
 
 ## Platform notes
 
-Linux: bubblewrap bind ordering (D2). macOS: Seatbelt rule ordering (D3),
-proven on `macos-latest` CI by the architect's draft-PR run. Windows: L0
-advisory only (D4); no new win32 confinement is claimed.
+Linux: bubblewrap bind ordering (D2), real-bwrap proven. macOS: Seatbelt
+rule ordering (D3); the F1/F2 `lstat` fail-closed validation is applied
+identically but is unverified on-platform (Linux-verified only). Windows:
+L0 advisory only (D4); no new win32 confinement is claimed.
 
 ## Open questions
 

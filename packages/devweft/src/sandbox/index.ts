@@ -4,7 +4,7 @@
 // is probed honestly; an unavailable level never falls back silently — the handle
 // exits `sandbox-unavailable`.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { arch as hostArch, homedir, release as hostRelease } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
@@ -41,7 +41,12 @@ export interface SandboxSpec {
    * #92; ADR-042): host-executed code a sandboxed worker must never
    * write. Applies at L1 and sealed L2 (never the L1-only agent
    * fields), after every writable bind/rule, so no later rule can
-   * re-expose them. Only existing paths are shielded.
+   * re-expose them. F1/F2 corrections: at L1/L2 every listed path must
+   * already exist as a real, non-symlink directory owned by the current
+   * uid (the execution adapter creates absent ones before launch) —
+   * otherwise the run refuses fail-closed (`sandbox-unavailable`)
+   * instead of launching leaving the path unprotected or following a
+   * swappable link. On win32 L0 the list stays advisory.
    */
   protectedPaths?: string[] | undefined;
   network?: boolean | undefined;
@@ -116,6 +121,48 @@ export const REDUCED_ISOLATION_LABEL = 'reduced isolation';
 
 /** Absolute Seatbelt launcher path; never resolved via PATH (mirrors the bwrap rule). */
 export const SANDBOX_EXEC_PATH = '/usr/bin/sandbox-exec';
+
+/**
+ * Fail-closed validation for one protected executable subpath
+ * (M10-06 correction F1/F2, #92; ADR-042). Returns a refusal reason, or
+ * null when the path is usable: it must exist (F1 — the execution
+ * adapter creates absent dirs before launch; a missing path here means
+ * the caller skipped that step, so the run must refuse rather than
+ * launch with the path unprotected) and be a real directory — never a
+ * symlink (F2: the link sits in the writable parent where the agent can
+ * unlink and replace it; Seatbelt deny rules keyed on the resolved
+ * target are bypassed the same way) — owned by the current uid.
+ * `lstatSync` only: `existsSync`/`realpathSync` follow links.
+ */
+function protectedPathRefusal(absPath: string): string | null {
+  let st: ReturnType<typeof lstatSync>;
+  try {
+    st = lstatSync(absPath);
+  } catch {
+    return `protected executable path ${absPath} does not exist; refusing to launch unprotected (fail closed)`;
+  }
+  if (st.isSymbolicLink()) {
+    return `protected executable path ${absPath} is a symlink; refusing to launch (fail closed)`;
+  }
+  if (!st.isDirectory()) {
+    return `protected executable path ${absPath} is not a directory; refusing to launch (fail closed)`;
+  }
+  const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
+  if (uid !== undefined && st.uid !== uid) {
+    return `protected executable path ${absPath} is not owned by the current user; refusing to launch (fail closed)`;
+  }
+  return null;
+}
+
+/** First refusal reason among `paths` (made absolute against `base`), or null. */
+function firstProtectedRefusal(paths: readonly string[] | undefined, base: string): string | null {
+  for (const p of paths ?? []) {
+    const abs = isAbsolute(p) ? p : resolve(base, p);
+    const reason = protectedPathRefusal(abs);
+    if (reason !== null) return reason;
+  }
+  return null;
+}
 
 /** Escape a path for an SBPL string literal: backslash first, then quote. */
 export function seatbeltEscape(path: string): string {
@@ -736,6 +783,15 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
       const sealed = level === 'L2';
       const sandboxExecPath = which('sandbox-exec');
       if (!sandboxExecPath) return unavailableHandle(level, info.label, 'sandbox-exec not found at an absolute system path');
+      // M10-06 F1/F2 (#92): every protected path must already be a real,
+      // non-symlink directory (validated with lstat on the spelled path
+      // before any realpath resolution below) — otherwise refuse rather
+      // than build a deny-write keyed on a swapped link's target.
+      {
+        const base = spec.cwd !== undefined && spec.cwd !== '' ? resolve(spec.cwd) : process.cwd();
+        const refusal = firstProtectedRefusal(spec.protectedPaths, base);
+        if (refusal !== null) return unavailableHandle(level, info.label, refusal);
+      }
       // Seatbelt matches resolved paths (/var is /private/var on macOS).
       // Absolute against the LAUNCH cwd first, then resolved: Seatbelt only
       // matches absolute, resolved paths (a relative spelling resolved later
@@ -755,7 +811,10 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
         agentReadOnlyPaths: real(spec.agentReadOnlyPaths),
         agentWritablePaths: real(spec.agentWritablePaths),
         // M10-06 (#92): protected paths resolve the same way; the
-        // profile shields them at L1 and sealed L2 alike.
+        // profile shields them at L1 and sealed L2 alike. F2: the
+        // fail-closed lstat validation above already refused symlinks
+        // on the spelled path, so this realpath cannot be keyed on a
+        // swapped link's target.
         protectedPaths: real(spec.protectedPaths),
       };
       // L2 sealed: note any home-covering mounts the profile excluded
@@ -814,6 +873,16 @@ export function createSandboxBackend(options: SandboxFactoryOptions = {}): Sandb
     const sealed = level === 'L2';
     const bwrapPath = which('bwrap');
     if (!bwrapPath) return unavailableHandle(level, info.label, 'bwrap not found at an absolute system path');
+    // M10-06 F1/F2 (#92): every protected path must already be a real,
+    // non-symlink directory — otherwise refuse fail-closed instead of
+    // launching with the path unprotected (F1) or binding through a
+    // swap-able link (F2). The execution adapter creates absent dirs
+    // (0700) before launch; this guard covers any other caller.
+    {
+      const base = spec.cwd !== undefined && spec.cwd !== '' ? resolve(spec.cwd) : process.cwd();
+      const refusal = firstProtectedRefusal(spec.protectedPaths, base);
+      if (refusal !== null) return unavailableHandle(level, info.label, refusal);
+    }
     // L2 sealed: note any home-covering mounts the argv excluded
     // (compared after the same launch-cwd resolution the argv applies).
     const argvPaths = sealed
@@ -893,8 +962,10 @@ export function bubblewrapArgv(spec: SandboxSpec, bwrapPath: string, sealed = fa
   // M10-06 (#92, ADR-042): protected executable subpaths are shielded
   // LAST — after every writable bind above (ordinary and the L1-only
   // agent binds) — so no later rule can re-expose them. Applies at
-  // L1 and sealed L2; only existing paths are bound, and
-  // home-covering spellings are dropped (a covering shield would
+  // L1 and sealed L2; only existing, non-symlink paths are bound (F2:
+  // binding through a link in the writable parent would let the agent
+  // swap it; the runner additionally refuses the launch fail-closed),
+  // and home-covering spellings are dropped (a covering shield would
   // re-expose home read-only). At sealed L2 every listed mount is
   // already read-only; the explicit bind keeps one rule for both
   // levels and guards against a future writable rebind.
@@ -903,6 +974,11 @@ export function bubblewrapArgv(spec: SandboxSpec, bwrapPath: string, sealed = fa
     : (spec.protectedPaths ?? []);
   for (const p of excludeHomeCoveringMounts(protectedPaths)) {
     if (!existsSync(p)) continue;
+    try {
+      if (lstatSync(p).isSymbolicLink()) continue;
+    } catch {
+      continue;
+    }
     argv.push('--ro-bind', p, p);
   }
   argv.push('--clearenv');

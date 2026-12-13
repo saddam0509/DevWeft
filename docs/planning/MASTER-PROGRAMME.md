@@ -97,7 +97,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-J01 | Website redesign on the brand (MM-16) | J | P1 | R-G01 | In Progress | slice 1 `2c217a0`, slice 2 (rhythm, motion tokens, honest Platforms) `835625b`, `website` synced; slice 3 (narrative copy, all pages) with worker `45f413fa` |
 | R-K02 | Rebuild SEA from integrated revision, reinstall to ~/.local/opt/devweft-review, restart owner instances | K | P0 | R-H01, R-I01, R-J01, R-M02, R-M03 | Backlog | after the redesign wave |
 | R-L02 | Human-style E2E on reinstalled product (Playwright installed Web UI + website, PTY TUI) | L | P0 | R-K02 | Backlog | evidence per task |
-| R-M04 | Leak guard fails open when git fails (#115) | M | P1 | R-M03 | In Progress | worker `02cf5ba0`, OpenSpec `leak-scan-fail-closed` |
+| R-M04 | Leak guard fails open when git fails (#115) | M | P1 | R-M03 | Integrated | scanned/unavailable result; completion refuses on unavailable; base commit recorded at checkout (existing column), merge-base fallback for legacy rows; check 2121/0; archived |
 | R-B07 | Flaky TUI test "renders bounded events"; refused transition shown as `? → ?` | I | P2 | R-I01 | Integrated | bounded output wait (20/20, 5/5); serve.ts refusal now carries from/to; archived `transition-refused-states` |
 
 ## 5. Owner-only items (consolidated)

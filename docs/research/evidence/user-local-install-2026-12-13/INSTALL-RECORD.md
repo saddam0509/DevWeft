@@ -404,3 +404,9 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Rollback copy:** `bin/devweft.6ef6deb`.
 - **Serve:** restarted detached; it now listens on `http://127.0.0.1:34271`.
 - **Test-home note:** the steering check left two benign operator-note events on `par-div` in the `devweft-home-real2` test home ("cover divide(0, 5)…", "keep the existing tests unchanged"). Both are still pending delivery.
+
+## 20. R-K17 reinstall (R-I05, R-H14, R-H15)
+
+- **Built from:** `c2d6120`. SHA-256 `0db1ded7aabb3da72cd45e8641e635b569e45e0e73671b29b0807862bfc6a958`.
+- **Rollback copy:** `bin/devweft.4f7e626`.
+- **Serve:** restarted detached; it now listens on `http://127.0.0.1:40847`.

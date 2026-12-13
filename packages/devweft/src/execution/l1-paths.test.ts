@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { PassThrough, Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { openStore } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
 import { createController } from '../controller/index.ts';
@@ -26,6 +26,9 @@ import {
   ensureAgentProtectedPaths,
   resolveAgentProtectedPaths,
   resolveTokenEconomizerBinds,
+  checkToolchainPaths,
+  suggestToolchainPaths,
+  StartRefusedError,
   type ExecutionBackend,
 } from './index.ts';
 
@@ -439,6 +442,8 @@ try { fs.writeFileSync(path.join(scratch, '.local', 'share', 'opencode', 'snapsh
 console.log(rd(path.join(process.env.XDG_DATA_HOME, 'opencode', 'auth.json')) === null ? 'auth-missing' : 'auth-ok:' + rd(path.join(process.env.XDG_DATA_HOME, 'opencode', 'auth.json')).trim());
 try { fs.writeFileSync(path.join(process.env.XDG_DATA_HOME, 'opencode', 'auth.json'), 'evil'); console.log('auth-wrote'); } catch { console.log('auth-refused'); }
 console.log(rd(path.join(scratch, '.ssh', 'id_test')) === null ? 'secret-hidden' : 'SECRET-LEAKED');
+console.log(rd(path.join(scratch, 'tools', 'node-v1', 'bin', 'tool')) === 'tool-v1' ? 'toolchain-visible' : 'toolchain-hidden');
+try { fs.writeFileSync(path.join(scratch, 'tools', 'node-v1', 'bin', 'evil'), 'x'); console.log('toolchain-wrote'); } catch { console.log('toolchain-refused'); }
 const svc = rd(path.join(scratch, '.local', 'state', 'opencode', 'service.json'));
 console.log(svc === null || !svc.includes('pw') ? 'service-masked' : 'SERVICE-LEAKED');
 try { fs.writeFileSync(path.join(scratch, '.local', 'state', 'opencode', 'state.txt'), 's'); console.log('state-wrote'); } catch { console.log('state-refused'); }
@@ -492,6 +497,8 @@ test('L1: agent installed under home starts, reads config, writes data, cannot w
     // R-M06: the background OpenCode service's address and password.
     mkdirFile(join(scratch, '.local', 'state', 'opencode', 'service.json'), '{"url":"http://127.0.0.1:1","password":"pw"}');
     mkdirFile(join(scratch, '.ssh', 'id_test'), 'fake-secret-key');
+    // R-L03: a toolchain under home (like nvm's node) the owner exposes read-only.
+    mkdirFile(join(scratch, 'tools', 'node-v1', 'bin', 'tool'), 'tool-v1');
     const entry = join(scratch, 'repo', 'packages', 'devweft', 'src', 'mcp', 'main.ts');
     mkdirFile(entry, "console.log('mcp-entry-ok');\n");
 
@@ -525,6 +532,7 @@ test('L1: agent installed under home starts, reads config, writes data, cannot w
       accountEnv: { 'acct-a': { DW_SCRATCH_HOME: scratch } },
       homeDir: scratch,
       agentDataParent: privParent,
+      toolchainPaths: [join(scratch, 'tools', 'node-v1')],
       fakeVersion: '2.4.4',
     });
     const handle = await backend.start({
@@ -551,6 +559,10 @@ test('L1: agent installed under home starts, reads config, writes data, cannot w
     assert.match(joined, /config-refused/, joined);
     assert.match(joined, /secret-hidden/, joined);
     assert.ok(!joined.includes('SECRET-LEAKED'), joined);
+    // R-L03: the configured toolchain is readable, never writable.
+    assert.match(joined, /toolchain-visible/, joined);
+    assert.match(joined, /toolchain-refused/, joined);
+    assert.equal(existsSync(join(scratch, 'tools', 'node-v1', 'bin', 'evil')), false);
     // R-M06: the service file is masked; the rest of the state folder stays writable.
     assert.match(joined, /service-masked/, joined);
     assert.ok(!joined.includes('SERVICE-LEAKED'), joined);
@@ -1546,5 +1558,48 @@ test('R-M02 real sandbox: symlinked or missing auth source refuses the launch fa
   } finally {
     rmSync(home, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// R-L03: owner-chosen toolchain folders under home (sandboxToolchainPaths).
+// ---------------------------------------------------------------------------
+
+test('checkToolchainPaths: accepts existing folders under home, refuses home, ancestors, relative and missing paths', () => {
+  const home = scratchHome();
+  try {
+    const tool = join(home, '.nvm', 'versions', 'node', 'v1');
+    mkdirSync(join(tool, 'bin'), { recursive: true });
+    assert.deepEqual(checkToolchainPaths([tool], home), [realpathSync(tool)]);
+    for (const bad of [home, dirname(home), '/', 'relative/dir', join(home, 'missing')]) {
+      assert.throws(() => checkToolchainPaths([bad], home), StartRefusedError, bad);
+    }
+    mkdirFile(join(home, 'file.txt'), 'x');
+    assert.throws(() => checkToolchainPaths([join(home, 'file.txt')], home), StartRefusedError);
+    symlinkSync(home, join(home, 'link-to-home'));
+    assert.throws(() => checkToolchainPaths([join(home, 'link-to-home')], home), StartRefusedError, 'a symlink to home is home');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('suggestToolchainPaths: names the tool root of a home-installed node, skips system and covered tools', () => {
+  const home = scratchHome();
+  try {
+    const root = join(home, '.nvm', 'versions', 'node', 'v1');
+    mkdirFile(join(root, 'bin', 'node'), '');
+    chmodSync(join(root, 'bin', 'node'), 0o755);
+    mkdirFile(join(root, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), '');
+    symlinkSync(join(root, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), join(root, 'bin', 'npm'));
+    const pathEnv = [join(root, 'bin'), '/usr/bin', '/bin'].join(':');
+    assert.deepEqual(suggestToolchainPaths({ home, pathEnv, configured: [] }), [realpathSync(root)]);
+    assert.deepEqual(suggestToolchainPaths({ home, pathEnv, configured: [root] }), [], 'already configured');
+    // A tool in a shallow home folder suggests only its own folder, never ~/.local.
+    const shallow = join(home, '.local', 'bin');
+    mkdirFile(join(shallow, 'python3'), '');
+    chmodSync(join(shallow, 'python3'), 0o755);
+    assert.deepEqual(suggestToolchainPaths({ home, pathEnv: shallow, configured: [] }), [realpathSync(shallow)]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

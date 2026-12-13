@@ -312,6 +312,8 @@ export interface ServeDispatcherOptions {
    * it). An attempt idle longer than this is stopped on the next tick.
    */
   stallMinutes?: number;
+  /** R-L03: `sandboxToolchainPaths` (user-only config), bound read-only at L1/L2. */
+  toolchainPaths?: readonly string[];
   /** Injectable backend stop reason for a stall (tests assert the whole-tree stop). */
   stallStopReason?: 'operator-stop';
 }
@@ -480,6 +482,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         ...(options.definitions !== undefined ? { definitions: options.definitions } : {}),
         ...(options.defaultDefinitionId !== undefined ? { defaultDefinitionId: options.defaultDefinitionId } : {}),
         parentEnv: options.parentEnv ?? process.env,
+        ...(options.toolchainPaths !== undefined ? { toolchainPaths: options.toolchainPaths } : {}),
       }));
   const live = new Map<string, LiveAttempt>();
   // --- M3-09 (design 1/2): injectable clock + stall threshold ---
@@ -4527,6 +4530,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // below the user value (design 5); project config resolution for
       // raising applies when a project layer is loaded for the task.
       stallMinutes: config.get('stallMinutes') as number,
+      toolchainPaths: config.get('sandboxToolchainPaths') as string[],
     });
     await dispatcher.reconcileAndTick();
   } else {

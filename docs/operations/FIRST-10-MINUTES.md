@@ -144,6 +144,14 @@ prerequisite
    make it owner-only with `chmod 600 reviewed-overlay.json`, and
    confirm with `dw doctor` that it reports `reviewed-overlay: ok`.
    DevWeft never writes this file for you.
+
+   For a real agent: the sandbox hides your home folder, including
+   tools installed there (nvm's `node`, pyenv, rustup). `dw doctor` lists
+   them under `toolchain (L1/L2)` with a ready-made command:
+   `dw config set sandboxToolchainPaths '["/home/you/.nvm/versions/node/v24.21.0"]'`.
+   Those folders become read-only inside the sandbox. Only your user
+   config can set this; a repository cannot. Without it, the agent cannot
+   run your project's tests.
 2. Put a fake `opencode` first on `PATH`: a small script that answers
    `--version` and `models` (printing `local/fake-runner`) and
    otherwise makes one commit on the current branch and exits. The

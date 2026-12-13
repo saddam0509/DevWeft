@@ -475,7 +475,7 @@ test('layout breakpoints: wide shows all panes, narrow one pane (scenario: Wide 
   assert.match(wide, /machine/);
   assert.match(wide, /runs/);
   // Addendum: the tree keeps the objective + latest-event lines.
-  assert.match(wide, /❯/);
+  assert.match(wide, /↳/);
   assert.match(wide, /↳/);
   // Runs box shows provider chips with quota bars (— while unwired).
   assert.match(wide, /omniroute/);
@@ -534,9 +534,12 @@ test('needs-you lane floats to the top of the tree (scenario: Needs-you lane)', 
   const text = viewText(mcState(), 160, NOW);
   assert.match(text, /◆ needs you \(1\)/);
   assert.match(text, /t2/);
-  // The tree body is three lines per task: objective + latest event.
-  assert.match(text, /❯/);
+  // R-I02: one line per task; the `↳` reason line only for the selected and failed rows.
+  assert.doesNotMatch(text, /❯/);
   assert.match(text, /↳/);
+  const rows = treeRows(mcState(), 80, NOW).map((r) => r.segs.map((x) => x.text).join(''));
+  assert.equal(rows.filter((r) => /^\s*[▸ ] ?\S* t\d /.test(r)).length, 4, rows.join('\n'));
+  assert.equal(rows.filter((r) => r.includes('↳')).length, 2, rows.join('\n'));
 });
 
 test('away summary composes from the disconnect snapshot (scenario: While you were away)', () => {
@@ -1037,4 +1040,23 @@ test('unchanged task polls return the same state object (CORRECTION 3 item 2)', 
   const sliced = setTasksForProject(state, 'p1', [rows[0] as TuiTaskRow]);
   assert.deepEqual(sliced.tasks.map((t) => t.id), ['t1']);
   assert.equal(sliced.selectedTaskId, 't1');
+});
+
+test('live log renders OpenCode JSON events as readable tagged lines (R-I02)', () => {
+  const j = (o: object): string => JSON.stringify({ timestamp: 1, sessionID: 'ses_x', ...o });
+  const state = setTaskLog(mcState(), 't1', [
+    j({ type: 'step_start', part: {} }),
+    j({ type: 'tool_use', part: { tool: 'read', state: { input: { filePath: 'src/a.ts' } } } }),
+    j({ type: 'text', part: { text: 'All done' } }),
+    'plain worker line',
+  ]);
+  assert.deepEqual(logPaneLines(state, 10).map((l) => l.text), ['[tool] read src/a.ts', '[agent] All done', 'plain worker line']);
+  assert.ok(!viewText(state, 160, NOW).includes('"type"'));
+});
+
+test('task row is one line and truncates the title to fit (R-I02)', () => {
+  const state = setTasks(createTuiModel(), [{ id: 'par-div', status: 'awaiting-review', projectId: 'p1', branch: null, attempt: 1, title: 'x'.repeat(200), createdAt: NOW - 3_600_000 }]);
+  const rows = treeRows(state, 60, NOW).map((r) => r.segs.map((s) => s.text).join(''));
+  const row = rows.find((r) => r.includes('par-div')) ?? '';
+  assert.ok(displayWidth(row) <= 60 && row.includes('…') && row.includes('1h 0m'), row);
 });

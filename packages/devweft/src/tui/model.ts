@@ -13,6 +13,8 @@
 // (and would drag Ink into every cli import). The strip rules are the
 // same ones render.ts documents: CSI/OSC consumed, C0/C1 dropped except
 // tab/newline. Kept in step with render.ts by the model tests below.
+import { formatAgentLogLine } from './agent-log.ts';
+
 function sanitize(text: string): string {
   let out = '';
   let i = 0;
@@ -1411,15 +1413,26 @@ export function filteredAgents(state: TuiModelState): TuiAgentRow[] {
   return state.agents.filter((a) => matchesFilter(`${a.taskId} ${a.title} ${a.model} ${a.role ?? ''} ${a.state}`, state.filterText));
 }
 
+/** Live-log line colour from the palette tokens (R-I02): ok green, error red, else plain. */
+function logTone(l: TuiLine): TuiSeg['tone'] {
+  return l.tone === 'warn' ? 'failed' : l.tone === 'ok' ? 'done' : 'plain';
+}
+
 /** Selected-task worker log (CORRECTION 1 item 6): the task's own log wins; the events stream is only the fallback. */
 export function logPaneLines(state: TuiModelState, limit: number): readonly TuiLine[] {
   if (state.taskLogLines.length > 0) {
-    return state.taskLogLines.slice(-Math.max(0, limit)).map((text, i) => ({
-      id: -(i + 1),
-      text,
-      tone: 'neutral' as const,
-      rawJson: text,
-    }));
+    const out: TuiLine[] = [];
+    state.taskLogLines.slice(-Math.max(0, limit)).forEach((raw, i) => {
+      const f = formatAgentLogLine(raw);
+      if (f === null) return;
+      out.push({
+        id: -(i + 1),
+        text: f.tag === 'log' ? f.text : `[${f.tag}] ${f.text}`,
+        tone: f.tone === 'error' ? 'warn' : f.tone === 'ok' ? 'ok' : 'neutral',
+        rawJson: raw,
+      });
+    });
+    return out;
   }
   return agentLogLines(state, limit);
 }
@@ -1863,9 +1876,9 @@ export function runsRows(state: TuiModelState): TuiRow[] {
 }
 
 /**
- * Tree rows (addendum left column): projects → tasks, three lines per task
- * (glyph + bold id + state word + meta + age; `❯` objective; `↳` latest
- * event). Tasks needing the user float to the top under a `◆ needs you`
+ * Tree rows (addendum left column): projects → tasks, one line per task
+ * (glyph + bold id + state word + title + age; R-I02) plus a `↳` reason line
+ * for the selected and failed/blocked rows. Tasks needing the user float to the top under a `◆ needs you`
  * heading; the selected row carries a `▸` bar.
  *
  * CORRECTION 2 item 3: unknown model/role are omitted from the row (never
@@ -1885,43 +1898,38 @@ export function treeRows(state: TuiModelState, width: number, nowMs: number): Tu
   const taskBlock = (task: TuiTaskRow, opts: { nameProject: boolean }): TuiRow[] => {
     const selected = task.id === state.selectedTaskId;
     const tone = statusTone(task.status);
-    // Addendum line 1: glyph + bold id + state word + meta. CORRECTION 2
-    // item 3: the model appears only when an attempt-launched owner or a
-    // dashboard agent row carries one; role likewise. Unknown ⇒ omitted.
-    const agent = state.agents.find((a) => a.taskId === task.id);
-    const owner = attemptOwnerFor(state, task.id);
-    const model = task.model ?? (agent !== undefined && agent.model !== '' ? agent.model : null) ?? owner;
-    const role = task.role ?? agent?.role ?? null;
-    const metaParts: string[] = [];
-    if (opts.nameProject) metaParts.push(sanitize(task.projectId));
-    if (model !== null && model !== '') metaParts.push(sanitize(model));
-    if (role !== null && role !== '') metaParts.push(sanitize(role));
-    metaParts.push(`attempt ${task.attempt}`);
-    const meta = metaParts.join(' · ');
+    // R-I02: one line per task — marker, glyph, bold id, state word, title,
+    // right-aligned age. Model/attempt live in the detail pane. The reason
+    // line shows only for the selected row and blocked/failed/escalated rows.
     const age = relativeAgeLabel(task.createdAt ?? task.updatedAt, nowMs);
-    const line1: TuiSeg[] = [
+    const head: TuiSeg[] = [
       { text: selected ? '▸ ' : '  ', tone: 'accent' },
-      // §08 narrow fallback (R-I01): below 80 cols the ASCII symbol replaces
-      // the Unicode dot; the word always follows, so meaning is glyph-independent.
+      // §08 narrow fallback (R-I01): below 80 cols the ASCII symbol replaces the Unicode dot.
       { text: `${width < 80 ? statusAscii(task.status) : statusDot(task.status)} `, tone, bold: true },
       { text: sanitize(task.id), tone: 'name', bold: true },
       { text: ' ', tone: 'idle' },
       { text: statusWord(task.status), tone, bold: true },
-      { text: ` · ${meta}`, tone: 'dim' },
     ];
-    const leftText = line1.map((s) => s.text).join('');
-    const pad = Math.max(1, width - displayWidth(leftText) - displayWidth(age));
-    line1.push({ text: ' '.repeat(pad), tone: 'idle' });
-    line1.push({ text: age, tone: 'dim' });
-    const objective = sanitize(task.objective ?? task.title ?? '');
-    const line2: TuiSeg[] = [{ text: '❯ ', tone: 'accent' }, { text: objective === '' ? '(no objective)' : objective, tone: 'dim' }];
-    const latest = latestEventFor(state, task.id);
-    const line3: TuiSeg[] = [{ text: '↳ ', tone: 'label' }, { text: latest ?? '(no events yet)', tone: 'dim' }];
-    return [
-      { segs: truncateSegs(line1, width) },
-      { segs: truncateSegs(line2, width) },
-      { segs: truncateSegs(line3, width) },
-    ];
+    const headW = head.reduce((n, x) => n + displayWidth(x.text), 0);
+    const room = Math.max(0, width - headW - displayWidth(age) - 2);
+    const title = sanitize(`${opts.nameProject ? `${task.projectId}/ ` : ''}${task.title ?? task.objective ?? ''}`);
+    const titleSegs = room > 3 && title !== '' ? truncateSegs([{ text: `  ${title}`, tone: 'dim' }], room) : [];
+    const used = headW + titleSegs.reduce((n, x) => n + displayWidth(x.text), 0);
+    const row1: TuiSeg[] = [...head, ...titleSegs, { text: ' '.repeat(Math.max(1, width - used - displayWidth(age))), tone: 'idle' }, { text: age, tone: 'dim' }];
+    const rows: TuiRow[] = [{ segs: truncateSegs(row1, width) }];
+    if (selected || tone === 'failed') {
+      // Unknown model/role are omitted (CORRECTION 2 item 3); the selected row carries them here.
+      const agent = state.agents.find((a) => a.taskId === task.id);
+      const model = task.model ?? (agent !== undefined && agent.model !== '' ? agent.model : null) ?? attemptOwnerFor(state, task.id);
+      const role = task.role ?? agent?.role ?? null;
+      const meta: string[] = [];
+      if (model !== null && model !== '') meta.push(sanitize(model));
+      if (role !== null && role !== '') meta.push(sanitize(role));
+      meta.push(`attempt ${task.attempt}`);
+      const latest = latestEventFor(state, task.id);
+      rows.push({ segs: truncateSegs([{ text: '  ↳ ', tone: 'label' }, { text: `${meta.join(' · ')} · ${latest ?? '(no events yet)'}`, tone: 'dim' }], width) });
+    }
+    return rows;
   };
   const active = rest.filter((t) => !isArchivedTask(t));
   const archived = rest.filter((t) => isArchivedTask(t));
@@ -2024,7 +2032,7 @@ export function detailColumnRows(state: TuiModelState, width: number, budgetRows
   lines.push({ segs: [{ text: logTaskTitle(state), tone: 'label', bold: true }] });
   const shown = logLines.slice(-Math.max(0, logBudget));
   if (shown.length === 0) lines.push({ segs: [{ text: '(no log lines yet)', tone: 'dim' }] });
-  else for (const l of shown) lines.push({ segs: truncateSegs([{ text: l.text, tone: 'plain' }], width) });
+  else for (const l of shown) lines.push({ segs: truncateSegs([{ text: l.text, tone: logTone(l) }], width) });
   return lines.slice(0, Math.max(1, budgetRows));
 }
 
@@ -2380,7 +2388,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       const logLines = logPaneLines(state, TUI_WINDOW);
       const lines: TuiRow[] = [{ segs: [{ text: logTaskTitle(state), tone: 'label', bold: true }] }];
       if (logLines.length === 0) lines.push(plainRow('(no log lines yet)'));
-      else for (const l of logLines.slice(-Math.max(0, bodyBudget - 1))) lines.push({ segs: truncateSegs([{ text: l.text, tone: 'plain' }], width) });
+      else for (const l of logLines.slice(-Math.max(0, bodyBudget - 1))) lines.push({ segs: truncateSegs([{ text: l.text, tone: logTone(l) }], width) });
       body = padSegRows(lines, bodyBudget);
     } else if (state.mcFocus === 'detail') {
       body = padSegRows(detailColumnRows(state, width, bodyBudget, nowMs), bodyBudget);
@@ -2423,7 +2431,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       const logLines = logPaneLines(state, TUI_WINDOW);
       const lines: TuiRow[] = [{ segs: [{ text: logTaskTitle(state), tone: 'label', bold: true }] }];
       if (logLines.length === 0) lines.push(plainRow('(no log lines yet)'));
-      else for (const l of logLines.slice(-Math.max(0, bodyBudget - 1))) lines.push({ segs: truncateSegs([{ text: l.text, tone: 'plain' }], width) });
+      else for (const l of logLines.slice(-Math.max(0, bodyBudget - 1))) lines.push({ segs: truncateSegs([{ text: l.text, tone: logTone(l) }], width) });
       body = padSegRows(lines, bodyBudget);
     } else if (state.mcFocus === 'events') {
       body = padSegRows(eventRowsFor(state, bodyBudget, width), bodyBudget);

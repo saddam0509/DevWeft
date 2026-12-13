@@ -1,0 +1,25 @@
+PASS website-home-1280 title=DevWeft — One workflow. Many agents. You stay in control. h1=One workflow. Many agents. You stay in control. overflow=false
+PASS website-how-it-works-1280 title=DevWeft — How it works h1=How it works overflow=false
+PASS website-audiences-1280 title=DevWeft — Who it is for h1=Who it is for overflow=false
+PASS website-architecture-1280 title=DevWeft — Architecture h1=One local controller. Every agent. One writer. overflow=false
+PASS website-providers-1280 title=DevWeft — Providers h1=Provider-neutral. Your accounts, your call. overflow=false
+PASS website-platforms-1280 title=DevWeft — Platforms h1=Linux, macOS and Windows — honestly labelled. overflow=false
+PASS website-open-source-1280 title=DevWeft — Open source h1=Open source overflow=false
+PASS website-get-started-1280 title=DevWeft — Get started h1=Get started overflow=false
+NAV 1280 {"navText":"DevWeft | Home | How it works | Audiences | Architecture | Providers | Platforms | Open source | Get started","menuBtn":"Menu"}
+PASS website-nav-1280 DevWeft | Home | How it works | Audiences | Architecture | Providers | Platforms | Open source | Get started
+PASS website-home-390 title=DevWeft — One workflow. Many agents. You stay in control. h1=One workflow. Many agents. You stay in control. overflow=false
+PASS website-how-it-works-390 title=DevWeft — How it works h1=How it works overflow=false
+PASS website-audiences-390 title=DevWeft — Who it is for h1=Who it is for overflow=false
+PASS website-architecture-390 title=DevWeft — Architecture h1=One local controller. Every agent. One writer. overflow=false
+PASS website-providers-390 title=DevWeft — Providers h1=Provider-neutral. Your accounts, your call. overflow=false
+PASS website-platforms-390 title=DevWeft — Platforms h1=Linux, macOS and Windows — honestly labelled. overflow=false
+PASS website-open-source-390 title=DevWeft — Open source h1=Open source overflow=false
+PASS website-get-started-390 title=DevWeft — Get started h1=Get started overflow=false
+NAV 390 {"navText":"DevWeft | Menu","menuBtn":"Menu"}
+PASS website-mobile-menu-390 opened=true visible=true after=Skip to content | DevWeft | Menu | Home | How it works | Audiences | Architecture | Providers | Platforms | Open source | Get started | Get started |  | From a fresh clone to a running local controller in a few minutes — Node.js 24 and Git are all you need to begin. |  | 1. Install dependencies and build the web UI | 
+PASS website-internal-links-resolve hrefs=8 unresolved= all=#/, #/how-it-works, #/audiences, #/architecture, #/providers, #/platforms, #/open-source, #/get-started
+PASS website-console-zero []
+PASS website-pageerrors-zero []
+PASS website-failed-requests []
+WEBSITE DONE

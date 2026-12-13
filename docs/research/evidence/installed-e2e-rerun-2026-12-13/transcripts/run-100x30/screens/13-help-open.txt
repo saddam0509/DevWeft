@@ -1,0 +1,30 @@
+tabs: [tasks]  detail  log  events
+Help — DevWeft mission control
+theme: dark
+q / Ctrl-C  quit
+Tab / Shift-Tab  cycle panes (Tasks · Detail · Log · Events)
+1 / 2 / 3 / 4  jump to Tasks · Detail · Log · Events
+↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)
+PageUp / PageDown  scroll
+Enter  task detail (timeline · diff · evidence · raw JSON)
+: / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter…
+/  filter board and agents
+?  this help
+t  cycle theme (dark · light · high-contrast)
+f  toggle focus mode (inside a review confirmation: verdict fail)
+a  approve (scoped, two-step confirm)
+i  integrate locally (two-step confirm)
+r  review (two-step confirm)
+R  retry · p  pause
+NO_COLOR / reduced-motion: no colour baked in; status stays textual
+rl02
+  ○ rl02-alpha ready · attempt 0                                                              8m ago
+❯ Alpha task
+↳ · queue-reconciled
+▸ ○ rl02-bravo ready · attempt 0                                                              8m ago
+❯ Bravo task
+↳ · queue-reconciled
+  ○ rl02-charlie ready · attempt 0                                                            8m ago
+❯ Charlie task
+49m
+↳ · queue-reconciled

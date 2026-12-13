@@ -1,0 +1,5 @@
+queue-reconciled 1 {"classification":"complete","taskIds":[],"reasons":[],"groups":{}}
+queue-blocker 2 {"classification":"missing-decomposition","missingFields":["objective","acceptanceCriteria"]}
+queue-blocker 3 {"classification":"missing-decomposition","missingFields":["objective","acceptanceCriteria"]}
+queue-blocker 4 {"classification":"missing-decomposition","missingFields":["objective","acceptanceCriteria"]}
+queue-reconciled 5 {"classification":"missing-decomposition","taskIds":["rl02-alpha","rl02-bravo","rl02-charlie"],"reasons":["rl02-alpha is missing objective, acceptanceCriteria","rl02-bravo is missing objective, acceptanceCriteria","rl02-charlie is missing objective, acceptanceCriteria"],"groups":{"missing-decomposition":{"taskIds":["rl02-alpha","rl02-bravo","rl02-charlie"],"reasons":["rl02-alpha is missing objective, acceptanceCriteria","rl02-bravo is missing objective, acceptanceCriteria","rl02-charlie is missing objective, acceptanceCriteria"]}}}

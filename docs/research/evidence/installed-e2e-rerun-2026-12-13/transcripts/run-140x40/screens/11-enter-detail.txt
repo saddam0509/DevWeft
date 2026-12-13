@@ -1,0 +1,40 @@
+D E V W E F T v0.1.0                                          ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed rl02 ● connected 05:52:26 PM
+detail:
+task: rl02-bravo
+status: draft
+project: rl02
+branch: task/rl02-bravo-rl02-bravo
+attempt: 0
+title: Bravo task
+created: 2026-12-13T11:45:21.165Z
+raw events (detail only):
+queue-blocker 3 {"classification":"missing-decomposition","missingFields":["objective","acceptanceCriteria"]}
+rl02                                                         │ + rl02-bravo  [ready]
+  + rl02-alpha ready · attempt 0                         7m ago│ project rl02
+❯ Alpha task                                                 │ branch task/rl02-bravo-rl02-bravo
+↳ · queue-reconciled                                         │ checkout —
+▸ + rl02-bravo ready · attempt 0                         7m ago│ model —
+❯ Bravo task                                                 │ role —
+↳ · queue-reconciled                                         │ [ready]  started 7m ago
+  + rl02-charlie ready · attempt 0                       7m ago│ timeline
+❯ Charlie task                                               │ ● · queue-reconciled · 05:45 PM
+↳ · queue-reconciled                                         │ live log — rl02-bravo
+                                                             │ · queue-reconciled
+                                                             │ · rl02-alpha queue-blocker
+                                                             │ · rl02-bravo queue-blocker
+                                                             │ · rl02-charlie queue-blocker
+                                                             │ · queue-reconciled
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+                                                             │
+machine                                                      │ runs
+cpu   █░░░░░░░░░ 13% · load 1.06                             │ free —
+mem   █████░░░░░ 47% · 14.5 GB / 30.5 GB                     │ paid —
+swap  —————————— —                                           │ agent time —
+disk  ████████░░ 81% · 87.0 GB free / 467.3 GB               │ providers —
+workers cap ?↔?                                              │
+events ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█▁▁▁▁▁▁▁                        │
+Esc back · ↑↓ scroll detail · a approve

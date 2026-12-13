@@ -1,0 +1,127 @@
+{
+  "results": [
+    {
+      "id": "website-home-1280",
+      "status": "PASS",
+      "detail": "title=DevWeft — One workflow. Many agents. You stay in control. h1=One workflow. Many agents. You stay in control. overflow=false"
+    },
+    {
+      "id": "website-how-it-works-1280",
+      "status": "PASS",
+      "detail": "title=DevWeft — How it works h1=How it works overflow=false"
+    },
+    {
+      "id": "website-audiences-1280",
+      "status": "PASS",
+      "detail": "title=DevWeft — Who it is for h1=Who it is for overflow=false"
+    },
+    {
+      "id": "website-architecture-1280",
+      "status": "PASS",
+      "detail": "title=DevWeft — Architecture h1=One local controller. Every agent. One writer. overflow=false"
+    },
+    {
+      "id": "website-providers-1280",
+      "status": "PASS",
+      "detail": "title=DevWeft — Providers h1=Provider-neutral. Your accounts, your call. overflow=false"
+    },
+    {
+      "id": "website-platforms-1280",
+      "status": "PASS",
+      "detail": "title=DevWeft — Platforms h1=Linux, macOS and Windows — honestly labelled. overflow=false"
+    },
+    {
+      "id": "website-open-source-1280",
+      "status": "PASS",
+      "detail": "title=DevWeft — Open source h1=Open source overflow=false"
+    },
+    {
+      "id": "website-get-started-1280",
+      "status": "PASS",
+      "detail": "title=DevWeft — Get started h1=Get started overflow=false"
+    },
+    {
+      "id": "website-nav-1280",
+      "status": "PASS",
+      "detail": "DevWeft | Home | How it works | Audiences | Architecture | Providers | Platforms | Open source | Get started"
+    },
+    {
+      "id": "website-home-390",
+      "status": "PASS",
+      "detail": "title=DevWeft — One workflow. Many agents. You stay in control. h1=One workflow. Many agents. You stay in control. overflow=false"
+    },
+    {
+      "id": "website-how-it-works-390",
+      "status": "PASS",
+      "detail": "title=DevWeft — How it works h1=How it works overflow=false"
+    },
+    {
+      "id": "website-audiences-390",
+      "status": "PASS",
+      "detail": "title=DevWeft — Who it is for h1=Who it is for overflow=false"
+    },
+    {
+      "id": "website-architecture-390",
+      "status": "PASS",
+      "detail": "title=DevWeft — Architecture h1=One local controller. Every agent. One writer. overflow=false"
+    },
+    {
+      "id": "website-providers-390",
+      "status": "PASS",
+      "detail": "title=DevWeft — Providers h1=Provider-neutral. Your accounts, your call. overflow=false"
+    },
+    {
+      "id": "website-platforms-390",
+      "status": "PASS",
+      "detail": "title=DevWeft — Platforms h1=Linux, macOS and Windows — honestly labelled. overflow=false"
+    },
+    {
+      "id": "website-open-source-390",
+      "status": "PASS",
+      "detail": "title=DevWeft — Open source h1=Open source overflow=false"
+    },
+    {
+      "id": "website-get-started-390",
+      "status": "PASS",
+      "detail": "title=DevWeft — Get started h1=Get started overflow=false"
+    },
+    {
+      "id": "website-mobile-menu-390",
+      "status": "PASS",
+      "detail": "opened=true visible=true after=Skip to content | DevWeft | Menu | Home | How it works | Audiences | Architecture | Providers | Platforms | Open source | Get started | Get started |  | From a fresh clone to a running local controller in a few minutes — Node.js 24 and Git are all you need to begin. |  | 1. Install dependencies and build the web UI |  | Clone the re"
+    },
+    {
+      "id": "website-internal-links-resolve",
+      "status": "PASS",
+      "detail": "hrefs=8 unresolved= all=#/, #/how-it-works, #/audiences, #/architecture, #/providers, #/platforms, #/open-source, #/get-started"
+    },
+    {
+      "id": "website-console-zero",
+      "status": "PASS",
+      "detail": "[]"
+    },
+    {
+      "id": "website-pageerrors-zero",
+      "status": "PASS",
+      "detail": "[]"
+    },
+    {
+      "id": "website-failed-requests",
+      "status": "PASS",
+      "detail": "[]"
+    }
+  ],
+  "consoleErrs": [],
+  "pageErrs": [],
+  "failed": [],
+  "internalHrefs": [
+    "#/",
+    "#/how-it-works",
+    "#/audiences",
+    "#/architecture",
+    "#/providers",
+    "#/platforms",
+    "#/open-source",
+    "#/get-started"
+  ]
+}

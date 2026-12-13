@@ -1,0 +1,30 @@
+D E V W E F T v0.1.0  ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed rl02 ● connected 05:54:21 PM
+tabs: [tasks]  detail  log  events
+rl02
+  ○ rl02-alpha ready · attempt 0                                                              9m ago
+❯ Alpha task
+↳ · queue-reconciled
+▸ ○ rl02-bravo ready · attempt 0                                                              9m ago
+❯ Bravo task
+↳ · queue-reconciled
+  ○ rl02-charlie ready · attempt 0                                                            9m ago
+❯ Charlie task
+↳ · queue-reconciled
+
+
+
+○ rl02-bravo  [ready]
+project rl02
+branch task/rl02-bravo-rl02-bravo
+checkout —
+model —
+role —
+[ready]  started 9m ago
+timeline
+● · queue-reconciled · 05:45 PM
+live log — rl02-bravo
+· rl02-alpha queue-blocker
+· rl02-bravo queue-blocker
+· rl02-charlie queue-blocker
+cpu 45% · mem 48% · workers cap ?↔? · ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed
+ Mission  · a approve · i integrate · r review · f focus · Tab pane · q quit            · received 5

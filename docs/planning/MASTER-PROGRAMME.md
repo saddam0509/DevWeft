@@ -76,20 +76,20 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-B02 | Watchdog: a recovered primary that is `working` (woken by the owner) is never probed | B | P1 | R-B01 | Backlog | decide in R-B01 design |
 | R-B03 | Agent Manager held messages (e.g. Codex transcript view) were invisible to the watchdog | B | P2 | — | Integrated | `ops-watchdog-held-message-surface` merged + archived; 212 tests; watchdog restarted, running sha `989fce30…` |
 | R-B04 | Activation protocol: instruction revision acknowledgement for Claude/Codex/Grok (MM-02) | B | P0 | R-B01 | Backlog | spec + verify on all three runtimes |
-| R-D01 | REVIEW M10-06 `f7f40df3` | D | P0 | — | In Progress | independent security review: APPROVE-WITH-FIXES — F1 absent protected path, F2 symlink swap (both HIGH, reproduced live); correction sent to worker `c5ba1b22`; Linux-only claims; OA-20 open |
+| R-D01 | REVIEW M10-06 `f7f40df3` | D | P0 | — | Integrated | F1/F2 fixed (`968bbd0`), merged `1654d92`, archived; check 1940 pass / 0 fail; Linux-verified only; PR #97 open for macOS/Windows CI (OA-20) |
 | R-D02 | REVIEW M17 website premium vibe `5dced3dc` | J | P1 | — | Done | superseded by owner brand (Geist, new palette); preserved unmerged as `f240e20` on `task/m17-website-premium-vibe` for R-G01 reuse; worker archived |
 | R-D03 | Skill CLI consent decision result `5f013392` | C | P1 | — | Integrated | merged + archived `skill-cli-decision-result`; skill tests 23/23, web 360/0, typecheck, boundaries |
 | R-D04 | Rejection notice typo `b03d4d16` | H | P2 | — | Integrated | merged `3004ec4` |
 | R-D05 | Reconcile finished/idle OpenCode sessions | D | P0 | — | Done | 7 workers kill→archive (work verified integrated or preserved); 7 empty groups deleted; kept `c5ba1b22` (M10-06 correction) |
-| R-D06 | Branch/worktree inventory and safe cleanup to 3 permanent branches; create `website` from `website/premium-redesign` | D | P1 | R-D02 | Review | inventory accepted (`branch-worktree-inventory-2026-12-13/INVENTORY.md`); deletes still owner/Claude after confirm; rename to `website` pending |
+| R-D06 | Branch/worktree cleanup to 3 permanent branches | D | P1 | — | Verified | `main`, `docs/foundation`, `website` (created from foundation 1c559a8); ~190 merged branches/worktrees removed; evidence `branch-cleanup-2026-12-13/` |
 | R-A01 | Independent architecture/product/requirements audit | A | P1 | — | Review | evidence `architecture-product-audit-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
 | R-F01 | UX research + personas/journeys | F | P1 | — | Review | evidence `ux-research-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
 | R-G01 | Brand design system: one token source for web, website, TUI | G | P0 | — | In Progress | Grok's `brand-design-system` proposal adopted; apply delegated to worker `aad9de16` (`task/r-g01-brand-system`) |
 | R-K01 | Real user-local install (~/.local) + review instances | K | P0 | — | Verified | SEA at `~/.local/opt/devweft-review/bin/devweft`, on PATH via `~/.local/bin/devweft`; owner instance on default data dir (backup `~/.local/share/devweft.bak-2026-12-13`); controller `127.0.0.1:46559`; rebuild after next integrations |
 | R-L01 | Human-style E2E on installed product | L | P1 | R-K01 | Verified | evidence `installed-e2e-2026-12-13/REPORT.md` accepted (epoch 13); D1/D2/D4 fixed in binary; D3 papercut noted; commit when keyboard allows |
 | R-M01 | Baseline security review | M | P1 | — | Review | evidence `baseline-security-review-2026-12-13/REPORT.md` accepted (epoch 13); Critical remains OA-20; commit when keyboard allows |
-| R-M02 | Sandbox F3: OpenCode snapshot git config in writable data dir → host code execution | M | P0 | — | Backlog | GitHub #113; private sandbox data dir or snapshots off |
-| R-M03 | Sandbox F4: host git on agent worktrees runs agent-controlled fsmonitor/hooks | M | P0 | — | Backlog | GitHub #114; also affects architect reviews: use `git -c core.fsmonitor= -c core.hooksPath=/dev/null` |
+| R-M02 | Sandbox F3: OpenCode snapshot git config in writable data dir → host code execution | M | P0 | R-D01 | In Progress | GitHub #113; worker `328fb00e`, OpenSpec `sandbox-private-agent-data` |
+| R-M03 | Sandbox F4: host git on agent worktrees runs agent-controlled fsmonitor/hooks | M | P0 | — | In Progress | GitHub #114; worker `41ef9ef8`, OpenSpec `host-git-hardening` |
 | R-B05 | Agent CLIs that gate commit/merge on the keyboard (Grok, Codex) cannot integrate as lease holders; owner had to commit by hand 3 times on 2026-12-13 | B | P0 | — | Backlog | decide per-CLI non-interactive policy within existing approvals; document in AGENTS.md |
 | R-B06 | Pre-existing failure: "L1 sandbox dies with its parent" (`sandbox.test.ts:717`) fails 3/3 on docs/foundation | C | P1 | — | Backlog | investigate |
 

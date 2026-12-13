@@ -30,8 +30,8 @@ const STEPS: readonly Step[] = [
     body: 'One local process — `devweft serve` — runs the controller on your machine and owns the store, so every command sees the same state. Leave it running, then open the web or terminal UI it serves.',
     command: 'dw serve',
     screenshot: 'setupDetectDark' as const,
-    screenshotAlt: 'DevWeft guided setup detecting the local install before serving',
-    screenshotCaption: 'Guided setup — detect your local install, then serve from the same machine.',
+    screenshotAlt: 'DevWeft guided setup, Detect step listing agents detected on this machine before serving',
+    screenshotCaption: 'Guided setup — the Detect step lists what is on this machine before you serve.',
   },
   {
     id: 'plan-task',
@@ -41,8 +41,8 @@ const STEPS: readonly Step[] = [
     body: 'Write down what’s wanted and how you’ll know it’s done — objective plus acceptance criteria. The task moves to ready and waits there until a runner your spend policy allows is actually eligible.',
     command: 'dw task plan --project demo --id t1 --objective "Add a greeting" --acceptance "README greets"',
     screenshot: 'tasksDark' as const,
-    screenshotAlt: 'DevWeft tasks screen showing a planned task and its state',
-    screenshotCaption: 'Planned tasks in the local web UI — draft to ready before a runner is eligible.',
+    screenshotAlt: 'DevWeft tasks screen listing six ready tasks with their objectives',
+    screenshotCaption: 'Planned tasks at ready in the local web UI, waiting for an eligible runner.',
   },
   {
     id: 'worker-checkout',

@@ -52,11 +52,11 @@ export function Home() {
           </div>
           <img
             src={PRODUCT_ASSETS.dashboardDark}
-            alt="DevWeft dashboard showing a local project with tasks and agent work in progress"
+            alt="DevWeft Overview showing a local project with six ready tasks waiting for a worker"
           />
           <figcaption>
-            DevWeft dashboard — one local controller for plan, build and review. Captured
-            from the current build.
+            DevWeft Overview — one local controller for plan, build and review. Captured
+            from the current build on seeded local data.
           </figcaption>
         </figure>
       </section>
@@ -84,7 +84,7 @@ export function Home() {
           Tasks, in the local web UI
         </h2>
         <p className="page-copy home-tasks-lede">
-          The verified tasks screen from the evidence pack, in its own section below the fold
+          The tasks screen captured from the current build, in its own section below the fold
           so the hero keeps a single dominant visual.
         </p>
         <figure className="app-frame home-tasks-frame">
@@ -97,11 +97,11 @@ export function Home() {
           </div>
           <img
             src={PRODUCT_ASSETS.tasksDark}
-            alt="DevWeft tasks screen showing local tasks and their states"
+            alt="DevWeft tasks screen listing six ready tasks with objectives and worker role"
           />
           <figcaption>
-            DevWeft tasks — planned, running and awaiting-review work on your machine.
-            Captured from the current build.
+            DevWeft tasks — six planned tasks waiting at ready on your machine.
+            Captured from the current build on seeded local data.
           </figcaption>
         </figure>
       </section>

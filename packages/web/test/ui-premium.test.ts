@@ -62,7 +62,7 @@ test('phone bottom-bar clearance: scrollable main reserves bar height and root s
   // with the pre-existing --space-3 bottom padding preserved.
   const mainStart = phone.indexOf('.shell-main {');
   const mainRule = phone.slice(mainStart, phone.indexOf('}', mainStart));
-  assert.match(mainRule, /padding:\s*var\(--space-1\) var\(--space-1\)\s*calc\(78px \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--space-3\)\)/);
+  assert.match(mainRule, /padding:\s*var\(--space-1\)\s*calc\(var\(--space-3\) \+ env\(safe-area-inset-right, 0px\)\)\s*calc\(78px \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--space-3\)\)\s*calc\(var\(--space-3\) \+ env\(safe-area-inset-left, 0px\)\)/);
   // Root scroller scroll padding carries the same clearance so
   // keyboard focus and scrollIntoView stop above the bar.
   const rootStart = phone.indexOf(':root {');
@@ -72,6 +72,20 @@ test('phone bottom-bar clearance: scrollable main reserves bar height and root s
   const shellStart = phone.indexOf('.app-shell {');
   const shellRule = phone.slice(shellStart, phone.indexOf('}', shellStart));
   assert.match(shellRule, /padding-bottom:\s*calc\(78px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+});
+
+test('phone main content keeps a --space-3 gutter with safe-area insets (R-J02)', () => {
+  // R-L02: at 390px the Overview cards sat ~4px from the screen edges
+  // (--space-1 horizontal padding). Phone main content must now carry
+  // at least --space-3 on each side plus the safe-area insets.
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const phone = css.slice(css.indexOf('@media (max-width: 720px)'));
+  const mainStart = phone.indexOf('.shell-main {');
+  const mainRule = phone.slice(mainStart, phone.indexOf('}', mainStart));
+  assert.match(mainRule, /calc\(var\(--space-3\) \+ env\(safe-area-inset-left, 0px\)\)/);
+  assert.match(mainRule, /calc\(var\(--space-3\) \+ env\(safe-area-inset-right, 0px\)\)/);
+  // The old 4px horizontal padding must not come back.
+  assert.doesNotMatch(mainRule, /padding:\s*var\(--space-1\) var\(--space-1\)/);
 });
 
 test('phone metric tiles lay out 2x2, never a single tall column (R-H01 correction round)', () => {

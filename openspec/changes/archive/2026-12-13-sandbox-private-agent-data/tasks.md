@@ -24,4 +24,4 @@
 - [x] 5.1 `npm run typecheck` zero errors; `npx oxlint --deny-warnings <changed files>` clean; `node scripts/check-boundaries.ts` clean
 - [x] 5.2 `cd packages/devweft && node --test --test-reporter=tap src/sandbox/*.test.ts src/execution/*.test.ts` — all pass except the known pre-existing "L1 sandbox dies with its parent" failure (reported, not fixed here); `npm run check` green apart from that known failure
 - [x] 5.3 `openspec validate sandbox-private-agent-data --strict` zero warnings; tick every task above except 5.4
-- [ ] 5.4 Lead architect reviews, archives and updates status
+- [x] 5.4 Lead architect reviews, archives and updates status

@@ -10,7 +10,7 @@
 // identity), that owner IS the model — see `modelFromEvents`. The
 // sheet holds the events; table rows stay summary-only (honest).
 
-import type { ApiResult, StoredEventView, TaskSummary } from './api.ts';
+import type { ApiResult, DiffSource, StoredEventView, TaskDetail, TaskSummary } from './api.ts';
 import { stateMeta } from './dashboard.ts';
 
 export type StateFilter = 'all' | string;
@@ -215,4 +215,35 @@ export function workstreamRows(
   };
   const rows = [...tasks].sort((a, b) => epoch(b) - epoch(a)).slice(0, limit);
   return { rows, total: tasks.length };
+}
+
+export interface ContractSection {
+  key: 'objective' | 'acceptance' | 'scopeIn' | 'scopeOut' | 'tests';
+  label: string;
+  /** Non-empty trimmed lines; acceptance criteria render as a checklist. */
+  lines: string[];
+}
+
+/**
+ * Task contract sections (R-H10, DESIGN §06): only non-empty fields,
+ * in review order. Empty result ⇒ the view says "No contract recorded".
+ */
+export function contractSections(task: Pick<TaskDetail, 'objective' | 'acceptanceCriteria' | 'scopeIn' | 'scopeOut' | 'expectedTests'>): ContractSection[] {
+  const lines = (v: string | null | undefined): string[] =>
+    (v ?? '').split('\n').map((l) => l.trim()).filter((l) => l !== '');
+  const defs: Array<[ContractSection['key'], string, string | null | undefined]> = [
+    ['objective', 'Objective', task.objective],
+    ['acceptance', 'Acceptance criteria', task.acceptanceCriteria],
+    ['scopeIn', 'In scope', task.scopeIn],
+    ['scopeOut', 'Out of scope', task.scopeOut],
+    ['tests', 'Expected tests', task.expectedTests],
+  ];
+  return defs.map(([key, label, v]) => ({ key, label, lines: lines(v) })).filter((d) => d.lines.length > 0);
+}
+
+/** Honest provenance line under the diff heading. */
+export function diffSourceLabel(source: DiffSource | null | undefined, branch?: string | null): string | null {
+  if (source === 'git') return branch ? `from the task branch ${branch}` : 'from the task branch';
+  if (source === 'checkpoint') return 'from the last checkpoint';
+  return null;
 }

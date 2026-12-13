@@ -314,6 +314,14 @@ export interface DoctorSeam {
 }
 
 /**
+ * Injected task-diff seam (R-H10): computes the task branch diff from git
+ * when no checkpoint diff is recorded. Absent or '' ⇒ source 'none'.
+ */
+export interface TaskDiffSeam {
+  diff(input: { projectId: string; taskId: string; targetBranch: string }): Promise<string>;
+}
+
+/**
  * Injected provider connection-test seam (M9-03, ADR-041 decision 5): serve
  * passes the controller-owned tester (one minimal call, 10 s, key from the
  * vault seam or environment). Response content is never stored by the seam.
@@ -717,6 +725,8 @@ interface ApiInternals {
   taskTemplates?: TaskTemplatesSeam | undefined;
   /** Injected doctor seam (m12-tui-setup-web-settings-doctor, DW-002/DW-023/DW-024; ADR-018/032/035); absent ⇒ route answers 501. */
   doctor?: DoctorSeam | undefined;
+  /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
+  taskDiff?: TaskDiffSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -982,7 +992,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1011,6 +1021,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     recipes: options.recipes,
     taskTemplates: options.taskTemplates,
     doctor: options.doctor,
+    taskDiff: options.taskDiff,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -1546,6 +1557,14 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               leaseToken: lease?.token ?? null,
               expiry: lease?.expiry ?? null,
               attempt: task.attempt ?? 0,
+              // R-H10: the task contract (null when absent).
+              title: task.title ?? null,
+              objective: task.objective ?? null,
+              scopeIn: task.scopeIn ?? null,
+              scopeOut: task.scopeOut ?? null,
+              acceptanceCriteria: task.acceptanceCriteria ?? null,
+              expectedTests: task.expectedTests ?? null,
+              branch: task.branch ?? null,
               ...(egmReview ? { egmReview } : {}),
             }, redactor);
             return;
@@ -1564,7 +1583,19 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const checkpoint = internals.store.latestCheckpoint(id);
             const state = (checkpoint?.state ?? null) as { diff?: unknown; patch?: unknown } | null;
             const diff = typeof state?.diff === 'string' ? state.diff : typeof state?.patch === 'string' ? state.patch : '';
-            writeJson(res, 200, { taskId: id, diff }, redactor);
+            if (diff !== '') {
+              writeJson(res, 200, { taskId: id, diff, source: 'checkpoint' }, redactor);
+              return;
+            }
+            // R-H10: no checkpoint diff — ask the git seam (task branch vs target).
+            let gitDiff = '';
+            const project = internals.store.getProject(task.projectId);
+            if (internals.taskDiff && project) {
+              try {
+                gitDiff = await internals.taskDiff.diff({ projectId: task.projectId, taskId: id, targetBranch: project.targetBranch });
+              } catch { gitDiff = ''; }
+            }
+            writeJson(res, 200, { taskId: id, diff: gitDiff, source: gitDiff === '' ? 'none' : 'git' }, redactor);
             return;
           }
           case 'licences': {

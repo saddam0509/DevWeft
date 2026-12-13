@@ -75,6 +75,12 @@ export interface TaskSummary {
 }
 
 export interface TaskDetail extends TaskSummary {
+  /** R-H10 task contract (null when not recorded). */
+  scopeIn?: string | null;
+  scopeOut?: string | null;
+  acceptanceCriteria?: string | null;
+  expectedTests?: string | null;
+  branch?: string | null;
   leaseToken?: number | null;
   expiry?: number | null;
 }
@@ -226,6 +232,18 @@ export async function getTaskDiff(taskId: string): Promise<ApiResult<string>> {
   if (!result.ok) return result;
   const body = result.value as { diff?: unknown };
   return { ok: true, value: typeof body.diff === 'string' ? body.diff : '' };
+}
+
+export type DiffSource = 'checkpoint' | 'git' | 'none';
+
+/** Diff text with where it came from (R-H10); source defaults to 'none' when empty. */
+export async function getTaskDiffWithSource(taskId: string): Promise<ApiResult<{ diff: string; source: DiffSource }>> {
+  const result = await getJson(`/v1/tasks/${encodeURIComponent(taskId)}/diff`);
+  if (!result.ok) return result;
+  const body = result.value as { diff?: unknown; source?: unknown };
+  const diff = typeof body.diff === 'string' ? body.diff : '';
+  const source: DiffSource = diff === '' ? 'none' : body.source === 'git' ? 'git' : 'checkpoint';
+  return { ok: true, value: { diff, source } };
 }
 
 export interface SkillIntakeView {

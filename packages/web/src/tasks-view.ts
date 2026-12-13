@@ -13,8 +13,10 @@
 // exist only for state, model and role.
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
-import type { TaskSummary, StoredEventView } from './api.ts';
+import type { DiffSource, TaskDetail, TaskSummary, StoredEventView } from './api.ts';
 import {
+  contractSections,
+  diffSourceLabel,
   filterTasks,
   stateFacets,
   taskAgeSource,
@@ -210,7 +212,7 @@ export function TasksView({
 }
 
 export interface TaskSheetProps {
-  task: TaskSummary;
+  task: TaskDetail;
   /** Recorded diff text ('' or null while loading/unknown). */
   diff: string | null;
   /** Rendered diff (the container's DiffViewer); falls back to raw text. */
@@ -226,6 +228,8 @@ export interface TaskSheetProps {
   learningExplanations?: readonly LearningExplanationView[];
   gitAction?: string;
   failedCheckId?: string | null;
+  /** R-H10: where the shown diff came from. */
+  diffSource?: DiffSource | null;
 }
 
 /**
@@ -234,11 +238,14 @@ export interface TaskSheetProps {
  * lifecycle timeline, diff, evidence, and the caller's actions.
  * All task text is inert.
  */
-export function TaskSheet({ task, diff, diffContent, events, now, onClose, children, learningAids, learningExplanations, gitAction, failedCheckId }: TaskSheetProps): ReactElement {
+export function TaskSheet({ task, diff, diffContent, events, now, onClose, children, learningAids, learningExplanations, gitAction, failedCheckId, diffSource }: TaskSheetProps): ReactElement {
   const stamp = now ?? Date.now();
   const timeline = taskTimeline(task);
   const age = taskAgeSource(task);
   const absolute = absoluteTime(age);
+  const attemptKnown = typeof task.attempt === 'number' && Number.isFinite(task.attempt);
+  const contract = contractSections(task);
+  const sourceLabel = diffSourceLabel(diffSource, task.branch);
   // Correction 2: the sheet holds the task's events, so the model can
   // come from the latest `attempt-launched` owner (the launched
   // model's identity) when neither the summary nor the API carries one.
@@ -278,8 +285,8 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
         h(
           'div',
           null,
-          h('h2', { id: 'task-sheet-heading' }, task.id),
-          h('p', { className: 'sheet-subtitle' }, taskTitle(task)),
+          h('h2', { id: 'task-sheet-heading' }, taskTitle(task)),
+          taskTitle(task) === task.id ? null : h('p', { className: 'sheet-subtitle' }, task.id),
         ),
         h(StateChip, { state: task.status }),
         h(
@@ -318,24 +325,47 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
             ),
           ),
         ),
-        h(
-          'p',
-          { className: 'sheet-meta' },
-          `${taskAttemptLabel(task)} · `,
-          h('time', {
-            dateTime: absolute === '' ? undefined : new Date(age as string | number).toISOString(),
-            title: absolute || undefined,
-          }, relativeTime(age, stamp)),
-        ),
+        // R-H10: the stray "1 · unknown" line was attempt + relativeTime(null);
+        // each part now renders only when known.
+        attemptKnown || age !== null
+          ? h(
+              'p',
+              { className: 'sheet-meta' },
+              attemptKnown ? `Attempt ${task.attempt}` : null,
+              attemptKnown && age !== null ? ' · ' : null,
+              age === null ? null : h('time', {
+                dateTime: absolute === '' ? undefined : new Date(age as string | number).toISOString(),
+                title: absolute || undefined,
+              }, relativeTime(age, stamp)),
+            )
+          : null,
       ),
+      contract.length === 0
+        ? h('section', { className: 'sheet-section contract', 'aria-labelledby': 'task-sheet-contract' },
+            h('h3', { id: 'task-sheet-contract' }, 'Task contract'),
+            h('p', null, 'No contract recorded'))
+        : h(
+            'section',
+            { className: 'sheet-section contract', 'aria-labelledby': 'task-sheet-contract' },
+            h('h3', { id: 'task-sheet-contract' }, 'Task contract'),
+            contract.map((c) =>
+              h('div', { key: c.key, className: 'contract-field' },
+                h('h4', null, c.label),
+                c.key === 'acceptance'
+                  ? h('ul', { className: 'contract-checklist' }, c.lines.map((l, i) => h('li', { key: i }, l)))
+                  : c.lines.length === 1
+                    ? h('p', null, c.lines[0])
+                    : h('ul', null, c.lines.map((l, i) => h('li', { key: i }, l))))),
+          ),
       h(
         'section',
         { className: 'sheet-section', 'aria-labelledby': 'task-sheet-diff' },
         h('h3', { id: 'task-sheet-diff' }, 'Diff'),
+        sourceLabel ? h('p', { className: 'diff-source' }, sourceLabel) : null,
         diffContent ?? (diff === null
           ? h('p', { role: 'status' }, 'Loading diff…')
           : diff === ''
-            ? h('p', null, 'No diff recorded for this task yet.')
+            ? h('p', null, 'No changes on the task branch yet.')
             : h('div', { className: 'diff-viewer', role: 'group', 'aria-label': `Diff for ${task.id}` }, diff)),
       ),
       h(

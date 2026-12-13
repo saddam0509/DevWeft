@@ -1,7 +1,8 @@
 // Sparkline series (M9-01 correction 1): tiny pure helpers that turn
-// run counts into a polyline. A tile with no history renders a flat
-// baseline rather than inventing a trend — `sparklinePoints` returns
-// null for an empty series so the view can skip the svg entirely.
+// a REAL run-count series into a polyline. A tile with no series
+// renders nothing — `sparklinePoints` returns null for an empty
+// series so the view can skip the svg entirely. R-H01: nothing is
+// ever derived from a tile total to fake a trend (see bottom).
 
 export interface SparkPoint {
   x: number;
@@ -38,21 +39,7 @@ export function sparklinePointsAttr(points: readonly SparkPoint[]): string {
   return points.map((p) => `${p.x},${p.y}`).join(' ');
 }
 
-/**
- * Derive a short series for a stat tile from a seed total: the tile's
- * recent buckets. Kept deliberately dumb — the dashboard fixture is
- * sample data, and a live series would ride in on the dashboard
- * payload; until then the tile shows its seed-derived shape only.
- */
-export function seedSeries(total: number, buckets = 6): number[] {
-  if (!Number.isFinite(total) || total <= 0) return [];
-  const out: number[] = [];
-  let rest = Math.round(total);
-  for (let i = buckets - 1; i > 0; i -= 1) {
-    const take = Math.max(0, Math.round(rest / (i + 1)));
-    out.push(take);
-    rest -= take;
-  }
-  out.push(rest);
-  return out;
-}
+// R-H01 / MM-14: the Overview no longer derives a tile series from the
+// tile total (`seedSeries` deleted — a fabricated trend is worse than
+// none; DESIGN §06 "No fabricated values"). `sparklinePoints` stays
+// mechanical: callers pass a REAL endpoint series or nothing.

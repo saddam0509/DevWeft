@@ -79,3 +79,11 @@ test('hub read-only session hides Test and explains (scenario: Per-provider Test
   assert.doesNotMatch(html, /aria-label="Test OmniRoute"/);
   assert.match(html, /Read-only session/);
 });
+
+// R-H01 / OP-8: no quota percent exists on the hub contract — every
+// row states it plainly instead of implying a health figure.
+test('every hub row shows "quota — unknown", never a percentage (scenario: Unknown quota is labelled, not percentaged)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderHub();
+  assert.match(html, /quota — unknown/);
+  assert.doesNotMatch(html, /quota used \d+%|quota: \d+%/);
+});

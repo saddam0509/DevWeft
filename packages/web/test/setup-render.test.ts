@@ -134,6 +134,15 @@ test('detect failure shows the server message with retry (scenario: Hub empty an
   assert.match(html, /Retry detection/);
 });
 
+// R-H01 / OP-2: first-use terms are glossed where they appear
+// (scenario: Wizard glosses first-use terms).
+test('detect step glosses gateway, overlay and lease at first use (scenario: Wizard glosses first-use terms)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderWizard();
+  assert.match(html, /gateway connect[s]? DevWeft to model|connects DevWeft to model providers/i);
+  assert.match(html, /overlay is your reviewed/);
+  assert.match(html, /lease is a time-limited claim/);
+});
+
 test('recipe plan renders diff-style changes, missing items and unverified free (scenario: Recipe plan shows changes, missing items and unverified free models before apply)', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await renderWizard({
     step: 'recipe',

@@ -111,6 +111,13 @@ export function healthLabel(row: ProviderRow): string {
   return 'Not reachable';
 }
 
+/**
+ * Honest quota line (R-H01 / OP-8): the discovery/overlay contract
+ * reports no quota percent today, so the row states "quota —
+ * unknown" plainly instead of implying health or a figure.
+ */
+export const PROVIDER_QUOTA_UNKNOWN_LABEL = 'quota — unknown';
+
 /** Contextual empty-state copy for the hub (project-free: providers are machine-wide). */
 export const PROVIDERS_EMPTY_MESSAGE = 'No providers detected on this machine yet.';
 export const PROVIDERS_EMPTY_HINT = 'devweft setup detect --refresh';

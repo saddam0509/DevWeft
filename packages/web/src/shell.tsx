@@ -19,7 +19,13 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { SECTION_IDS, BOTTOM_BAR_REST, type SectionId } from './sections.ts';
+import {
+  SECTION_GROUPS,
+  SECTION_PINNED_FIRST,
+  SECTION_PINNED_LAST,
+  BOTTOM_BAR_REST,
+  type SectionId,
+} from './sections.ts';
 import { SECTION_LABELS } from './palette.ts';
 import { SECTION_ICONS } from './section-icons.ts';
 import { BottomBar } from './bottom-bar.ts';
@@ -88,11 +94,22 @@ export function Sidebar({
   onToggleCollapse: () => void;
   onSelect: (id: SectionId) => void;
 }) {
+  // R-H01 / MM-14: DESIGN §06 groups. Headings are landmarks only —
+  // they never hide a section; collapsed mode drops the headings and
+  // keeps the aria labels on the icon buttons.
+  const item = (id: SectionId) => (
+    <NavItem key={id} id={id} current={current === id} collapsed={collapsed} onSelect={onSelect} />
+  );
   return (
     <nav className="sidebar" data-collapsed={collapsed ? 'true' : 'false'} aria-label="Primary">
-      {SECTION_IDS.map((id) => (
-        <NavItem key={id} id={id} current={current === id} collapsed={collapsed} onSelect={onSelect} />
+      {SECTION_PINNED_FIRST.map(item)}
+      {SECTION_GROUPS.map((group) => (
+        <div key={group.id} role="group" aria-label={group.label} className="nav-group">
+          {collapsed ? null : <p className="nav-group-heading" aria-hidden="true">{group.label}</p>}
+          {group.sections.map(item)}
+        </div>
       ))}
+      {SECTION_PINNED_LAST.map(item)}
       <button
         type="button"
         className="nav-item collapse-toggle"
@@ -203,16 +220,6 @@ function HeaderOverflow({
           <ThemeToggle theme={theme} onToggle={() => { onToggleTheme(); setOpen(false); }} />
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/** Fixed aurora background layer (correction 1). */
-export function AuroraLayer() {
-  return (
-    <div className="aurora-layer" aria-hidden="true">
-      <div className="aurora-blob aurora-violet" />
-      <div className="aurora-blob aurora-teal" />
     </div>
   );
 }
@@ -479,20 +486,29 @@ export function MoreSheet({
           </button>
         </div>
         <ul className="more-sheet-list">
-          {BOTTOM_BAR_REST.map((id) => {
-            const Icon = SECTION_ICONS[id];
-            return (
-              <li key={id}>
-                <button
-                  type="button"
-                  aria-current={current === id ? 'page' : undefined}
-                  onClick={() => { onSelect(id); onClose(); }}
-                >
-                  <Icon size={18} aria-hidden="true" /> {SECTION_LABELS[id]}
-                </button>
-              </li>
-            );
-          })}
+          {/* R-H01: the More sheet follows the sidebar groups (pinned
+              Overview first, groups, pinned About last). BOTTOM_BAR_REST
+              membership is unchanged — only the presentation groups. */}
+          {[
+            ...SECTION_PINNED_FIRST,
+            ...SECTION_GROUPS.flatMap((g) => g.sections),
+            ...SECTION_PINNED_LAST,
+          ]
+            .filter((id) => (BOTTOM_BAR_REST as readonly SectionId[]).includes(id))
+            .map((id) => {
+              const Icon = SECTION_ICONS[id];
+              return (
+                <li key={id}>
+                  <button
+                    type="button"
+                    aria-current={current === id ? 'page' : undefined}
+                    onClick={() => { onSelect(id); onClose(); }}
+                  >
+                    <Icon size={18} aria-hidden="true" /> {SECTION_LABELS[id]}
+                  </button>
+                </li>
+              );
+            })}
           <li>
             <button type="button" onClick={() => { onClose(); onOpenPalette(); }}>
               <Command size={18} aria-hidden="true" /> Search <span className="palette-kbd">⌘K</span>
@@ -608,7 +624,6 @@ export function AppShell({
       {/* M12-01 skip link (WCAG 2.2 Bypass Blocks): first tab stop,
           visually hidden until focused, moves focus to <main>. */}
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <AuroraLayer />
       <TopBar
         projects={projects}
         currentProject={currentProject}

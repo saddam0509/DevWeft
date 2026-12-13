@@ -213,3 +213,76 @@ test('state labels pair every state with a word, never colour alone', async () =
   assert.equal(mod.stateMeta('done').className, 'state-done');
   assert.equal(mod.stateMeta('something-else').className, 'state-neutral');
 });
+
+// R-H01 / MM-14 (DESIGN §06, web-ui delta "Overview metrics come only
+// from real counts"): the four tiles read taskCounts; an absent state
+// is unknown, never a guessed zero; tiles drill into Tasks.
+test('overviewMetrics: absent state renders unknown, never a guessed zero (scenario: Absent state renders unknown)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  const metrics = mod.overviewMetrics(makeDashboard({ taskCounts: { running: 2, done: 7 } }));
+  const byKey = Object.fromEntries(metrics.map((m) => [m.key, m]));
+  assert.equal(byKey.verified?.value, 7);
+  assert.equal(byKey.running?.value, 2);
+  // taskCounts groups real rows: a missing state beside real counts is a true 0.
+  assert.equal(byKey.review?.value, 0);
+  assert.equal(byKey.blocked?.value, 0);
+  // No task data at all: unknown, never a guessed zero.
+  const empty = Object.fromEntries(mod.overviewMetrics(makeDashboard({ taskCounts: {} })).map((m) => [m.key, m]));
+  assert.equal(empty.verified?.value, null);
+  assert.equal(empty.blocked?.value, null);
+});
+
+test('overviewMetrics: ready reviews drills into awaiting-review; blocked drills into blocked (scenario: Metric drills into Tasks)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  const metrics = mod.overviewMetrics(makeDashboard({ taskCounts: { 'awaiting-review': 3, blocked: 1, completed: 4 } }));
+  const byKey = Object.fromEntries(metrics.map((m) => [m.key, m]));
+  assert.equal(byKey.review?.value, 3);
+  assert.equal(byKey.review?.drillState, 'awaiting-review');
+  assert.equal(byKey.blocked?.value, 1);
+  assert.equal(byKey.blocked?.drillState, 'blocked');
+  assert.equal(byKey.verified?.value, 4);
+});
+
+test('attentionItems: review + blocked + latest escalation, honest empty (scenario: Escalation appears once with its reason)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  assert.deepEqual(mod.attentionItems(makeDashboard({})), []);
+  const items = mod.attentionItems(makeDashboard({
+    taskCounts: { 'awaiting-review': 2, blocked: 1 },
+    recentEscalations: [{ taskId: 't-9', at: '2026-12-11T09:00:00Z', reason: 'quota exhausted' }],
+  }));
+  assert.deepEqual(items.map((i) => i.key), ['review', 'blocked', 'escalation']);
+  assert.match(items[2]?.text ?? '', /t-9/);
+  assert.match(items[2]?.text ?? '', /quota exhausted/);
+  assert.equal(items[2]?.taskId, 't-9');
+});
+
+test('providerHealthCopy: healthy=true is "signed in", never optimistic Healthy (scenario: Quota never claims healthy without telemetry)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  const signedIn = mod.providerHealthCopy({ id: 'omniroute', healthy: true, quotaUsedPct: null });
+  assert.match(signedIn.label, /Signed in/);
+  assert.doesNotMatch(signedIn.label, /^Healthy$/);
+  assert.equal(mod.providerHealthCopy({ id: 'x', healthy: false, quotaUsedPct: null }).label, 'Limit paused');
+  assert.equal(mod.providerHealthCopy({ id: 'y', healthy: null, quotaUsedPct: null }).label, 'Unknown');
+});
+
+// R-H01 correction round 3: an unknown tile value renders a SHORT
+// dash plus a VISIBLE "unknown" word — never a full-width bar that
+// reads as a loading skeleton — and the same words carry the
+// accessible name. StatTile lives in primitives.tsx (needs React DOM,
+// which node --test skips here); pin the CSS hooks + the accessible
+// naming contract at source level, the same way ui-premium pins the
+// shell CSS. The Playwright sweep shows it rendered.
+test('unknown metric renders a short dash plus a visible "unknown" sublabel, with the same accessible name (scenario: Absent state renders unknown)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const prim = readFileSync(new URL('../src/primitives.tsx', import.meta.url), 'utf8');
+  const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  // Visible word (a plain sibling span, NOT sr-only) + short dash.
+  assert.match(prim, /className="stat-unknown-word"/);
+  assert.match(prim, /unknownLabel \?\? 'unknown'/);
+  assert.doesNotMatch(prim, /className="sr-only">unknown/);
+  // Accessible name carries label + the same unknown word.
+  assert.match(prim, /aria-label=\{`\$\{label\}: \$\{unknownWord\}`\}/);
+  // The dash span is inline-flex (short), never a block bar.
+  assert.match(styles, /\.stat-value-unknown\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(styles, /\.stat-unknown-word\s*\{[^}]*color:\s*var\(--text-muted\)/);
+});

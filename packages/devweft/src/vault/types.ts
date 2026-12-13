@@ -28,6 +28,7 @@ export type VaultCommandRunner = (
   file: string,
   args: readonly string[],
   input?: string | undefined,
+  env?: Readonly<Record<string, string | undefined>> | undefined,
 ) => { status: number; stdout: string; stderr: string };
 
 /**

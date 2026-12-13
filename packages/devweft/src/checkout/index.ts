@@ -39,6 +39,15 @@ export interface Checkout {
   path: string;
   /** `task/<id>-<slug>`. */
   branch: string;
+  /**
+   * Resolved start-point commit SHA the task branch was created from
+   * (R-M04, #115): the explicit `baseRef` resolved to a commit, or the
+   * repository HEAD when none was given. Callers persist it so the
+   * completion leak scan can diff `<baseSha>...HEAD` even though the task
+   * row's `baseRef` is usually null. On resume this is the existing
+   * branch tip — the caller must not overwrite a recorded value with it.
+   */
+  baseSha?: string | undefined;
   /** Absolute path of the main repository the clone borrows objects from. */
   repositoryPath: string;
   /** Main object store path (read-only mount): `<repo>/.git/objects`, or `<repo>/objects` when bare. */
@@ -280,17 +289,29 @@ export function createCheckoutProvider(options: CheckoutFactoryOptions = {}): Ch
     return git(['-C', repositoryPath, 'rev-parse', '--verify', '--quiet', ref]).status === 0;
   }
 
-  function describe(input: CreateCheckoutInput, branch: string, path: string): Checkout {
+  function describe(input: CreateCheckoutInput, branch: string, path: string, baseSha?: string | undefined): Checkout {
     const repositoryPath = resolve(input.repositoryPath);
     const objectsPath = objectsPathFor(repositoryPath);
     return {
       path,
       branch,
+      ...(baseSha !== undefined ? { baseSha } : {}),
       repositoryPath,
       objectsPath,
       writablePaths: [path],
       readOnlyPaths: [objectsPath],
     };
+  }
+
+  /**
+   * Resolve a ref to a commit SHA in the (trusted) repository. Throws when
+   * the ref does not resolve — callers treat that as unavailable, never as
+   * an empty/guessed base (R-M04).
+   */
+  function resolveCommitSha(repositoryPath: string, ref: string): string {
+    const sha = gitOk(['-C', repositoryPath, 'rev-parse', '--verify', `${ref}^{commit}`]).trim();
+    if (sha === '') throw new Error(`base ref ${ref} did not resolve to a commit in ${repositoryPath}`);
+    return sha;
   }
 
   async function create(input: CreateCheckoutInput): Promise<Checkout> {
@@ -333,9 +354,18 @@ export function createCheckoutProvider(options: CheckoutFactoryOptions = {}): Ch
     // branch in its namespace (ADR-028). `main` and protected branches are
     // never written. An existing task branch is reused as-is.
     const branchRef = `refs/heads/${branch}`;
+    // R-M04 (#115): resolve the start point to a commit SHA before creating
+    // the branch, and return it so the caller can record it on the task row.
+    // A branch that already exists (recreated checkout) yields its current
+    // tip: recording semantics for resume are the caller's (never overwrite
+    // an already-recorded base).
+    let baseSha: string;
     if (!refExists(repositoryPath, branchRef)) {
       const startPoint = input.baseRef ?? gitOk(['-C', repositoryPath, 'rev-parse', 'HEAD']).trim();
-      gitOk(['-C', repositoryPath, 'update-ref', branchRef, startPoint]);
+      baseSha = resolveCommitSha(repositoryPath, startPoint);
+      gitOk(['-C', repositoryPath, 'update-ref', branchRef, baseSha]);
+    } else {
+      baseSha = resolveCommitSha(repositoryPath, branchRef);
     }
 
     mkdirSync(dirname(path), { recursive: true });
@@ -364,7 +394,7 @@ export function createCheckoutProvider(options: CheckoutFactoryOptions = {}): Ch
       throw new Error(`shared clone alternates point at ${resolved}, expected the main object store ${objectsPath}`);
     }
 
-    return describe(input, branch, path);
+    return describe(input, branch, path, baseSha);
   }
 
   async function remove(checkout: Checkout): Promise<void> {

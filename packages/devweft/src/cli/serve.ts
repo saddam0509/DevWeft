@@ -700,6 +700,19 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'failed', reason: `checkout-failed: ${reason}` };
     }
 
+    // R-M04 (#115) correction: record the resolved base commit on the task
+    // row (existing `base_ref` column; only while still null) so the
+    // completion leak scan diffs the real range instead of refusing a
+    // task created without an explicit base ref. Best-effort: the scan's
+    // merge-base fallback covers a failed recording for legacy rows.
+    if (checkout.baseSha !== undefined && checkout.baseSha !== '') {
+      try {
+        store.recordTaskBaseRef(taskId, checkout.baseSha);
+      } catch {
+        // Recording is best-effort here; the scan falls back to merge-base.
+      }
+    }
+
     // Dispatch-time skill activation (M3-08, ADR-024; design decisions 1–3):
     // after the checkout exists and before `backend.start`, activate each
     // selected skill through the one controller registry. Any refusal
@@ -1657,13 +1670,34 @@ export class ServeHandler implements TaskCommandHandler {
     return createController(this.store, {
       policy,
       candidates: this.schedulerCandidates(candidates),
-      // M9-02 leak guard (ADR-041 decision 2): scan the task branch diff
-      // against the vault's stored secrets before `awaiting-review`.
-      // Findings name file and line only — never the secret.
-      leakGuard: ({ baseRef, checkoutPath }) =>
-        checkoutPath === null
-          ? []
-          : scanBranchDiff(checkoutPath, baseRef, this.vaultService.vaultSecrets()),
+      // M9-02 leak guard (ADR-041 decision 2; R-M04 #115): scan the task
+      // branch diff against the vault's stored secrets before
+      // `awaiting-review`. Findings name file and line only — never the
+      // secret. The scan fails closed: no checkout, no registered
+      // repository, or a checkout whose `.git` pointer fails validation
+      // (#114) is `unavailable`, which refuses completion — never a clean
+      // pass on an unscanned diff.
+      leakGuard: ({ projectId, baseRef, checkoutPath }) => {
+        if (checkoutPath === null) {
+          return {
+            status: 'unavailable' as const,
+            cause: 'missing-checkout',
+            detail: `no checkout path for project ${projectId}`,
+          };
+        }
+        const repositoryPath = this.store.getProject(projectId)?.repositoryPath;
+        if (repositoryPath === undefined) {
+          return {
+            status: 'unavailable' as const,
+            cause: 'no-repository',
+            detail: `no repository registered for project ${projectId} (checkout ${checkoutPath})`,
+          };
+        }
+        const scan = scanBranchDiff(checkoutPath, baseRef, this.vaultService.vaultSecrets(), { repositoryPath });
+        return scan.status === 'scanned'
+          ? { status: 'scanned' as const, findings: scan.findings }
+          : { status: 'unavailable' as const, cause: scan.reason, detail: scan.detail };
+      },
       checkoutPathFor: (projectId, taskId) => join(this.dataRootPath, 'checkouts', projectId, taskId),
       projects: [...this.projects.values()],
       capacity,

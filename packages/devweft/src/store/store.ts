@@ -799,6 +799,14 @@ export interface Store {
   getTask(id: string): TaskRow | null;
   listTasks(projectId: string): TaskRow[];
   updateTaskStatus(id: string, status: string): void;
+  /**
+   * Record the resolved base commit SHA on the task's `base_ref` column
+   * (R-M04, #115), only while it is still null — an explicit caller-supplied
+   * base ref or a previously recorded SHA is never overwritten. Returns
+   * `true` when this call recorded the value. The existing column fits, so
+   * no schema migration is needed.
+   */
+  recordTaskBaseRef(id: string, baseSha: string): boolean;
   addTaskDep(input: { projectId: string; taskId: string; dependsOnTaskId: string }): void;
   /** Compare-and-set acquire; `null` when a live lease exists for the task. */
   acquireLease(input: AcquireLeaseInput): Lease | null;
@@ -1733,6 +1741,14 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
     updateTaskStatus(id: string, status: string): void {
       assertOpen();
       db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?').run(status, now(), id);
+    },
+
+    recordTaskBaseRef(id: string, baseSha: string): boolean {
+      assertOpen();
+      const changed = db
+        .prepare('UPDATE tasks SET base_ref = ?, updated_at = ? WHERE id = ? AND base_ref IS NULL')
+        .run(baseSha, now(), id);
+      return Number(changed.changes) > 0;
     },
 
     addTaskDep(input: { projectId: string; taskId: string; dependsOnTaskId: string }): void {

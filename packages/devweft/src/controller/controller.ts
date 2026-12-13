@@ -495,23 +495,44 @@ export function createController(store: Store, options: ControllerOptions = {}):
 
   function completeTask(taskId: string, owner: string, token: number): TaskRow {
     store.assertFenced(taskId, owner, token);
-    // Leak guard (M9-02, ADR-041 decision 2): scanned BEFORE the
-    // transition transaction, following the append-then-throw refusal
+    // Leak guard (M9-02, ADR-041 decision 2; R-M04 #115): scanned BEFORE
+    // the transition transaction, following the append-then-throw refusal
     // pattern of `transition()` — an event appended inside a throwing
     // transaction would roll back with it. A hit refuses completion:
     // the task stays `running`, no review row is queued, and the refusal
-    // event names file and line only — never the secret.
+    // event names file and line only — never the secret. A scan that could
+    // not run at all (`unavailable`) refuses fail-closed the same way,
+    // recording the concrete cause — an unscanned diff is never clean.
     if (options.leakGuard) {
       const before = store.getTask(taskId);
       if (!before) throw new ValidationError(`task ${taskId} not found`);
       const checkoutPath = options.checkoutPathFor?.(before.projectId, taskId) ?? null;
-      const findings = options.leakGuard({
+      const scan = options.leakGuard({
         taskId,
         projectId: before.projectId,
         branch: before.branch ?? null,
         baseRef: before.baseRef ?? null,
         checkoutPath,
       });
+      if (scan.status === 'unavailable') {
+        store.appendEvent({
+          projectId: before.projectId,
+          taskId,
+          kind: 'transition-refused',
+          actor: owner,
+          payload: {
+            from: before.status,
+            to: 'awaiting-review',
+            reason: 'leak-scan-unavailable',
+            cause: scan.cause,
+            detail: scan.detail,
+          },
+        });
+        throw new IllegalTransitionError(
+          `leak-scan-unavailable (${scan.cause}): ${scan.detail}; task ${taskId} stays ${before.status} until the branch diff can be scanned`,
+        );
+      }
+      const findings = scan.findings;
       if (findings.length > 0) {
         const first = findings[0] as { file: string; line: number; kind: string };
         store.appendEvent({

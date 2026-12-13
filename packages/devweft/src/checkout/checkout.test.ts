@@ -127,6 +127,44 @@ test('create: task branch is created in main at the current HEAD by default, at 
   }
 });
 
+test('create: resolved base SHA is returned for the leak scan (R-M04 correction)', async () => {
+  const fx = makeFixture();
+  try {
+    const provider = createCheckoutProvider();
+    // Default: the repository HEAD at creation time.
+    const first = await provider.create({
+      repositoryPath: fx.main,
+      checkoutsRoot: fx.checkoutsRoot,
+      projectId: 'p',
+      taskId: 't-base',
+      slug: 'default',
+    });
+    assert.equal(first.baseSha, fx.mainSha);
+    // Explicit baseRef: resolved to that commit.
+    const second = await provider.create({
+      repositoryPath: fx.main,
+      checkoutsRoot: fx.checkoutsRoot,
+      projectId: 'p',
+      taskId: 't-base2',
+      slug: 'explicit',
+      baseRef: fx.mainSha,
+    });
+    assert.equal(second.baseSha, fx.mainSha);
+    // Resume returns no baseSha (branch tip is not the base); the caller
+    // must not overwrite a recorded value with it.
+    const resumed = await provider.create({
+      repositoryPath: fx.main,
+      checkoutsRoot: fx.checkoutsRoot,
+      projectId: 'p',
+      taskId: 't-base',
+      slug: 'default',
+    });
+    assert.equal(resumed.baseSha, undefined);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
 test('create: bare source repository resolves objects at <repo>/objects', async () => {
   const fx = makeFixture();
   const bare = join(fx.root, 'bare.git');

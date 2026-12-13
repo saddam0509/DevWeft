@@ -3,7 +3,7 @@
 // secrets and known key patterns. A hit names only the file and line —
 // never the secret value. Tests use fake keys only. Node built-ins only.
 import { existsSync } from 'node:fs';
-import { hardenedGitArgs, hardenedGitEnv } from '../checkout/index.ts';
+import { hardenedGitArgs, hardenedGitEnv, validateCheckoutGitDir } from '../checkout/index.ts';
 import { defaultVaultRunner } from './backends.ts';
 import type { VaultCommandRunner } from './types.ts';
 
@@ -78,29 +78,178 @@ export function scanDiffText(diff: string, secrets: readonly string[]): LeakFind
   return findings;
 }
 
+/** Why a branch diff could not be scanned (R-M04, #115). Safe to record. */
+export type LeakScanUnavailableReason =
+  | 'missing-checkout'
+  | 'missing-base-ref'
+  | 'git-failed'
+  | 'runner-threw'
+  | 'invalid-checkout'
+  | 'no-repository';
+
 /**
- * Scan a task branch's diff (`<baseRef>...HEAD`) in its checkout. No
- * checkout, no base ref, or a failed git run reports no findings — the
- * guard never invents a leak it cannot see.
+ * Outcome of scanning a task branch diff (R-M04, #115): either the diff was
+ * actually scanned (`scanned`, findings possibly empty), or it could not be
+ * scanned at all (`unavailable`, with a reason code and a detail naming
+ * only paths, refs and exit statuses — never a secret value, diff text, or
+ * git stderr). Callers MUST fail closed on `unavailable`: an empty findings
+ * list is only clean when the status is `scanned`.
+ */
+export type LeakScanResult =
+  | { status: 'scanned'; findings: LeakFinding[] }
+  | { status: 'unavailable'; reason: LeakScanUnavailableReason; detail: string };
+
+function unavailable(reason: LeakScanUnavailableReason, detail: string): LeakScanResult {
+  return { status: 'unavailable', reason, detail };
+}
+
+/**
+ * Scan a task branch's diff (`<baseRef>...HEAD`) in its checkout. A missing
+ * checkout, a failed or throwing git run, or a checkout whose `.git` entry
+ * fails validation returns `unavailable` — never an empty findings list that
+ * looks like a clean scan (R-M04, #115).
+ *
+ * When `options.repositoryPath` is supplied, the checkout pointer
+ * validation from #114 (`validateCheckoutGitDir`) runs before any host git;
+ * a tampered pointer is `unavailable`/`invalid-checkout` and no git runs.
+ *
+ * A null/blank `baseRef` (legacy tasks created before the resolved base SHA
+ * was recorded at checkout creation) falls back to the merge-base of the
+ * checkout HEAD and the repository HEAD — the repository HEAD is resolved
+ * to a commit in the trusted repository first, then `git merge-base` runs
+ * in the (validated) checkout through the hardened runner — and the diff
+ * scans against that. Only when the fallback also cannot run is the result
+ * `unavailable`/`missing-base-ref` — still fail-closed, never a silent
+ * clean pass.
  */
 export function scanBranchDiff(
   checkoutPath: string,
   baseRef: string | null,
   secrets: readonly string[],
-  options: { runner?: VaultCommandRunner | undefined; gitPath?: string | undefined } = {},
-): LeakFinding[] {
-  if (baseRef === null || baseRef.trim() === '') return [];
-  if (!existsSync(checkoutPath)) return [];
+  options: {
+    runner?: VaultCommandRunner | undefined;
+    gitPath?: string | undefined;
+    repositoryPath?: string | undefined;
+  } = {},
+): LeakScanResult {
+  if (!existsSync(checkoutPath)) {
+    return unavailable('missing-checkout', `checkout not found at ${checkoutPath}`);
+  }
+  if (options.repositoryPath !== undefined) {
+    try {
+      validateCheckoutGitDir(checkoutPath, options.repositoryPath);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'checkout pointer validation failed';
+      return unavailable('invalid-checkout', detail);
+    }
+  }
   const runner = options.runner ?? defaultVaultRunner;
   const gitPath = options.gitPath ?? (existsSync('/usr/bin/git') ? '/usr/bin/git' : 'git');
-  const args = hardenedGitArgs(['-C', checkoutPath, 'diff', '--no-color', `${baseRef}...HEAD`], { diff: true });
   const env = hardenedGitEnv();
+  // R-M04 (#115) correction: a task created without an explicit base ref has
+  // none recorded (legacy rows). Derive the branch base lazily from the
+  // merge-base of the checkout HEAD and the repository HEAD; today's serve
+  // path records the resolved SHA at checkout creation, so this is only the
+  // legacy fallback. If derivation also fails, still fail closed as
+  // missing-base-ref.
+  let effectiveBase:
+    | { ok: true; ref: string }
+    | { ok: false; result: LeakScanResult };
+  if (baseRef !== null && baseRef.trim() !== '') {
+    effectiveBase = { ok: true, ref: baseRef.trim() };
+  } else if (options.repositoryPath === undefined || options.repositoryPath.trim() === '') {
+    effectiveBase = {
+      ok: false,
+      result: unavailable(
+        'missing-base-ref',
+        `no base ref recorded for checkout ${checkoutPath} and no repository supplied for the merge-base fallback`,
+      ),
+    };
+  } else {
+    // Merge-base of the checkout HEAD and the *repository* HEAD: first
+    // resolve the repository HEAD to a commit in the trusted repository
+    // (it is not on the agent-writable checkout, so no hardened argv is
+    // needed), then run merge-base in the (already validated) checkout.
+    // A path is never passed where git expects a commit.
+    let repositoryHeadSha: string | undefined;
+    let headErrorName: string | undefined;
+    let headStatus: number | undefined;
+    try {
+      const head = runner(
+        gitPath,
+        ['-C', options.repositoryPath, 'rev-parse', '--verify', 'HEAD^{commit}'],
+        undefined,
+        env,
+      );
+      headStatus = head.status;
+      if (head.status === 0) repositoryHeadSha = (head.stdout ?? '').trim();
+    } catch (err) {
+      headErrorName = err instanceof Error ? err.name : 'Error';
+    }
+    let mergeBase: { status: number; stdout: string } | undefined;
+    let mergeBaseErrorName: string | undefined;
+    if (repositoryHeadSha !== undefined && repositoryHeadSha !== '') {
+      try {
+        mergeBase = runner(
+          gitPath,
+          hardenedGitArgs(['-C', checkoutPath, 'merge-base', 'HEAD', repositoryHeadSha]),
+          undefined,
+          env,
+        );
+      } catch (err) {
+        mergeBaseErrorName = err instanceof Error ? err.name : 'Error';
+      }
+    }
+    const sha = (mergeBase?.stdout ?? '').trim();
+    if (headErrorName !== undefined) {
+      effectiveBase = {
+        ok: false,
+        result: unavailable(
+          'missing-base-ref',
+          `no base ref recorded for checkout ${checkoutPath}; merge-base fallback runner threw (${headErrorName})`,
+        ),
+      };
+    } else if (repositoryHeadSha === undefined || repositoryHeadSha === '') {
+      effectiveBase = {
+        ok: false,
+        result: unavailable(
+          'missing-base-ref',
+          `no base ref recorded for checkout ${checkoutPath}; repository HEAD resolution exited ${headStatus ?? 'unknown'}`,
+        ),
+      };
+    } else if (mergeBaseErrorName !== undefined) {
+      effectiveBase = {
+        ok: false,
+        result: unavailable(
+          'missing-base-ref',
+          `no base ref recorded for checkout ${checkoutPath}; merge-base fallback runner threw (${mergeBaseErrorName})`,
+        ),
+      };
+    } else if (mergeBase?.status === 0 && sha !== '') {
+      effectiveBase = { ok: true, ref: sha };
+    } else {
+      effectiveBase = {
+        ok: false,
+        result: unavailable(
+          'missing-base-ref',
+          `no base ref recorded for checkout ${checkoutPath}; merge-base fallback exited ${mergeBase?.status ?? 'unknown'} with no base commit`,
+        ),
+      };
+    }
+  }
+  if (!effectiveBase.ok) return effectiveBase.result;
+  const diffBase = effectiveBase.ref;
+  const args = hardenedGitArgs(['-C', checkoutPath, 'diff', '--no-color', `${diffBase}...HEAD`], { diff: true });
   let res: { status: number; stdout: string };
   try {
     res = runner(gitPath, args, undefined, env);
-  } catch {
-    return [];
+  } catch (err) {
+    // Only the error name: a message could quote command output (a secret).
+    const name = err instanceof Error ? err.name : 'Error';
+    return unavailable('runner-threw', `git runner threw (${name}) while scanning ${checkoutPath} against ${diffBase}`);
   }
-  if (res.status !== 0) return [];
-  return scanDiffText(res.stdout, secrets);
+  if (res.status !== 0) {
+    return unavailable('git-failed', `git diff exited ${res.status} while scanning ${checkoutPath} against ${diffBase}`);
+  }
+  return { status: 'scanned', findings: scanDiffText(res.stdout, secrets) };
 }

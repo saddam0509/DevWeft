@@ -3,6 +3,7 @@
 // secrets and known key patterns. A hit names only the file and line —
 // never the secret value. Tests use fake keys only. Node built-ins only.
 import { existsSync } from 'node:fs';
+import { hardenedGitArgs, hardenedGitEnv } from '../checkout/index.ts';
 import { defaultVaultRunner } from './backends.ts';
 import type { VaultCommandRunner } from './types.ts';
 
@@ -92,9 +93,11 @@ export function scanBranchDiff(
   if (!existsSync(checkoutPath)) return [];
   const runner = options.runner ?? defaultVaultRunner;
   const gitPath = options.gitPath ?? (existsSync('/usr/bin/git') ? '/usr/bin/git' : 'git');
+  const args = hardenedGitArgs(['-C', checkoutPath, 'diff', '--no-color', `${baseRef}...HEAD`], { diff: true });
+  const env = hardenedGitEnv();
   let res: { status: number; stdout: string };
   try {
-    res = runner(gitPath, ['-C', checkoutPath, 'diff', '--no-color', `${baseRef}...HEAD`]);
+    res = runner(gitPath, args, undefined, env);
   } catch {
     return [];
   }

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createCheckoutProvider, objectsPathFor, type GitRunResult, type GitRunner } from './index.ts';
+import { createCheckoutProvider, hardenedGitArgs, hardenedGitEnv, NULL_DEVICE, objectsPathFor, validateCheckoutGitDir, type GitRunResult, type GitRunner } from './index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 
 const linuxOnly = process.platform !== 'linux';
@@ -258,6 +258,119 @@ test('git is spawned with an argument array and no shell (runner receives argv)'
     assert.ok(!cloneCall.args.some((a) => a.includes('&&') || a.includes(';') || a.includes('|')));
     // No git gc --prune anywhere.
     assert.ok(!seen.some((c) => c.args.includes('gc')), 'provider must never run git gc');
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+// ---------- host-git hardening (R-M03, #114) ----------
+
+test('hardenedGitArgs prepends fsmonitor/hooks/ssh/pager neutralizers; diff adds no-ext-diff', () => {
+  assert.deepEqual(
+    hardenedGitArgs(['-C', '/x', 'status']),
+    ['-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${NULL_DEVICE}`, '-c', 'core.sshCommand=false', '-c', 'core.pager=cat', '-C', '/x', 'status'],
+  );
+  const diff = hardenedGitArgs(['-C', '/x', 'diff', 'HEAD'], { diff: true });
+  assert.ok(diff.includes('--no-ext-diff'));
+  assert.ok(diff.includes('--no-textconv'));
+  const sub = diff.indexOf('diff');
+  assert.ok(diff.indexOf('--no-ext-diff') === sub + 1, 'diff flags must follow the subcommand (they are diff options)');
+  assert.ok(diff.indexOf('-C') > diff.indexOf('core.pager=cat'), '-c prefix must precede -C/subcommand');
+  const env = hardenedGitEnv({ PATH: '/usr/bin' });
+  assert.equal(env.PATH, '/usr/bin');
+  assert.equal(env.GIT_CONFIG_NOSYSTEM, '1');
+  assert.equal(env.GIT_CONFIG_GLOBAL, NULL_DEVICE);
+  assert.equal(env.GIT_TERMINAL_PROMPT, '0');
+  assert.equal(env.GIT_OPTIONAL_LOCKS, '0');
+});
+
+test('resume refuses a tampered .git pointer before any git runs; agent program never fires', async () => {
+  const fx = makeFixture();
+  try {
+    const provider = createCheckoutProvider();
+    const input = { repositoryPath: fx.main, checkoutsRoot: fx.checkoutsRoot, projectId: 'p', taskId: 't10', slug: 'hostile' };
+    const checkout = await provider.create(input);
+    // Agent replaces .git with a pointer to a foreign git dir outside the
+    // repo's worktrees area, whose config names an fsmonitor script.
+    const foreign = join(fx.root, 'foreign');
+    mkdirSync(join(foreign, 'objects', 'info'), { recursive: true });
+    writeFileSync(join(foreign, 'HEAD'), 'ref: refs/heads/main\n');
+    const marker = join(fx.root, 'MARKER_PTR');
+    const script = join(fx.root, 'fsm.sh');
+    writeFileSync(script, `#!/bin/sh\ntouch ${marker}\nprintf 'tok\\0'\n`);
+    chmodSync(script, 0o755);
+    writeFileSync(join(foreign, 'config'), `[core]\n\tfsmonitor = ${script}\n`);
+    writeFileSync(join(foreign, 'objects', 'info', 'alternates'), `${join(fx.main, '.git', 'objects')}\n`);
+    rmSync(join(checkout.path, '.git'), { recursive: true, force: true });
+    writeFileSync(join(checkout.path, '.git'), `gitdir: ${foreign}\n`);
+
+    const seen: string[][] = [];
+    const realRunner: GitRunner = (args, opts2) => {
+      seen.push(args);
+      const r = spawnSync('git', args, { cwd: opts2?.cwd, encoding: 'utf8', env: gitEnv });
+      return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+    };
+    const guarded = createCheckoutProvider({ gitRunner: realRunner });
+    await assert.rejects(guarded.create(input), /outside the expected worktrees area/);
+    assert.deepEqual(seen, [], 'no git command must run after pointer validation fails');
+    assert.equal(existsSync(marker), false, 'agent fsmonitor script must not execute');
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('resume refuses a symlinked .git (lstat, never follows)', async () => {
+  const fx = makeFixture();
+  try {
+    const provider = createCheckoutProvider();
+    const input = { repositoryPath: fx.main, checkoutsRoot: fx.checkoutsRoot, projectId: 'p', taskId: 't11', slug: 'sym' };
+    const checkout = await provider.create(input);
+    const target = join(fx.main, '.git');
+    rmSync(join(checkout.path, '.git'), { recursive: true, force: true });
+    symlinkSync(target, join(checkout.path, '.git'), 'dir');
+    await assert.rejects(provider.create(input), /symlink/);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('genuine shared clone passes validation; gitdir pointer inside worktrees area passes', async () => {
+  const fx = makeFixture();
+  try {
+    const provider = createCheckoutProvider();
+    const input = { repositoryPath: fx.main, checkoutsRoot: fx.checkoutsRoot, projectId: 'p', taskId: 't12', slug: 'ok' };
+    const checkout = await provider.create(input);
+    assert.doesNotThrow(() => validateCheckoutGitDir(checkout.path, fx.main));
+    // A gitdir pointer resolving inside <repo>/.git/worktrees/ is accepted.
+    const gitdir = join(fx.main, '.git', 'worktrees', 'fake');
+    mkdirSync(gitdir, { recursive: true });
+    rmSync(join(checkout.path, '.git'), { recursive: true, force: true });
+    writeFileSync(join(checkout.path, '.git'), `gitdir: ${gitdir}\n`);
+    assert.doesNotThrow(() => validateCheckoutGitDir(checkout.path, fx.main));
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('tampered core.fsmonitor in checkout config does not execute during hardened host ops', async () => {
+  const fx = makeFixture();
+  try {
+    const provider = createCheckoutProvider();
+    const input = { repositoryPath: fx.main, checkoutsRoot: fx.checkoutsRoot, projectId: 'p', taskId: 't13', slug: 'fsmon' };
+    const checkout = await provider.create(input);
+    const marker = join(fx.root, 'MARKER_FSMON');
+    const script = join(fx.root, 'fsm.sh');
+    writeFileSync(script, `#!/bin/sh\ntouch ${marker}\nprintf 'tok\\0'\n`);
+    chmodSync(script, 0o755);
+    // Agent writes its script into the checkout config (the attack).
+    git(checkout.path, 'config', 'core.fsmonitor', script);
+    // Host ops: resume rev-parse must succeed hardened, without executing.
+    const resumed = await provider.create(input);
+    assert.equal(resumed.path, checkout.path);
+    const status = spawnSync('git', hardenedGitArgs(['-C', checkout.path, 'status', '--porcelain']), { encoding: 'utf8', env: hardenedGitEnv(gitEnv) });
+    assert.equal(status.status, 0);
+    assert.equal(existsSync(marker), false, 'agent fsmonitor script must not execute on the host');
+    git(checkout.path, 'config', '--unset', 'core.fsmonitor');
   } finally {
     rmSync(fx.root, { recursive: true, force: true });
   }

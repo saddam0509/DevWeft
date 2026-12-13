@@ -19,8 +19,8 @@ const FALLBACK_DETAIL =
   'encrypted-file fallback: secrets are stored AES-256-GCM encrypted with a key derived from your passphrase (weaker than the OS keychain; losing the passphrase loses these keys)';
 
 /** Default runner: spawn the tool with `input` on stdin; no shell. */
-export const defaultVaultRunner: VaultCommandRunner = (file, args, input) => {
-  const res = spawnSync(file, [...args], { input: input ?? '', encoding: 'utf8' });
+export const defaultVaultRunner: VaultCommandRunner = (file, args, input, env) => {
+  const res = spawnSync(file, [...args], { input: input ?? '', encoding: 'utf8', env: env ?? process.env });
   if (res.error) throw res.error;
   return { status: res.status ?? 1, stdout: res.stdout ?? '', stderr: res.stderr ?? '' };
 };

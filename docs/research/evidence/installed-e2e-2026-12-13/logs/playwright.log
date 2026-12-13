@@ -1,0 +1,454 @@
+UI_URL_HOSTONLY http://127.0.0.1:35039/ui?t=REDACTED
+PASS browser-open url=http://127.0.0.1:35039/ title=DevWeft
+PASS landing-visible Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Dashboard | 0 | Agents running now | 0 | Awaiting review | 0 | Free-model runs | 0 | Paid-model runs |  LIVE A
+---BODY0---
+Skip to main content
+DevWeft
+disposable
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Dashboard
+0
+Agents running now
+0
+Awaiting review
+0
+Free-model runs
+0
+Paid-model runs
+ LIVE AGENTS
+
+No agents are running.
+
+Draft
+1
+
+1 tasks — view in Tasks
+
+ready
+1
+
+1 tasks — view in Tasks
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+
+TokenEconomizer is not reporting yet. Enable it under Setup > Agent plugins, then its own measurements for each project appear here.
+
+devweft setup plugins
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+PASS? d1-tasks-no-project clicked=true raw400=false emptyGuidance=false snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Tasks | All | 2 | Draft | 1 | ready | 1 | New task | TASK	STATE	MODE
+---TASKS FIRST VIEW---
+Skip to main content
+DevWeft
+disposable
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Tasks
+All
+2
+Draft
+1
+ready
+1
+New task
+TASK	STATE	MODEL	ROLE	ATTEMPT	UPDATED
+R-L01 installed-e2e refresh task — R-L01 installed-e2e refresh task	
+Draft
+	—	worker	attempt 0	1 min ago
+rl01-refresh — R-L01 installed refresh task	
+ready
+	—	worker	attempt 0	58 seconds ago
+---TASKS AFTER SELECT---
+Skip to main content
+DevWeft
+disposable
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Tasks
+All
+2
+Draft
+1
+ready
+1
+New task
+TASK	STATE	MODEL	ROLE	ATTEMPT	UPDATED
+R-L01 installed-e2e refresh task — R-L01 installed-e2e refresh task	
+Draft
+	—	worker	attempt 0	1 min ago
+rl01-refresh — R-L01 installed refresh task	
+ready
+	—	worker	attempt 0	58 seconds ago
+PASS tasks-with-project Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Tasks | All | 2 | Draft | 1 | ready | 1 | New task | TASK	STATE	MODE
+PASS section-dashboard clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Dashboard | 0 | 
+---DASHBOARD BODY---
+Skip to main content
+DevWeft
+disposable
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Dashboard
+0
+Agents running now
+0
+Awaiting review
+0
+Free-model runs
+0
+Paid-model runs
+ LIVE AGENTS
+
+No agents are running.
+
+Draft
+1
+
+1 tasks — view in Tasks
+
+ready
+1
+
+1 tasks — view in Tasks
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+disposable — opencode
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+disposable — claude
+Sessions: 0
+Effective tokens: 0
+Overhead tokens: 0
+Facts injected: 0
+Nudges: 0
+Tool-prune proposals: 0
+
+Tool-prune proposals are never applied automatically.
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+PASS section-providers clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Providers |  | G
+PASS section-setup clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Setup | ● | Dete
+PASS section-roles clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Roles | Archit
+PASS section-vault clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Vault |  KEY V
+PASS section-recipes clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Recipes | Free
+PASS section-logs clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Live logs |  | 6
+PASS section-approvals clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Approvals |  | P
+PASS section-skills clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Skills await
+PASS section-plugins clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Plugins |  | No 
+PASS section-settings clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Settings | DEV
+PASS section-about clicked=true hasLabel=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | About — thir
+---ABOUT BODY---
+Skip to main content
+DevWeft
+disposable
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+About — third-party licences
+Name	Version	Licence
+@alcalzone/ansi-tokenize	0.3.2	MIT
+ansi-escapes	7.3.0	MIT
+ansi-regex	6.6.0	MIT
+ansi-styles	6.2.3	MIT
+ansi-styles	6.2.3	MIT
+ansi-styles	7.0.0	MIT
+auto-bind	5.0.1	MIT
+chalk	6.0.1	MIT
+cli-boxes	4.0.1	MIT
+cli-cursor	4.0.0	MIT
+cli-truncate	6.2.0	MIT
+code-excerpt	4.0.0	MIT
+convert-to-spaces	2.0.1	MIT
+entities	8.1.0	BSD-2-Clause
+environment	1.1.0	MIT
+es-toolkit	1.53.2	MIT
+escape-string-regexp	2.0.0	MIT
+framer-motion	15.0.2	MIT
+get-east-asian-width	1.7.0	MIT
+indent-string	5.0.0	MIT
+ink	8.0.0	MIT
+is-fullwidth-code-point	5.1.0	MIT
+is-in-ci	2.0.0	MIT
+linkify-it	6.1.0	MIT
+lucide-react	1.89.0	ISC
+markdown-it	15.0.3	MIT
+mdurl	2.1.0	MIT
+mimic-fn	2.1.0	MIT
+motion-dom	15.0.2	MIT
+motion-utils	15.0.0	MIT
+motion	15.0.2	MIT
+onetime	5.1.2	MIT
+patch-console	2.0.0	MIT
+playwright-core	1.65.2	Apache-2.0
+playwright	1.65.2	Apache-2.0
+punycode.js	2.3.1	MIT
+quick-lru	7.3.0	MIT
+react-dom	19.3.1	MIT
+react-reconciler	0.34.0	MIT
+react	19.3.1	MIT
+restore-cursor	4.0.0	MIT
+scheduler	0.28.0	MIT
+signal-exit	3.0.7	ISC
+slice-ansi	10.0.1	MIT
+stack-utils	2.0.6	MIT
+string-width	8.3.0	MIT
+strip-ansi	7.2.0	MIT
+tagged-tag	1.0.0	MIT
+terminal-size	4.0.1	MIT
+type-fest	5.10.0	(MIT OR CC0-1.0)
+uc.micro	3.0.0	MIT
+widest-line	6.0.0	MIT
+wrap-ansi	10.0.2	MIT
+yoga-layout	3.2.1	MIT
+
+6 new events
+PASS d2-about-licences 501text=false licText=true snippet=Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | About — third-party licences | Name	Version	Licence | @alcalzone/ansi-tokenize	0.3.2	MIT | ansi-es
+---PALETTE---
+Skip to main content
+DevWeft
+disposable
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+About — third-party licences
+Name	Version	Licence
+@alcalzone/ansi-tokenize	0.3.2	MIT
+ansi-escapes	7.3.0	MIT
+ansi-regex	6.6.0	MIT
+ansi-styles	6.2.3	MIT
+ansi-styles	6.2.3	MIT
+ansi-styles	7.0.0	MIT
+auto-bind	5.0.1	MIT
+chalk	6.0.1	MIT
+cli-boxes	4.0.1	MIT
+cli-cursor	4.0.0	MIT
+cli-truncate	6.2.0	MIT
+code-excerpt	4.0.0	MIT
+convert-to-spaces	2.0.1	MIT
+entities	8.1.0	BSD-2-Clause
+environment	1.1.0	MIT
+es-toolkit	1.53.2	MIT
+escape-string-regexp	2.0.0	MIT
+framer-motion	15.0.2	MIT
+get-east-asian-width	1.7.0	MIT
+indent-string	5.0.0	MIT
+ink	8.0.0	MIT
+is-fullwidth-code-point	5.1.0	MIT
+is-in-ci	2.0.0	MIT
+linkify-it	6.1.0	MIT
+lucide-react	1.89.0	ISC
+markdown-it	15.0.3	MIT
+mdurl	2.1.0	MIT
+mimic-fn	2.1.0	MIT
+motion-dom	15.0.2	MIT
+motion-utils	15.0.0	MIT
+motion	15.0.2	MIT
+onetime	5.1.2	MIT
+patch-console	2.0.0	MIT
+playwright-core	1.65.2	Apache-2.0
+playwright	1.65.2	Apache-2.0
+punycode.js	2.3.1	MIT
+quick-lru	7.3.0	MIT
+react-dom	19.3.1	MIT
+react-reconciler	0.34.0	MIT
+react	19.3.1	MIT
+restore-cursor	4.0.0	MIT
+scheduler	0.28.0	MIT
+signal-exit	3.0.7	ISC
+slice-ansi	10.0.1	MIT
+stack-utils	2.0.6	MIT
+string-width	8.3.0	MIT
+strip-ansi	7.2.0	MIT
+tagged-tag	1.0.0	MIT
+terminal-size	4.0.1	MIT
+type-fest	5.10.0	(MIT OR CC0-1.0)
+uc.micro	3.0.0	MIT
+widest-line	6.0.0	MIT
+wrap-ansi	10.0.2	MIT
+yoga-layout	3.2.1	MIT
+
+6 new events
+
+Command palette
+
+Search sections, tasks and actions. Use arrow keys and Enter.
+
+Dashboard
+Section
+Tasks
+Section
+Providers
+Section
+Setup
+Section
+Roles
+Section
+Vault
+Section
+Recipes
+Section
+Logs
+Section
+Approvals
+Section
+Skills
+Section
+Plugins
+Section
+Settings
+Section
+About
+Section
+R-L01 installed-e2e refresh task
+draft
+rl01-refresh — R-L01 installed refresh task
+ready
+Toggle theme (dark / light)
+Action
+Retry current view
+Action
+Open command palette
+Action
+New task
+Action
+
+Tip: a
+PASS palette Skip to main content | DevWeft | disposable | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | C
+PASS mobile-390 Skip to main content | DevWeft | disposable | Dashboard | 0 | Agents running now | 0 | Awaiting review | 0 | Free-model runs | 0 | Paid-model runs |  LIVE AGENTS |  | No agents are running. |  | Draft | 1 |  | 1 tasks — view in Tasks |  | rea
+TAB BUTTON:Tasks
+TAB BUTTON:Providers
+TAB BUTTON:Setup
+TAB BUTTON:Roles
+TAB BUTTON:Vault
+TAB BUTTON:Recipes
+TAB BUTTON:Logs
+TAB BUTTON:Approvals
+TAB BUTTON:Skills
+TAB BUTTON:Plugins
+TAB BUTTON:Settings
+TAB BUTTON:About
+TAB BUTTON:Collapse sidebar
+TAB BUTTON:view in Tasks
+TAB BUTTON:view in Tasks
+PASS keyboard-tab tabbableSample=15/15
+PASS newtask-dialog dialog opened (not submitted)
+CONSOLE []
+PAGEERRORS []
+FAILEDREQS ["GET http://127.0.0.1:35039/v1/events net::ERR_ABORTED","GET http://127.0.0.1:35039/v1/events net::ERR_ABORTED","GET http://127.0.0.1:35039/v1/events net::ERR_ABORTED","GET http://127.0.0.1:35039/v1/events net::ERR_ABORTED"]
+SCREENSHOTS 00-landing.png, mobile-dashboard.png, newtask-dialog-open.png, palette-open.png, project-switcher-open.png, section-about-detail.png, section-about.png, section-approvals.png, section-dashboard.png, section-logs.png, section-plugins.png, section-providers.png, section-recipes.png, section-roles.png, section-settings.png, section-setup.png, section-skills.png, section-vault.png, tasks-after-project-select.png, tasks-first-view.png

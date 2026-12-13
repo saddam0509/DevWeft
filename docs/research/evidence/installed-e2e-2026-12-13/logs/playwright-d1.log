@@ -1,0 +1,83 @@
+SERVE: devweft serve: sandbox L1 | devweft serve: browser checks unavailable (optional playwright not loadable here; supported source/npm mode: npm install --save-optional --save-exact playwright@1.65.2 && npx playwright install chromium) | devweft serve listening on http://127.0.0.1:35139
+UI_URL_HOSTONLY http://127.0.0.1:35139/ui?t=REDACTED
+---D1 LANDING---
+Skip to main content
+DevWeft
+No projects yet
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Dashboard
+0
+Agents running now
+0
+Awaiting review
+0
+Free-model runs
+0
+Paid-model runs
+ LIVE AGENTS
+
+No agents are running.
+
+ PROVIDER HEALTH
+
+No providers reported.
+
+ TOKENECONOMIZER
+
+TokenEconomizer is not reporting yet. Enable it under Setup > Agent plugins, then its own measurements for each project appear here.
+
+devweft setup plugins
+
+ RECENT ESCALATIONS
+
+No recent escalations.
+PASS d1-landing Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Dashboard | 0 | Agents running 
+---D1 TASKS---
+Skip to main content
+DevWeft
+No projects yet
+Connected
+Search
+⌘K
+Shortcut: Control or Command plus K
+ Dark
+Dashboard
+Tasks
+Providers
+Setup
+Roles
+Vault
+Recipes
+Logs
+Approvals
+Skills
+Plugins
+Settings
+About
+Collapse
+Tasks
+
+No projects yet
+
+devweft project add <name> <path>
+PASS d1-tasks-noproject raw400=false guidance=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Tasks |  | No projects yet |  | devweft project add <name> <path>
+FAILEDREQS []
+SERVE-EXITED 0

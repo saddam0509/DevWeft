@@ -1,0 +1,105 @@
+== D3: task status with --project ==
+devweft: Unknown option '--project'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- "--project"
+
+Usage: devweft [global options] <command> [options]
+
+Commands:
+  serve [--remote-host <host>]  start the controller and loopback API (remote mode off by default)
+  provider list|show [p]     read-only catalogue providers
+  model list [--provider p]  read-only catalogue models
+  catalogue refresh          opt-in catalogue refresh (off by default)
+  status [--project <id>]    controller status (version + task counts)
+  tasks --project <id>       list tasks (alias of task list)
+  task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
+  project add|list|remove <args> register, list and remove projects (M8-04)
+  logs [-f] [--task <id>] [--events]
+  tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
+  doctor [--bundle]
+  config get|set|unset|explain <key> [value] [--project] [--all]
+  account add|status|list|sign-in|sign-out|pause|clear-pause <args>
+  key add|list|verify|rotate|remove|export|import <args>  OS-backed key vault (M9-02)
+  quota [--json]               read-only provider quota view
+  leader show|set|auto --project <id> [candidates…]
+  roles show|set|enable|disable|preview [args]  roles designer (M9-04)
+  overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] --evidence "<text>" [--yes]
+  recipe list|show <id>|plan <id>|apply <id> [--confirm-overlay]|import <file>|export --out <file>
+  knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>
+  supervise [--json]           read-only supervision view (running attempts, recent stalls/crashes/escalations)
+  device                     device profile and worker recommendation (M6-01)
+  learn status|explanation|explain|structure|aids [--project <id>] [--task <id>]
+  remote connect|scopes|status|list|disconnect|push|open-pr|issues|comment|settings <args>
+  remote-access pair|status|revoke <args>  remote mode pairing + sessions (M7-03)
+  skill list|show|approve|override|reject <args>
+  plugin add|list|show|approve|reject|revoke <args>
+  onboard --project <id> analyse|import|manual|skip|defer
+  approve <gate-id>
+  ui
+  about --licences           third-party notices (name, version, licence)
+  setup detect [--refresh]    locally discovered agents, gateways, servers, key names, device (M9-03)
+  setup plugins|plugins install <id> --agent <a>  agent plugin catalogue + consent-gated install (M10-01)
+  providers test <id>         one-call provider connection test (M9-03)
+  version
+  help
+
+Global options:
+  --home <dir>               data roots under <dir> for this invocation only
+  --json                     emit one JSON object per line to stdout
+  --host <host> --port <n>   controller endpoint (default: livedata.json)
+  --help                     show this help
+
+Exit codes:
+  0 ok
+  1 failure
+  2 usage error
+  3 not admitted
+  4 controller unreachable
+exit:2
+== task status positional ==
+devweft task status: not found
+exit:1
+== project add non-git (should fail) ==
+devweft project add: repository path is not a git work tree: /tmp/opencode/r-l01-installed-e2e/not-a-repo
+exit:1
+== project add missing path (should fail) ==
+devweft project add: repository path does not exist: /tmp/opencode/r-l01-installed-e2e/does-not-exist
+exit:1
+== key list ==
+exit:0
+== skill list ==
+exit:0
+== plugin list ==
+exit:0
+== recipe list (head) ==
+free-student  Free student  [student, free, evidence 2026-12-11] Free models first, on a student machine
+offline-private  Offline & private  [learner, free, evidence 2026-12-11] Runs entirely on this machine
+omniroute-gateway  OmniRoute gateway  [professional, mixed, evidence 2026-12-11] One loopback gateway for every model
+magpie-gateway  Magpie gateway  [professional, paid, evidence 2026-12-11] Alternative loopback gateway, API-key only
+subscription-power-user  Subscription power user  [professional, paid, evidence 2026-12-11] Your existing subscriptions, parallel workers
+exit:0
+== provider list ==
+devweft provider: catalogue missing
+To get a catalogue: enable the opt-in refresh and run `devweft catalogue refresh`
+  (set "catalogueRefresh": true in /home/sadi/.local/opt/devweft-review/devweft-home/config/config.json)
+or place a models.dev-shaped snapshot at: /home/sadi/.local/opt/devweft-review/devweft-home/config/catalogue-snapshot.json
+exit:1
+== model list census ==
+head: devweft model: catalogue missing
+To get a catalogue: enable the opt-in refresh and run `devweft catalogue refresh`
+  (set "catalogueRefresh": true in /home/sadi/.local/opt/devweft-review/devweft-home/
+== knowledge search ==
+exit:0
+== learn explanation ==
+Usage: devweft learn status|explanation|explain|structure|aids [--project <id>] [--task <id>] [--json]
+devweft learn explanation: --task <id> is required
+exit:2
+== task status unquoted (shell-split args?) ==
+Usage: devweft task status <id> [--json]
+
+Exit codes:
+exit:0
+== tasks again ==
+{"id":"R-L01 installed-e2e refresh task","projectId":"disposable","title":null,"objective":null,"sourceRequirement":null,"scopeIn":null,"scopeOut":null,"acceptanceCriteria":null,"expectedTests":null,"dependencies":null,"selectedSkills":null,"status":"draft","branch":"task/R-L01 installed-e2e refresh task-r-l01-installed-e2e-refresh-task","baseRef":null,"costCeiling":null,"attempt":0,"createdAt":1797155893778,"updatedAt":1797155893778,"role":"worker","minContext":null,"requireReasoning":null}
+== DEVWEFT_HOME untouched real roots ==
+drwx------ 2 sadi sadi 4096 Dec 10 14:34 /home/sadi/.config/devweft
+drwx------ 2 sadi sadi 4096 Dec 11 16:14 /home/sadi/.local/share/devweft
+(empty above = real roots untouched)

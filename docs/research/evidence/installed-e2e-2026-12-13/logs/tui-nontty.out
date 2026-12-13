@@ -1,0 +1,3 @@
+queue-reconciled 1 {"classification":"complete","taskIds":[],"reasons":[],"groups":{}}
+queue-blocker 2 {"classification":"missing-decomposition","missingFields":["objective","acceptanceCriteria"]}
+queue-reconciled 3 {"classification":"missing-decomposition","taskIds":["R-L01 installed-e2e refresh task"],"reasons":["R-L01 installed-e2e refresh task is missing objective, acceptanceCriteria"],"groups":{"missing-decomposition":{"taskIds":["R-L01 installed-e2e refresh task"],"reasons":["R-L01 installed-e2e refresh task is missing objective, acceptanceCriteria"]}}}

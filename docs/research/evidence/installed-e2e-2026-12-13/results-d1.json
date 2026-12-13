@@ -1,0 +1,16 @@
+{
+  "results": [
+    {
+      "id": "d1-landing",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Dashboard | 0 | Agents running "
+    },
+    {
+      "id": "d1-tasks-noproject",
+      "status": "PASS",
+      "detail": "raw400=false guidance=true snippet=Skip to main content | DevWeft | No projects yet | Connected | Search | ⌘K | Shortcut: Control or Command plus K |  Dark | Dashboard | Tasks | Providers | Setup | Roles | Vault | Recipes | Logs | Approvals | Skills | Plugins | Settings | About | Collapse | Tasks |  | No projects yet |  | devweft project add <name> <path>"
+    }
+  ],
+  "failedReqs": [],
+  "serveLog": "devweft serve: sandbox L1\ndevweft serve: browser checks unavailable (optional playwright not loadable here; supported source/npm mode: npm install --save-optional --save-exact playwright@1.65.2 && npx playwright install chromium)\ndevweft serve listening on http://127.0.0.1:35139\n"
+}

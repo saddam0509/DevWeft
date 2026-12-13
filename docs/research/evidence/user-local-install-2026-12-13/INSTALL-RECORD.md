@@ -1,0 +1,304 @@
+# Install record: user-local DevWeft review prefix
+
+Date: 2026-12-13. Worker session: `impl-r-k01-install` (task 96324a9d,
+IMPL R-K01, MASTER-PROGRAMME workstream K / MM-17).
+Base commit: `f9afcdf` on `docs/foundation` (verified — worktree HEAD
+matches). Worktree: `/home/sadi/Projects/DevWeft-worktrees/r-k01-user-local-install`
+on branch `task/r-k01-user-local-install`.
+
+This record proves a reproducible **user-local** install on this Ubuntu
+machine into a dedicated side-by-side prefix per the task constraints:
+`~/.local/opt/devweft-review` (never `/tmp`, never run from the source
+tree, no existing owner tool overwritten — verified: no
+`~/.local/bin/devweft`, no `~/.local/opt/devweft` or `devweft-review`
+existed before this task). No commit, push, publish, or global config
+edit was made. Nothing was written to the real user data roots
+(`~/.local/share/devweft`, `~/.config/devweft`); all runtime state went
+under the prefix's `devweft-home/`. No secrets are printed in this file.
+
+Skills applied: `graphify` (three starting queries run before file
+reads), `~/.agents/skills/shipping-and-launch`,
+`~/.agents/skills/documentation-and-adrs` (this record);
+`ci-cd-and-automation`, `debugging-and-error-recovery` — see the finish
+report for one-line evidence each.
+
+## 1. Layout of the install prefix
+
+```text
+~/.local/opt/devweft-review/
+  bin/devweft                 # SEA single-executable (primary install)
+  release/
+    devweft-0.1.0.tgz         # npm tarball of packages/devweft
+    sbom.cdx.json             # CycloneDX SBOM (release gate)
+    SHA256SUMS                # checksums for both files above
+  npm-prefix/                 # side-by-side npm install (see §4.1 warning)
+    package.json  package-lock.json  node_modules/
+  website/dist/               # marketing website build (static preview)
+  devweft-home/               # DEVWEFT_HOME for all runs below (0700)
+    config/api-token          # loopback bearer token (0600, not printed)
+    data/devweft.db           # SQLite store (WAL sidecars while running)
+    data/livedata.json        # {"port":42957,"pid":…} while running
+    data/ui-url.txt           # one-time UI bootstrap URL (0600)
+    logs/  cache/
+  disposable-repo/            # throwaway git repo for project registration
+  serve.log                   # serve stdout of the verification run
+```
+
+Versions: `devweft` 0.1.0 (`VERSION` in `packages/devweft/src/index.ts`),
+api 1.0.0, Node v26.15.0 for the SEA build, Node v24.21.0 default on PATH.
+
+## 2. Exact build + install commands (reproducible)
+
+All from the worktree at base `f9afcdf`; Node 26 (nvm
+v26.15.0) is required for the SEA build (`node --build-sea`), Node
+24.21.0 remains the minimum for the npm package. The default `node` on
+PATH is v24.21.0 and cannot build the SEA — prepend the v26.15.0 bin dir
+as shown. Nothing was installed system-wide.
+
+```sh
+export PATH="$HOME/.nvm/versions/node/v26.15.0/bin:$PATH"
+cd /home/sadi/Projects/DevWeft-worktrees/r-k01-user-local-install
+npm ci                                        # 85 packages, 0 vulns
+npm run web:build                             # packages/web -> packages/web/dist
+npm run website:build                         # packages/website -> packages/website/dist
+npm run sea                                   # -> dist/devweft (unsigned SEA) + dist/SHA256SUMS
+node scripts/release.ts build "$HOME/.local/opt/devweft-review/release"
+                                              # -> devweft-0.1.0.tgz + sbom.cdx.json + SHA256SUMS
+mkdir -p ~/.local/opt/devweft-review/{bin,website/dist}
+cp dist/devweft ~/.local/opt/devweft-review/bin/devweft
+chmod +x ~/.local/opt/devweft-review/bin/devweft
+cp -r packages/website/dist/. ~/.local/opt/devweft-review/website/dist/
+npm install --prefix ~/.local/opt/devweft-review/npm-prefix \
+  ~/.local/opt/devweft-review/release/devweft-0.1.0.tgz
+```
+
+`npm run sea` builds the web UI itself (step 0 of `scripts/sea.ts`) and
+embeds every `packages/web/dist` file into the binary via the sea-config
+`assets` dictionary; the packaged `GET /` therefore serves the SPA from
+the binary alone with no `packages/web/dist` beside it (verified in §5).
+SHA-256 of the installed SEA binary:
+`f73b90a29034a7bce4ff694fa5dcf3b2eb104f0ac227d8efa0894b43cc41aa03`.
+`release/SHA256SUMS`:
+
+```text
+38392573c61d2a8fa4ab88755f6a0f98014e1edb767c0c5b8bf2fa28bd098bae  devweft-0.1.0.tgz
+3f85be3a23d199f73e1e38579c92616597f0bcbd8aae81dc5cfe551645115ee1  sbom.cdx.json
+```
+
+## 3. CLI (installed binary)
+
+Every command below ran the installed SEA binary by absolute path with
+`DEVWEFT_HOME=~/.local/opt/devweft-review/devweft-home` exported:
+
+```text
+$ ~/.local/opt/devweft-review/bin/devweft version --json
+{"devweft":"0.1.0","api":"1.0.0"}                              exit:0 PASS
+$ ~/.local/opt/devweft-review/bin/devweft doctor --json
+{"supported":true,"paths":{… under ~/.local/opt/devweft-review/devweft-home …},
+ "platformTier":"Tier 1","sandboxLevels":[L0,L1,L2 available],
+ "outboundDestinations":[], …}                                exit:0 PASS
+$ ~/.local/opt/devweft-review/bin/devweft status               (no server)
+controller unreachable …                                      exit:$4 expected PASS (loopback client exits 4 — cli/index.ts EXIT_TABLE; verified usage error exit 2 for `tasks` without --project)
+```
+
+Join-the-review notes: the binary is self-contained (no `node_modules`,
+no separate Node). To put it on PATH for review shells only, add
+`~/.local/opt/devweft-review/bin` to `PATH` in a shell profile — the
+install deliberately does **not** create `~/.local/bin/devweft` (no
+owner tool overwrite; see §7 rollback). Exit codes are documented in
+`devweft help` (0 ok, 1 failure, 2 usage, 3 not admitted, 4 unreachable).
+
+## 4. Controller (`serve`) + loopback API
+
+```text
+$ DEVWEFT_HOME=~/.local/opt/devweft-review/devweft-home \
+  ~/.local/opt/devweft-review/bin/devweft serve \
+  > ~/.local/opt/devweft-review/serve.log 2>&1 &
+devweft serve: sandbox L1
+devweft serve: browser checks unavailable (optional playwright not
+  loadable here; supported source/npm mode: npm install
+  --save-optional --save-exact playwright@1.65.2 &&
+  npx playwright install chromium)
+devweft serve listening on http://127.0.0.1:42957
+```
+
+The serve bound an **ephemeral loopback port 42957** (written to
+`devweft-home/data/livedata.json` as `{"port":42957,"pid":1677097}`);
+no flag was needed, and no other listening process was touched. Browser
+checks are honestly reported unavailable in the packaged SEA (the
+optional Playwright package externalises; the log line names the
+supported source/npm mode) — a known gap, not a silent failure (§6).
+
+With the controller running:
+
+```text
+$ devweft status --json        → {"api":"1.0.0","devweft":"0.1.0"}   exit:0 PASS
+$ devweft project list --json (empty)                                 exit:0 PASS
+$ devweft logs                 → "sandbox level selected" /
+                                  "controller started"               exit:0 PASS
+$ devweft project add disposable ~/.local/opt/devweft-review/disposable-repo
+  disposable  /home/sadi/.local/opt/devweft-review/disposable-repo  main
+  onboard: devweft onboard --project disposable skip|analyse|import|manual
+                                                                      exit:0 PASS
+$ devweft project list --json
+  {"id":"disposable","repositoryPath":"…/disposable-repo","targetBranch":"main",…}
+$ devweft status --project disposable --json
+  {"api":"1.0.0","devweft":"0.1.0","project":"disposable",
+   "tasks":{"total":0,"byStatus":{}},"blockedAmbiguous":[]}          exit:0 PASS
+$ devweft tasks --project disposable --json   → (empty list)          exit:0 PASS
+```
+
+Disposable repo: `git init -b main`, one commit `10792e0 init`
+(one-line README `README.md`), made only for the registration probe.
+
+Loopback API admission (the `/v1` surface requires the bearer token from
+`devweft-home/config/api-token`, mode 0600 — content never printed):
+
+```text
+$ curl -s http://127.0.0.1:42957/v1/version
+{"error":{"code":"unauthenticated","message":"missing or invalid credentials"}}
+$ curl -s -H "Authorization: Bearer <token>" http://127.0.0.1:42957/v1/version
+{"api":"1.0.0","devweft":"0.1.0"}                                     PASS
+```
+
+### 4.1 npm-prefix install caveat (known gap)
+
+`npm-prefix/node_modules/.bin/devweft` could **not** be executed: Node
+refuses to strip types for files under `node_modules`
+(`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` for
+`…/npm-prefix/node_modules/devweft/src/main.ts`, on both Node
+v24.21.0 and v26.15.0). The tarball ships the TypeScript source (`files:
+["src", …]` + `bin` → `src/main.ts`) and relies on type-stripping, which
+Node disallows inside `node_modules`. **The SEA binary in `bin/` is the
+working install; do not rely on the npm-prefix entry point.** This is a
+packaging gap to fix in the programme (a compiled/built bin or a
+different ship shape), not an install-step error — recorded here so the
+reviewer does not mistake the prefix for a broken `npm install`. The
+tarball itself is intact (SHA above) and was installed cleanly
+(43 packages).
+
+## 5. Web UI (loopback) and TUI
+
+Web UI is served by the controller at `http://127.0.0.1:42957/` behind
+admission. The one-time bootstrap token is single-use: `devweft ui`
+mints a fresh token (written to `data/ui-url.txt`, mode 0600); a spent
+token answers a small HTML guidance page (`401`, "This DevWeft UI link
+has expired… Run `devweft ui`…"). The verification flow was:
+
+```text
+$ POST /v1/ui/bootstrap (Bearer) → {"url":"http://127.0.0.1:42957/ui?t=…"}
+$ GET  that URL (curl -c cookies.txt)
+  → 303 See Other, location: /, set-cookie dw_session=…; HttpOnly; SameSite=Strict; Path=/
+$ GET / (cookie)   → 200, <!doctype html> … <title>DevWeft</title>
+                     <script type="module" src="/assets/index-Yb35KfgA.js">
+                     <link rel="stylesheet" href="/assets/index-CYkV9oyG.css">
+$ GET / (no credentials) → 401 {"error":{"code":"unauthenticated",…}}
+```
+
+So the packaged SPA is served from the binary alone (no `packages/web/dist`
+beside the executable) and admission works with both the session cookie
+and the `Authorization: Bearer` token. (In this run the first
+`devweft ui` links were consumed by earlier probes, so the bootstrap
+mint — the same code path `devweft ui` delegates to — was used to obtain
+the live link; the flow above is the documented one-time bootstrap.)
+
+TUI (non-TTY degraded mode is the correct headless behaviour):
+
+```text
+$ devweft tui --project disposable     (controller running)
+queue-reconciled 1 {"classification":"complete","taskIds":[],…}
+                                                            exit:0 PASS (bounded lines replay)
+```
+
+## 6. Website preview
+
+The marketing website build was copied to
+`~/.local/opt/devweft-review/website/dist/` (`index.html`, `assets/`
+with `index-B5e8ASWp.css` + `index-p1oFk5ma.js`, `brand/`, `product/`
+from the build) and is servable as static files from that directory.
+Separately, a preview was already listening on this machine at
+`http://127.0.0.1:4173/` (node process, untouched by this task):
+
+```text
+$ curl -s http://127.0.0.1:4173/ | head -c 600
+<!doctype html><html …><meta name="description"
+  content="DevWeft — a local-first, open-source platform …" …
+$ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4173/
+200                                                        PASS
+```
+
+Review path: open `http://127.0.0.1:4173/` for the already-running
+preview, or serve `~/.local/opt/devweft-review/website/dist/` with any
+static server (e.g. `python3 -m http.server --directory
+~/.local/opt/devweft-review/website/dist <port>`) for the copy built by
+this task. The 4173 listener was never signalled.
+
+## 7. Pass/fail per surface
+
+| Surface | Result | Evidence |
+| --- | --- | --- |
+| SEA build (`npm run sea`, Node v26.15.0) | PASS | `sea: built devweft (155683792 bytes, unsigned)`, `SHA256SUMS` written |
+| Release tarball + SBOM (`scripts/release.ts build`) | PASS | `devweft-0.1.0.tgz` (sha `38392573…`), `sbom.cdx.json` (sha `3f85be3a…`) |
+| CLI `version --json` (installed binary) | PASS | `{"devweft":"0.1.0","api":"1.0.0"}` |
+| CLI `doctor --json` (installed binary) | PASS | `supported:true`, Tier 1, L0/L1/L2, paths under prefix home |
+| CLI `status` vs live controller | PASS | JSON version object; `--project disposable` task counts |
+| CLI `project add/list`, `tasks`, `logs` | PASS | disposable repo registered; empty task list; controller log lines |
+| Controller `serve` (loopback) | PASS | `devweft serve listening on http://127.0.0.1:42957`, `livedata.json` pid/port |
+| Loopback API `/v1/version` | PASS | 401 no-auth (envelope), 200 with Bearer token |
+| Web UI loopback (`/ui?t=` → `/`) | PASS | 303 + `dw_session` cookie, `GET /` 200 `<title>DevWeft</title>`; 401 no-auth |
+| TUI (`tui --project disposable`, headless) | PASS | bounded replay line `queue-reconciled 1 …`, exit 0 |
+| Website preview (`http://127.0.0.1:4173/`) | PASS | HTTP 200, DevWeft meta description |
+| Website dist in prefix | PASS (static copy) | `website/dist/{index.html,assets/,brand/,product/}` |
+| npm-prefix `devweft` entry point | FAIL (gap, §4.1) | `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` under `node_modules` — use the SEA binary |
+| Browser checks in packaged SEA | UNAVAILABLE (honest) | serve log names the supported source/npm mode; adapter reports it, never silent |
+
+## 8. Known gaps
+
+1. **npm tarball bin does not run from `node_modules`** (§4.1): type
+   stripping is refused there. The SEA binary is the supported local
+   install; the npm package needs a compiled bin shape before it can be
+   the primary path. (Tarball integrity itself is fine.)
+2. **Browser checks unavailable in the SEA** (§4): the optional
+   Playwright adapter externalises from the single executable; `serve`
+   reports the supported source/npm mode. Packaged browser support is a
+   separately approved path (see `docs/operations/SEA-PACKAGING.md`).
+3. **Unsigned SEA**: code signing is owner-held (OA-9); verify against
+   `SHA256SUMS` (binary sha in §2). Nothing was tagged/published/uploaded.
+4. First `devweft ui` one-time links in this run were consumed by probes
+   (§5); mint a fresh one with `devweft ui` before each browser open.
+
+## 9. Upgrade / rollback notes
+
+- **Upgrade:** rebuild from a newer base
+  (`npm ci`, `npm run web:build`, `npm run sea`, release build to a new
+  dir), then replace `bin/devweft` with the new binary
+  (`cp dist/devweft ~/.local/opt/devweft-review/bin/devweft`) and
+  restart `serve`. `DEVWEFT_HOME` state (store schema) migrates forward-
+  only via the store's numbered migrations; keep a copy of
+  `devweft-home/` before upgrading across a schema change.
+- **Rollback:** the previous binary is the only file to restore: save a
+  copy before replacing (`cp bin/devweft bin/devweft.<version>.bak`),
+  or simply keep the old `devweft-*.tgz` in `release/` and re-pack.
+  State rollback is by restoring the copied `devweft-home/`
+  (`config/` + `data/`; the SQLite WAL sidecars are checkpointed on
+  clean shutdown — stop `serve` before copying).
+- **Uninstall:** delete `~/.local/opt/devweft-review/` entirely; nothing
+  outside it was created (no `~/.local/bin/devweft`, no system paths).
+  **Do not** delete or overwrite any other `devweft` install without
+  asking the architect first (task constraint).
+- **Review shells:** add `~/.local/opt/devweft-review/bin` to `PATH`
+  only where you want the review binary (`export PATH="$HOME/.local/opt/devweft-review/bin:$PATH"`).
+
+## 10. Stop state
+
+The verification `serve` (pid 1677097, port 42957) was stopped cleanly
+after the checks (SIGTERM by pid; nothing else signalled) and the store
+checkpointed. The install is left in place for review, **not running**.
+To review interactively:
+
+```sh
+export DEVWEFT_HOME=~/.local/opt/devweft-review/devweft-home
+~/.local/opt/devweft-review/bin/devweft serve &   # loopback, ephemeral port in data/livedata.json
+~/.local/opt/devweft-review/bin/devweft ui        # fresh one-time web UI URL
+~/.local/opt/devweft-review/bin/devweft tui --project disposable
+```

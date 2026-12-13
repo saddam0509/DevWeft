@@ -366,3 +366,9 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Rollback copy:** `bin/devweft.5ed8940`.
 - **Serve:** restarted detached from `bin/` (log `serve.log`); it now listens on
   `http://127.0.0.1:46271`. The TUI terminal from R-K06 points at the old port and needs a restart.
+
+## 14. R-K08 reinstall (R-H04 architect panel, R-H05 Tasks table)
+
+- **Built from:** `648313c`. SHA-256 `c84b99f656fbc9b3637e55d141d4850d43e745d059eaa77bceabf8b751444b20`.
+- **Rollback copy:** `bin/devweft.688ed6c`.
+- **Serve:** restarted detached from `bin/`; it now listens on `http://127.0.0.1:36811`.

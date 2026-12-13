@@ -29,4 +29,4 @@
 - [x] 6.1 Real Linux check: launch the real L1 bubblewrap sandbox with a scratch home holding `.cache/opencode/bin/rg`; `touch`/overwrite inside `bin` fail (EROFS/EACCES), writing `.cache/opencode/log/x` succeeds; paste the transcript in the task report
 - [x] 6.2 `npx tsc --noEmit -p .` zero errors; `npm run check` green, also with `CI=true`; `openspec validate m10-06-protected-exec-paths --strict` green
 - [x] 6.3 Tick every task above except 6.4; leave this box unticked:
-- [ ] 6.4 Lead architect reviews, archives and updates status
+- [x] 6.4 Lead architect reviews, archives and updates status

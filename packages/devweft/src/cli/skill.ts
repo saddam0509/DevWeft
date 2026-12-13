@@ -15,6 +15,7 @@ import type { ClientOutcome } from './client.ts';
 import { EXIT_OK, EXIT_USAGE } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
+import type { ApprovalResult } from '../skills/index.ts';
 
 /** Structural slice of LoopbackClient the skill command needs (test seam). */
 export interface SkillApiClient {
@@ -318,6 +319,33 @@ interface SkillSummary {
   verdict?: string;
 }
 
+/** `rejectSkill` wire result (decisions.ts): no approval row is ever written. */
+interface SkillRejection {
+  intakeId: string;
+  status: string;
+  approved: boolean;
+}
+
+function printApproval(io: CliIo, result: ApprovalResult, json: boolean): void {
+  if (json) {
+    io.stdout(`${jsonLine(result)}\n`);
+    return;
+  }
+  io.stdout(
+    `${sanitize(result.intakeId)}  status: ${sanitize(result.status)}  kind: ${sanitize(result.kind)}  digest: ${sanitize(result.treeDigest)}  approver: ${sanitize(result.approver)}\n`,
+  );
+}
+
+function printRejection(io: CliIo, result: SkillRejection, json: boolean): void {
+  if (json) {
+    io.stdout(`${jsonLine(result)}\n`);
+    return;
+  }
+  io.stdout(
+    `${sanitize(result.intakeId)}  status: ${sanitize(result.status)}  approved: ${result.approved ? 'true' : 'false'}\n`,
+  );
+}
+
 function printSummary(io: CliIo, skill: SkillSummary, json: boolean): void {
   if (json) {
     const row: Record<string, unknown> = { ...(skill as unknown as Record<string, unknown>) };
@@ -448,24 +476,24 @@ export async function runSkillCommand(options: SkillCommandOptions, io: CliIo): 
       return EXIT_OK;
     }
     case 'approve': {
-      const res = await client.request<{ skill: unknown }>('POST', `/v1/skills/${encodeURIComponent(id as string)}/commands`, { command: 'approve' });
+      const res = await client.request<{ skill: ApprovalResult }>('POST', `/v1/skills/${encodeURIComponent(id as string)}/commands`, { command: 'approve' });
       if (!res.ok) return fail(io, sub, res);
-      printSummary(io, res.value.skill as SkillSummary, options.json);
+      printApproval(io, res.value.skill, options.json);
       return EXIT_OK;
     }
     case 'override': {
-      const res = await client.request<{ skill: unknown }>('POST', `/v1/skills/${encodeURIComponent(id as string)}/commands`, {
+      const res = await client.request<{ skill: ApprovalResult }>('POST', `/v1/skills/${encodeURIComponent(id as string)}/commands`, {
         command: 'override',
         reason: values.reason as string,
       });
       if (!res.ok) return fail(io, sub, res);
-      printSummary(io, res.value.skill as SkillSummary, options.json);
+      printApproval(io, res.value.skill, options.json);
       return EXIT_OK;
     }
     case 'reject': {
-      const res = await client.request<{ skill: unknown }>('POST', `/v1/skills/${encodeURIComponent(id as string)}/commands`, { command: 'reject' });
+      const res = await client.request<{ skill: SkillRejection }>('POST', `/v1/skills/${encodeURIComponent(id as string)}/commands`, { command: 'reject' });
       if (!res.ok) return fail(io, sub, res);
-      printSummary(io, res.value.skill as SkillSummary, options.json);
+      printRejection(io, res.value.skill, options.json);
       return EXIT_OK;
     }
     default:

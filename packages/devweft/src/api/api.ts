@@ -1495,7 +1495,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 400, 'bad-request', 'project query parameter is required', redactor);
               return;
             }
-            const tasks = internals.store.listTasks(projectId);
+            const tasks = internals.store.listTasks(projectId).map((t) => ({
+              ...t,
+              owner: t.status === 'leased' || t.status === 'running' ? (internals.store.currentLease(t.id)?.owner ?? null) : null,
+            }));
             writeJson(res, 200, { tasks }, redactor);
             return;
           }

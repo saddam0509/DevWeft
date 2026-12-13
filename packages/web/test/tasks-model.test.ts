@@ -162,10 +162,18 @@ test('loadTasks for a selected project fetches and passes the result through unc
 });
 
 test('attempt label and timeline are honest about what is known', () => {
-  assert.equal(taskAttemptLabel(tasks[0]!), 'attempt 2');
+  assert.equal(taskAttemptLabel(tasks[0]!), '2');
   assert.equal(taskAttemptLabel({ id: 't-y', projectId: 'p', status: 'queued' }), '—');
   const timeline = taskTimeline(tasks[0]!);
   assert.equal(timeline[0]?.label, 'Planned');
   assert.equal(timeline[1]?.current, true);
   assert.equal(timeline[1]?.label, 'Running');
+});
+
+test('search matches the Owner column (R-H05)', () => {
+  const tasks = [
+    { id: 't-a', projectId: 'p', status: 'running', owner: 'omniroute/coding-free-fallback' },
+    { id: 't-b', projectId: 'p', status: 'ready', owner: null },
+  ];
+  assert.deepEqual(filterTasks(tasks, 'all', 'coding-free').map((t) => t.id), ['t-a']);
 });

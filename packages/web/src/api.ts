@@ -67,6 +67,8 @@ export interface TaskSummary {
   model?: string | null;
   role?: string | null;
   attempt?: number;
+  /** Current attempt lease owner while leased/running, else null (R-H05). */
+  owner?: string | null;
   /** Epoch ms from the store row (`created_at`/`updated_at`). */
   createdAt?: number;
   updatedAt?: number;

@@ -2318,3 +2318,19 @@ button.stat-tile-button {
 .architect-status { font-weight: 600; }
 .architect-status.state-done { color: var(--state-done); }
 .architect-status.state-waiting { color: var(--state-waiting); }
+
+/* R-H05 tasks table */
+.tasks-table td { padding: 0.35rem 0.5rem; white-space: nowrap; }
+.tasks-table .task-id { font-family: var(--font-mono, ui-monospace, monospace); }
+.tasks-table .task-title {
+  width: 100%;
+  max-width: 0; /* lets the ellipsis cell shrink inside a fixed-layout-free table */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tasks-table .task-attempt { font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 720px) {
+  .tasks-table td { white-space: normal; }
+  .tasks-table .task-title { width: 100%; max-width: none; overflow: visible; text-overflow: clip; }
+  .tasks-table .task-attempt { text-align: left; }
+}

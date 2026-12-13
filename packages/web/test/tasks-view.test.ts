@@ -25,18 +25,18 @@ async function render(props: Record<string, unknown>): Promise<string> {
   return renderToStaticMarkup(React.createElement(mod.TasksView, props));
 }
 
-test('desktop renders a table: id, title, state chip, model, role, attempt, relative age', { skip: available ? false : SKIP_MSG }, async () => {
+test('desktop renders a table: id, title, state chip, owner, attempt, relative age', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await render({ tasks, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
   assert.match(html, /<table/);
   assert.match(html, /Wire the CLI/);
   assert.match(html, /Running/);
-  // Correction 2: unknown model/role is a muted dash with a tooltip,
-  // never an "unknown" chip (and no chip class at all).
-  assert.match(html, /class="cell-empty"[^>]*title="not assigned yet"[^>]*>—</);
+  // R-H05: no owner is a dash with aria-label "no owner", never a chip.
+  assert.match(html, /aria-label="no owner"[^>]*>—</);
   // (Scoped: t-3's AGE cell legitimately reads "unknown" — no timestamp.)
   assert.doesNotMatch(html, /model-chip[^>]*>unknown/);
   assert.doesNotMatch(html, /data-unknown/);
-  assert.match(html, /attempt 2/);
+  assert.match(html, /data-label="Attempt"[^>]*>2</);
+  assert.doesNotMatch(html, /attempt 2/);
   assert.match(html, /12 mins ago/);
   // The absolute stamp rides in the tooltip and the machine-readable
   // dateTime attribute — never as the visible text.
@@ -185,4 +185,21 @@ test('reviewed sheet carries the verified note and a done chip (scenario: Awaiti
   const chip = renderToStaticMarkup(React.createElement(chipMod.StateChip, { state: 'reviewed' }));
   assert.match(chip, /state-done/);
   assert.match(chip, /Reviewed/);
+});
+
+test('R-H05 tasks table columns are ID, Title, State, Owner, Attempt, Updated; owner and title cells', { skip: available ? false : SKIP_MSG }, async () => {
+  const withOwner = [
+    { ...tasks[0]!, owner: 'Worker 01', objective: 'A very long objective that must not be printed in the row' },
+    { id: 't-9', projectId: 'alpha', status: 'draft', objective: 'Objective only' },
+  ];
+  const html = await render({ tasks: withOwner, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
+  const heads = [...html.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(heads, ['ID', 'Title', 'State', 'Owner', 'Attempt', 'Updated']);
+  assert.doesNotMatch(html, />Model</);
+  assert.doesNotMatch(html, />Role</);
+  assert.match(html, /data-label="ID" class="task-id"><button[^>]*>t-1</);
+  assert.match(html, /<td data-label="Owner"[^>]*>Worker 01</);
+  // Title: ellipsis cell with the full text in a title attribute; objective is the fallback.
+  assert.match(html, /class="task-title" title="Wire the CLI"/);
+  assert.match(html, /title="Objective only"/);
 });

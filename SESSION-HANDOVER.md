@@ -42,7 +42,7 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 **In progress:** none. No worker is running.
 - Codex read-only R-B04 verification is pending, queued behind old messages. Grok's verification passed, with a digest identical to Claude's.
 
-**Next:** every gate is met on Linux or waits only on the owner items below. Remaining eligible work: Codex's R-B04 verification reply; a real model run for Gate C once quota allows.
+**Next:** none. Every gate is met on Linux or waits only on the owner items below. Gate C's last gap, a real agent run reaching awaiting-review, is the owner's acceptance step (MANUAL-TEST-GUIDE §6, #29/OA-11): only the owner may declare a runner zero-cost in the reviewed overlay. The watchdog is paused with that reason; `resume` it when owner input arrives.
 
 **Owner-only:**
 - OA-23: Codex and Grok cannot commit without the owner's keyboard (R-B05).

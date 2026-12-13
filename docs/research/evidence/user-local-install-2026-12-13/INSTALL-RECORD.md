@@ -384,3 +384,10 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Built from:** `78c391a`. SHA-256 `f6e3fa30f5b634c975694054829f363e0749762466eaf4e7d85a3151b6c6755e`.
 - **Rollback copy:** `bin/devweft.11f756f`.
 - **Serve:** restarted detached from `bin/`; it now listens on `http://127.0.0.1:37465`.
+
+## 17. R-K11 reinstall (R-H10 review workspace, R-J03 website hero)
+
+- **Built from:** `79ff009`. SHA-256 `0759929cc7661095a45857b71cf73e9cc1745134484023c84c04d2fe2b4c5db0`.
+- **Rollback copy:** `bin/devweft.78c391a`.
+- **Serve:** restarted detached from `bin/`; it now listens on `http://127.0.0.1:41063`.
+- **Website preview:** the `:4173` preview's `dist` was rebuilt in place from `1d9d242` (hero and new screenshots). It is not published.

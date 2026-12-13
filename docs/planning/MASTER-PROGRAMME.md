@@ -84,7 +84,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-D06 | Branch/worktree cleanup to 3 permanent branches | D | P1 | — | Verified | `main`, `docs/foundation`, `website` (created from foundation 1c559a8); ~190 merged branches/worktrees removed; evidence `branch-cleanup-2026-12-13/` |
 | R-A01 | Independent architecture/product/requirements audit | A | P1 | — | Review | evidence `architecture-product-audit-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
 | R-F01 | UX research + personas/journeys | F | P1 | — | Review | evidence `ux-research-2026-12-13/REPORT.md` accepted (epoch 13); commit when keyboard allows |
-| R-G01 | Brand design system: one token source for web, website, TUI | G | P0 | — | In Progress | Grok's `brand-design-system` proposal adopted; apply delegated to worker `aad9de16` (`task/r-g01-brand-system`) |
+| R-G01 | Brand design system: one token source for web, website, TUI | G | P0 | — | Integrated | merged `e9d3c39` (brand.tokens.json + parity tests; web 366/0, website 77/0, TUI 76/0); change stays open for logo derivatives 5.1/5.2 (owner-approved emblem) |
 | R-K01 | Real user-local install (~/.local) + review instances | K | P0 | — | Verified | SEA at `~/.local/opt/devweft-review/bin/devweft`, on PATH via `~/.local/bin/devweft`; owner instance on default data dir (backup `~/.local/share/devweft.bak-2026-12-13`); controller `127.0.0.1:46559`; rebuild after next integrations |
 | R-L01 | Human-style E2E on installed product | L | P1 | R-K01 | Verified | evidence `installed-e2e-2026-12-13/REPORT.md` accepted (epoch 13); D1/D2/D4 fixed in binary; D3 papercut noted; commit when keyboard allows |
 | R-M01 | Baseline security review | M | P1 | — | Review | evidence `baseline-security-review-2026-12-13/REPORT.md` accepted (epoch 13); Critical remains OA-20; commit when keyboard allows |
@@ -92,6 +92,11 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-M03 | Sandbox F4: host git on agent worktrees runs agent-controlled fsmonitor/hooks | M | P0 | — | In Progress | GitHub #114; worker `41ef9ef8`, OpenSpec `host-git-hardening` |
 | R-B05 | Agent CLIs that gate commit/merge on the keyboard (Grok, Codex) cannot integrate as lease holders; owner had to commit by hand 3 times on 2026-12-13 | B | P0 | — | Backlog | decide per-CLI non-interactive policy within existing approvals; document in AGENTS.md |
 | R-B06 | Pre-existing failure: "L1 sandbox dies with its parent" (`sandbox.test.ts:717`) fails 3/3 on docs/foundation | C | P1 | — | Backlog | investigate |
+| R-H01 | Web UI Control Center redesign (MM-14) | H | P0 | R-G01 | In Progress | worker `6550dc87`, OpenSpec `webui-control-center` |
+| R-I01 | TUI Mission Control (MM-15) | I | P0 | R-G01 | In Progress | worker `70cf7f5d`, OpenSpec `tui-mission-control` |
+| R-J01 | Website redesign on the brand (MM-16) | J | P1 | R-G01 | In Progress | worker `45f413fa`, OpenSpec `website-brand-redesign`; then sync `website` branch |
+| R-K02 | Rebuild SEA from integrated revision, reinstall to ~/.local/opt/devweft-review, restart owner instances | K | P0 | R-H01, R-I01, R-J01, R-M02, R-M03 | Backlog | after the redesign wave |
+| R-L02 | Human-style E2E on reinstalled product (Playwright installed Web UI + website, PTY TUI) | L | P0 | R-K02 | Backlog | evidence per task |
 
 ## 5. Owner-only items (consolidated)
 

@@ -1,4 +1,5 @@
 // Product screenshots captured from the current Control Center build
+// (Overview, Tasks, palette recaptured 2026-12-14, R-J04, from real agent runs)
 // (R-J02, 2026-12-13) on seeded local data — disposable repo + CLI
 // tasks, served on loopback. Earlier packs (first-10-minutes / ui-m9-01)
 // predate the R-H01 redesign and the R-G01 brand. Later page workers

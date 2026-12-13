@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hardenedGitArgs, hardenedGitEnv } from '../checkout/index.ts';
 import { scanBranchDiff, scanDiffText } from './index.ts';
+import type { VaultCommandRunner } from './index.ts';
 
 const VAULT_SECRET = 'sk-fakeVaultSecret...a9F2';
 
@@ -163,14 +164,207 @@ function hostileRepo(): { root: string; repo: string; markerFsmon: string; marke
 test('scanBranchDiff on a hostile-config checkout executes nothing agent-controlled and still finds the secret', () => {
   const fx = hostileRepo();
   try {
-    const findings = scanBranchDiff(fx.repo, 'HEAD~1', [fx.secret]);
-    assert.equal(findings.length, 1, 'the real internal diff must still be scanned');
-    assert.equal(findings[0]?.kind, 'vault-secret');
+    const scan = scanBranchDiff(fx.repo, 'HEAD~1', [fx.secret]);
+    assert.equal(scan.status, 'scanned');
+    if (scan.status !== 'scanned') return;
+    assert.equal(scan.findings.length, 1, 'the real internal diff must still be scanned');
+    assert.equal(scan.findings[0]?.kind, 'vault-secret');
     assert.equal(existsSync(fx.markerFsmon), false, 'core.fsmonitor script must not run on the host');
     assert.equal(existsSync(fx.markerExt), false, 'diff.external script must not run on the host');
     assert.equal(existsSync(fx.markerHook), false, 'hooksPath hook must not run on the host');
   } finally {
     rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+// --- R-M04 (#115): scan unavailable is distinct from scanned-clean. A
+// missing checkout, an absent base ref, a git failure or a throwing runner
+// must never return an empty findings list that looks clean. ---
+
+test('scanBranchDiff: missing checkout, absent base ref, git failure and runner throw are unavailable with causes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-leakguard-unavail-'));
+  try {
+    const neverCalled = (): never => { throw new Error('runner must not run for missing inputs'); };
+
+    // No base ref and no repository for the merge-base fallback: still
+    // unavailable/missing-base-ref, and git never runs (runner throws).
+    const noBase = scanBranchDiff(root, null, [VAULT_SECRET], { runner: neverCalled });
+    assert.deepEqual(noBase, {
+      status: 'unavailable',
+      reason: 'missing-base-ref',
+      detail: `no base ref recorded for checkout ${root} and no repository supplied for the merge-base fallback`,
+    });
+
+    const blankBase = scanBranchDiff(root, '  ', [VAULT_SECRET], { runner: neverCalled });
+    assert.equal(blankBase.status, 'unavailable');
+    if (blankBase.status === 'unavailable') assert.equal(blankBase.reason, 'missing-base-ref');
+
+    const absent = join(root, 'no-such-checkout');
+    const missing = scanBranchDiff(absent, 'main', [VAULT_SECRET], { runner: neverCalled });
+    assert.deepEqual(missing, {
+      status: 'unavailable',
+      reason: 'missing-checkout',
+      detail: `checkout not found at ${absent}`,
+    });
+
+    const gitFailed = scanBranchDiff(root, 'main', [VAULT_SECRET], {
+      runner: () => ({ status: 129, stdout: '', stderr: `fatal: ${VAULT_SECRET}` }),
+      gitPath: '/usr/bin/git',
+    });
+    assert.equal(gitFailed.status, 'unavailable');
+    if (gitFailed.status === 'unavailable') {
+      assert.equal(gitFailed.reason, 'git-failed');
+      assert.match(gitFailed.detail, /exited 129/);
+    }
+    assert.ok(!JSON.stringify(gitFailed).includes(VAULT_SECRET), 'detail must never quote git stderr');
+
+    const threw = scanBranchDiff(root, 'main', [VAULT_SECRET], {
+      runner: () => { throw new TypeError(`cannot spawn ${VAULT_SECRET}`); },
+      gitPath: '/usr/bin/git',
+    });
+    assert.equal(threw.status, 'unavailable');
+    if (threw.status === 'unavailable') {
+      assert.equal(threw.reason, 'runner-threw');
+      assert.match(threw.detail, /TypeError/);
+    }
+    assert.ok(!JSON.stringify(threw).includes(VAULT_SECRET), 'detail must never quote the thrown message');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('scanBranchDiff: a clean real diff scans clean (findings empty, status scanned)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-leakguard-clean-'));
+  const repo = join(root, 'repo');
+  mkdirSync(repo, { recursive: true });
+  try {
+    realGit(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'f.txt'), 'one\n');
+    realGit(repo, 'add', '.');
+    realGit(repo, 'commit', '-q', '-m', 'init');
+    writeFileSync(join(repo, 'f.txt'), 'one\nconst key = process.env.API_KEY;\n');
+    realGit(repo, 'commit', '-aqm', 'clean change');
+    const scan = scanBranchDiff(repo, 'HEAD~1', [VAULT_SECRET]);
+    assert.deepEqual(scan, { status: 'scanned', findings: [] });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// --- R-M04 + R-M03 (#114): the checkout pointer validation runs before the
+// scan when a repository path is supplied; a tampered pointer is
+// unavailable and no host git runs on the checkout. ---
+
+test('scanBranchDiff: tampered .git pointer with repositoryPath is unavailable/invalid-checkout and git never runs', () => {
+  const fx = hostileRepo();
+  try {
+    // Replace the real .git directory with a pointer file escaping the
+    // repository's worktrees area — the #114 tamper shape.
+    rmSync(join(fx.repo, '.git'), { recursive: true, force: true });
+    writeFileSync(join(fx.repo, '.git'), `gitdir: ${fx.root}\n`);
+    let runnerCalls = 0;
+    const scan = scanBranchDiff(fx.repo, 'HEAD~1', [fx.secret], {
+      repositoryPath: fx.repo,
+      runner: () => { runnerCalls += 1; return { status: 0, stdout: '', stderr: '' }; },
+      gitPath: '/usr/bin/git',
+    });
+    assert.equal(scan.status, 'unavailable');
+    if (scan.status === 'unavailable') {
+      assert.equal(scan.reason, 'invalid-checkout');
+      assert.match(scan.detail, /outside the expected worktrees area/);
+    }
+    assert.equal(runnerCalls, 0, 'no host git must run on a checkout whose pointer fails validation');
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+// --- R-M04 (#115) correction: a legacy task with no recorded base ref ---
+// The serve/API creation path records the resolved base SHA at checkout
+// creation (existing `base_ref` column, no migration). Rows created before
+// that have baseRef null; the scan derives the base from the merge-base of
+// the checkout HEAD and the repository HEAD. Only when that fails too is
+// the result unavailable/missing-base-ref.
+
+test('scanBranchDiff: legacy task with no recorded base ref scans via the merge-base fallback, clean diff passes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-leakguard-legacy-'));
+  const repo = join(root, 'repo');
+  mkdirSync(repo, { recursive: true });
+  const checkout = join(root, 'checkout');
+  try {
+    realGit(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'f.txt'), 'one\n');
+    realGit(repo, 'add', '.');
+    realGit(repo, 'commit', '-q', '-m', 'init');
+    const baseSha = realGit(repo, 'rev-parse', 'HEAD');
+    // A shared checkout on a task branch, like createCheckoutProvider makes.
+    realGit(repo, 'clone', '--shared', '-q', '--branch', 'main', '--', repo, checkout);
+    // Clean worker work on the task branch.
+    writeFileSync(join(checkout, 'f.txt'), 'one\nconst clean = 1;\n');
+    realGit(checkout, 'commit', '-aqm', 'clean work');
+    // null baseRef, repository supplied: merge-base fallback finds baseSha.
+    const scan = scanBranchDiff(checkout, null, [VAULT_SECRET], { repositoryPath: repo });
+    assert.deepEqual(scan, { status: 'scanned', findings: [] });
+    assert.ok(baseSha.length >= 7, 'fixture sanity: base SHA resolved');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('scanBranchDiff: legacy merge-base fallback still catches a fake secret in the diff', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-leakguard-legacy-secret-'));
+  const repo = join(root, 'repo');
+  mkdirSync(repo, { recursive: true });
+  const checkout = join(root, 'checkout');
+  const secret = 'sk-fakeLegacySecret...a9F2';
+  try {
+    realGit(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'f.txt'), 'one\n');
+    realGit(repo, 'add', '.');
+    realGit(repo, 'commit', '-q', '-m', 'init');
+    realGit(repo, 'clone', '--shared', '-q', '--branch', 'main', '--', repo, checkout);
+    writeFileSync(join(checkout, 'f.txt'), `one\nconst key = "${secret}";\n`);
+    realGit(checkout, 'commit', '-aqm', 'leaky work');
+    const scan = scanBranchDiff(checkout, null, [secret], { repositoryPath: repo });
+    assert.equal(scan.status, 'scanned');
+    if (scan.status !== 'scanned') return;
+    assert.equal(scan.findings.length, 1);
+    assert.equal(scan.findings[0]?.kind, 'vault-secret');
+    assert.ok(!JSON.stringify(scan).includes(secret), 'findings must never carry the secret');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('scanBranchDiff: merge-base fallback failure is unavailable/missing-base-ref, never clean', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dw-leakguard-legacy-fail-'));
+  const repo = join(root, 'repo');
+  mkdirSync(repo, { recursive: true });
+  const checkout = join(root, 'checkout');
+  try {
+    realGit(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'f.txt'), 'one\n');
+    realGit(repo, 'add', '.');
+    realGit(repo, 'commit', '-q', '-m', 'init');
+    realGit(repo, 'clone', '--shared', '-q', '--branch', 'main', '--', repo, checkout);
+    // Injected runner: the repository HEAD cannot be resolved (exit 128
+    // with a secret in stderr, which must never surface). The fallback fails
+    // closed as missing-base-ref before any diff runs.
+    let diffRan = false;
+    const runner: VaultCommandRunner = (_file, args) => {
+      if (args.includes('diff')) diffRan = true;
+      return { status: 128, stdout: '', stderr: `fatal: ${VAULT_SECRET} must never surface` };
+    };
+    const failed = scanBranchDiff(checkout, null, [VAULT_SECRET], { repositoryPath: repo, runner, gitPath: '/usr/bin/git' });
+    assert.equal(failed.status, 'unavailable');
+    if (failed.status === 'unavailable') {
+      assert.equal(failed.reason, 'missing-base-ref');
+      assert.match(failed.detail, /repository HEAD resolution exited 128/);
+    }
+    assert.ok(!JSON.stringify(failed).includes(VAULT_SECRET), 'fallback detail must never quote git output');
+    assert.equal(diffRan, false, 'no diff runs when the base cannot be derived');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

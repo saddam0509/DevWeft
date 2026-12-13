@@ -18,7 +18,7 @@ export {
 export { decryptWithPassphrase, deriveKey, encryptWithPassphrase, fingerprintOf } from './crypto.ts';
 export { POWERSHELL_SYSTEM32, VAULT_PASSPHRASE_ENV, detectVaultBackend } from './detect.ts';
 export { SECRET_PATTERNS, scanBranchDiff, scanDiffText } from './leak-guard.ts';
-export type { LeakFinding } from './leak-guard.ts';
+export type { LeakFinding, LeakScanResult, LeakScanUnavailableReason } from './leak-guard.ts';
 export { createVaultService, serializeVaultKey, stubTestConnection } from './service.ts';
 export type {
   AddVaultKeyInput,

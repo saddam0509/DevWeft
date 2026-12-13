@@ -107,12 +107,16 @@ export interface ControllerOptions {
   /** Architect-leadership wiring (M2-06). Absent: no leadership reconciliation. */
   leadership?: ControllerLeadershipOptions;
   /**
-   * Secret leak guard (M9-02, ADR-041 decision 2): scanned before
-   * `running → awaiting-review`; a hit refuses the transition with reason
-   * `secret-detected`. The guard receives the task branch's base ref and
-   * its checkout path (both may be absent/null — then it scans nothing)
-   * and returns findings naming file and line only, never a secret value.
-   * Absent: no scan (existing behaviour).
+   * Secret leak guard (M9-02, ADR-041 decision 2; R-M04 #115): scanned
+   * before `running → awaiting-review`. The guard receives the task
+   * branch's base ref and its checkout path and returns a discriminated
+   * result: `scanned` with findings naming file and line only (a hit
+   * refuses completion with reason `secret-detected`), or `unavailable`
+   * when the diff could not be scanned at all (missing checkout, absent
+   * base ref, git failure, invalid checkout pointer, ...) — which refuses
+   * completion fail-closed with reason `leak-scan-unavailable` and the
+   * concrete cause. Neither shape ever carries a secret value.
+   * Absent: no scan (existing behaviour for direct controller use).
    */
   leakGuard?: ((input: {
     taskId: string;
@@ -120,10 +124,21 @@ export interface ControllerOptions {
     branch: string | null;
     baseRef: string | null;
     checkoutPath: string | null;
-  }) => Array<{ file: string; line: number; kind: string }>) | undefined;
+  }) => LeakGuardResult) | undefined;
   /** Task checkout locator for the leak guard (M9-02): `<data>/checkouts/<project>/<task>` by default in serve. */
   checkoutPathFor?: ((projectId: string, taskId: string) => string | null) | undefined;
 }
+
+/**
+ * Result of the leak guard (R-M04, #115): `scanned` means the branch diff
+ * was actually read (findings may be empty = clean); `unavailable` means it
+ * could not be scanned, with a safe cause code and a secret-free detail.
+ * Structural mirror of the vault module's `LeakScanResult` so the
+ * controller depends only on this shared shape.
+ */
+export type LeakGuardResult =
+  | { status: 'scanned'; findings: Array<{ file: string; line: number; kind: string }> }
+  | { status: 'unavailable'; cause: string; detail: string };
 
 /** Options for the transition chokepoint. */
 export interface TransitionOptions {

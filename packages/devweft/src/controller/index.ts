@@ -18,6 +18,7 @@ export type {
   Controller,
   ControllerLeadershipOptions,
   ControllerOptions,
+  LeakGuardResult,
   InterruptedAttempt,
   LeadershipReconcileEntry,
   QueueClassification,

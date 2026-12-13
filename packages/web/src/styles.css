@@ -2311,3 +2311,10 @@ button.stat-tile-button {
 .flow-verified button { color: var(--state-done); }
 .flow-label { font-size: 0.9rem; }
 .flow-count { font-size: 1.25rem; font-weight: 700; }
+
+/* R-H04 architect panel */
+.architect-row { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
+.architect-epoch { color: var(--text-muted, inherit); font-size: 0.85rem; }
+.architect-status { font-weight: 600; }
+.architect-status.state-done { color: var(--state-done); }
+.architect-status.state-waiting { color: var(--state-waiting); }

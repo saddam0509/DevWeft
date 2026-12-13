@@ -296,3 +296,29 @@ test('flowStages: Plan -> Implement -> Review -> Verified from real counts; unkn
   assert.deepEqual(stages.map((s) => s.drillState), ['ready', 'running', 'awaiting-review', 'done']);
   assert.ok(mod.flowStages(makeDashboard({ taskCounts: {} })).every((s) => s.value === null), 'no counts means unknown');
 });
+
+test('architectCopy reports holder, epoch and honest lease status (R-H04)', async () => {
+  const { architectCopy } = await import('../src/dashboard.ts');
+  const now = Date.parse('2026-12-13T12:00:00Z');
+  const base = { projectId: 'p1', epoch: 9, renewedAt: '2026-12-13T11:00:00Z' };
+  const live = architectCopy({ ...base, holder: 'claude/opus', expiresAt: '2026-12-13T13:00:00Z', live: true }, now);
+  assert.equal(live.holder, 'claude/opus');
+  assert.equal(live.epochLabel, 'epoch 9');
+  assert.equal(live.status, 'Live lease');
+  assert.equal(live.className, 'state-done');
+  const expired = architectCopy({ ...base, holder: 'claude/opus', expiresAt: '2026-12-13T11:30:00Z', live: true }, now);
+  assert.equal(expired.status, 'Lease expired');
+  assert.equal(expired.className, 'state-waiting');
+  const vacant = architectCopy({ ...base, holder: null, expiresAt: '2026-12-13T13:00:00Z', live: false }, now);
+  assert.equal(vacant.status, 'Vacant');
+  assert.equal(vacant.holder, 'No holder');
+});
+
+test('dashboard without architects still validates as live (older controllers)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  await withFetch(() => ({ status: 200, body: LIVE }), async () => {
+    const result = await mod.loadDashboard();
+    assert.equal(result.ok && result.source, 'live');
+    assert.equal(mod.DASHBOARD_FIXTURE.architects?.length, 1);
+  });
+});

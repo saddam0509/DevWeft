@@ -2983,6 +2983,7 @@ export class ServeHandler implements TaskCommandHandler {
     recentEscalations: Array<{ taskId: string; at: string; reason: string }>;
     freeRuns: number;
     paidRuns: number;
+    architects: Array<{ projectId: string; holder: string | null; epoch: number; expiresAt: string; renewedAt: string; live: boolean }>;
     tokenEconomizer?: Array<{
       projectId: string;
       host: string;
@@ -3130,6 +3131,19 @@ export class ServeHandler implements TaskCommandHandler {
         ...(s.reason ? { reason: s.reason } : {}),
       }));
 
+    // R-H04: the stored per-project architect lease, verbatim (epoch =
+    // fencing token). Projects without a lease row are omitted.
+    const architects = this.store.listLeadershipLeases()
+      .map((l) => ({
+        projectId: l.projectId,
+        holder: l.holder,
+        epoch: l.token,
+        expiresAt: new Date(l.expiry).toISOString(),
+        renewedAt: new Date(l.renewedAt).toISOString(),
+        live: l.holder !== null && l.expiry > now,
+      }))
+      .sort((a, b) => (a.projectId < b.projectId ? -1 : a.projectId > b.projectId ? 1 : 0));
+
     return {
       agents,
       taskCounts: sortedCounts,
@@ -3137,6 +3151,7 @@ export class ServeHandler implements TaskCommandHandler {
       recentEscalations,
       freeRuns,
       paidRuns,
+      architects,
       ...(tokenEconomizer ? { tokenEconomizer } : {}),
       ...(egmReview.length > 0 ? { egmReview } : {}),
     };

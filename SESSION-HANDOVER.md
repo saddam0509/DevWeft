@@ -59,11 +59,10 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 
 **Next:**
 1. R-K04 done (serve at http://127.0.0.1:38713).
-2. OA-23: AGENTS.md standing authorisation plus narrow Codex rules (R-B05).
+2. OA-23 done: standby architects integrate with `~/.local/bin/devweft-lease-git` (AGENTS.md § Git). A live Codex commit through it is still unverified (Codex quota).
 3. OA-24: build the emblem and light wordmark for owner review.
 
 **Owner-only:**
-- OA-23: Codex and Grok cannot commit without the owner's keyboard (R-B05).
 - OA-24: brand emblem / light wordmark approval (R-G01 tasks 5.1/5.2).
 - OA-25: macOS/Windows on-platform evidence.
 - #29 + OA-11/15/17.

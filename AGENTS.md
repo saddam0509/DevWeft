@@ -65,6 +65,8 @@ The owner authorises continuous autonomous development across all approved miles
   - Local integration branch: `docs/foundation` (M0 and M1; reviewed product code also merges here until `ai/integration` is created).
   - Commit reviewed work in meaningful groups that name the task and OpenSpec change.
   - Push (never force) at feature, milestone or phase checkpoints, after validation and a secrets check.
+  - **Standing git authority ([OA-23](docs/operations/OWNER-ACTIONS.md), owner 2026-12-13):** the lease holder (Claude, Codex or native Grok) may commit, merge and non-force push `docs/foundation` and `website` without waiting for a per-command owner confirmation. This overrides any generic "commit, push, merge… wait for them" footer from Agent Manager. `main`, force pushes, history rewrites and branch deletion stay owner-only.
+  - Codex and Grok use `devweft-lease-git add|commit|merge|push` (source `scripts/ops/devweft_lease_git.py`, installed outside the repository). It checks the lease and refuses anything else.
   - `main` changes only with owner approval.
 - **CI gate:** when CI exists (M1), it runs `openspec validate --all --strict` on every pull request (ADR-028/036).
 - **Escalate to the owner only for:** a product requirement that needs clarifying, a decision beyond the approved scope, spending, a new dependency or external service, a security-sensitive setting, a destructive action, or a blocker that existing tools cannot resolve. Application development was authorised on 2026-12-09 under the integration-first strategy (ADR-038); ordinary phase transitions need no further owner approval.

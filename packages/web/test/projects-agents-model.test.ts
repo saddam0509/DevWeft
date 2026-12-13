@@ -83,3 +83,16 @@ test('loadSupervision: 200 live, 501 unavailable, bad body failure, network fail
   const net = await loadSupervision();
   assert.ok(!net.ok && net.failure.kind === 'unreachable');
 });
+
+test('incidents exclude clean exits; crashes, stalls and escalations stay (R-H07)', async () => {
+  const { incidentsOf } = await import('../src/agents-model.ts');
+  const base = { taskId: 't', projectId: 'p', at: 1, attempt: 1, idleMs: null };
+  const kept = incidentsOf([
+    { ...base, id: 1, kind: 'attempt-exit', reason: 'completed' },
+    { ...base, id: 2, kind: 'attempt-exit', reason: 'exited' },
+    { ...base, id: 3, kind: 'attempt-exit', reason: 'exit-code-1' },
+    { ...base, id: 4, kind: 'attempt-stalled', reason: 'stalled' },
+    { ...base, id: 5, kind: 'supervision.escalated', reason: 'attempts-exhausted' },
+  ]).map((e) => e.id);
+  assert.deepEqual(kept, [3, 4, 5]);
+});

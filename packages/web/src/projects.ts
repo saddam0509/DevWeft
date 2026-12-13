@@ -135,7 +135,12 @@ export function parseProjects(body: unknown): ProjectSummary[] | null {
       id: item.id,
       repositoryPath: typeof item.repositoryPath === 'string' ? item.repositoryPath : null,
       targetBranch: typeof item.targetBranch === 'string' ? item.targetBranch : null,
-      createdAt: typeof item.createdAt === 'string' ? item.createdAt : null,
+      // R-H07: the list route sends epoch ms (store createdAt); strings stay accepted.
+      createdAt: typeof item.createdAt === 'string'
+        ? item.createdAt
+        : typeof item.createdAt === 'number' && Number.isFinite(new Date(item.createdAt).getTime())
+          ? new Date(item.createdAt).toISOString()
+          : null,
     });
   }
   return out;

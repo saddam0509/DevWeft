@@ -406,3 +406,4 @@ export function createCheckoutProvider(options: CheckoutFactoryOptions = {}): Ch
 
   return { create, remove };
 }
+export { taskBranchDiff } from './diff.ts';

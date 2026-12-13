@@ -4,7 +4,7 @@
 // trapped while open, Escape closes, focus restored on close. The
 // markup itself is the JSX-free `TaskSheet` in tasks-view.ts.
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { getLearningAids, getLearningExplanations, getTask, getTaskDiff, type LearningAidsView, type LearningExplanationView, type StoredEventView, type TaskSummary } from './api.ts';
+import { getLearningAids, getLearningExplanations, getTask, getTaskDiffWithSource, type DiffSource, type TaskDetail, type LearningAidsView, type LearningExplanationView, type StoredEventView, type TaskSummary } from './api.ts';
 import { classifyFailure, type FailureState } from './failure.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
 import { failedCheckIdFromEvents } from './learning.ts';
@@ -20,12 +20,13 @@ export interface TaskSheetContainerProps {
 }
 
 export function TaskSheetContainer({ task, onClose, children }: TaskSheetContainerProps): ReactElement | null {
-  const [detail, setDetail] = useState<TaskSummary | null>(null);
+  const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [events, setEvents] = useState<StoredEventView[]>([]);
   const [learningAids, setLearningAids] = useState<LearningAidsView | null>(null);
   const [learningExplanations, setLearningExplanations] = useState<LearningExplanationView[]>([]);
   const [diff, setDiff] = useState<string | null>(null);
+  const [diffSource, setDiffSource] = useState<DiffSource | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const returnFocusRef = useRef<Element | null>(null);
   const closeRef = useRef(onClose);
@@ -40,9 +41,9 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
       else setFailure(result.failure);
     })();
     void (async () => {
-      const result = await getTaskDiff(task.id);
+      const result = await getTaskDiffWithSource(task.id);
       if (cancelled) return;
-      if (result.ok) setDiff(result.value);
+      if (result.ok) { setDiff(result.value.diff); setDiffSource(result.value.source); }
       else setDiff('');
     })();
     // M11-01: the learning panel hides itself when off or 501, so a
@@ -111,12 +112,13 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
     };
   }, [task.id]);
 
-  const shown = detail ?? task;
+  // Merge: the detail response carries the contract, the summary the timestamps.
+  const shown: TaskDetail = { ...task, ...(detail ?? {}) };
 
   const diffContent = diff === null ? (
     <p role="status">Loading diff…</p>
   ) : diff === '' ? (
-    <p>No diff recorded for this task yet.</p>
+    <p>No changes on the task branch yet.</p>
   ) : (
     <div>
       <p role="status">+{diffSummary(diff).added} added, −{diffSummary(diff).removed} removed</p>
@@ -135,6 +137,7 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
       {TaskSheet({
         task: shown,
         diff,
+        diffSource,
         diffContent: failure ? <p role="status">{failure.message}</p> : diffContent,
         events,
         onClose: close,

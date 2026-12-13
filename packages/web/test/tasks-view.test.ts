@@ -203,3 +203,23 @@ test('R-H05 tasks table columns are ID, Title, State, Owner, Attempt, Updated; o
   assert.match(html, /class="task-title" title="Wire the CLI"/);
   assert.match(html, /title="Objective only"/);
 });
+
+test('review sheet shows the contract, diff source, one title, no stray unknown line (R-H10)', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  const base = { diff: '+x', events: [], now: NOW, onClose: () => undefined };
+  const html = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    ...base, diffSource: 'git',
+    task: { id: 'par-div', projectId: 'p', status: 'awaiting-review', title: 'par-div', attempt: 1, objective: 'Divide', acceptanceCriteria: 'one\ntwo', branch: 'task/par-div-x' },
+  }));
+  assert.match(html, /Task contract/);
+  assert.match(html, /<li>one<\/li><li>two<\/li>/);
+  assert.doesNotMatch(html, /In scope/);
+  assert.doesNotMatch(html, /unknown/);
+  assert.match(html, /from the task branch task\/par-div-x/);
+  assert.doesNotMatch(html, /sheet-subtitle/);
+  const empty = renderToStaticMarkup(React.createElement(mod.TaskSheet, { ...base, diff: '', task: { id: 't', projectId: 'p', status: 'draft', title: 'T' } }));
+  assert.match(empty, /No contract recorded/);
+  assert.match(empty, /sheet-subtitle/);
+});

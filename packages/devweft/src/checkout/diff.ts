@@ -1,0 +1,51 @@
+// Task branch diff for the review workspace (R-H10, DESIGN §06). Real
+// workers commit on the task branch in `<checkoutsRoot>/<projectId>/<taskId>`
+// and never record a checkpoint diff, so the API computes it from git.
+// The checkout is agent-writable: argv only (no shell), hardened -c
+// overrides and env from checkout/index.ts, a timeout and an output cap.
+import { execFile } from 'node:child_process';
+import { existsSync, realpathSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { hardenedGitArgs, hardenedGitEnv } from './index.ts';
+
+export const DIFF_CAP_BYTES = 512 * 1024;
+const TIMEOUT_MS = 10_000;
+const SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+
+function git(cwd: string, args: string[]): Promise<{ ok: boolean; stdout: string }> {
+  // GIT_* overrides (GIT_DIR, GIT_WORK_TREE, ...) from our own env must not leak in.
+  const env: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(hardenedGitEnv())) if (!k.startsWith('GIT_') || k.startsWith('GIT_CONFIG_') || k === 'GIT_TERMINAL_PROMPT' || k === 'GIT_OPTIONAL_LOCKS') env[k] = v;
+  return new Promise((resolve) => {
+    // diff: true inserts --no-ext-diff --no-textconv, so a planted driver in the checkout never runs.
+    execFile('git', hardenedGitArgs(['-C', cwd, ...args], { diff: args[0] === 'diff' }), { env: env as NodeJS.ProcessEnv, timeout: TIMEOUT_MS, maxBuffer: DIFF_CAP_BYTES * 2, encoding: 'utf8' }, (err, stdout) => {
+      // Over the buffer: keep what arrived; the caller truncates it.
+      const overflow = (err as { code?: unknown } | null)?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+      resolve({ ok: err === null || overflow, stdout: typeof stdout === 'string' ? stdout : '' });
+    });
+  });
+}
+
+/** Diff of the task branch against the project's target branch; '' when unavailable. */
+export async function taskBranchDiff(input: { checkoutsRoot: string; projectId: string; taskId: string; targetBranch: string }): Promise<string> {
+  const { checkoutsRoot, projectId, taskId, targetBranch } = input;
+  if (!SEGMENT_RE.test(projectId) || !SEGMENT_RE.test(taskId) || projectId.includes('..') || taskId.includes('..')) return '';
+  if (!BRANCH_RE.test(targetBranch) || targetBranch.includes('..') || targetBranch.endsWith('/') || targetBranch.endsWith('.lock')) return '';
+  let dir: string;
+  try {
+    const root = realpathSync(checkoutsRoot);
+    const candidate = join(root, projectId, taskId);
+    if (!existsSync(candidate)) return '';
+    dir = realpathSync(candidate);
+    if (!dir.startsWith(root + sep)) return ''; // symlink escape
+  } catch {
+    return '';
+  }
+  const remote = await git(dir, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${targetBranch}`]);
+  const base = remote.ok ? `origin/${targetBranch}` : targetBranch;
+  const out = await git(dir, ['diff', '--no-color', `${base}...HEAD`]);
+  if (!out.ok) return '';
+  // shortcut: cap by UTF-16 length ~ bytes; multi-byte text may exceed 512 KiB slightly. Upgrade if a hard byte bound is needed.
+  return out.stdout.length > DIFF_CAP_BYTES ? `${out.stdout.slice(0, DIFF_CAP_BYTES)}\n[diff truncated]\n` : out.stdout;
+}

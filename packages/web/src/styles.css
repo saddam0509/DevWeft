@@ -2197,3 +2197,13 @@ button.stat-tile-button {
   .workstream-table .task-title { max-width: none; }
   .workstream-table .task-title .task-link { white-space: normal; overflow: visible; text-overflow: clip; }
 }
+
+/* R-H10 review workspace */
+.contract-field { margin: 0 0 var(--space-3, 12px); }
+.contract-field h4 { margin: 0 0 4px; font-size: 0.8125rem; font-weight: 600; opacity: 0.8; }
+.contract-field p, .contract-field ul { margin: 0; }
+.contract-field ul { padding-left: 1.25rem; }
+.contract-checklist { list-style: none; padding-left: 0 !important; }
+.contract-checklist li { position: relative; padding-left: 1.5rem; margin-bottom: 4px; }
+.contract-checklist li::before { content: ""; position: absolute; left: 0; top: 0.3em; width: 0.75rem; height: 0.75rem; border: 1px solid currentColor; border-radius: 3px; opacity: 0.6; }
+.diff-source { margin: 0 0 8px; font-size: 0.8125rem; opacity: 0.75; }

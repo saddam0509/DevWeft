@@ -29,6 +29,7 @@ import type { BuiltCandidate } from './candidates.ts';
 import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
 import { createCheckoutProvider } from '../checkout/index.ts';
+import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { agentManagerDefinition, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, mcpLaunchCommand, opencodeDefinition } from '../execution/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
@@ -4643,6 +4644,10 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // ADR-018/032/035): read-scope doctor report over this serve
       // process's live roots. The platform port stays the single
       // checker registry; this seam restates no logic and writes nothing.
+      // R-H10: task branch diff from the task checkout (git, argv only).
+      taskDiff: {
+        diff: (input) => taskBranchDiff({ checkoutsRoot: join(roots.data, 'checkouts'), ...input }),
+      },
       doctor: {
         report: () => {
           const report = Platform.doctor({

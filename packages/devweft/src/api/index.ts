@@ -6,7 +6,7 @@
 export { createApiServer } from './api.ts';
 export { createSeaUiAssetSource } from './sea-assets.ts';
 export type { SeaUiAssetSourceDeps } from './sea-assets.ts';
-export type { KnowledgeSearchSeam, QuotaSeam, DeviceSeam, DiscoverySeam, DiscoveryReportSeam, DashboardSeam, ConnectionTestSeam, DoctorSeam, RolesSeam, VaultSeam, RecipesSeam, TaskTemplatesSeam, AgentPluginsSeam } from './api.ts';
+export type { KnowledgeSearchSeam, QuotaSeam, DeviceSeam, DiscoverySeam, DiscoveryReportSeam, DashboardSeam, ConnectionTestSeam, DoctorSeam, TaskDiffSeam, RolesSeam, VaultSeam, RecipesSeam, TaskTemplatesSeam, AgentPluginsSeam } from './api.ts';
 export { admit, remoteCookieId } from './admit.ts';
 export { requireBearerToken } from './token.ts';
 export { ApiError } from './types.ts';

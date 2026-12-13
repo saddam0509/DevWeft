@@ -177,3 +177,19 @@ test('search matches the Owner column (R-H05)', () => {
   ];
   assert.deepEqual(filterTasks(tasks, 'all', 'coding-free').map((t) => t.id), ['t-a']);
 });
+
+import { contractSections, diffSourceLabel } from '../src/tasks-model.ts';
+
+test('contractSections keeps only non-empty fields, split into trimmed lines (R-H10)', () => {
+  const sections = contractSections({ objective: ' Do it ', acceptanceCriteria: 'a\n\n b \n', scopeIn: null, scopeOut: '', expectedTests: 'unit' });
+  assert.deepEqual(sections.map((s) => s.key), ['objective', 'acceptance', 'tests']);
+  assert.deepEqual(sections[1]?.lines, ['a', 'b']);
+  assert.deepEqual(contractSections({}), []);
+});
+
+test('diffSourceLabel names the provenance honestly (R-H10)', () => {
+  assert.equal(diffSourceLabel('git', 'task/x'), 'from the task branch task/x');
+  assert.equal(diffSourceLabel('git'), 'from the task branch');
+  assert.equal(diffSourceLabel('checkpoint'), 'from the last checkpoint');
+  assert.equal(diffSourceLabel('none'), null);
+});

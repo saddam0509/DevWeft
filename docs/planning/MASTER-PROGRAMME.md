@@ -73,7 +73,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 |---|---|---|---|---|---|---|
 | R-E01 | Persist mandate as this programme + register | E | P0 | — | Integrated | keep current at each handover |
 | R-B01 | Watchdog: probe-ack recovery required the stale quota banner on screen, and the holder was never verified → handback deadlock and bounce (live 2026-12-13 15:03–16:10) | B | P0 | — | Verified | merged `f23cd87` (sig-None + holder epoch-ack); live: Claude verified 16:12 and kept epoch 14 without bounce; archived |
-| R-B02 | Watchdog: a recovered primary that is `working` (woken by the owner) is never probed | B | P1 | R-B01 | Backlog | decide in R-B01 design |
+| R-B02 | Watchdog: a recovered primary that is `working` was never probed | B | P1 | R-B01 | Integrated | queued probe at rest + sustained-working backstop; 219 OK; archived; watchdog restarted 17:20, running sha `d97f6a9f…` matches tree; live queued-probe delivery still to be observed |
 | R-B03 | Agent Manager held messages (e.g. Codex transcript view) were invisible to the watchdog | B | P2 | — | Integrated | `ops-watchdog-held-message-surface` merged + archived; 212 tests; watchdog restarted, running sha `989fce30…` |
 | R-B04 | Activation protocol: instruction revision acknowledgement for Claude/Codex/Grok (MM-02) | B | P0 | R-B01 | Backlog | spec + verify on all three runtimes |
 | R-D01 | REVIEW M10-06 `f7f40df3` | D | P0 | — | Integrated | F1/F2 fixed (`968bbd0`), merged `1654d92`, archived; check 1940 pass / 0 fail; Linux-verified only; PR #97 open for macOS/Windows CI (OA-20) |

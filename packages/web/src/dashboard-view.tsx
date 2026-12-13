@@ -1,20 +1,14 @@
-// Dashboard view (M9-01, DW-003/DW-024; ADR-041/018/019; premium
-// correction 1 + 2): live agent cards linked to their own board
-// cards. At rest there is NO line — each pair carries a small
-// matching colour dot. Hovering/focusing a card draws the ONE
-// measured SVG thread for that pair, routed through the empty lane
-// between the Live agents panel and the board (rects via
-// ResizeObserver + scroll + resize, geometry in `threads.ts`), and
-// only while both ends are measured and visible — a thread to a
-// hidden column (phones) is never drawn. The dash flows while the
-// agent runs (stylesheet keyframes) and settles when it stops;
-// frozen under reduced motion.
+// Dashboard view (M9-01, DW-003/DW-024; ADR-041/018/019; R-H08): stat
+// tiles, orchestration flow, the project workstream table, live agent
+// cards, TokenEconomizer and recent escalations. The old state board
+// and the agent-to-board thread overlay were removed in R-H08 — the
+// workstream table and the flow panel cover them.
 //
 // Built against the UX-API-CONTRACTS fixture until `GET /v1/dashboard`
 // lands; `loadDashboard()` feature-detects and the fixture banner
 // shows while the route is absent. State is icon + label, never
 // colour alone. All agent/task text renders as inert React text.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
@@ -37,7 +31,6 @@ import {
 import {
   attentionItems,
   architectCopy,
-  boardColumnModel,
   DASHBOARD_POLL_MS,
   flowStages,
   isTaskEventRefresh,
@@ -46,13 +39,14 @@ import {
   providerHealthCopy,
   stateMeta,
   type Dashboard,
-  type DashboardAgent,
   type RoleId,
 } from './dashboard.ts';
 import { TokenEconomizerPanel } from './tokeneconomizer-view.ts';
 import type { FailureState } from './failure.ts';
 import { transitionFor, SPRING_PRESETS } from './motion.ts';
-import { buildThreadPaths, pairDotIndex, rectInViewport, type ThreadEnd, type ThreadPath } from './threads.ts';
+import { WorkstreamPanel } from './workstream-view.ts';
+import { listTasks, type TaskSummary } from './api.ts';
+import { loadTasks } from './tasks-model.ts';
 import { elapsedLabel } from './time.ts';
 import { StatTile, RelativeTime } from './primitives.tsx';
 
@@ -113,116 +107,15 @@ function AgentTimer({ startedAt }: { startedAt: string | null }) {
   );
 }
 
-/**
- * Measure agent-card and board-card rects relative to the host,
- * recomputing on resize, scroll (either axis — the page scrolls and
- * board columns may scroll internally), host/card size changes, and
- * after each render of new data. Elements the host cannot see
- * (display:none, off-viewport) report `visible: false`, so
- * `buildThreadPaths` drops their threads entirely.
- */
-function useThreadPaths(
-  hostRef: React.RefObject<HTMLDivElement | null>,
-  agentRefs: React.RefObject<Map<string, HTMLElement | null>>,
-  boardRefs: React.RefObject<Map<string, HTMLElement | null>>,
-  agents: readonly DashboardAgent[],
-  depKey: string,
-  /** Hovered/focused pair (correction 2); null at rest draws nothing. */
-  focusTaskId: string | null,
-  /** Live agents panel + board elements bounding the thread lane. */
-  laneRefs: { panel: React.RefObject<HTMLElement | null>; board: React.RefObject<HTMLElement | null> },
-): ThreadPath[] {
-  const [paths, setPaths] = useState<ThreadPath[]>([]);
-
-  const measure = useCallback((): void => {
-    const host = hostRef.current;
-    if (!host) return;
-    const hostRect = host.getBoundingClientRect();
-    if (hostRect.width === 0 || hostRect.height === 0) return;
-    const toEnd = (taskId: string, el: HTMLElement | null): ThreadEnd | null => {
-      if (!el) return null;
-      const rect = el.getBoundingClientRect();
-      const local = {
-        left: rect.left - hostRect.left,
-        top: rect.top - hostRect.top,
-        width: rect.width,
-        height: rect.height,
-      };
-      const style = window.getComputedStyle(el);
-      const visible =
-        style.display !== 'none'
-        && style.visibility !== 'hidden'
-        && rectInViewport(local, hostRect.width, hostRect.height, 2)
-        && rectInViewport(rect, window.innerWidth, window.innerHeight, 2);
-      return { taskId, rect: local, visible };
-    };
-    const agentEnds: ThreadEnd[] = [];
-    const boardEnds: ThreadEnd[] = [];
-    for (const agent of agents) {
-      const end = toEnd(agent.taskId, agentRefs.current?.get(agent.taskId) ?? null);
-      if (end) agentEnds.push(end);
-      const target = toEnd(agent.taskId, boardRefs.current?.get(agent.taskId) ?? null);
-      if (target) boardEnds.push(target);
-    }
-    // Lane: the empty strip between the Live agents panel and the
-    // board. The thread runs horizontally along its midpoint so it
-    // never crosses card text (correction 2).
-    let laneY: number | undefined;
-    const panelEl = laneRefs.panel.current;
-    const boardEl = laneRefs.board.current;
-    if (panelEl && boardEl) {
-      const panelRect = panelEl.getBoundingClientRect();
-      const boardRect = boardEl.getBoundingClientRect();
-      if (panelRect.height > 0 && boardRect.height > 0) {
-        const panelBottom = panelRect.bottom - hostRect.top;
-        const boardTop = boardRect.top - hostRect.top;
-        if (boardTop > panelBottom) laneY = (panelBottom + boardTop) / 2;
-      }
-    }
-    setPaths((prev) => {
-      const next = buildThreadPaths({ agents: agentEnds, board: boardEnds, focusTaskId, laneY });
-      const same =
-        prev.length === next.length
-        && prev.every((p, i) => p.taskId === next[i]?.taskId && p.d === next[i]?.d);
-      return same ? prev : next;
-    });
-  }, [agentRefs, agents, boardRefs, focusTaskId, hostRef, laneRefs]);
-
-  useLayoutEffect(() => {
-    measure();
-  }, [measure, depKey]);
-
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return undefined;
-    const raf = (): void => {
-      requestAnimationFrame(measure);
-    };
-    const observer = new ResizeObserver(raf);
-    observer.observe(host);
-    for (const el of agentRefs.current?.values() ?? []) if (el) observer.observe(el);
-    for (const el of boardRefs.current?.values() ?? []) if (el) observer.observe(el);
-    window.addEventListener('resize', raf);
-    window.addEventListener('scroll', raf, true);
-    raf();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', raf);
-      window.removeEventListener('scroll', raf, true);
-    };
-    // Re-subscribe when the measured set changes (depKey = data identity).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [measure, depKey]);
-
-  return paths;
-}
-
 export function DashboardView({
+  projectId = '',
   onOpenTask,
   onViewTasksInState,
   onOpenSetupStep,
   setupBanner,
 }: {
+  /** Selected project for the workstream table ('' = none). */
+  projectId?: string;
   onOpenTask: (taskId: string) => void;
   /**
    * Open Setup on the given wizard step (M12-01 deep-link from the
@@ -247,26 +140,20 @@ export function DashboardView({
   const [source, setSource] = useState<'live' | 'fixture' | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [showAllDone, setShowAllDone] = useState(false);
+  const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
+  const [tasksFailure, setTasksFailure] = useState<FailureState | null>(null);
   const reloadInFlight = useRef(false);
-  // Correction 2: the hovered/focused pair whose thread is drawn.
-  const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
   const reducedMotion = useReducedMotion() ?? false;
-
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const agentRefs = useRef<Map<string, HTMLElement | null>>(new Map());
-  const boardRefs = useRef<Map<string, HTMLElement | null>>(new Map());
-  const agentsPanelRef = useRef<HTMLDivElement | null>(null);
-  const boardRef = useRef<HTMLDivElement | null>(null);
-  const laneRefs = useMemo(
-    () => ({ panel: agentsPanelRef, board: boardRef }),
-    [],
-  );
 
   const reload = useCallback(async () => {
     if (reloadInFlight.current) return;
     reloadInFlight.current = true;
     try {
+      // Workstream rows ride the same reload (poll + SSE); a task
+      // failure never blocks the dashboard itself.
+      void loadTasks(projectId, listTasks).then((r) => {
+        if (r.ok) { setTasks(r.value); setTasksFailure(null); } else { setTasksFailure(r.failure); }
+      });
       const result = await loadDashboard();
       if (result.ok) {
         setData(result.data);
@@ -284,7 +171,7 @@ export function DashboardView({
     } finally {
       reloadInFlight.current = false;
     }
-  }, []);
+  }, [projectId]);
 
   useEffect(() => {
     void reload();
@@ -315,28 +202,6 @@ export function DashboardView({
       source?.close();
     };
   }, [reload]);
-
-  const columns = useMemo(() => (data ? boardColumnModel(data) : []), [data]);
-
-  const depKey = useMemo(
-    () => (data ? data.agents.map((a) => `${a.taskId}:${a.state}`).join('|') : ''),
-    [data],
-  );
-  const threads = useThreadPaths(hostRef, agentRefs, boardRefs, data?.agents ?? [], depKey, hoveredTaskId, laneRefs);
-
-  // Pair handlers (correction 2): hovering or keyboard-focusing either
-  // card of a pair draws its thread and highlights both cards. Blur
-  // only clears when focus leaves the card entirely (focus-within).
-  const pairHandlers = (taskId: string) => ({
-    onMouseEnter: () => setHoveredTaskId(taskId),
-    onMouseLeave: () => setHoveredTaskId((cur) => (cur === taskId ? null : cur)),
-    onFocus: () => setHoveredTaskId(taskId),
-    onBlur: (e: React.FocusEvent) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-        setHoveredTaskId((cur) => (cur === taskId ? null : cur));
-      }
-    },
-  });
 
   if (failure) {
     return (
@@ -373,7 +238,7 @@ export function DashboardView({
 
   return (
     <section aria-labelledby="dashboard-heading">
-      <p className="overview-eyebrow">Control center / Overview</p>
+      <p className="overview-eyebrow">Control center / Overview · all projects</p>
       <h2 id="dashboard-heading" className="page-title">Development overview</h2>
       <p className="overview-refresh">
         Last refresh <span className="counter">{refreshStamp}</span> · free-model runs{' '}
@@ -453,21 +318,15 @@ export function DashboardView({
         </ol>
       </div>
 
-      <div className="thread-host" ref={hostRef}>
-        {/* ONE overlay for the whole dashboard: the hovered/focused
-            pair's thread only (correction 2); at rest the pair dots
-            on the cards carry the linkage. */}
-        <svg className="thread-svg" aria-hidden="true" focusable="false">
-          {threads.map((path) => (
-            <path
-              key={path.taskId}
-              className={`thread-path ${data.agents.find((a) => a.taskId === path.taskId)?.state === 'running' ? 'thread-active' : 'thread-settled'}`}
-              d={path.d}
-            />
-          ))}
-        </svg>
+      <WorkstreamPanel
+        projectId={projectId}
+        tasks={tasks}
+        failure={tasksFailure}
+        onOpenTask={onOpenTask}
+        onViewAll={onViewTasksInState ? () => onViewTasksInState('all') : undefined}
+      />
 
-        <div className="panel" ref={agentsPanelRef}>
+      <div className="panel">
           <h3 className="section-label">
             <HeartPulse size={16} aria-hidden="true" /> Live agents
           </h3>
@@ -475,9 +334,7 @@ export function DashboardView({
             {data.agents.map((agent) => (
               <motion.li
                 key={agent.taskId}
-                ref={(el: HTMLLIElement | null) => { agentRefs.current.set(agent.taskId, el); }}
-                {...pairHandlers(agent.taskId)}
-                className={`agent-card${hoveredTaskId === agent.taskId ? ' is-linked' : ''}`}
+                className="agent-card"
                 data-running={agent.state === 'running' ? 'true' : 'false'}
                 initial={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -485,13 +342,6 @@ export function DashboardView({
               >
                 <div className="agent-head">
                   <AgentAvatar role={agent.role} />
-                  {/* Correction 2: at rest a small matching dot marks
-                      the pair; the same-coloured dot sits on this
-                      task's board card. Running/Review agents only —
-                      the others have no board card to pair with. */}
-                  {agent.state === 'running' || agent.state === 'awaiting-review' || agent.state === 'review' ? (
-                    <span className={`thread-dot thread-dot-${pairDotIndex(agent.taskId)}`} aria-hidden="true" />
-                  ) : null}
                   <div className="agent-identity">
                     <button
                       type="button"
@@ -520,76 +370,6 @@ export function DashboardView({
           </ul>
           {data.agents.length === 0 ? <p>No agents are running.</p> : null}
         </div>
-
-        <div className="board" role="group" aria-label="Task board by state" ref={boardRef}>
-          {columns.map((column) => {
-            const { state, count: total, agents, kind } = column;
-            const isDone = state === 'done' || state === 'completed';
-            const shown = isDone && !showAllDone ? agents.slice(0, 5) : agents;
-            const hidden = agents.length - shown.length;
-            return (
-              <div key={state} className="board-column">
-                <h3>
-                  <StateChip state={state} />{' '}
-                  <span className="board-count counter">{total}</span>
-                </h3>
-                {shown.map((agent) => (
-                  <motion.div
-                    key={agent.taskId}
-                    ref={(el: HTMLDivElement | null) => { boardRefs.current.set(agent.taskId, el); }}
-                    {...pairHandlers(agent.taskId)}
-                    className={`board-card${hoveredTaskId === agent.taskId ? ' is-linked' : ''}`}
-                    layout={!reducedMotion}
-                    transition={layoutTransition}
-                  >
-                    {/* Correction 2: matching pair dot (see agent card). */}
-                    <span className={`thread-dot thread-dot-${pairDotIndex(agent.taskId)} board-card-dot`} aria-hidden="true" />
-                    <button type="button" className="board-card-title" onClick={() => onOpenTask(agent.taskId)}>
-                      {agent.taskId} — {agent.title}
-                    </button>
-                    <div className="board-card-meta">
-                      {agent.model ? (
-                        <span className="model-chip">{agent.model}</span>
-                      ) : (
-                        <span className="model-chip" aria-label="model unknown" title="model unknown">—</span>
-                      )}
-                      <RelativeTime value={agent.startedAt} />
-                    </div>
-                  </motion.div>
-                ))}
-                {/* M10-05 architect fix: a positive count with no cards
-                    (the live builder only cards leased/running tasks)
-                    links to Tasks instead of claiming the state is
-                    empty. The empty text stays only for a genuine 0. */}
-                {kind === 'link' ? (
-                  <p className="note">
-                    <span className="counter">{total}</span> tasks —{' '}
-                    {onViewTasksInState ? (
-                      <button type="button" onClick={() => onViewTasksInState(state)}>
-                        view in Tasks
-                      </button>
-                    ) : (
-                      <a href={`#/tasks?state=${encodeURIComponent(state)}`}>view in Tasks</a>
-                    )}
-                  </p>
-                ) : null}
-                {kind === 'empty' ? <p className="note">No tasks in this state.</p> : null}
-                {isDone && total > 0 ? (
-                  <p className="board-more">
-                    <span className="counter">{total}</span> total ·{' '}
-                    {showAllDone ? (
-                      <button type="button" onClick={() => setShowAllDone(false)}>show less</button>
-                    ) : (
-                      <button type="button" onClick={() => setShowAllDone(true)}>view all</button>
-                    )}
-                    {hidden > 0 && !showAllDone ? <span> ({hidden} more in this preview)</span> : null}
-                  </p>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
       <TokenEconomizerPanel
         rows={data.tokenEconomizer}

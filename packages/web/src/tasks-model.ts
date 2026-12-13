@@ -198,3 +198,21 @@ export function taskTimeline(task: TaskSummary): TimelineStep[] {
   }
   return steps;
 }
+
+/**
+ * Overview workstream rows (R-H08): the most recently updated tasks,
+ * newest first (updatedAt, else createdAt; undated tasks last), capped
+ * at `limit`. `total` is the full count for the "View all N" link.
+ */
+export function workstreamRows(
+  tasks: readonly TaskSummary[],
+  limit: number,
+): { rows: TaskSummary[]; total: number } {
+  const epoch = (task: TaskSummary): number => {
+    const v = taskAgeSource(task);
+    const ms = typeof v === 'number' ? v : v === null ? NaN : Date.parse(v);
+    return Number.isNaN(ms) ? -Infinity : ms;
+  };
+  const rows = [...tasks].sort((a, b) => epoch(b) - epoch(a)).slice(0, limit);
+  return { rows, total: tasks.length };
+}

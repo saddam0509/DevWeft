@@ -560,84 +560,6 @@ tbody tr:nth-child(even) {
   to { transform: translateX(0); opacity: 1; }
 }
 
-/* === Dashboard threads (correction 1) ===
-   One SVG overlay spanning the dashboard content: each thread joins
-   a live agent card (bottom-centre) to its own board card
-   (top-centre), drawn only when both ends are measured and visible
-   (`buildThreadPaths` in threads.ts). The dash flows while the agent
-   runs and settles (static) when it stops; frozen under reduced
-   motion. All animation lives in this external sheet (strict CSP). */
-.thread-host {
-  position: relative;
-}
-
-.thread-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  overflow: visible;
-  z-index: 2;
-}
-
-.thread-path {
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-dasharray: 6 6;
-}
-
-.thread-active {
-  stroke: var(--accent-2);
-  animation: thread-flow 1.1s linear infinite;
-}
-
-.thread-settled {
-  stroke: var(--text-muted);
-  stroke-dasharray: 2 6;
-  animation: none;
-}
-
-@keyframes thread-flow {
-  to { stroke-dashoffset: -24; }
-}
-
-/* Correction 2: at rest no thread line — each linked pair (agent card
-   + its board card) carries a small dot in a shared colour. The index
-   comes from `pairDotIndex` (threads.ts); colours are the canonical
-   brand/status hexes (brand.tokens.json) good on both themes. The dot
-   is decorative pairing (identity is already in the card's text), so
-   it is aria-hidden in markup. */
-.thread-dot {
-  display: inline-block;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  flex: 0 0 auto;
-}
-
-.thread-dot-0 { background: #2563eb; }
-.thread-dot-1 { background: #22d3ee; }
-.thread-dot-2 { background: #14b8a6; }
-.thread-dot-3 { background: #8b5cf6; }
-.thread-dot-4 { background: #fbbf24; }
-.thread-dot-5 { background: #34d399; }
-
-.board-card-dot {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-}
-
-/* Hovered/focused pair (correction 2): both cards highlight together
-   with the accent border; the thread draws between them. */
-.agent-card.is-linked,
-.board-card.is-linked {
-  border-color: var(--accent-2);
-  box-shadow: var(--shadow-panel), 0 0 0 2px color-mix(in srgb, var(--accent-2) 45%, transparent);
-}
-
 /* === Dashboard (correction 1 premium) === */
 
 .kpi-row {
@@ -850,84 +772,6 @@ tbody tr:nth-child(even) {
 @keyframes agent-shimmer {
   from { background-position: 120% 0; }
   to { background-position: -20% 0; }
-}
-
-/* Board: columns with count chips; cards show title, model, age.
-   The Done column caps at the latest 5 + a total line (view). */
-.board {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--space-2);
-}
-
-.board-column {
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-panel), inset 0 1px 0 var(--edge-highlight);
-  padding: var(--space-1);
-  min-height: 8rem;
-}
-
-.board-column h3 {
-  margin: 0.25rem 0.5rem 0.5rem;
-  font-size: 0.95rem;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.board-count {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.board-card {
-  position: relative;
-  z-index: 1;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  padding: 0.5rem;
-  margin: 0.5rem 0;
-  transition: transform var(--dur-med) var(--ease-out);
-}
-
-.board-card:hover {
-  transform: translateY(-2px);
-}
-
-.board-card-title {
-  background: none;
-  border: none;
-  padding: 0;
-  font-weight: 600;
-  color: var(--text-primary);
-  text-align: left;
-}
-
-.board-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: center;
-  margin-top: 0.25rem;
-  color: var(--text-muted);
-  font-size: 0.82rem;
-}
-
-.board-more {
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  margin: 0.5rem;
-}
-
-.board-more button {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--accent-1);
-  font-weight: 600;
 }
 
 .kpi {
@@ -2013,19 +1857,13 @@ tbody tr:nth-child(even) {
 }
 
 /* Reduced motion (M9-01 + correction 1): everything animated above
-   settles to instant/static under the user's preference — threads
-   freeze, skeletons stop shimmering. */
+   settles to instant/static under the user's preference — skeletons stop shimmering. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-
-  .thread-active {
-    animation: none;
-    stroke-dasharray: 2 6;
   }
 
   .skeleton {
@@ -2342,4 +2180,20 @@ button.stat-tile-button {
 .agents-page .panel { margin-block: var(--space-2, 1rem); }
 @media (max-width: 720px) {
   .projects-table .project-active { margin-left: 0; }
+}
+
+/* R-H08 overview workstream */
+.workstream-table .task-title { max-width: 0; }
+.workstream-table .task-title .task-link {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.workstream-table .task-id { font-family: var(--font-mono, ui-monospace, monospace); }
+.workstream-more { margin: var(--space-1, 0.5rem) 0 0; }
+@media (max-width: 720px) {
+  .workstream-table .task-title { max-width: none; }
+  .workstream-table .task-title .task-link { white-space: normal; overflow: visible; text-overflow: clip; }
 }

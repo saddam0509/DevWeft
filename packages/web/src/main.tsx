@@ -1544,7 +1544,8 @@ function App() {
     if (section === 'dashboard') {
       return (
         <DashboardView
-          key={`dash-${reloadNonce}`}
+          key={`dash-${reloadNonce}-${projectId}`}
+          projectId={projectId}
           onOpenTask={openTask}
           onViewTasksInState={viewInTasksInState}
           onOpenSetupStep={openSetupStep}

@@ -1,0 +1,37 @@
+## Context
+
+DevWeft already has a specialist-integration framework (capability `specialist-integrations`): a manifest block, capability matching, deterministic adapter selection, an approval and digest gate that is off by default, per-task activation, model eligibility, declared origins and outputs linked as evidence. Design companions are specialists of kind `design`, so this change adds catalogue data and probes rather than a new framework (TECHNICAL-ARCHITECTURE §2: every external tool sits behind a DevWeft-owned port).
+
+## Decisions
+
+### D1. Catalogue entries (verify each at implementation; ADR-028)
+
+| Companion | Licence (as researched 2026-12-14) | Cost class | Role | Default order |
+|---|---|---|---|---|
+| OpenDesign (`nexu-io/open-design`) | Apache-2.0 | free, local | screens, mobile mockups, slides from a brief, driven by the user's coding agent (OpenCode supported) | 1 |
+| Excalidraw | MIT | free | wireframes and flow sketches | 2 |
+| Penpot | MPL-2.0 (self-host free; official MCP server) | free | design systems, components, handoff | 3 |
+| Open CoDesign | MIT | free, bring-your-own model | desktop alternative generator | 4 |
+| Pencil.dev / pen.dev | proprietary | possibly paid (unknown = paid, ADR-021) | design canvas beside code, local MCP | 5, labelled |
+
+Forks and mirrors of OpenDesign exist; detection accepts only the canonical project's release artefacts or a user-confirmed path.
+
+### D2. Detection
+
+Read-only probes, no network calls to third parties: a configured URL answering on loopback (OpenDesign's local server, a self-hosted Penpot), a known desktop install path, or a binary on PATH. Results carry `found | not-found | unknown` with the evidence used. Platform paths differ (Linux XDG paths and PATH; macOS `/Applications`; Windows `%LOCALAPPDATA%` and Program Files); each probe names its platform.
+
+### D3. Launch and install guidance
+
+Launch opens the companion's local URL or desktop app with an explicit user action. When a companion is missing, DevWeft shows owner-run install steps and the licence line. It never downloads or runs an installer.
+
+### D4. Evidence
+
+Files the user saves from a companion into the task's checkout (for example `design/` screens or `.pen`/`.penpot` exports) are linked as task evidence through the existing "File outputs linked as evidence" requirement.
+
+### D5. MCP
+
+Connecting a companion's MCP server is a specialist activation and uses the existing approval and digest gate per task. No standing connection.
+
+## Open questions
+
+- Should Excalidraw be offered as a hosted link (excalidraw.com) or only a self-hosted or desktop copy? Default: local or self-hosted only, hosted link shown as an option the user chooses.

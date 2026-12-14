@@ -138,7 +138,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-N17 | Watchdog verifies a spawned worker's model and fails closed; no duplicate live sessions per task (`watchdog-model-verify`) | K | P0 | none | Integrated | IMPL 4934b534 / REVIEW fc0653af; incident 2026-12-14 21:10 (session on local Ollama, killed) |
 | R-N18 | TUI header separator between counters and project (cosmetic) | H | P3 | none | Queued (auto-dispatch) | IMPL 92fe00ec / REVIEW 7f5c9a2b |
 | R-N19 | Verify OA-33 learning-tool licences; register groups A–D | Q | P2 | OA-33 (decided) | Queued (auto-dispatch) | IMPL 8f0f18f0 / REVIEW 60c16ce8 |
-| R-K21 | Short installed E2E re-run of the R-K20 findings, then owner acceptance checklist | K | P0 | R-N13, R-N14, R-N15 | Planned | owner accepts after this (decision 2026-12-14) |
+| R-K21 | Short installed E2E re-run of the R-K20 findings, then owner acceptance checklist | K | P0 | R-N13, R-N14, R-N15 | Queued (auto-dispatch); IMPL 6a621101 / REVIEW 1fe9319e | owner accepts after this (decision 2026-12-14) |
 | R-J05 | Website v2 story-first spec (`website-v2-story`), implementation gated on Web UI + TUI acceptance | J | P0 | R-H20..R-I06 accepted | Spec merged | owner decisions 2026-12-14: unnamed maintainer story, tool names in text, real UI/TUI recordings + labelled animations |
 | R-N11 | Fix TUI functional-audit defects (`tui-audit-fixes`, D-1..D-14) | I | P0 | R-N09 | Integrated (`95aeefa`) | IMPL 69b40a8d; D-1..D-14 fixed, checks 2259 pass |
 | R-N12 | Fix Web UI re-audit findings (`webui-reaudit-fixes`, RD-01..RD-07, WD-01, WD-17/18, WD-19) | H | P1 | R-N10 | Integrated (R-N12 merge) | IMPL b342cbb7 / REVIEW 999ee1fc |

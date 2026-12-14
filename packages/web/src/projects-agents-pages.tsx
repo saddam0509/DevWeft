@@ -10,7 +10,8 @@ import {
 import { loadProjects, type ProjectSummary } from './projects.ts';
 import { projectRowsModel, summarizeTasks } from './projects-model.ts';
 import { ProjectsView } from './projects-view.ts';
-import { ProjectDetailView, type BusyAction, type ConnectFormState, type DetailTab, type ProjectDetailViewProps } from './project-detail-view.ts';
+import { ProjectDetailView, type BusyAction, type ConnectFormState, type DetailTab, type FilesTabState, type ProjectDetailViewProps } from './project-detail-view.ts';
+import { getJsonShared } from './http-get.ts';
 import {
   connectRemote,
   disconnectRemote,
@@ -55,9 +56,11 @@ export interface ProjectsPageProps {
   onToast?: (text: string) => void;
   /** R-N03: bump the App reload nonce after removal (shell re-resolves). */
   onProjectRemoved?: () => void;
+  /** project-files-and-overview: navigate to a task from a Files `touchedBy` link. */
+  onOpenTask?: (taskId: string) => void;
 }
 
-export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, onToast, onProjectRemoved }: ProjectsPageProps) {
+export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, onToast, onProjectRemoved, onOpenTask }: ProjectsPageProps) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [lists, setLists] = useState<Record<string, TaskSummary[] | null>>({});
   const [failure, setFailure] = useState<FailureState | null>(null);
@@ -89,6 +92,7 @@ export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, o
         onBack={() => setDetailId(null)}
         onToast={onToast}
         onRemoved={() => { setDetailId(null); onProjectRemoved?.(); }}
+        onOpenTask={onOpenTask}
       />
     );
   }
@@ -114,6 +118,7 @@ interface ProjectDetailPageProps {
   onBack: () => void;
   onToast?: (text: string) => void;
   onRemoved: () => void;
+  onOpenTask?: (taskId: string) => void;
 }
 
 /**
@@ -123,7 +128,7 @@ interface ProjectDetailPageProps {
  * subscribes to the existing SSE stream (the only events read) and
  * keeps a bounded, project-filtered buffer.
  */
-export function ProjectDetailPage({ project, active, scopes, taskList, onBack, onToast, onRemoved }: ProjectDetailPageProps) {
+export function ProjectDetailPage({ project, active, scopes, taskList, onBack, onToast, onRemoved, onOpenTask }: ProjectDetailPageProps) {
   const [tab, setTab] = useState<DetailTab>('overview');
   const [remote, setRemote] = useState<RemoteView | null>(null);
   const [remoteLoading, setRemoteLoading] = useState(true);
@@ -145,6 +150,93 @@ export function ProjectDetailPage({ project, active, scopes, taskList, onBack, o
   const [confirmText, setConfirmText] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const busyRef = useRef(false);
+
+  // --- Files tab (project-files-and-overview; D7) ---------------------
+  // Read-only tree + preview over the same-origin GETs; "Open in editor"
+  // POSTs to the controller (the only write, and it writes no file).
+  const [files, setFiles] = useState<FilesTabState | null>(null);
+  const filesLoadedFor = useRef<string | null>(null);
+
+  const loadFiles = useCallback(async (after: string | null) => {
+    setFiles((prev) => prev ?? {
+      loading: true, entries: [], truncated: false, nextCursor: null, error: null,
+      selectedPath: null, preview: null, previewLoading: false, previewError: null, openError: null,
+    });
+    const path = after
+      ? `/v1/projects/${encodeURIComponent(project.id)}/files?after=${encodeURIComponent(after)}`
+      : `/v1/projects/${encodeURIComponent(project.id)}/files`;
+    const res = await getJsonShared(path);
+    if (!res.ok) {
+      setFiles((prev) => prev ? { ...prev, loading: false, error: res.failure.message } : prev);
+      return;
+    }
+    const body = res.value as { entries?: FilesTabState['entries']; nextCursor?: string | null; truncated?: boolean };
+    const page = Array.isArray(body.entries) ? body.entries : [];
+    setFiles((prev) => {
+      const merged = after && prev ? [...prev.entries, ...page.filter((e) => !prev.entries.some((a) => a.path === e.path))] : page;
+      return {
+        loading: false,
+        entries: merged,
+        truncated: body.truncated === true,
+        nextCursor: body.nextCursor ?? null,
+        error: null,
+        selectedPath: prev?.selectedPath ?? null,
+        preview: prev?.preview ?? null,
+        previewLoading: false,
+        previewError: null,
+        openError: null,
+      };
+    });
+  }, [project.id]);
+
+  const selectFile = useCallback(async (relPath: string) => {
+    setFiles((prev) => prev ? { ...prev, selectedPath: relPath, previewLoading: true, previewError: null, openError: null } : prev);
+    const res = await getJsonShared(`/v1/projects/${encodeURIComponent(project.id)}/files/preview?path=${encodeURIComponent(relPath)}`);
+    if (!res.ok) {
+      setFiles((prev) => prev && prev.selectedPath === relPath ? { ...prev, previewLoading: false, previewError: res.failure.message } : prev);
+      return;
+    }
+    const body = res.value as { kind?: string; content?: string; truncated?: boolean };
+    const preview = body.kind === 'text'
+      ? { kind: 'text' as const, content: typeof body.content === 'string' ? body.content : '', truncated: body.truncated === true }
+      : body.kind === 'binary'
+        ? { kind: 'binary' as const, truncated: body.truncated === true }
+        : { kind: 'secret' as const, truncated: body.truncated === true };
+    setFiles((prev) => prev && prev.selectedPath === relPath ? { ...prev, previewLoading: false, preview: preview as FilesTabState['preview'] } : prev);
+  }, [project.id]);
+
+  const openFileInEditor = useCallback(async (relPath: string) => {
+    setFiles((prev) => prev ? { ...prev, openError: null } : prev);
+    let res: Response;
+    try {
+      res = await fetch(`/v1/projects/${encodeURIComponent(project.id)}/files/open`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: relPath }),
+      });
+    } catch {
+      setFiles((prev) => prev ? { ...prev, openError: 'Could not reach the controller to open the editor.' } : prev);
+      return;
+    }
+    if (res.ok) {
+      toast(`Opened ${relPath} in your editor.`);
+      return;
+    }
+    let message = `request failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { error?: { message?: string } };
+      if (body.error?.message) message = body.error.message;
+    } catch { /* keep the status text */ }
+    // Refusals (naming `set editor.command`) are shown verbatim.
+    setFiles((prev) => prev ? { ...prev, openError: message } : prev);
+  }, [project.id, toast]);
+
+  useEffect(() => {
+    if (tab === 'files' && filesLoadedFor.current !== project.id) {
+      filesLoadedFor.current = project.id;
+      void loadFiles(null);
+    }
+  }, [tab, project.id, loadFiles]);
 
   const toast = useCallback((text: string) => { onToast?.(text); }, [onToast]);
 
@@ -332,6 +424,14 @@ export function ProjectDetailPage({ project, active, scopes, taskList, onBack, o
       confirmText={confirmText}
       disconnectConfirm={disconnectConfirm}
       now={now}
+      files={files ?? undefined}
+      onFilesOpenTask={(taskId) => {
+        if (onOpenTask) onOpenTask(taskId);
+        else toast(`Open task ${taskId} from the Tasks view.`);
+      }}
+      onOpenFileInEditor={(p) => { void openFileInEditor(p); }}
+      onSelectFile={(p) => { void selectFile(p); }}
+      onLoadMoreFiles={() => { const c = files?.nextCursor; if (c) void loadFiles(c); }}
       onTab={setTab}
       onBack={onBack}
       onConnectChange={setConnectForm}

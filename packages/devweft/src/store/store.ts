@@ -2796,7 +2796,10 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       }
       const where = clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '';
       const limit = input.limit !== undefined ? ` LIMIT ${Math.max(0, Math.floor(input.limit))}` : '';
-      const rows = db.prepare(`SELECT * FROM events${where} ORDER BY id${limit}`).all(...params) as unknown as EventDbRow[];
+      // newestFirst (R-U04b re-review): the tail window, so a bounded read
+      // catches recent events instead of the oldest LIMIT rows.
+      const order = input.newestFirst === true ? ' ORDER BY id DESC' : ' ORDER BY id';
+      const rows = db.prepare(`SELECT * FROM events${where}${order}${limit}`).all(...params) as unknown as EventDbRow[];
       return rows.map(toEvent);
     },
 

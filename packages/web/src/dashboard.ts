@@ -58,6 +58,16 @@ export interface DashboardArchitect {
   live: boolean;
 }
 
+/** Shared server-computed overview KPIs (project-files-and-overview D1/D2). */
+export interface OverviewView {
+  projectId: string | null;
+  reviewQueue: { count: number; oldestAgeMs: number | null } | null;
+  firstPassRate: { passed: number; decided: number } | null;
+  workerUtilisation: { active: number; capacity: number | null } | null;
+  freeQuotaHeadroom: Array<{ accountId: string; remaining: number | null; unit: string | null }> | null;
+  integrations: { today: number | null; trend: Array<{ day: string; count: number }> } | null;
+}
+
 export interface Dashboard {
   agents: DashboardAgent[];
   taskCounts: Record<string, number>;
@@ -69,6 +79,8 @@ export interface Dashboard {
   architects?: DashboardArchitect[] | undefined;
   /** ADR-042 measurements; absent when the plugin reported nothing. */
   tokenEconomizer?: TokenEconomizerRow[] | undefined;
+  /** Shared overview KPIs; absent on older controllers (honest absence). */
+  overview?: OverviewView | undefined;
 }
 
 /** Contract fixture (UX-API-CONTRACTS.md): used only until the live route lands. */
@@ -244,6 +256,101 @@ export function flowStages(data: Dashboard): FlowStage[] {
     { key: 'implement', label: 'Implement', value: implement, active: active === 'implement', drillState: 'running' },
     { key: 'review', label: 'Review', value: review, active: active === 'review', drillState: 'awaiting-review' },
   ];
+}
+
+/** One shared-overview KPI tile, rendered verbatim from `data.overview`. */
+export interface OverviewKpiTile {
+  key: 'review-age' | 'first-pass' | 'utilisation' | 'quota' | 'integrations';
+  label: string;
+  display: string;
+  detail: string | null;
+  drillState: string | null;
+}
+
+function formatAge(ms: number | null): string {
+  if (ms === null) return '—';
+  if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
+  if (ms < 3_600_000) return `${Math.round(ms / 60_000)}m`;
+  if (ms < 86_400_000) return `${(ms / 3_600_000).toFixed(1)}h`;
+  return `${(ms / 86_400_000).toFixed(1)}d`;
+}
+
+/**
+ * KPI tiles from the server-computed `overview` (D7): rendered verbatim,
+ * never derived client-side. A null KPI renders `—`; utilisation stays
+ * visible as the active count with capacity `—` when no probe reports.
+ * Absent `overview` (older controller) yields no tiles — honest absence.
+ */
+export function overviewKpiTiles(data: Dashboard): OverviewKpiTile[] {
+  const ov = data.overview;
+  if (!ov) return [];
+  const tiles: OverviewKpiTile[] = [];
+
+  if (ov.reviewQueue) {
+    tiles.push({
+      key: 'review-age',
+      label: 'Oldest review',
+      display: formatAge(ov.reviewQueue.oldestAgeMs),
+      detail: `${ov.reviewQueue.count} waiting`,
+      drillState: 'awaiting-review',
+    });
+  } else {
+    tiles.push({ key: 'review-age', label: 'Oldest review', display: '—', detail: null, drillState: 'awaiting-review' });
+  }
+
+  if (ov.firstPassRate) {
+    tiles.push({
+      key: 'first-pass',
+      label: 'First-pass',
+      display: `${ov.firstPassRate.passed}/${ov.firstPassRate.decided}`,
+      detail: 'first verdict decides',
+      drillState: 'reviewed',
+    });
+  } else {
+    tiles.push({ key: 'first-pass', label: 'First-pass', display: '—', detail: null, drillState: 'reviewed' });
+  }
+
+  if (ov.workerUtilisation) {
+    const cap = ov.workerUtilisation.capacity;
+    tiles.push({
+      key: 'utilisation',
+      label: 'Workers',
+      display: `${ov.workerUtilisation.active}`,
+      detail: cap === null ? 'capacity —' : `capacity ${cap}`,
+      drillState: 'running',
+    });
+  } else {
+    tiles.push({ key: 'utilisation', label: 'Workers', display: '—', detail: null, drillState: 'running' });
+  }
+
+  if (ov.freeQuotaHeadroom && ov.freeQuotaHeadroom.length > 0) {
+    const reported = ov.freeQuotaHeadroom.filter((r) => r.remaining !== null);
+    const first = reported[0];
+    tiles.push({
+      key: 'quota',
+      label: 'Free quota',
+      display: first ? `${first.remaining} ${first.unit ?? ''}`.trim() : '—',
+      detail: `${ov.freeQuotaHeadroom.length} account${ov.freeQuotaHeadroom.length === 1 ? '' : 's'}`,
+      drillState: null,
+    });
+  } else {
+    tiles.push({ key: 'quota', label: 'Free quota', display: '—', detail: null, drillState: null });
+  }
+
+  if (ov.integrations) {
+    const today = ov.integrations.today;
+    tiles.push({
+      key: 'integrations',
+      label: 'Integrated today',
+      display: today === null ? '—' : String(today),
+      detail: '14-day trend below',
+      drillState: 'integrated',
+    });
+  } else {
+    tiles.push({ key: 'integrations', label: 'Integrated today', display: '—', detail: null, drillState: 'integrated' });
+  }
+
+  return tiles;
 }
 
 export function overviewMetrics(data: Dashboard): OverviewMetric[] {

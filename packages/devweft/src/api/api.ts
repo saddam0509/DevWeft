@@ -265,6 +265,23 @@ export interface DiscoverySeam {
  * view. Unknown health/quota stays `null`; unknown-price runs count in
  * neither free nor paid. Absent ⇒ 501, failing ⇒ 503.
  */
+/** Shared server-computed overview KPIs (project-files-and-overview D1/D2). */
+export interface OverviewView {
+  projectId: string | null;
+  reviewQueue: { count: number; oldestAgeMs: number | null } | null;
+  firstPassRate: { passed: number; decided: number } | null;
+  workerUtilisation: { active: number; capacity: number | null } | null;
+  freeQuotaHeadroom: Array<{ accountId: string; remaining: number | null; unit: string | null }> | null;
+  integrations: { today: number | null; trend: Array<{ day: string; count: number }> } | null;
+}
+
+/** Injected project-files seam (project-files-and-overview D3–D6): the cli handler binds the controller-owned port. */
+export interface ProjectFilesSeam {
+  list(input: { projectId: string; after: string | null }): Promise<unknown>;
+  preview(input: { projectId: string; path: string }): Promise<unknown>;
+  open(input: { projectId: string; path: string; actor: string }): Promise<{ ok: boolean; reason?: string }>;
+}
+
 export interface DashboardSeam {
   dashboard(): Promise<{
     agents: Array<{ taskId: string; title: string; model: string; role: string | null; state: string; startedAt: string | null; attempt: number }>;
@@ -300,6 +317,8 @@ export interface DashboardSeam {
       reports: string[];
       reason?: string;
     }>;
+    /** Additive shared overview (D1); absent on older controllers. */
+    overview?: OverviewView | undefined;
   }>;
 }
 
@@ -375,7 +394,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'project-files' | 'project-files-preview' | 'project-files-open';
 }
 
 const ROUTES: readonly Route[] = [
@@ -456,6 +475,13 @@ const ROUTES: readonly Route[] = [
   // Dashboard summary (M9-03, DW-003/DW-006): read scope, built read-only
   // from the store, supervision view and quota view by the injected seam.
   { method: 'GET', segments: ['v1', 'dashboard'], scope: 'read', kind: 'dashboard' },
+  // Project files (project-files-and-overview D3–D6; UF-12): LOCAL scope —
+  // admission strips `local` from remote principals, so a read-scope route
+  // would serve file content to remote sessions. Delegated to the injected
+  // project-files seam; absent ⇒ 501.
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'files'], scope: 'local', kind: 'project-files' },
+  { method: 'GET', segments: ['v1', 'projects', ':id', 'files', 'preview'], scope: 'local', kind: 'project-files-preview' },
+  { method: 'POST', segments: ['v1', 'projects', ':id', 'files', 'open'], scope: 'local', kind: 'project-files-open' },
   // --- Doctor report (m12-tui-setup-web-settings-doctor, DW-002/DW-023/
   // DW-024; ADR-018/032/035) ---
   // Read-scope `GET /v1/doctor` serves the injected DoctorSeam's
@@ -806,6 +832,8 @@ interface ApiInternals {
   doctor?: DoctorSeam | undefined;
   /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
   taskDiff?: TaskDiffSeam | undefined;
+  /** Injected project-files seam (project-files-and-overview); absent ⇒ 501. */
+  projectFiles?: ProjectFilesSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -851,6 +879,28 @@ function writeEnvelope(res: http.ServerResponse, status: number, code: string, r
   const body = JSON.stringify({ error: { code, message: redactor.redact(rawMessage) } });
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   res.end(body);
+}
+
+/**
+ * Map a project-files port refusal to the shared envelope.
+ *
+ * A `ProjectFilesError` carries a deliberate, path-free refusal message
+ * and may be shown. Anything else is unexpected: details (which can
+ * contain absolute filesystem paths) stay server-side in the log sink,
+ * and the wire gets only the generic internal-error text.
+ */
+function writeProjectFilesError(res: http.ServerResponse, err: unknown, redactor: Redactor): void {
+  const e = err as { status?: unknown; code?: unknown; message?: unknown; name?: unknown } | null;
+  if (e?.name === 'ProjectFilesError' && typeof e?.message === 'string' && e.message !== '') {
+    const status = typeof e.status === 'number' && e.status >= 400 && e.status < 600 ? e.status : 500;
+    const code = typeof e.code === 'string' && e.code !== '' ? e.code : 'internal';
+    writeEnvelope(res, status, code, e.message, redactor);
+    return;
+  }
+  process.stderr.write(`project-files error: ${e?.message ?? String(err)}\n`);
+  const status = typeof e?.status === 'number' && e.status >= 400 && e.status < 600 ? e.status : 500;
+  const code = typeof e?.code === 'string' && e.code !== '' ? e.code : 'internal';
+  writeEnvelope(res, status, code, errorMessageFor(code), redactor);
 }
 
 function writeAdmitRefusal(res: http.ServerResponse, status: number, code: string, redactor: Redactor): void {
@@ -1071,7 +1121,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; projectFiles?: ProjectFilesSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1102,6 +1152,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     taskTemplates: options.taskTemplates,
     doctor: options.doctor,
     taskDiff: options.taskDiff,
+    projectFiles: options.projectFiles,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -2123,6 +2174,66 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             return;
           }
 
+          case 'project-files': {
+            // LOCAL-scope admission already ran (D3): remote principles
+            // never reach here. Delegated to the injected port.
+            if (!internals.projectFiles) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const projectId = decodeURIComponent(params.id as string);
+            try {
+              const result = await internals.projectFiles.list({ projectId, after: url.searchParams.get('after') });
+              writeJson(res, 200, result, redactor);
+            } catch (err) {
+              writeProjectFilesError(res, err, redactor);
+            }
+            return;
+          }
+          case 'project-files-preview': {
+            if (!internals.projectFiles) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const projectId = decodeURIComponent(params.id as string);
+            const relPath = url.searchParams.get('path') ?? '';
+            if (relPath === '') {
+              writeEnvelope(res, 400, 'bad-request', 'path query parameter is required', redactor);
+              return;
+            }
+            try {
+              const result = await internals.projectFiles.preview({ projectId, path: relPath });
+              writeJson(res, 200, result, redactor);
+            } catch (err) {
+              writeProjectFilesError(res, err, redactor);
+            }
+            return;
+          }
+          case 'project-files-open': {
+            if (!internals.projectFiles) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const projectId = decodeURIComponent(params.id as string);
+            let parsed: unknown = null;
+            try { parsed = JSON.parse(await readBody(req)) as unknown; } catch { parsed = null; }
+            const relPath = parsed !== null && typeof parsed === 'object' ? (parsed as { path?: unknown }).path : undefined;
+            if (typeof relPath !== 'string' || relPath === '') {
+              writeEnvelope(res, 400, 'bad-request', 'path is required', redactor);
+              return;
+            }
+            try {
+              const outcome = await internals.projectFiles.open({ projectId, path: relPath, actor: principal.id });
+              if (!outcome.ok) {
+                writeEnvelope(res, 422, 'editor-unavailable', outcome.reason ?? 'editor unavailable', redactor);
+                return;
+              }
+              writeJson(res, 200, { ok: true }, redactor);
+            } catch (err) {
+              writeProjectFilesError(res, err, redactor);
+            }
+            return;
+          }
           case 'dashboard': {
             // Read-scope admission already ran (ADR-018). The seam builds
             // the summary read-only from the store, supervision view and

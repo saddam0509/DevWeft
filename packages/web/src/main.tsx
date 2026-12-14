@@ -2322,6 +2322,7 @@ function App() {
           onOpenRegistration={() => setRegistrationRequest((n) => n + 1)}
           onToast={stableNotice}
           onProjectRemoved={() => setReloadNonce((n) => n + 1)}
+          onOpenTask={openTask}
         />
       );
     }

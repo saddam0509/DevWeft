@@ -91,8 +91,8 @@ import {
   tuiActionForKey,
 } from './model.ts';
 import { STEER_QUEUED, type TuiConversationEntry } from './conversation.ts';
-import type { TuiArchitectRow, TuiLifecycleActionName, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
-import { dashboardFromTasks } from './dashboard.ts';
+import type { TuiArchitectRow, TuiLifecycleActionName, TuiOverviewReading, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
+import { dashboardFromTasks, overviewKpiRowsFromDashboard } from './dashboard.ts';
 
 /**
  * Event source seam: follows the consumed SSE stream (cli/tui.ts wires it).
@@ -240,7 +240,7 @@ export interface TuiAppProps {
   pollMs?: number | undefined;
 }
 
-export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; providers: TuiProviderRow[]; runs: TuiRunsReading | null; architects: TuiArchitectRow[] } | null {
+export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; providers: TuiProviderRow[]; runs: TuiRunsReading | null; architects: TuiArchitectRow[]; overview: TuiOverviewReading | null } | null {
   if (value === null || typeof value !== 'object') return null;
   const row = value as TuiDashboardRow;
   if (!Array.isArray(row.agents) || !Array.isArray(row.providers)) return null;
@@ -262,6 +262,9 @@ export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[
     architects: Array.isArray(row.architects)
       ? row.architects.map((a) => ({ projectId: a.projectId, holder: a.holder, epoch: a.epoch, live: a.live === true }))
       : [],
+    // Shared overview KPIs pass through verbatim (task 4.1); absent on
+    // older controllers, which render the derived-fixture fallback.
+    overview: overviewKpiRowsFromDashboard(value).overview,
   };
 }
 
@@ -536,7 +539,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           const rows = dashboardRowsFromUnknown(value);
           if (rows) {
             dashboard404.current = false;
-            setState((s) => setDashboard(s, rows.agents, rows.providers, { runs: rows.runs, architects: rows.architects, nowMs: nowFn() }));
+            setState((s) => setDashboard(s, rows.agents, rows.providers, { runs: rows.runs, architects: rows.architects, overview: rows.overview, nowMs: nowFn() }));
           }
         },
         () => { /* other errors keep the last-known values */ },

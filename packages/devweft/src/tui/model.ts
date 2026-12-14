@@ -336,6 +336,15 @@ export type PaletteActionName =
   | 'setup'
   | 'quit';
 
+/** One verbatim shared-overview KPI block (project-files-and-overview task 4.1). */
+export interface TuiOverviewReading {
+  reviewQueue: { count: number; oldestAgeMs: number | null } | null;
+  firstPassRate: { passed: number; decided: number } | null;
+  workerUtilisation: { active: number; capacity: number | null } | null;
+  freeQuotaHeadroom: Array<{ accountId: string; remaining: number | null; unit: string | null }> | null;
+  integrations: { today: number | null; trend: Array<{ day: string; count: number }> } | null;
+}
+
 /** The M9-06 dashboard row shape (UX-API-CONTRACTS `Dashboard`). */
 export interface TuiDashboardRow {
   agents: ReadonlyArray<{
@@ -357,6 +366,8 @@ export interface TuiDashboardRow {
   freeRuns: number;
   paidRuns: number;
   architects?: ReadonlyArray<{ projectId: string; holder: string; epoch: number; expiresAt?: string; renewedAt?: string; live: boolean }>;
+  /** Shared overview KPIs; absent on older controllers (honest absence). */
+  overview?: TuiOverviewReading | null | undefined;
 }
 
 /** Documented keybindings, shown verbatim in the on-screen help line (addendum footer). */
@@ -975,6 +986,8 @@ export interface TuiModelState {
   machine: TuiMachineReading | null;
   /** Runs counters (addendum): free/paid/agent-time; nulls read as `—`. */
   runs: TuiRunsReading | null;
+  /** Shared overview KPIs, verbatim from the server (task 4.1). */
+  overview: TuiOverviewReading | null;
   /** Appended-event clock for the away summary (addendum); null = never hooked up. */
   awayClock: number | null;
   /** Task statuses at disconnect, for the "while you were away" summary (addendum). */
@@ -1067,6 +1080,7 @@ export function createTuiModel(): TuiModelState {
     systemNote: null,
     machine: null,
     runs: null,
+    overview: null,
     awayClock: null,
     awaySnapshot: null,
     awayLine: null,
@@ -2263,7 +2277,7 @@ export function setDashboard(
   state: TuiModelState,
   agents: readonly TuiAgentRow[],
   providers: readonly TuiProviderRow[],
-  extra?: { runs?: TuiRunsReading | null; architects?: readonly TuiArchitectRow[]; nowMs?: number },
+  extra?: { runs?: TuiRunsReading | null; architects?: readonly TuiArchitectRow[]; overview?: TuiOverviewReading | null; nowMs?: number },
 ): TuiModelState {
   return {
     ...state,
@@ -2272,6 +2286,7 @@ export function setDashboard(
     dashboardArrived: true,
     dashboardUnavailable: false,
     ...(extra?.runs !== undefined ? { runs: extra.runs } : {}),
+    ...(extra?.overview !== undefined ? { overview: extra.overview } : {}),
     ...(extra?.architects !== undefined ? { architects: [...extra.architects] } : {}),
     ...(extra?.nowMs !== undefined ? { lastUpdateMs: extra.nowMs } : {}),
   };
@@ -3545,6 +3560,31 @@ export function mainViewRows(state: TuiModelState, width: number, budget: number
   const dim = (text: string): void => line([{ text, tone: 'dim' }]);
   if (state.view === 'overview') {
     title('Overview — architect session');
+    // Shared overview KPIs, verbatim from the server payload (task 4.1);
+    // absent on older controllers (404 derived fixtures) — no derivation.
+    // Two short lines so every value survives at narrow widths.
+    const ov = state.overview;
+    if (ov !== null) {
+      const age = ov.reviewQueue === null
+        ? 'oldest review —'
+        : ov.reviewQueue.oldestAgeMs === null
+          ? `oldest review — (${ov.reviewQueue.count} waiting)`
+          : `oldest review ${durationText(ov.reviewQueue.oldestAgeMs)} (${ov.reviewQueue.count} waiting)`;
+      const firstPass = ov.firstPassRate === null
+        ? 'first-pass —'
+        : `first-pass ${ov.firstPassRate.passed}/${ov.firstPassRate.decided}`;
+      const utilisation = ov.workerUtilisation === null
+        ? 'workers —'
+        : `workers ${ov.workerUtilisation.active}${ov.workerUtilisation.capacity === null ? ' (cap —)' : `/${ov.workerUtilisation.capacity}`}`;
+      const quota = ov.freeQuotaHeadroom === null || ov.freeQuotaHeadroom.length === 0
+        ? 'free quota —'
+        : `free quota ${ov.freeQuotaHeadroom.map((r) => (r.remaining === null ? `${sanitize(r.accountId)} —` : `${sanitize(r.accountId)} ${r.remaining}${r.unit ? ` ${sanitize(r.unit)}` : ''}`)).join(' · ')}`;
+      const integrations = ov.integrations === null
+        ? 'integrated today —'
+        : `integrated today ${ov.integrations.today === null ? '—' : ov.integrations.today}`;
+      dim(`${age} · ${firstPass} · ${utilisation}`);
+      dim(`${quota} · ${integrations}`);
+    }
     const feed = needsYouTasks(filteredTasks(state));
     if (feed.length === 0) dim('No tasks need you');
     for (const t of feed) line([{ text: `[task ${sanitize(t.id)}] ${taskNextAction(t.status)}`, tone: 'plain' }]);

@@ -67,6 +67,8 @@ export interface ListEventsInput {
   /** Only events with id strictly greater than this (SSE Last-Event-ID resume). */
   afterId?: number;
   limit?: number;
+  /** Newest-first (id DESC) instead of the default oldest-first (R-U04b re-review). */
+  newestFirst?: boolean;
 }
 
 /** The Task contract row (living `task-lifecycle` spec, "Task contract"). */

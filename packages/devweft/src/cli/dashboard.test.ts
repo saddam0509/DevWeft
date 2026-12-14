@@ -160,3 +160,122 @@ test('dashboard reports one architect lease per project with a lease row (R-H04)
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+// --- project-files-and-overview D2: shared overview KPIs -------------------
+
+function seedOverview(store: Store): { waitingSince: number } {
+  store.addProject({ id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: 'main' });
+  const now = Date.now();
+  const waitingSince = now - 3 * 60 * 60 * 1000; // 3 hours ago
+
+  // Review queue: a task currently awaiting review, waiting since 3h ago.
+  store.insertTask({ id: 't-waiting', projectId: 'alpha', title: 'Waiting', status: 'awaiting-review', attempt: 1 });
+  store.appendEvent({ projectId: 'alpha', taskId: 't-waiting', kind: 'transition', actor: 'controller', payload: { from: 'running', to: 'awaiting-review' } });
+
+  // First-pass: three decided tasks — first verdict pass, pass-then-fail
+  // (first decides: counts as passed), fail-first (not first-pass). Plus a
+  // queued review (verdict null) that must not count as decided.
+  store.insertTask({ id: 't-pass1', projectId: 'alpha', title: 'P1', status: 'reviewed', attempt: 1 });
+  store.insertTask({ id: 't-pass2', projectId: 'alpha', title: 'P2', status: 'reviewed', attempt: 2 });
+  store.insertTask({ id: 't-fail1', projectId: 'alpha', title: 'F1', status: 'rejected', attempt: 1 });
+  store.insertReview({ taskId: 't-pass1', projectId: 'alpha', verdict: 'pass' });
+  store.insertReview({ taskId: 't-pass2', projectId: 'alpha', verdict: 'pass' });
+  store.insertReview({ taskId: 't-pass2', projectId: 'alpha', verdict: 'fail' });
+  store.insertReview({ taskId: 't-fail1', projectId: 'alpha', verdict: 'fail' });
+  store.insertReview({ taskId: 't-waiting', projectId: 'alpha', verdict: null });
+
+  // Utilisation: one running + two leased tasks active.
+  store.insertTask({ id: 't-run', projectId: 'alpha', title: 'R', status: 'running', attempt: 1 });
+  store.insertTask({ id: 't-lease1', projectId: 'alpha', title: 'L1', status: 'leased', attempt: 1 });
+  store.insertTask({ id: 't-lease2', projectId: 'alpha', title: 'L2', status: 'leased', attempt: 1 });
+
+  // Catalogue: free (zero cost) + paid (positive cost).
+  store.replaceCatalogueSnapshot([
+    { provider: 'openai', model: 'gpt-5', entry: { cost: { input: 0, output: 0 } } },
+    { provider: 'anthropic', model: 'claude-sonnet', entry: { cost: { input: 3, output: 15 } } },
+  ], now);
+  store.upsertAccount({ id: 'acct-free', provider: 'openai' });
+  store.upsertAccount({ id: 'acct-paid', provider: 'anthropic' });
+
+  // Integrations: one today, two yesterday (via integration-recorded events;
+  // store.appendEvent stamps created_at at insert time, so use backdated
+  // rows through a direct events write is unnecessary — today's count is
+  // the assertion, trend shape asserted by length/zero-fill).
+  store.insertTask({ id: 't-merged', projectId: 'alpha', title: 'M', status: 'integrated', attempt: 1 });
+  store.appendEvent({ projectId: 'alpha', taskId: 't-merged', kind: 'integration-recorded', actor: 'serve', payload: { mergeSha: 'abc123' } });
+
+  return { waitingSince };
+}
+
+test('overview KPIs come from stored controller data (D2)', async () => {
+  const { home, store, handler } = freshHome();
+  try {
+    const { waitingSince } = seedOverview(store);
+    const dash = await handler.dashboardView();
+    const ov = dash.overview;
+    assert.ok(ov, 'overview present');
+    assert.equal('taskCounts' in ov, false, 'taskCounts is never duplicated inside overview');
+
+    // Review queue age: the one waiting task, aged from its latest
+    // transition into awaiting-review. appendEvent stamps insert time, so
+    // the age is small (just-inserted) but non-negative and bounded by the
+    // window since seeding — never a fabricated large age.
+    assert.ok(ov.reviewQueue);
+    assert.equal(ov.reviewQueue?.count, 1);
+    const age = ov.reviewQueue?.oldestAgeMs ?? -1;
+    assert.ok(age >= 0 && age < 60_000, `age ${age} measured from the transition event`);
+    void waitingSince;
+
+    // First-pass: first verdict decides — pass, pass-then-fail => passed;
+    // fail-first => not. decided = 3 tasks with a first verdict.
+    assert.deepEqual(ov.firstPassRate, { passed: 2, decided: 3 });
+
+    // Utilisation: 3 active; capacity from the probe or null — never a
+    // fabricated ratio. The tile (object) is present either way.
+    assert.ok(ov.workerUtilisation);
+    assert.equal(ov.workerUtilisation?.active, 3);
+    const cap = ov.workerUtilisation?.capacity;
+    assert.ok(cap === null || (typeof cap === 'number' && cap >= 0));
+
+    // Free-quota headroom: the free provider's account listed with null
+    // remaining (no reader wired — honest absence, never a number).
+    assert.ok(ov.freeQuotaHeadroom);
+    const freeRows = ov.freeQuotaHeadroom ?? [];
+    assert.equal(freeRows.length, 1);
+    assert.equal(freeRows[0]?.accountId, 'acct-free');
+    assert.equal(freeRows[0]?.remaining, null);
+    assert.equal(freeRows[0]?.unit, null);
+
+    // Integrations: today counted, 14-day trend zero-filled by day.
+    assert.ok(ov.integrations);
+    assert.equal(ov.integrations?.today, 1);
+    assert.equal(ov.integrations?.trend.length, 14);
+    assert.equal(ov.integrations?.trend.reduce((s, t) => s + t.count, 0), 1);
+  } finally {
+    store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('overview honest absence: no data => null KPIs, never fabricated zeros', async () => {
+  const { home, store, handler } = freshHome();
+  try {
+    store.addProject({ id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: 'main' });
+    const dash = await handler.dashboardView();
+    const ov = dash.overview;
+    assert.ok(ov);
+    assert.equal(ov.reviewQueue, null, 'empty queue => null, not a zero age');
+    assert.equal(ov.firstPassRate, null, 'no verdicts => null');
+    assert.equal(ov.workerUtilisation?.active, 0);
+    assert.equal(ov.freeQuotaHeadroom, null, 'no accounts => null headroom');
+    // Integrations: no records — a stored zero trend is data (D2); today is
+    // a real zero count, never a fabricated series.
+    assert.ok(ov.integrations);
+    assert.equal(ov.integrations?.today, 0);
+    assert.equal(ov.integrations?.trend.length, 14);
+    assert.ok(ov.integrations?.trend.every((t) => t.count === 0));
+  } finally {
+    store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

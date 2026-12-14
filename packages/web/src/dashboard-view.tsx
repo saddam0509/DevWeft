@@ -19,6 +19,7 @@ import {
   loadDashboard,
   loadQuotaRows,
   nextRecovery,
+  overviewKpiTiles,
   overviewMetrics,
   type Dashboard,
 } from './dashboard.ts';
@@ -199,6 +200,31 @@ export function DashboardView({
         ) : null}
         {/* Metrics come from taskCounts only (overviewMetrics): unknown is `—`, never a guessed zero. */}
         <OverviewStats metrics={overviewMetrics(data)} onDrill={onViewTasksInState} />
+        {/* Shared overview KPIs render verbatim from the server payload (D7);
+            absent on older controllers => no tiles (honest absence). */}
+        {data.overview ? (
+          <div className="ov-kpis" role="group" aria-label="Overview KPIs">
+            {overviewKpiTiles(data).map((tile) => (
+              <button
+                key={tile.key}
+                type="button"
+                className={`ov-kpi ov-kpi-${tile.key} br-glass`}
+                disabled={!onViewTasksInState || !tile.drillState}
+                aria-label={`${tile.label}: ${tile.display}${tile.detail ? ` (${tile.detail})` : ''}`}
+                onClick={tile.drillState ? () => onViewTasksInState?.(tile.drillState as string) : undefined}
+              >
+                <span className="ov-label">{tile.label}</span>
+                <strong className="ov-value">{tile.display}</strong>
+                {tile.detail ? <span className="ov-detail">{tile.detail}</span> : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {data.overview?.integrations ? (
+          <p className="ov-trend" aria-label="Integrations trend, last 14 days">
+            {data.overview.integrations.trend.map((t) => `${t.day}: ${t.count}`).join(' · ')}
+          </p>
+        ) : null}
         <DependencyFlow stages={flowStages(data)} onDrill={onViewTasksInState} />
         <WorkstreamTable
           projectId={projectId}

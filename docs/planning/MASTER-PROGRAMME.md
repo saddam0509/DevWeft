@@ -136,7 +136,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-P01 | Design companions: OpenDesign (default), Excalidraw, Penpot, Open CoDesign, Pencil.dev (may be paid), Mermaid built in; OpenPencil/Pencil Project/Doop candidates (`design-companions`) | P | P1 | Web UI + TUI accepted; OA-28 for the OpenDesign PoC | Spec merged (revised to owner brief) | [plan](LEARNING-EXPANSION-PLAN.md) |
 | R-P02 | Mission core: packs, chapter evidence, local completion, research, mentor, presets, offline; flagship `apartment-maintenance-001` (`learning-paths`) | P | P1 | Web UI + TUI accepted; OA-27 | Spec merged (revised to owner brief) | [plan](LEARNING-EXPANSION-PLAN.md) |
 | R-P03 | Project research artefacts: imports with source/date/verification (`project-research-artifacts`) | P | P1 | R-P02 | To specify | brief LX-04, DX-05 |
-| R-P04 | Free resource catalogue and cost preflight (`free-resource-catalogue`) | P | P1 | spec: none; build: UI accepted | To specify | brief §7 FR-01..FR-06 |
+| R-P04 | Free resource catalogue and cost preflight (`free-resource-catalogue`) | P | P1 | spec: none; build: UI accepted | Spec merged | brief §7 FR-01..FR-06; IMPL 051be5f4 |
 | R-P05 | Flagship vertical slice: reference solution, AM-01..AM-10, restore test (`apartment-maintenance-mission`) | P | P1 | R-P02 | To specify | brief §4.5 |
 | R-P06 | Assessment rubric and redacted portfolio export (`learning-assessment-portfolio`) | P | P2 | R-P02, R-P05 | To specify | brief LX-14, §8.3 |
 | R-P07 | Website Learn/Missions chapter and browser-only apartment demo (amend `website-v2-story`) | P | P1 | R-J05 gate | Spec amended (M9 in `website-v2-story`) | brief §10 WEB-01..WEB-08 |

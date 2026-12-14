@@ -1181,9 +1181,9 @@ table {
       "topbar"
       "main";
     /* Room for the fixed bottom bar (+ safe area) so nothing hides:
-       the bar measures 78 px (0.35rem padding ×2 + a 44 px min-height
-       item + icon gaps; R-H01 correction round 4). */
-    padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+       the bar measures 82 px (0.5rem padding ×2 + a 44 px min-height
+       item + icon gaps; R-N07 raises the padding floor to 8px, WD-15). */
+    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
   }
 
   .sidebar {
@@ -1202,7 +1202,9 @@ table {
     z-index: 40;
     background: var(--bg-surface);
     border-top: 1px solid var(--border-hairline);
-    padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+    /* WD-15: horizontal padding 0.5rem so the first/last items keep
+       >= 8px to the bar edge (item box to bar edge = this padding). */
+    padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
   }
 
   .bottom-bar .nav-item {
@@ -1214,7 +1216,7 @@ table {
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
-    padding: 0.3rem 0.1rem;
+    padding: 0.5rem 0.25rem;
     color: var(--text-primary);
     min-height: 44px;
   }
@@ -1226,10 +1228,10 @@ table {
   }
 
   /* Bottom-bar clearance (IMPL-MOBILE-SETTINGS; R-H01 correction
-     round 4): the scrollable main content itself must carry at least
+     round 4; R-N07 WD-15): the scrollable main content itself must carry at least
      the bar's height, or short pages gain no scroll room past the
      fixed bar and focus/scroll-into-view targets land under it. The
-     bar measures 78 px at 390 px (padding 0.35rem ×2 + 44 px item
+     bar measures 82 px at 390 px (padding 0.5rem ×2 + 44 px item
      min-height + icon/gap excess); reserve exactly that plus the
      safe-area inset, keeping the pre-existing --space-3 padding on
      top of the reservation.
@@ -1240,14 +1242,14 @@ table {
   .shell-main {
     padding: var(--space-1)
       calc(var(--space-3) + env(safe-area-inset-right, 0px))
-      calc(78px + env(safe-area-inset-bottom, 0px) + var(--space-3))
+      calc(82px + env(safe-area-inset-bottom, 0px) + var(--space-3))
       calc(var(--space-3) + env(safe-area-inset-left, 0px));
   }
 
   /* Same clearance for programmatic scrolling: keyboard focus and
      scrollIntoView respect the root scroller's scroll padding. */
   :root {
-    scroll-padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + var(--space-3));
+    scroll-padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px) + var(--space-3));
   }
 
   /* Compact phone header (correction 1): logo, project switcher and
@@ -1674,8 +1676,9 @@ button.stat-tile-button {
 .history-controls { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .history-windows { display: inline-flex; gap: 4px; }
 .history-scroll { overflow-x: auto; max-width: 100%; }
-/* Fills the panel; text scales at most ~1.2x at 1440. Phones scroll at the 720px floor. */
-.history-svg { display: block; width: 100%; height: auto; min-width: 720px; }
+/* WD-01: intrinsic 960px width so segment labels/axis never clip —
+   the panel scrolls horizontally inside .history-scroll instead. */
+.history-svg { display: block; width: 960px; max-width: none; height: auto; }
 .history-label, .history-tick { font-size: 11px; fill: currentColor; }
 /* Dark ink on the light state fills (white on the review lilac failed contrast). */
 .history-seg-text { font-size: 11px; font-weight: 700; fill: #0b1020; pointer-events: none; }
@@ -2613,4 +2616,88 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
   -webkit-box-orient: vertical;
   line-clamp: 3;
   overflow: hidden;
+}
+
+/* 48d49907 webui-audit-fixes (R-N07; WD-03…WD-16): interactive target
+   size floors at the shared classes — 40px on desktop, 44px at phone
+   widths. Appended last so these win ties against earlier rules that
+   set smaller paddings/min-heights (the late .br-* block included).
+   min-height/min-width only: button chrome is unchanged, short
+   controls simply grow to the floor. Non-interactive text stays
+   untouched (td .state-chip, .palette-kbd, inline text). */
+button, input, select, summary {
+  min-height: 40px;
+}
+input, textarea {
+  min-height: 40px;
+}
+.gp-field input, .gp-field textarea, .gp-form > button {
+  min-height: 40px;
+}
+.gp-text-button, .gp-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  min-width: 40px;
+}
+.area-tab, .setup-step-nav-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  min-width: 40px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.header-overflow > button, .project-trigger, .palette-trigger, .theme-toggle {
+  min-height: 40px;
+  min-width: 40px;
+}
+.filter-chip, .ov-chip, .history-window.ov-chip, .gp-action {
+  min-height: 40px;
+  min-width: 40px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.task-link, .ov-task-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  min-width: 40px;
+}
+.ov-more {
+  min-height: 40px;
+  min-width: 40px;
+}
+.dropdown-item {
+  min-height: 40px;
+}
+.history-panel, .ov-entry {
+  min-width: 0;
+}
+@media (max-width: 430px) {
+  button, input, select, summary, textarea {
+    min-height: 44px;
+  }
+  .gp-field input, .gp-form > button {
+    min-height: 44px;
+  }
+  .gp-text-button, .gp-link, .area-tab, .setup-step-nav-item,
+  .header-overflow > button, .project-trigger, .palette-trigger, .theme-toggle,
+  .filter-chip, .ov-chip, .history-window.ov-chip, .gp-action,
+  .task-link, .ov-task-link, .dropdown-item, .ov-more {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  /* Whole-row tap target (WD-06): rows are cards on phones; the row
+     itself carries the 44px floor. Desktop keeps the table model. */
+  .task-row {
+    min-height: 44px;
+  }
+  .tasks li, .ov-entry, .history-panel {
+    min-height: 44px;
+  }
+  .history-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }

@@ -15,6 +15,7 @@
 // the test pins remembered-valid / remembered-stale / no-projects.
 
 import { classifyFailure, type FailureState } from './failure.ts';
+import { getJsonShared } from './http-get.ts';
 
 export interface ProjectSummary {
   id: string;
@@ -151,27 +152,21 @@ export function parseProjects(body: unknown): ProjectSummary[] | null {
  * explicit failure state (the switcher then offers only the current
  * project plus Add) — never a fabricated list.
  */
-export async function loadProjects(): Promise<ProjectsLoadResult> {
-  let res: Response;
-  try {
-    res = await fetch('/v1/projects', { headers: { accept: 'application/json' } });
-  } catch {
-    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
-  }
-  let body: unknown = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  const envelope = body as { error?: { code?: string; message?: string } } | null;
-  const projects = res.ok && !envelope?.error ? parseProjects(body) : null;
+export async function loadProjects(signal?: AbortSignal): Promise<ProjectsLoadResult> {
+  // WD-19: ride the shared de-duplicated GET so rapid tab switching
+  // never issues racing /v1/projects requests.
+  const result = await getJsonShared('/v1/projects', signal);
+  if (!result.ok) return result;
+  const projects = parseProjects(result.value);
   if (projects === null) {
-    const code = envelope?.error?.code ?? 'unknown';
-    const message = envelope?.error?.message ?? `request failed (${res.status})`;
     return {
       ok: false,
-      failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }),
+      failure: classifyFailure({
+        kind: 'envelope',
+        status: 502,
+        code: 'malformed-response',
+        message: 'The controller responded without a project registry; nothing was fabricated.',
+      }),
     };
   }
   return { ok: true, projects };

@@ -2,6 +2,9 @@
 // Every failure is classified into an explicit UI state (failure.ts);
 // the session cookie is HttpOnly — this code never reads it.
 import { classifyFailure, type FailureState } from './failure.ts';
+import { getJsonShared, type GetResult } from './http-get.ts';
+
+export { getJsonShared };
 import type { LearningAidsView, LearningExplanationView } from './learning.ts';
 import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
 
@@ -103,26 +106,10 @@ export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: Failur
 // views that have no contextual copy, but list endpoints no longer
 // force every view through "Empty / Nothing here yet".
 
-async function getJson(path: string): Promise<ApiResult<unknown>> {
-  let res: Response;
-  try {
-    res = await fetch(path, { headers: { accept: 'application/json' } });
-  } catch {
-    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
-  }
-  let body: unknown = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  const envelope = body as { error?: { code?: string; message?: string } } | null;
-  if (!res.ok || envelope?.error) {
-    const code = envelope?.error?.code ?? 'unknown';
-    const message = envelope?.error?.message ?? `request failed (${res.status})`;
-    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }) };
-  }
-  return { ok: true, value: body };
+// WD-19: every GET rides the shared, de-duplicated fetch in http-get.ts.
+async function getJson(path: string, signal?: AbortSignal): Promise<ApiResult<unknown>> {
+  const result: GetResult = await getJsonShared(path, signal);
+  return result.ok ? result : { ok: false, failure: result.failure };
 }
 
 export async function listTasks(projectId: string): Promise<ApiResult<TaskSummary[]>> {

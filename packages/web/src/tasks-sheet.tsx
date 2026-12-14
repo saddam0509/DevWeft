@@ -10,6 +10,7 @@ import { classifyDiff, diffSummary } from './diff.ts';
 import { failedCheckIdFromEvents } from './learning.ts';
 import { TaskSheet } from './tasks-view.ts';
 import { ConversationSection, canSend, composedText } from './conversation.ts';
+import { deferredRestoreReturnFocus } from './focus-return.ts';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -118,9 +119,15 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      const target = returnFocusRef.current;
-      if (target instanceof HTMLElement) target.focus();
+      const target = returnFocusRef.current as HTMLElement | null;
       returnFocusRef.current = null;
+      // WD-17: the opener row re-renders on close (the sheet's unmount
+      // coincides with the parent commit replacing the row node), so a
+      // synchronous focus on the captured node is lost again. Defer past
+      // the commit and re-find the replacement opener by label; when the
+      // opener is gone entirely (Overview reloaded its workstream), land
+      // on <main> so focus is never left on <body>.
+      if (target) deferredRestoreReturnFocus(target, document.getElementById('main-content'), document);
     };
   }, [task.id]);
 

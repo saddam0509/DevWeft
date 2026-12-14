@@ -82,6 +82,7 @@ import { nextScrollTopAfterAppend, visibleRange } from './logwindow.ts';
 import { renderMarkdown, splitMermaidBlocks } from './markdown.ts';
 import { diagramSourceView } from './mermaid.ts';
 import { canApprove } from './scope.ts';
+import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
 import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts, type ConnectionState } from './shell.tsx';
 import { CommandPalette } from './palette-view.tsx';
 import { DashboardView } from './dashboard-view.tsx';
@@ -378,17 +379,25 @@ function ApprovalsView({
     onNotice(text);
   }, [onNotice]);
 
+  // WD-17: capture the invoking control so cancelling the inline
+  // confirm can return focus to it instead of losing focus to <body>.
+  const confirmReturnRef = useRef<Element | null>(null);
   const openReview = (taskId: string, verdict: 'pass' | 'fail'): void => {
+    confirmReturnRef.current = captureReturnFocus(document);
     setRefusal(null);
     setConfirming({ taskId, kind: 'review', verdict });
   };
   const openIntegrate = (taskId: string): void => {
+    confirmReturnRef.current = captureReturnFocus(document);
     setRefusal(null);
     setConfirming({ taskId, kind: 'integrate' });
   };
   const cancelConfirm = (): void => {
     setConfirming(null);
     setRefusal(null);
+    const target = confirmReturnRef.current as HTMLElement | null;
+    confirmReturnRef.current = null;
+    if (target) deferredRestoreReturnFocus(target, null, document);
   };
   const confirmReview = async (verdict: 'pass' | 'fail', taskId: string): Promise<void> => {
     if (inFlight) return;
@@ -455,6 +464,17 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [confirming, setConfirming] = useState<{ id: string; command: 'approve' | 'reject' } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const confirmReturnRef = useRef<Element | null>(null);
+  const beginConfirm = (id: string, command: 'approve' | 'reject'): void => {
+    confirmReturnRef.current = captureReturnFocus(document);
+    setConfirming({ id, command });
+  };
+  const cancelConfirm = (): void => {
+    setConfirming(null);
+    const target = confirmReturnRef.current as HTMLElement | null;
+    confirmReturnRef.current = null;
+    if (target) deferredRestoreReturnFocus(target, null, document);
+  };
 
   const reload = useCallback(async () => {
     const result = await listReviewSkills();
@@ -501,6 +521,7 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
                   <span>{confirming.command === 'approve' ? 'Approve' : 'Reject'} {s.id} ({s.sourceName}, {s.origin}, {s.licence})? </span>
                   <button
                     type="button"
+                    autoFocus
                     onClick={async () => {
                       const command = confirming.command;
                       const result = await postSkillDecision(s.id, command);
@@ -511,12 +532,12 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
                   >
                     Confirm
                   </button>
-                  <button type="button" onClick={() => setConfirming(null)}>Cancel</button>
+                  <button type="button" onClick={cancelConfirm}>Cancel</button>
                 </span>
               ) : allowed ? (
                 <>
-                  <button type="button" onClick={() => setConfirming({ id: s.id, command: 'approve' })}>Approve {s.id}</button>
-                  <button type="button" onClick={() => setConfirming({ id: s.id, command: 'reject' })}>Reject {s.id}</button>
+                  <button type="button" onClick={() => beginConfirm(s.id, 'approve')}>Approve {s.id}</button>
+                  <button type="button" onClick={() => beginConfirm(s.id, 'reject')}>Reject {s.id}</button>
                 </>
               ) : null}
             </li>
@@ -562,9 +583,18 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
     }
   }, []);
 
+  const confirmReturnRef = useRef<Element | null>(null);
   const beginConfirm = useCallback((id: string, command: PluginCommand) => {
+    confirmReturnRef.current = captureReturnFocus(document);
     setConfirming({ id, command });
     setAcknowledged(false);
+  }, []);
+  const cancelConfirm = useCallback(() => {
+    setConfirming(null);
+    setAcknowledged(false);
+    const target = confirmReturnRef.current as HTMLElement | null;
+    confirmReturnRef.current = null;
+    if (target) deferredRestoreReturnFocus(target, null, document);
   }, []);
 
   const say = useCallback((text: string) => {
@@ -609,7 +639,7 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
       onReject={(id) => beginConfirm(id, 'reject')}
       onRevoke={(id) => beginConfirm(id, 'revoke')}
       onConfirm={(id, command) => void onConfirm(id, command)}
-      onCancel={() => { setConfirming(null); setAcknowledged(false); }}
+      onCancel={cancelConfirm}
       onAcknowledge={setAcknowledged}
     />
   );
@@ -843,6 +873,7 @@ function RecipesContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const selectionRef = useRef(createSelectionToken());
   const applyFlightRef = useRef(createApplyFlight());
   const importInFlightRef = useRef(false);
+  const confirmReturnRef = useRef<Element | null>(null);
 
   const say = useCallback((text: string) => {
     setNotice(text);
@@ -1006,8 +1037,13 @@ function RecipesContainer({ onNotice }: { onNotice: (text: string) => void }) {
       onOpen={(id) => void open(id)}
       onCloseDetail={() => void open(detail?.id ?? '')}
       onPlan={(id) => void doPlan(id)}
-      onBeginApply={() => { setConfirmOpen(true); setApplyFailure(null); }}
-      onCancelApply={() => setConfirmOpen(false)}
+      onBeginApply={() => { confirmReturnRef.current = captureReturnFocus(document); setConfirmOpen(true); setApplyFailure(null); }}
+      onCancelApply={() => {
+        setConfirmOpen(false);
+        const target = confirmReturnRef.current as HTMLElement | null;
+        confirmReturnRef.current = null;
+        if (target) deferredRestoreReturnFocus(target, null, document);
+      }}
       onConfirmOverlay={setConfirmOverlay}
       onConfirmApply={() => void doApply()}
       onFile={(file) => void onFile(file)}
@@ -1206,6 +1242,7 @@ function TaskSheetActions({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState(false);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
+  const returnRef = useRef<Element | null>(null);
   if (task.status !== 'awaiting-review' && task.status !== 'reviewed') return null;
   if (!scopes.includes('local')) {
     return <p className="note">Your session cannot review or integrate locally (needs local scope). This task is shown for review only.</p>;
@@ -1242,6 +1279,18 @@ function TaskSheetActions({
     if (confirming === 'integrate') void confirmIntegrate();
     else if (confirming !== null) void confirmReview(confirming);
   };
+  const beginConfirm = (kind: 'pass' | 'fail' | 'integrate'): void => {
+    returnRef.current = captureReturnFocus(document);
+    setRefusal(null);
+    setConfirming(kind);
+  };
+  const cancelConfirm = (): void => {
+    setConfirming(null);
+    setRefusal(null);
+    const target = returnRef.current as HTMLElement | null;
+    returnRef.current = null;
+    if (target) deferredRestoreReturnFocus(target, null, document);
+  };
   if (confirming) {
     const label = confirming === 'integrate'
       ? `Integrate ${task.id} (${taskTitle(task)}) locally? Local integration is not a protected-branch merge approval.`
@@ -1249,10 +1298,10 @@ function TaskSheetActions({
     return (
       <>
         <span>{label} </span>
-        <button type="button" className="btn-primary" disabled={inFlight} onClick={confirmCurrent}>
+        <button type="button" className="btn-primary" autoFocus disabled={inFlight} onClick={confirmCurrent}>
           {inFlight ? 'Recording…' : 'Confirm'}
         </button>
-        <button type="button" disabled={inFlight} onClick={() => { setConfirming(null); setRefusal(null); }}>Cancel</button>
+        <button type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
         {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
       </>
     );
@@ -1261,11 +1310,11 @@ function TaskSheetActions({
     <>
       {task.status === 'awaiting-review' ? (
         <>
-          <button type="button" className="btn-primary" onClick={() => { setRefusal(null); setConfirming('pass'); }}>Pass review {task.id}</button>
-          <button type="button" onClick={() => { setRefusal(null); setConfirming('fail'); }}>Fail review {task.id}</button>
+          <button type="button" className="btn-primary" onClick={() => beginConfirm('pass')}>Pass review {task.id}</button>
+          <button type="button" onClick={() => beginConfirm('fail')}>Fail review {task.id}</button>
         </>
       ) : (
-        <button type="button" className="btn-primary" onClick={() => { setRefusal(null); setConfirming('integrate'); }}>Integrate locally {task.id}</button>
+        <button type="button" className="btn-primary" onClick={() => beginConfirm('integrate')}>Integrate locally {task.id}</button>
       )}
       {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
     </>

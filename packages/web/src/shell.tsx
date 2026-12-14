@@ -26,6 +26,7 @@ import {
 } from './projects.ts';
 import { initialTheme, nextTheme, storeTheme, type ThemeName } from './theme.ts';
 import { BrandIcon, Wordmark } from './brand.ts';
+import { focusViewHeading } from './focus-return.ts';
 
 export { Sidebar };
 
@@ -501,6 +502,29 @@ export function AppShell({
   }, [projects, projectsLoading]);
 
   const currentProject = projectId;
+  // WD-18: when a view switch unmounts the focused control, move focus
+  // to the new view's heading instead of dropping it on <body> (WCAG
+  // 2.4.3). Skips the first mount and in-place switches (e.g. tabs
+  // inside the same view, where focus stays usable).
+  const prevSectionRef = useRef(section);
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const prev = prevSectionRef.current;
+    prevSectionRef.current = section;
+    if (prev === section) return;
+    // Two frames: the new view often mounts its real heading after a
+    // skeleton commit; focusing in the first frame lands on a node the
+    // next commit replaces, dropping focus again. Double rAF + a final
+    // body check keeps focus on the settled heading (WD-18).
+    let raf = 0;
+    const place = (): void => {
+      const active = document.activeElement;
+      if (active && active !== document.body && mainRef.current?.contains(active)) return;
+      if (mainRef.current) focusViewHeading(mainRef.current);
+    };
+    raf = requestAnimationFrame(() => { raf = requestAnimationFrame(place); });
+    return () => cancelAnimationFrame(raf);
+  }, [section]);
   const addProject = useCallback((): void => {
     setRegisterError(null);
     setShowAddProjectForm((v) => !v);
@@ -577,7 +601,7 @@ export function AppShell({
         onOpenPalette={onOpenPalette}
       />
       <Sidebar current={section} onSelect={onSelectSection} />
-      <main id="main-content" className="shell-main br-main br-view-enter" tabIndex={-1} key={section}>
+      <main id="main-content" ref={mainRef} className="shell-main br-main br-view-enter" tabIndex={-1} key={section}>
         {/* R-H12/R-H16: one shared AREA / PAGE eyebrow and the area's
             tabs; Overview renders its own heading. */}
         {/* Tabs first, so the eyebrow sits directly above the page title as in the guide. */}

@@ -4,7 +4,7 @@
 // streamed to the per-attempt log through the shared redactor, whole-tree
 // stop, and exit reasons mapped per the worker-execution table. Node built-ins
 // only; no packages; the only process spawns go through SandboxBackend.
-import { appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
@@ -354,7 +354,8 @@ function coversHome(p: string, home: string): boolean {
  * entry refuses the start, so a typo never silently drops a binding.
  */
 export function checkToolchainPaths(paths: readonly string[], home: string): string[] {
-  return paths.map((p) => {
+  const out: string[] = [];
+  for (const p of paths) {
     if (!isAbsolute(p)) throw new StartRefusedError(`sandboxToolchainPaths entry must be absolute: ${p}`);
     let st: Stats;
     try {
@@ -364,8 +365,81 @@ export function checkToolchainPaths(paths: readonly string[], home: string): str
     }
     if (!st.isDirectory()) throw new StartRefusedError(`sandboxToolchainPaths entry is not a folder: ${p}`);
     if (coversHome(p, home)) throw new StartRefusedError(`sandboxToolchainPaths entry would expose all of home: ${p}`);
-    return realpathSync(p);
-  });
+    const root = realpathSync(p);
+    if (!out.includes(root)) out.push(root);
+    // R-N13 F7: `bin/npm` is a symlink into the install prefix; binding only
+    // `bin/` leaves npm unable to resolve `lib/node_modules/npm` inside L1.
+    // Resolve the real npm prefix (below) and bind it read-only alongside
+    // the declared folder. Unresolvable ⇒ nothing extra.
+    const npmPrefix = resolveNpmPrefix(root);
+    if (npmPrefix !== undefined && !out.includes(npmPrefix)) out.push(npmPrefix);
+  }
+  return out;
+}
+
+/**
+ * R-N13 F7: resolve the npm install prefix behind a declared toolchain
+ * folder. The folder may be the Node version root (`<ver>`), its `bin/`
+ * folder (the R-K20 evidence shape), or a folder holding an `npm` entry.
+ * Resolution order: (1) follow `<folder>/npm` while it is a symlink —
+ * `bin/npm -> ../lib/node_modules/npm/bin/npm-cli.js` — to the cli file,
+ * then take its `lib/node_modules/npm` ancestor; (2) `<folder>/lib/
+ * node_modules/npm`; (3) `<folder>/../lib/node_modules/npm` (bin folder
+ * → version root). Returns the realpath of the npm package directory, or
+ * undefined when nothing exists. Best-effort only: a broken or missing
+ * `npm` entry never refuses the launch — the worker then reports the
+ * usual command-not-found honestly. Never returns home or above.
+ */
+export function resolveNpmPrefix(root: string): string | undefined {
+  const candidates: string[] = [];
+  const isInside = (cand: string): boolean => {
+    try {
+      return lstatSync(cand).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  // (1) Walk the npm entry's symlink chain to its cli file, then climb to
+  // the nearest `lib/node_modules/npm` ancestor of that file
+  // (`bin/npm -> ../lib/node_modules/npm/bin/npm-cli.js`).
+  let entry: string | undefined = join(root, 'npm');
+  const seen = new Set<string>();
+  for (let depth = 0; depth < 8 && entry !== undefined; depth++) {
+    if (seen.has(entry)) break;
+    seen.add(entry);
+    let target: string;
+    try {
+      target = readlinkSync(entry);
+    } catch {
+      break;
+    }
+    const resolved: string = isAbsolute(target) ? target : join(dirname(entry), target);
+    entry = resolved;
+  }
+  if (entry !== undefined && entry !== join(root, 'npm')) {
+    for (let dir = dirname(entry); dir !== dirname(dir); dir = dirname(dir)) {
+      candidates.push(dir);
+      if (dir.endsWith(`${sep}lib${sep}node_modules${sep}npm`)) break;
+    }
+  }
+  // (2) Version-root shape.
+  candidates.push(join(root, 'lib', 'node_modules', 'npm'));
+  // (3) `bin/` folder declared: prefix sits one level up.
+  if (root.endsWith(`${sep}bin`)) candidates.push(join(root, '..', 'lib', 'node_modules', 'npm'));
+  for (const cand of candidates) {
+    try {
+      if (!isInside(cand)) continue;
+      const real = realpathSync(cand);
+      // The package dir must be strictly a `.../lib/node_modules/npm` path;
+      // an arbitrary directory merely named `npm` is never bound.
+      if (real.endsWith(`${sep}lib${sep}node_modules${sep}npm`)) {
+        return real;
+      }
+    } catch {
+      // keep looking
+    }
+  }
+  return undefined;
 }
 
 /** Common project tools whose home-installed copies the sandbox hides. */
@@ -793,6 +867,15 @@ export interface AgentLaunchPaths {
   programPath?: string;
   /** Read-only paths to bind under home at L1 (de-duplicated). */
   readOnlyPaths: string[];
+  /**
+   * R-N13 F1: exact launch files the `/tmp` tmpfs mask would hide (e.g.
+   * an SEA installed under `/tmp/…/bin`). Bound same-path read-only via
+   * the ordinary readOnlyPaths list (the sandbox applies them after the
+   * tmpfs mask, like the command file). Single files only — never their
+   * parent directory, never home. Deliberately NOT readOnlyFileBinds:
+   * cross-path binds refuse identical source/target by design.
+   */
+  readOnlyLaunchFiles: string[];
 }
 
 export interface ResolveAgentLaunchPathsOptions {
@@ -855,6 +938,23 @@ export function resolveAgentLaunchPaths(
   if (existsSync(execPath) && underHome(runtimeDir, home)) push(runtimeDir);
   else if (existsSync(execPath) && coversHome(runtimeDir, home)) push(execPath);
 
+  // R-N13 F1: the MCP binary from the generated agent config (the exact
+  // argv[0]) must survive the `--tmpfs /tmp` mask. Under home it is already
+  // covered by the directory binds above (home-mask scoped); anywhere else
+  // under /tmp it needs an exact same-path single-file read-only bind —
+  // never its parent directory, never home. A binary that does not exist
+  // on the host cannot be bound and is simply not added (the agent then
+  // fails to spawn its MCP server honestly, as before F1).
+  const readOnlyLaunchFiles: string[] = [];
+  if (mcp && mcp.length > 0 && mcp[0]) {
+    const mcpBin = realOrResolve(mcp[0]);
+    const underTmp = mcpBin === '/tmp' || mcpBin.startsWith('/tmp/');
+    const underHomeDir = underHome(mcpBin, home);
+    if (underTmp && !underHomeDir && existsSync(mcpBin)) {
+      readOnlyLaunchFiles.push(mcpBin);
+    }
+  }
+
   let programPath: string | undefined;
   const sea = options.isSea ?? isSea();
   if (sea) {
@@ -871,7 +971,7 @@ export function resolveAgentLaunchPaths(
     if (existsSync(programPath) && underHome(programPath, home)) push(programPath);
   }
 
-  return { command, executableDir, runtimeDir, programPath, readOnlyPaths };
+  return { command, executableDir, runtimeDir, programPath, readOnlyPaths, readOnlyLaunchFiles };
 }
 
 // ---------------------------------------------------------------------------
@@ -1342,6 +1442,10 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       ...input.checkout.readOnlyPaths,
       ...teBinds.readOnlyPaths,
       ...toolchainPaths,
+      // R-N13 F1: exact MCP binary files the /tmp mask would hide (same-path
+      // single-file binds via the ordinary list, applied after the mask at
+      // L1 and sealed L2 alike; never a parent directory, never home).
+      ...(input.level === 'L1' || input.level === 'L2' ? launch.readOnlyLaunchFiles : []),
     ]);
     const writablePaths = dedupe([
       ...input.checkout.writablePaths,

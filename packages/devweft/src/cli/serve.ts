@@ -1662,6 +1662,14 @@ export class ServeHandler implements TaskCommandHandler {
     });
     this.fixedCandidates = undefined;
     this.rebuiltCandidates = undefined;
+    // R-N13 F2 (ADR-041 decision 3): the reviewed file is the source of truth.
+    // Rebuild stored overlay rows from the startup-loaded entries so an owner
+    // file edit (e.g. trainsOnPrompts) takes effect after restart without a
+    // manual store edit. Only rows the file states are covered; a handler
+    // built without file entries leaves stored rows untouched (tests).
+    if (this.reviewOverlayEntries.length > 0) {
+      this.store.replaceOverlayRows(overlayRowsFromReviewed(this.reviewOverlayEntries));
+    }
     this.controller = this.buildController();
   }
 
@@ -2346,7 +2354,8 @@ export class ServeHandler implements TaskCommandHandler {
 
   /**
    * Reload the reviewed overlay file into memory and rebuild candidates
-   * so the next tick sees the new evidence (M9-05 D6). A refused file
+   * so the next tick sees the new evidence (M9-05 D6; R-N13 F2: stored rows
+   * are rebuilt from the file, the source of truth). A refused file
    * clears the in-memory entries (the loader's fail-closed rule).
    */
   private reloadOverlay(): void {

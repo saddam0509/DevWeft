@@ -13,6 +13,7 @@ import { addAccount, recordSignIn, recordLimitPause, clearLimitPause } from '../
 import type { Gateway, GatewayRouteRequest } from '../gateway/index.ts';
 import type { ListingSource } from '../listing/index.ts';
 import { buildCandidates } from './candidates.ts';
+import { ServeHandler } from './serve.ts';
 
 // M2-08a task 1.3: candidate pipeline over an in-memory store with stub
 // listing and gateway sources. Every provider-eligibility and
@@ -358,10 +359,30 @@ test('Reviewed file entry without cost stays unknown under free-only (fail-close
   assert.ok(!verdict.reasons.includes('access-unverified'), 'file access evidence still applies');
 });
 
-test('Stored evidence wins over reviewed file evidence (scenario: Stored evidence wins over reviewed file evidence)', async () => {
+test('Stored evidence wins over reviewed file evidence only for fields the file does not state (scenario: Stored evidence wins over reviewed file evidence)', async () => {
   const store = freshStore();
-  // Stored catalogue says paid with a small context; the file claims free
-  // with a large one. The stored values must win per field.
+  store.replaceCatalogueSnapshot([{ provider: 'acme', model: 'free-model', entry: paidEntry }], NOW);
+  store.replaceOverlayRows([{ provider: 'acme', model: 'free-model', access: 'api-key', source: 'local', verifiedBy: 'test' }]);
+  // The file entry states no cost/limit/access here, so the stored values
+  // carry those fields; only trainsOnPrompts comes from the file (F2).
+  const entry = {
+    provider: 'acme', model: 'free-model', access: 'api-key',
+    toolCall: true, trainsOnPrompts: false,
+    reviewedBy: 'owner', reviewedAt: '2026-12-09', evidence: 'probe',
+  };
+  const result = await buildCandidates(store, makeConfig(['acme/free-model']), listingOf(['acme/free-model']), undefined, { ctx, now: () => NOW, reviewOverlayEntries: [entry] });
+  const candidate = result.candidates[0];
+  assert.ok(candidate);
+  assert.deepEqual(candidate.entry.cost, { input: 2, output: 4 }, 'stored cost fills the unstated field');
+  assert.equal(candidate.entry.limit?.context, 128000, 'stored limit fills the unstated field');
+  assert.equal(candidate.overlay?.access, 'api-key', 'stored access fills the unstated field');
+  assert.equal(candidate.overlay?.trainsOnPrompts, false, 'file trainsOnPrompts is used when the stored row states none');
+});
+
+test('Reviewed file evidence wins over stored evidence (scenario: Reviewed file evidence wins over stored evidence (F2))', async () => {
+  const store = freshStore();
+  // R-K20 F2: after an owner file edit a stale stored row must not shadow
+  // the reviewed file (ADR-041 decision 3: the file is the source of truth).
   store.replaceCatalogueSnapshot([{ provider: 'acme', model: 'free-model', entry: paidEntry }], NOW);
   store.replaceOverlayRows([{ provider: 'acme', model: 'free-model', access: 'api-key', source: 'local', verifiedBy: 'test' }]);
   const entry = {
@@ -372,9 +393,33 @@ test('Stored evidence wins over reviewed file evidence (scenario: Stored evidenc
   const result = await buildCandidates(store, makeConfig(['acme/free-model']), listingOf(['acme/free-model']), undefined, { ctx, now: () => NOW, reviewOverlayEntries: [entry] });
   const candidate = result.candidates[0];
   assert.ok(candidate);
-  assert.deepEqual(candidate.entry.cost, { input: 2, output: 4 }, 'stored cost wins');
-  assert.equal(candidate.entry.limit?.context, 128000, 'stored limit wins');
-  assert.equal(candidate.overlay?.access, 'api-key', 'stored overlay row wins');
+  assert.deepEqual(candidate.entry.cost, { input: 0, output: 0 }, 'file cost wins');
+  assert.equal(candidate.entry.limit?.context, 999999, 'file limit wins');
+  assert.equal(candidate.overlay?.access, 'local', 'file access wins');
+  assert.equal(candidate.overlay?.trainsOnPrompts, false);
+});
+
+test('File edit plus restart rebuilds stored overlay rows so a trainsOnPrompts fix takes effect (scenario: File edit plus restart takes effect without a manual store edit (F2))', async () => {
+  const store = freshStore();
+  // A pre-edit stored row with no training statement shadows nothing once
+  // serve rebuilds the rows from the reviewed file at start (F2). The
+  // handler constructor is the startup path runServe uses.
+  store.replaceOverlayRows([{ provider: 'acme', model: 'free-model', access: 'local', source: 'local', verifiedBy: 'test' }]);
+  assert.equal(store.listOverlayRows()[0]?.trainsOnPrompts, undefined);
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-candidates-configroot-'));
+  dirs.push(dir);
+  mkdirSync(join(dir, 'config'), { recursive: true });
+  const entry = {
+    provider: 'acme', model: 'free-model', access: 'local',
+    trainsOnPrompts: false, toolCall: true,
+    reviewedBy: 'owner', reviewedAt: '2026-12-09', evidence: 'probe',
+  };
+  new ServeHandler(store, makeConfig(['acme/free-model']), 'cli', dir, join(dir, 'config'), {
+    reviewOverlayEntries: [entry],
+  });
+  const rows = store.listOverlayRows();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.trainsOnPrompts, false, 'stored row rebuilt from the reviewed file');
 });
 
 test('Ineligible candidates stay after the ranked eligible ones (correction 3)', async () => {

@@ -167,6 +167,51 @@ test('overlay add with no controller is unreachable (exit 4) but still asks firs
   }
 });
 
+test('overlay add --trains-on-prompts no writes trainsOnPrompts:false into the reviewed entry (F2)', async () => {
+  const f = await setupLive();
+  try {
+    const cap = fakeIo(f.home, []);
+    const { code } = await runCli(['overlay', ...ADD_ARGS, '--trains-on-prompts', 'no', '--yes'], cap.io);
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    const loaded = loadReviewedOverlay(join(f.roots.config, 'reviewed-overlay.json'));
+    assert.equal(loaded.refused, undefined);
+    assert.equal(loaded.entries[0]?.trainsOnPrompts, false);
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('overlay add --trains-on-prompts yes writes trainsOnPrompts:true; unknown leaves it absent (F2)', async () => {
+  const f = await setupLive();
+  try {
+    const capYes = fakeIo(f.home, []);
+    const yes = await runCli(['overlay', ...ADD_ARGS, '--trains-on-prompts', 'yes', '--yes'], capYes.io);
+    assert.equal(yes.code, EXIT_OK, capYes.err.join(''));
+    let loaded = loadReviewedOverlay(join(f.roots.config, 'reviewed-overlay.json'));
+    assert.equal(loaded.entries[0]?.trainsOnPrompts, true);
+    const capUnknown = fakeIo(f.home, []);
+    const unknown = await runCli(['overlay', ...ADD_ARGS, '--trains-on-prompts', 'unknown', '--yes'], capUnknown.io);
+    assert.equal(unknown.code, EXIT_OK, capUnknown.err.join(''));
+    loaded = loadReviewedOverlay(join(f.roots.config, 'reviewed-overlay.json'));
+    assert.equal(loaded.entries[0]?.trainsOnPrompts, undefined, 'unknown keeps the field absent (training-consent-missing retained)');
+  } finally {
+    await teardown(f);
+  }
+});
+
+test('overlay add --trains-on-prompts with a bad value is a usage error before any dial (F2)', async () => {
+  const f = await setupLive();
+  try {
+    const cap = fakeIo(f.home, ['y']);
+    const { code } = await runCli(['overlay', ...ADD_ARGS, '--trains-on-prompts', 'maybe'], cap.io);
+    assert.equal(code, EXIT_USAGE);
+    assert.equal(cap.answers.length, 0);
+    assert.equal(existsSync(join(f.roots.config, 'reviewed-overlay.json')), false);
+  } finally {
+    await teardown(f);
+  }
+});
+
 test('overlay add surfaces a server refusal (gateway access class is refused at validation)', async () => {
   const f = await setupLive();
   try {

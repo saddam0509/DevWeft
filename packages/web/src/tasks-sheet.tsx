@@ -9,6 +9,8 @@ import { classifyFailure, type FailureState } from './failure.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
 import { failedCheckIdFromEvents } from './learning.ts';
 import { TaskSheet } from './tasks-view.ts';
+import { MarkdownWithDiagrams } from './markdown-view.ts';
+import { splitMermaidBlocks } from './markdown.ts';
 import { ConversationSection, canSend, composedText } from './conversation.ts';
 import { deferredRestoreReturnFocus } from './focus-return.ts';
 
@@ -134,6 +136,14 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
   // Merge: the detail response carries the contract, the summary the timestamps.
   const shown: TaskDetail = { ...task, ...(detail ?? {}) };
 
+  // R-N16: a fenced mermaid block in the task contract renders through the
+  // lazy sanitised renderer; without one the sheet is unchanged.
+  const contractText = [shown.objective, shown.acceptanceCriteria, shown.scopeIn, shown.scopeOut, shown.expectedTests]
+    .filter((v): v is string => typeof v === 'string' && v !== '')
+    .join('\n\n');
+  const hasDiagrams = splitMermaidBlocks(contractText).some((p) => p.kind === 'mermaid');
+  const diagramContent = hasDiagrams ? <MarkdownWithDiagrams source={contractText} /> : null;
+
   const diffContent = diff === null ? (
     <p role="status">Loading diff…</p>
   ) : diff === '' ? (
@@ -186,6 +196,7 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
           onSend: send,
         }),
         children,
+        diagramContent,
       })}
     </div>
   );

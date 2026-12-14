@@ -25,13 +25,17 @@ test('no view renders the "Evidence rendering" sample (M8-03 addition)', () => {
 });
 
 test('dropping the sample does not drop the real evidence renderers', () => {
-  // The helpers stay for actual evidence content (exported-ready; the
-  // demo panel was their only caller, so lint would otherwise flag
-  // MarkdownWithDiagrams as unused)...
-  assert.match(main, /export function MarkdownWithDiagrams/);
-  assert.match(main, /function MermaidDiagram/);
-  assert.match(main, /renderMarkdown\(/);
-  assert.match(main, /diagramSourceView\(/);
+  // R-N16: the renderers live in markdown-view.ts (JSX-free so tests can
+  // server-render them) and the task sheet wires them to real contract
+  // content; main.tsx re-exports MarkdownWithDiagrams for evidence surfaces.
+  assert.match(main, /export \{ MarkdownWithDiagrams \}/);
+  const view = readFileSync(join(here, '..', 'src', 'markdown-view.ts'), 'utf8');
+  assert.match(view, /export function MarkdownWithDiagrams/);
+  assert.match(view, /export function MermaidDiagram/);
+  assert.match(view, /renderMarkdown\(/);
+  assert.match(view, /diagramSourceView\(/);
+  const sheet = readFileSync(join(here, '..', 'src', 'tasks-sheet.tsx'), 'utf8');
+  assert.match(sheet, /MarkdownWithDiagrams/);
   // ...and their modules are untouched.
   const markdown = readFileSync(join(here, '..', 'src', 'markdown.ts'), 'utf8');
   assert.match(markdown, /export function renderMarkdown/);

@@ -175,19 +175,44 @@ input, select {
 .diff-del { background: var(--state-failed-tint); color: var(--state-failed); }
 .diff-del::first-letter { color: var(--state-failed); font-weight: 700; }
 
-/* Diagrams (M5-02 correction): inert source view while rendering is
-   unavailable under the ADR-028 licence gate. */
+/* Diagrams (R-N16): lazily rendered sanitised SVG with the inert source
+   view as fallback; source stays editable as text. */
+.diagram-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0.5rem 0 0;
+}
 .diagram-source pre {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
   padding: 0.5rem;
   overflow-x: auto;
 }
-.diagram {
+.diagram-source-label {
+  display: block;
+  font-size: 0.85rem;
+  margin: 0.25rem 0;
+}
+.diagram-source-edit {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: ui-monospace, monospace;
+  padding: 0.5rem;
+}
+.diagram svg {
   max-width: 100%;
   height: auto;
   display: block;
   margin: 0.5rem 0;
+}
+/* The diagram host holds the shadow root; the SVG itself is styled by the
+   constructed stylesheet adopted into that root (R-N16 CSP evidence). */
+.diagram-host {
+  display: block;
 }
 
 table {

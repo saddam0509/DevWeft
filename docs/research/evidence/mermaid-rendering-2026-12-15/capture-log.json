@@ -1,0 +1,102 @@
+{
+  "results": [
+    {
+      "name": "mermaid-1440-dark",
+      "width": 1440,
+      "height": 1000,
+      "theme": "dark",
+      "bytes": 167330,
+      "hasSvg": true,
+      "scripts": 0,
+      "handlers": 0,
+      "styleElements": 0,
+      "styleAttrsInSvg": 22,
+      "strayStyleDivs": [],
+      "adoptedSheets": 1,
+      "firstShapeFill": "rgb(211, 211, 211)",
+      "toggle": [
+        "View source"
+      ]
+    },
+    {
+      "name": "mermaid-1440-light",
+      "width": 1440,
+      "height": 1000,
+      "theme": "light",
+      "bytes": 162433,
+      "hasSvg": true,
+      "scripts": 0,
+      "handlers": 0,
+      "styleElements": 0,
+      "styleAttrsInSvg": 22,
+      "strayStyleDivs": [],
+      "adoptedSheets": 1,
+      "firstShapeFill": "rgb(51, 51, 51)",
+      "toggle": [
+        "View source"
+      ]
+    },
+    {
+      "name": "mermaid-390-dark",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "bytes": 72336,
+      "hasSvg": true,
+      "scripts": 0,
+      "handlers": 0,
+      "styleElements": 0,
+      "styleAttrsInSvg": 22,
+      "strayStyleDivs": [],
+      "adoptedSheets": 1,
+      "firstShapeFill": "rgb(211, 211, 211)",
+      "toggle": [
+        "View source"
+      ]
+    }
+  ],
+  "consoleMsgs": [
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/events net::ERR_ABORTED",
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/version net::ERR_ABORTED",
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/setup/discovery net::ERR_ABORTED",
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/version net::ERR_ABORTED",
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/tasks?project=evidence-demo net::ERR_ABORTED",
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/quota net::ERR_ABORTED",
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/dashboard net::ERR_ABORTED",
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/projects net::ERR_ABORTED",
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/events net::ERR_ABORTED",
+    "[mermaid-1440-dark] requestfailed: http://127.0.0.1:34591/v1/events net::ERR_ABORTED",
+    "[mermaid-1440-dark] STAGE after-nav console-count=10",
+    "[mermaid-1440-dark] STAGE after-row-click console-count=11",
+    "[mermaid-1440-dark] console.log: CSP-TAG replaceSync len=5639",
+    "[mermaid-1440-dark] console.log: CSP-TAG CSSOM.setProperty:stroke=none",
+    "[mermaid-1440-dark] console.log: CSP-TAG DOMParser.parseFromString:image/svg+xml",
+    "[mermaid-1440-dark] console.log: CSP-TAG replaceSync len=5639",
+    "[mermaid-1440-dark] STAGE after-svg console-count=16",
+    "[mermaid-1440-light] requestfailed: http://127.0.0.1:34591/v1/version net::ERR_ABORTED",
+    "[mermaid-1440-light] requestfailed: http://127.0.0.1:34591/v1/setup/discovery net::ERR_ABORTED",
+    "[mermaid-1440-light] requestfailed: http://127.0.0.1:34591/v1/events net::ERR_ABORTED",
+    "[mermaid-1440-light] requestfailed: http://127.0.0.1:34591/v1/events net::ERR_ABORTED",
+    "[mermaid-1440-light] requestfailed: http://127.0.0.1:34591/v1/events net::ERR_ABORTED",
+    "[mermaid-1440-light] STAGE after-nav console-count=5",
+    "[mermaid-1440-light] STAGE after-row-click console-count=6",
+    "[mermaid-1440-light] console.log: CSP-TAG replaceSync len=5360",
+    "[mermaid-1440-light] console.log: CSP-TAG CSSOM.setProperty:stroke=none",
+    "[mermaid-1440-light] console.log: CSP-TAG DOMParser.parseFromString:image/svg+xml",
+    "[mermaid-1440-light] console.log: CSP-TAG replaceSync len=5360",
+    "[mermaid-1440-light] STAGE after-svg console-count=11",
+    "[mermaid-390-dark] requestfailed: http://127.0.0.1:34591/v1/dashboard net::ERR_ABORTED",
+    "[mermaid-390-dark] requestfailed: http://127.0.0.1:34591/v1/version net::ERR_ABORTED",
+    "[mermaid-390-dark] requestfailed: http://127.0.0.1:34591/v1/version net::ERR_ABORTED",
+    "[mermaid-390-dark] requestfailed: http://127.0.0.1:34591/v1/setup/discovery net::ERR_ABORTED",
+    "[mermaid-390-dark] requestfailed: http://127.0.0.1:34591/v1/events net::ERR_ABORTED",
+    "[mermaid-390-dark] requestfailed: http://127.0.0.1:34591/v1/events net::ERR_ABORTED",
+    "[mermaid-390-dark] STAGE after-nav console-count=6",
+    "[mermaid-390-dark] STAGE after-row-click console-count=7",
+    "[mermaid-390-dark] console.log: CSP-TAG replaceSync len=5639",
+    "[mermaid-390-dark] console.log: CSP-TAG CSSOM.setProperty:stroke=none",
+    "[mermaid-390-dark] console.log: CSP-TAG DOMParser.parseFromString:image/svg+xml",
+    "[mermaid-390-dark] console.log: CSP-TAG replaceSync len=5639",
+    "[mermaid-390-dark] STAGE after-svg console-count=12"
+  ]
+}

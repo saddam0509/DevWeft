@@ -7,6 +7,10 @@
 // explicit doctor-unavailable state; the view still renders context.
 // Read-only: no repository/protected settings mutation controls
 // (ADR-028) — the readonly note says so plainly.
+// R-N05 (DW-016/018/019/023): General / Security / Device / Local
+// models tabs (in-section nav, mirroring nav.ts area tabs); the
+// Security tab's pairing/revoke mutations are local-scope server-side
+// and the issued code is never stored.
 import { useEffect, useState } from 'react';
 import { getDiscovery, getDoctor } from './api.ts';
 import type { FailureState } from './failure.ts';
@@ -23,12 +27,24 @@ import {
   type DoctorReportView,
   type SettingsDeviceView,
 } from './settings.ts';
+import { SecurityView } from './security-view.tsx';
+import { DeviceView } from './device-view.tsx';
+import { LocalModelsView } from './local-models-view.tsx';
 
 type DoctorState =
   | { kind: 'loading' }
   | { kind: 'ready'; report: DoctorReportView }
   | { kind: 'malformed' }
   | { kind: 'unavailable'; failure: FailureState };
+
+type SettingsTabId = 'general' | 'security' | 'device' | 'local';
+
+const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; label: string; heading: string }> = [
+  { id: 'general', label: 'General', heading: 'General' },
+  { id: 'security', label: 'Security', heading: 'Security' },
+  { id: 'device', label: 'Device', heading: 'Device' },
+  { id: 'local', label: 'Local models', heading: 'Local models' },
+];
 
 export function SettingsView({
   projectId,
@@ -38,6 +54,7 @@ export function SettingsView({
   const [device, setDevice] = useState<SettingsDeviceView | null>(null);
   const [deviceLoaded, setDeviceLoaded] = useState(false);
   const [doctor, setDoctor] = useState<DoctorState>({ kind: 'loading' });
+  const [tab, setTab] = useState<SettingsTabId>('general');
 
   useEffect(() => {
     let cancelled = false;
@@ -65,10 +82,36 @@ export function SettingsView({
 
   // R-H19: guide rail language — .label sections separated by hairlines,
   // checks as rows with coloured status words, paths mono and home-relative.
+  // R-N05: tabs switch the panel body; General keeps the doctor surface,
+  // other tabs mount their views (the pairing code is never restored
+  // from storage when a tab remounts — design D2).
+  const activeTab = SETTINGS_TABS.find((t) => t.id === tab) ?? SETTINGS_TABS[0]!;
   return (
     <section className="settings-page" aria-labelledby="settings-heading" aria-label="Settings">
-      <h2 id="settings-heading" className="page-title">General</h2>
+      <h2 id="settings-heading" className="page-title">{activeTab.heading}</h2>
 
+      <nav className="sec-tabs" aria-label="Settings pages">
+        {SETTINGS_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className="sec-tab"
+            aria-current={t.id === tab ? 'page' : undefined}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === 'security' ? (
+        <SecurityView />
+      ) : tab === 'device' ? (
+        <DeviceView />
+      ) : tab === 'local' ? (
+        <LocalModelsView />
+      ) : (
+        <>
       <div className="ov-entry" role="region" aria-label="Device summary">
         <h3 className="ov-label ov-caps">Device</h3>
         {deviceLoaded ? (
@@ -157,6 +200,8 @@ export function SettingsView({
       )}
 
       <p role="note" className="ov-note">{SETTINGS_READONLY_NOTE}</p>
+        </>
+      )}
     </section>
   );
 }

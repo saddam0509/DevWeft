@@ -2728,3 +2728,75 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
   .acc-table td[data-label="Quota"], .acc-table td.gp-actions { white-space: normal; overflow-wrap: anywhere; }
   .acc-since { display: block; }
 }
+
+/* Settings › Security / Device / Local models (R-N05, DW-016/018/019/023;
+   ADR-019/027/023/021). Single .sec- block appended at end of file per
+   task brief; base look from tokens + .gb-table/.ov-* primitives. */
+.sec-tabs {
+  display: flex;
+  gap: var(--space-5);
+  margin: 0 0 var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+  overflow-x: auto;
+}
+.sec-tab {
+  flex: none;
+  margin-bottom: -1px;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.sec-tab:hover { color: var(--text-primary); }
+.sec-tab[aria-current="page"] {
+  color: var(--link);
+  border-bottom-color: var(--link);
+}
+.sec-tab:focus-visible, .sec-view button:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--link));
+  outline-offset: 2px;
+}
+.sec-view { display: flex; flex-direction: column; gap: var(--space-3); }
+.sec-view .ov-entry { border-top: 0; padding-top: 0; }
+.sec-view .ov-entry + .ov-entry { border-top: 1px solid var(--border-hairline); padding-top: var(--space-3); }
+.sec-mode { font-weight: 600; margin-bottom: var(--space-2); }
+.sec-primary { margin-top: var(--space-3); }
+.sec-danger { color: var(--danger); }
+.sec-code-panel { border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: var(--space-4); }
+.sec-code {
+  font: 20px/1.4 var(--font-mono);
+  letter-spacing: 0.08em;
+  margin: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+.sec-failure { margin-top: var(--space-2); }
+.sec-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sec-sessions td { vertical-align: middle; }
+.sec-policies { margin: 0; }
+.sec-policy-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.sec-policy-row:last-child { border-bottom: 0; }
+.sec-policy-row dt { color: var(--text-secondary); }
+.sec-policy-row dd { margin: 0; overflow-wrap: anywhere; }
+.sec-list { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.sec-list li { margin-bottom: var(--space-1); }
+.sec-recommended {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--link);
+  white-space: nowrap;
+}
+.sec-local-table td[data-label="Model"] { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .sec-policy-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .sec-code { font-size: 17px; }
+}

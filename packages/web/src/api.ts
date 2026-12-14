@@ -861,6 +861,52 @@ export async function getConversation(taskId: string): Promise<ApiResult<Convers
   return { ok: true, value: (result.value as { entries?: ConversationEntry[] }).entries ?? [] };
 }
 
+/** `GET /v1/remote/access` (local scope): mode, hosts, hashed sessions (R-N05). */
+export async function getRemoteAccess(): Promise<ApiResult<unknown>> {
+  return getJson('/v1/remote/access');
+}
+
+/**
+ * `POST /v1/remote/pairing` (local scope): issues a one-time pairing code.
+ * The code is returned once, in memory only — callers must not persist,
+ * log, or put it in a URL (ADR-027 proof surface, DW-019).
+ */
+export async function issuePairingCode(): Promise<ApiResult<{ code: string; expiresAt: number }> & { serverMessage?: string | undefined }> {
+  const result = await sendJson('/v1/remote/pairing', 'POST', {});
+  if (!result.ok) return result;
+  const body = result.value as { code?: unknown; expiresAt?: unknown } | null;
+  if (body === null || typeof body.code !== 'string' || body.code === '' || typeof body.expiresAt !== 'number' || !Number.isFinite(body.expiresAt)) {
+    return {
+      ok: false,
+      failure: classifyFailure({
+        kind: 'envelope',
+        status: 502,
+        code: 'malformed-response',
+        message: 'The controller responded without a pairing code; none was shown.',
+      }),
+    };
+  }
+  return { ok: true, value: { code: body.code, expiresAt: body.expiresAt } };
+}
+
+/** `POST /v1/remote/revoke` (local scope): revoke one session by idHash (R-N05). */
+export async function revokeRemoteSession(idHash: string): Promise<ApiResult<{ revoked: number }> & { serverMessage?: string | undefined }> {
+  const result = await sendJson('/v1/remote/revoke', 'POST', { idHash });
+  if (!result.ok) return result;
+  const revoked = (result.value as { revoked?: unknown } | null)?.revoked;
+  return { ok: true, value: { revoked: typeof revoked === 'number' && Number.isFinite(revoked) ? revoked : 0 } };
+}
+
+/** `GET /v1/device` (read scope): profile + worker recommendation (R-N05). */
+export async function getDeviceSnapshot(): Promise<ApiResult<unknown>> {
+  return getJson('/v1/device');
+}
+
+/** `GET /v1/local-models` (read scope): recommendations + policy (R-N05). */
+export async function getLocalModels(): Promise<ApiResult<unknown>> {
+  return getJson('/v1/local-models');
+}
+
 /** `POST /v1/tasks/:id/notes` (local scope); the server's refusal text rides along. */
 export async function postTaskNote(taskId: string, text: string): Promise<ApiResult<{ noteId: string }> & { serverMessage?: string | undefined }> {
   const result = await sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/notes`, 'POST', { text });

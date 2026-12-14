@@ -89,6 +89,31 @@ export interface DeviceSeam {
 }
 
 /**
+ * Injected local-models seam (R-N05, DW-018; ADR-018/021/023): serve passes
+ * a reader over its catalogue + live device probe + config through
+ * `createApiServer` options. The api module never imports the localmodels
+ * or config modules; it serves the rows verbatim. Absent ⇒ 501, throwing
+ * ⇒ 503. Read-only: nothing is downloaded, installed, or written.
+ */
+export interface LocalModelsSeam {
+  recommendations(): Promise<{
+    recommendations: Array<{
+      provider: string;
+      model: string;
+      fit: 'fits-gpu' | 'fits-cpu-slow' | 'does-not-fit' | 'unknown';
+      requiredMb: number | null;
+      quantBits: number | null;
+      contextTokens: number | null;
+      toolSupport: 'supported' | 'unsupported' | 'unknown';
+      recommended: boolean;
+      reasons: string[];
+      offer: { sizeMb: number | null; licence: string; needsApproval: true } | null;
+    }>;
+    policy: { spendPolicy: string; approvalMode: string };
+  }>;
+}
+
+/**
  * Injected quota view (M2-09, ADR-017/021): the api module never imports
  * the accounts module — serve passes the controller-owned quota view
  * builder through `createApiServer` options. Absent ⇒ the route answers
@@ -341,7 +366,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models';
 }
 
 const ROUTES: readonly Route[] = [
@@ -410,6 +435,9 @@ const ROUTES: readonly Route[] = [
   // scope, served from the injected live-probe seam — the api module
   // probes nothing itself.
   { method: 'GET', segments: ['v1', 'device'], scope: 'read', kind: 'device' },
+  // Local-model recommendations (R-N05, DW-018): read scope, served from
+  // the injected catalogue+probe seam; read-only, downloads nothing.
+  { method: 'GET', segments: ['v1', 'local-models'], scope: 'read', kind: 'local-models' },
   // Automatic local discovery (M9-03, ADR-041 decision 5; DW-005): the read
   // returns the cached scan (scanning once when cold); the refresh is
   // local-scope and rescans. Both are served from the injected
@@ -741,6 +769,8 @@ interface ApiInternals {
   supervision?: import('./types.ts').SupervisionSeam | undefined;
   /** Injected device seam (M6-01); absent ⇒ route answers 501. */
   device?: DeviceSeam | undefined;
+  /** Injected local-models seam (R-N05); absent ⇒ route answers 501. */
+  localModels?: LocalModelsSeam | undefined;
   /** Injected quota view seam (M2-09); absent ⇒ route answers 501. */
   quota?: QuotaSeam | undefined;
   /** Injected learning aids seam (M6-04); absent ⇒ route answers 501. */
@@ -1032,7 +1062,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1049,6 +1079,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     knowledge: options.knowledge,
     supervision: options.supervision,
     device: options.device,
+    localModels: options.localModels,
     quota: options.quota,
     learning: options.learning,
     licences: options.licences,
@@ -1981,6 +2012,26 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               }, redactor);
             } catch {
               writeEnvelope(res, 503, 'device-unavailable', 'device profile unavailable', redactor);
+            }
+            return;
+          }
+          case 'local-models': {
+            // Read-scope admission already ran (ADR-018). The seam is the
+            // controller's catalogue+probe+config reader (DW-018); the api
+            // module imports neither localmodels nor config. Unwired ->
+            // 501, failing seam -> 503; read-only either way.
+            if (!internals.localModels) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const result = await internals.localModels.recommendations();
+              writeJson(res, 200, {
+                recommendations: result.recommendations,
+                policy: result.policy,
+              }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'local-models-unavailable', 'local model recommendations unavailable', redactor);
             }
             return;
           }

@@ -91,6 +91,9 @@ import {
   recommendWorkers,
 } from '../device/index.ts';
 import type { DeviceProbe, DeviceProfile, LoadCapOptions, LoadCapTracker, SandboxRecommendation, WorkerRecommendation } from '../device/index.ts';
+import { buildLocalCandidate, profileFromProbe, recommendLocalModels } from '../localmodels/index.ts';
+import type { FitInput, LocalCandidateView } from '../localmodels/index.ts';
+import type { LocalModelsSeam } from '../api/index.ts';
 import {
   AccountsError,
   addAccount,
@@ -2645,6 +2648,116 @@ export class ServeHandler implements TaskCommandHandler {
   }
 
   /**
+   * Local-model recommendations for `GET /v1/local-models` (R-N05, DW-018;
+   * design D5/D6): candidates from the catalogue snapshot rows (and the
+   * handler's scheduler candidates when one matches), each with a fit input
+   * built only from stated numbers. Rows with no stated `paramsB`/
+   * `quantBits` render fit `unknown` and are never recommended — a size is
+   * never inferred from a model name (fit.ts). Read-only: no download, no
+   * store write; the policy block reads this process's config.
+   */
+  localModelsSeam(): LocalModelsSeam {
+    return {
+      recommendations: async (): Promise<Awaited<ReturnType<LocalModelsSeam['recommendations']>>> => {
+        const stated = (entry: Record<string, unknown>, key: string): number | null => {
+          const v = entry[key];
+          return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+        };
+        const byKey = new Map<string, { entry: Record<string, unknown>; candidate?: Candidate }>();
+        for (const snap of this.store.listCatalogueSnapshot()) {
+          byKey.set(`${snap.provider}/${snap.model}`, { entry: snap.entry });
+        }
+        for (const cand of this.currentCandidates()) {
+          const key = `${cand.provider}/${cand.model}`;
+          const prior = byKey.get(key);
+          byKey.set(key, { entry: (prior?.entry ?? cand.entry) as Record<string, unknown>, candidate: cand });
+        }
+        const views: LocalCandidateView[] = [];
+        const unknownRows: Awaited<ReturnType<LocalModelsSeam['recommendations']>>['recommendations'] = [];
+        for (const [key, row] of byKey) {
+          const slash = key.indexOf('/');
+          const provider = slash > 0 ? key.slice(0, slash) : '';
+          const model = slash > 0 ? key.slice(slash + 1) : key;
+          const paramsB = stated(row.entry, 'paramsB');
+          const quantBits = stated(row.entry, 'quantBits');
+          const contextTokens = stated(row.entry, 'contextTokens') ?? stated(row.entry, 'context');
+          if (paramsB === null || quantBits === null) {
+            const view = buildLocalCandidate({
+              provider,
+              model,
+              ...(row.candidate !== undefined ? { candidate: row.candidate } : {}),
+              fitInput: { paramsB: 1, quantBits: 4, contextTokens: 0 },
+            });
+            unknownRows.push({
+              provider,
+              model,
+              fit: 'unknown',
+              requiredMb: null,
+              quantBits: null,
+              contextTokens: view.contextTokens ?? null,
+              toolSupport: view.toolSupport,
+              recommended: false,
+              reasons: ['size unknown: no stated paramsB/quantBits'],
+              offer: { sizeMb: null, licence: view.licence, needsApproval: true },
+            });
+            continue;
+          }
+          views.push(buildLocalCandidate({
+            provider,
+            model,
+            ...(row.candidate !== undefined ? { candidate: row.candidate } : {}),
+            fitInput: { paramsB, quantBits, contextTokens: contextTokens ?? 0 } satisfies FitInput,
+          }));
+        }
+        const detected = await detectDeviceProfile(this.deviceProbeFn());
+        const fitProfile = await profileFromProbe({
+          freeRamMb: () => detected.freeRamMb.value ?? undefined,
+          freeVramMb: () => undefined,
+        });
+        const fitProbe = {
+          freeRamMb: () => fitProfile.freeRamMb,
+          freeVramMb: () => fitProfile.freeVramMb ?? undefined,
+        };
+        const spend = this.config.get('spendPolicy');
+        const recs = await recommendLocalModels(views, {
+          probe: fitProbe,
+          role: 'worker',
+          context: {
+            minContext: 32000,
+            now: Date.now(),
+            policy: { spend: spend === 'budget' ? 'budget' : 'free-only', approvedUnknown: new Set<string>() },
+            project: { trainingConsent: false },
+          },
+        });
+        const rows = recs.map((r) => ({
+          provider: r.candidate.provider,
+          model: r.candidate.model,
+          fit: r.fit.fit,
+          requiredMb: Math.round(r.fit.requiredMb),
+          quantBits: r.candidate.fitInput.quantBits,
+          contextTokens: r.candidate.contextTokens ?? r.candidate.fitInput.contextTokens,
+          toolSupport: r.candidate.toolSupport,
+          recommended: r.recommendedForRole,
+          reasons: r.reasons.map((reason) => String(reason)),
+          offer: {
+            sizeMb: r.offer.sizeMb !== undefined ? Math.round(r.offer.sizeMb) : null,
+            licence: r.offer.licence,
+            needsApproval: true as const,
+          },
+        }));
+        const approval = this.config.get('approvalMode');
+        return {
+          recommendations: [...rows, ...unknownRows],
+          policy: {
+            spendPolicy: spend === 'budget' ? 'budget' : 'free-only',
+            approvalMode: approval === 'auto' ? 'auto' : 'manual',
+          },
+        };
+      },
+    };
+  }
+
+  /**
    * The handler's current controller, for the M1-12 serve dispatcher: the
    * dispatcher must tick/dispatch over the same scheduler instance the API
    * commands mutate through (one controller process, ADR-017).
@@ -4589,6 +4702,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
         : buildSupervisionView(store, [], Date.now())),
       // M6-01: read-scope device profile + recommendation over the live probe.
       device: activeHandler.deviceSeam(),
+      // R-N05 (DW-018): read-scope local-model recommendations over the
+      // catalogue snapshot + live probe + config; read-only.
+      localModels: activeHandler.localModelsSeam(),
       // M6-04: read-scope learning aids over the handler's learning module;
       // the explain write delegates to the handler's command path.
       learning: activeHandler.learningSeam(),

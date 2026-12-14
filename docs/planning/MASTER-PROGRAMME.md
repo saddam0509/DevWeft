@@ -133,7 +133,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-K20 | Clean Ubuntu install + E2E with new Web UI and TUI (evidence) | K | P0 | R-N09, R-N10, R-N11, R-N12 | Integrated (`fd20b87`); findings F1–F8 → R-N13..R-N15 | IMPL 809b1be7 / REVIEW b8a20310 |
 | R-N13 | R-K20 runtime fixes: MCP binary and npm inside L1, overlay file precedence, leadership lease churn (`rk20-runtime-fixes`) | K | P0 | R-K20 | Queued (auto-dispatch) | IMPL f2599d47 / REVIEW b774c8c4 |
 | R-N14 | R-K20 UI fixes: leadership table overlap, empty knowledge search, Save as draft (`rk20-ui-fixes`) | H | P1 | R-K20 | Queued (auto-dispatch) | IMPL b8bc20a5 / REVIEW b84bda35 |
-| R-N15 | Integrate merges reviewed work into ai/integration (`integrate-merges-ai-integration`, F3) | C | P0 | R-K20 | Queued (auto-dispatch) | IMPL a358a5fc / REVIEW 54dafd8c |
+| R-N15 | Integrate merges reviewed work into ai/integration (`integrate-merges-ai-integration`, F3) | C | P0 | R-K20 | Integrated | IMPL a358a5fc / REVIEW 54dafd8c |
 | R-N16 | Render Mermaid diagrams in the Web UI: strict mode, sanitised SVG, lazy load (`mermaid-rendering`) | H | P1 | OA-19 (done) | Queued (auto-dispatch) | IMPL d78ef683 / REVIEW aca8746d |
 | R-K21 | Short installed E2E re-run of the R-K20 findings, then owner acceptance checklist | K | P0 | R-N13, R-N14, R-N15 | Planned | owner accepts after this (decision 2026-12-14) |
 | R-J05 | Website v2 story-first spec (`website-v2-story`), implementation gated on Web UI + TUI acceptance | J | P0 | R-H20..R-I06 accepted | Spec merged | owner decisions 2026-12-14: unnamed maintainer story, tool names in text, real UI/TUI recordings + labelled animations |

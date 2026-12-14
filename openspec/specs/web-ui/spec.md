@@ -1523,3 +1523,10 @@ The api client SHALL de-duplicate identical in-flight GETs — including `GET /v
 #### Scenario: Rapid switches send one well-formed GET per resource
 - **WHEN** the user switches tabs rapidly at 390 px
 - **THEN** each resource is fetched at most once per in-flight window, every query string is well-formed, and no HTTP 400 is produced by the client (WD-19/RD-07)
+
+### Requirement: Integration activity shows the merge commit
+The Web UI activity feed SHALL render `integration-recorded` events with the merge commit short SHA, target branch and task in the detail text. (PRD DW-022; ADR-019)
+
+#### Scenario: Integrated task shows its merge SHA
+- **WHEN** the activity feed lists an `integration-recorded` event
+- **THEN** the detail names the short merge SHA, `ai/integration` and the task branch

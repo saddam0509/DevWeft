@@ -21,12 +21,17 @@ export const NAVIGATION_MAX_MS = 400;
 /** Stagger between list items on entry (ms). */
 export const STAGGER_MS = 40;
 
+/**
+ * §09 duration budget (R-H20): fast 120 (hover/press), normal 180
+ * (tabs/tooltips/chips), panel 240 (drawer/inspector/sheets),
+ * reveal 320 (nonessential entry). Mirrors the --dur-* CSS tokens.
+ */
 export const SPRING_PRESETS: Record<string, SpringPreset> = {
-  /** View-enter and panel slides. */
-  panel: { durationMs: 320, stiffness: 260, damping: 30 },
-  /** Layout moves (task cards sliding between board columns). */
-  layout: { durationMs: 280, stiffness: 300, damping: 32 },
-  /** Small chips and toasts. */
+  fast: { durationMs: 120, stiffness: 380, damping: 28 },
+  normal: { durationMs: 180, stiffness: 340, damping: 30 },
+  panel: { durationMs: 240, stiffness: 260, damping: 30 },
+  reveal: { durationMs: 320, stiffness: 240, damping: 32 },
+  /** Small chips and toasts (normal budget). */
   pop: { durationMs: 180, stiffness: 380, damping: 28 },
 };
 

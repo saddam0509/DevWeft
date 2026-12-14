@@ -28,6 +28,7 @@ import {
   type StateFilter,
 } from './tasks-model.ts';
 import { StateChip } from './state-chip.ts';
+import { statusToneOf } from './status-tone.ts';
 import { relativeTime, absoluteTime } from './time.ts';
 import { LearningPanel } from './learning-view.ts';
 import { failedCheckIdFromEvents, type LearningAidsView, type LearningExplanationView } from './learning.ts';
@@ -54,19 +55,24 @@ export function TasksView({
   const visible = filterTasks(tasks, filter, query);
   const stamp = now ?? Date.now();
 
-  const chip = (value: StateFilter, label: string, count: number): ReactElement =>
-    h(
+  const chip = (value: StateFilter, label: string, count: number): ReactElement => {
+    // R-H20: tinted filter chips carry the §03 symbol + tone class
+    // ("All" has no status, so no glyph — it stays the quiet control).
+    const tone = value === 'all' ? null : statusToneOf(value);
+    return h(
       'button',
       {
         key: value,
         type: 'button',
-        className: 'filter-chip',
+        className: tone ? `filter-chip br-chip br-state-${tone.tone}` : 'filter-chip',
         'aria-pressed': filter === value ? 'true' : 'false',
         onClick: () => onFilterChange?.(value),
       },
+      tone ? h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, tone.symbol) : null,
       h('span', null, label),
       h('span', { className: 'filter-count counter' }, String(count)),
     );
+  };
 
   const ageCell = (task: TaskSummary): ReactNode => {
     const source = taskAgeSource(task);
@@ -169,7 +175,7 @@ export function TasksView({
         { key: 'tablewrap', className: 'tasks-table-wrap' },
         h(
           'table',
-          { className: 'tasks-table' },
+          { className: 'tasks-table br-row-in' },
           h(
             'thead',
             null,
@@ -258,7 +264,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
     h(
       'div',
       {
-        className: 'sheet-content',
+        className: 'sheet-content br-glass',
         role: 'dialog',
         'aria-modal': 'true',
         'aria-labelledby': 'task-sheet-heading',
@@ -269,7 +275,7 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
         h(
           'div',
           null,
-          h('h2', { id: 'task-sheet-heading' }, taskTitle(task)),
+          h('h2', { id: 'task-sheet-heading', className: 'br-sheet-title', title: taskTitle(task) }, taskTitle(task)),
           taskTitle(task) === task.id ? null : h('p', { className: 'sheet-subtitle' }, task.id),
         ),
         h(StateChip, { state: task.status }),

@@ -56,7 +56,7 @@ export function NewTaskDialog({
     h(
       'form',
       {
-        className: 'new-task-content',
+        className: 'new-task-content br-glass',
         role: 'dialog',
         'aria-modal': 'true',
         'aria-labelledby': 'new-task-heading',

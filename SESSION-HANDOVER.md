@@ -1,5 +1,31 @@
 # DevWeft — session handover
 
+### 2026-12-14 evening checkpoint
+
+- **Integrated on `docs/foundation`:**
+  - R-N12, R-N13, R-N14 and R-N15: fixes from the installed E2E run (R-K20 findings).
+  - R-N17: the watchdog fails closed on a worker model mismatch.
+  - R-N18: TUI header separator.
+  - R-N19: OA-33 licence evidence; no exceptions needed.
+- **Specs merged (Phase Q learning, spec-only, not built):** R-Q01..R-Q05, R-Q08a, b, c, d, e, f.
+- **Checks:** `openspec validate --all --strict` 71 passed.
+- **OA-33 decided by the owner (2026-12-14):**
+  - A: Pyodide, Blockly and JupyterLite are optional packs.
+  - B: QEMU, containerlab, Mininet, Renode, Godot and OpenTofu are detect-only.
+  - C: Juice Shop is sandbox-only.
+  - D: Sandpack's hosted bundler, Killercoda and Wokwi are refused.
+- **Repo `opencode.json`** allowlists only the `omniroute` provider (commit `0fbbf46`). This follows two wrong-model incidents: one worker on local Ollama and one on OpenCode's built-in free model. Both workers were stopped.
+- **Owner action:** restart the live watchdog to load the R-N17 checks. Until then the architect checks each worker's model by hand.
+- **In progress:**
+  - R-N16 Mermaid rendering: an opus review found overlapping renders leak the prototype patches; fixes are with the worker.
+  - R-K21: installed E2E re-run.
+  - R-Q08g: career and specialist spec.
+- **Owner review install:** `~/.local/opt/devweft-review` (port 45031) was rebuilt at `11c6bcf`+. Start it with `devweft serve --port 45031`; get a login link with `devweft ui`. The owner is reviewing the Web UI and TUI now.
+- **Next:**
+  1. After R-K21 passes, send the owner ONE acceptance checklist.
+  2. Phase P/Q builds follow UI acceptance.
+  3. R-Q06, R-Q07 and R-Q09 wait on OA-29..OA-32 and OA-34..OA-36.
+
 ### 2026-12-14 (night) — owner answers
 
 - **OA-27:** Learn is its own area (ADR-041 amendment 1).
@@ -93,11 +119,11 @@ Lease epoch **14** is held by Claude `92f67aac` (`architect`).
 - Watchdog runs the R-B04 build (sha `97a89fa2…`, matching the tree).
 
 **Owner review environment** (keep it running; never use it for QA):
-- Installed SEA `~/.local/opt/devweft-review/bin/devweft`, rebuilt from `ef04f96` (R-K06: R-C01, R-C02, R-M06, R-L03, R-L04; `bin/SHA256SUMS` beside it). Earlier builds are kept as `bin/devweft.312cfc1`, `bin/devweft.041a7d0`, `bin/devweft.f76683a5`, `bin/devweft.8057345c` and `bin/devweft.f9afcdf` for rollback.
+- Installed SEA `~/.local/opt/devweft-review/bin/devweft`, rebuilt at `11c6bcf`+ on 2026-12-14 (earlier base: R-K06 `ef04f96`; `bin/SHA256SUMS` beside it). Earlier builds are kept as `bin/devweft.312cfc1`, `bin/devweft.041a7d0`, `bin/devweft.f76683a5`, `bin/devweft.8057345c` and `bin/devweft.f9afcdf` for rollback.
 - Prefix modes tightened (R-M01 F-02).
 - Data lives in the default dirs; backups are `~/.local/share/devweft.bak-2026-12-13` and `~/.config/devweft.bak-2026-12-13`.
 - Managed terminals:
-  - `devweft-demo-serve`: `devweft serve` → `http://127.0.0.1:36443` (sign in with `devweft ui`; each link works once).
+  - `devweft-demo-serve`: `devweft serve --port 45031` → `http://127.0.0.1:45031` (sign in with `devweft ui`; each link works once).
   - `devweft-demo-tui`: `devweft tui` (Mission Control).
   - `devweft-website-preview`: `vite preview` → `http://127.0.0.1:4173/`, serving the slice-3 build.
 

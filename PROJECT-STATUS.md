@@ -1,8 +1,33 @@
 # DevWeft — project status
 
-Updated: 2026-12-13 | Stage: master mandate (gates A–H) — brand redesign, security fixes and installed-product acceptance; Claude architect at epoch 14
+Updated: 2026-12-14 | Stage: master mandate (gates A–H) — brand redesign, installed-product acceptance (R-K21 re-run pending); Claude architect at epoch 14
 
-> **Note on counts (IMPL-AUDIT-07):** Dated sections below are historical snapshots at their date/baseline, not current totals — historical numbers are preserved as written. Verified current at HEAD `60ad0ae` (`docs/foundation`): `openspec validate --all --strict` = **46 living specs, 0 failed**. Rerun the checks for current test totals.
+> **Note on counts (IMPL-AUDIT-07):** Dated sections below are historical snapshots at their date/baseline, not current totals — historical numbers are preserved as written. Verified current on `docs/foundation` (2026-12-14 evening checkpoint): `openspec validate --all --strict` = **71 passed**. Rerun the checks for current test totals.
+
+**Latest (2026-12-14, evening checkpoint — Claude, epoch 14):** see [SESSION-HANDOVER](SESSION-HANDOVER.md) § 2026-12-14 evening checkpoint.
+- **Integrated on `docs/foundation`:**
+  - R-N12, R-N13, R-N14 and R-N15: fixes from the installed E2E run (R-K20 findings).
+  - R-N17: the watchdog fails closed on a worker model mismatch.
+  - R-N18: TUI header separator.
+  - R-N19: OA-33 licence evidence; no exceptions needed.
+- **Specs merged (Phase Q learning, spec-only, not built):** R-Q01..R-Q05, R-Q08a, R-Q08b, R-Q08c, R-Q08d, R-Q08e, R-Q08f.
+- **Checks:** `openspec validate --all --strict` 71 passed.
+- **OA-33 decided by the owner (2026-12-14):**
+  - A: Pyodide, Blockly and JupyterLite are optional packs.
+  - B: QEMU, containerlab, Mininet, Renode, Godot and OpenTofu are detect-only.
+  - C: Juice Shop is sandbox-only.
+  - D: Sandpack's hosted bundler, Killercoda and Wokwi are refused.
+- **Repo `opencode.json`** allowlists only the `omniroute` provider (commit `0fbbf46`). It follows two wrong-model incidents (one worker on local Ollama, one on OpenCode's built-in free model); both workers were stopped.
+- **Owner action:** restart the live watchdog to load the R-N17 checks. Until then the architect checks each worker's model by hand.
+- **In progress:**
+  - R-N16 Mermaid rendering: an opus review found overlapping renders leak the prototype patches; fixes are with the worker.
+  - R-K21: installed E2E re-run.
+  - R-Q08g: career and specialist spec.
+- **Owner review install:** `~/.local/opt/devweft-review`, rebuilt at `11c6bcf`+. Start with `devweft serve --port 45031`; get a login link with `devweft ui`. The owner is reviewing the Web UI and TUI now.
+- **Next:**
+  1. After R-K21 passes, send the owner ONE acceptance checklist.
+  2. Phase P/Q builds follow UI acceptance.
+  3. R-Q06, R-Q07 and R-Q09 wait on OA-29..OA-32 and OA-34..OA-36.
 
 **Latest (2026-12-13, master mandate — epoch 14, Claude):** see [SESSION-HANDOVER](SESSION-HANDOVER.md) epoch 14 and [MASTER-PROGRAMME](docs/planning/MASTER-PROGRAMME.md) §4.
 - **Integrated:**
@@ -13,8 +38,7 @@ Updated: 2026-12-13 | Stage: master mandate (gates A–H) — brand redesign, se
 - **Concurrent real run:** four OpenCode agents (3 parallel, 1 queued) each followed its task contract and merged cleanly, after the R-C02 fix (agents were not being given their task). Gate C is met on Linux on that basis.
 - **Real OpenCode E2E PASS** on the free route ([evidence](docs/research/evidence/real-opencode-e2e-2026-12-13/README.md)): it reached awaiting-review with a correct, tested diff and was merged by the owner with git. Gate C is met on Linux.
 - **Two P0 defects found by that run, fixed:** R-C01 (task leases were never renewed) and R-M06 (OpenCode ran outside the sandbox through the user's background service).
-- **Installed review build:** R-K06 from `100e989` (R-C01, R-C02, R-M06, R-L03, R-L04), at http://127.0.0.1:36443 (`devweft ui`). Agents need `sandboxToolchainPaths` to see home-installed tools; `devweft doctor` suggests it. Website preview: http://127.0.0.1:4173/.
-- **Checks at `100e989`:** `npm run check` 2130 pass / 0 fail; `openspec validate --all --strict` 47 passed.
+- **Installed review build:** superseded by the 2026-12-14 owner review install (port 45031, see checkpoint above). Agents need `sandboxToolchainPaths` to see home-installed tools; `devweft doctor` suggests it. Website preview: http://127.0.0.1:4173/.
 - **Owner-only:** OA-24 review (emblem; build in progress); OA-25 parked; #29 + OA-11/15/17; website publication.
 - Older "Latest" blocks below are historical; their lease holders and URLs are superseded.
 

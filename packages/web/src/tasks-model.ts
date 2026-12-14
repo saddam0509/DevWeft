@@ -241,6 +241,105 @@ export function contractSections(task: Pick<TaskDetail, 'objective' | 'acceptanc
   return defs.map(([key, label, v]) => ({ key, label, lines: lines(v) })).filter((d) => d.lines.length > 0);
 }
 
+/**
+ * Owner lifecycle actions for a task (R-N01, design.md §6): the one
+ * pure matrix the sheet bar, the row menu and the test share.
+ * No `local` scope ⇒ every action is returned disabled with the
+ * reason (presentation only — the server still authorises).
+ */
+export type LifecycleActionName =
+  | 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry'
+  | 'request-changes' | 'edit' | 'delete';
+
+export interface TaskAction {
+  action: LifecycleActionName;
+  label: string;
+  destructive?: boolean;
+  requiresNote?: boolean;
+  confirmText?: string;
+  disabled?: boolean;
+  disabledReason?: string;
+}
+
+export function taskActions(
+  status: string,
+  scopes: readonly string[],
+  opts?: { attempt?: number },
+): TaskAction[] {
+  let actions: TaskAction[] = [];
+  const attempt = opts?.attempt;
+  switch (status) {
+    case 'draft':
+      actions = [
+        { action: 'edit', label: 'Edit task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this draft task? Its branch and checkout are kept.' },
+      ];
+      if (attempt === undefined || attempt === 0) {
+        actions.push({ action: 'delete', label: 'Delete task', destructive: true, confirmText: 'Delete this draft task? This cannot be undone.' });
+      }
+      break;
+    case 'ready':
+      actions = [
+        { action: 'hold', label: 'Hold task' },
+        { action: 'edit', label: 'Edit task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this ready task? Its branch and checkout are kept.' },
+      ];
+      break;
+    case 'blocked':
+      actions = [
+        { action: 'release-hold', label: 'Release hold' },
+        { action: 'edit', label: 'Edit task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this blocked task? Its branch and checkout are kept.' },
+      ];
+      break;
+    case 'checkpointed':
+      actions = [
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this task? Its branch and checkout are kept.' },
+        { action: 'resume', label: 'Resume task' },
+      ];
+      break;
+    case 'retryable':
+      actions = [
+        { action: 'retry', label: 'Retry task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this task? Its branch and checkout are kept.' },
+      ];
+      break;
+    case 'leased':
+    case 'running':
+      actions = [
+        { action: 'pause', label: 'Pause task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'The worker is stopped; its branch and checkout are kept.' },
+      ];
+      break;
+    case 'awaiting-review':
+      actions = [{ action: 'request-changes', label: 'Request changes', requiresNote: true }];
+      break;
+    case 'failed':
+    case 'rejected':
+    case 'cancelled':
+      actions = [{ action: 'retry', label: 'Retry task' }];
+      if (status === 'cancelled' && (attempt === undefined || attempt === 0)) {
+        actions.push({ action: 'delete', label: 'Delete task', destructive: true, confirmText: 'Delete this cancelled task? This cannot be undone.' });
+      }
+      break;
+    default:
+      actions = [];
+  }
+  if (!scopes.includes('local')) {
+    return actions.map((a) => ({ ...a, disabled: true, disabledReason: 'Needs local access' }));
+  }
+  return actions;
+}
+
+/** Smallest free `<old>-r<N>` id (design §3/§6; mirrors the controller rule). */
+export function nextFollowUpId(taskId: string, knownIds: readonly string[]): string {
+  const known = new Set(knownIds);
+  for (let n = 1; ; n += 1) {
+    const candidate = `${taskId}-r${n}`;
+    if (!known.has(candidate)) return candidate;
+  }
+}
+
 /** Honest provenance line under the diff heading. */
 export function diffSourceLabel(source: DiffSource | null | undefined, branch?: string | null): string | null {
   if (source === 'git') return branch ? `from the task branch ${branch}` : 'from the task branch';

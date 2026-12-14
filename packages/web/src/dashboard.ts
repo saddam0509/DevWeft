@@ -157,6 +157,7 @@ export const STATE_LABELS: Record<string, string> = {
   draft: 'Draft',
   ready: 'Ready',
   blocked: 'Blocked',
+  cancelled: 'Cancelled',
   // Controller verified lifecycle (controller.ts ALLOWED): a pass
   // moves awaiting-review → reviewed → integrated; approved-merge
   // is the owner's final state. Labels say more than the raw key.
@@ -312,7 +313,7 @@ export function stateTone(state: string): StateTone {
     case 'running': case 'leased': return 'running';
     case 'awaiting-review': case 'review': return 'review';
     case 'blocked': return 'waiting';
-    case 'failed': return 'failed';
+    case 'failed': case 'cancelled': return 'failed';
     case 'ready': case 'queued': case 'pending': return 'ready';
     default: return VERIFIED_STATES.includes(state as never) ? 'ok' : 'idle';
   }
@@ -401,6 +402,14 @@ export function architectCopy(entry: DashboardArchitect, nowMs: number): Archite
     : { holder: entry.holder, epochLabel, status: 'Lease expired', className: 'state-waiting' };
 }
 
+/**
+ * Blocked-state label (R-N01, design §6): an owner hold reads
+ * "! On hold", any other block reads plain "Blocked".
+ */
+export function blockedLabel(reason: string | null | undefined): string {
+  return typeof reason === 'string' && reason.startsWith('owner-hold') ? '! On hold' : 'Blocked';
+}
+
 /** CSS class + label for a lifecycle state (icon is added by the view). */
 export function stateMeta(state: string): StateMeta {
   const label = STATE_LABELS[state] ?? state;
@@ -411,6 +420,7 @@ export function stateMeta(state: string): StateMeta {
     case 'review':
       return { className: 'state-review', label };
     case 'failed':
+    case 'cancelled':
       return { className: 'state-failed', label };
     case 'done':
     case 'completed':

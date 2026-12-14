@@ -11,6 +11,7 @@ import { eligible, recoveryCandidates } from '../models/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
 import type { Lease, Store, TaskRow } from '../store/index.ts';
 import { classifyEmptyQueue, dependencyIdsOf, missingFieldsOf, ownerActionFor } from './classify.ts';
+import { cleanNoteText } from './notes.ts';
 import type { QueueClassification } from './types.ts';
 import { reconcileLeadership } from '../leadership/index.ts';
 import type { LeadershipDeps } from '../leadership/index.ts';
@@ -32,19 +33,20 @@ import type {
 
 /** The declared edges (living `task-lifecycle` spec; archived design table). */
 const ALLOWED: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
-  draft: ['ready'],
-  ready: ['leased', 'blocked'],
-  leased: ['running', 'ready'],
-  running: ['awaiting-review', 'blocked', 'checkpointed', 'retryable', 'ready'],
-  checkpointed: ['ready'],
-  blocked: ['ready'],
-  retryable: ['leased', 'failed'],
+  draft: ['ready', 'blocked', 'cancelled'],
+  ready: ['leased', 'blocked', 'cancelled'],
+  leased: ['running', 'ready', 'cancelled'],
+  running: ['awaiting-review', 'blocked', 'checkpointed', 'retryable', 'ready', 'cancelled'],
+  checkpointed: ['ready', 'cancelled'],
+  blocked: ['ready', 'cancelled'],
+  retryable: ['leased', 'failed', 'cancelled'],
   'awaiting-review': ['reviewed', 'rejected'],
   reviewed: ['integrated'],
   integrated: ['approved-merge'],
   'approved-merge': [],
   rejected: [],
   failed: [],
+  cancelled: [],
 };
 
 /** Statuses in which a dependency counts as satisfied for promotion (D8). */
@@ -621,7 +623,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     owner: string;
     token: number;
     reason: 'completed' | 'crashed' | 'killed' | 'limit' | 'sandbox-unavailable';
-    stopReason?: 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown' | undefined;
+    stopReason?: 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown' | 'owner-pause' | undefined;
     reported?: boolean;
   }): TaskRow {
     const row = store.getTask(input.taskId);
@@ -671,6 +673,11 @@ export function createController(store: Store, options: ControllerOptions = {}):
       return transition(input.taskId, 'ready', { actor: 'scheduler', reason: 'limit-pause' });
     }
     if (input.reason === 'killed') {
+      if (input.stopReason === 'owner-pause') {
+        store.releaseLease(input.taskId, input.owner, input.token);
+        exitHold.add(input.taskId);
+        return transition(input.taskId, 'checkpointed', { actor: 'scheduler', reason: 'owner-pause' });
+      }
       if (input.stopReason === 'limit-pause') {
         store.releaseLease(input.taskId, input.owner, input.token);
         exitHold.add(input.taskId);
@@ -767,6 +774,373 @@ export function createController(store: Store, options: ControllerOptions = {}):
       throw new IllegalTransitionError(`approveMerge requires a human actor, task ${taskId} unchanged`);
     }
     return transition(taskId, 'approved-merge', { actor });
+  }
+
+  // --- R-N01 owner lifecycle commands (f7d3b67e; design.md §3) -----------
+  // Each command appends exactly one `task-command` audit event in the same
+  // transaction as its state change (delete: after removal, events survive).
+  // Refusals append `transition-refused` and throw IllegalTransitionError
+  // (409, message names the current state) or ValidationError (400).
+
+  function requireTask(taskId: string): TaskRow {
+    const row = store.getTask(taskId);
+    if (!row) throw new ValidationError(`task ${taskId} not found`);
+    return row;
+  }
+
+  function refuse(taskId: string, from: string, to: string, actor: string, message: string): never {
+    const row = store.getTask(taskId);
+    store.appendEvent({
+      projectId: row?.projectId ?? null,
+      taskId,
+      kind: 'transition-refused',
+      actor,
+      payload: { from, to, reason: message },
+    });
+    throw new IllegalTransitionError(message);
+  }
+
+  function appendTaskCommand(
+    row: TaskRow,
+    actor: string,
+    payload: Record<string, unknown>,
+  ): void {
+    store.appendEvent({ projectId: row.projectId, taskId: row.id, kind: 'task-command', actor, payload });
+  }
+
+  /** Dependents in the same project whose dependency set includes `id`. */
+  function dependentsOf(projectId: string, id: string): TaskRow[] {
+    return store
+      .listTasks(projectId)
+      .filter((r) => r.id !== id && dependencyIdsOf(r).includes(id));
+  }
+
+  function cancelTask(taskId: string, actor: string, reason?: string): TaskRow {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    const allowedFrom: TaskStatus[] = ['draft', 'ready', 'blocked', 'checkpointed', 'retryable', 'leased', 'running'];
+    if (!allowedFrom.includes(from)) {
+      refuse(taskId, from, 'cancelled', actor, `cancel refused: task ${taskId} is ${from}; only draft, ready, blocked, checkpointed, retryable, leased or running tasks can be cancelled`);
+    }
+    const cleanReason = reason !== undefined ? cleanNoteText(reason).slice(0, 200) : undefined;
+    const finalReason = cleanReason !== '' && cleanReason !== undefined ? cleanReason : undefined;
+    return store.withTransaction(() => {
+      const current = requireTask(taskId);
+      const live = store.currentLease(taskId);
+      if (live) store.releaseLease(taskId, live.owner, live.token);
+      const moved = applyTransition(taskId, 'cancelled', actor, finalReason ?? 'owner-cancel', from);
+      appendTaskCommand(moved, actor, {
+        command: 'cancel',
+        from,
+        to: 'cancelled',
+        ...(finalReason !== undefined ? { reason: finalReason } : {}),
+      });
+      // Dependents cascade (D-dependents): draft/ready -> blocked with the
+      // exact reason; already-blocked and other statuses are left alone.
+      for (const dep of dependentsOf(current.projectId, taskId)) {
+        if (dep.status === 'draft' || dep.status === 'ready') {
+          applyTransition(dep.id, 'blocked', actor, `dependency cancelled: ${taskId}`, dep.status);
+        }
+      }
+      return moved;
+    });
+  }
+
+  function holdTask(taskId: string, actor: string, reason?: string): TaskRow {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    if (from !== 'ready') {
+      refuse(taskId, from, 'blocked', actor, `hold refused: task ${taskId} is ${from}; only a ready task can be held`);
+    }
+    const cleaned = cleanNoteText(reason ?? '').slice(0, 200);
+    const reasonText = cleaned === '' ? 'owner-hold' : `owner-hold: ${cleaned}`;
+    return store.withTransaction(() => {
+      const moved = applyTransition(taskId, 'blocked', actor, reasonText, from);
+      appendTaskCommand(moved, actor, { command: 'hold', from, to: 'blocked', reason: reasonText });
+      return moved;
+    });
+  }
+
+  function releaseHold(taskId: string, actor: string): TaskRow {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    if (from !== 'blocked') {
+      refuse(taskId, from, 'ready', actor, `release-hold refused: task ${taskId} is ${from}; only a blocked task can be released`);
+    }
+    const latestReason = blockedReasonsFor(row.projectId)[taskId];
+    if (!latestReason || !latestReason.startsWith('owner-hold')) {
+      refuse(
+        taskId,
+        from,
+        'ready',
+        actor,
+        `release-hold refused: task ${taskId} is blocked (${latestReason ?? 'no recorded reason'}), not on owner hold`,
+      );
+    }
+    return store.withTransaction(() => {
+      const moved = applyTransition(taskId, 'ready', actor, undefined, from);
+      appendTaskCommand(moved, actor, { command: 'release-hold', from, to: 'ready' });
+      return moved;
+    });
+  }
+
+  function pauseTask(taskId: string, actor: string, lease?: { owner: string; token: number }): TaskRow {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    if (from !== 'running') {
+      refuse(taskId, from, 'checkpointed', actor, `pause refused: task ${taskId} is ${from}; only a running task can be paused`);
+    }
+    return store.withTransaction(() => {
+      const live = store.currentLease(taskId);
+      const use = lease ?? (live ? { owner: live.owner, token: live.token } : undefined);
+      if (use) store.releaseLease(taskId, use.owner, use.token);
+      exitHold.add(taskId);
+      const moved = applyTransition(taskId, 'checkpointed', actor, 'owner-pause', from);
+      appendTaskCommand(moved, actor, { command: 'pause', from, to: 'checkpointed', reason: 'owner-pause' });
+      return moved;
+    });
+  }
+
+  /** Smallest free `<old>-r<N>` id (N positive) in the store. */
+  function nextFollowUpId(oldId: string): string {
+    for (let n = 1; ; n++) {
+      const candidate = `${oldId}-r${n}`;
+      if (!store.getTask(candidate)) return candidate;
+    }
+  }
+
+  /** Insert the follow-up task row + deps; returns the stored row in-tx. */
+  function insertFollowUp(orig: TaskRow, newId: string, acceptance: string | null): TaskRow {
+    const deps = dependencyIdsOf(orig);
+    store.insertTask({
+      id: newId,
+      projectId: orig.projectId,
+      title: orig.title ?? null,
+      objective: orig.objective ?? null,
+      sourceRequirement: orig.sourceRequirement ?? null,
+      scopeIn: orig.scopeIn ?? null,
+      scopeOut: orig.scopeOut ?? null,
+      acceptanceCriteria: acceptance,
+      expectedTests: orig.expectedTests ?? null,
+      dependencies: deps.length > 0 ? deps : null,
+      selectedSkills: orig.selectedSkills ?? null,
+      status: 'draft',
+      branch: `task/${newId}-${slugify(newId)}`,
+      baseRef: orig.baseRef ?? null,
+      costCeiling: orig.costCeiling ?? null,
+      attempt: 0,
+      role: orig.role ?? 'worker',
+      minContext: orig.minContext ?? null,
+      requireReasoning: orig.requireReasoning ?? null,
+      retryOf: orig.id,
+    });
+    for (const dep of deps) {
+      store.addTaskDep({ projectId: orig.projectId, taskId: newId, dependsOnTaskId: dep });
+    }
+    taskCtx.set(newId, {
+      role: (orig.role as 'worker' | 'architect' | 'reviewer' | undefined) ?? 'worker',
+      minContext: orig.minContext ?? undefined,
+      requireReasoning: orig.requireReasoning ?? undefined,
+    });
+    let created = requireTask(newId);
+    // Same draft-promotion rule as the tick: complete + deps satisfied.
+    if (isComplete(created) && unsatisfiedDependencies(created).length === 0) {
+      created = applyTransition(newId, 'ready', 'scheduler', 'retry-follow-up', 'draft');
+    }
+    return created;
+  }
+
+  function retryTask(taskId: string, actor: string): { task: TaskRow } {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    if (from !== 'failed' && from !== 'rejected' && from !== 'cancelled') {
+      refuse(taskId, from, 'draft', actor, `retry refused: task ${taskId} is ${from}; only failed, rejected or cancelled tasks can be retried`);
+    }
+    return store.withTransaction(() => {
+      const current = requireTask(taskId);
+      const newId = nextFollowUpId(taskId);
+      const created = insertFollowUp(current, newId, current.acceptanceCriteria ?? null);
+      appendTaskCommand(current, actor, { command: 'retry', from, to: created.status, followUpId: newId });
+      return { task: created };
+    });
+  }
+
+  function requestChanges(taskId: string, actor: string, note: string): { task: TaskRow; followUp: TaskRow } {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    if (from !== 'awaiting-review') {
+      refuse(taskId, from, 'rejected', actor, `request-changes refused: task ${taskId} is ${from}; only awaiting-review tasks can receive change requests`);
+    }
+    const cleaned = cleanNoteText(note);
+    if (cleaned === '') {
+      store.appendEvent({
+        projectId: row.projectId,
+        taskId,
+        kind: 'transition-refused',
+        actor,
+        payload: { from, to: 'rejected', reason: 'request-changes requires a note' },
+      });
+      throw new ValidationError('request-changes requires a note');
+    }
+    return store.withTransaction(() => {
+      const current = requireTask(taskId);
+      const base = (current.acceptanceCriteria ?? '').trim();
+      const line = `Reviewer requested: ${cleaned}`;
+      const acceptance = base === '' ? line : `${base}\n${line}`;
+      const newId = nextFollowUpId(taskId);
+      const followUp = insertFollowUp(current, newId, acceptance);
+      const rejectedRow = applyTransition(taskId, 'rejected', actor, 'request-changes', from);
+      appendTaskCommand(rejectedRow, actor, {
+        command: 'request-changes',
+        from,
+        to: 'rejected',
+        reason: cleaned,
+        followUpId: newId,
+      });
+      return { task: rejectedRow, followUp };
+    });
+  }
+
+  /**
+   * Cycle check for an edit: DFS from each proposed dependency following
+   * current edges (this task's edges replaced by the proposal). Returns the
+   * cycle path `a -> b -> c -> a` when the task is reachable, else null.
+   */
+  function findDependencyCycle(taskId: string, proposed: readonly string[]): string | null {
+    const edgesOf = (id: string): string[] => {
+      if (id === taskId) return [...proposed];
+      const r = store.getTask(id);
+      return r ? dependencyIdsOf(r) : [];
+    };
+    const visit = (id: string, path: string[]): string | null => {
+      for (const next of edgesOf(id)) {
+        if (next === taskId) return [...path, taskId].join(' -> ');
+        if (path.includes(next)) continue;
+        const found = visit(next, [...path, next]);
+        if (found) return found;
+      }
+      return null;
+    };
+    for (const dep of proposed) {
+      if (dep === taskId) return `${taskId} -> ${taskId}`;
+      const found = visit(dep, [taskId, dep]);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function editTask(taskId: string, actor: string, patch: import('./types.ts').TaskEditPatch): TaskRow {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    if (from !== 'draft' && from !== 'ready' && from !== 'blocked') {
+      refuse(taskId, from, from, actor, `edit refused: task ${taskId} is ${from}; only draft, ready or blocked tasks can be edited`);
+    }
+    const fields: import('../store/index.ts').TaskFieldUpdate = {};
+    if (patch.title !== undefined) fields.title = patch.title.trim();
+    if (patch.objective !== undefined) fields.objective = patch.objective.trim();
+    if (patch.acceptance !== undefined) fields.acceptanceCriteria = patch.acceptance.trim();
+    if (patch.role !== undefined) {
+      if (patch.role !== 'worker' && patch.role !== 'architect' && patch.role !== 'reviewer') {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'transition-refused',
+          actor,
+          payload: { from, to: from, reason: `invalid role "${patch.role}"; must be worker, architect or reviewer` },
+        });
+        throw new ValidationError(`invalid role "${patch.role}"; must be worker, architect or reviewer`);
+      }
+      fields.role = patch.role;
+    }
+    let newDeps: string[] | undefined;
+    if (patch.dependsOn !== undefined) {
+      if (!Array.isArray(patch.dependsOn)) {
+        throw new ValidationError('dependsOn must be an array of task ids');
+      }
+      newDeps = [...new Set(patch.dependsOn)];
+      for (const dep of newDeps) {
+        if (dep === taskId) {
+          store.appendEvent({
+            projectId: row.projectId,
+            taskId,
+            kind: 'transition-refused',
+            actor,
+            payload: { from, to: from, reason: `task ${taskId} cannot depend on itself` },
+          });
+          throw new ValidationError(`task ${taskId} cannot depend on itself`);
+        }
+        const depRow = store.getTask(dep);
+        if (!depRow) {
+          store.appendEvent({
+            projectId: row.projectId,
+            taskId,
+            kind: 'transition-refused',
+            actor,
+            payload: { from, to: from, reason: `dependency ${dep} not found` },
+          });
+          throw new ValidationError(`dependency ${dep} not found`);
+        }
+        if (depRow.projectId !== row.projectId) {
+          store.appendEvent({
+            projectId: row.projectId,
+            taskId,
+            kind: 'transition-refused',
+            actor,
+            payload: { from, to: from, reason: `dependency ${dep} belongs to project ${depRow.projectId}, not ${row.projectId}` },
+          });
+          throw new ValidationError(`dependency ${dep} belongs to project ${depRow.projectId}, not ${row.projectId}`);
+        }
+      }
+      const cycle = findDependencyCycle(taskId, newDeps);
+      if (cycle) {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'transition-refused',
+          actor,
+          payload: { from, to: from, reason: `dependency cycle: ${cycle}` },
+        });
+        throw new ValidationError(`dependency cycle: ${cycle}`);
+      }
+    }
+    return store.withTransaction(() => {
+      if (Object.keys(fields).length > 0) store.updateTaskFields(taskId, fields);
+      if (newDeps !== undefined) store.replaceTaskDeps(row.projectId, taskId, newDeps);
+      const updated = requireTask(taskId);
+      appendTaskCommand(updated, actor, { command: 'edit', from, to: from });
+      return updated;
+    });
+  }
+
+  function deleteTask(taskId: string, actor: string): { deleted: true } {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    if (from !== 'draft' && from !== 'cancelled') {
+      refuse(taskId, from, 'deleted', actor, `delete refused: task ${taskId} is ${from}; only draft or cancelled tasks can be deleted`);
+    }
+    const attempts = store.taskAttempts(taskId);
+    if ((row.attempt ?? 0) > 0 || attempts > 0) {
+      refuse(
+        taskId,
+        from,
+        'deleted',
+        actor,
+        `delete refused: task ${taskId} has ${attempts} attempt(s) recorded; only tasks with no attempts can be deleted`,
+      );
+    }
+    const projectId = row.projectId;
+    store.withTransaction(() => {
+      store.deleteTask(taskId);
+    });
+    // Events have no FK and survive; the audit event lands after removal.
+    store.appendEvent({
+      projectId,
+      taskId,
+      kind: 'task-command',
+      actor,
+      payload: { command: 'delete', from, to: 'deleted', deleted: true },
+    });
+    return { deleted: true };
   }
 
   /** Unsatisfied dependencies of a row, each with its current status (D4 blocker naming). */
@@ -1157,6 +1531,14 @@ export function createController(store: Store, options: ControllerOptions = {}):
     blockTask,
     limitPause,
     blockReady,
+    cancelTask,
+    holdTask,
+    releaseHold,
+    pauseTask,
+    retryTask,
+    requestChanges,
+    editTask,
+    deleteTask,
     recordReview,
     integrate,
     approveMerge,

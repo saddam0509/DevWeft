@@ -9,14 +9,15 @@
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { TaskSummary } from './api.ts';
 import { stateMeta, stateTone } from './dashboard.ts';
-import { taskAgeSource, taskTitle } from './tasks-model.ts';
+import { nextFollowUpId, taskAgeSource, taskTitle } from './tasks-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 
 const h = createElement;
 
 export type ReviewConfirmation =
   | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail' }
-  | { taskId: string; kind: 'integrate' };
+  | { taskId: string; kind: 'integrate' }
+  | { taskId: string; kind: 'request-changes'; note: string };
 
 export interface ApprovalsTableProps {
   pending: readonly TaskSummary[];
@@ -30,9 +31,15 @@ export interface ApprovalsTableProps {
   now?: number;
   onOpenReview: (taskId: string, verdict: 'pass' | 'fail') => void;
   onOpenIntegrate: (taskId: string) => void;
+  /** R-N01: arms the request-changes confirmation (note required). */
+  onOpenRequestChanges?: (taskId: string) => void;
   onCancel: () => void;
   onConfirmReview: (verdict: 'pass' | 'fail', taskId: string) => void;
   onConfirmIntegrate: (taskId: string) => void;
+  onConfirmRequestChanges: (taskId: string, note: string) => void;
+  /** R-N01: note draft for the request-changes confirmation. */
+  requestChangesNote?: string;
+  onRequestChangesNoteChange?: (note: string) => void;
   /** Diff viewer for the item under confirmation (container-owned). */
   diff?: ReactNode;
 }
@@ -83,7 +90,8 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     const idle = canReviewLocally && confirming?.taskId !== t.id;
     pendingRows.push(row(t, idle
       ? [action('Pass review', `Pass review ${t.id}`, () => props.onOpenReview(t.id, 'pass')),
-        action('Fail review', `Fail review ${t.id}`, () => props.onOpenReview(t.id, 'fail'))]
+        action('Fail review', `Fail review ${t.id}`, () => props.onOpenReview(t.id, 'fail')),
+        action('Request changes', `Request changes ${t.id}`, () => props.onOpenRequestChanges?.(t.id))]
       : null));
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'review') {
       const verdict = confirming.verdict;
@@ -91,6 +99,32 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
         `${verdict === 'pass' ? 'Pass' : 'Fail'} review ${t.id}?${summaries[t.id] ? ` ${summaries[t.id]}.` : ''} This records a local review verdict; it is not a protected-branch merge approval.`,
         inFlight ? 'Recording…' : `Confirm ${verdict} review`,
         () => props.onConfirmReview(verdict, t.id)));
+    }
+    if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'request-changes') {
+      const note = props.requestChangesNote ?? confirming.note ?? '';
+      const followUpId = nextFollowUpId(t.id, [...pending, ...reviewed].map((x) => x.id));
+      const noteReady = note.trim() !== '';
+      pendingRows.push(
+        h('tr', { key: `${t.id}-confirm`, className: 'gp-confirm' }, h('td', { colSpan: 4 },
+          h('span', null, `Request changes on ${t.id}? This rejects the task and creates follow-up task ${followUpId}. `),
+          h('textarea', {
+            className: 'lc-note-input',
+            'aria-label': `Changes requested for ${t.id}`,
+            placeholder: 'What must change?',
+            value: note,
+            onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => props.onRequestChangesNoteChange?.(e.target.value),
+          }),
+          ' ',
+          h('button', {
+            type: 'button',
+            className: 'btn-primary',
+            disabled: inFlight || !noteReady,
+            onClick: () => props.onConfirmRequestChanges(t.id, note),
+          }, inFlight ? 'Sending…' : 'Confirm request changes'),
+          ' ',
+          h('button', { type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
+        )),
+      );
     }
   }
 

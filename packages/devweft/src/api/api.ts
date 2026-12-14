@@ -1512,8 +1512,20 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 400, 'bad-request', 'project query parameter is required', redactor);
               return;
             }
+            // R-N01: latest blocked reason per task (same derivation as the
+            // controller's `blockedReasonsFor`), computed once per request.
+            const blockedReasons: Record<string, string> = {};
+            for (const e of internals.store.listEvents({ projectId })) {
+              if (e.kind !== 'transition' || !e.taskId) continue;
+              const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown };
+              if (p.to === 'blocked' && typeof p.reason === 'string' && p.reason !== '') blockedReasons[e.taskId] = p.reason;
+              else if (p.to !== 'blocked') delete blockedReasons[e.taskId];
+            }
             const tasks = internals.store.listTasks(projectId).map((t) => ({
               ...t,
+              retryOf: t.retryOf ?? null,
+              dependencies: Array.isArray(t.dependencies) ? (t.dependencies as string[]) : [],
+              blockedReason: t.status === 'blocked' ? (blockedReasons[t.id] ?? null) : null,
               owner: t.status === 'leased' || t.status === 'running' ? (internals.store.currentLease(t.id)?.owner ?? null) : null,
             }));
             writeJson(res, 200, { tasks }, redactor);
@@ -1597,6 +1609,19 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               acceptanceCriteria: task.acceptanceCriteria ?? null,
               expectedTests: task.expectedTests ?? null,
               branch: task.branch ?? null,
+              // R-N01: retry link, dependencies, latest blocked reason.
+              retryOf: task.retryOf ?? null,
+              dependencies: Array.isArray(task.dependencies) ? (task.dependencies as string[]) : [],
+              blockedReason: (() => {
+                let reason: string | null = null;
+                for (const e of internals.store.listEvents({ projectId: task.projectId })) {
+                  if (e.kind !== 'transition' || e.taskId !== id) continue;
+                  const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown };
+                  if (p.to === 'blocked') reason = typeof p.reason === 'string' ? p.reason : null;
+                  else if (p.to !== undefined) reason = null;
+                }
+                return task.status === 'blocked' ? reason : null;
+              })(),
               ...(egmReview ? { egmReview } : {}),
             }, redactor);
             return;

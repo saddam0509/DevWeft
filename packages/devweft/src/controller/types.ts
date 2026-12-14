@@ -40,7 +40,8 @@ export type TaskStatus =
   | 'rejected'
   | 'integrated'
   | 'approved-merge'
-  | 'failed';
+  | 'failed'
+  | 'cancelled';
 
 /** The task contract submitted by the architect (DW-009). */
 export interface TaskInput {
@@ -154,7 +155,7 @@ export interface AttemptExitInput {
   /** The worker exit reason from the execution backend. */
   reason: 'completed' | 'crashed' | 'killed' | 'limit' | 'sandbox-unavailable';
   /** Present when reason is `killed`: the reason passed to stop(handle, reason). */
-  stopReason?: 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown' | undefined;
+  stopReason?: 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown' | 'owner-pause' | undefined;
   /**
    * True when this attempt reported completion through MCP (`task_complete`
    * observed by the adapter AND the controller already applied it). The
@@ -162,6 +163,16 @@ export interface AttemptExitInput {
    * controller trusts the task state, not this flag alone (see below).
    */
   reported?: boolean;
+}
+
+/** Partial edit patch for `editTask` (R-N01). `priority` is accepted and ignored. */
+export interface TaskEditPatch {
+  title?: string | undefined;
+  objective?: string | undefined;
+  acceptance?: string | undefined;
+  dependsOn?: string[] | undefined;
+  role?: string | undefined;
+  priority?: unknown;
 }
 
 /** Input for a fenced `checkpoint` call. */
@@ -293,6 +304,27 @@ export interface Controller {
   blockTask(taskId: string, owner: string, token: number, reason: string): TaskRow;
   limitPause(taskId: string, owner: string, token: number): TaskRow;
   blockReady(taskId: string, reason: string): TaskRow;
+  // --- R-N01 owner lifecycle commands (f7d3b67e; local-scope only at the API) ---
+  /** Cancel from draft/ready/blocked/checkpointed/retryable/leased/running; dependents cascade to blocked. */
+  cancelTask(taskId: string, actor: string, reason?: string): TaskRow;
+  /** ready -> blocked with reason `owner-hold: <cleaned reason>` (capped 200). */
+  holdTask(taskId: string, actor: string, reason?: string): TaskRow;
+  /** blocked -> ready only when the latest blocked reason starts with `owner-hold`. */
+  releaseHold(taskId: string, actor: string): TaskRow;
+  /**
+   * running -> checkpointed (owner pause). Serve stops the live attempt
+   * first (dispatch seam); `lease` fenceds when a live lease is passed.
+   * Without a running state this refuses 409.
+   */
+  pauseTask(taskId: string, actor: string, lease?: { owner: string; token: number }): TaskRow;
+  /** failed/rejected/cancelled -> fresh follow-up `<id>-r<N>`; returns the new task. */
+  retryTask(taskId: string, actor: string): { task: TaskRow };
+  /** awaiting-review -> rejected + follow-up with the reviewer note appended. */
+  requestChanges(taskId: string, actor: string, note: string): { task: TaskRow; followUp: TaskRow };
+  /** draft/ready/blocked field+deps edit; cycle/self/cross-project deps refuse 400. */
+  editTask(taskId: string, actor: string, patch: TaskEditPatch): TaskRow;
+  /** draft/cancelled with attempt 0 and no attempts rows; audit event survives. */
+  deleteTask(taskId: string, actor: string): { deleted: true };
   recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string): TaskRow;
   integrate(taskId: string, actor: string): TaskRow;
   approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow;

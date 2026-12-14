@@ -157,6 +157,16 @@ The system SHALL expire an unrenewed leadership lease and reconcile it on contro
 - **WHEN** the controller restarts
 - **THEN** the leadership lease is kept if unexpired and the holder is eligible, otherwise leadership is handed over or the vacancy is recorded
 
+#### Scenario: Live holder renews in place without churn (F8)
+
+- **WHEN** the current holder is still live and eligible and reconcile runs before its lease expiry
+- **THEN** the lease renews in place with the same fencing token and no `leadership.transferred` event is recorded
+
+#### Scenario: Renewals at the interval keep one epoch over many TTLs (F8)
+
+- **WHEN** reconcile renews a live holder repeatedly at the renewal interval across ten TTL durations under a fake clock
+- **THEN** the fencing token never changes and no transfer history row is written
+
 ### Requirement: Leadership configuration is validated and durable
 
 The system SHALL refuse a leadership configuration with a blank project id, duplicate or blank candidate ids, or a non-positive hold or TTL, and SHALL persist valid configurations across restarts (DW-007; ADR-017).

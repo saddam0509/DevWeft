@@ -317,6 +317,10 @@ The system SHALL, at L1 only, expose inside the sandbox the agent definition's d
 - **WHEN** a run is requested at L2 with agent folders declared
 - **THEN** no home folder is readable and the declared folders are never granted
 
+#### Scenario: MCP binary under /tmp binds read-only after the mask (F1)
+- **WHEN** an L1 attempt's MCP launch config points at a binary under `/tmp` and the `bubblewrapArgv` is built
+- **THEN** the argv contains a `--ro-bind` of exactly that binary path after the `/tmp` tmpfs mask, never its parent directory, and the bind is read-only
+
 ### Requirement: Host-executed subpaths of writable agent folders stay read-only inside the sandbox
 The system SHALL treat each agent definition's declared executable subpaths inside its writable home folders (e.g. OpenCode's cache `bin`) as protected: a sandbox worker SHALL NOT write, replace or delete them at L1 or L2, on any platform that confines, while the surrounding folder stays writable. (ADR-022; ADR-042; PRD DW-022)
 
@@ -444,8 +448,12 @@ The system SHALL keep each definition's declared protected executable subpaths (
 - **THEN** both protected folders remain shielded read-only in the bubblewrap argv / Seatbelt profile after every writable bind, and the existing M10-06 tests pass unchanged
 
 ### Requirement: Owner-chosen toolchain folders are visible read-only
-At L1/L2 the sandbox SHALL bind each `sandboxToolchainPaths` folder read-only. The setting SHALL be user-only. An entry that is relative, missing, not a folder, or home or an ancestor of home SHALL refuse the start. `devweft doctor` SHALL suggest home-installed tool folders without exposing any. (ADR-022; R-L03)
+At L1/L2 the sandbox SHALL bind each `sandboxToolchainPaths` folder read-only. The setting SHALL be user-only. An entry that is relative, missing, not a folder, or home or an ancestor of home SHALL refuse the start. `devweft doctor` SHALL suggest home-installed tool folders without exposing any. (ADR-022; R-L03; DW-009)
 
 #### Scenario: Home-installed node runs inside the sandbox
 - **WHEN** the owner lists their nvm Node.js folder and an L1 attempt starts
 - **THEN** the agent can read and run the tools there, cannot write there, and the rest of home stays hidden
+
+#### Scenario: npm runs inside L1 (F7)
+- **WHEN** a declared toolchain folder contains `lib/node_modules/npm` and an L1 attempt runs `npm --version` and `npm test`
+- **THEN** both succeed inside the sandbox, the binds stay read-only, and the rest of home stays hidden

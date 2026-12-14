@@ -197,7 +197,7 @@ The system SHALL NOT include merit scoring in `eligible()`; DW-008 merit ranking
 - **THEN** `eligible()` reports `denied` regardless of merit
 
 ### Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed
-DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-overlay.json`, never a project; SHALL write it only after explicit UI or CLI confirmation; and SHALL use an entry as owner-reviewed evidence (access, price, limit, tools, listing) when stored evidence lacks it. It SHALL refuse the whole file (no overlay candidates; `doctor` fails) if it is not owner-only or valid, lacks `reviewedBy`/`reviewedAt`/`evidence`, or declares a gateway route. (ADR-021/038/041; DW-006/023)
+DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-overlay.json`, never a project; SHALL write it only after explicit UI or CLI confirmation; and SHALL use an entry as owner-reviewed evidence (access, price, limit, tools, listing, trains-on-prompts), which wins over stored catalogue or overlay-row evidence for every field the entry states, with stored rows rebuilt from the file on `serve` start and reload. It SHALL refuse the whole file (no overlay candidates; `doctor` fails) if it is not owner-only or valid, lacks `reviewedBy`/`reviewedAt`/`evidence`, or declares a gateway route. (ADR-021/038/041; DW-006/023)
 
 #### Scenario: Owner-only reviewed entry makes an allowed runner eligible
 - **WHEN** the owner-only file has a reviewed `local` entry with zero cost for a runner in `allowedRunners`
@@ -224,8 +224,16 @@ DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-o
 - **THEN** the rebuilt candidate carries the file's cost, limit, tool-call and access evidence and is eligible under free-only
 
 #### Scenario: Stored evidence wins over reviewed file evidence
+- **WHEN** stored catalogue or overlay-row evidence states any field NOT stated by the reviewed file entry for a runner
+- **THEN** the rebuilt candidate carries the stored value for that field, and the reviewed file value wins for every field it states
+
+#### Scenario: Reviewed file evidence wins over stored evidence (F2)
 - **WHEN** stored catalogue or overlay-row evidence states a field for a runner AND the reviewed file entry states a different value for the same field
-- **THEN** the rebuilt candidate carries the stored value and the file value is ignored for that field
+- **THEN** the rebuilt candidate carries the file value and the stored value is ignored for that field
+
+#### Scenario: File edit plus restart takes effect without a manual store edit (F2)
+- **WHEN** the owner edits `trainsOnPrompts` in `reviewed-overlay.json` and `serve` restarts
+- **THEN** stored overlay rows are rebuilt from the file and `roles preview` no longer reports `training-consent-missing` for a `no` statement
 
 #### Scenario: Confirmed write stores the entry owner-only and the controller reloads it
 - **WHEN** a user confirms an overlay entry through the UI or CLI write path
@@ -328,3 +336,7 @@ Every overlay write SHALL validate the entry with the same rules the loader enfo
 #### Scenario: Re-adding a provider/model replaces its entry in place
 - **WHEN** an entry for an already-stored provider/model is confirmed and written
 - **THEN** the file holds exactly one entry for that provider/model with the new values, and other entries are unchanged
+
+#### Scenario: trains-on-prompts flag states training use; unknown keeps the consent reason (F2)
+- **WHEN** `overlay add --trains-on-prompts no|yes|unknown` is confirmed
+- **THEN** the reviewed entry carries `trainsOnPrompts` false/true/absent, and `unknown` keeps `training-consent-missing`

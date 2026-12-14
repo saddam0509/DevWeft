@@ -119,7 +119,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-N01 | Task lifecycle controls: cancel, hold, pause, retry, request changes, edit, delete (controller + API + Web) | H | P0 | — | In progress (OpenCode) | IMPL f7d3b67e / REVIEW a1570e64; new terminal status `cancelled` |
 | R-I06 | TUI Mission Control to the terminal design guide (tree, views 1–8, inspector, wordmark) | I | P0 | — | In progress (OpenCode) | IMPL 5707ae25 / REVIEW 8e17d6f3 |
 | R-N06 | Functional audit of every Web UI control (report only) | H | P0 | — | Integrated (c58f5c6) | defects feed R-N07 |
-| R-N02 | Web accounts + architect leadership (unused /v1/accounts, /v1/quota, leadership APIs) | H | P1 | R-H20 | In progress (OpenCode) | IMPL d779820e / REVIEW 77fbf167 |
+| R-N02 | Web accounts + architect leadership (unused /v1/accounts, /v1/quota, leadership APIs) | H | P1 | R-H20 | Integrated | IMPL d779820e / REVIEW 77fbf167 |
 | R-N03 | Web project detail: Git remote/GitHub, push, onboarding, remove (unused APIs) | H | P1 | R-H20 | In progress (OpenCode) | IMPL 3afd77be / REVIEW 2a7d4812 |
 | R-N04 | Web knowledge search, skill registry lifecycle, model catalogue/overlay (unused APIs) | H | P1 | R-H20 | In progress (OpenCode) | IMPL cb7cb84c / REVIEW 9cf3d62b |
 | R-N05 | Web Settings › Security (remote pairing), Device, local model recommendations (unused APIs) | H | P1 | R-H20 | Queued | IMPL be123e55 / REVIEW 8f79d299 |

@@ -29,6 +29,7 @@ Version 0.1 | 2026-12-07 | Confirmed requirements below reflect owner decisions;
 | DW-023 | Cost and privacy | No unexpected spend; free-only/no-spend policy; no private source transfer to unapproved providers; redact credentials |
 | DW-024 | Observability and control | Actual task progress, worker/harness/account/model identity, errors, quotas, review queue, pause/resume and stalled-work detection |
 | DW-025 | Design and specialist integrations | Optional design, research, media, architecture simulation, and security tool adapters; capability-based activation |
+| DW-026 | Interactive learning paths | Real-life build cases (problem, research, OpenSpec, design, git, build with free providers, test, ship, operate) with guided and professional modes and checks on real artefacts |
 
 ## Personas and onboarding
 

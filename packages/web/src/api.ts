@@ -399,7 +399,7 @@ export interface VaultCommandOutcomeView {
  * roles PUT, recipes POST): envelope failures ride along with the
  * verbatim server message so refusals reach the user unrewritten.
  */
-async function sendJson(
+export async function sendJson(
   path: string,
   method: string,
   body?: unknown,

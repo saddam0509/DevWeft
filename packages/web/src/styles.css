@@ -2798,3 +2798,322 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
   border-radius: 6px;
   padding: var(--space-2, 8px) var(--space-3, 12px);
 }
+
+/* 3afd77be web-project-git-onboarding */
+/* Project detail page (R-N03; DW-004/DW-014/DW-015): own the .prj-
+   namespace only; reuse the shared tokens (tokens.css), the global
+   button/input styles and the area-tab strip above. Body copy in
+   this block is never italic: hints/descriptions use the muted text
+   token at normal style. State is never colour-alone (icon+label in
+   markup); focus stays on the shared --focus-ring. */
+.prj-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+.prj-back {
+  padding: 0.2rem 0.45rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent-2);
+  font-weight: 600;
+}
+.prj-register-btn {
+  margin-bottom: var(--space-3, 12px);
+  align-self: flex-start;
+}
+.prj-open-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent-2);
+  font-weight: 600;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  text-align: left;
+}
+.prj-open-link:hover {
+  text-decoration: underline;
+}
+/* Project tabs reuse the app's area-tab strip (.area-tabs/.area-tab
+   above): the underline style lives there; selection is asserted via
+   aria-selected on the same element, so no new look is introduced. */
+.prj-tabs {
+  /* .area-tabs supplies the strip; nothing extra. */
+}
+.prj-tab {
+  /* .area-tab supplies the look. */
+}
+.prj-tab[aria-selected="true"] {
+  color: var(--link);
+  border-bottom-color: var(--link);
+}
+.prj-note {
+  color: var(--text-muted);
+  font-style: normal;
+}
+.prj-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+.prj-panel[hidden] {
+  display: none;
+}
+.prj-h {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  margin: var(--space-2, 8px) 0 0;
+}
+.prj-alert {
+  border: 1px solid var(--border-hairline);
+  border-left: 4px solid var(--accent-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.5rem 0.75rem;
+}
+.prj-alert-error {
+  border-left-color: var(--state-failed);
+  color: var(--state-failed);
+}
+.prj-alert-notice {
+  border-left-color: var(--accent-2);
+}
+.prj-kv-list {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr;
+  gap: var(--space-1, 4px) var(--space-3, 12px);
+  margin: 0;
+}
+.prj-kv {
+  display: contents;
+}
+.prj-k {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.prj-v {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.prj-path {
+  overflow-wrap: anywhere;
+}
+.prj-activity {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+.prj-activity-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1, 4px) var(--space-2, 8px);
+  align-items: baseline;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.35rem 0.6rem;
+}
+.prj-activity-label {
+  font-weight: 400;
+}
+.prj-activity-kind {
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+.prj-activity-detail {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.prj-activity-time {
+  margin-left: auto;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.prj-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  max-width: 640px;
+}
+.prj-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.prj-label {
+  font-weight: 600;
+}
+.prj-fieldset {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  margin: 0;
+  max-width: 640px;
+}
+.prj-scope {
+  display: flex;
+  gap: var(--space-2, 8px);
+  align-items: flex-start;
+  cursor: pointer;
+}
+.prj-scope input {
+  margin-top: 4px;
+}
+.prj-scope-text {
+  display: flex;
+  flex-direction: column;
+}
+.prj-scope-name {
+  font-weight: 600;
+}
+.prj-scope-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.prj-scope-desc {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-style: normal;
+}
+.prj-primary {
+  background: var(--btn-primary-bg);
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 600;
+  align-self: flex-start;
+}
+.prj-primary:hover {
+  filter: brightness(1.08);
+}
+.prj-danger-btn {
+  border-color: var(--state-failed);
+  color: var(--state-failed);
+  background: var(--bg-surface);
+  font-weight: 600;
+  align-self: flex-start;
+}
+.prj-danger-btn:hover {
+  background: var(--state-failed-tint);
+}
+.prj-danger {
+  border: 1px solid var(--state-failed);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.prj-danger .prj-h {
+  margin-top: 0;
+  color: var(--state-failed);
+}
+.prj-remote-status {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.6rem 0.75rem;
+}
+.prj-remote-status p {
+  margin: 2px 0;
+}
+.prj-push-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+.prj-push-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1, 4px) var(--space-2, 8px);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.35rem 0.6rem;
+}
+.prj-push-branch {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.prj-toggle {
+  align-self: flex-start;
+  padding: 0.2rem 0.45rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent-2);
+  font-weight: 600;
+}
+.prj-refused {
+  color: var(--state-failed);
+  font-weight: 600;
+}
+.prj-confirm {
+  border: 1px solid var(--border-hairline);
+  border-left: 4px solid var(--accent-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.prj-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+.prj-card {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  max-width: 720px;
+}
+.prj-card-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  margin: 0;
+}
+.prj-result {
+  border: 1px solid var(--border-hairline);
+  border-left: 4px solid var(--state-done);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+@media (max-width: 640px) {
+  .prj-kv-list {
+    grid-template-columns: 1fr;
+  }
+  .prj-tabs {
+    /* .area-tabs scrolls horizontally; tabs stay natural width. */
+  }
+  .prj-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .prj-primary, .prj-danger-btn {
+    align-self: stretch;
+  }
+}

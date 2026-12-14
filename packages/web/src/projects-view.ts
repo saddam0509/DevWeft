@@ -15,12 +15,29 @@ export interface ProjectsViewProps {
   failure: FailureState | null;
   onRetry?: () => void;
   onSwitch?: (id: string) => void;
+  onOpen?: (id: string) => void;
+  onRegisterProject?: () => void;
+  registerDisabledReason?: string | null;
 }
 
-function head(): ReactNode[] {
-  return [
+function head(props: ProjectsViewProps): ReactNode[] {
+  const children: ReactNode[] = [
     h('h2', { key: 't', id: 'projects-heading', className: 'page-title' }, 'Projects'),
   ];
+  if (props.onRegisterProject) {
+    children.push(h('button', {
+      key: 'reg',
+      type: 'button',
+      className: 'prj-register-btn',
+      disabled: props.registerDisabledReason != null,
+      title: props.registerDisabledReason ?? undefined,
+      onClick: () => props.onRegisterProject?.(),
+    }, 'Register project'));
+    if (props.registerDisabledReason != null) {
+      children.push(h('span', { key: 'reg-reason', className: 'note', role: 'note' }, props.registerDisabledReason));
+    }
+  }
+  return children;
 }
 
 function registered(value: string | null): ReactNode {
@@ -29,8 +46,9 @@ function registered(value: string | null): ReactNode {
   return h('time', { dateTime: new Date(value as string).toISOString(), title: abs }, relativeTime(value));
 }
 
-export function ProjectsView({ rows, failure, onRetry, onSwitch }: ProjectsViewProps): ReactElement {
-  const children: ReactNode[] = head();
+export function ProjectsView(props: ProjectsViewProps): ReactElement {
+  const { rows, failure, onRetry, onSwitch, onOpen } = props;
+  const children: ReactNode[] = head(props);
   if (failure) {
     children.push(h('div', { key: 'f', className: 'panel', role: 'status', 'aria-label': 'Request state' },
       h('p', null, failure.message),
@@ -44,9 +62,11 @@ export function ProjectsView({ rows, failure, onRetry, onSwitch }: ProjectsViewP
       h('p', null, 'No projects yet'),
       h('p', { className: 'note' }, 'Register one with “Add project…” in the project switcher, or ', h('code', null, 'devweft project add <name> <path>'), '.')));
   } else {
-    // Row click selects the project too (the Switch button stays the keyboard path).
+    // Row click selects the project too (the Switch button stays the keyboard path);
+    // the row's Open control opens the project detail (R-N03).
     const body = rows.map((r) => h('tr', { key: r.id, className: r.active ? 'project-row project-row-active' : 'project-row', onClick: r.active ? undefined : () => onSwitch?.(r.id) },
-      h('td', { 'data-label': 'Project', className: 'task-id' }, r.id),
+      h('td', { 'data-label': 'Project', className: 'task-id' },
+        h('button', { type: 'button', className: 'prj-open-link', 'aria-label': `Open project ${r.id}`, onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onOpen?.(r.id); } }, r.id)),
       h('td', { 'data-label': 'Status', className: r.active ? 'ok' : 'ov-muted' }, r.active ? 'Active' : '—'),
       h('td', { 'data-label': 'Repository', className: 'project-path gp-path', title: r.repositoryPath }, tildePath(r.repositoryPath)),
       h('td', { 'data-label': 'Target branch' }, r.targetBranch),

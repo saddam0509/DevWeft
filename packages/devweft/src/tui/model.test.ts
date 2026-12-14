@@ -522,6 +522,23 @@ test('layout breakpoints: wide shows all panes, narrow one pane (scenario: Wide 
   assert.match(wide, /omniroute/);
 });
 
+test('header separates the counters from the project name (R-N18)', () => {
+  const state = mcState();
+  for (const [w, want] of [[140, /✖ 1 failed · demo/], [120, /failed · demo/], [100, /✖ 1 fail · demo/]] as const) {
+    const text = rowText(headerRow(state, w, NOW));
+    assert.match(text, want, `${w} cols: counters separated from project`);
+    assert.ok(displayWidth(text) <= w, `${w} cols: within width`);
+  }
+  // Narrow (<80): compact counters keep the separator and fit whole.
+  const narrow = rowText(headerRow(state, 80, NOW));
+  assert.match(narrow, /✖1 · demo/, '80 cols: compact counters keep the separator');
+  assert.ok(displayWidth(narrow) <= 80, '80 cols: within width');
+  // 70 cols truncates the project segment but keeps the separator visible.
+  const tiny = rowText(headerRow(state, 70, NOW));
+  assert.match(tiny, /✖1 · demo/, '70 cols: truncated project keeps the separator');
+  assert.ok(displayWidth(tiny) <= 70, '70 cols: within width');
+});
+
 test('status glyphs and words: green done, amber running, violet review (scenario: Status is glyph plus word)', () => {
   assert.equal(statusDot('running'), '◐');
   assert.equal(statusDot('awaiting-review'), '◆');

@@ -3265,8 +3265,11 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
   // (wordmark + version) so it only appears when it truly fits.
   const archFits = (txt: string): boolean => txt !== '' && wmW + verW + 1 + displayWidth(` ${project}${branchPart} · ${txt} `) + pillW + clockW + fixturesW <= width;
   const archTxt = archFits(holderTxt) ? holderTxt : archFits(epochTxt) ? epochTxt : '';
+  // R-N18: a dim `·` separator between the counters and the project name
+  // (`✖ 1 failed · demo`), so the failed counter never runs into the project.
   const rightSegs: TuiSeg[] = [
-    { text: ` ${project}${branchPart} `, tone: 'label' },
+    { text: ' · ', tone: 'dim' },
+    { text: `${project}${branchPart} `, tone: 'label' },
     ...(archTxt === '' ? [] : [{ text: archTxt, tone: 'review' as const, bold: true }, { text: ' ', tone: 'idle' as const }]),
   ];
   const rightW = segsW(rightSegs);
@@ -3318,7 +3321,8 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
   const leftSegs = wordmarkSegs;
   const room = width - segsW(leftSegs) - 1 - segsW(compactCounts) - pillW - clockW - fixturesW;
   // Truncate inside the segment and keep one trailing space so the pill never abuts the cut text.
-  const projectSegs: TuiSeg[] = room > 2 ? [...truncateSegs([{ text: ` ${project}${branchPart}`, tone: 'label' }], room - 1), { text: ' ', tone: 'idle' }] : [];
+  // R-N18: the same dim separator leads the truncated project segment.
+  const projectSegs: TuiSeg[] = room > 6 ? [{ text: ' · ', tone: 'dim' }, ...truncateSegs([{ text: `${project}${branchPart} `, tone: 'label' }], room - 4), { text: ' ', tone: 'idle' }] : [];
   return build(leftSegs, compactCounts, projectSegs);
 }
 

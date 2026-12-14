@@ -2614,3 +2614,110 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
   line-clamp: 3;
   overflow: hidden;
 }
+
+/* d779820e web-accounts-leadership */
+/* Providers > Accounts tab + Agents > Workers Architect section
+   (R-N02, DW-006/DW-007/DW-010/DW-024): guide table language, `.acc-`
+   prefix only; buttons/tables reuse `.gp-action`/`.gp-table` (R-H18),
+   panels and tones reuse existing tokens. Narrow layouts stack. */
+.acc-panel { max-width: none; }
+.acc-stale { color: var(--text-muted); font-size: 13px; }
+.acc-error { color: var(--danger, var(--state-failed)); font-size: 13px; margin: var(--space-2) 0; }
+.acc-table th:nth-child(1) { width: 16%; }
+.acc-table th:nth-child(2) { width: 24%; }
+.acc-table th:nth-child(3) { width: 18%; }
+.acc-table th:nth-child(4) { width: 24%; }
+.acc-table th:nth-child(5) { width: 18%; }
+.acc-row-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.acc-add-toggle { margin-bottom: var(--space-3); }
+.acc-add-form { max-width: 420px; margin-bottom: var(--space-4); }
+.acc-add-form .gp-field + .gp-field { margin-top: 12px; }
+.acc-inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+.acc-inline-form input[type="datetime-local"] {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font: inherit;
+  color: var(--text-primary);
+}
+.acc-pause-row td { white-space: normal; }
+
+/* Architect leadership (Agents > Workers). */
+.acc-leadership { margin-top: var(--space-4); }
+.acc-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px var(--space-6);
+  max-width: 880px;
+  margin-bottom: var(--space-3);
+}
+.acc-field { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.6; }
+.acc-field-label {
+  font: 400 12px/1.5 var(--font-mono);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.acc-history-heading {
+  margin: var(--space-4) 0 var(--space-2);
+  font: 400 12px/1.5 var(--font-mono);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.acc-history th:nth-child(1) { width: 14%; }
+.acc-history th:nth-child(2) { width: 8%; }
+.acc-history th:nth-child(3) { width: 18%; }
+.acc-history th:nth-child(4) { width: 22%; }
+.acc-history th:nth-child(5) { width: 14%; }
+.acc-history th:nth-child(6) { width: 24%; }
+.acc-edit { margin-bottom: var(--space-3); }
+.acc-editor {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  padding: var(--space-3);
+  margin-bottom: var(--space-4);
+  max-width: 880px;
+}
+.acc-chain { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.acc-chain-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.acc-chain-pos { font-variant-numeric: tabular-nums; color: var(--text-muted); min-width: 1.6em; }
+.acc-chain-model { overflow-wrap: anywhere; }
+.acc-add-candidate { display: flex; flex-direction: column; gap: 4px; max-width: 420px; margin-bottom: var(--space-3); }
+.acc-add-candidate select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+.acc-editor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.acc-confirm {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised, var(--bg-surface));
+  padding: var(--space-3);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.acc-confirm button { margin-left: 6px; }
+
+@media (max-width: 720px) {
+  .acc-fields { grid-template-columns: minmax(0, 1fr); }
+  .acc-add-form, .acc-add-candidate { max-width: none; }
+  .acc-row-actions { justify-content: flex-start; }
+  /* Guide phone pattern: `.gp-table` stays a fixed 720px scroller inside
+     `.gp-wrap`; only cell content wraps (quota text, actions, since-time). */
+  .acc-table td[data-label="Quota"], .acc-table td.gp-actions { white-space: normal; overflow-wrap: anywhere; }
+  .acc-since { display: block; }
+}

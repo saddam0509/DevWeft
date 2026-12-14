@@ -100,6 +100,7 @@ import { getDiscovery } from './api.ts';
 import { firstRunBannerVisible, type DiscoveryReport, type SetupStepId } from './setup-model.ts';
 import { SetupWizard } from './setup-wizard.tsx';
 import { ProvidersHub } from './providers-hub.tsx';
+import { AccountsHub } from './accounts-hub.tsx';
 import { initialTheme } from './theme.ts';
 import { readStoredProject, rememberProject } from './projects.ts';
 import { EmptyState } from './primitives.tsx';
@@ -1521,6 +1522,14 @@ function App() {
         <ProvidersHub
           key={`providers-${reloadNonce}`}
           onOpenVault={() => setSection('vault')}
+          onNotice={stableNotice}
+        />
+      );
+    }
+    if (section === 'accounts') {
+      return (
+        <AccountsHub
+          key={`accounts-${reloadNonce}`}
           onNotice={stableNotice}
         />
       );

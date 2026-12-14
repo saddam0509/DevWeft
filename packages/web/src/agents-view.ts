@@ -23,6 +23,8 @@ export interface AgentsViewProps {
   onOpenTask?: (taskId: string) => void;
   /** R-H11 state history panel, rendered after the running workers. */
   history?: ReactNode;
+  /** R-N02 full leadership section (holder/epoch/history/editor); falls back to the dashboard lease line. */
+  leadership?: ReactNode;
 }
 
 function when(value: string | number | null | undefined, now: number): ReactNode {
@@ -60,7 +62,7 @@ export function AgentsView(p: AgentsViewProps): ReactElement {
   ];
 
   out.push(entry('arch', 'agents-architect', 'Architect',
-    p.architects === null
+    p.leadership ?? (p.architects === null
       ? h('p', { className: 'ov-muted' }, p.failure ? 'Architect lease unavailable.' : 'Loading…')
       : p.architects.length === 0
         ? h('p', { className: 'ov-muted' }, 'No architect lease reported.')
@@ -70,7 +72,7 @@ export function AgentsView(p: AgentsViewProps): ReactElement {
               h('strong', null, `${c.holder} · ${c.epochLabel}`),
               h('span', { className: 'ov-muted' }, a.projectId),
               h('span', { className: c.className === 'state-done' ? 'ok' : c.className === 'state-waiting' ? 'wait' : 'ov-muted' }, c.status));
-          })));
+          }))));
 
   const sup = p.supervision;
   let workers: ReactNode;

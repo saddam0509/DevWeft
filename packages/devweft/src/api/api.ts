@@ -664,6 +664,40 @@ function skillsPathPlatform(value: string | null): SkillPathPlatform {
   return value === 'win32' || value === 'darwin' ? value : 'linux';
 }
 
+/** R-N02 (DW-007/DW-010; ADR-018; architect constraint 2026-12-14):
+ *  additive handover history derived only from the stored
+ *  `leadership.*` events, newest first, bounded (default 20, optional
+ *  `?limit` capped at 50). Payload text is untrusted stored data: only
+ *  known fields with checked types ride along — never raw payloads,
+ *  tokens-as-secrets, env or paths. Entry shape (additive):
+ *  `{ at, event, holder, epoch, reason, fromHolder, toHolder }` where
+ *  `epoch` is the fencing token number (not a credential) and
+ *  `fromHolder`/`toHolder` feed the brief's from→to column. */
+const LEADERSHIP_HISTORY_KINDS = new Set(['leadership.acquired', 'leadership.transferred', 'leadership.vacant']);
+const LEADERSHIP_HISTORY_DEFAULT_LIMIT = 20;
+const LEADERSHIP_HISTORY_MAX_LIMIT = 50;
+
+function leadershipHistoryRow(event: { kind: string; createdAt: number; payload: unknown }): Record<string, unknown> {
+  const p = (event.payload ?? {}) as Record<string, unknown>;
+  const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const reasonRaw = p.reason;
+  const reason = typeof reasonRaw === 'string'
+    ? reasonRaw
+    : Array.isArray(reasonRaw)
+      ? reasonRaw.filter((r): r is string => typeof r === 'string').join(', ')
+      : null;
+  return {
+    at: event.createdAt,
+    event: event.kind,
+    holder: str(p.holder) ?? str(p.formerHolder),
+    epoch: num(p.toToken) ?? num(p.token) ?? num(p.formerToken),
+    reason,
+    fromHolder: str(p.fromHolder),
+    toHolder: str(p.toHolder),
+  };
+}
+
 function serializeAccount(store: Store, row: StoredAccount): Record<string, unknown> {
   const pause = store.getLimitPause(row.id);
   return {
@@ -1820,9 +1854,22 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           case 'leadership-get': {
             // Stored config plus the current lease, flattened. No row means
             // automatic mode with the store defaults and a vacant lease.
+            // R-N02 additive fields: acquiredAt/renewedAt from the lease row
+            // and a bounded newest-first handover history from stored events.
             const projectId = decodeURIComponent(params.id as string);
             const config = internals.store.getLeadershipConfig(projectId);
             const lease = internals.store.currentLeadershipLease(projectId);
+            // Optional ?limit (default 20, hard cap 50); invalid values
+            // fall back to the default. Newest first, kept from the tail.
+            const limitRaw = Number(url.searchParams.get('limit'));
+            const historyLimit = Number.isFinite(limitRaw) && limitRaw >= 1
+              ? Math.min(Math.floor(limitRaw), LEADERSHIP_HISTORY_MAX_LIMIT)
+              : LEADERSHIP_HISTORY_DEFAULT_LIMIT;
+            const history = internals.store.listEvents({ projectId })
+              .filter((e) => LEADERSHIP_HISTORY_KINDS.has(e.kind))
+              .map(leadershipHistoryRow)
+              .slice(-historyLimit)
+              .reverse();
             writeJson(res, 200, {
               projectId,
               candidateIds: config?.candidateIds ?? null,
@@ -1831,6 +1878,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               holder: lease?.holder ?? null,
               token: lease?.token ?? null,
               expiry: lease?.expiry ?? null,
+              acquiredAt: lease?.acquiredAt ?? null,
+              renewedAt: lease?.renewedAt ?? null,
+              history,
             }, redactor);
             return;
           }

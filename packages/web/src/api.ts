@@ -541,6 +541,114 @@ export async function postVaultImport(
   return { ok: true, value: result.value as { imported: number; skipped: number } };
 }
 
+// --- Provider accounts + architect leadership (R-N02, DW-006/DW-007/
+// DW-010/DW-024; ADR-018): same-origin calls over the existing account
+// command routes and the project leadership routes. Secrets never enter
+// these calls (accounts store only id/provider); the controller gates
+// writes on the human principal.
+
+import type { AccountWire, QuotaWireRow } from './accounts-model.ts';
+import type {
+  ArchitectPreviewWire,
+  LeadershipHistoryWire,
+  LeadershipWire,
+} from './leadership-model.ts';
+
+export type {
+  AccountWire,
+  QuotaWireRow,
+  ArchitectPreviewWire,
+  LeadershipHistoryWire,
+  LeadershipWire,
+};
+
+export interface AccountsWithQuotaView {
+  /** Raw account wires (`GET /v1/accounts`); the hub joins them with quota. */
+  accounts: AccountWire[];
+  /** Raw quota rows (`GET /v1/quota`); empty when unwired (see quotaStale). */
+  quota: QuotaWireRow[];
+  /** True when quota could not be read (501 / unwired) and is degraded. */
+  quotaStale: boolean;
+}
+
+/** `GET /v1/accounts` + `GET /v1/quota`; the pure join lives in accounts-model.ts. */
+export async function listAccountsWithQuota(): Promise<
+  ApiResult<AccountsWithQuotaView> & { serverMessage?: string | undefined }
+> {
+  const [accountsResult, quotaResult] = await Promise.all([getJson('/v1/accounts'), getJson('/v1/quota')]);
+  if (!accountsResult.ok) return accountsResult as unknown as ApiResult<AccountsWithQuotaView> & { serverMessage?: string | undefined };
+  let quota: QuotaWireRow[] = [];
+  let quotaStale = false;
+  if (quotaResult.ok) {
+    const body = quotaResult.value as { quota?: QuotaWireRow[] };
+    quota = body.quota ?? [];
+  } else {
+    // Quota is additive: unwired (501) or failed degrades gracefully, never
+    // turning an accounts read into a failure.
+    quotaStale = true;
+  }
+  const accountsRaw = accountsResult.value as { accounts?: AccountWire[] };
+  const accounts = accountsRaw.accounts ?? [];
+  return {
+    ok: true,
+    value: { accounts, quota, quotaStale },
+  };
+}
+
+/** `POST /v1/accounts` (local): add an account — id + provider only, never secrets. */
+export async function postAccount(
+  body: { id: string; provider: string },
+): Promise<ApiResult<AccountWire> & { serverMessage?: string | undefined }> {
+  const result = await sendJson('/v1/accounts', 'POST', body);
+  if (!result.ok) return result;
+  const account = (result.value as { account?: AccountWire }).account ?? (result.value as AccountWire);
+  return { ok: true, value: account };
+}
+
+/** `POST /v1/accounts/:id/commands` (local): sign-in / sign-out / pause / clear-pause. */
+export async function postAccountCommand(
+  id: string,
+  body: { command: string; pausedUntil?: number; resetSource?: string },
+): Promise<ApiResult<AccountWire> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`/v1/accounts/${encodeURIComponent(id)}/commands`, 'POST', body);
+  if (!result.ok) return result;
+  const account = (result.value as { account?: AccountWire }).account ?? (result.value as AccountWire);
+  return { ok: true, value: account };
+}
+
+/** `GET /v1/projects/:id/leadership` (read): holder, epoch, lease times, history (additive fields). */
+export async function getLeadership(
+  projectId: string,
+): Promise<ApiResult<LeadershipWire> & { serverMessage?: string | undefined }> {
+  const result = await getJson(`/v1/projects/${encodeURIComponent(projectId)}/leadership`);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as LeadershipWire };
+}
+
+/** `POST /v1/projects/:id/leadership` (local): save ordered architect candidates. */
+export async function postLeadership(
+  projectId: string,
+  candidateIds: string[] | null,
+): Promise<ApiResult<LeadershipWire> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`/v1/projects/${encodeURIComponent(projectId)}/leadership`, 'POST', {
+    candidateIds,
+  });
+  if (!result.ok) return result;
+  const leadership = (result.value as { leadership?: LeadershipWire }).leadership ?? (result.value as LeadershipWire);
+  return { ok: true, value: leadership };
+}
+
+/** `GET /v1/models` (read): provider/model catalogue rows for the architect editor pool. */
+export async function listModels(): Promise<ApiResult<{ provider: string; model: string }[]>> {
+  const result = await getJson('/v1/models');
+  if (!result.ok) return result;
+  const body = result.value as { models?: Array<{ provider?: unknown; model?: unknown }> };
+  const models = (body.models ?? [])
+    .filter((m): m is { provider: string; model: string } =>
+      typeof m.provider === 'string' && typeof m.model === 'string');
+  return { ok: true, value: models };
+}
+
 // --- Setup wizard + providers hub (M10-03, DW-003/DW-006;
 // ADR-041/042): same-origin calls to the existing setup/recipe/
 // provider/vault routes. Secrets travel once, in POST bodies.

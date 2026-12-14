@@ -418,3 +418,13 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Rollback copy:** `bin/devweft.c2d6120`.
 - **Serve:** restarted detached; it now listens on `http://127.0.0.1:45695`.
 - **Comparison:** a side-by-side with the guide mock was reviewed by the architect.
+
+## 22. R-K19 reinstall (R-H18 + R-H19: every page in the guide's language)
+
+- **Built from:** `docs/foundation` after the R-H18/R-H19 merges and the class-collision fix. SHA-256 `0f418825c716ae628f887cbc72995759857e7018de23689cd0558d8790703fc3`.
+- **Rollback copy:** `bin/devweft.35019d5`.
+- **Serve:** restarted detached; it now listens on `http://127.0.0.1:37903`.
+- **Screenshot review:**
+  - The architect checked every area and tab after the merge.
+  - It found one regression: the two waves shared the `.gp-table` and `.gp-empty` class names, which broke the Projects, Setup, Settings and Roles tables.
+  - The fix renamed R-H19's copies to `gb-table` and `gb-empty`; the pages were captured again afterwards.

@@ -28,8 +28,8 @@ Version 0.1 | 2026-12-07 | Confirmed requirements below reflect owner decisions;
 | DW-022 | Professional quality | Standards, architecture review, targeted testing, security gates proportional to task risk, audit trail |
 | DW-023 | Cost and privacy | No unexpected spend; free-only/no-spend policy; no private source transfer to unapproved providers; redact credentials |
 | DW-024 | Observability and control | Actual task progress, worker/harness/account/model identity, errors, quotas, review queue, pause/resume and stalled-work detection |
-| DW-025 | Design and specialist integrations | Optional design, research, media, architecture simulation, and security tool adapters; capability-based activation |
-| DW-026 | Interactive learning paths | Real-life build cases (problem, research, OpenSpec, design, git, build with free providers, test, ship, operate) with guided and professional modes and checks on real artefacts |
+| DW-025 | Design and specialist integrations | Optional design, research, media, architecture simulation, and security tool adapters; capability-based activation; design companions detected, never installed, with a manual route and fail-closed model use ([brief §6](LEARNING-DESIGN-PRODUCT-EXPERIENCE.md)) |
+| DW-026 | Interactive learning paths | Real-life missions (discovery, research, planning, OpenSpec, design, architecture, git, build with free providers, test, run or deploy, operate) checked on the learner's real artefacts; local completion without accounts; Learn/Build/Engineer presets that change presentation only; mentor that guides without taking over ([brief §3–§4](LEARNING-DESIGN-PRODUCT-EXPERIENCE.md)) |
 
 ## Personas and onboarding
 

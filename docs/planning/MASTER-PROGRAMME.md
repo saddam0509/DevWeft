@@ -49,6 +49,7 @@ Status words are not interchangeable: **implemented → integrated → tested �
 | L | E2E QA | MM-18 | K | OpenCode QA |
 | M | Security and BLA | MM-19 | L baseline | OpenCode; Claude review |
 | N | Docs and release readiness | MM-20 | all | OpenCode docs |
+| P | Learning and design expansion (owner brief 2026-12-14) | DW-025, DW-026 | H, I accepted (build); specs now | OpenCode IMPL; Claude specs and review |
 
 ## 3. Completion gates (mandate §26)
 
@@ -131,8 +132,15 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-K20 | Clean Ubuntu install + E2E with new Web UI and TUI (evidence) | K | P0 | R-N09, R-N10, R-N11 | Held (after R-N11 review) | IMPL 809b1be7 / REVIEW b8a20310 |
 | R-J05 | Website v2 story-first spec (`website-v2-story`), implementation gated on Web UI + TUI acceptance | J | P0 | R-H20..R-I06 accepted | Spec merged | owner decisions 2026-12-14: unnamed maintainer story, tool names in text, real UI/TUI recordings + labelled animations |
 | R-N11 | Fix TUI functional-audit defects (`tui-audit-fixes`, D-1..D-14) | I | P0 | R-N09 | Queued (auto-dispatch) | IMPL 69b40a8d / REVIEW 2b576c16; R-K20 held until this review closes |
-| R-L01 | Design companions: OpenDesign (default), Excalidraw, Penpot, Open CoDesign, Pencil.dev (labelled may-be-paid) (`design-companions`) | L | P1 | Web UI + TUI accepted | Spec merged | owner decision 2026-12-14: all five; detect, explain, launch, never install |
-| R-L02 | Interactive learning paths engine + flagship apartment-complaints case (`learning-paths`) | L | P1 | Web UI + TUI accepted; OA-27 | Spec merged | owner decisions 2026-12-14: PWA + Sheets/Drive + free hosting; tracks next: MCP+AI, hosting+networking, testing+CI, security |
+| R-P01 | Design companions: OpenDesign (default), Excalidraw, Penpot, Open CoDesign, Pencil.dev (may be paid), Mermaid built in; OpenPencil/Pencil Project/Doop candidates (`design-companions`) | P | P1 | Web UI + TUI accepted; OA-28 for the OpenDesign PoC | Spec merged (revised to owner brief) | [plan](LEARNING-EXPANSION-PLAN.md) |
+| R-P02 | Mission core: packs, chapter evidence, local completion, research, mentor, presets, offline; flagship `apartment-maintenance-001` (`learning-paths`) | P | P1 | Web UI + TUI accepted; OA-27 | Spec merged (revised to owner brief) | [plan](LEARNING-EXPANSION-PLAN.md) |
+| R-P03 | Project research artefacts: imports with source/date/verification (`project-research-artifacts`) | P | P1 | R-P02 | To specify | brief LX-04, DX-05 |
+| R-P04 | Free resource catalogue and cost preflight (`free-resource-catalogue`) | P | P1 | spec: none; build: UI accepted | To specify | brief §7 FR-01..FR-06 |
+| R-P05 | Flagship vertical slice: reference solution, AM-01..AM-10, restore test (`apartment-maintenance-mission`) | P | P1 | R-P02 | To specify | brief §4.5 |
+| R-P06 | Assessment rubric and redacted portfolio export (`learning-assessment-portfolio`) | P | P2 | R-P02, R-P05 | To specify | brief LX-14, §8.3 |
+| R-P07 | Website Learn/Missions chapter and browser-only apartment demo (amend `website-v2-story`) | P | P1 | R-J05 gate | Amend spec | brief §10 WEB-01..WEB-08 |
+| R-P08 | README redesign on `docs/foundation` (docs only) | P | P1 | R-N10, R-N11 reviews | Ready after R-N11 review | brief §11 |
+| R-P09 | Bring-your-own-problem, simulations, then tracks: MCP + AI, hosting + networking, testing + CI, security | P | P2 | R-P05 pilot | Later | brief §5, LX-12/13/16/18 |
 | R-H02 | Docs accuracy pass for Gate H (README, FIRST-10-MINUTES, MANUAL-TEST-GUIDE match the redesigned build; commands re-run) | H | P1 | R-J02 | Integrated | 18 statements corrected; 61 shown commands re-run on a scratch home, 5 not run (quota); links resolve; Linux-verified-only claims; evidence `docs-accuracy-2026-12-13/REPORT.md` |
 | R-I01 | TUI Mission Control (MM-15) | I | P0 | R-G01 | Integrated | merged + archived `tui-mission-control`; TUI 86/0, check 2091 pass / 0 fail; PTY 140x40/100x30/70x24; follow-ups: lease/branch header seam (no controller field), running/review/archived states not producible via CLI for PTY |
 | R-I02 | TUI readable live log and one-line rows | I | P0 | R-I01 | Integrated | formatAgentLogLine over real OpenCode 2.4.4 event shapes (test added by architect); one-line task rows; guide 3-pane layout/epoch header/next action = R-I03 |

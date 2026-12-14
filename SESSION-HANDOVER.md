@@ -1,5 +1,20 @@
 # DevWeft — session handover
 
+### 2026-12-14 (evening) — owner learning and design brief
+
+- The owner's brief is now [docs/requirements/LEARNING-DESIGN-PRODUCT-EXPERIENCE.md](docs/requirements/LEARNING-DESIGN-PRODUCT-EXPERIENCE.md). The reconciliation is in [docs/planning/LEARNING-EXPANSION-PLAN.md](docs/planning/LEARNING-EXPANSION-PLAN.md), covering overlap, decisions, the change plan, owner actions and the website/README inventory.
+- `learning-paths` and `design-companions` were revised to the brief:
+  - mission packs and ten chapters;
+  - local completion with no accounts;
+  - presets that change presentation only;
+  - a mentor contract;
+  - offline and quota behaviour;
+  - fail-closed model use for companions;
+  - a manual design route.
+- The flagship data store follows brief §4.4: local SQLite, with Drive for backup only. This is flagged to the owner in OA-27.
+- New phase P (R-P01..R-P09). The ids R-L01 and R-L02 were reused by mistake in `ff9cff5` and are now R-P01 and R-P02. OA-28 covers the OpenDesign PoC install.
+- Next: R-N10 and R-N11 reviews, then R-K20; R-P08 README after the R-N11 review; specify R-P04 and R-P05.
+
 ### 2026-12-14 (late) — auto-dispatch and backlog
 
 - **Owner instruction:**

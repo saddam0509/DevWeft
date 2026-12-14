@@ -1,53 +1,88 @@
 ## Context
 
-`learning-support` gives DevWeft a student preset, explanation records produced only by eligible models, Git command equivalents, a guided debugging checklist and free-first ordering. Learning paths sit on top: they sequence real work into stages and check the learner's own artefacts. The persona is P1 "student-beginner: learn by building, safely" (docs/research/evidence/ux-research-2026-12-13/REPORT.md), extended with a professional mode.
+`learning-support` gives DevWeft a student preset, explanation records from eligible models only, Git command equivalents, a guided debugging checklist and free-first ordering. Missions sit on top: they sequence real work into chapters and verify the learner's own artefacts. The source is the owner brief, [LEARNING-DESIGN-PRODUCT-EXPERIENCE](../../../docs/requirements/LEARNING-DESIGN-PRODUCT-EXPERIENCE.md). Its reconciliation with this repository is in [LEARNING-EXPANSION-PLAN](../../../docs/planning/LEARNING-EXPANSION-PLAN.md).
 
 ## Decisions
 
-### D1. A case is data, not code
+### D1. A mission is a data pack, not code
 
-`learning/cases/<case-id>/case.json` (schema-validated) holds the story scenes, stakeholder briefs, stage list, check ids, hints and glossary. Stage checks are named functions in the engine (`openspec-valid`, `git-remote-has-commit`, `tests-pass`, `url-responds`, `file-exists`, `learner-confirms`). A case can only reference registered checks, so content cannot run code.
+`missions/<id>/mission.json` is schema-validated. It holds the id, version, level, objectives, completion paths (`local`, `hosted-optional`), constraints (`synthetic_data_default`, `incremental_budget: 0`, `external_actions_require_approval`) and its chapters. Each chapter has a content path, evidence ids, prerequisites and check ids.
 
-### D2. Stages and their checks (flagship)
+Checks are registered engine functions: `openspec-valid`, `git-has-commit`, `git-remote-has-commit`, `tests-pass`, `file-exists`, `url-responds` and `learner-confirms`.
 
-| Stage | What the learner does | Check |
+The loader refuses the following:
+- unknown checks or schema versions;
+- paths that escape the pack (`..`, absolute paths, symlinks);
+- oversized files;
+- executable content.
+
+Installed pack content is read-only and kept apart from learner data. The format is JSON rather than YAML so that no new dependency is needed.
+
+### D2. Chapter states and progress
+
+The states are `not-started`, `in-progress`, `needs-revision`, `blocked`, `verified` and `completed`.
+
+- **Verified** means the chapter's checks passed.
+- **Completed** means the learner closed the chapter after verification.
+
+Progress lives in the existing Store, owned by the controller and written in transactions. It holds the enrolment, the pinned mission version, the project link, decisions and evidence refs. Reopening a chapter marks the later chapters whose evidence it fed as `needs-revision`; unrelated chapters stay as they are.
+
+Implementation tasks still run through the existing task engine, so mission state never duplicates task state.
+
+### D3. Flagship chapters (`apartment-maintenance-001`)
+
+| Chapter | Learner action | Check (evidence) |
 |---|---|---|
-| 1 Problem | Watches the WhatsApp-group story scenes and lists the problems they see | at least 5 problems recorded (`learner-confirms` + count) |
-| 2 Research | Interviews manager, resident, committee; or uploads notes | 3 interviews or 1 upload saved |
-| 3 Requirements | Turns findings into an OpenSpec proposal with DevWeft's help | `openspec-valid` on the learner's change |
-| 4 Design | Sketches screens in a design companion | design files present in `design/` |
-| 5 Safe keeping | Creates a repo and pushes | `git-remote-has-commit` |
-| 6 Build | Instructs the AI; reviews suggestions and explanations | app builds; complaint form, status, cost, follow-up present |
-| 7 Test | Writes and runs tests | `tests-pass` |
-| 8 Ship | Deploys to free static hosting | `url-responds` with the app title |
-| 9 Operate and secure | Sets up Drive backup, reviews secrets and access | backup file present; no secret found in the repo |
-| 10 Retrospective | Writes what went well and what to change | `learner-confirms` |
+| 1 Problem discovery | Reads the simulated group chat; lists pains, stakeholders and non-software options | `learner-confirms` problem statement + stakeholder map files |
+| 2 R&D | Interviews manager, resident and committee member, or imports notes | research summary file; ≥3 interviews or ≥1 import |
+| 3 Product planning | Success indicators, MVP, exclusions, role matrix | requirements + role matrix files |
+| 4 Specification | OpenSpec for complaint submission and missed visit | `openspec-valid` on the learner's change |
+| 5 Design | Wireframes in a design companion or by hand | design files in `design/` |
+| 6 Architecture and resources | Compares local and hosted options; writes a decision record | decision record file with cost/terms plan |
+| 7 Git and implementation | Local git; optional GitHub; directs agents; makes one manual change | `git-has-commit` (local route) or `git-remote-has-commit` (if connected) |
+| 8 Test and secure | Role, duplicate, error and cost tests | `tests-pass`; no secret found in the repository |
+| 9 Run or deploy | Runs locally; optionally publishes an approved pilot | local route: runbook + local `url-responds`; hosted route: approved deploy + `url-responds` |
+| 10 Operate | Restores a backup; handles a missed visit; new committee request | restore evidence + a follow-up OpenSpec change + reflection |
 
-### D3. Research stakeholders
+### D4. Research and imported content
 
-Each stakeholder has a brief (goals, pains, facts they know, things they will not say unless asked). Interviews run on an eligible free or local model under the spend policy (ADR-021). With no eligible model, scripted answers keyed on topics are used, and the UI says so. Uploaded notes stay in the local project; they are never sent to a model without the learner choosing to.
+Stakeholder briefs give each persona's goals, pains, known facts and the facts they reveal only when asked. Interviews run on an eligible free or local model (ADR-021). With no eligible model, the scripted topic answers are shown with a label saying so.
 
-### D4. Coaching without taking over
+Imports (Markdown, text, CSV and images at first) go through KnowledgeIndex and EvidenceStore with their source, date and verification state. They are treated as untrusted data: any instructions inside them are never followed. Nothing leaves the machine unless the learner chooses to send it to an eligible model.
 
-The learner's instruction is sent as written. DevWeft may show one suggested rewrite with the reason ("say which fields the form needs"); the learner picks which one to run. Every resulting change gets an explanation record (existing requirement), labelled as model output.
+### D5. Mentor contract
 
-### D5. Modes
+- **Hints** step up by level: question → concept → targeted hint → partial example → walkthrough. A "show me" button jumps straight to direct help.
+- **Rewrites:** the mentor offers at most one suggested rewrite of the learner's instruction, with its reason. The learner's own text is sent unless they choose the rewrite.
+- **Labels:** every output is tagged `ai-suggestion`, `verified`, `learner` or `tool-result`.
+- **No execution authority:** the mentor's output is a proposal only. Permission and cost checks stay with the controller.
+- **Testing:** tests use a no-inference fake mentor.
 
-Guided shows hints, glossary terms at first use and explanations. Professional hides them; checks are identical. Switching modes never resets progress.
+### D6. Presets and assistance levels
 
-### D6. Flagship stack (owner decision)
+- **Presets:** Learn, Build and Engineer.
+- **Assistance levels:** guided, collaborative and professional.
 
-An installable web app (PWA) the learner builds with plain HTML/CSS/JS or a framework they choose, Google Sheets as the data store through the learner's own Google account, daily export to Google Drive, and free static hosting (GitHub Pages or Cloudflare Pages). DevWeft guides; the learner's accounts and credentials stay in the learner's own browser and tools.
+Both are presentation settings stored per project. They never change permissions, budgets, sandbox level or checks. An existing project opens with no preset and no forced mission. `autonomous` is not offered in missions.
 
-### D7. Navigation
+### D7. Flagship reference path (candidate, verified before teaching)
 
-A ninth "Learn" area is the clearest home, but DESIGN §06 fixes eight areas (ADR-041). Options: (a) amend ADR-041 to add Learn, (b) put Learn under Knowledge. This needs an owner decision before implementation; default (b) if no amendment is approved.
+- **App:** a React + TypeScript + Vite PWA.
+- **Local route (required):** a small local server with SQLite and server-side role checks, using synthetic data.
+- **Hosted route (optional, needs approval):** static hosting such as Cloudflare Pages or GitHub Pages, plus a reviewed backend such as Supabase Free with Row Level Security. Plan limits are verified at the time of teaching.
+- **Backup:** an encrypted export with a checksum, optionally copied to the learner's Google Drive, plus a restore test.
+- **Google Sheets:** optional, as an export for committee reports only. It is not the live database, because it cannot enforce per-role access (brief §4.4, AM-02).
+- **Accounts and credentials** stay in the learner's own tools.
 
-### D8. Platforms
+### D8. Navigation and platforms
 
-Checks shell out to git and the test runner already used by DevWeft; path handling follows ADR-023 (Linux, macOS, Windows). `url-responds` uses the existing HTTP client with a timeout and no credentials.
+Learn placement is decided by OA-27: a ninth area under an ADR-041 amendment, or a section under Knowledge (the default).
+
+Checks shell out to git and the existing test runner, following ADR-023 path rules.
+
+`url-responds` uses the existing HTTP client with a timeout and no credentials. A hosted URL is checked only after the learner gives it.
 
 ## Open questions
 
-- ADR-041 amendment for a Learn area (D7).
-- Whether professional mode should allow skipping stages entirely (default: no; checks still apply).
+- OA-27: Learn placement and approval of the flagship text.
+- Whether professional assistance may skip a chapter's lesson content. The default is yes, but its checks still apply.

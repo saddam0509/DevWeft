@@ -1,35 +1,39 @@
 ## 0. Owner decisions before implementation
 
-- [ ] 0.1 ADR-041 amendment for a Learn area, or place Learn under Knowledge (design D7)
-- [ ] 0.2 Owner reads and approves the flagship story text and stakeholder briefs
+- [ ] 0.1 OA-27: Learn area placement (ADR-041 amendment or under Knowledge)
+- [ ] 0.2 OA-27: owner approves the flagship story text and stakeholder briefs
 
-## 1. Engine
+## 1. Mission core
 
-- [ ] 1.1 Case schema and loader; refuse unknown checks and schema failures (tests)
-- [ ] 1.2 Registered checks: openspec-valid, git-remote-has-commit, tests-pass, url-responds, file-exists, learner-confirms (tests with stubbed git, fs and HTTP)
-- [ ] 1.3 Local progress store per learner and project; reset (tests)
+- [ ] 1.1 Mission pack schema and loader: refuse unknown checks/schema, path escapes, oversized and executable files (tests, including QA-05)
+- [ ] 1.2 Registered checks: openspec-valid, git-has-commit, git-remote-has-commit, tests-pass, file-exists, url-responds, learner-confirms (tests with stubbed git, fs and HTTP)
+- [ ] 1.3 Progress in the existing Store: states, version pin, needs-revision propagation, restart resume, reset (tests: QA-02, QA-03)
+- [ ] 1.4 API routes through existing admission and project authorisation (test: QA-24)
 
-## 2. Research and coaching
+## 2. Research and mentor
 
-- [ ] 2.1 Stakeholder interviews on eligible models only; scripted fallback labelled (tests with no eligible model)
-- [ ] 2.2 Local uploads with no network egress (test asserts no request)
-- [ ] 2.3 One suggested rewrite with reason; learner's text sent unless they pick the rewrite (tests)
+- [ ] 2.1 Interviews on eligible models only; labelled scripted fallback (test with no eligible model)
+- [ ] 2.2 Imports via KnowledgeIndex/EvidenceStore; untrusted-content handling; no egress (tests: QA-04)
+- [ ] 2.3 Mentor contract with a no-inference fake: graduated hints, direct help, one rewrite, output labels (tests)
+- [ ] 2.4 Offline and quota-exhausted behaviour (tests: QA-08, QA-19)
 
-## 3. Flagship case content
+## 3. Presets
 
-- [ ] 3.1 Story scenes (WhatsApp group, manager, no-show worker, forgotten payment, committee)
-- [ ] 3.2 Stakeholder briefs: manager, resident, committee member
-- [ ] 3.3 Ten stages with hints and glossary; PWA + Google Sheets/Drive + free static hosting guidance
+- [ ] 3.1 Learn/Build/Engineer presets and assistance levels as presentation only (tests: QA-01, QA-15)
 
-## 4. Surfaces
+## 4. Flagship pack content
 
-- [ ] 4.1 Web UI Learn view (guided and professional), screenshots 1440 dark/light and 390
-- [ ] 4.2 TUI learning-path view
-- [ ] 4.3 `openspec validate learning-paths --strict`; `npm run check`
+- [ ] 4.1 Synthetic story fixtures: group chat events (4B water pump, 7A lift, no-show technician, unfinished work, committee cost report)
+- [ ] 4.2 Stakeholder briefs: manager, resident, committee member
+- [ ] 4.3 Ten chapters with hints, glossary and local/hosted route text (design D3, D7)
 
-## 5. Later tracks (separate changes, owner order)
+## 5. Surfaces
 
-- [ ] 5.1 MCP and an AI feature
-- [ ] 5.2 Hosting and networking
-- [ ] 5.3 Testing and CI
-- [ ] 5.4 Security
+- [ ] 5.1 Web UI Learn view and mission view; screenshots at 1440 dark/light and 390
+- [ ] 5.2 TUI mission view; wide, standard, narrow and non-TTY
+- [ ] 5.3 `openspec validate learning-paths --strict`; `npm run check`
+
+## 6. Follow-on changes (plan: docs/planning/LEARNING-EXPANSION-PLAN.md)
+
+- [ ] 6.1 `apartment-maintenance-mission`: reference solution + AM-01..AM-10
+- [ ] 6.2 Tracks in owner order: MCP + AI feature, hosting + networking, testing + CI, security

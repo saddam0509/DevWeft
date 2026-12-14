@@ -30,6 +30,8 @@ Read-only probes, no network calls to third parties: a configured URL answering 
 
 Launch opens the companion's local URL or desktop app with an explicit user action. When a companion is missing, DevWeft shows owner-run install steps and the licence line. It never downloads or runs an installer.
 
+For OpenDesign, the install steps point only to the source and Docker routes, which send no telemetry (owner decision 2026-12-14). The official macOS and Windows desktop builds send safety and reliability telemetry that cannot be turned off (upstream PRIVACY.md, v0.27.4). They are mentioned only with that fact stated. Linux has no desktop build. `od mcp install` is never run, because it writes into global agent configuration.
+
 ### D4. Evidence
 
 Files the user saves from a companion into the task's checkout (for example `design/` screens or `.pen`/`.penpot` exports) are linked as task evidence through the existing "File outputs linked as evidence" requirement.

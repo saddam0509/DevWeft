@@ -1,5 +1,14 @@
 # DevWeft — session handover
 
+### 2026-12-14 (night) — owner answers
+
+- **OA-27:** Learn is its own area (ADR-041 amendment 1).
+- **OA-28:** OpenDesign PoC approved. A source build at v0.27.4 is installed under `~/.local/share/devweft-dev-poc/` and sends no telemetry because the env vars are unset.
+- **OpenDesign install route:** recommend source or Docker only.
+- **OA-19:** ship Mermaid.
+- **OA-5:** leave history as is.
+- **Owner acceptance of the Web UI and TUI happens after R-K20** (the clean Ubuntu E2E) passes. Do not ask for it earlier; send one acceptance checklist then.
+
 ### 2026-12-14 (evening) — owner learning and design brief
 
 - The owner's brief is now [docs/requirements/LEARNING-DESIGN-PRODUCT-EXPERIENCE.md](docs/requirements/LEARNING-DESIGN-PRODUCT-EXPERIENCE.md). The reconciliation is in [docs/planning/LEARNING-EXPANSION-PLAN.md](docs/planning/LEARNING-EXPANSION-PLAN.md), covering overlap, decisions, the change plan, owner actions and the website/README inventory.

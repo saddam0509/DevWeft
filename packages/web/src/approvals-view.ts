@@ -85,7 +85,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     h('tr', { key, className: 'gp-confirm' }, h('td', { colSpan: 4 },
       h('span', null, text, ' '),
       // R-H20 loading state: spinner + aria-busy while in flight.
-      h('button', { type: 'button', className: 'btn-primary', disabled: inFlight, 'aria-busy': inFlight || undefined, onClick: onConfirm },
+      h('button', { type: 'button', className: 'btn-primary', autoFocus: true, disabled: inFlight, 'aria-busy': inFlight || undefined, onClick: onConfirm },
         inFlight ? h('span', { className: 'br-spinner', 'aria-hidden': 'true' }) : null,
         inFlight ? ' ' : null,
         confirmLabel),

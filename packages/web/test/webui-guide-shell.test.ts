@@ -90,7 +90,7 @@ test('tab strip renders only for multi-section areas', { skip: SKIP }, async () 
   for (const single of ['dashboard', 'projects', 'logs'] as const) assert.equal(await tabs(single), '');
   const html = await tabs('vault');
   assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Connections', 'Accounts', 'Models', 'Keys']);
-  assert.match(html, /aria-current="page">Keys</);
+  assert.match(html, /aria-current="page" tabindex="0">Keys</);
   const settings = await tabs('about');
   assert.deepEqual([...settings.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Setup', 'General', 'Security', 'Device', 'Local models', 'About']);
   const agents = await tabs('roles');

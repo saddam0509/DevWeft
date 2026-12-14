@@ -68,6 +68,13 @@ function Timeline(p: HistoryPanelProps & { transitions: readonly HistoryTransiti
       h('g', p.onOpenTask
         ? { className: 'history-rowlabel', role: 'button', tabIndex: 0, 'aria-label': `Open task ${r.taskId}`, onClick: () => p.onOpenTask?.(r.taskId), onKeyDown: (e: { key: string }) => { if (e.key === 'Enter' || e.key === ' ') p.onOpenTask?.(r.taskId); } }
         : { className: 'history-rowlabel' },
+      // R-N07 (WD-01 follow-up): the clickable label's hit box is its text
+      // bbox (~24-43 x 15px) — below the audit's target floor. An invisible
+      // rect spanning the label column and the full row band enlarges the
+      // pointer hit area and the getBBox() box without touching the 960px
+      // intrinsic layout. fill="none" + pointer-events="all" so the rect
+      // itself receives hits even where no paint covers it.
+      p.onOpenTask ? h('rect', { x: 0, y, width: LABEL_W, height: ROW_H, fill: 'none', pointerEvents: 'all' }) : null,
       h('text', { x: 0, y: y + 19, className: 'history-label' }, r.taskId.length > 18 ? `${r.taskId.slice(0, 17)}…` : r.taskId)),
       r.segments.map((s, j) => {
         const band = bandOf(s.state);
@@ -96,17 +103,22 @@ export function HistoryPanel(p: HistoryPanelProps): ReactElement {
   const head = h('h3', { id: 'agents-history', className: 'ov-label ov-caps' }, 'Worker state history');
   let body: ReactNode;
   if (p.projectId === '') body = h('p', { className: 'note' }, 'Select a project to see its history.');
-  else if (p.transitions === null) body = h('p', { className: 'note', role: 'status' }, p.failure ? p.failure.message : 'Loading…');
   else {
-    const list = p.transitions;
+    const list = p.transitions ?? [];
+    // R-N07 (WD-18 follow-up): the controls stay mounted while a window
+    // change reloads (transitions null) — swapping the whole body for
+    // "Loading…" unmounted the focused chip and dropped focus to <body>.
+    // Only the chart/table area shows the loading state now.
     body = [
       h('div', { key: 'ctl', className: 'history-controls' },
         h('div', { role: 'group', 'aria-label': 'History window', className: 'history-windows' },
           HISTORY_WINDOWS.map((w) => h('button', { key: w.label, type: 'button', className: 'history-window ov-chip', 'aria-pressed': p.windowMs === w.ms, onClick: () => p.onWindow(w.ms) }, w.label))),
         h('button', { type: 'button', className: 'history-toggle gp-text-button', 'aria-expanded': table, onClick: () => setTable(!table) }, table ? 'Hide data table' : 'Show data table')),
-      list.length === 0
-        ? h('p', { key: 'none' }, 'No state changes recorded in this window.')
-        : h(Timeline, { key: 'tl', ...p, transitions: list }),
+      p.transitions === null
+        ? h('p', { key: 'loading', className: 'note', role: 'status' }, p.failure ? p.failure.message : 'Loading…')
+        : list.length === 0
+          ? h('p', { key: 'none' }, 'No state changes recorded in this window.')
+          : h(Timeline, { key: 'tl', ...p, transitions: list }),
       h('ul', { key: 'legend', className: 'history-legend', 'aria-label': 'Legend' },
         (Object.keys(BAND_LABELS) as Band[]).map((b) => h('li', { key: b }, h('svg', { width: 22, height: 14, 'aria-hidden': 'true' }, h('rect', { width: 22, height: 14, rx: 3, fill: FILL[b], stroke: STROKE[b] }), PATTERN[b] ? h('rect', { width: 22, height: 14, rx: 3, fill: PATTERN[b] }) : null), ` ${BAND_LABELS[b]}`))),
       h('p', { key: 'note', className: 'ov-note' }, 'Unknown means the controller recorded no transition covering that time; it is not interpolated.'),

@@ -106,13 +106,13 @@ function pluginDetail(
     if (needsAck) {
       confirmChildren.push(
         h('label', { key: 'ack' },
-          h('input', { type: 'checkbox', checked: acknowledged, onChange: (e: { target: { checked: boolean } }) => handlers.onAcknowledge?.(e.target.checked) }),
+          h('input', { type: 'checkbox', autoFocus: true, checked: acknowledged, onChange: (e: { target: { checked: boolean } }) => handlers.onAcknowledge?.(e.target.checked) }),
           ' I acknowledge this plugin gets full network access',
         ),
       );
     }
     const command = confirming.command;
-    confirmChildren.push(h('button', { key: 'confirm', type: 'button', disabled: confirmDisabled, onClick: () => handlers.onConfirm?.(detail.id, command) }, 'Confirm'));
+    confirmChildren.push(h('button', { key: 'confirm', type: 'button', autoFocus: !needsAck, disabled: confirmDisabled, onClick: () => handlers.onConfirm?.(detail.id, command) }, 'Confirm'));
     confirmChildren.push(h('button', { key: 'cancel', type: 'button', onClick: () => handlers.onCancel?.() }, 'Cancel'));
     children.push(h('span', { key: 'confirm-row' }, confirmChildren));
   }

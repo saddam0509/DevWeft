@@ -90,7 +90,7 @@ test('shell landmarks: header, labelled navs, main (M11-02)', () => {
   // R-H16: the sidebar moved to the JSX-free nav.ts.
   assert.match(src('nav.ts'), /'nav',\s*\{ className: 'sidebar br-glass', 'aria-label': 'Primary' \}/);
   // M12-01: <main> now carries the skip-link target id + tabindex.
-  assert.match(shell, /<main id="main-content" className="shell-main br-main br-view-enter"[^>]*>/);
+  assert.match(shell, /<main id="main-content"(?:\s+ref=\{mainRef\})?\s+className="shell-main br-main br-view-enter"[^>]*>/);
   const bottom = src('bottom-bar.ts');
   assert.match(bottom, /'aria-label': 'Primary mobile'/, 'phone nav labelled distinctly from sidebar nav');
 });
@@ -102,7 +102,7 @@ test('shell landmarks: header, labelled navs, main (M11-02)', () => {
 test('skip link targets #main-content and main carries that id (M12-01)', () => {
   const shell = src('shell.tsx');
   assert.match(shell, /<a className="skip-link" href="#main-content">Skip to main content<\/a>/);
-  assert.match(shell, /<main id="main-content" className="shell-main br-main br-view-enter"[^>]*tabIndex=\{-1\}/);
+  assert.match(shell, /<main id="main-content"(?:\s+ref=\{mainRef\})?\s+className="shell-main br-main br-view-enter"[^>]*tabIndex=\{-1\}/);
   // The skip link precedes every other shell control (first tab stop):
   // it must appear before the TopBar and Sidebar in AppShell.
   const appShell = shell.slice(shell.indexOf('export function AppShell'));

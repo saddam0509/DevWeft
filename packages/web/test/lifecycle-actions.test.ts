@@ -212,12 +212,13 @@ test('styles.css appends one .lc- block at the end and redefines nothing', () =>
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const marker = 'f7d3b67e task-lifecycle-controls';
   assert.ok(css.includes(marker), 'control comment present');
-  const block = css.slice(css.indexOf(marker));
+  // Up to the next appended feature block (`/* <8-hex task id> ...`), or the end of the file.
+  const at = css.indexOf(marker);
+  const next = css.slice(at + marker.length).search(/\/\* [0-9a-f]{8} /);
+  const block = next < 0 ? css.slice(at) : css.slice(at, at + marker.length + next);
   assert.match(block, /\.lc-toast\s*\{/);
   assert.match(block, /\.lc-menu\s*\{/);
   assert.match(block, /\.lc-actions\s*\{/);
   // No pre-existing prefix classes redefined inside the block.
   assert.doesNotMatch(block, /\.(?:tasks-table|sheet-|gp-|state-chip|filter-chip|btn-primary)\s*[,{]/);
-  // The block is the tail of the file.
-  assert.ok(css.trimEnd().endsWith(block.trimEnd().slice(-1)) || block.length > 200);
 });

@@ -146,7 +146,7 @@ function detailBlock(detail: Recipe, props: RecipesViewProps): ReactElement {
       h('label', { key: 'overlay-label' },
         h('input', { type: 'checkbox', checked: props.confirmOverlay === true, disabled: props.applying === true, onChange: (e: { target: { checked: boolean } }) => props.onConfirmOverlay?.(e.target.checked) }),
         ' Also write the reviewed overlay entries (your explicit confirmation)'),
-      h('button', { key: 'confirm', type: 'button', className: 'btn-primary', disabled: props.applying === true, onClick: () => props.onConfirmApply?.() },
+      h('button', { key: 'confirm', type: 'button', className: 'btn-primary', autoFocus: true, disabled: props.applying === true, onClick: () => props.onConfirmApply?.() },
         props.applying ? 'Applying…' : 'Confirm apply'),
       h('button', { key: 'cancel', type: 'button', disabled: props.applying === true, onClick: () => props.onCancelApply?.() }, 'Cancel'),
     ];

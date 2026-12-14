@@ -135,6 +135,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-N14 | R-K20 UI fixes: leadership table overlap, empty knowledge search, Save as draft (`rk20-ui-fixes`) | H | P1 | R-K20 | Queued (auto-dispatch) | IMPL b8bc20a5 / REVIEW b84bda35 |
 | R-N15 | Integrate merges reviewed work into ai/integration (`integrate-merges-ai-integration`, F3) | C | P0 | R-K20 | Integrated | IMPL a358a5fc / REVIEW 54dafd8c |
 | R-N16 | Render Mermaid diagrams in the Web UI: strict mode, sanitised SVG, lazy load (`mermaid-rendering`) | H | P1 | OA-19 (done) | Queued (auto-dispatch) | IMPL d78ef683 / REVIEW aca8746d |
+| R-N17 | Watchdog verifies a spawned worker's model and fails closed; no duplicate live sessions per task (`watchdog-model-verify`) | K | P0 | none | Queued (auto-dispatch) | IMPL 4934b534 / REVIEW fc0653af; incident 2026-12-14 21:10 (session on local Ollama, killed) |
 | R-K21 | Short installed E2E re-run of the R-K20 findings, then owner acceptance checklist | K | P0 | R-N13, R-N14, R-N15 | Planned | owner accepts after this (decision 2026-12-14) |
 | R-J05 | Website v2 story-first spec (`website-v2-story`), implementation gated on Web UI + TUI acceptance | J | P0 | R-H20..R-I06 accepted | Spec merged | owner decisions 2026-12-14: unnamed maintainer story, tool names in text, real UI/TUI recordings + labelled animations |
 | R-N11 | Fix TUI functional-audit defects (`tui-audit-fixes`, D-1..D-14) | I | P0 | R-N09 | Integrated (`95aeefa`) | IMPL 69b40a8d; D-1..D-14 fixed, checks 2259 pass |

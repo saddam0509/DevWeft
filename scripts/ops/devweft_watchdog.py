@@ -17,6 +17,9 @@ Subcommands:
   instructions  Read-only instruction-revision digest (R-B04, MM-02):
                 `instructions digest` prints the aggregate sha256 and per-file
                 hashes; ack it with `lease ack --instructions <digest>`.
+  dispatch    Architect-authored auto-launch list (R-B08): add|list|remove|
+                pause|resume. Active-mode checks launch pending entries under
+                resource gates; the tool/model are fixed constants.
 
 Machine-local state lives in $DEVWEFT_WATCHDOG_HOME or $XDG_STATE_HOME/devweft-watchdog
 (default ~/.local/state/devweft-watchdog), mode 0700. Nothing there belongs in Git.
@@ -75,6 +78,13 @@ DEFAULTS = {
     "wake_max_retries": 3,          # bounded wake-up retries per unchanged condition, then silence
     "max_transfers": 3,
     "transfer_window_s": 7200,
+    # Worker auto-dispatch (R-B08). Defaults:
+    "max_workers": 4,             # live OpenCode workers allowed before deferring a launch
+    "worker_reserve_gib": 2.0,    # free memory kept after one worker's reserve
+    "dispatch_spacing_s": 180,    # minimum gap between automatic launches
+    "stall_grace_s": 600,         # ended claim holder must be gone this long before revive
+    "idle_release_s": 300,        # idle grace before a finished/no-claim worker is stopped
+    "worktrees_root": "~/Projects/DevWeft-worktrees",
     "limit_patterns": [r"hit your .*limit", r"usage limit", r"rate limit", r"limit reached",
                        r"quota (exceeded|exhausted)", r"hit your .*limit"],
     "context_patterns": [r"context window", r"prompt is too long", r"conversation is too long",
@@ -105,6 +115,16 @@ COMPLETION_EVIDENCE_FILE = "completion-evidence.json"
 # work. Absent/malformed (or an empty eligible list - roadmap complete or
 # owner-blocked) means NO automatic empty-queue wake. No Markdown is scraped.
 ROADMAP_EVIDENCE_FILE = "roadmap-evidence.json"
+# Worker auto-dispatch (R-B08, watchdog-auto-dispatch spec): the machine-local,
+# architect-authored dispatch list. Entries name an existing IMPL task plus its
+# slug/branch/worktree; the watchdog launches only what is listed, only on the
+# fixed free route below (constants, never config, entries or task text).
+DISPATCH_FILE = "dispatch.json"
+DISPATCH_TOOL = "opencode"
+DISPATCH_MODEL = "omniroute/coding-free-fallback"
+DISPATCH_MAX_RECOVERIES = 2  # relaunches or revives per task, then escalate
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,60}$")
+_BRANCH_RE = re.compile(r"^task/[a-z0-9][a-z0-9-]*$", re.IGNORECASE)
 
 
 # ----------------------------------------------------------------------------- paths and state
@@ -142,6 +162,8 @@ def load_config() -> dict:
     cfg = dict(DEFAULTS)
     cfg.update(load_json(home() / "config.json", {}))
     cfg["roots"] = [os.path.realpath(os.path.expanduser(r)) for r in cfg["roots"]]
+    cfg["worktrees_root"] = os.path.realpath(
+        os.path.expanduser(cfg.get("worktrees_root") or DEFAULTS["worktrees_root"]))
     return cfg
 
 
@@ -165,6 +187,82 @@ INSTRUCTION_FILES = (
 
 def iso_ts(ts: float) -> str:
     return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+# ----------------------------------------------------------------------------- dispatch list (R-B08)
+
+def dispatch_path() -> Path:
+    return home() / DISPATCH_FILE
+
+
+def load_dispatch() -> dict:
+    """The machine-local dispatch list; an empty, unpaused list when absent/bad."""
+    doc = load_json(dispatch_path(), None)
+    if not isinstance(doc, dict):
+        return {"entries": [], "paused": False}
+    entries = doc.get("entries") if isinstance(doc.get("entries"), list) else []
+    return {"entries": [e for e in entries if isinstance(e, dict)],
+            "paused": bool(doc.get("paused"))}
+
+
+def save_dispatch(doc: dict) -> None:
+    """Persist the dispatch list (0600, atomic via save_json's temp+replace)."""
+    ensure_home()
+    save_json(dispatch_path(), {"entries": doc.get("entries") or [],
+                                "paused": bool(doc.get("paused"))})
+
+
+def _dispatch_entry_order(entry: dict) -> tuple:
+    added = parse_ts(entry.get("added_at"))
+    return (added if added is not None else float("inf"), str(entry.get("impl") or ""))
+
+
+def _validate_dispatch_entry(impl: str, review: str | None, slug: str, branch: str | None,
+                             worktree: str | None, cfg: dict, tasks: list[dict]) -> dict:
+    """Validate one prospective dispatch entry; raises ValueError (list unchanged)."""
+    task = next((t for t in tasks if t.get("id") == impl), None)
+    if task is None:
+        raise ValueError(f"unknown task {impl}")
+    if task.get("state") == "done":
+        raise ValueError(f"task {impl} is done")
+    if not slug or not _SLUG_RE.match(slug):
+        raise ValueError(f"invalid slug {slug!r}: want ^[a-z0-9][a-z0-9-]{{1,60}}$")
+    branch = branch or f"task/{impl}-{slug}"
+    if not _BRANCH_RE.match(branch):
+        raise ValueError(f"invalid branch {branch!r}: want ^task/[a-z0-9-]+$")
+    root = os.path.realpath(os.path.expanduser(cfg.get("worktrees_root") or DEFAULTS["worktrees_root"]))
+    wt = os.path.realpath(os.path.expanduser(worktree)) if worktree else os.path.join(root, slug)
+    if wt != root and not wt.startswith(root + os.sep):
+        raise ValueError(f"worktree {wt} is outside the worktrees root {root}")
+    return {"impl": impl, "review": review, "slug": slug, "branch": branch, "worktree": wt,
+            "added_at": iso_ts(time.time()), "launches": 0, "revives": 0, "sessions": [],
+            "state": "queued"}
+
+
+def _dispatch_worker_prompt(impl: str, holder) -> str:
+    holder_text = f"agent-manager send {holder} " if holder else ""
+    return (f"You are an OpenCode worker for DevWeft. Your IMPL task is {impl}. "
+            f"Claim it first: agent-manager task claim {impl}. "
+            "Read the task body with: agent-manager task list --json and follow it exactly. "
+            "Follow AGENTS.md and docs/operations/WORKER-PROCEDURE.md. "
+            "If you approach 75% context, write a progress note into the OpenSpec "
+            f"change's tasks.md, release the task (agent-manager task release {impl}), "
+            "and report to the architect. "
+            f"When done, run agent-manager task finish {impl} and report to the architect via "
+            f"{holder_text}\"TASK {impl} DONE ...\". Never commit or push. "
+            "Free route only (omniroute/coding-free-fallback).")
+
+
+def _dispatch_continue_prompt(impl: str) -> str:
+    return (f"You are an OpenCode worker for DevWeft continuing IMPL task {impl}. "
+            "Continue the work already in this worktree: re-read the OpenSpec change "
+            "and any progress note in tasks.md, resume from the first unfinished item, "
+            "and do not repeat analysis. Follow AGENTS.md and "
+            f"docs/operations/WORKER-PROCEDURE.md; claim the task (agent-manager task claim {impl}), "
+            "and if you approach 75% context write the progress note, release the task "
+            f"(agent-manager task release {impl}) and stop. "
+            "When done, finish the task and report to the architect. "
+            "Never commit or push. Free route only (omniroute/coding-free-fallback).")
 
 
 def parse_ts(value) -> float | None:
@@ -1507,6 +1605,33 @@ def session_tool(session_id: str | None, roster_view: dict | None = None,
     return None
 
 
+def am_spawn_worker(name: str, directory: str, prompt: str) -> str:
+    """Spawn one OpenCode worker on the fixed free route; returns the session id.
+
+    The tool and model are module constants (R-B08) - never config, entry or
+    task text. In fixture mode the spawn is recorded only."""
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    argv = ["agent-manager", "spawn", "--name", name, "--tool", DISPATCH_TOOL,
+            "--model", DISPATCH_MODEL, "--group", "", "--directory", directory,
+            "--prompt", prompt]
+    if fixture:
+        with open(Path(fixture) / "spawned.jsonl", "a") as f:
+            f.write(json.dumps({"name": name, "tool": DISPATCH_TOOL, "model": DISPATCH_MODEL,
+                                "directory": directory, "prompt": prompt}) + "\n")
+        return "fixture-session"
+    out = subprocess.run([*argv, "--json"], capture_output=True, text=True, timeout=120)
+    if out.returncode != 0:
+        raise AmError(f"spawn exit {out.returncode}: {out.stderr.strip()[:300]}")
+    try:
+        doc = json.loads(out.stdout)
+    except ValueError:
+        return ""
+    for key in ("id", "session_id", "sessionId"):
+        if isinstance(doc.get(key), str) and doc[key]:
+            return doc[key]
+    return ""
+
+
 def am_kill(session_id: str) -> None:
     fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
     if fixture:
@@ -2045,6 +2170,395 @@ def assess(snapshot: dict, tasks: list[dict], state: dict, cfg: dict, now: float
             "held_deliveries": held_deliveries,
             "continuation": continuation,
             "done_tasks": [t["id"] for t in work if t.get("state") == "done"]}
+
+
+# ----------------------------------------------------------------------------- dispatch decision (R-B08)
+
+def _load1() -> float:
+    try:
+        return float(os.getloadavg()[0])
+    except (AttributeError, OSError):
+        return 0.0
+
+
+def _dispatch_cfg(cfg: dict, key: str):
+    return cfg.get(key, DEFAULTS[key])
+
+
+def _dispatch_live_workers(sessions: list[dict]) -> int:
+    """Live OpenCode workers: unarchived, running, working/idle/waiting."""
+    return sum(1 for s in sessions
+               if s.get("tool") == "opencode" and s.get("running") and not s.get("archived")
+               and s.get("status") in ("working", "idle", "waiting"))
+
+
+def _dispatch_ended(session: dict | None) -> bool:
+    return (session is None or not session.get("running")
+            or session.get("status") in FAIL_STATES | REST_STATES | {"starting"})
+
+
+def _dispatch_session_ended_since(state: dict, session_id: str, now: float) -> float | None:
+    """Epoch when a session last ended (dead/errored/finished), from hook history."""
+    hist = ((state.get("sessions") or {}).get(session_id) or {})
+    ends = [t for t in (hist.get("fails") or []) if isinstance(t, (int, float))]
+    if hist.get("last_fail") is not None:
+        ends.append(hist["last_fail"])
+    if not ends:
+        return None
+    return max(ends)
+
+
+def _dispatch_idle_since(state: dict, session_id: str, now: float) -> float:
+    """First-seen time of the current idle spell (persisted by dispatch_decision)."""
+    first = (state.get("first_seen") or {}).get(f"idle-release:{session_id}")
+    return first if isinstance(first, (int, float)) else now
+
+
+def dispatch_decision(snapshot: dict, tasks: list[dict], entries: list[dict], state: dict,
+                      cfg: dict, now: float, avail_gib: float, load1: float, ncpu: int,
+                      lease=None, paused=False, dispatch_paused=False) -> dict:
+    """Pure dispatch decision (R-B08): launch/relaunch/revive/escalate/idle-release.
+
+    Mirrors assess()/plan_lease(): decides only; check() executes. Records, in
+    ``state``, the first-seen markers for idle spells and ended claim holders
+    (the same durable-timer pattern assess() uses). Returns ``actions`` (at
+    most one launch/relaunch per check; revives and idle releases are separate
+    rows), ``reasons``/``deferred`` (why a launch did not happen) and
+    ``live_workers``. Never claims, finishes or releases a task.
+    """
+    sessions = {s["id"]: s for s in snapshot.get("sessions", []) if isinstance(s.get("id"), str)}
+    by_id = {t.get("id"): t for t in tasks}
+    held = {t["owner"]: t for t in tasks if t.get("state") == "in_progress" and t.get("owner")}
+    first = state.setdefault("first_seen", {})
+    actions: list[dict] = []
+    reasons: list[str] = []
+    deferred: list[dict] = []
+    live_workers = _dispatch_live_workers(list(sessions.values()))
+    max_workers = int(_dispatch_cfg(cfg, "max_workers"))
+    reserve = float(_dispatch_cfg(cfg, "worker_reserve_gib"))
+    spacing = float(_dispatch_cfg(cfg, "dispatch_spacing_s"))
+    stall_grace = float(_dispatch_cfg(cfg, "stall_grace_s"))
+    idle_release_s = float(_dispatch_cfg(cfg, "idle_release_s"))
+    level = memory_level(avail_gib, cfg)
+    lease_valid = bool(lease and lease.get("holder") and lease.get("state") != "no-architect")
+
+    def defer(impl, reason):
+        reasons.append(reason)
+        deferred.append({"impl": impl, "reason": reason})
+
+    def gate_reasons(impl):
+        """Every launch gate that currently fails, as deferral reasons ([] = open)."""
+        out = []
+        if cfg.get("mode") != "active":
+            out.append("mode is not active: auto-launch disabled")
+        if paused:
+            out.append("watchdog paused: auto-launch disabled")
+        if dispatch_paused:
+            out.append("dispatch paused: auto-launch disabled")
+        if not lease_valid:
+            out.append("lease invalid: no valid architect lease")
+        if level != "normal":
+            out.append(f"memory level {level} is not normal")
+        if avail_gib - reserve < float(cfg.get("mem_reduce_gib", DEFAULTS["mem_reduce_gib"])):
+            out.append(f"memory reserve: {avail_gib:.1f} GiB free minus {reserve:.1f} GiB reserve "
+                       "is below the reduce threshold")
+        if ncpu and load1 >= ncpu:
+            out.append(f"load {load1:.2f} is not below the CPU count {ncpu}")
+        if live_workers >= max_workers:
+            out.append(f"max_workers reached: {live_workers} live workers (limit {max_workers})")
+        last = state.get("dispatch_last_launch")
+        if isinstance(last, (int, float)) and now - last < spacing:
+            out.append(f"dispatch spacing: last launch {int(now - last)}s ago "
+                       f"(minimum {int(spacing)}s)")
+        return out
+
+    ordered = sorted([e for e in entries if isinstance(e, dict)], key=_dispatch_entry_order)
+    launched_this_check = False
+
+    for entry in ordered:
+        impl = entry.get("impl")
+        task = by_id.get(impl)
+        est = entry.get("state") or "queued"
+        if est in ("done", "escalated", "paused"):
+            continue
+        if task is None:
+            defer(impl, f"task {impl} not found in the queue")
+            continue
+        tstate = task.get("state")
+        recoveries = (int(entry.get("launches") or 0) - 1 if est == "launched" else 0) \
+            + int(entry.get("revives") or 0)
+
+        # -- done entries: mark done once the task is finished (no launch).
+        if tstate == "done":
+            if est != "done":
+                actions.append({"kind": "done", "impl": impl})
+            continue
+
+        # -- continuation: session ended while holding the claim -> revive (row 2).
+        if tstate == "in_progress" and est == "launched":
+            holder = task.get("owner")
+            hs = sessions.get(holder) if holder else None
+            if holder and _dispatch_ended(hs):
+                ended_at = _dispatch_session_ended_since(state, holder, now)
+                if ended_at is None:
+                    if f"ended-claim:{holder}" not in first:
+                        first[f"ended-claim:{holder}"] = now
+                    ended_at = first[f"ended-claim:{holder}"]
+                if now - ended_at >= stall_grace:
+                    if int(entry.get("revives") or 0) >= DISPATCH_MAX_RECOVERIES or recoveries >= DISPATCH_MAX_RECOVERIES:
+                        actions.append({"kind": "escalate", "impl": impl, "session": holder,
+                                        "reason": "recovery limit reached (2 relaunches/revives)"})
+                    else:
+                        actions.append({"kind": "revive", "impl": impl, "session": holder,
+                                        "running": bool(hs and hs.get("running")),
+                                        "reason": "claim holder ended while holding the task"})
+                else:
+                    defer(impl, f"claim holder {holder} ended {int(now - ended_at)}s ago: "
+                                f"waiting for the {int(stall_grace)}s stall grace before revive")
+            continue
+
+        # -- relaunch: task returned to pending after a worker released it (row 1).
+        if tstate == "pending" and est == "launched":
+            known = [sid for sid in (entry.get("sessions") or []) if isinstance(sid, str)]
+            prev_ended = all(_dispatch_ended(sessions.get(sid)) for sid in known) if known else True
+            if not prev_ended:
+                defer(impl, "previous worker session is still running")
+                continue
+            if recoveries >= DISPATCH_MAX_RECOVERIES or int(entry.get("launches") or 0) > DISPATCH_MAX_RECOVERIES:
+                actions.append({"kind": "escalate", "impl": impl,
+                                "reason": "recovery limit reached (2 relaunches/revives)"})
+                continue
+            if launched_this_check:
+                defer(impl, "one launch per check already used")
+                continue
+            gates = gate_reasons(impl)
+            if gates:
+                for g in gates:
+                    defer(impl, g)
+                continue
+            actions.append({"kind": "relaunch", "impl": impl,
+                            "session": (known[-1] if known else None),
+                            "reason": "task returned to pending after release"})
+            launched_this_check = True
+            continue
+
+        # -- fresh launch: oldest queued entry, pending, dependencies done.
+        if tstate == "pending" and est == "queued":
+            deps = task.get("depends_on") or task.get("blocked_by") or []
+            unmet = [d for d in deps if (by_id.get(d) or {}).get("state") != "done"]
+            if task.get("blocked") or unmet:
+                why = ", ".join(str(d) for d in unmet) or "blocked flag set"
+                defer(impl, f"dependencies not done ({why})")
+                continue
+            if launched_this_check:
+                defer(impl, "one launch per check already used")
+                continue
+            gates = gate_reasons(impl)
+            if gates:
+                for g in gates:
+                    defer(impl, g)
+                continue
+            actions.append({"kind": "launch", "impl": impl,
+                            "reason": "all launch gates pass"})
+            launched_this_check = True
+            continue
+
+        # in_progress under a queued entry, or other transient states: nothing to do.
+        continue
+
+    # -- idle release (decision 5): stop finished/no-claim impl-* processes.
+    # The idle spell is measured from the first observation of this pass sequence:
+    # a session first seen idle in this call starts its grace now (never released
+    # on first sight), so the timer is seeded here and honoured next checks.
+    roster = set(_roster_names(cfg))
+    architect_ids = {s["id"] for s in sessions.values() if s.get("name") in roster}
+    if lease and lease.get("holder"):
+        architect_ids.add(lease["holder"])
+    dispatched_done: dict[str, str] = {}
+    for entry in ordered:
+        t = by_id.get(entry.get("impl"))
+        if t and t.get("state") == "done":
+            for sid in entry.get("sessions") or []:
+                if isinstance(sid, str):
+                    dispatched_done[sid] = entry.get("impl")
+    for sid, s in sessions.items():
+        name = s.get("name") or ""
+        if s.get("archived") or not s.get("running"):
+            first.pop(f"idle-release:{sid}", None)
+            continue
+        if sid in architect_ids or name in roster:
+            continue  # never stop architect sessions or terminals named for them
+        if s.get("status") == "working":
+            continue  # a working session is never stopped
+        if sid in held:
+            continue  # holds an unfinished claim
+        impl_id = dispatched_done.get(sid)
+        if impl_id is None and not (name.startswith("impl-") and s.get("tool") == "opencode"):
+            continue
+        if s.get("status") not in ("idle", "finished", "waiting"):
+            first.pop(f"idle-release:{sid}", None)
+            continue
+        key = f"idle-release:{sid}"
+        if key not in first:
+            first[key] = now
+        if now - first[key] >= idle_release_s:
+            actions.append({"kind": "idle-release", "session": sid, "impl": impl_id,
+                            "name": name,
+                            "reason": "dispatched task done, session idle" if impl_id
+                            else "no-claim impl worker idle"})
+
+    return {"actions": actions, "reasons": reasons, "deferred": deferred,
+            "live_workers": live_workers, "max_workers": max_workers,
+            "memory_level": level, "available_gib": round(avail_gib, 2),
+            "load1": load1, "ncpu": ncpu}
+
+
+def _dispatch_session_name(entry: dict, n: int) -> str:
+    base = f"impl-{entry.get('slug') or entry.get('impl') or 'worker'}"
+    return base if n <= 1 else f"{base}-{n}"
+
+
+def _dispatch_launch_name(entry: dict) -> str:
+    """First unused impl-<slug>[-N] session name for this entry (design 3.2)."""
+    known = {str(s) for s in (entry.get("sessions") or [])}
+    n = 1
+    while _dispatch_session_name(entry, n) in known:
+        n += 1
+    return _dispatch_session_name(entry, n)
+
+
+def _dispatch_worktree_exists(path: str) -> bool:
+    return bool(path) and (Path(path) / ".git").exists()
+
+
+def _dispatch_repo_root(cfg: dict) -> str:
+    roots = cfg.get("roots") or []
+    if roots:
+        return roots[0]
+    return os.path.realpath(os.path.expanduser("~/Projects/DevWeft"))
+
+
+def _dispatch_ensure_worktree(entry: dict, cfg: dict) -> None:
+    """Create the entry worktree from docs/foundation when missing (never --force)."""
+    wt = entry.get("worktree") or ""
+    if _dispatch_worktree_exists(wt):
+        return
+    repo = _dispatch_repo_root(cfg)
+    branch = entry.get("branch") or ""
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        p = Path(wt)
+        p.mkdir(parents=True, exist_ok=True)
+        (p / ".git").write_text("gitdir: /tmp/x\n")
+        return
+    branch_exists = False
+    if branch:
+        probe = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "-q",
+                                f"refs/heads/{branch}"],
+                               capture_output=True, text=True, timeout=30)
+        branch_exists = probe.returncode == 0
+    cmd = ["git", "-C", repo, "worktree", "add"]
+    if branch and not branch_exists:
+        cmd += ["-b", branch]
+    cmd += [wt, "docs/foundation"]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if out.returncode != 0:
+        raise AmError(f"worktree add exit {out.returncode}: {out.stderr.strip()[:300]}")
+
+
+def _apply_dispatch_decision(decision: dict, entries: list[dict], state: dict, cfg: dict,
+                             lease: dict | None, now: float, *, dry_run: bool = False,
+                             holder_tool: str | None = None) -> list[tuple]:
+    """Execute a dispatch_decision() (active mode only; check() enforces that).
+
+    Launch/relaunch create the worktree when missing and spawn OpenCode on the
+    fixed free route with the standard/continuation prompt; revive restarts the
+    claim-holding session and sends the continue message (the claim stays with
+    that session); escalate marks the entry and notifies the lease holder once;
+    idle-release stops the process with am_kill (never archives). Logs
+    dispatch-launch / dispatch-relaunch / dispatch-revive / dispatch-escalate /
+    idle-release. Mutates ``entries``/``state`` in place; dry-run changes
+    nothing and spawns nothing.
+    """
+    if dry_run:
+        return []
+    by_impl = {e.get("impl"): e for e in entries if isinstance(e, dict)}
+    holder = (lease or {}).get("holder")
+    done: list[tuple] = []
+    for action in decision.get("actions") or []:
+        kind = action.get("kind")
+        impl = action.get("impl")
+        entry = by_impl.get(impl) if impl else None
+        try:
+            if kind in ("launch", "relaunch"):
+                if entry is None:
+                    continue
+                _dispatch_ensure_worktree(entry, cfg)
+                name = _dispatch_launch_name(entry)
+                if kind == "relaunch":
+                    prompt = _dispatch_continue_prompt(str(impl))
+                else:
+                    prompt = _dispatch_worker_prompt(str(impl), holder)
+                sid = am_spawn_worker(name, entry.get("worktree") or "", prompt)
+                entry["sessions"] = list(entry.get("sessions") or []) + ([sid] if sid else [])
+                entry["launches"] = int(entry.get("launches") or 0) + 1
+                entry["state"] = "launched"
+                state["dispatch_last_launch"] = now
+                done.append((f"dispatch-{kind}", impl, sid or "spawned"))
+                log(f"dispatch-{kind}", impl=impl, session=sid, name=name,
+                    worktree=entry.get("worktree"), branch=entry.get("branch"))
+            elif kind == "revive":
+                sid = action.get("session")
+                if not sid:
+                    continue
+                # Count the attempt first so a failing revive still reaches the
+                # recovery limit instead of retrying every check.
+                if entry is not None:
+                    entry["revives"] = int(entry.get("revives") or 0) + 1
+                if not action.get("running"):
+                    _am_revive(sid)  # only a stopped session is revived; a live one is nudged
+                try:
+                    am_deliver(sid, "continue from your progress note; if near context "
+                                    "exhaustion write the note, release the task "
+                                    f"(agent-manager task release {impl}) and stop",
+                               tool=DISPATCH_TOOL)
+                except AmError as exc:
+                    log("dispatch-revive-message-failed", impl=impl, session=sid, error=str(exc))
+                done.append(("dispatch-revive", impl, sid))
+                log("dispatch-revive", impl=impl, session=sid)
+            elif kind == "escalate":
+                if entry is None:
+                    continue
+                if entry.get("state") != "escalated":
+                    entry["state"] = "escalated"
+                    notified = state.setdefault("dispatch_escalated", {})
+                    if impl not in notified:
+                        notified[impl] = now
+                        text = (f"[devweft-watchdog] dispatch escalate: task {impl} "
+                                f"exhausted its relaunches/revives; stop retrying and "
+                                f"record an OWNER-ACTIONS item.")
+                        if holder:
+                            try:
+                                am_deliver(holder, text, tool=holder_tool)
+                            except AmError as exc:
+                                log("dispatch-escalate-notify-failed", impl=impl, error=str(exc))
+                done.append(("dispatch-escalate", impl, "ok"))
+                log("dispatch-escalate", impl=impl, reason=action.get("reason"))
+            elif kind == "done":
+                if entry is not None:
+                    entry["state"] = "done"
+                done.append(("dispatch-done", impl, "ok"))
+                log("dispatch-done", impl=impl)
+            elif kind == "idle-release":
+                sid = action.get("session")
+                if not sid:
+                    continue
+                am_kill(sid)
+                done.append(("idle-release", sid, "ok"))
+                log("idle-release", session=sid, impl=impl, name=action.get("name"))
+        except (AmError, OSError) as exc:
+            log("dispatch-action-failed", kind=kind, impl=impl, error=str(exc))
+    return done
 
 
 def _condition_fingerprint(cond: dict) -> str:
@@ -3205,6 +3719,18 @@ def check(dry_run: bool = False) -> dict:
                     roadmap_evidence=load_roadmap_evidence())
     active = cfg["mode"] == "active" and not dry_run
     paused = load_json(home() / "paused.json", None)  # own file: the loop never overwrites it
+    # -- worker auto-dispatch (R-B08): decide from the same fixtures check()
+    # already loaded; execute once, after the lease plan settles the holder
+    # (see the dispatch execution below). Dry-run prints the decision and
+    # performs no action (no spawn/kill/revive/message/write).
+    dispatch_doc = load_dispatch()
+    dispatch_entries = dispatch_doc["entries"]
+    dispatch_decision_result = dispatch_decision(
+        snapshot, tasks, dispatch_entries, state, cfg, now, mem_available_gib(), _load1(),
+        os.cpu_count() or 1, lease=lease, paused=bool(paused),
+        dispatch_paused=bool(dispatch_doc["paused"]))
+    state["dispatch"] = dispatch_decision_result
+    dispatch_done: list[tuple] = []
     actions = []
     seen_now, seen_before = set(), set(state.get("observed", []))
 
@@ -3252,6 +3778,16 @@ def check(dry_run: bool = False) -> dict:
     classifications: dict[str, str] = {}
     lease_before = lease
     roster_view = _roster_view(snapshot.get("sessions", []), alive_fn)
+    # Dispatch execution deferred until the lease plan settles the holder (the
+    # holder id in worker prompts must be the current one). Decision already.
+    if active and not paused:
+        holder_tool = session_tool((lease or {}).get("holder"), roster_view,
+                                   snapshot.get("sessions") or [])
+        dispatch_done = _apply_dispatch_decision(
+            dispatch_decision_result, dispatch_entries, state, cfg, lease, now,
+            holder_tool=holder_tool)
+        if dispatch_done:
+            actions.extend(dispatch_done)
     if lease is None:
         if "no-lease-file" not in [str(b) for b in result["blockers"]]:
             pass
@@ -3509,12 +4045,15 @@ def check(dry_run: bool = False) -> dict:
                   "lease": ({"epoch": (lease or {}).get("epoch"), "holder": (lease or {}).get("holder"),
                              "holder_name": (lease or {}).get("holder_name"), "state": (lease or {}).get("state")}
                             if lease else None),
-                  "lease_actions": lease_actions, "architect_classifications": classifications})
+                  "lease_actions": lease_actions, "architect_classifications": classifications,
+                  "dispatch": dispatch_decision_result})
     if not dry_run:
+        save_dispatch(dispatch_doc)
         save_json(home() / "state.json", state)
     return {k: v for k, v in result.items() if k not in ("archived_running", "abandoned", "unattributed", "cleanup_candidates")} | {
         "actions": actions, "notify_lines": lines, "sent": sent, "paused": bool(paused),
         "lease_actions": lease_actions,
+        "dispatch": dispatch_decision_result,
         "cleanup_candidates": [c["session"] for c in result["cleanup_candidates"]],
         "archived_running": [s["id"] for s in result["archived_running"]],
         "abandoned": [c["proc"]["pid"] for c in result["abandoned"]],
@@ -4282,6 +4821,7 @@ def cmd_status(_args) -> int:
                       "architect_status": state.get("architect_status"), "blockers": state.get("blockers"),
                       "held_deliveries": state.get("held_deliveries") or [],
                       "queue": state.get("queue"), "open_findings": state.get("open_findings"),
+                      "dispatch": _dispatch_status_view(cfg),
                       "lease": ({"epoch": lease.get("epoch"), "holder": lease.get("holder"),
                                  "holder_name": lease.get("holder_name"), "role": lease.get("role"),
                                  "state": lease.get("state"), "acked_epoch": lease.get("acked_epoch"),
@@ -4291,6 +4831,86 @@ def cmd_status(_args) -> int:
                       "memory": {"available_gib": round(avail, 2), "level": level, "launch_policy": LAUNCH_POLICY[level]},
                       "home": str(home())}, indent=1))
     return 0
+
+
+def _dispatch_status_view(cfg: dict) -> dict:
+    """`status` dispatch block (R-B08): entries, last decision, worker count."""
+    doc = load_dispatch()
+    state = load_json(home() / "state.json", {})
+    last = state.get("dispatch") if isinstance(state.get("dispatch"), dict) else {}
+    sessions = []
+    try:
+        sessions = _load_am_sessions()
+    except Exception:
+        sessions = []
+    live = (_dispatch_live_workers(sessions) if sessions
+            else last.get("live_workers"))
+    return {"entries": doc["entries"], "paused": doc["paused"],
+            "last_decision": {"actions": last.get("actions") or [],
+                              "reasons": last.get("reasons") or [],
+                              "deferred": last.get("deferred") or [],
+                              "live_workers": live},
+            "live_workers": live,
+            "max_workers": int(_dispatch_cfg(cfg, "max_workers"))}
+
+
+def cmd_dispatch(args) -> int:
+    """dispatch add|list|remove|pause|resume (R-B08): edit the dispatch list only.
+
+    ``add`` validates against the live task list (fixture tasks in tests): the
+    IMPL task must exist and not be done, the slug/branch must match their
+    patterns, and the worktree must sit under the configured worktrees root.
+    Refusals exit non-zero and leave the list unchanged. Nothing is launched,
+    claimed, finished or released here.
+    """
+    sub = getattr(args, "dispatch_cmd", None)
+    cfg = load_config()
+    doc = load_dispatch()
+    if sub == "list":
+        print(json.dumps(doc, indent=1, sort_keys=True))
+        return 0
+    if sub in ("pause", "resume"):
+        doc["paused"] = sub == "pause"
+        save_dispatch(doc)
+        log("dispatch-paused" if doc["paused"] else "dispatch-resumed")
+        print(json.dumps({"paused": doc["paused"]}))
+        return 0
+    if sub == "remove":
+        impl = args.impl
+        before = len(doc["entries"])
+        doc["entries"] = [e for e in doc["entries"] if e.get("impl") != impl]
+        if len(doc["entries"]) == before:
+            print(f"dispatch remove: no entry for task {impl}", file=sys.stderr)
+            return 1
+        save_dispatch(doc)
+        log("dispatch-remove", impl=impl)
+        print(json.dumps({"removed": impl}))
+        return 0
+    if sub == "add":
+        impl = args.impl
+        if any(e.get("impl") == impl for e in doc["entries"]):
+            print(f"dispatch add: task {impl} is already on the dispatch list",
+                  file=sys.stderr)
+            return 1
+        try:
+            tasks = am_json("task", "list")
+        except (AmError, ValueError) as exc:
+            print(f"dispatch add: cannot read the task list: {exc}", file=sys.stderr)
+            return 1
+        try:
+            entry = _validate_dispatch_entry(impl, args.review, args.slug, args.branch,
+                                             args.worktree, cfg, tasks)
+        except ValueError as exc:
+            print(f"dispatch add: {exc}", file=sys.stderr)
+            return 1
+        doc["entries"] = list(doc["entries"]) + [entry]
+        save_dispatch(doc)
+        log("dispatch-add", impl=impl, slug=entry["slug"], branch=entry["branch"],
+            worktree=entry["worktree"])
+        print(json.dumps(entry, indent=1, sort_keys=True))
+        return 0
+    print("dispatch: expected add|list|remove|pause|resume", file=sys.stderr)
+    return 2
 
 
 def cmd_logs(args) -> int:
@@ -4353,6 +4973,18 @@ def main(argv=None) -> int:
     p_inst.add_argument("--repo", required=False)
     p_uninst = lease_sub.add_parser("uninstall-git-hooks")
     p_uninst.add_argument("--repo", required=False)
+    disp_p = sub.add_parser("dispatch", help="worker auto-dispatch list (R-B08)")
+    disp_sub = disp_p.add_subparsers(dest="dispatch_cmd", required=True)
+    p_add = disp_sub.add_parser("add")
+    p_add.add_argument("impl")
+    p_add.add_argument("--review", required=False)
+    p_add.add_argument("--slug", required=True)
+    p_add.add_argument("--branch", required=False)
+    p_add.add_argument("--worktree", required=False)
+    disp_sub.add_parser("list")
+    disp_sub.add_parser("remove").add_argument("impl")
+    disp_sub.add_parser("pause")
+    disp_sub.add_parser("resume")
     args = ap.parse_args(argv)
     if args.cmd == "check":
         print(json.dumps(check(dry_run=args.dry_run), indent=1, default=str))
@@ -4361,6 +4993,8 @@ def main(argv=None) -> int:
         return cmd_lease(args)
     if args.cmd == "instructions":
         return cmd_instructions(args)
+    if args.cmd == "dispatch":
+        return cmd_dispatch(args)
     return {"hook": cmd_hook, "run": cmd_run, "start": cmd_start, "stop": cmd_stop, "pause": cmd_pause,
             "resume": cmd_pause, "mode": cmd_mode, "status": cmd_status, "logs": cmd_logs}[args.cmd](args)
 

@@ -69,6 +69,15 @@ Use the task metadata listed in AGENTS.md. Include this instruction in every del
 
 Use a plain report to the architect for routine clarification. A queued message can be held by an interactive dialog. If a genuine approval requires a dialog, preserve the worktree, session identity and claim until the owner resolves it.
 
+## Continuation and the 75% context rule (auto-dispatch)
+
+Watchdog auto-dispatch (R-B08) continues dispatched work without the architect. Save progress to disk as you go, so a successor can resume without repeating analysis.
+
+- **At ~75% context:** write a progress note (remaining items, decisions made, exact next step) into the OpenSpec change's `tasks.md` in your worktree, then release your task (`agent-manager task release <id>`) and stop. The watchdog relaunches the task with the continuation prompt; do not keep working on an ending context.
+- **Continuation prompt (what a relaunched worker receives):** "Continue the work already in this worktree: re-read the OpenSpec change and any progress note in tasks.md, resume from the first unfinished item, and do not repeat analysis. Follow AGENTS.md and WORKER-PROCEDURE; claim the task, and if you approach 75% context write the progress note, release the task and stop."
+- **Revived while holding your claim:** "continue from your progress note; if near context exhaustion write the note, release and stop". The claim stays with your session; the watchdog never claims or releases tasks for you.
+- At most 2 relaunches/revives per task, then the watchdog escalates to the lease holder (Recovery step 6). A finished worker's process may be stopped after the idle grace (never archived); the worktree, conversation and claims are preserved and revivable.
+
 ## Rules
 
 - Do not run `graphify update`. It rewrites tracked files in `graphify-out/`; use `graphify query` only.

@@ -25,6 +25,7 @@ export function AccountsHub({ onNotice }: AccountsHubProps) {
   const [stale, setStale] = useState(false);
   const [pauseFor, setPauseFor] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [addFailure, setAddFailure] = useState<FailureState | null>(null);
   const inFlightRef = useRef<Set<string>>(new Set());
 
@@ -124,6 +125,10 @@ export function AccountsHub({ onNotice }: AccountsHubProps) {
       addOpen={addOpen}
       addFailure={addFailure}
       onToggleAdd={() => { setAddOpen((v) => !v); setAddFailure(null); }}
+      onOpenAdd={() => { setAddOpen(true); setAddFailure(null); }}
+      onCloseAdd={() => { setAddOpen(false); setAddFailure(null); }}
+      openMenuId={openMenuId}
+      onToggleMenu={setOpenMenuId}
       onAdd={(input) => void doAdd(input)}
     />
   );

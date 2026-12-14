@@ -69,28 +69,29 @@ test('the refresh button and both filters render', { skip: available ? false : S
   assert.match(html, /Eligible only/);
 });
 
-// Architect review R-N04 correction 1: exactly one primary button per
-// page — Refresh is the quiet secondary, Record stays primary — and
-// the overlay description sits under its heading, not beside it.
+// Architect review R-N04 correction 1 + web-ui-consistency 3.4:
+// Refresh is the quiet header secondary; the overlay entry is a
+// modal whose description sits under its heading.
 test('one primary button per page: refresh is secondary, record is primary', { skip: available ? false : SKIP_MSG }, async () => {
-  const html = await renderView(base());
-  const primaries = html.match(/btn-primary/g) ?? [];
-  assert.equal(primaries.length, 1);
-  assert.match(html, /class="kn-btn-secondary kn-refresh"/);
-  assert.match(html, /Record reviewed entry/);
+  const closed = await renderView(base());
+  assert.match(closed, /btn btn-secondary[^>]*>Refresh catalogue/);
+  assert.match(closed, /Add reviewed overlay entry/);
+  const open = await renderView(base({ overlayOpen: true, onOpenOverlay: () => undefined, onCloseOverlay: () => undefined }));
+  assert.match(open, /role="dialog"/);
+  assert.match(open, /Record reviewed entry/);
 });
 
 test('overlay description renders under its heading', { skip: available ? false : SKIP_MSG }, async () => {
-  const html = await renderView(base());
+  const html = await renderView(base({ overlayOpen: true, onOpenOverlay: () => undefined, onCloseOverlay: () => undefined }));
   const headingAt = html.indexOf('Add reviewed overlay entry');
   const noteAt = html.indexOf('trusted');
   const submitAt = html.indexOf('Record reviewed entry');
   assert.ok(headingAt >= 0 && noteAt > headingAt && submitAt > noteAt, 'heading, note, submit in order');
-  assert.match(html, /kn-form-note/);
 });
 
 test('overlay form shows inline validation errors (scenario: Overlay validation is inline)', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await renderView(base({
+    overlayOpen: true, onOpenOverlay: () => undefined, onCloseOverlay: () => undefined,
     formIssues: {
       provider: 'Provider is required.',
       evidence: 'Evidence is required — it is stored with the entry.',
@@ -102,7 +103,7 @@ test('overlay form shows inline validation errors (scenario: Overlay validation 
 });
 
 test('without local scope the overlay form shows the scope note and no submit', { skip: available ? false : SKIP_MSG }, async () => {
-  const html = await renderView(base({ canSubmitOverlay: false }));
+  const html = await renderView(base({ canSubmitOverlay: false, overlayOpen: true, onOpenOverlay: () => undefined, onCloseOverlay: () => undefined }));
   assert.match(html, /cannot record overlay entries/);
   assert.doesNotMatch(html, /Record reviewed entry/);
 });

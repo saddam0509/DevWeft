@@ -10,7 +10,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TokenEconomizerPanel } from '../src/tokeneconomizer-view.ts';
 import { BottomBar } from '../src/bottom-bar.ts';
 import { contrastRatio, REQUIRED_RATIOS, TOKEN_PAIRS } from '../src/tokens-contrast.ts';
 import { dependencyAvailable } from './deps.ts';
@@ -155,19 +154,11 @@ test('labelled generic containers carry a role so the name is exposed (M11-02)',
     if (!mustMatch.test(src(file))) violations.push(`${file}: ${why}`);
   };
   check('vault-view.ts', /role: 'group', 'aria-labelledby': 'vault-keys-heading'|h\('div', \{[^}]*'aria-labelledby': 'vault-keys-heading'[^}]*role: 'group'/, 'vault keys panel div needs role group');
-  check('tokeneconomizer-view.ts', /role: 'group'/, 'token-economizer panel div needs role group');
   check('recipes-view.ts', /h\('div', \{ className: 'recipe-detail', role: 'group'/, 'recipe detail div needs role group');
   check('tasks-view.ts', /h\('div', \{ className: 'diff-viewer', role: 'group'/, 'tasks-view diff viewer needs role group');
   check('tasks-sheet.tsx', /<div className="diff-viewer" role="group"/, 'task-sheet diff viewer needs role group');
   check('workstream-view.ts', /className: 'ov-panel br-glass', role: 'group'/, 'dependency flow panel div needs role group');
   assert.deepEqual(violations, []);
-});
-
-test('TokenEconomizerPanel renders a labelled group (M11-02)', { skip: available ? false : SKIP_MSG }, async () => {
-  const React = (await import('react')).default;
-  const html = await render(React.createElement(TokenEconomizerPanel, { rows: [] }));
-  assert.match(html, /role="group"/);
-  assert.match(html, /aria-labelledby="tokeneconomizer-heading"/);
 });
 
 // --- Keyboard (task 2.1): the palette combobox only claims an

@@ -10,6 +10,7 @@ import {
   type AccountRow,
 } from './accounts-model.ts';
 import { statusToneOf } from './status-tone.ts';
+import { PageHeader, Field, ModalDialog, EmptyStateView, RowMenu, btnClass } from './primitives-view.ts';
 
 export interface AccountsViewProps {
   rows: AccountRow[] | null;
@@ -28,8 +29,14 @@ export interface AccountsViewProps {
   pauseFor: string | null;
   addOpen: boolean;
   addFailure: FailureState | null;
-  onToggleAdd: () => void;
+  /** Back-compat: legacy toggle alias for onOpenAdd/onCloseAdd. */
+  onToggleAdd?: () => void;
+  onOpenAdd?: () => void;
+  onCloseAdd?: () => void;
   onAdd: (input: { id: string; provider: string; signedInNow: boolean }) => void;
+  /** Row kebab open state (one open at a time); absent ⇒ menus closed. */
+  openMenuId?: string | null;
+  onToggleMenu?: (id: string | null) => void;
 }
 
 const h = createElement;
@@ -44,7 +51,7 @@ function failurePanel(failure: FailureState, onRetry: () => void, canWrite: bool
     children.push(h('p', { key: 'hint', className: 'gp-sub' }, 'Read-only session — account commands need local scope.'));
   }
   if (failure.retryable) {
-    children.push(h('button', { key: 'r', type: 'button', className: 'gp-action', onClick: onRetry }, 'Retry'));
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
   }
   return h('section', { className: 'panel acc-panel', role: 'status', 'aria-label': 'Request state' }, children);
 }
@@ -69,98 +76,127 @@ function quotaContent(row: AccountRow, now: number): ReactNode {
 function rowActions(row: AccountRow, props: AccountsViewProps): ReactNode | null {
   if (!props.canWrite) return null;
   const busy = props.busyId === row.id;
-  const btn = (label: string, action: () => void, aria: string): ReactNode =>
-    h('button', {
-      key: label, type: 'button', className: 'gp-action', disabled: busy,
-      'aria-label': aria, onClick: action,
-    }, busy ? 'Working…' : label);
-  const out: ReactNode[] = [];
-  if (row.status === 'signed-out') out.push(btn('Sign in', () => props.onSignIn(row.id), `Sign in ${row.id}`));
+  const items: { label: string; onSelect: () => void; destructive?: boolean }[] = [];
+  if (row.status === 'signed-out') items.push({ label: 'Sign in', onSelect: () => props.onSignIn(row.id) });
   if (row.status === 'signed-in') {
-    out.push(btn('Sign out', () => props.onSignOut(row.id), `Sign out ${row.id}`));
-    out.push(btn('Pause', () => props.onOpenPause(row.id), `Pause ${row.id}`));
+    items.push({ label: 'Sign out', onSelect: () => props.onSignOut(row.id) });
+    items.push({ label: 'Pause', onSelect: () => props.onOpenPause(row.id) });
   }
   if (row.status === 'paused') {
-    out.push(btn('Clear pause', () => props.onClearPause(row.id), `Clear pause for ${row.id}`));
-    if (row.signedInAt !== null) out.push(btn('Sign out', () => props.onSignOut(row.id), `Sign out ${row.id}`));
+    items.push({ label: 'Clear pause', onSelect: () => props.onClearPause(row.id) });
+    if (row.signedInAt !== null) items.push({ label: 'Sign out', onSelect: () => props.onSignOut(row.id) });
   }
-  if (out.length === 0) return h('span', { className: 'gp-muted' }, '—');
-  return h('span', { className: 'acc-row-actions' }, out);
+  if (items.length === 0) return h('span', { className: 'gp-muted' }, '—');
+  return h(RowMenu, {
+    label: `More actions for ${row.id}`,
+    open: (props.openMenuId ?? null) === row.id,
+    disabled: busy,
+    items,
+    onToggle: () => props.onToggleMenu?.((props.openMenuId ?? null) === row.id ? null : row.id),
+    onClose: () => props.onToggleMenu?.(null),
+  });
 }
 
 function pauseForm(row: AccountRow, props: AccountsViewProps): ReactNode {
-  return h('div', { className: 'acc-inline-form', role: 'group', 'aria-label': `Pause ${row.id}` },
-    h('label', { key: 'l', htmlFor: `acc-pause-${row.id}` }, 'Pause until'),
-    h('input', {
-      key: 'i', id: `acc-pause-${row.id}`, type: 'datetime-local',
-      'aria-describedby': `acc-pause-hint-${row.id}`,
-    }),
-    h('span', { key: 'h', id: `acc-pause-hint-${row.id}`, className: 'gp-muted' }, 'Source: manual. Local time.'),
-    h('button', {
-      key: 'go', type: 'button', className: 'gp-action',
-      onClick: () => {
+  const close = (): void => props.onOpenPause(null);
+  return h(ModalDialog, {
+    labelledBy: `acc-pause-heading-${row.id}`,
+    title: `Pause ${row.id}`,
+    onClose: close,
+  },
+    h('form', {
+      onSubmit: (e: { preventDefault: () => void }) => {
+        e.preventDefault();
         const el = document.getElementById(`acc-pause-${row.id}`) as HTMLInputElement | null;
         const value = el?.value ?? '';
         const ms = value === '' ? NaN : new Date(value).getTime();
         if (!Number.isNaN(ms)) props.onPause(row.id, ms, 'manual');
       },
-    }, 'Confirm pause'));
+    },
+      h(Field, {
+        key: 'f',
+        id: `acc-pause-${row.id}`,
+        label: 'Pause until',
+        type: 'datetime-local',
+        hint: 'Source: manual. Local time.',
+      }),
+      h('div', { key: 'acts', className: 'modal-actions' },
+        h('button', { key: 'go', type: 'submit', className: btnClass('primary') }, 'Confirm pause'),
+        h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: close }, 'Cancel'))));
 }
 
 function addForm(props: AccountsViewProps): ReactNode {
-  const onSubmit = (e: { preventDefault: () => void }): void => {
-    e.preventDefault();
-    const form = (e as unknown as { currentTarget: HTMLFormElement }).currentTarget;
-    const data = new FormData(form);
-    const id = String(data.get('acc-id') ?? '').trim();
-    const provider = String(data.get('acc-provider') ?? '').trim();
-    const signedInNow = data.get('acc-signed-in') === 'on';
-    if (id !== '' && provider !== '') props.onAdd({ id, provider, signedInNow });
-  };
-  return h('form', { key: 'addform', className: 'gp-form acc-add-form', onSubmit },
-    h('div', { key: 'f1', className: 'gp-field' },
-      h('label', { key: 'l', htmlFor: 'acc-add-id' }, 'Account id (label)'),
-      h('input', { key: 'i', id: 'acc-add-id', name: 'acc-id', type: 'text', required: true, placeholder: 'runner account id', autoComplete: 'off' })),
-    h('div', { key: 'f2', className: 'gp-field' },
-      h('label', { key: 'l', htmlFor: 'acc-add-provider' }, 'Provider'),
-      h('input', { key: 'i', id: 'acc-add-provider', name: 'acc-provider', type: 'text', required: true, placeholder: 'provider id', autoComplete: 'off' })),
-    h('label', { key: 'chk' },
-      h('input', { key: 'i', type: 'checkbox', name: 'acc-signed-in' }),
-      ' Signed in now'),
-    h('p', { key: 'note', className: 'gp-sub' }, 'Records the account your runner signs in with — never takes secrets; keys stay in Keys.'),
-    props.addFailure
-      ? h('p', { key: 'err', role: 'alert', className: 'acc-error' },
-          props.addFailure.kind === 'not-admitted'
-            ? 'Needs local access — account commands need a local session.'
-            : props.addFailure.message)
-      : null,
-    h('div', { key: 'acts' },
-      h('button', { key: 'add', type: 'submit', className: 'btn-primary' }, 'Add account'),
-      h('button', { key: 'cancel', type: 'button', className: 'gp-action', onClick: props.onToggleAdd }, 'Cancel')));
+  const close = (): void => props.onCloseAdd?.();
+  return h(ModalDialog, {
+    labelledBy: 'acc-add-heading',
+    title: 'Add account',
+    onClose: close,
+  },
+    h('form', {
+      key: 'addform',
+      onSubmit: (e: { preventDefault: () => void }) => {
+        e.preventDefault();
+        const form = (e as unknown as { currentTarget: HTMLFormElement }).currentTarget;
+        const data = new FormData(form);
+        const id = String(data.get('acc-id') ?? '').trim();
+        const provider = String(data.get('acc-provider') ?? '').trim();
+        const signedInNow = data.get('acc-signed-in') === 'on';
+        if (id !== '' && provider !== '') props.onAdd({ id, provider, signedInNow });
+      },
+    },
+      h(Field, {
+        key: 'f1', id: 'acc-add-id', label: 'Account id (label)',
+        placeholder: 'runner account id', autoComplete: 'off', required: true,
+      }),
+      h(Field, {
+        key: 'f2', id: 'acc-add-provider', label: 'Provider',
+        placeholder: 'provider id', autoComplete: 'off', required: true,
+      }),
+      h('label', { key: 'chk' },
+        h('input', { key: 'i', type: 'checkbox', name: 'acc-signed-in' }),
+        ' Signed in now'),
+      h('p', { key: 'note', className: 'gp-sub' }, 'Records the account your runner signs in with — never takes secrets; keys stay in Keys.'),
+      props.addFailure
+        ? h('p', { key: 'err', role: 'alert', className: 'acc-error' },
+            props.addFailure.kind === 'not-admitted'
+              ? 'Needs local access — account commands need a local session.'
+              : props.addFailure.message)
+        : null,
+      h('div', { key: 'acts', className: 'modal-actions' },
+        h('button', { key: 'add', type: 'submit', className: btnClass('primary') }, 'Add account'),
+        h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: close }, 'Cancel'))));
 }
 
 export function AccountsView(props: AccountsViewProps): ReactElement {
   if (props.failure) return failurePanel(props.failure, props.onRetry, props.canWrite);
-  const head: ReactNode[] = [
-    h('h2', { key: 't', id: 'accounts-heading', className: 'page-title' }, 'Accounts'),
+  const openAdd = (): void => props.onOpenAdd?.() ?? props.onToggleAdd?.();
+  const body: ReactNode[] = [
     h('p', { key: 'intro', className: 'gp-sub' },
       'The authorised accounts DevWeft records for each provider — sign-in state, pause and quota from the controller. Only the account id and provider are recorded; secrets stay in Keys.'),
   ];
   if (!props.canWrite) {
-    head.push(h('p', { key: 'ro', className: 'gp-sub' }, 'Read-only session — account changes need local scope.'));
+    body.push(h('p', { key: 'ro', className: 'gp-sub' }, 'Read-only session — account changes need local scope.'));
   }
-  if (props.notice) head.push(h('p', { key: 'notice', role: 'status' }, props.notice));
+  if (props.notice) body.push(h('p', { key: 'notice', role: 'status' }, props.notice));
   if (props.stale) {
-    head.push(h('p', { key: 'stale', role: 'status', className: 'acc-stale' }, 'Quota is unavailable right now — showing the last known accounts.'));
+    body.push(h('p', { key: 'stale', role: 'status', className: 'acc-stale' }, 'Quota is unavailable right now — showing the last known accounts.'));
   }
+  const head: ReactNode[] = [
+    h(PageHeader, {
+      key: 'header',
+      id: 'accounts-heading',
+      title: 'Accounts',
+      primary: props.canWrite
+        ? { label: 'Add account', onClick: openAdd, disabled: props.addOpen }
+        : null,
+    }),
+    ...body,
+  ];
 
-  if (props.canWrite) {
-    head.push(h('button', {
-      key: 'addbtn', type: 'button', className: 'gp-action acc-add-toggle',
-      'aria-expanded': props.addOpen, onClick: props.onToggleAdd,
-    }, props.addOpen ? 'Close add account' : 'Add account'));
-  }
-  if (props.addOpen && props.canWrite) head.push(addForm(props));
+  const dialogs: ReactNode[] = [];
+  if (props.addOpen && props.canWrite) dialogs.push(addForm(props));
+  const pauseRow = props.pauseFor ? (props.rows ?? []).find((r) => r.id === props.pauseFor) : null;
+  if (pauseRow) dialogs.push(pauseForm(pauseRow, props));
 
   if (props.rows === null) {
     head.push(
@@ -169,16 +205,18 @@ export function AccountsView(props: AccountsViewProps): ReactElement {
         h('div', { className: 'skeleton skeleton-row' }),
         h('span', { className: 'sr-only', role: 'status' }, 'Loading accounts…')),
     );
-    return h('section', { className: 'panel acc-panel', 'aria-labelledby': 'accounts-heading' }, head);
+    return h('section', { className: 'panel acc-panel', 'aria-labelledby': 'accounts-heading' }, head, dialogs);
   }
   if (props.rows.length === 0) {
     head.push(
-      h('div', { key: 'empty', className: 'empty-state', role: 'status' },
-        h('p', null, ACCOUNTS_EMPTY_MESSAGE),
-        h('p', { className: 'empty-hint' }, h('code', null, ACCOUNTS_EMPTY_HINT)),
-        h('p', { className: 'empty-hint' }, h('code', null, 'devweft serve'))),
+      h(EmptyStateView, {
+        key: 'empty',
+        message: ACCOUNTS_EMPTY_MESSAGE,
+        hint: ACCOUNTS_EMPTY_HINT,
+      }),
+      h('p', { key: 'serve', className: 'empty-hint' }, h('code', null, 'devweft serve')),
     );
-    return h('section', { className: 'panel acc-panel', 'aria-labelledby': 'accounts-heading' }, head);
+    return h('section', { className: 'panel acc-panel', 'aria-labelledby': 'accounts-heading' }, head, dialogs);
   }
 
   const bodyRows: ReactNode[] = [];
@@ -190,11 +228,7 @@ export function AccountsView(props: AccountsViewProps): ReactElement {
         row.signedInAt !== null ? h('span', { key: 'since', className: 'gp-muted acc-since' }, ` · ${new Date(row.signedInAt).toLocaleTimeString()}`) : null),
       h('td', { 'data-label': 'Status' }, statusCell(row)),
       h('td', { 'data-label': 'Quota' }, quotaContent(row, props.now)),
-      h('td', { 'data-label': 'Actions', className: 'gp-actions' }, rowActions(row, props))));
-    if (props.pauseFor === row.id) {
-      bodyRows.push(h('tr', { key: `${row.id}-pause`, className: 'gp-confirm acc-pause-row' },
-        h('td', { colSpan: 5 }, pauseForm(row, props))));
-    }
+      h('td', { 'data-label': 'Actions', className: 'row-actions' }, rowActions(row, props))));
   }
   head.push(h('div', { key: 'rows', className: 'gp-wrap' },
     h('table', { className: 'gp-table acc-table', 'aria-label': 'Provider accounts' },
@@ -205,5 +239,5 @@ export function AccountsView(props: AccountsViewProps): ReactElement {
         h('th', { scope: 'col' }, 'Quota'),
         h('th', { scope: 'col', className: 'gp-col-actions' }, h('span', { className: 'sr-only' }, 'Actions')))),
       h('tbody', null, bodyRows))));
-  return h('section', { className: 'panel acc-panel', 'aria-labelledby': 'accounts-heading' }, head);
+  return h('section', { className: 'panel acc-panel', 'aria-labelledby': 'accounts-heading' }, head, dialogs);
 }

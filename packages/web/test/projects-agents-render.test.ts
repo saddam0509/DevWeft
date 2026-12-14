@@ -25,8 +25,10 @@ test('projects table lists rows, marks active, Switch only on others', SKIP, asy
   assert.match(html, /Repository path/);
   assert.match(html, /Active/);
   assert.match(html, /3 running · 2 awaiting review/);
-  assert.equal((html.match(/Switch to project/g) ?? []).length, 1);
-  assert.match(html, /Switch to project beta/);
+  assert.match(html, /aria-haspopup="menu"/, 'Switch lives in the row kebab (3.6)');
+  const openHtml = await render('../src/projects-view.ts', 'ProjectsView', { rows: [row('alpha', true), row('beta', false)], failure: null, openMenuId: 'beta', onToggleMenu: () => undefined });
+  assert.equal((openHtml.match(/Switch to project/g) ?? []).length, 1);
+  assert.match(openHtml, /Switch to project beta/);
   // R-H19: Active is coloured text, not a pill; the path is shown home-relative.
   assert.match(html, /<td data-label="Status" class="ok">Active<\/td>/);
   assert.doesNotMatch(html, /state-chip/);

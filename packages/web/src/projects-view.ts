@@ -6,7 +6,7 @@ import type { FailureState } from './failure.ts';
 import type { ProjectRow } from './projects-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { tildePath } from './settings.ts';
-import { BrandIcon } from './brand.ts';
+import { PageHeader, RowMenu, EmptyStateView, btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -18,24 +18,28 @@ export interface ProjectsViewProps {
   onOpen?: (id: string) => void;
   onRegisterProject?: () => void;
   registerDisabledReason?: string | null;
+  openMenuId?: string | null;
+  onToggleMenu?: (id: string | null) => void;
 }
 
 function head(props: ProjectsViewProps): ReactNode[] {
   const children: ReactNode[] = [
-    h('h2', { key: 't', id: 'projects-heading', className: 'page-title' }, 'Projects'),
+    h(PageHeader, {
+      key: 'header',
+      id: 'projects-heading',
+      title: 'Projects',
+      primary: props.onRegisterProject
+        ? {
+            label: 'Register project',
+            onClick: () => props.onRegisterProject?.(),
+            disabled: props.registerDisabledReason != null,
+            title: props.registerDisabledReason ?? undefined,
+          }
+        : null,
+    }),
   ];
-  if (props.onRegisterProject) {
-    children.push(h('button', {
-      key: 'reg',
-      type: 'button',
-      className: 'prj-register-btn',
-      disabled: props.registerDisabledReason != null,
-      title: props.registerDisabledReason ?? undefined,
-      onClick: () => props.onRegisterProject?.(),
-    }, 'Register project'));
-    if (props.registerDisabledReason != null) {
-      children.push(h('span', { key: 'reg-reason', className: 'note', role: 'note' }, props.registerDisabledReason));
-    }
+  if (props.registerDisabledReason != null) {
+    children.push(h('span', { key: 'reg-reason', className: 'note', role: 'note' }, props.registerDisabledReason));
   }
   return children;
 }
@@ -52,21 +56,21 @@ export function ProjectsView(props: ProjectsViewProps): ReactElement {
   if (failure) {
     children.push(h('div', { key: 'f', className: 'panel', role: 'status', 'aria-label': 'Request state' },
       h('p', null, failure.message),
-      failure.retryable && onRetry ? h('button', { type: 'button', onClick: onRetry }, 'Retry') : null));
+      failure.retryable && onRetry ? h('button', { type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry') : null));
   } else if (rows === null) {
     children.push(h('p', { key: 'l', className: 'note', role: 'status' }, 'Loading projects…'));
   } else if (rows.length === 0) {
-    children.push(h('div', { key: 'n', className: 'empty-state', role: 'status' },
-      // R-H20 welcome icon at 96px (cropped D, scripts/brand/crop-icon.py).
-      h(BrandIcon, { size: 96 }),
-      h('p', null, 'No projects yet'),
-      h('p', { className: 'note' }, 'Register one with “Add project…” in the project switcher, or ', h('code', null, 'devweft project add <name> <path>'), '.')));
+    children.push(h(EmptyStateView, {
+      key: 'n',
+      message: 'No projects yet',
+      hint: 'Register one with "Add project…" in the project switcher, or devweft project add <name> <path>.',
+    }));
   } else {
     // Row click selects the project too (the Switch button stays the keyboard path);
     // the row's Open control opens the project detail (R-N03).
     const body = rows.map((r) => h('tr', { key: r.id, className: r.active ? 'project-row project-row-active' : 'project-row', onClick: r.active ? undefined : () => onSwitch?.(r.id) },
       h('td', { 'data-label': 'Project', className: 'task-id' },
-        h('button', { type: 'button', className: 'prj-open-link', 'aria-label': `Open project ${r.id}`, onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onOpen?.(r.id); } }, r.id)),
+        h('button', { type: 'button', className: btnClass('ghost'), 'aria-label': `Open project ${r.id}`, onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onOpen?.(r.id); } }, r.id)),
       h('td', { 'data-label': 'Status', className: r.active ? 'ok' : 'ov-muted' }, r.active ? 'Active' : '—'),
       h('td', { 'data-label': 'Repository', className: 'project-path gp-path', title: r.repositoryPath }, tildePath(r.repositoryPath)),
       h('td', { 'data-label': 'Target branch' }, r.targetBranch),
@@ -76,7 +80,13 @@ export function ProjectsView(props: ProjectsViewProps): ReactElement {
       h('td', { 'data-label': 'Action' },
         r.active
           ? h('span', { className: 'ov-muted' }, 'Selected')
-          : h('button', { type: 'button', className: 'gp-text-button', onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onSwitch?.(r.id); }, 'aria-label': `Switch to project ${r.id}` }, 'Switch'))));
+          : h(RowMenu, {
+              label: `More actions for project ${r.id}`,
+              open: (props.openMenuId ?? null) === r.id,
+              items: [{ label: `Switch to project ${r.id}`, onSelect: () => onSwitch?.(r.id) }],
+              onToggle: () => props.onToggleMenu?.((props.openMenuId ?? null) === r.id ? null : r.id),
+              onClose: () => props.onToggleMenu?.(null),
+            }))));
     children.push(h('div', { key: 'tw', className: 'tasks-table-wrap' },
       h('table', { className: 'gb-table projects-table' },
         h('thead', null, h('tr', null, ['Project', 'Status', 'Repository path', 'Target branch', 'Tasks', 'Registered', ''].map((c, i) => h('th', { key: i, scope: 'col' }, c)))),

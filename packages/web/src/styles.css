@@ -85,15 +85,176 @@ input, select {
   font-variant-numeric: tabular-nums;
 }
 
+/* One button family (web-ui-consistency 2.1/D1): `btn` base geometry
+   from the brand guide (9px 14px, 6px radius, weight 600) on brand
+   tokens only; variants primary/secondary/ghost/destructive. Legacy
+   per-page families are deleted — every action goes through this. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: 9px 14px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .btn-primary {
   background: var(--btn-primary-bg);
   border-color: transparent;
   color: #ffffff;
-  font-weight: 600;
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   filter: brightness(1.08);
+  border-color: transparent;
+}
+
+.btn-secondary {
+  background: var(--bg-surface);
+  border-color: var(--border-hairline);
+  color: var(--text-primary);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: transparent;
+  background: var(--bg-raised);
+}
+
+.btn-destructive {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-destructive:hover:not(:disabled) {
+  background: var(--state-failed-tint);
+}
+
+/* Page header (2.2/D2): eyebrow + title left, single primary top-right. */
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.page-header-title {
+  min-width: 0;
+}
+
+.page-header-eyebrow {
+  font: 12px/18px var(--font-mono);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0 0 var(--space-1);
+}
+
+.page-header .page-title {
+  margin: 0;
+}
+
+.page-header-primary {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+/* Field pattern (2.3/D3): the one labelled-field layout. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.field-required {
+  color: var(--danger);
+}
+
+.field input,
+.field textarea,
+.field select {
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.field-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--state-failed);
+}
+
+/* Shared modal (2.4/D4): centred raised panel over the sheet overlay. */
+.modal-dialog-content {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(34rem, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  z-index: 71;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-panel), inset 0 1px 0 var(--edge-highlight);
+  padding: var(--space-3);
+}
+
+.modal-dialog-content .field:last-of-type {
+  margin-bottom: var(--space-3);
+}
+
+/* Shared empty state (2.5/D5): centred logo mark replaces the icon ring. */
+.empty-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Flat app surfaces (R-H01 correction round, DESIGN §03): app chrome
@@ -317,36 +478,6 @@ table {
   min-height: 100vh;
   position: relative;
   z-index: 1;
-}
-
-/* Project registration form (m12 task 1.1): wraps within the
-   topbar; errors and the scope note span the row so entered fields
-   stay editable beside the verbatim refusal. */
-.topbar form.project-register-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: end;
-  flex-basis: 100%;
-}
-
-.project-register-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.85rem;
-}
-
-.project-register-note {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--text-muted);
-}
-
-.project-register-error {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--state-failed);
 }
 
 .bottom-bar {
@@ -754,28 +885,6 @@ table {
   padding: var(--space-3);
 }
 
-.new-task-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  margin-bottom: var(--space-2);
-}
-
-.new-task-field label {
-  font-weight: 600;
-}
-
-.new-task-field textarea {
-  padding: 0.35rem 0.6rem;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  font: inherit;
-  color: inherit;
-  min-height: 4.5rem;
-  resize: vertical;
-}
-
 .new-task-error {
   color: var(--danger);
   border: 1px solid var(--danger);
@@ -832,22 +941,8 @@ table {
   background: color-mix(in srgb, var(--accent-2) 8%, transparent);
 }
 
-/* No boxes inside boxes: id + title are text links, not chips. */
-.task-link {
-  background: none;
-  border: none;
-  padding: 0;
-  font-weight: 600;
-  color: var(--text-primary);
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-underline-offset: 3px;
-}
-
-.task-link:hover {
-  text-decoration-color: var(--accent-2);
-}
-
+/* No boxes inside boxes: id + title are plain text; the id link is a
+   quiet ghost button (2.1). */
 .task-row-title {
   color: var(--text-primary);
 }
@@ -1822,8 +1917,6 @@ button.stat-tile-button {
 
 .palette-kbd { border-bottom-width: 1px; background: transparent; }
 
-.topbar form.project-register-form { order: 10; padding-bottom: var(--space-3); }
-
 .connection-pill {
   flex: none;
   font-size: 12px;
@@ -2047,7 +2140,6 @@ td .state-chip[class] {
 }
 .ov-node:disabled { cursor: default; }
 .ov-node-active { color: var(--link); border-color: var(--link); }
-.ov-edge { color: var(--state-ready); font-size: 22px; line-height: 1; }
 
 .ov-table { width: 100%; margin: 0; border-collapse: collapse; font-size: 13px; text-align: left; table-layout: fixed; }
 .ov-table tbody tr { background: none; }
@@ -2072,8 +2164,6 @@ td .state-chip[class] {
 }
 .ov-task-link:hover { color: var(--link); }
 .ov-task-id { font-family: var(--font-mono); font-size: 12px; }
-.ov-more { margin-top: 10px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--link); cursor: pointer; }
-.ov-more:hover { text-decoration: underline; }
 .ov-inline { margin: 0 0 0 6px; }
 .ov-note { font-size: 13px; color: var(--text-muted); margin: 10px 0; }
 
@@ -2126,11 +2216,10 @@ td .state-chip[class] {
   .ov-stat { padding: 8px; }
   .ov-stat strong { font-size: 21px; }
   .ov-node { min-width: 70px; padding: 8px; }
-  .ov-edge { font-size: 16px; }
   .ov-rail { grid-template-columns: minmax(0, 1fr); }
   .ov-table th:nth-child(1) { width: 44%; }
   .ov-table th:nth-child(2) { width: 34%; }
-  .ov-stat, .ov-node, .ov-more { min-height: 44px; }
+  .ov-stat, .ov-node { min-height: 44px; }
   /* Keep the guide's 3-column table on phones (the global rule turns tables into cards). */
   .ov-table { display: table; }
   .ov-table thead { display: table-header-group; position: static; width: auto; height: auto; overflow: visible; clip: auto; }
@@ -2162,28 +2251,13 @@ td .state-chip[class] {
 .gp-col-state { width: 150px; }
 .gp-col-time { width: 130px; }
 .gp-col-actions { width: 220px; }
-.gp-actions { text-align: right; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: 6px; row-gap: 6px; }
+.row-actions { text-align: right; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: 6px; row-gap: 6px; }
 
-/* Quiet secondary row action (guide .status geometry, 6 px radius). */
-.gp-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-}
-.gp-action:hover:not(:disabled) { color: var(--text-primary); border-color: var(--border-strong); }
+/* Legacy quiet row actions are gone (2.1): row actions use the `btn`
+   family; trailing cells use RowMenu kebab (D6). */
 .gp-confirm td { white-space: normal; background: var(--bg-surface); font-size: 13px; color: var(--text-secondary); }
 .gp-confirm button { margin-left: 6px; padding: 3px 10px; font-size: 12px; }
 .gp-confirm p { margin: 0; }
-
-.gp-link { padding: 0; border: 0; background: none; font: inherit; color: var(--link); cursor: pointer; white-space: nowrap; }
-.gp-link:hover { text-decoration: underline; }
 
 /* Tasks filters as the guide's quiet .status chips. */
 .filter-chips { gap: 6px; }
@@ -2225,24 +2299,6 @@ td .state-chip[class] {
 .gp-form-block { max-width: 420px; margin-top: var(--space-6); }
 .gp-form-block > .gp-label { margin-top: 0; }
 .gp-form { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
-.gp-form > p { margin: 0; font-size: 13px; }
-.gp-field { display: flex; flex-direction: column; gap: 4px; }
-.gp-field label { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
-.gp-field input, .gp-field textarea {
-  width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  font: inherit;
-  font-size: 14px;
-  color: var(--text-primary);
-}
-.gp-field textarea { padding: 8px 10px; font: 12px/1.5 var(--font-mono); resize: vertical; }
-.gp-form > button, .gp-form-block > .gp-form > button { align-self: flex-start; min-height: 36px; padding: 0 16px; }
-.gp-form-note { margin: 8px 0 0; font-size: 13px; }
-
 /* Live logs: mono 12 px lines, muted clock, real empty state. */
 .gp-log {
   position: relative;
@@ -2267,10 +2323,10 @@ td .state-chip[class] {
   .gp-table tr { display: table-row; width: auto; border: 0; border-radius: 0; margin: 0; padding: 0; background: none; }
   .gp-table th, .gp-table td { display: table-cell; padding: 10px 8px; border-bottom: 1px solid var(--border-hairline); }
   .gp-table td::before { content: none; }
-  .gp-action, .gp-link, .filter-chip { min-height: 44px; }
+  .filter-chip { min-height: 44px; }
   /* Approvals (R-N01 review): Pass/Fail/Request changes must fit a
      phone viewport without horizontal scrolling — drop the 720px
-     floor for this table only; the wrapped .gp-actions stack. */
+     floor for this table only; the wrapped .row-actions stack. */
   .gp-table.gp-approvals { min-width: 0; table-layout: auto; }
   .gp-table.gp-approvals th, .gp-table.gp-approvals td { white-space: normal; }
   .gp-table.gp-approvals .gp-col-state { width: 120px; }
@@ -2291,24 +2347,8 @@ td .state-chip[class] {
 .gb-table .task-id, .gb-table .gp-path, .gp-path { font: 12px/1.6 var(--font-mono); }
 .gp-path { color: var(--text-muted); overflow-wrap: anywhere; }
 
-.gp-text-button {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  color: var(--link);
-  cursor: pointer;
-}
-.gp-text-button:hover:not(:disabled) { text-decoration: underline; background: none; }
-.gp-text-button:disabled { color: var(--text-muted); cursor: default; }
-
 .gb-empty { font-size: 13px; margin: var(--space-2) 0; }
 .gb-empty p { margin: 0 0 2px; }
-.gp-form-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; }
-.gp-form-row input[type="file"] { max-width: 100%; font-size: 13px; }
-
 /* Workers */
 .agents-page > .ov-entry:first-of-type, .settings-page > .ov-entry:first-of-type { border-top: 0; padding-top: 4px; }
 .agents-page .ov-entry, .settings-page .ov-entry { padding: 16px 0; }
@@ -2341,7 +2381,6 @@ td .state-chip[class] {
 .recipe-card { border: 1px solid var(--border-hairline); border-radius: var(--radius-md); background: var(--bg-surface); padding: var(--space-5); margin: 0; }
 .recipe-title { margin: 0 0 6px; font-size: 16px; line-height: 1.4; font-weight: 600; }
 .recipe-meta { margin: 0 0 6px; font-size: 13px; color: var(--text-muted); }
-.recipe-card .gp-text-button { margin-top: 4px; }
 .recipe-import { margin-top: var(--space-4); }
 .recipe-import > .ov-label { margin-bottom: var(--space-2); }
 
@@ -2399,7 +2438,6 @@ td .state-chip[class] {
   .roles-table .role-action { text-align: left; }
   .role-editor-row > td { padding: var(--space-2); }
   .setup-step-list { gap: var(--space-3); }
-  .gp-text-button { min-height: 44px; }
   .setup-models summary { display: inline-block; min-height: 44px; line-height: 44px; }
 }
 
@@ -2602,10 +2640,10 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
 @media (pointer: coarse) {
   .br-glass-bar .nav-item,
   .br-chip,
-  .filter-chip,
-  .gp-action {
-    min-height: 44px;
-  }
+  .filter-chip {
+  min-height: 44px;
+  min-width: 44px;
+}
 }
 
 /* Solid fallbacks: no backdrop-filter support, reduced transparency,
@@ -2681,7 +2719,7 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
 /* d779820e web-accounts-leadership */
 /* Providers > Accounts tab + Agents > Workers Architect section
    (R-N02, DW-006/DW-007/DW-010/DW-024): guide table language, `.acc-`
-   prefix only; buttons/tables reuse `.gp-action`/`.gp-table` (R-H18),
+   prefix only; buttons/tables reuse the shared primitives,
    panels and tones reuse existing tokens. Narrow layouts stack. */
 .acc-panel { max-width: none; }
 .acc-stale { color: var(--text-muted); font-size: 13px; }
@@ -2693,8 +2731,6 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
 .acc-table th:nth-child(5) { width: 18%; }
 .acc-row-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .acc-add-toggle { margin-bottom: var(--space-3); }
-.acc-add-form { max-width: 420px; margin-bottom: var(--space-4); }
-.acc-add-form .gp-field + .gp-field { margin-top: 12px; }
 .acc-inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
 .acc-inline-form input[type="datetime-local"] {
   min-height: 32px;
@@ -2780,11 +2816,11 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
 
 @media (max-width: 720px) {
   .acc-fields { grid-template-columns: minmax(0, 1fr); }
-  .acc-add-form, .acc-add-candidate { max-width: none; }
+  .acc-add-candidate { max-width: none; }
   .acc-row-actions { justify-content: flex-start; }
   /* Guide phone pattern: `.gp-table` stays a fixed 720px scroller inside
      `.gp-wrap`; only cell content wraps (quota text, actions, since-time). */
-  .acc-table td[data-label="Quota"], .acc-table td.gp-actions { white-space: normal; overflow-wrap: anywhere; }
+  .acc-table td[data-label="Quota"], .acc-table td.row-actions { white-space: normal; overflow-wrap: anywhere; }
   .acc-since { display: block; }
 }
 
@@ -2870,23 +2906,6 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
   background: transparent;
   color: var(--accent-2);
   font-weight: 600;
-}
-.prj-register-btn {
-  margin-bottom: var(--space-3, 12px);
-  align-self: flex-start;
-}
-.prj-open-link {
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--accent-2);
-  font-weight: 600;
-  font-family: var(--font-mono);
-  cursor: pointer;
-  text-align: left;
-}
-.prj-open-link:hover {
-  text-decoration: underline;
 }
 /* Project tabs reuse the app's area-tab strip (.area-tabs/.area-tab
    above): the underline style lives there; selection is asserted via
@@ -2993,11 +3012,6 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
   gap: var(--space-2, 8px);
   max-width: 640px;
 }
-.prj-field {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
 .prj-label {
   font-weight: 600;
 }
@@ -3037,26 +3051,6 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
   color: var(--text-muted);
   font-size: 13px;
   font-style: normal;
-}
-.prj-primary {
-  background: var(--btn-primary-bg);
-  border-color: transparent;
-  color: #ffffff;
-  font-weight: 600;
-  align-self: flex-start;
-}
-.prj-primary:hover {
-  filter: brightness(1.08);
-}
-.prj-danger-btn {
-  border-color: var(--state-failed);
-  color: var(--state-failed);
-  background: var(--bg-surface);
-  font-weight: 600;
-  align-self: flex-start;
-}
-.prj-danger-btn:hover {
-  background: var(--state-failed-tint);
 }
 .prj-danger {
   border: 1px solid var(--state-failed);
@@ -3166,7 +3160,7 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
     flex-direction: column;
     align-items: stretch;
   }
-  .prj-primary, .prj-danger-btn {
+  .prj-back {
     align-self: stretch;
   }
 }
@@ -3189,23 +3183,6 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
   margin: 0 0 var(--space-4);
 }
 
-.kn-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-section);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-
-.kn-field-label {
-  font-size: var(--text-section);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-
 .kn-input,
 .kn-select {
   min-height: 36px;
@@ -3221,13 +3198,6 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
 
 .kn-input[type='search'] {
   min-width: min(320px, 70vw);
-}
-
-.kn-field-error {
-  color: var(--state-failed);
-  font-size: 0.85rem;
-  text-transform: none;
-  letter-spacing: normal;
 }
 
 .kn-check {
@@ -3247,28 +3217,6 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
    page ('Refresh catalogue' is the quiet secondary; 'Record reviewed
    entry' stays primary), and the overlay description sits under its
    heading instead of inline beside it in the flex form row. */
-.kn-btn-secondary {
-  padding: var(--space-1) var(--space-3);
-  min-height: 36px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.kn-btn-secondary:hover:not(:disabled) {
-  border-color: var(--accent-1);
-  color: var(--accent-1);
-}
-
-.kn-btn-secondary:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 .kn-form-heading {
   flex-basis: 100%;
   margin-bottom: var(--space-1);
@@ -3438,7 +3386,6 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
 .sec-view .ov-entry { border-top: 0; padding-top: 0; }
 .sec-view .ov-entry + .ov-entry { border-top: 1px solid var(--border-hairline); padding-top: var(--space-3); }
 .sec-mode { font-weight: 600; margin-bottom: var(--space-2); }
-.sec-primary { margin-top: var(--space-3); }
 .sec-danger { color: var(--danger); }
 /* R-N05 review correction 2: the bordered pairing panel keeps inner
    padding so text never touches the hairline — this rule must stay
@@ -3491,17 +3438,11 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
 button, input, select, summary {
   min-height: 40px;
 }
+.btn, .btn-ghost {
+  min-width: 40px;
+}
 input, textarea {
   min-height: 40px;
-}
-.gp-field input, .gp-field textarea, .gp-form > button {
-  min-height: 40px;
-}
-.gp-text-button, .gp-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  min-width: 40px;
 }
 .area-tab, .setup-step-nav-item {
   display: inline-flex;
@@ -3515,19 +3456,15 @@ input, textarea {
   min-height: 40px;
   min-width: 40px;
 }
-.filter-chip, .ov-chip, .history-window.ov-chip, .gp-action {
+.filter-chip, .ov-chip, .history-window.ov-chip {
   min-height: 40px;
   min-width: 40px;
   padding-top: 6px;
   padding-bottom: 6px;
 }
-.task-link, .ov-task-link {
+.ov-task-link {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
-  min-width: 40px;
-}
-.ov-more {
   min-height: 40px;
   min-width: 40px;
 }
@@ -3548,10 +3485,6 @@ input, textarea {
   min-width: 40px;
   min-height: 40px;
 }
-.prj-open-link {
-  min-width: 40px;
-  min-height: 40px;
-}
 .kn-input,
 .kn-select {
   min-height: 40px;
@@ -3560,14 +3493,14 @@ input, textarea {
   button, input, select, summary, textarea {
     min-height: 44px;
   }
-  .gp-field input, .gp-form > button {
-    min-height: 44px;
-  }
-  .gp-text-button, .gp-link, .area-tab, .setup-step-nav-item,
+  .area-tab, .setup-step-nav-item,
   .header-overflow > button, .project-trigger, .palette-trigger, .theme-toggle,
-  .filter-chip, .ov-chip, .history-window.ov-chip, .gp-action,
-  .task-link, .ov-task-link, .dropdown-item, .ov-more {
+  .filter-chip, .ov-chip, .history-window.ov-chip,
+  .ov-task-link, .dropdown-item {
     min-height: 44px;
+    min-width: 44px;
+  }
+  .btn, .btn-ghost {
     min-width: 44px;
   }
   /* Whole-row tap target (WD-06): rows are cards on phones; the row
@@ -3580,7 +3513,7 @@ input, textarea {
   }
   /* R-N12 (RD-01/RD-02): the 44px phone floor is two-dimensional —
      widen the menu/open hit areas too, not just their height. */
-  .lc-menu-button, .prj-open-link {
+  .lc-menu-button {
     min-width: 44px;
     min-height: 44px;
   }

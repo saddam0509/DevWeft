@@ -7,6 +7,7 @@ import { BAND_LABELS, bandOf, stateSegments, type Band, type HistoryTransition }
 import { STATE_LABELS } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
 import { absoluteTime } from './time.ts';
+import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -137,7 +138,7 @@ export function HistoryPanel(p: HistoryPanelProps): ReactElement {
       h('div', { key: 'ctl', className: 'history-controls' },
         h('div', { role: 'group', 'aria-label': 'History window', className: 'history-windows' },
           HISTORY_WINDOWS.map((w) => h('button', { key: w.label, type: 'button', className: 'history-window ov-chip', 'aria-pressed': p.windowMs === w.ms, onClick: () => p.onWindow(w.ms) }, w.label))),
-        h('button', { type: 'button', className: 'history-toggle gp-text-button', 'aria-expanded': table, onClick: () => setTable(!table) }, table ? 'Hide data table' : 'Show data table')),
+        h('button', { type: 'button', className: 'btn btn-ghost history-toggle', 'aria-expanded': table, onClick: () => setTable(!table) }, table ? 'Hide data table' : 'Show data table')),
       p.transitions === null
         ? h('p', { key: 'loading', className: 'note', role: 'status' }, p.failure ? p.failure.message : 'Loading…')
         : list.length === 0
@@ -151,7 +152,7 @@ export function HistoryPanel(p: HistoryPanelProps): ReactElement {
           h('thead', null, h('tr', null, ['Time', 'Task', 'Transition', 'Reason'].map((c) => h('th', { key: c, scope: 'col' }, c)))),
           h('tbody', null, list.map((t) => h('tr', { key: t.id },
             h('td', { 'data-label': 'Time' }, h('time', { dateTime: new Date(t.at).toISOString() }, absoluteTime(t.at))),
-            h('td', { 'data-label': 'Task', className: 'task-id' }, p.onOpenTask ? h('button', { type: 'button', className: 'task-link', onClick: () => p.onOpenTask?.(t.taskId) }, t.taskId) : t.taskId),
+            h('td', { 'data-label': 'Task', className: 'task-id' }, p.onOpenTask ? h('button', { type: 'button', className: btnClass('ghost'), onClick: () => p.onOpenTask?.(t.taskId) }, t.taskId) : t.taskId),
             h('td', { 'data-label': 'Transition' }, `${labelOf(t.from)} → ${labelOf(t.to)}`),
             h('td', { 'data-label': 'Reason', className: 'agents-reason' }, t.reason ?? '—')))))) : null,
     ];

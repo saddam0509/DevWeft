@@ -20,6 +20,7 @@ import {
   type RecipePlan,
   type RecipeSummary,
 } from './recipes.ts';
+import { PageHeader, ModalDialog, EmptyStateView, btnClass } from './primitives-view.ts';
 
 export interface RecipesViewProps {
   recipes: RecipeSummary[] | null;
@@ -58,6 +59,10 @@ export interface RecipesViewProps {
   onFile?: (file: { name: string; text: string }) => void;
   onImport?: () => void;
   onDismissImport?: () => void;
+  /** Import modal open state (container-owned). */
+  importOpen?: boolean;
+  onOpenImport?: () => void;
+  onCloseImport?: () => void;
 }
 
 const h = createElement;
@@ -69,7 +74,7 @@ function failurePanel(failure: FailureState, onRetry?: () => void): ReactElement
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable && onRetry) {
-    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
   }
   return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
 }
@@ -128,7 +133,7 @@ function detailBlock(detail: Recipe, props: RecipesViewProps): ReactElement {
   }
   if (props.scopes.includes('local')) {
     children.push(
-      h('button', { key: 'plan', type: 'button', className: 'btn-primary', disabled: props.planning === true, onClick: () => props.onPlan?.(detail.id) },
+      h('button', { key: 'plan', type: 'button', className: btnClass('primary'), disabled: props.planning === true, onClick: () => props.onPlan?.(detail.id) },
         props.planning ? 'Planning…' : `Plan changes for ${detail.id}`),
     );
   } else {
@@ -146,13 +151,13 @@ function detailBlock(detail: Recipe, props: RecipesViewProps): ReactElement {
       h('label', { key: 'overlay-label' },
         h('input', { type: 'checkbox', checked: props.confirmOverlay === true, disabled: props.applying === true, onChange: (e: { target: { checked: boolean } }) => props.onConfirmOverlay?.(e.target.checked) }),
         ' Also write the reviewed overlay entries (your explicit confirmation)'),
-      h('button', { key: 'confirm', type: 'button', className: 'btn-primary', autoFocus: true, disabled: props.applying === true, onClick: () => props.onConfirmApply?.() },
+      h('button', { key: 'confirm', type: 'button', className: btnClass('primary'), autoFocus: true, disabled: props.applying === true, onClick: () => props.onConfirmApply?.() },
         props.applying ? 'Applying…' : 'Confirm apply'),
       h('button', { key: 'cancel', type: 'button', disabled: props.applying === true, onClick: () => props.onCancelApply?.() }, 'Cancel'),
     ];
     children.push(h('div', { key: 'confirm', className: 'apply-confirm' }, confirmChildren));
   } else if (props.plan && props.scopes.includes('local')) {
-    children.push(h('button', { key: 'begin', type: 'button', className: 'btn-primary', onClick: () => props.onBeginApply?.() }, `Apply ${detail.id}`));
+    children.push(h('button', { key: 'begin', type: 'button', className: btnClass('primary'), onClick: () => props.onBeginApply?.() }, `Apply ${detail.id}`));
   }
   if (props.applyFailure) {
     children.push(h('p', { key: 'apply-failure', role: 'alert', className: 'save-refusal' }, props.applyFailure));
@@ -172,9 +177,8 @@ function detailBlock(detail: Recipe, props: RecipesViewProps): ReactElement {
 function importBlock(props: RecipesViewProps): ReactElement {
   const preview = props.importPreview;
   const children: ReactNode[] = [
-    h('h3', { key: 'h', className: 'ov-label ov-caps' }, 'Import a recipe from a file'),
-    h('div', { key: 'row', className: 'gp-form-row' },
-    h('label', { key: 'label', htmlFor: 'recipe-import-file' }, 'Recipe JSON file'),
+    h('div', { key: 'row', className: 'field' },
+    h('label', { key: 'label', htmlFor: 'recipe-import-file', className: 'field-label' }, 'Recipe JSON file'),
     h('input', {
       key: 'file',
       id: 'recipe-import-file',
@@ -187,7 +191,7 @@ function importBlock(props: RecipesViewProps): ReactElement {
         void file.text().then((text) => props.onFile?.({ name: file.name, text }));
       },
     })),
-    h('p', { key: 'note', id: 'recipe-import-note', className: 'ov-note' }, 'The file is previewed here first; nothing is sent until you confirm the import. The server validates the full schema on import.'),
+    h('p', { key: 'note', id: 'recipe-import-note', className: 'field-hint' }, 'The file is previewed here first; nothing is sent until you confirm the import. The server validates the full schema on import.'),
   ];
   if (props.importFileName) {
     children.push(h('p', { key: 'file-name' }, `File: ${props.importFileName}`));
@@ -201,7 +205,7 @@ function importBlock(props: RecipesViewProps): ReactElement {
         h('p', null, `id ${preview.id || '(missing)'} · for ${preview.audience || '(unknown)'} · ${preview.costClass || '(unknown)'} · evidence ${preview.evidenceDate || '(none)'}`),
         h('p', null, `Requires ${preview.requiresCount} item(s) · sets config keys: ${preview.configKeys.length > 0 ? preview.configKeys.join(', ') : '(none)'} · ${preview.rolesAssignments} role assignment(s) · ${preview.overlayEntries} overlay entr${preview.overlayEntries === 1 ? 'y' : 'ies'}`),
       ),
-      h('button', { key: 'import', type: 'button', className: 'btn-primary', disabled: props.importing === true, onClick: () => props.onImport?.() },
+      h('button', { key: 'import', type: 'button', className: btnClass('primary'), disabled: props.importing === true, onClick: () => props.onImport?.() },
         props.importing ? 'Importing…' : 'Import this recipe'),
       h('button', { key: 'dismiss', type: 'button', disabled: props.importing === true, onClick: () => props.onDismissImport?.() }, 'Dismiss'),
     );
@@ -209,15 +213,22 @@ function importBlock(props: RecipesViewProps): ReactElement {
   if (props.importFailure) {
     children.push(h('p', { key: 'import-failure', role: 'alert', className: 'save-refusal' }, props.importFailure));
   }
-  return h('section', { className: 'ov-entry recipe-import', 'aria-labelledby': 'recipes-import-heading' },
-    h('span', { className: 'sr-only', id: 'recipes-import-heading' }, 'Import a recipe'),
-    children,
-  );
+  children.push(h('div', { key: 'acts', className: 'modal-actions' },
+    h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: () => props.onCloseImport?.() }, 'Cancel')));
+  return h(ModalDialog, {
+    labelledBy: 'recipes-import-heading',
+    title: 'Import a recipe',
+    onClose: () => props.onCloseImport?.(),
+  }, h('div', null, children));
 }
 
 export function RecipesView(props: RecipesViewProps): ReactElement {
   const { recipes, failure, notice = null, detail, detailFailure, detailLoading = false, openedId } = props;
-  const heading = h('h2', { id: 'recipes-heading', className: 'page-title' }, 'Recipes');
+  const heading = h(PageHeader, {
+    id: 'recipes-heading',
+    title: 'Recipes',
+    primary: { label: 'Import recipe', onClick: () => props.onOpenImport?.() },
+  });
 
   if (failure) {
     return h('div', null, heading, failurePanel(failure, props.onRetry));
@@ -232,12 +243,11 @@ export function RecipesView(props: RecipesViewProps): ReactElement {
   const body: ReactNode[] = [];
   if (notice) body.push(h('p', { key: 'notice', role: 'status' }, notice));
   if (recipes.length === 0) {
-    body.push(
-      h('div', { key: 'empty', className: 'empty-state', role: 'status' },
-        h('p', null, RECIPES_EMPTY_MESSAGE),
-        h('p', { className: 'empty-hint' }, h('code', null, RECIPES_EMPTY_HINT)),
-      ),
-    );
+    body.push(h(EmptyStateView, {
+      key: 'empty',
+      message: RECIPES_EMPTY_MESSAGE,
+      hint: RECIPES_EMPTY_HINT,
+    }));
   } else {
     body.push(
       h('div', { key: 'grid', className: 'recipes-grid' },
@@ -248,9 +258,9 @@ export function RecipesView(props: RecipesViewProps): ReactElement {
             h('h3', { key: 'name', className: 'recipe-title' }, lines[0]),
             h('p', { key: 'meta', className: 'recipe-meta' }, lines[1]),
             h('p', { key: 'req', className: 'recipe-meta' }, `Requires: ${requiresLabel}`),
-            h('button', { key: 'open', type: 'button', className: 'gp-text-button', 'aria-label': `Details for ${r.id}`, 'aria-expanded': openedId === r.id, onClick: () => props.onOpen?.(r.id) }, openedId === r.id ? 'Close details' : 'Details'),
+            h('button', { key: 'open', type: 'button', className: btnClass('ghost'), 'aria-label': `Details for ${r.id}`, 'aria-expanded': openedId === r.id, onClick: () => props.onOpen?.(r.id) }, openedId === r.id ? 'Close details' : 'Details'),
           ];
-          return h('article', { key: r.id, className: 'recipe-card' }, cardChildren);
+          return h('article', { key: r.id, className: 'recipe-card', onClick: () => props.onOpen?.(r.id) }, cardChildren);
         }),
       ),
     );
@@ -263,13 +273,13 @@ export function RecipesView(props: RecipesViewProps): ReactElement {
     body.push(
       h('div', { key: 'detail-failure', role: 'status' },
         h('span', null, `${detailFailure.message} `),
-        detailFailure.retryable && props.onRetry ? h('button', { type: 'button', onClick: props.onRetry }, 'Retry') : null,
+        detailFailure.retryable && props.onRetry ? h('button', { type: 'button', className: btnClass('secondary'), onClick: props.onRetry }, 'Retry') : null,
       ),
     );
   }
   if (detail) body.push(h('div', { key: 'detail' }, detailBlock(detail, props)));
 
-  body.push(h('div', { key: 'import' }, importBlock(props)));
+  if (props.importOpen === true) body.push(importBlock(props));
 
   return h('section', { className: 'panel', 'aria-labelledby': 'recipes-heading' },
     heading,

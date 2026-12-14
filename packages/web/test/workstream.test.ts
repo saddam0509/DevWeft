@@ -84,8 +84,8 @@ test('dependency flow: Plan, Implement, Review; only the active stage carries th
   assert.match(html, /DEPENDENCY FLOW|Dependency flow/);
   assert.equal((html.match(/ov-node-active/g) ?? []).length, 1);
   assert.match(html, /ov-node-active[^>]*>Implement</);
-  // R-H20: edges carry .br-edge and dash-flow only while live.
-  assert.equal((html.match(/class="ov-edge br-edge"/g) ?? []).length, 2);
+  // web-ui-consistency 3.13: decorative flow arrows are gone.
+  assert.doesNotMatch(html, /ov-edge/);
   assert.match(html, /ov-flow br-flow-live/, 'running work puts the flow live');
   assert.doesNotMatch(html, />\s*3\s*</);
 });

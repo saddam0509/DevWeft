@@ -8,6 +8,7 @@
 import { createElement, type ReactElement } from 'react';
 import { X } from 'lucide-react';
 import type { TaskTemplateView, NewTaskFields } from './task-templates.ts';
+import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -48,7 +49,7 @@ export function NewTaskDialog({
     };
     return h(
       'div',
-      { key, className: 'new-task-field' },
+      { key, className: 'field' },
       h('label', { htmlFor: controlId }, label),
       control === 'input' ? h('input', { ...common, type: 'text' }) : h('textarea', common),
     );
@@ -87,7 +88,7 @@ export function NewTaskDialog({
         : null,
       h(
         'div',
-        { key: 'template', className: 'new-task-field' },
+        { key: 'template', className: 'field' },
         h('label', { htmlFor: 'new-task-template' }, 'Template'),
         h(
           'select',
@@ -112,13 +113,13 @@ export function NewTaskDialog({
         { key: 'actions', className: 'new-task-actions' },
         h(
           'button',
-          { type: 'submit', className: 'btn-primary', disabled: submitting },
+          { type: 'submit', className: btnClass('primary'), disabled: submitting },
           submitting ? 'Creating…' : 'Create task',
         ),
         onSaveDraft
           ? h(
               'button',
-              { type: 'button', className: 'btn-secondary', disabled: submitting, onClick: onSaveDraft },
+              { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onSaveDraft },
               'Save as draft',
             )
           : null,
@@ -138,7 +139,7 @@ export function NewTaskButton({ onClick, disabled }: { onClick: () => void; disa
     'button',
     {
       type: 'button',
-      className: 'btn-primary new-task-button',
+      className: btnClass('primary', 'new-task-button'),
       onClick,
       disabled: disabled ?? false,
     },

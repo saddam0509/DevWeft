@@ -23,6 +23,7 @@ import {
 } from './dashboard.ts';
 import { taskTitle, workstreamRows } from './tasks-model.ts';
 import { statusToneOf } from './status-tone.ts';
+import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
 export const WORKSTREAM_LIMIT = 8;
@@ -39,14 +40,18 @@ export function OverviewStats({ metrics, onDrill }: {
   onDrill?: (state: string) => void;
 }): ReactElement {
   return h('div', { className: 'ov-stats', role: 'group', 'aria-label': 'Overview metrics' },
-    metrics.map((m) => h('button', {
-      key: m.key,
-      type: 'button',
-      className: `ov-stat ov-stat-${m.key} br-glass`,
-      disabled: !onDrill,
-      'aria-label': `${m.label}: ${m.value === null ? 'unknown' : m.display}`,
-      onClick: () => onDrill?.(m.drillState),
-    }, h('span', { className: 'ov-label' }, m.label), h('strong', { className: 'ov-value' }, m.display))));
+    metrics.map((m) => onDrill
+      ? h('button', {
+          key: m.key,
+          type: 'button',
+          className: `ov-stat ov-stat-${m.key} br-glass`,
+          'aria-label': `${m.label}: ${m.value === null ? 'unknown' : m.display}`,
+          onClick: () => onDrill(m.drillState),
+        }, h('span', { className: 'ov-label' }, m.label), h('strong', { className: 'ov-value' }, m.display))
+      : h('div', {
+          key: m.key,
+          className: `ov-stat ov-stat-${m.key} br-glass`,
+        }, h('span', { className: 'ov-label' }, m.label), h('strong', { className: 'ov-value' }, m.display))));
 }
 
 export function DependencyFlow({ stages, onDrill }: {
@@ -54,17 +59,28 @@ export function DependencyFlow({ stages, onDrill }: {
   onDrill?: (state: string) => void;
 }): ReactElement {
   const nodes: ReactElement[] = [];
-  stages.forEach((s, i) => {
-    if (i > 0) nodes.push(h('span', { key: `e${i}`, className: 'ov-edge br-edge', 'aria-hidden': 'true' }, '→'));
-    nodes.push(h('button', {
-      key: s.key,
-      type: 'button',
-      className: s.active ? 'ov-node ov-node-active' : 'ov-node',
-      disabled: !onDrill,
-      'aria-current': s.active ? 'step' : undefined,
-      'aria-label': `${s.label}: ${s.value === null ? 'unknown' : `${s.value} task${s.value === 1 ? '' : 's'}`}`,
-      onClick: () => onDrill?.(s.drillState),
-    }, s.label));
+  stages.forEach((s) => {
+    const accessible = `${s.label}: ${s.value === null ? 'unknown' : `${s.value} task${s.value === 1 ? '' : 's'}`}`;
+    if (s.value === null || !onDrill) {
+      // Unknown stage (or no drill): plain text — never a disabled button
+      // masquerading as a control (3.13). Counts carry the accessible name.
+      nodes.push(h('span', {
+        key: s.key,
+        className: s.active ? 'ov-node ov-node-active' : 'ov-node',
+        'aria-current': s.active ? 'step' : undefined,
+        role: 'group',
+        'aria-label': accessible,
+      }, s.label));
+    } else {
+      nodes.push(h('button', {
+        key: s.key,
+        type: 'button',
+        className: s.active ? 'ov-node ov-node-active' : 'ov-node',
+        'aria-current': s.active ? 'step' : undefined,
+        'aria-label': accessible,
+        onClick: () => onDrill(s.drillState),
+      }, s.label));
+    }
   });
   // R-H20: edges dash-flow ONLY while Implement work is really
   // running (leased/running > 0 surfaces as the active stage).
@@ -122,7 +138,7 @@ export function WorkstreamTable({
       ))),
     ),
     onViewAll
-      ? h('button', { type: 'button', className: 'ov-more', onClick: onViewAll }, `View all ${total} tasks`)
+      ? h('button', { type: 'button', className: btnClass('secondary'), onClick: onViewAll }, `View all ${total} tasks`)
       : null,
   );
 }
@@ -202,7 +218,7 @@ export function OverviewRail({
       ? `TokenEconomizer · ${teSessions} session${teSessions === 1 ? '' : 's'} measured`
       : 'TokenEconomizer · not reporting',
     te.length === 0 && onOpenSetupPlugins
-      ? h('button', { type: 'button', className: 'ov-more ov-inline', onClick: onOpenSetupPlugins }, 'Set up')
+      ? h('button', { type: 'button', className: btnClass('secondary'), onClick: onOpenSetupPlugins }, 'Set up')
       : null);
 
   return h('aside', { className: 'ov-rail br-glass', 'aria-label': 'Needs attention, architect and providers' },

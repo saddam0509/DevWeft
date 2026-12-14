@@ -68,12 +68,15 @@ test('locked encrypted-file status is visible with guidance', { skip: available 
 });
 
 test('secret, export and import fields are labelled password inputs', { skip: available ? false : SKIP_MSG }, async () => {
-  const html = await renderView({ status: STATUS, keys: [KEY], failure: null, scopes: ['local'] });
-  assert.match(html, /<label[^>]*for="vault-secret"[^>]*>Secret<\/label>/);
-  assert.match(html, /<input[^>]*id="vault-secret"[^>]*type="password"/);
-  assert.match(html, /<label[^>]*for="vault-export-passphrase"[^>]*>Export passphrase<\/label>/);
-  assert.match(html, /<label[^>]*for="vault-import-passphrase"[^>]*>Import passphrase<\/label>/);
-  assert.doesNotMatch(html, new RegExp(SECRET.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  // Add/transfer are tool modals (3.3): render each open.
+  const add = await renderView({ status: STATUS, keys: [KEY], failure: null, scopes: ['local'], dialog: 'add', onCloseDialog: () => undefined });
+  assert.match(add, /role="dialog"/);
+  assert.match(add, /<label[^>]*for="vault-secret"[^>]*>Secret/);
+  assert.match(add, /<input[^>]*id="vault-secret"[^>]*type="password"/);
+  const transfer = await renderView({ status: STATUS, keys: [KEY], failure: null, scopes: ['local'], dialog: 'transfer', onCloseDialog: () => undefined });
+  assert.match(transfer, /<label[^>]*for="vault-export-passphrase"[^>]*>Export passphrase/);
+  assert.match(transfer, /<label[^>]*for="vault-import-passphrase"[^>]*>Import passphrase/);
+  assert.doesNotMatch(transfer, new RegExp(SECRET.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
 
 test('remove shows a confirmation naming the key before any DELETE (scenario: Remove requires confirmation before DELETE)', { skip: available ? false : SKIP_MSG }, async () => {
@@ -95,5 +98,5 @@ test('without local scope the vault is read-only — no mutation controls (scena
   assert.doesNotMatch(html, /<input[^>]*id="vault-secret"/);
   assert.doesNotMatch(html, /Verify/);
   assert.doesNotMatch(html, /Remove/);
-  assert.doesNotMatch(html, /Add key/);
+  assert.doesNotMatch(html, /Add a key/);
 });

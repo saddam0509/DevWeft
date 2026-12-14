@@ -127,7 +127,7 @@ export function EmptyState({
       <p>{message}</p>
       {hint ? <p className="empty-hint"><code>{hint}</code></p> : null}
       {actionLabel && onAction ? (
-        <button type="button" className="btn-primary" onClick={onAction}>{actionLabel}</button>
+        <button type="button" className="btn btn-primary" onClick={onAction}>{actionLabel}</button>
       ) : null}
     </div>
   );

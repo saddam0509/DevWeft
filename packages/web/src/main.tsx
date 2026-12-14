@@ -146,9 +146,7 @@ import { ProvidersHub } from './providers-hub.tsx';
 import { AccountsHub } from './accounts-hub.tsx';
 import { initialTheme } from './theme.ts';
 import { readStoredProject, rememberProject } from './projects.ts';
-import { EmptyState } from './primitives.tsx';
-import { BrandIcon } from './brand.ts';
-import { ListTodo } from 'lucide-react';
+import { EmptyStateView, ModalDialog } from './primitives-view.ts';
 import { transitionFor, SPRING_PRESETS } from './motion.ts';
 import './styles.css';
 
@@ -371,6 +369,7 @@ function ApprovalsView({
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   // R-N01: request-changes note draft for the confirmation row.
   const [requestChangesNote, setRequestChangesNote] = useState('');
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
   const canReviewLocally = scopes.includes('local');
   const pending = (tasks ?? []).filter((t) => t.status === 'awaiting-review');
@@ -510,6 +509,8 @@ function ApprovalsView({
       onConfirmRequestChanges={(taskId, note) => void confirmRequestChanges(taskId, note)}
       requestChangesNote={requestChangesNote}
       onRequestChangesNoteChange={setRequestChangesNote}
+      openMenuId={openMenuId}
+      onToggleMenu={setOpenMenuId}
       diff={pending.map((t) => (confirming?.taskId === t.id ? <DiffViewer key={`diff-${t.id}`} taskId={t.id} /> : null))}
     />
   );
@@ -873,12 +874,12 @@ function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void
       />
       {confirming?.command === 'activate' ? (
         <section className="panel" aria-label="Activation inputs">
-          <label className="kn-field">
-            <span>Task id</span>
+          <label className="field">
+            <span className="field-label">Task id</span>
             <input className="kn-input" type="text" value={activateInputs.taskId} onChange={(e) => setActivateInputs((p) => ({ ...p, taskId: e.target.value }))} />
           </label>
-          <label className="kn-field">
-            <span>Checkout path</span>
+          <label className="field">
+            <span className="field-label">Checkout path</span>
             <input className="kn-input" type="text" value={activateInputs.checkoutPath} onChange={(e) => setActivateInputs((p) => ({ ...p, checkoutPath: e.target.value }))} />
           </label>
         </section>
@@ -907,6 +908,7 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [overlayOpen, setOverlayOpen] = useState(false);
 
   const reload = useCallback(async () => {
     const [modelsResult, overlayResult, statusResult] = await Promise.all([
@@ -950,6 +952,7 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
     say(result.ok ? 'Reviewed overlay entry recorded.' : result.failure.message);
     if (result.ok) {
       setForm({ provider: '', model: '', access: 'api-key', toolCall: true, trainsOnPrompts: false, costInput: '', costOutput: '', context: '', evidence: '' });
+      setOverlayOpen(false);
       void reload();
     }
   }, [form, reload, say]);
@@ -971,6 +974,9 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
       onRefresh={() => void onRefresh()}
       onFormChange={(next) => { setForm(next); setFormIssues({}); }}
       onOverlaySubmit={() => void onOverlaySubmit()}
+      overlayOpen={overlayOpen}
+      onOpenOverlay={() => setOverlayOpen(true)}
+      onCloseOverlay={() => setOverlayOpen(false)}
     />
   );
 }
@@ -1198,6 +1204,7 @@ function RecipesContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [importFailure, setImportFailure] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   // M10-04 review correction: responses are tied to the current
   // selection by token, and Apply is single-flight synchronously.
   const selectionRef = useRef(createSelectionToken());
@@ -1379,6 +1386,9 @@ function RecipesContainer({ onNotice }: { onNotice: (text: string) => void }) {
       onFile={(file) => void onFile(file)}
       onImport={() => void doImport()}
       onDismissImport={() => { setImportPreview(null); setImportText(null); setImportFileName(null); setImportFailure(null); }}
+      importOpen={importOpen}
+      onOpenImport={() => setImportOpen(true)}
+      onCloseImport={() => setImportOpen(false)}
     />
   );
 }
@@ -1593,11 +1603,7 @@ function TasksView({
         <section className="panel tasks-panel" aria-labelledby="tasks-heading">
           <h2 id="tasks-heading">Tasks</h2>
           {newTaskButton}
-          <EmptyState
-            icon={projectId ? <ListTodo size={22} aria-hidden="true" /> : <BrandIcon size={96} />}
-            message={copy.message}
-            hint={copy.hint}
-          />
+          <EmptyStateView message={copy.message} hint={copy.hint} />
         </section>
         {newTaskDialog}
       </>
@@ -1645,7 +1651,7 @@ function TasksView({
               <p>
                 <button
                   type="button"
-                  className="btn-primary"
+                  className="btn btn-primary"
                   disabled={lifecycleNote.trim() === '' || setHas(lifecycleInFlight, `${confirmingLifecycle.task.id}:request-changes`)}
                   onClick={() => {
                     const { task, action } = confirmingLifecycle;
@@ -1656,14 +1662,14 @@ function TasksView({
                 >
                   Confirm request changes
                 </button>{' '}
-                <button type="button" onClick={() => setConfirmingLifecycle(null)}>Back</button>
+                <button type="button" onClick={() => setConfirmingLifecycle(null)}>Cancel</button>
               </p>
             </>
           ) : (
             <p>
               <button
                 type="button"
-                className="btn-primary"
+                className="btn btn-primary"
                 disabled={setHas(lifecycleInFlight, `${confirmingLifecycle.task.id}:${confirmingLifecycle.action.action}`)}
                 onClick={() => {
                   const { task, action } = confirmingLifecycle;
@@ -1673,7 +1679,7 @@ function TasksView({
               >
                 Confirm {confirmingLifecycle.action.action === 'delete' ? 'delete' : confirmingLifecycle.action.label.toLowerCase()}
               </button>{' '}
-              <button type="button" onClick={() => setConfirmingLifecycle(null)}>Back</button>
+              <button type="button" onClick={() => setConfirmingLifecycle(null)}>Cancel</button>
             </p>
           )}
         </div>
@@ -1977,50 +1983,52 @@ function TaskSheetActions({
           <p>
             <button
               type="button"
-              className="btn-primary"
+              className="btn btn-primary"
               disabled={inFlight || requestNote.trim() === ''}
               onClick={() => void sendLifecycle(confirmLifecycle, requestNote)}
             >
               {inFlight ? 'Sending…' : 'Confirm request changes'}
             </button>{' '}
-            <button type="button" disabled={inFlight} onClick={() => { setConfirmLifecycle(null); setRequestNote(''); }}>Back</button>
+            <button type="button" disabled={inFlight} onClick={() => { setConfirmLifecycle(null); setRequestNote(''); }}>Cancel</button>
           </p>
         </>
       ) : (
         <p>
           <button
             type="button"
-            className="btn-primary"
+            className="btn btn-primary"
             disabled={inFlight}
             onClick={() => void sendLifecycle(confirmLifecycle)}
           >
             {inFlight ? 'Sending…' : confirmLifecycle.action === 'delete' ? 'Confirm delete' : `Confirm ${confirmLifecycle.label.toLowerCase()}`}
           </button>{' '}
-          <button type="button" disabled={inFlight} onClick={() => setConfirmLifecycle(null)}>Back</button>
+          <button type="button" disabled={inFlight} onClick={() => setConfirmLifecycle(null)}>Cancel</button>
         </p>
       )}
     </div>
   ) : null;
 
   const editForm = showEdit ? (
-    <form
-      className="lc-edit-form"
-      onSubmit={(e) => { e.preventDefault(); void saveEdit(); }}
+    <ModalDialog
+      labelledBy={`lc-edit-heading-${task.id}`}
+      title={`Edit ${task.id}`}
+      onClose={() => onEditOpenChange?.(false)}
+      onSubmit={() => { void saveEdit(); }}
     >
-      <label htmlFor={`lc-edit-title-${task.id}`}>Title</label>
+      <label className="field-label" htmlFor={`lc-edit-title-${task.id}`}>Title</label>
       <input id={`lc-edit-title-${task.id}`} value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-      <label htmlFor={`lc-edit-objective-${task.id}`}>Objective</label>
+      <label className="field-label" htmlFor={`lc-edit-objective-${task.id}`}>Objective</label>
       <textarea id={`lc-edit-objective-${task.id}`} value={editObjective} onChange={(e) => setEditObjective(e.target.value)} />
-      <label htmlFor={`lc-edit-acceptance-${task.id}`}>Acceptance criteria</label>
+      <label className="field-label" htmlFor={`lc-edit-acceptance-${task.id}`}>Acceptance criteria</label>
       <textarea id={`lc-edit-acceptance-${task.id}`} value={editAcceptance} onChange={(e) => setEditAcceptance(e.target.value)} />
-      <label htmlFor={`lc-edit-role-${task.id}`}>Role</label>
+      <label className="field-label" htmlFor={`lc-edit-role-${task.id}`}>Role</label>
       <select id={`lc-edit-role-${task.id}`} value={editRole} onChange={(e) => setEditRole(e.target.value)}>
         <option value="">(unchanged)</option>
         <option value="worker">worker</option>
         <option value="architect">architect</option>
         <option value="reviewer">reviewer</option>
       </select>
-      <label htmlFor={`lc-edit-deps-${task.id}`}>Depends on (comma-separated task ids)</label>
+      <label className="field-label" htmlFor={`lc-edit-deps-${task.id}`}>Depends on (comma-separated task ids)</label>
       <input
         id={`lc-edit-deps-${task.id}`}
         value={editDependsOn}
@@ -2028,13 +2036,13 @@ function TaskSheetActions({
         placeholder="task ids, same project"
       />
       <p>
-        <button type="submit" className="btn-primary" disabled={editSaving}>
+        <button type="submit" className="btn btn-primary" disabled={editSaving}>
           {editSaving ? 'Saving…' : 'Save changes'}
         </button>{' '}
-        <button type="button" disabled={editSaving} onClick={() => onEditOpenChange?.(false)}>Back</button>
+        <button type="button" disabled={editSaving} onClick={() => onEditOpenChange?.(false)}>Cancel</button>
       </p>
       {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
-    </form>
+    </ModalDialog>
   ) : null;
 
   if (confirming) {
@@ -2047,7 +2055,7 @@ function TaskSheetActions({
         {lifecycleConfirmDialog}
         {editForm}
         <span>{label} </span>
-        <button type="button" className="btn-primary" autoFocus disabled={inFlight} onClick={confirmCurrent}>
+        <button type="button" className="btn btn-primary" autoFocus disabled={inFlight} onClick={confirmCurrent}>
           {inFlight ? 'Recording…' : 'Confirm'}
         </button>
         <button type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
@@ -2063,11 +2071,11 @@ function TaskSheetActions({
       {isReviewable ? (
         task.status === 'awaiting-review' ? (
           <>
-            <button type="button" className="btn-primary" onClick={() => beginConfirm('pass')}>Pass review {task.id}</button>
+            <button type="button" className="btn btn-primary" onClick={() => beginConfirm('pass')}>Pass review {task.id}</button>
             <button type="button" onClick={() => beginConfirm('fail')}>Fail review {task.id}</button>
           </>
         ) : (
-          <button type="button" className="btn-primary" onClick={() => beginConfirm('integrate')}>Integrate into ai/integration {task.id}</button>
+          <button type="button" className="btn btn-primary" onClick={() => beginConfirm('integrate')}>Integrate into ai/integration {task.id}</button>
         )
       ) : null}
       {refusal && !showEdit ? <p role="alert" className="review-refusal">{refusal}</p> : null}

@@ -19,6 +19,7 @@ import {
   type RolesConfig,
   type RolesPreview,
 } from './roles.ts';
+import { PageHeader, EmptyStateView, btnClass } from './primitives-view.ts';
 
 export interface RolesViewProps {
   roles: RolesConfig | null;
@@ -68,7 +69,7 @@ function failurePanel(failure: FailureState, onRetry?: () => void, headingId?: s
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable && onRetry) {
-    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
   }
   return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
 }
@@ -188,7 +189,7 @@ export function roleEditor(
         h('li', { key: i }, `${f.model}: ${f.eligible ? 'eligible' : f.reasons.join('; ') || 'ineligible'}`)))
     : null;
 
-  return h('div', { className: 'role-editor', role: 'group', 'aria-label': `Edit ${role}` },
+  return h('div', { className: 'role-editor', id: `roles-editor-${role}`, role: 'group', 'aria-label': `Edit ${role}` },
     h('p', { className: 'ov-label ov-caps' }, 'Chain'),
     chainChildren,
     h('div', { className: 'role-rules' }, rulesChildren),
@@ -230,7 +231,7 @@ function rolesTable(
       h('td', { className: 'role-action' },
         h('button', {
           type: 'button',
-          className: 'gp-text-button',
+          className: btnClass('ghost'),
           'aria-expanded': open,
           'aria-controls': editorId,
           'aria-label': open ? `Close the ${a.role} editor` : `${editable ? 'Edit' : 'Show'} ${a.role}`,
@@ -251,12 +252,27 @@ function rolesTable(
 export function RolesView(props: RolesViewProps): ReactElement {
   const {
     roles, draft, failure, saveFailure = null, saving = false, dirty = false, guardOpen = false,
-    scopes, candidates, preview, previewFailure, previewLoading = false, notice = null,
-    chainInputs, onRetry, onRetryPreview,
+    scopes, previewFailure, previewLoading = false, notice = null,
+    onRetry, onRetryPreview,
   } = props;
-  const [editing, setEditing] = useState<RoleId | null>(props.editing ?? null);
+  const [editingState, setEditingState] = useState<RoleId | null>(props.editing ?? null);
+  // Container-controlled when provided; the local toggle otherwise.
+  const editing = props.editing !== undefined ? props.editing : editingState;
+  const setEditing = (next: RoleId | null): void => setEditingState(next);
   const editable = scopes.includes('local');
-  const heading = h('h2', { id: 'roles-heading', className: 'page-title' }, 'Roles');
+  const heading = h(PageHeader, {
+    id: 'roles-heading',
+    title: 'Roles',
+    primary: editable
+      ? {
+          label: saving ? 'Saving…' : 'Save roles',
+          onClick: () => props.onSave?.(),
+          disabled: !dirty || saving,
+          title: !dirty ? 'No unsaved changes — Save unlocks after an edit.' : undefined,
+        }
+      : null,
+    children: h('span', { key: 'state', role: 'status', className: 'gp-sub' }, dirty ? 'Unsaved changes' : 'Saved roles shown'),
+  });
 
   if (failure) {
     return h('div', null, heading, failurePanel(failure, onRetry, 'roles-state-heading'));
@@ -288,12 +304,11 @@ export function RolesView(props: RolesViewProps): ReactElement {
     );
   }
   if (effective.assignments.length === 0) {
-    body.push(
-      h('div', { key: 'empty', className: 'empty-state', role: 'status' },
-        h('p', null, ROLES_EMPTY_MESSAGE),
-        h('p', { className: 'empty-hint' }, h('code', null, ROLES_EMPTY_HINT)),
-      ),
-    );
+    body.push(h(EmptyStateView, {
+      key: 'empty',
+      message: ROLES_EMPTY_MESSAGE,
+      hint: ROLES_EMPTY_HINT,
+    }));
   } else {
     body.push(h('div', { key: 'table' }, rolesTable(effective.assignments, editing, setEditing, editable, props)));
   }
@@ -303,8 +318,7 @@ export function RolesView(props: RolesViewProps): ReactElement {
   ];
   if (editable) {
     saveBarChildren.push(
-      h('button', { key: 'save', type: 'button', className: 'btn-primary', disabled: !dirty || saving, onClick: props.onSave }, saving ? 'Saving…' : 'Save roles'),
-      h('button', { key: 'reset', type: 'button', disabled: !dirty || saving, onClick: props.onReset }, 'Reset to saved'),
+      h('button', { key: 'reset', type: 'button', className: btnClass('secondary'), disabled: !dirty || saving, onClick: props.onReset }, 'Reset to saved'),
     );
   }
   body.push(h('div', { key: 'savebar', className: 'save-bar' }, saveBarChildren));
@@ -318,7 +332,7 @@ export function RolesView(props: RolesViewProps): ReactElement {
     previewNotes.push(
       h('p', { key: 'failure', role: 'status' }, `${previewFailure.message} `),
       previewFailure.retryable && onRetryPreview
-        ? h('button', { key: 'retry', type: 'button', onClick: onRetryPreview }, 'Retry preview')
+        ? h('button', { key: 'retry', type: 'button', className: btnClass('secondary'), onClick: onRetryPreview }, 'Retry preview')
         : null,
     );
   }

@@ -12,6 +12,7 @@ import { stateMeta, stateTone } from './dashboard.ts';
 import { statusToneOf } from './status-tone.ts';
 import { nextFollowUpId, taskAgeSource, taskTitle } from './tasks-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
+import { btnClass, RowMenu, type RowMenuItem } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -43,10 +44,27 @@ export interface ApprovalsTableProps {
   onRequestChangesNoteChange?: (note: string) => void;
   /** Diff viewer for the item under confirmation (container-owned). */
   diff?: ReactNode;
+  /** Row kebab state (container-owned; absent ⇒ menus closed). */
+  openMenuId?: string | null;
+  onToggleMenu?: (id: string | null) => void;
 }
 
-function action(label: string, ariaLabel: string, onClick: () => void): ReactElement {
-  return h('button', { key: label, type: 'button', className: 'gp-action', 'aria-label': ariaLabel, onClick }, label);
+/** Row kebab (3.2/D6) carrying the opener items for one approvals row. */
+function rowMenu(
+  taskId: string,
+  items: readonly RowMenuItem[],
+  open: boolean,
+  disabled: boolean,
+  onToggle: (id: string | null) => void,
+): ReactElement {
+  return h(RowMenu, {
+    label: `More actions for ${taskId}`,
+    open,
+    disabled,
+    items,
+    onToggle: () => onToggle(open ? null : taskId),
+    onClose: () => onToggle(null),
+  });
 }
 
 function head(): ReactElement {
@@ -60,6 +78,10 @@ function head(): ReactElement {
 
 export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
   const { pending, reviewed, canReviewLocally, confirming, inFlight, summaries } = props;
+  const openId = props.openMenuId ?? null;
+  const setOpenId = (id: string | null): void => {
+    props.onToggleMenu?.(id);
+  };
   const stamp = props.now ?? Date.now();
 
   const row = (t: TaskSummary, actions: ReactNode): ReactElement => {
@@ -77,7 +99,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
         dateTime: absolute === '' ? undefined : new Date(source as string | number).toISOString(),
         title: absolute || undefined,
       }, relativeTime(source, stamp))),
-      h('td', { className: 'gp-actions' }, actions),
+      h('td', { className: 'row-actions' }, actions),
     );
   };
 
@@ -85,7 +107,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     h('tr', { key, className: 'gp-confirm' }, h('td', { colSpan: 4 },
       h('span', null, text, ' '),
       // R-H20 loading state: spinner + aria-busy while in flight.
-      h('button', { type: 'button', className: 'btn-primary', autoFocus: true, disabled: inFlight, 'aria-busy': inFlight || undefined, onClick: onConfirm },
+      h('button', { type: 'button', className: btnClass('primary'), autoFocus: true, disabled: inFlight, 'aria-busy': inFlight || undefined, onClick: onConfirm },
         inFlight ? h('span', { className: 'br-spinner', 'aria-hidden': 'true' }) : null,
         inFlight ? ' ' : null,
         confirmLabel),
@@ -96,11 +118,14 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
   const pendingRows: ReactElement[] = [];
   for (const t of pending) {
     const idle = canReviewLocally && confirming?.taskId !== t.id;
-    pendingRows.push(row(t, idle
-      ? [action('Pass review', `Pass review ${t.id}`, () => props.onOpenReview(t.id, 'pass')),
-        action('Fail review', `Fail review ${t.id}`, () => props.onOpenReview(t.id, 'fail')),
-        action('Request changes', `Request changes ${t.id}`, () => props.onOpenRequestChanges?.(t.id))]
-      : null));
+    const pendingItems: RowMenuItem[] = [
+      { label: `Pass review ${t.id}`, onSelect: () => props.onOpenReview(t.id, 'pass') },
+      { label: `Fail review ${t.id}`, onSelect: () => props.onOpenReview(t.id, 'fail') },
+    ];
+    if (props.onOpenRequestChanges) {
+      pendingItems.push({ label: `Request changes ${t.id}`, onSelect: () => props.onOpenRequestChanges?.(t.id) });
+    }
+    pendingRows.push(row(t, idle ? rowMenu(t.id, pendingItems, openId === t.id, inFlight, setOpenId) : null));
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'review') {
       const verdict = confirming.verdict;
       pendingRows.push(confirmRow(`${t.id}-confirm`,
@@ -125,7 +150,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
           ' ',
           h('button', {
             type: 'button',
-            className: 'btn-primary',
+            className: btnClass('primary'),
             disabled: inFlight || !noteReady,
             onClick: () => props.onConfirmRequestChanges(t.id, note),
           }, inFlight ? 'Sending…' : 'Confirm request changes'),
@@ -139,7 +164,10 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
   const reviewedRows: ReactElement[] = [];
   for (const t of reviewed) {
     const idle = canReviewLocally && confirming?.taskId !== t.id;
-    reviewedRows.push(row(t, idle ? action('Integrate into ai/integration', `Integrate into ai/integration ${t.id}`, () => props.onOpenIntegrate(t.id)) : null));
+    const reviewedItems: RowMenuItem[] = [
+      { label: `Integrate into ai/integration ${t.id}`, onSelect: () => props.onOpenIntegrate(t.id) },
+    ];
+    reviewedRows.push(row(t, idle ? rowMenu(t.id, reviewedItems, openId === t.id, inFlight, setOpenId) : null));
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'integrate') {
       reviewedRows.push(confirmRow(`${t.id}-confirm`,
         `Integrate ${t.id} into ai/integration? This merges the reviewed task branch into ai/integration; it is not a protected-branch merge approval.`,

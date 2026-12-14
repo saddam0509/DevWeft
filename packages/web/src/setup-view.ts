@@ -27,6 +27,7 @@ import {
   type SetupStepId,
 } from './setup-model.ts';
 import { wizardSteps } from './setup-model.ts';
+import { btnClass } from './primitives-view.ts';
 
 export interface SetupWizardViewProps {
   step: SetupStepId;
@@ -88,6 +89,10 @@ export interface SetupWizardViewProps {
   onConfirmInstall: () => void;
   onCancelInstall: () => void;
   onOpenVault: () => void;
+  /** Real refetches for the per-step failure panels (3.11) — never goToStep(current). */
+  onRetryRecipes?: () => void;
+  onRetryPlugins?: () => void;
+  onRetryPreview?: () => void;
 }
 
 const h = createElement;
@@ -98,7 +103,7 @@ function failureBlock(failure: FailureState, onRetry?: (() => void) | undefined,
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable && onRetry) {
-    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, retryLabel));
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, retryLabel));
   }
   return h('div', { className: 'setup-failure', role: 'status' }, children);
 }
@@ -116,8 +121,13 @@ function skeleton(label: string): ReactElement {
 function stepNav(props: SetupWizardViewProps): ReactElement {
   const index = wizardSteps().indexOf(props.step);
   const states = setupStepStates(index, props.skipped, props.progress.done);
-  const items = states.map((s) =>
-    h(
+  const items = states.map((s) => {
+    // Future steps are not reachable yet: disabled with a visible
+    // reason, never an enabled no-op (3.11). Completed/skipped steps
+    // stay navigable; the current step is a plain label.
+    const reachable = s.state === 'done' || s.state === 'skipped' || s.state === 'current';
+    const reason = reachable ? undefined : 'Finish the current step to unlock this step.';
+    return h(
       'li',
       { key: s.id },
       h(
@@ -126,17 +136,21 @@ function stepNav(props: SetupWizardViewProps): ReactElement {
           type: 'button',
           className: 'setup-step-nav-item',
           'aria-current': s.state === 'current' ? 'step' : undefined,
-          'aria-label': `${s.label} (${s.state})`,
-          disabled: s.state === 'current',
+          'aria-label': reachable
+            ? `${s.label} (${s.state})`
+            : `${s.label} (${s.state}) — ${reason}`,
+          disabled: !reachable || s.state === 'current',
+          title: reason,
           onClick: () => props.onGoToStep(s.id),
         },
         h('span', { className: `setup-step-state setup-step-${s.state}`, 'aria-hidden': 'true' },
           s.state === 'done' ? '✓' : s.state === 'skipped' ? '→' : s.state === 'current' ? '●' : '○'),
         ' ',
         s.label,
+        !reachable ? h('span', { key: 'reason', className: 'setup-step-locked' }, ` — ${reason}`) : null,
       ),
-    ),
-  );
+    );
+  });
   return h(
     'nav',
     { className: 'setup-step-nav', 'aria-label': 'Setup progress' },
@@ -145,13 +159,21 @@ function stepNav(props: SetupWizardViewProps): ReactElement {
 }
 
 function stepFooter(props: SetupWizardViewProps, children: ReactNode[]): ReactElement {
+  // The final Done step has nowhere to advance to — omit Skip/Continue
+  // there instead of rendering dead controls (3.11).
+  const isFinalStep = props.step === 'done';
+  const footerChildren: ReactNode[] = [...children];
+  if (!isFinalStep) {
+    footerChildren.push(
+      h('button', { key: 'skip', type: 'button', className: btnClass('secondary'), onClick: props.onSkip }, 'Skip for now'),
+      h('button', { key: 'continue', type: 'button', className: btnClass('primary'), onClick: props.onContinue }, 'Continue'),
+    );
+  }
+  footerChildren.push(h('button', { key: 'start', type: 'button', className: btnClass('secondary'), onClick: props.onStartOver }, 'Start over'));
   return h(
     'div',
     { className: 'setup-step-footer' },
-    ...children,
-    h('button', { key: 'skip', type: 'button', onClick: props.onSkip }, 'Skip for now'),
-    h('button', { key: 'continue', type: 'button', className: 'btn-primary', onClick: props.onContinue }, 'Continue'),
-    h('button', { key: 'start', type: 'button', onClick: props.onStartOver }, 'Start over'),
+    footerChildren,
   );
 }
 
@@ -191,7 +213,7 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
           'button',
           {
             type: 'button',
-            className: 'gp-text-button',
+            className: btnClass('ghost'),
             'aria-expanded': !isCollapsed,
             'aria-controls': `setup-group-body-${key}`,
             onClick: () => props.onToggleSection(key),
@@ -208,7 +230,7 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
   const testButton = (id: string, name: string): ReactNode => props.canWrite
     ? h('button', {
         type: 'button',
-        className: 'gp-text-button',
+        className: btnClass('ghost'),
         disabled: props.testingId === id,
         onClick: () => props.onTestProvider(id),
         'aria-label': props.testingId === id ? `Testing ${name}…` : `Test ${name}`,
@@ -428,7 +450,7 @@ function recipeStep(props: SetupWizardViewProps): ReactElement {
     h('p', { key: 'intro' }, 'A recipe is a ready-made setup. You see every change it would make before anything is written.'),
   ];
   if (props.recipesFailure) {
-    children.push(h('div', { key: 'fail' }, failureBlock(props.recipesFailure, () => props.onGoToStep('recipe'), 'Retry recipes')));
+    children.push(h('div', { key: 'fail' }, failureBlock(props.recipesFailure, props.onRetryRecipes, 'Retry recipes')));
   } else if (props.recipes === null) {
     children.push(h('div', { key: 'load' }, skeleton('Loading recipes…')));
   } else if (props.recipes.length === 0) {
@@ -601,7 +623,7 @@ function pluginStep(props: SetupWizardViewProps): ReactElement {
     h('p', { key: 'intro' }, 'Optional plugins for your coding agents. DevWeft never installs silently — each install asks first and shows exactly what changes.'),
   ];
   if (props.pluginsFailure) {
-    children.push(h('div', { key: 'fail' }, failureBlock(props.pluginsFailure, () => props.onGoToStep('plugins'), 'Retry plugins')));
+    children.push(h('div', { key: 'fail' }, failureBlock(props.pluginsFailure, props.onRetryPlugins, 'Retry plugins')));
   } else if (props.plugins === null) {
     children.push(h('div', { key: 'load' }, skeleton('Loading agent plugin offers…')));
   } else if (props.plugins.length === 0) {
@@ -712,7 +734,7 @@ function doneStep(props: SetupWizardViewProps): ReactElement {
     h('p', { key: 'intro' }, 'Here is which model each role will use now — and why any role is blocked.'),
   ];
   if (props.previewFailure) {
-    children.push(h('div', { key: 'fail' }, failureBlock(props.previewFailure, () => props.onGoToStep('done'), 'Retry preview')));
+    children.push(h('div', { key: 'fail' }, failureBlock(props.previewFailure, props.onRetryPreview, 'Retry preview')));
   } else if (props.previewLoading || !props.preview) {
     children.push(h('div', { key: 'load' }, skeleton('Computing the roles preview…')));
   } else {

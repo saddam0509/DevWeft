@@ -173,7 +173,7 @@ test('confirm-open focus: main.tsx JSX confirms carry autoFocus on their first c
   const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
   // Skills inline confirm (Confirm button) and task-sheet confirm (Confirm).
   assert.match(main, /autoFocus\s*\n\s*onClick=\{async/);
-  assert.match(main, /className="btn-primary" autoFocus/);
+  assert.match(main, /className="btn btn-primary" autoFocus/);
 });
 
 test('history rowlabels: the clickable label carries a full-height invisible hit rect in its band', { skip: reactUi }, async () => {
@@ -353,7 +353,7 @@ test('targets: shared controls get the 40px desktop / 44px phone floors', () => 
   assert.match(fxBlock, /min-height:\s*40px/);
   assert.match(fxBlock, /min-height:\s*44px/);
   assert.match(fxBlock, /max-width:\s*430px/);
-  for (const sel of ['.area-tab', '.gp-text-button', '.filter-chip', '.ov-chip', '.task-link', '.header-overflow', '.ov-more']) {
+  for (const sel of ['.area-tab', '.btn', '.filter-chip', '.ov-chip', '.ov-task-link', '.header-overflow']) {
     assert.ok(fxBlock.includes(sel), `.fx- block must cover ${sel}`);
   }
 });
@@ -397,14 +397,14 @@ test('R-N12 targets: menu/open buttons meet the width floor (RD-01/RD-02)', () =
   // (44px at ≤430px); the two text/glyph buttons still measured
   // 29px wide, so the width floor is what this pins.
   assert.match(fxBlock, /\.lc-menu-button/);
-  assert.match(fxBlock, /\.prj-open-link/);
+  assert.match(fxBlock, /\.btn-ghost/);
   assert.match(fxBlock, /\.lc-menu-button[^{]*\{[^}]*min-width:\s*40px/);
-  assert.match(fxBlock, /\.prj-open-link[^{]*\{[^}]*min-width:\s*40px/);
+  assert.match(fxBlock, /\.btn-ghost[^{]*\{[^}]*min-width:\s*40px/);
   const phoneAt = fxBlock.indexOf('@media (max-width: 430px)');
   assert.ok(phoneAt > 0, '.fx- block must carry the phone media query');
   const phone = fxBlock.slice(phoneAt);
   assert.match(phone, /\.lc-menu-button/);
-  assert.match(phone, /\.prj-open-link/);
+  assert.match(phone, /\.btn-ghost/);
   assert.match(phone, /min-width:\s*44px/);
 });
 

@@ -53,24 +53,32 @@ test('approvals row actions are quiet buttons calling the same openers; nothing 
   const calls: string[] = [];
   const React = (await import('react')).default;
   const mod = await import('../src/approvals-view.ts');
+  const clickItems = (node: unknown): void => {
+    if (Array.isArray(node)) { node.forEach(clickItems); return; }
+    if (!React.isValidElement(node)) return;
+    const p = node.props as { open?: boolean; items?: { onSelect?: () => void }[]; children?: unknown };
+    if (typeof node.type === 'function' && p.open === true && Array.isArray(p.items)) {
+      for (const item of p.items) item.onSelect?.();
+    }
+    clickItems(p.children);
+  };
   const tree = mod.ApprovalsTable(approvalsProps({
     onOpenReview: (id: string, v: string) => calls.push(`review:${id}:${v}`),
     onOpenIntegrate: (id: string) => calls.push(`integrate:${id}`),
   }) as never);
-  // Walk the element tree and click every action button.
-  const walk = (node: unknown): void => {
-    if (Array.isArray(node)) { node.forEach(walk); return; }
-    if (!React.isValidElement(node)) return;
-    const p = node.props as { className?: string; onClick?: () => void; children?: unknown };
-    if (node.type === 'button' && p.className?.includes('gp-action')) p.onClick?.();
-    walk(p.children);
-  };
-  walk(tree);
-  assert.deepEqual(calls, ['review:par-div:pass', 'review:par-div:fail', 'integrate:c-div']);
+  clickItems(tree);
+  assert.deepEqual(calls, [], 'closed menus expose no clickable items — nothing sends');
   const html = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps());
-  assert.match(html, /aria-label="Pass review par-div"[^>]*>Pass review</);
-  assert.match(html, /aria-label="Fail review par-div"[^>]*>Fail review</);
-  assert.match(html, /aria-label="Integrate into ai\/integration c-div"[^>]*>Integrate into ai\/integration</);
+  assert.match(html, /aria-haspopup="menu"/, 'row actions are a kebab (3.2)');
+  const openerProps = { onToggleMenu: () => undefined, onOpenReview: (id: string, v: string) => calls.push(`review:${id}:${v}`), onOpenIntegrate: (id: string) => calls.push(`integrate:${id}`) };
+  clickItems(mod.ApprovalsTable(approvalsProps({ openMenuId: 'par-div', ...openerProps }) as never));
+  clickItems(mod.ApprovalsTable(approvalsProps({ openMenuId: 'c-div', ...openerProps }) as never));
+  assert.deepEqual(calls, ['review:par-div:pass', 'review:par-div:fail', 'integrate:c-div']);
+  const open = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps({ openMenuId: 'par-div', onToggleMenu: () => undefined }));
+  assert.match(open, /Pass review par-div/);
+  assert.match(open, /Fail review par-div/);
+  const openC = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps({ openMenuId: 'c-div', onToggleMenu: () => undefined }));
+  assert.match(openC, /Integrate into ai\/integration c-div/);
 });
 
 test('approvals confirmation names the item and diff summary; without local scope no controls render', { skip: SKIP }, async () => {
@@ -110,9 +118,9 @@ test('providers render a guide table Provider | Kind | Endpoint | Status | Quota
   assert.deepEqual(headers(html), ['Provider', 'Kind', 'Endpoint', 'Status', 'Quota', 'Actions']);
   assert.match(html, /http:\/\/127\.0\.0\.1:20128/);
   assert.match(html, /ov-tone-review[^>]*>(?:<span[^>]*>⚠<\/span> )?Needs a key/);
-  assert.match(html, /Manage keys →/);
+  assert.match(html, /btn btn-secondary[^>]*>Manage keys</);
   assert.doesNotMatch(html, /setup-card|Open the Vault/);
-  assert.match(html, /class="gp-action"[^>]*aria-label="Test OmniRoute"[^>]*>Test</);
+  assert.match(html, /aria-label="More actions for OmniRoute"/, 'Test is a kebab item (3.7)');
 });
 
 test('providers Test still calls onTest with the row id, and Manage keys calls onOpenVault', { skip: SKIP }, async () => {
@@ -128,7 +136,21 @@ test('providers Test still calls onTest with the row id, and Manage keys calls o
     walk(p.children);
   };
   walk(tree);
-  assert.deepEqual(calls, ['vault', 'test:omniroute', 'test:magpie']);
+  assert.deepEqual(calls, ['vault'], 'Test is behind the kebab (3.7) — closed rows fire nothing');
+  const openHtml = await render('../src/providers-view.ts', 'ProvidersHubView', hubProps({ openMenuId: 'omniroute', onToggleMenu: () => undefined, onTest: (id: string) => calls.push(`test:${id}`) }));
+  const tree2 = mod.ProvidersHubView(hubProps({ openMenuId: 'omniroute', onToggleMenu: () => undefined, onTest: (id: string) => calls.push(`test:${id}`) }) as never);
+  const walkItems = (node: unknown): void => {
+    if (Array.isArray(node)) { node.forEach(walkItems); return; }
+    if (!React.isValidElement(node)) return;
+    const p = node.props as { open?: boolean; items?: { onSelect?: () => void }[]; children?: unknown };
+    if (typeof node.type === 'function' && p.open === true && Array.isArray(p.items)) {
+      for (const item of p.items) item.onSelect?.();
+    }
+    walkItems(p.children);
+  };
+  walkItems(tree2);
+  assert.match(openHtml, /Test OmniRoute/);
+  assert.deepEqual(calls, ['vault', 'test:omniroute']);
 });
 
 const SECRET = 'sk-live-super-secret-value-9876';
@@ -149,7 +171,7 @@ test('keys page is titled Keys with a Provider | Label | Account | Last 4 | Expi
   assert.deepEqual(headers(html).slice(0, 5), ['Provider', 'Label', 'Account', 'Last 4', 'Expires']);
   assert.match(html, /…9876/);
   assert.match(html, /class="gp-label"[^>]*>Backend</);
-  assert.match(html, /class="gp-field"/);
+  assert.match(html, /btn btn-primary[^>]*>Add a key</, 'add-key is the header primary (3.3)');
   assert.doesNotMatch(html, new RegExp(SECRET));
 });
 

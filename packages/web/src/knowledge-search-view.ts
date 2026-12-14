@@ -12,6 +12,7 @@ import {
   searchStateCopy,
   type KnowledgeOutcome,
 } from './knowledge-search.ts';
+import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -48,7 +49,8 @@ function snippetParagraph(snippet: string, query: string): ReactElement {
   return h('p', { className: 'kn-snippet' }, children as ReactNode);
 }
 
-/** One results list; the selected row carries aria-current + a .kn class. */
+/** One results list; the selected row carries aria-current + a .kn class.
+ *  Rows are honest buttons: selecting (not opening) is the action (3.9). */
 export function KnowledgeResultsList(props: {
   rows: { path: string; kind: string; snippet: string; score: number }[];
   query: string;
@@ -65,12 +67,18 @@ export function KnowledgeResultsList(props: {
         {
           key: i,
           className: i === selectedIndex ? 'kn-result kn-result-selected' : 'kn-result',
+        },
+        h('button', {
+          type: 'button',
+          className: 'kn-result-select btn btn-ghost',
+          'aria-label': `Select result ${row.path}`,
           'aria-current': i === selectedIndex ? 'true' : undefined,
           onClick: onSelect ? () => onSelect(i) : undefined,
         },
-        h('span', { className: 'kn-path' }, row.path),
-        h('span', { className: 'kn-kind' }, row.kind),
-        snippetParagraph(row.snippet, query),
+          h('span', { className: 'kn-path' }, row.path),
+          h('span', { className: 'kn-kind' }, row.kind),
+          snippetParagraph(row.snippet, query),
+        ),
       ),
     ),
   );
@@ -104,8 +112,8 @@ export function KnowledgeSearchView(props: KnowledgeSearchViewProps): ReactEleme
         onSearch?.();
       },
     },
-    h('label', { className: 'kn-field' },
-      h('span', null, 'Query'),
+    h('label', { className: 'field' },
+      h('span', { className: 'field-label' }, 'Query'),
       h('input', {
         className: 'kn-input',
         type: 'search',
@@ -118,8 +126,8 @@ export function KnowledgeSearchView(props: KnowledgeSearchViewProps): ReactEleme
           : undefined,
       }),
     ),
-    h('label', { className: 'kn-field' },
-      h('span', null, 'Kind'),
+    h('label', { className: 'field' },
+      h('span', { className: 'field-label' }, 'Kind'),
       h('select', {
         className: 'kn-select',
         value: kindFilter,
@@ -127,7 +135,7 @@ export function KnowledgeSearchView(props: KnowledgeSearchViewProps): ReactEleme
         onChange: (e: { target: { value: string } }) => onKindChange?.(e.target.value),
       }, kindOptions),
     ),
-    h('button', { key: 'go', className: 'btn-primary kn-search-btn', type: 'submit', disabled: searching }, searching ? 'Searching…' : 'Search'),
+    h('button', { key: 'go', className: btnClass('primary', 'kn-search-btn'), type: 'submit', disabled: searching }, searching ? 'Searching…' : 'Search'),
   );
 
   const body: ReactNode[] = [];
@@ -150,7 +158,7 @@ export function KnowledgeSearchView(props: KnowledgeSearchViewProps): ReactEleme
       h('p', { key: 'b', className: 'ov-muted' }, copy.body),
     ];
     if (outcome.kind === 'error' && outcome.failure.retryable && onRetry) {
-      stateChildren.push(h('button', { key: 'retry', type: 'button', onClick: onRetry }, 'Retry'));
+      stateChildren.push(h('button', { key: 'retry', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
     }
     body.push(h('div', { key: 'state', className: 'gb-empty', role: 'status' }, stateChildren));
   }

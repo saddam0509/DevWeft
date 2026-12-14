@@ -6,6 +6,7 @@ import { architectCopy, type DashboardAgent, type DashboardArchitect } from './d
 import type { FailureState } from './failure.ts';
 import { idleLabel, incidentLabel, incidentsOf, workerRows, type Supervision } from './agents-model.ts';
 import { absoluteTime, elapsedLabel, relativeTime } from './time.ts';
+import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -35,7 +36,7 @@ function when(value: string | number | null | undefined, now: number): ReactNode
 
 function taskLink(id: string, onOpenTask?: (id: string) => void): ReactNode {
   return onOpenTask
-    ? h('button', { type: 'button', className: 'task-link', onClick: () => onOpenTask(id) }, id)
+    ? h('button', { type: 'button', className: btnClass('ghost'), onClick: () => onOpenTask(id) }, id)
     : id;
 }
 

@@ -137,6 +137,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-N16 | Render Mermaid diagrams in the Web UI: strict mode, sanitised SVG, lazy load (`mermaid-rendering`) | H | P1 | OA-19 (done) | Queued (auto-dispatch) | IMPL d78ef683 / REVIEW aca8746d |
 | R-N17 | Watchdog verifies a spawned worker's model and fails closed; no duplicate live sessions per task (`watchdog-model-verify`) | K | P0 | none | Integrated | IMPL 4934b534 / REVIEW fc0653af; incident 2026-12-14 21:10 (session on local Ollama, killed) |
 | R-N18 | TUI header separator between counters and project (cosmetic) | H | P3 | none | Queued (auto-dispatch) | IMPL 92fe00ec / REVIEW 7f5c9a2b |
+| R-N19 | Verify OA-33 learning-tool licences; register groups A–D | Q | P2 | OA-33 (decided) | Queued (auto-dispatch) | IMPL 8f0f18f0 / REVIEW 60c16ce8 |
 | R-K21 | Short installed E2E re-run of the R-K20 findings, then owner acceptance checklist | K | P0 | R-N13, R-N14, R-N15 | Planned | owner accepts after this (decision 2026-12-14) |
 | R-J05 | Website v2 story-first spec (`website-v2-story`), implementation gated on Web UI + TUI acceptance | J | P0 | R-H20..R-I06 accepted | Spec merged | owner decisions 2026-12-14: unnamed maintainer story, tool names in text, real UI/TUI recordings + labelled animations |
 | R-N11 | Fix TUI functional-audit defects (`tui-audit-fixes`, D-1..D-14) | I | P0 | R-N09 | Integrated (`95aeefa`) | IMPL 69b40a8d; D-1..D-14 fixed, checks 2259 pass |
@@ -161,6 +162,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-Q08a | Spec: challenges/labs/missions scales, PRIMM comprehension, CS fundamentals, productivity (`learning-scales-and-comprehension`) | Q | P2 | R-Q04 | Spec queued | EDU-02/06/12/13; IMPL 0154208b |
 | R-Q08b | Spec: Debug Lab, Architecture Lab, Failure Academy in disposable sandboxes (`learning-debug-and-failure-labs`) | Q | P2 | R-Q03, R-Q04 | Spec queued | EDU-05/07/08; IMPL 63c138a0 |
 | R-Q08c | Spec: personal knowledge base, spaced practice, multilingual/accessible, milestones (`learning-retention-and-knowledge`) | Q | P2 | R-Q04 | Spec queued | EDU-18/19/22/23; IMPL 4a7d8328 |
+| R-Q08d | Spec: playgrounds with Pyodide/Blockly/JupyterLite as optional packs (`learning-playgrounds`) | Q | P2 | R-Q04, R-N19 | Spec queued | EDU-03/06; OA-33 group A; IMPL 156c6af1 |
 | R-Q09 | Community hub website section and README ecosystem update | Q | P2 | R-Q06; website publication (owner) | Later | brief §10 |
 | R-H02 | Docs accuracy pass for Gate H (README, FIRST-10-MINUTES, MANUAL-TEST-GUIDE match the redesigned build; commands re-run) | H | P1 | R-J02 | Integrated | 18 statements corrected; 61 shown commands re-run on a scratch home, 5 not run (quota); links resolve; Linux-verified-only claims; evidence `docs-accuracy-2026-12-13/REPORT.md` |
 | R-I01 | TUI Mission Control (MM-15) | I | P0 | R-G01 | Integrated | merged + archived `tui-mission-control`; TUI 86/0, check 2091 pass / 0 fail; PTY 140x40/100x30/70x24; follow-ups: lease/branch header seam (no controller field), running/review/archived states not producible via CLI for PTY |

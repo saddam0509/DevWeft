@@ -132,7 +132,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-N10 | Web UI re-audit after wave 2 + API coverage, report only | H | P1 | R-N01..R-N05, R-N07 | Integrated (`ad945cd`) | IMPL ff0ce1b4; 17 of 20 earlier defects fixed, RD-01..RD-07 → R-N12 |
 | R-K20 | Clean Ubuntu install + E2E with new Web UI and TUI (evidence) | K | P0 | R-N09, R-N10, R-N11, R-N12 | Integrated (`fd20b87`); findings F1–F8 → R-N13..R-N15 | IMPL 809b1be7 / REVIEW b8a20310 |
 | R-N13 | R-K20 runtime fixes: MCP binary and npm inside L1, overlay file precedence, leadership lease churn (`rk20-runtime-fixes`) | K | P0 | R-K20 | Queued (auto-dispatch) | IMPL f2599d47 / REVIEW b774c8c4 |
-| R-N14 | R-K20 UI fixes: leadership table overlap, empty knowledge search, Save as draft (`rk20-ui-fixes`) | H | P1 | R-K20 | Queued (auto-dispatch) | IMPL b8bc20a5 / REVIEW b84bda35 |
+| R-N14 | R-K20 UI fixes: leadership table overlap, empty knowledge search, Save as draft (`rk20-ui-fixes`) | H | P1 | R-K20 | Integrated | IMPL b8bc20a5 / REVIEW b84bda35 |
 | R-N15 | Integrate merges reviewed work into ai/integration (`integrate-merges-ai-integration`, F3) | C | P0 | R-K20 | Integrated | IMPL a358a5fc / REVIEW 54dafd8c |
 | R-N16 | Render Mermaid diagrams in the Web UI: strict mode, sanitised SVG, lazy load (`mermaid-rendering`) | H | P1 | OA-19 (done) | Queued (auto-dispatch) | IMPL d78ef683 / REVIEW aca8746d |
 | R-N17 | Watchdog verifies a spawned worker's model and fails closed; no duplicate live sessions per task (`watchdog-model-verify`) | K | P0 | none | Queued (auto-dispatch) | IMPL 4934b534 / REVIEW fc0653af; incident 2026-12-14 21:10 (session on local Ollama, killed) |

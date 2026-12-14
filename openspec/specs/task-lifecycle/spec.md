@@ -99,7 +99,7 @@ The system SHALL also allow: ready→blocked, running→blocked, blocked→ready
 - **THEN** the tasks row status becomes `retryable` with reason `exited-without-report`, the lease is released at exit, the checkout and checkpoints are kept, exactly one launch exists per attempt, and repeated silent exits exhaust the retry budget into `failed` — never a relaunch under the same token
 
 ### Requirement: Owner-command transitions
-The system SHALL allow these owner-command edges (DW-024): draft/ready/blocked/checkpointed/retryable/leased/running→cancelled, ready→blocked with `owner-hold: <reason>` (released only by blocked→ready on release-hold), running→checkpointed on owner pause, and draft→blocked when a dependency is cancelled. (PRD DW-024; ADR-014; task-lifecycle-controls)
+The system SHALL allow owner-command edges: draft/ready/blocked/checkpointed/retryable/leased/running→cancelled, ready→blocked with `owner-hold: <reason>` (released by blocked→ready), running→checkpointed (owner pause), and draft→blocked on a cancelled dependency. A `draft` task SHALL carry a `draft-held` marker event (no status change) blocking promotion until `mark-ready` clears it; distinct from `owner-hold`, and `hold-draft`/`mark-ready` outside `draft` SHALL be refused.
 
 #### Scenario: Cancelled is terminal and never satisfies a dependency
 - **WHEN** a task with dependents is cancelled
@@ -108,6 +108,18 @@ The system SHALL allow these owner-command edges (DW-024): draft/ready/blocked/c
 #### Scenario: Owner pause checkpoints a running task
 - **WHEN** the owner pauses a `running` task
 - **THEN** the live attempt is stopped with reason `owner-pause`, the lease is released, the task is `checkpointed` with its checkout kept, and the next attempt's prompt carries "Resumed after owner pause" plus any owner notes
+
+#### Scenario: Held draft is never promoted
+- **WHEN** a complete draft carries the `draft-held` marker and the scheduler ticks
+- **THEN** the task stays `draft`, no lease is created, and a deduplicated `owner-only` blocker with reason `draft-held` is recorded (F6)
+
+#### Scenario: Mark ready clears the hold
+- **WHEN** the owner issues `mark-ready` on a held draft
+- **THEN** the marker clears, the task stays `draft` until the next tick's unchanged promotion phase, and an incomplete draft records `missing-decomposition` instead of promoting (F6)
+
+#### Scenario: Hold-draft outside draft is refused
+- **WHEN** `hold-draft` or `mark-ready` targets a non-`draft` task
+- **THEN** the command is refused with the status unchanged and the refusal recorded (F6)
 
 ### Requirement: Eligibility-gated leasing
 The scheduler SHALL build ctx from the task (role, minContext, requireReasoning) and project settings, and lease a task only to an eligible candidate (`eligible` is true exactly when reasons is empty); when none is eligible, controller-recovery's no-eligible-model behaviour applies (task stays `ready`, reasons recorded as an event). (ADR-021; PRD DW-008, DW-023)

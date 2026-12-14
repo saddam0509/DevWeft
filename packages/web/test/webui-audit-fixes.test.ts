@@ -196,7 +196,8 @@ test('history rowlabels: the clickable label carries a full-height invisible hit
     onWindow: () => undefined, onOpenTask: () => undefined,
   }));
   const label = html.match(/<g[^>]*history-rowlabel[^>]*>([\s\S]*?)<\/g>/)?.[1] ?? '';
-  assert.match(label, /<rect[^>]*height="30"[^>]*fill="none"/, 'rowlabel hit rect must span the 30px row band');
+  // R-N12 (RD-04): ROW_H is now 40, so the hit rect spans the 40px band.
+  assert.match(label, /<rect[^>]*height="40"[^>]*fill="none"/, 'rowlabel hit rect must span the 40px row band');
   assert.match(label, /<rect[^>]*pointer-events="all"/, 'the invisible rect must receive pointer events');
   assert.match(html, /viewBox="0 0 960 \d+"/, 'intrinsic 960 layout unchanged');
   assert.doesNotMatch(html, /history-rowlabel"[^>]*>\s*<text/, 'hit rect must precede the text');
@@ -300,6 +301,46 @@ test('api rapid switches: every URL stays well-formed (no undefined/empty query)
   });
 });
 
+// WD-19/RD-07 regression (R-N12): rapid navigation mounts several
+// views at once; AppShell, the dashboard branch chip and the Projects
+// page each call loadProjects(), and the task views call listTasks /
+// loadHistory with the selected project. loadProjects rides the shared
+// deduped GET, an empty project id must never reach the wire, and
+// loadHistory must ride the shared GET too — so a fast sweep issues
+// one well-formed request per resource and no HTTP 400.
+test('api rapid navigation: projects load is deduped and ids never issue malformed requests (WD-19)', async () => {
+  const projects = await import('../src/projects.ts');
+  const api = await import('../src/api.ts');
+  const { loadHistory } = await import('../src/history-model.ts');
+  await withStubFetch(() => ({ status: 200, body: { projects: [], tasks: [], transitions: [], generatedAt: 1 } }), async (calls) => {
+    const [a, b, c] = await Promise.all([
+      projects.loadProjects(), projects.loadProjects(), projects.loadProjects(),
+    ]);
+    for (const r of [a, b, c]) assert.equal(r.ok, true);
+    assert.equal(calls.filter((x) => x.url === '/v1/projects').length, 1, 'concurrent loads share one fetch');
+
+    const none = await api.listTasks('');
+    assert.equal(none.ok, true, 'empty project lists nothing locally');
+    const hist = await loadHistory('', 1000);
+    assert.equal(hist.ok, false);
+    assert.equal(calls.some((x) => /project=(&|$)/.test(x.url)), false, 'empty project id must never reach the wire');
+
+    // Root cause of the audit's "HTTP 400 /v1/projects" rows (R-N12):
+    // submitting the (empty) Register-project form POSTs an empty id,
+    // which the server answers 400 "invalid project id \"\"". An empty
+    // id or path must fail locally with a message, never reach the wire.
+    const reg = await api.registerProject({ id: '', repositoryPath: '', targetBranch: '' });
+    assert.equal(reg.ok, false, 'empty registration fails locally');
+    const reg2 = await api.registerProject({ id: 'demo', repositoryPath: '', targetBranch: '' });
+    assert.equal(reg2.ok, false, 'missing path fails locally');
+    assert.equal(calls.some((x) => x.init?.method === 'POST'), false, 'no project POST reaches the wire');
+    for (const call of calls) {
+      assert.doesNotMatch(call.url, /undefined|null|NaN|=\s*&|&&/);
+      assert.ok(call.url.startsWith('/v1/'), `well-formed same-origin path: ${call.url}`);
+    }
+  });
+});
+
 // --- WD-03…WD-16/WD-15: styles.css guards ---------------------------------
 
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -347,4 +388,69 @@ test('bottom-bar clearance constants stay in step with the bar height', () => {
   // taller bar (padding 8px top + 8px bottom + 44px item + icon excess).
   const stale = css.match(/calc\(78px/g) ?? [];
   assert.equal(stale.length, 0, 'stale 78px bottom-bar clearance remains');
+});
+
+// --- R-N12 (b342cbb7): re-audit residuals RD-01…RD-07, WD-01, WD-17/18, WD-19
+
+test('R-N12 targets: menu/open buttons meet the width floor (RD-01/RD-02)', () => {
+  // The .fx- block floors every button/input/select height at 40px
+  // (44px at ≤430px); the two text/glyph buttons still measured
+  // 29px wide, so the width floor is what this pins.
+  assert.match(fxBlock, /\.lc-menu-button/);
+  assert.match(fxBlock, /\.prj-open-link/);
+  assert.match(fxBlock, /\.lc-menu-button[^{]*\{[^}]*min-width:\s*40px/);
+  assert.match(fxBlock, /\.prj-open-link[^{]*\{[^}]*min-width:\s*40px/);
+  const phoneAt = fxBlock.indexOf('@media (max-width: 430px)');
+  assert.ok(phoneAt > 0, '.fx- block must carry the phone media query');
+  const phone = fxBlock.slice(phoneAt);
+  assert.match(phone, /\.lc-menu-button/);
+  assert.match(phone, /\.prj-open-link/);
+  assert.match(phone, /min-width:\s*44px/);
+});
+
+test('R-N12 targets: Knowledge search input and kind filter meet the height floor (RD-05)', () => {
+  assert.match(fxBlock, /\.kn-input/);
+  assert.match(fxBlock, /\.kn-select/);
+  assert.match(fxBlock, /\.kn-input[^{]*\{[^}]*min-height:\s*40px/);
+  assert.match(fxBlock, /\.kn-select[^{]*\{[^}]*min-height:\s*40px/);
+});
+
+test('R-N12 timeline: rows are at least 40px tall and stack on phones (RD-04/WD-01)', async () => {
+  const src = readFileSync(new URL('../src/history-view.ts', import.meta.url), 'utf8');
+  const rowH = Number(/(?:const |,) ROW_H = (\d+)/.exec(src)?.[1] ?? /ROW_H = (\d+)/.exec(src)?.[1] ?? 0);
+  assert.ok(rowH >= 40, `ROW_H must be >= 40 (got ${rowH})`);
+  assert.match(src, /history-stack/);
+  // The wide SVG keeps its launcher but the phone layout renders a
+  // stacked list: full-width rows, no 960px intrinsic width rule at
+  // ≤430px, no inner horizontal scroll.
+  assert.match(fxBlock, /\.history-stack/);
+  const phoneAt = fxBlock.indexOf('@media (max-width: 430px)');
+  const phone = fxBlock.slice(phoneAt);
+  assert.match(phone, /\.history-svg/);
+  assert.match(phone, /\.history-stack-row[^{]*\{[^}]*min-height:\s*44px/);
+  assert.doesNotMatch(phone, /\.history-scroll\s*\{[^}]*overflow-x:\s*auto/);
+});
+
+test('R-N12 focus: leadership and vault inline confirms capture/restore the opener (RD-03)', () => {
+  const pages = readFileSync(new URL('../src/projects-agents-pages.tsx', import.meta.url), 'utf8');
+  assert.match(pages, /captureReturnFocus/);
+  assert.match(pages, /deferredRestoreReturnFocus/);
+  const vault = readFileSync(new URL('../src/vault-view.ts', import.meta.url), 'utf8');
+  assert.match(vault, /captureReturnFocus/);
+  assert.match(vault, /deferredRestoreReturnFocus/);
+});
+
+test('R-N12 remote: 404 not-found is a quiet empty state, never a failure (RD-06)', async () => {
+  const { getRemote } = await import('../src/project-detail.ts');
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(
+    JSON.stringify({ error: { code: 'not-found', message: 'no remote connected for project "demo"' } }),
+    { status: 404, headers: { 'content-type': 'application/json' } },
+  )) as typeof fetch;
+  try {
+    const res = await getRemote('demo');
+    assert.deepEqual(res, { ok: true, value: null });
+  } finally {
+    globalThis.fetch = original;
+  }
 });

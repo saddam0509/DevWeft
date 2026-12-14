@@ -1687,6 +1687,28 @@ button.stat-tile-button {
 .history-rowlabel { cursor: pointer; }
 .history-rowlabel:focus-visible { outline: 2px solid var(--state-running); outline-offset: 2px; }
 .history-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; padding: 0; margin: 8px 0; }
+/* R-N12 (WD-01): stacked timeline for narrow viewports — rendered
+   alongside the wide SVG and swapped by the ≤430px media block, so
+   labels stay readable without sideways scrolling (the data table
+   and legend are unchanged). Hidden on wide screens. */
+.history-stack { display: none; }
+.history-stack-row {
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  text-align: left;
+  background: none;
+  border: 1px solid var(--border-hairline, #d4d4d8);
+  border-radius: 6px;
+  margin-bottom: 6px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.history-stack-label { font-weight: 600; overflow-wrap: anywhere; }
+.history-stack-seg { color: var(--text-secondary, #52525b); overflow-wrap: anywhere; }
 .history-legend li { display: inline-flex; align-items: center; gap: 4px; }
 @media (prefers-reduced-motion: reduce) { .history-panel * { transition: none; animation: none; } }
 
@@ -3487,6 +3509,25 @@ input, textarea {
 .history-panel, .ov-entry {
   min-width: 0;
 }
+/* R-N12 (b342cbb7; RD-01/RD-02/RD-05): the re-audit residuals the
+   generic floors above missed because they bite on WIDTH or on
+   class-specific min-heights: the task-row "More actions" menu
+   button measured 29px wide, the project "Open project" link 29px
+   wide, and the Knowledge search input/kind filter carried their own
+   36px min-height under the generic 40px (specificity order kept the
+   lower one). Name them explicitly so the floors hold. */
+.lc-menu-button {
+  min-width: 40px;
+  min-height: 40px;
+}
+.prj-open-link {
+  min-width: 40px;
+  min-height: 40px;
+}
+.kn-input,
+.kn-select {
+  min-height: 40px;
+}
 @media (max-width: 430px) {
   button, input, select, summary, textarea {
     min-height: 44px;
@@ -3509,8 +3550,39 @@ input, textarea {
   .tasks li, .ov-entry, .history-panel {
     min-height: 44px;
   }
+  /* R-N12 (RD-01/RD-02): the 44px phone floor is two-dimensional —
+     widen the menu/open hit areas too, not just their height. */
+  .lc-menu-button, .prj-open-link {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* R-N12 (WD-01): at phone widths the timeline stacks (see
+     history-view.ts) instead of scrolling sideways inside a 358px
+     box; the wide SVG is hidden and the panel must not need the
+     inner scroller at all. */
+  .history-svg {
+    display: none;
+  }
+  .history-stack {
+    display: block;
+  }
+  .history-stack-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 8px;
+    box-sizing: border-box;
+    text-align: left;
+  }
+  .history-stack-row .history-stack-label {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
   .history-scroll {
     max-width: 100%;
-    overflow-x: auto;
+    overflow-x: hidden;
   }
 }

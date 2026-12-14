@@ -2,6 +2,7 @@
 // 'transition' events. Time with no evidence is "unknown", never
 // interpolated.
 import { classifyFailure, type FailureState } from './failure.ts';
+import { getJsonShared } from './http-get.ts';
 
 export interface HistoryTransition {
   id: number;
@@ -68,17 +69,18 @@ export type HistoryLoadResult =
   | { ok: false; failure: FailureState };
 
 export async function loadHistory(projectId: string, sinceMs: number, limit = 2000): Promise<HistoryLoadResult> {
-  let res: Response;
-  try {
-    res = await fetch(`/v1/history?project=${encodeURIComponent(projectId)}&since=${sinceMs}&limit=${limit}`, { headers: { accept: 'application/json' } });
-  } catch {
-    return { ok: false, failure: classifyFailure({ kind: 'network' }) };
+  // WD-19 (R-N12): an empty project id would 400 server-side
+  // ("project query parameter is required"); report it locally and
+  // never put the malformed query on the wire. A valid load rides
+  // the shared de-duplicated GET like every other read.
+  if (projectId === '') {
+    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: 400, code: 'bad-request', message: 'project query parameter is required' }) };
   }
-  let body: unknown = null;
-  try { body = await res.json(); } catch { body = null; }
-  const v = body as { transitions?: unknown; generatedAt?: unknown; error?: { code?: string; message?: string } } | null;
-  if (!res.ok || v === null || !Array.isArray(v.transitions)) {
-    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: res.status, code: v?.error?.code ?? 'unknown', message: v?.error?.message ?? `request failed (${res.status})` }) };
+  const shared = await getJsonShared(`/v1/history?project=${encodeURIComponent(projectId)}&since=${sinceMs}&limit=${limit}`);
+  if (!shared.ok) return shared;
+  const v = shared.value as { transitions?: unknown; generatedAt?: unknown } | null;
+  if (v === null || !Array.isArray(v.transitions)) {
+    return { ok: false, failure: classifyFailure({ kind: 'envelope', status: 502, code: 'malformed-response', message: 'the controller responded without a transition list' }) };
   }
   return { ok: true, transitions: v.transitions as HistoryTransition[], generatedAt: typeof v.generatedAt === 'number' ? v.generatedAt : Date.now() };
 }

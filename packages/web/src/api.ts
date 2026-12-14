@@ -126,6 +126,11 @@ async function getJson(path: string, signal?: AbortSignal): Promise<ApiResult<un
 }
 
 export async function listTasks(projectId: string): Promise<ApiResult<TaskSummary[]>> {
+  // WD-19 (R-N12): with no project selected there is nothing to list —
+  // never send `?project=` empty, which the server answers 400
+  // "project query parameter is required" during fast navigation
+  // before the registry resolves the selection.
+  if (projectId === '') return { ok: true, value: [] };
   const result = await getJson(`/v1/tasks?project=${encodeURIComponent(projectId)}`);
   if (!result.ok) return result;
   const body = result.value as { tasks?: TaskSummary[] };
@@ -209,7 +214,19 @@ export type { ProjectRegistrationInput, ProjectSummary } from './projects.ts';
 export async function registerProject(
   input: ProjectRegistrationInput,
 ): Promise<ApiResult<ProjectSummary> & { serverMessage?: string | undefined }> {
-  const result = await sendJson('/v1/projects', 'POST', registrationBody(input));
+  // WD-19/RD-07 (R-N12): an empty id/path is never a real registration;
+  // POSTing it only earns the server's 400 "invalid project id \"\"",
+  // which shows up as a console HTTP error during fast navigation when
+  // the audit sweeps the (empty) register form. Fail locally instead —
+  // the form keeps every field and shows this message.
+  const body = registrationBody(input);
+  if (body.id === '') {
+    return { ok: false, serverMessage: 'Project id is required.', failure: classifyFailure({ kind: 'envelope', status: 400, code: 'bad-request', message: 'Project id is required.' }) };
+  }
+  if (body.repositoryPath === '') {
+    return { ok: false, serverMessage: 'Repository path is required.', failure: classifyFailure({ kind: 'envelope', status: 400, code: 'bad-request', message: 'Repository path is required.' }) };
+  }
+  const result = await sendJson('/v1/projects', 'POST', body);
   if (!result.ok) return result;
   const project = parseRegisteredProject(result.value);
   if (project === null) {

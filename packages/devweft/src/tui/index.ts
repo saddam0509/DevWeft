@@ -181,6 +181,15 @@ export {
   setSettings,
   setReviewDiff,
   reviewDiffNav,
+  parseReviewDiff,
+  headerCountSegsShort,
+  TREE_OVERLAY_WIDE_HINT,
+  setProjectChoices,
+  setProjectPickerOpen,
+  moveProjectPicker,
+  projectPickerSelection,
+  chooseProjectPicker,
+  cancelProjectPicker,
 } from './model.ts';
 export type {
   TuiConnection,

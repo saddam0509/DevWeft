@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
-import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runLifecycleCommand, lifecycleCommandBody } from './tui.ts';
+import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runTaskDiff, runTuiSettings, runLifecycleCommand, lifecycleCommandBody } from './tui.ts';
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
 import type { ClientOutcome } from './client.ts';
@@ -397,6 +397,42 @@ function commandClient(handler: (method: string, path: string, body: unknown) =>
   };
   return Object.assign(client, { calls });
 }
+
+// R-N11 (D-7/D-8): the Review and Settings seams ride the existing read
+// routes — task-diff for the diff, doctor for the real config/data paths.
+test('R-N11 D-7: runTaskDiff reads the task-diff route and parses files/hunks', async () => {
+  const client = commandClient((method, path) => {
+    assert.equal(method, 'GET');
+    assert.equal(path, '/v1/tasks/t2/diff');
+    return { ok: true, value: { taskId: 't2', source: 'git', diff: 'diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/b.ts b/src/b.ts\n@@ -2 +2 @@\n-x\n+y' } };
+  });
+  const result = await runTaskDiff(client, 't2');
+  assert.equal(client.calls.length, 1);
+  assert.equal(result?.files.length, 2);
+  assert.equal(result?.files[0]?.path, 'src/a.ts');
+  assert.deepEqual(result?.files[0]?.hunks[0], ['@@ -1 +1 @@', '-old', '+new']);
+  assert.equal(result?.files[1]?.path, 'src/b.ts');
+});
+
+test('R-N11 D-7: runTaskDiff yields no files for source none / empty diff', async () => {
+  const none = commandClient(() => ({ ok: true, value: { taskId: 't9', source: 'none', diff: '' } }));
+  assert.deepEqual(await runTaskDiff(none, 't9'), { files: [] });
+  const empty = commandClient(() => ({ ok: true, value: { taskId: 't9', source: 'git', diff: '' } }));
+  assert.deepEqual(await runTaskDiff(empty, 't9'), { files: [] });
+  const refused = commandClient(() => ({ ok: false, exitCode: 1, message: 'boom' }));
+  assert.equal(await runTaskDiff(refused, 't9'), null, 'unreachable controller ⇒ seam absent');
+});
+
+test('R-N11 D-8: runTuiSettings projects the doctor paths', async () => {
+  const client = commandClient((method, path) => {
+    assert.equal(method, 'GET');
+    assert.equal(path, '/v1/doctor');
+    return { ok: true, value: { paths: { config: '/home/x/.config/devweft', data: '/home/x/.local/share/devweft' } } };
+  });
+  assert.deepEqual(await runTuiSettings(client), { configPath: '/home/x/.config/devweft', dataPath: '/home/x/.local/share/devweft' });
+  const refused = commandClient(() => ({ ok: false, exitCode: 1, message: 'boom' }));
+  assert.equal(await runTuiSettings(refused), null);
+});
 
 test('approver sends one local review-pass command, never approve-merge (m12-review-workflow)', async () => {
   const client = commandClient(() => ({ ok: true, value: { task: { id: 't1', status: 'reviewed' } } }));

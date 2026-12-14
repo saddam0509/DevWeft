@@ -194,7 +194,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 |----|------|-------|-----|---------|--------|------|
 | R-U01 | Spec: web-ui-consistency | U | P1 | owner feedback 2026-12-15 | Spec queued | IMPL 628bdcc6 |
 | R-U02 | Spec: provider-and-agent-management | U | P1 | owner feedback 2026-12-15 | Spec queued | IMPL 4cb27c53 |
-| R-U03 | Spec: task-openspec-sync | U | P1 | owner feedback 2026-12-15 | Spec queued | IMPL 01a1ac4e |
+| R-U03 | Spec: task-openspec-sync | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 01a1ac4e |
 | R-U04 | Spec: project-files-and-overview | U | P1 | owner feedback 2026-12-15 | Spec queued | IMPL 2219b30b |
 | R-U06 | Demo workspace seeder (UF-11) | U | P1 | none | Queued (auto-dispatch) | IMPL b5af5785 |
 | R-U05 | TUI rebuild per approved mockup (TF-01..04) | U | P1 | owner mockup approval | Waiting on owner mockup review | — |

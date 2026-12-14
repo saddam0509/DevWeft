@@ -195,25 +195,30 @@ export interface StateMeta {
 }
 
 /**
- * Overview metrics (R-H01 / MM-14, DESIGN §06): verified tasks,
- * running workers, ready reviews, blocked tasks — every value from
- * `taskCounts` (the authoritative per-state counts the server
- * builds over ALL projects) or, for running workers, additionally
- * the live agent list. taskCounts groups real rows, so once it has
- * any key a missing state is a true 0; an EMPTY taskCounts (no task
- * data) is unknown (`null`), never a guessed zero. Pure so the
- * view only renders the model and tests pin the honesty rules.
+ * Overview metrics (R-H17, brand guide §03 mock; DESIGN §06): exactly
+ * three tiles — Verified (verified/total), Running, Review — every
+ * value from `taskCounts` (the authoritative per-state counts the
+ * server builds over ALL projects). taskCounts groups real rows, so
+ * once it has any key a missing state is a true 0; an EMPTY taskCounts
+ * is unknown (`null`, shown `—`), never a guessed zero. Blocked is not
+ * a tile: it is a Needs attention entry (`attentionItems`).
  */
-export type OverviewMetricKey = 'verified' | 'running' | 'review' | 'blocked';
+export type OverviewMetricKey = 'verified' | 'running' | 'review';
 
 export interface OverviewMetric {
   key: OverviewMetricKey;
   label: string;
-  /** Real count, or null when the payload carries no such state. */
+  /** Real count, or null when the payload carries no task data. */
   value: number | null;
-  /** Tasks-view state filter the tile drills into (null = no drill). */
-  drillState: string | null;
+  /** Verified only: all tasks counted, or null when unknown. */
+  total?: number | null;
+  /** Text the tile shows: `—` when unknown. */
+  display: string;
+  /** Tasks-view state filter the tile drills into. */
+  drillState: string;
 }
+
+const VERIFIED_STATES = ['done', 'completed', 'reviewed', 'integrated', 'approved-merge'] as const;
 
 function countOf(data: Dashboard, states: readonly string[]): number | null {
   // The server builds taskCounts by grouping real task rows, so a state with no
@@ -225,108 +230,135 @@ function countOf(data: Dashboard, states: readonly string[]): number | null {
   return total;
 }
 
-/** One stage of the Overview's orchestration flow (R-H03; DESIGN.md §06, brand guide §03). */
+/** One stage of the Overview's dependency flow (R-H17; brand guide §03). */
 export interface FlowStage {
-  key: 'plan' | 'implement' | 'review' | 'verified';
+  key: 'plan' | 'implement' | 'review';
   label: string;
-  /** Real count from taskCounts, or null when the controller reported none. */
+  /** Real count from taskCounts (accessible name only), or null when unknown. */
   value: number | null;
+  /** True for the single stage that has work in flight now. */
+  active: boolean;
   drillState: string;
 }
 
-/** Plan -> Implement -> Review -> Verified, counted from the controller's real task states. */
+/**
+ * Plan -> Implement -> Review. Only work in flight highlights a stage:
+ * Implement while anything is leased/running, else Review while
+ * anything awaits review, else nothing (queued plans are not in flight).
+ */
 export function flowStages(data: Dashboard): FlowStage[] {
+  const implement = countOf(data, ['leased', 'running']);
+  const review = countOf(data, ['awaiting-review']);
+  const active = (implement ?? 0) > 0 ? 'implement' : (review ?? 0) > 0 ? 'review' : null;
   return [
-    { key: 'plan', label: 'Plan', value: countOf(data, ['draft', 'ready']), drillState: 'ready' },
-    { key: 'implement', label: 'Implement', value: countOf(data, ['leased', 'running']), drillState: 'running' },
-    { key: 'review', label: 'Review', value: countOf(data, ['awaiting-review']), drillState: 'awaiting-review' },
-    { key: 'verified', label: 'Verified', value: countOf(data, ['done', 'completed', 'reviewed', 'integrated', 'approved-merge']), drillState: 'done' },
+    { key: 'plan', label: 'Plan', value: countOf(data, ['draft', 'ready']), active: false, drillState: 'ready' },
+    { key: 'implement', label: 'Implement', value: implement, active: active === 'implement', drillState: 'running' },
+    { key: 'review', label: 'Review', value: review, active: active === 'review', drillState: 'awaiting-review' },
   ];
 }
 
 export function overviewMetrics(data: Dashboard): OverviewMetric[] {
-  const runningAgents = data.agents.filter((a) => a.state === 'running' || a.state === 'leased').length;
-  const runningFromCounts = countOf(data, ['leased', 'running']);
+  const show = (n: number | null): string => (n === null ? '—' : String(n));
+  const verified = countOf(data, VERIFIED_STATES);
+  const total = Object.keys(data.taskCounts).length === 0
+    ? null
+    : Object.values(data.taskCounts).reduce((sum, n) => sum + n, 0);
+  const running = countOf(data, ['leased', 'running']);
+  const review = countOf(data, ['awaiting-review', 'review']);
   return [
-    {
-      key: 'verified',
-      label: 'Verified tasks',
-      // The controller's verified lifecycle is
-      // awaiting-review → reviewed → integrated → approved-merge
-      // (controller.ts ALLOWED); `done`/`completed` are the tasks
-      // view's display aliases for the same states. Count every real
-      // key so a task that reached review-pass shows a number, while
-      // an absent state stays unknown (null), never a guessed zero.
-      value: countOf(data, ['done', 'completed', 'reviewed', 'integrated', 'approved-merge']),
-      drillState: 'done',
-    },
-    {
-      key: 'running',
-      label: 'Running workers',
-      // taskCounts is authoritative; the agent list is live truth for
-      // leased/running only.taskCounts first, agents as fallback.
-      value: runningFromCounts ?? (data.agents.length > 0 ? runningAgents : null),
-      drillState: 'running',
-    },
-    {
-      key: 'review',
-      label: 'Ready for review',
-      value: countOf(data, ['awaiting-review', 'review']),
-      drillState: 'awaiting-review',
-    },
-    {
-      key: 'blocked',
-      label: 'Blocked tasks',
-      value: countOf(data, ['blocked']),
-      drillState: 'blocked',
-    },
+    { key: 'verified', label: 'Verified', value: verified, total, display: verified === null ? '—' : `${verified}/${total}`, drillState: 'done' },
+    { key: 'running', label: 'Running', value: running, display: show(running), drillState: 'running' },
+    { key: 'review', label: 'Review', value: review, display: show(review), drillState: 'awaiting-review' },
   ];
 }
 
-/** One persistent "needs attention" entry (DESIGN §06 L112). */
+/** One Needs attention entry (R-H17, guide inspector): a mono chip plus one sentence. */
 export interface AttentionItem {
-  key: string;
+  key: 'review' | 'blocked' | 'failed';
+  chip: string;
   text: string;
-  /** Task to open when activated (escalation), else undefined. */
-  taskId?: string;
-  /** Tasks-view state filter to open when activated. */
-  drillState?: string;
+  /** Tasks-view state filter the chip drills into. */
+  drillState: string;
+  tone: 'rev' | 'wait' | 'fail';
 }
 
 /**
- * Needs-attention items from the dashboard payload only (R-H01):
- * ready reviews, blocked tasks, and the latest escalation. The
- * first-run setup banner stays the caller's separate concern
- * (discovery-driven). Empty result renders the honest
- * "Nothing needs attention right now" line in the view.
+ * Needs attention from the dashboard counts only: ready reviews,
+ * blocked and failed tasks. Empty result renders the honest
+ * "Nothing needs you right now." line in the view.
  */
 export function attentionItems(data: Dashboard): AttentionItem[] {
   const items: AttentionItem[] = [];
-  const review = countOf(data, ['awaiting-review', 'review']);
-  if (review !== null && review > 0) {
-    items.push({
-      key: 'review',
-      text: `${review} task${review === 1 ? '' : 's'} ready for review`,
-      drillState: 'awaiting-review',
-    });
+  const review = countOf(data, ['awaiting-review', 'review']) ?? 0;
+  if (review > 0) {
+    items.push({ key: 'review', chip: `${review} review${review === 1 ? '' : 's'} ready`, text: 'Inspect evidence and changes before integration.', drillState: 'awaiting-review', tone: 'rev' });
   }
-  const blocked = countOf(data, ['blocked']);
-  if (blocked !== null && blocked > 0) {
-    items.push({
-      key: 'blocked',
-      text: `${blocked} blocked task${blocked === 1 ? '' : 's'}`,
-      drillState: 'blocked',
-    });
+  const blocked = countOf(data, ['blocked']) ?? 0;
+  if (blocked > 0) {
+    items.push({ key: 'blocked', chip: `${blocked} blocked`, text: 'Resolve the missing dependency or input so work can continue.', drillState: 'blocked', tone: 'wait' });
   }
-  const latest = data.recentEscalations[0];
-  if (latest) {
-    items.push({
-      key: 'escalation',
-      text: `Latest escalation on ${latest.taskId}: ${latest.reason}`,
-      taskId: latest.taskId,
-    });
+  const failed = countOf(data, ['failed']) ?? 0;
+  if (failed > 0) {
+    items.push({ key: 'failed', chip: `${failed} failed`, text: 'Read the failure evidence, then retry or reassign.', drillState: 'failed', tone: 'fail' });
   }
   return items;
+}
+
+/** Guide status colour for a lifecycle state (.run .rev .wait .ok …), used as coloured text. */
+export type StateTone = 'running' | 'review' | 'waiting' | 'ok' | 'ready' | 'failed' | 'idle';
+
+export function stateTone(state: string): StateTone {
+  switch (state) {
+    case 'running': case 'leased': return 'running';
+    case 'awaiting-review': case 'review': return 'review';
+    case 'blocked': return 'waiting';
+    case 'failed': return 'failed';
+    case 'ready': case 'queued': case 'pending': return 'ready';
+    default: return VERIFIED_STATES.includes(state as never) ? 'ok' : 'idle';
+  }
+}
+
+/** The earliest provider quota recovery: a future limit-pause reset. */
+export interface Recovery {
+  provider: string;
+  /** Epoch ms the pause ends (reset time reported by the controller). */
+  at: number;
+}
+
+/**
+ * Next recovery from `GET /v1/quota` rows (M2-09 quota view): the
+ * earliest `limit-paused` account whose `pausedUntil` is still ahead.
+ * Malformed rows are ignored; nothing paused is null, never a guess.
+ */
+export function nextRecovery(rows: unknown, now: number): Recovery | null {
+  if (!Array.isArray(rows)) return null;
+  let best: Recovery | null = null;
+  for (const row of rows) {
+    const r = row as { provider?: unknown; availability?: { state?: unknown; pausedUntil?: unknown } } | null;
+    const until = r?.availability?.pausedUntil;
+    if (r?.availability?.state !== 'limit-paused' || typeof until !== 'number' || typeof r.provider !== 'string') continue;
+    if (until > now && (best === null || until < best.at)) best = { provider: r.provider, at: until };
+  }
+  return best;
+}
+
+/** Load the quota rows (read scope). Any failure is "no recovery known" (null). */
+export async function loadQuotaRows(): Promise<unknown[] | null> {
+  try {
+    const res = await fetch('/v1/quota', { headers: { accept: 'application/json' } });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { quota?: unknown };
+    return Array.isArray(body?.quota) ? body.quota : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Compact provider line for the rail (same honesty as providerHealthCopy). */
+export function providerStatus(p: DashboardProvider): { label: string; tone: 'ok' | 'wait' | 'idle' } {
+  if (p.healthy === true) return { label: 'signed in', tone: 'ok' };
+  if (p.healthy === false) return { label: 'paused', tone: 'wait' };
+  return { label: 'unknown', tone: 'idle' };
 }
 
 /**

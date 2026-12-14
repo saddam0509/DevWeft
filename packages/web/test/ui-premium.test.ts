@@ -88,16 +88,11 @@ test('phone main content keeps a --space-3 gutter with safe-area insets (R-J02)'
   assert.doesNotMatch(mainRule, /padding:\s*var\(--space-1\) var\(--space-1\)/);
 });
 
-test('phone metric tiles lay out 2x2, never a single tall column (R-H01 correction round)', () => {
+test('Overview tiles stay three across at every width, shrinking on phones (R-H17, brand guide §03)', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  const phone = css.slice(css.indexOf('@media (max-width: 720px)'));
-  const rowStart = phone.indexOf('.kpi-row {');
-  const rowRule = phone.slice(rowStart, phone.indexOf('}', rowStart));
-  assert.match(rowRule, /display:\s*grid/);
-  assert.match(rowRule, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  const tileStart = phone.indexOf('.kpi-row .stat-tile {');
-  const tileRule = phone.slice(tileStart, phone.indexOf('}', tileStart));
-  assert.match(tileRule, /min-width:\s*0/);
+  const block = css.slice(css.indexOf('/* R-H17 guide overview */'));
+  assert.match(block, /\.ov-stats\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(block, /\.ov-stat\s*\{[^}]*min-width:\s*0/);
 });
 
 test('flat app surfaces: no glow layer, no backdrop frost (R-H01 correction round, DESIGN §03)', () => {

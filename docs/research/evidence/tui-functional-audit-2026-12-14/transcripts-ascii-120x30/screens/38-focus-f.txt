@@ -1,0 +1,30 @@
+DevWeft / Mission Control v0.1.0         ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed demo ✖ unreachable 04:47:32 PM
+Discovery: 4 agent(s) installed · 2 gateway(s) · 2 local server(s) · Key vault: unavailable · locked · Recipes: 5 recip…
+PROJECT TREE                |Overview — architect session
+demo                        |No tasks need you
+? Architect · standby       |[tool] execute
+▾ > Workers (0)             |[step] done
+▾ ? Waiting (0)             |[agent] All 26 tests pass. Owner note `p]6781` is non-actionable gibberish (no instructio…
+▾ v Archived (0)            |[tool] shell git diff; git status --short
+VIEWS                       |[step] done
+▸ 1 Overview                |[tool] shell git add power.js power.test.js && git commit -m "fix(power): handle negative…
+  2 Tasks                   |[step] done
+  3 Agents                  |[tool] execute
+  4 Providers               |[step] done
+  5 Review                  |[tool] execute
+  6 Activity                |[step] done
+  7 Setup                   |[tool] execute
+  8 Settings                |[step] done
+                            |[agent] Task `audit-ready-1` completed and queued for review (`awaiting-review`). **Situa…
+                            |[step] done
+                            |NEXT ACTION Nothing needs you
+                            |
+                            |
+                            |
+                            |
+                            |
+                            |
+                            |
+                            |
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f unfocus · 1–8 views · :…
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 1546

@@ -1,0 +1,4 @@
+DevWeft / Mission Control  ◐1 ◆8 ●5 ✖0 demo · task/audi… ● connected 04:34:33 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+unknown task command "pause"
+PROJECT TREE                │Overview — architect session

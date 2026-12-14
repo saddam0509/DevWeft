@@ -1,0 +1,652 @@
+{
+  "binary": "<node> packages/devweft/src/main.ts",
+  "home": "<scratch-home>",
+  "argv": [
+    "<node> packages/devweft/src/main.ts",
+    "tui",
+    "--project",
+    "demo"
+  ],
+  "rows": 48,
+  "cols": 160,
+  "no_color": false,
+  "plain": false,
+  "ascii": false,
+  "exit_status": 0,
+  "killed": false,
+  "clean_exit": true,
+  "raw_bytes": 2576781,
+  "wall_s": 101.08,
+  "steps": [
+    {
+      "step": "launch",
+      "name": "00-launch",
+      "wait_ok": true,
+      "elapsed_s": 1.02
+    },
+    {
+      "step": "01-initial",
+      "wait_ok": true,
+      "want": "connected",
+      "screen_has_want": true,
+      "bytes_since_send": 47668,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "02-down-j",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 30179,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "03-down-j-again",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 45517,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "04-up-k",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 34187,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "05-down-arrow",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 45482,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "06-up-arrow",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 56863,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "07-view-2-tasks",
+      "wait_ok": true,
+      "want": "Tasks",
+      "screen_has_want": true,
+      "bytes_since_send": 45252,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "08-view-3-agents",
+      "wait_ok": true,
+      "want": "Agents",
+      "screen_has_want": true,
+      "bytes_since_send": 33597,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "09-view-4-providers",
+      "wait_ok": true,
+      "want": "Providers",
+      "screen_has_want": true,
+      "bytes_since_send": 33277,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "10-view-5-review",
+      "wait_ok": true,
+      "want": "Review",
+      "screen_has_want": true,
+      "bytes_since_send": 33241,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "11-review-hunk-n",
+      "wait_ok": true,
+      "want": "Review",
+      "screen_has_want": true,
+      "bytes_since_send": 55519,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "12-review-hunk-p",
+      "wait_ok": true,
+      "want": "Review",
+      "screen_has_want": true,
+      "bytes_since_send": 33309,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "13-review-file-bracket",
+      "wait_ok": true,
+      "want": "Review",
+      "screen_has_want": true,
+      "bytes_since_send": 33309,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "14-view-6-activity",
+      "wait_ok": true,
+      "want": "Activity",
+      "screen_has_want": true,
+      "bytes_since_send": 33924,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "15-view-7-setup",
+      "wait_ok": true,
+      "want": "Setup",
+      "screen_has_want": true,
+      "bytes_since_send": 44132,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "16-view-8-settings",
+      "wait_ok": true,
+      "want": "Settings",
+      "screen_has_want": true,
+      "bytes_since_send": 44172,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "17-view-1-overview",
+      "wait_ok": true,
+      "want": "Overview",
+      "screen_has_want": true,
+      "bytes_since_send": 45556,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "18-tab-cycle-1",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 22778,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "19-tab-cycle-2",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 22778,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "20-shift-tab-back",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 22778,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "21-enter-detail",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 34167,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "22-escape-close-detail",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 22778,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "23-help-open",
+      "wait_ok": true,
+      "want": "Help",
+      "screen_has_want": true,
+      "bytes_since_send": 21182,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "24-help-j-inside",
+      "wait_ok": true,
+      "want": "Help",
+      "screen_has_want": true,
+      "bytes_since_send": 10591,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "25-help-question-toggle",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 34250,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "26-help-esc-reopen",
+      "wait_ok": true,
+      "want": "Help",
+      "screen_has_want": true,
+      "bytes_since_send": 31689,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "27-escape-close-help",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 45656,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "28-palette-open",
+      "wait_ok": true,
+      "want": "palette:",
+      "screen_has_want": true,
+      "bytes_since_send": 22032,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "29-palette-down",
+      "wait_ok": true,
+      "want": "palette:",
+      "screen_has_want": true,
+      "bytes_since_send": 33048,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "30-palette-type-setup",
+      "wait_ok": true,
+      "want": "Setup wizard",
+      "screen_has_want": true,
+      "bytes_since_send": 22216,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "31-palette-enter-setup",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 45656,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "32-palette-reopen-ctrlk",
+      "wait_ok": true,
+      "want": "palette:",
+      "screen_has_want": true,
+      "bytes_since_send": 26127,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "33-palette-escape",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 29749,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "34-filter-open",
+      "wait_ok": true,
+      "want": "filter",
+      "screen_has_want": true,
+      "bytes_since_send": 26615,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "35-filter-type",
+      "wait_ok": true,
+      "want": "filter",
+      "screen_has_want": true,
+      "bytes_since_send": 38123,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "36-filter-enter",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 44723,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "37-filter-reopen-escape",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 22906,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "38-focus-f",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 44364,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "39-unfocus-f",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 34359,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "40-tree-T",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 34359,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "41-tree-T-off",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 22906,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "42-theme-t",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 44904,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "43-collapse-h",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 33615,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "44-expand-l",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 33678,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "45-pageup",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 22452,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "46-pagedown",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 44904,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "47-approve-a",
+      "wait_ok": false,
+      "want": "palette",
+      "screen_has_want": false,
+      "bytes_since_send": 209988,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "palette"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "48-confirm-escape",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 33672,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "49-integrate-i",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 56100,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "50-review-r",
+      "wait_ok": true,
+      "want": "Review",
+      "screen_has_want": true,
+      "bytes_since_send": 22108,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "51-retry-R",
+      "wait_ok": false,
+      "want": "palette",
+      "screen_has_want": false,
+      "bytes_since_send": 187918,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "palette"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "52-pause-p",
+      "wait_ok": false,
+      "want": "palette",
+      "screen_has_want": false,
+      "bytes_since_send": 198972,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "palette"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "53-note-n",
+      "wait_ok": false,
+      "want": "palette",
+      "screen_has_want": false,
+      "bytes_since_send": 199152,
+      "contains_ok": false,
+      "not_contains_ok": true,
+      "missing": [
+        "palette"
+      ],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "54-note-escape",
+      "wait_ok": true,
+      "want": "palette",
+      "screen_has_want": true,
+      "bytes_since_send": 44936,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "55-view-1-again",
+      "wait_ok": true,
+      "want": "Overview",
+      "screen_has_want": true,
+      "bytes_since_send": 22468,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    },
+    {
+      "step": "56-quit-q",
+      "wait_ok": false,
+      "want": null,
+      "screen_has_want": null,
+      "bytes_since_send": 10900,
+      "contains_ok": true,
+      "not_contains_ok": true,
+      "missing": [],
+      "unexpectedly_present": []
+    }
+  ]
+}

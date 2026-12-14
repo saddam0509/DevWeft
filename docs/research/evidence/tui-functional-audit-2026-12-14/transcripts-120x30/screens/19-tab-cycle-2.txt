@@ -1,0 +1,20 @@
+DevWeft / Mission Control v0.1.0                           ◐1 ◆8 ●5 ✖0 demo · task/audit-ready-1 ● connected 04:29:42 PM
+unknown task command "pause"
+PROJECT TREE                │Overview — architect session                                │NEXT ACTION
+demo                        │[task audit-ready-1] review the diff, then approve or reject│Open 8 ready reviews
+? Architect · standby       │[task audit-ready-2] review the diff, then approve or reject│PROVIDERS
+◆ needs you (8)             │[task audit-ready-3] review the diff, then approve or reject│--
+▸ ? audit-ready-1 review 6… │[task par-div] review the diff, then approve or reject      │RESOURCES
+  ↳ attempt 1 · (no events… │[task par-max] review the diff, then approve or reject      │cpu   ████░░░░░░ 35%
+  ? audit-ready-2 review 6… │[task par-pow] review the diff, then approve or reject      │mem   ██████░░░░ 59%
+  ? audit-ready-3 review 6… │[task par-rev] review the diff, then approve or reject      │workers cap 1↔3
+  ? par-div review 19h 5m … │[task sub-1] review the diff, then approve or reject        │disk  ███░░░░░░░ 31%
+  ? par-max review 19h 5m … │[tool] shell git add power.js power.test.js && git commit … │events ▁▁▅█▇▆▆▆
+  ? par-pow review 19h 5m … │[step] done                                                 │Temp --
+  ? par-rev review 19h 5m … │[tool] execute                                              │RUNS
+  ? sub-1 review 19h 14m ago│[step] done                                                 │free 0
+▾ > Workers (1)             │[tool] execute                                              │paid 0
+  > audit-long-aaaaaaaaaaa… │[step] done                                                 │agent time —
+▾ ? Waiting (13)            │[tool] execute                                              │LAST UPDATE
+▸ ? audit-ready-1 review 6… │[step] done                                                 │0s ago
+  ↳ attempt 1 · (no events… │[age

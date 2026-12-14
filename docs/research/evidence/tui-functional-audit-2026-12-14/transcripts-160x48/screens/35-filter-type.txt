@@ -1,0 +1,48 @@
+filter: audit-ready-1
+Discovery: 4 agent(s) installed · 2 gateway(s) · 2 local server(s) · Key vault: unavailable · locked · Recipes: 5 recipe(s) available · Roles: 0 role(s) enabled
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │[task audit-ready-1] review the diff, then approve or reject                                 │Open 8 ready reviews
+? Architect · standby            │[tool] edit power.js                                                                         │PROVIDERS
+◆ needs you (1)                  │[step] done                                                                                  │--
+▸ ? audit-ready-1 review   3m ago│[tool] edit power.test.js                                                                    │RESOURCES
+  ↳ attempt 1 · queue-reconciled │[step] done                                                                                  │cpu   ████░░░░░░ 43% · load 3.42
+▾ > Workers (0)                  │[tool] shell npm test 2>&1 | tail -n 40                                                      │mem   ██████░░░░ 61%
+▾ ? Waiting (1)                  │[step] done                                                                                  │workers cap ?↔?
+▸ ? audit-ready-1 review   3m ago│[tool] execute                                                                               │disk  ███░░░░░░░ 31%
+  ↳ attempt 1 · queue-reconciled │[step] done                                                                                  │events ▁▁▁▁▁▁▁▃▇█
+▾ v Archived (0)                 │[agent] All 26 tests pass. Owner note `p]6781` is non-actionable gibberish (no instruction … │Temp --
+VIEWS                            │[tool] shell git diff; git status --short                                                    │RUNS
+▸ 1 Overview                     │[step] done                                                                                  │free 0
+97m  2 Tasks                        │[tool] shell git add power.js power.test.js && git commit -m "fix(power): handle negative e… │paid 0
+
+  3 Agents                       │[step] done                                                                                  │agent time —
+  4 Providers                    │[tool] execute                                                                               │LAST UPDATE
+  5 Review                       │[step] done                                                                                  │3s ago
+  6 Activity                     │[tool] execute                                                                               │
+  7 Setup                        │[step] done                                                                                  │
+  8 Settings                     │[tool] execute                                                                               │
+                                 │[step] done                                                                                  │
+                                 │[agent] Task `audit-ready-1` completed and queued for review (`awaiting-review`). **Situati… │
+                                 │[step] done                                                                                  │
+                                 │conversation                                                                                 │
+                                 │ctrl   ready -> leased (eligible:omniroute/coding-free-fallback)                             │
+                                 │ctrl   leased -> running                                                                     │
+                                 │owner  p]6781                                                                                │
+                                 │worker Fixed power() negative-exponent bug, added 3 tests, npm test 26/26 pass, committed c… │
+                                 │ctrl   running -> awaiting-review                                                            │
+                                 │NEXT ACTION Open 8 ready reviews                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+type to filter · Esc clear · Enter apply

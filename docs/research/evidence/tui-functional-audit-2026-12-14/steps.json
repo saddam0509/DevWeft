@@ -1,0 +1,510 @@
+[
+  {
+    "name": "01-initial",
+    "wait_for": "connected",
+    "send": "",
+    "expect_contains": [
+      "connected"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "02-down-j",
+    "wait_for": "palette",
+    "send": "j",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "03-down-j-again",
+    "wait_for": "palette",
+    "send": "j",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "04-up-k",
+    "wait_for": "palette",
+    "send": "k",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "05-down-arrow",
+    "wait_for": "palette",
+    "send": "\u001b[B",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "06-up-arrow",
+    "wait_for": "palette",
+    "send": "\u001b[A",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "07-view-2-tasks",
+    "wait_for": "Tasks",
+    "send": "2",
+    "expect_contains": [
+      "Tasks"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "08-view-3-agents",
+    "wait_for": "Agents",
+    "send": "3",
+    "expect_contains": [
+      "Agents"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "09-view-4-providers",
+    "wait_for": "Providers",
+    "send": "4",
+    "expect_contains": [
+      "Providers"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "10-view-5-review",
+    "wait_for": "Review",
+    "send": "5",
+    "expect_contains": [
+      "Review"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "11-review-hunk-n",
+    "wait_for": "Review",
+    "send": "n",
+    "expect_contains": [
+      "Review"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "12-review-hunk-p",
+    "wait_for": "Review",
+    "send": "p",
+    "expect_contains": [
+      "Review"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "13-review-file-bracket",
+    "wait_for": "Review",
+    "send": "]",
+    "expect_contains": [
+      "Review"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "14-view-6-activity",
+    "wait_for": "Activity",
+    "send": "6",
+    "expect_contains": [
+      "Activity"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "15-view-7-setup",
+    "wait_for": "Setup",
+    "send": "7",
+    "expect_contains": [
+      "Setup"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "16-view-8-settings",
+    "wait_for": "Settings",
+    "send": "8",
+    "expect_contains": [
+      "Settings"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "17-view-1-overview",
+    "wait_for": "Overview",
+    "send": "1",
+    "expect_contains": [
+      "Overview"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "18-tab-cycle-1",
+    "wait_for": "palette",
+    "send": "\t",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "19-tab-cycle-2",
+    "wait_for": "palette",
+    "send": "\t",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "20-shift-tab-back",
+    "wait_for": "palette",
+    "send": "\u001b[Z",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "21-enter-detail",
+    "wait_for": "palette",
+    "send": "\r",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "22-escape-close-detail",
+    "wait_for": "palette",
+    "send": "\u001b",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "23-help-open",
+    "wait_for": "Help",
+    "send": "?",
+    "expect_contains": [
+      "Help \u2014 DevWeft mission control"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "24-help-j-inside",
+    "wait_for": "Help",
+    "send": "j",
+    "expect_contains": [
+      "Help \u2014 DevWeft mission control"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "25-help-question-toggle",
+    "wait_for": "palette",
+    "send": "?",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": [
+      "Help \u2014 DevWeft mission control"
+    ]
+  },
+  {
+    "name": "26-help-esc-reopen",
+    "wait_for": "Help",
+    "send": "?",
+    "expect_contains": [
+      "Help \u2014 DevWeft mission control"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "27-escape-close-help",
+    "wait_for": "palette",
+    "send": "\u001b",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": [
+      "Help \u2014 DevWeft mission control"
+    ]
+  },
+  {
+    "name": "28-palette-open",
+    "wait_for": "palette:",
+    "send": ":",
+    "expect_contains": [
+      "palette:"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "29-palette-down",
+    "wait_for": "palette:",
+    "send": "\u001b[B",
+    "expect_contains": [
+      "palette:"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "30-palette-type-setup",
+    "wait_for": "Setup wizard",
+    "send": "setup",
+    "expect_contains": [
+      "palette: setup"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "31-palette-enter-setup",
+    "wait_for": "palette",
+    "send": "\r",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "32-palette-reopen-ctrlk",
+    "wait_for": "palette:",
+    "send": "\u000b",
+    "expect_contains": [
+      "palette:"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "33-palette-escape",
+    "wait_for": "palette",
+    "send": "\u001b",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": [
+      "palette:"
+    ]
+  },
+  {
+    "name": "34-filter-open",
+    "wait_for": "filter",
+    "send": "/",
+    "expect_contains": [
+      "filter"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "35-filter-type",
+    "wait_for": "filter",
+    "send": "audit-ready-1",
+    "expect_contains": [
+      "filter"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "36-filter-enter",
+    "wait_for": "palette",
+    "send": "\r",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "37-filter-reopen-escape",
+    "wait_for": "palette",
+    "send": "/\u001b",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "38-focus-f",
+    "wait_for": "palette",
+    "send": "f",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "39-unfocus-f",
+    "wait_for": "palette",
+    "send": "f",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "40-tree-T",
+    "wait_for": "palette",
+    "send": "T",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "41-tree-T-off",
+    "wait_for": "palette",
+    "send": "T",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "42-theme-t",
+    "wait_for": "palette",
+    "send": "t",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "43-collapse-h",
+    "wait_for": "palette",
+    "send": "h",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "44-expand-l",
+    "wait_for": "palette",
+    "send": "l",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "45-pageup",
+    "wait_for": "palette",
+    "send": "\u001b[5~",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "46-pagedown",
+    "wait_for": "palette",
+    "send": "\u001b[6~",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "47-approve-a",
+    "wait_for": "palette",
+    "send": "a",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "48-confirm-escape",
+    "wait_for": "palette",
+    "send": "\u001b",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "49-integrate-i",
+    "wait_for": "palette",
+    "send": "i",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "50-review-r",
+    "wait_for": "Review",
+    "send": "r",
+    "expect_contains": [
+      "Review"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "51-retry-R",
+    "wait_for": "palette",
+    "send": "R",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "52-pause-p",
+    "wait_for": "palette",
+    "send": "p",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "53-note-n",
+    "wait_for": "palette",
+    "send": "n",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "54-note-escape",
+    "wait_for": "palette",
+    "send": "\u001b",
+    "expect_contains": [
+      "palette"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "55-view-1-again",
+    "wait_for": "Overview",
+    "send": "1",
+    "expect_contains": [
+      "Overview"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "56-quit-q",
+    "wait_for": "",
+    "send": "q",
+    "expect_contains": [],
+    "expect_not_contains": []
+  }
+]

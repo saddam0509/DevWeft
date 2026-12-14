@@ -1,0 +1,18 @@
+[
+  {
+    "name": "01-initial",
+    "wait_for": "connected",
+    "send": "",
+    "expect_contains": [
+      "connected"
+    ],
+    "expect_not_contains": []
+  },
+  {
+    "name": "02-ctrl-c-quit",
+    "wait_for": "",
+    "send": "\u0003",
+    "expect_contains": [],
+    "expect_not_contains": []
+  }
+]

@@ -1,0 +1,48 @@
+DevWeft / Mission Control v0.1.0                              ◐ 3 running · ◆ 6 review · ● 5 done · ✖ 0 failed demo · task/audit-ready-1 ● connected 04:26:00 PM
+unknown task command "pause"
+PROJECT TREE                     │Activity                                                                                     │NEXT ACTION
+demo                             │[tool] edit power.js                                                                         │Open 6 ready reviews
+? Architect · standby            │[step] done                                                                                  │PROVIDERS
+◆ needs you (6)                  │[tool] edit power.test.js                                                                    │--
+▸ ? audit-ready-1 review   3m ago│[step] done                                                                                  │RESOURCES
+  ↳ attempt 1 · ✖ audit-ready-1… │[tool] shell npm test 2>&1 | tail -n 40                                                      │cpu   ████░░░░░░ 37% · load 2.92
+  ? par-div review     19h 2m ago│[step] done                                                                                  │mem   ██████░░░░ 59%
+  ? par-max review     19h 2m ago│[tool] execute                                                                               │workers cap ?↔?
+  ? par-pow review     19h 2m ago│[step] done                                                                                  │disk  ███░░░░░░░ 31%
+  ? par-rev review     19h 2m ago│[agent] All 26 tests pass. Owner note `p]6781` is non-actionable gibberish (no instruction … │events ▁▁▁▁▁▁▁▁▆█
+  ? sub-1 review      19h 11m ago│[tool] shell git diff; git status --short                                                    │Temp --
+▾ > Workers (3)                  │[step] done                                                                                  │RUNS
+  > audit-long-aaaaaaaaaaaaaaaa… │[tool] shell git add power.js power.test.js && git commit -m "fix(power): handle negative e… │free 0
+  > audit-ready-2 running  3m ago│[step] done                                                                                  │paid 0
+  > audit-ready-3 running  3m ago│[tool] execute                                                                               │agent time —
+▾ ? Waiting (11)                 │[step] done                                                                                  │LAST UPDATE
+▸ ? audit-ready-1 review   3m ago│[tool] execute                                                                               │2s ago
+  ↳ attempt 1 · ✖ audit-ready-1… │[step] done                                                                                  │
+  v c-div done        18h 56m ago│[tool] execute                                                                               │
+  v c-max done        18h 56m ago│[step] done                                                                                  │
+  v c-pow done        18h 56m ago│[agent] Task `audit-ready-1` completed and queued for review (`awaiting-review`). **Situati… │
+  v c-rev done        18h 56m ago│[step] done                                                                                  │
+  v mult-1 done       19h 56m ago│conversation                                                                                 │
+  ? par-div review     19h 2m ago│ctrl   ready -> leased (eligible:omniroute/coding-free-fallback)                             │
+  ? par-max review     19h 2m ago│ctrl   leased -> running                                                                     │
+  ? par-pow review     19h 2m ago│owner  p]6781                                                                                │
+  ? par-rev review     19h 2m ago│worker Fixed power() negative-exponent bug, added 3 tests, npm test 26/26 pass, committed c… │
+  ? sub-1 review      19h 11m ago│ctrl   running -> awaiting-review                                                            │
+▾ v Archived (0)                 │                                                                                             │
+VIEWS                            │                                                                                             │
+  1 Overview                     │                                                                                             │
+  2 Tasks                        │                                                                                             │
+  3 Agents                       │                                                                                             │
+  4 Providers                    │                                                                                             │
+  5 Review                       │                                                                                             │
+▸ 6 Activity                     │                                                                                             │
+  7 Setup                        │                                                                                             │
+  8 Settings                     │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : palette
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 240

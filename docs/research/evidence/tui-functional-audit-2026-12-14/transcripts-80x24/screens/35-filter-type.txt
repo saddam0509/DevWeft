@@ -1,0 +1,24 @@
+DevWeft / Mission Control  ◐1 ◆8 ●5 ✖0 demo · task/audi… ● connected 04:36:20 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+filter: audit-ready-1
+Discovery: 4 agent(s) installed · 2 gateway(s) · 2 local server(s) · Key vault:…
+PROJECT TREE                │Overview — architect session
+demo                        │[task audit-ready-1] review the diff, then approv…
+? Architect · standby       │[tool] shell git add power.js power.test.js && gi…
+◆ needs you (1)             │[step] done
+▸ ? audit-ready-1 review 1… │[tool] execute
+  ↳ attempt 1 · (no events… │[step] done
+▾ > Workers (0)             │[tool] execute
+▾ ? Waiting (1)             │[step] done
+▸ ? audit-ready-1 review 1… │[tool] execute
+  ↳ attempt 1 · (no events… │[step] done
+▾ v Archived (0)            │[agent] Task `audit-ready-1` completed and queued…
+                            │[step] done
+                            │conversation
+                            │ctrl   ready -> leased (eligible:omniroute/coding…
+                            │ctrl   leased -> running
+                            │owner  p]6781
+                            │worker Fixed power() negative-exponent bug, added…
+                            │ctrl   running -> awaiting-review
+                            │NEXT ACTION Open 8 ready reviews
+type to filter · Esc clear · Enter apply

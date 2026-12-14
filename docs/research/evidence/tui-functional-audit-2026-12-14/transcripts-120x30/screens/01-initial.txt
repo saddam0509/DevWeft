@@ -1,0 +1,30 @@
+DevWeft / Mission Control v0.1.0                              ◐1 ◆8 ●5 ✖0 demo · task/audit-long ● connected 04:28:05 PM
+PROJECT TREE                │Overview — architect session                                │NEXT ACTION
+demo                        │[task audit-ready-1] review the diff, then approve or reject│Open 8 ready reviews
+? Architect · standby       │[task audit-ready-2] review the diff, then approve or reject│PROVIDERS
+◆ needs you (8)             │[task audit-ready-3] review the diff, then approve or reject│--
+  ? audit-ready-1 review 5… │[task par-div] review the diff, then approve or reject      │RESOURCES
+  ? audit-ready-2 review 5… │[task par-max] review the diff, then approve or reject      │cpu   ████████░░ 84%
+  ? audit-ready-3 review 5… │[task par-pow] review the diff, then approve or reject      │mem   ██████░░░░ 59%
+  ? par-div review 19h 4m … │[task par-rev] review the diff, then approve or reject      │workers cap 3↔1
+  ? par-max review 19h 4m … │[task sub-1] review the diff, then approve or reject        │disk  ███░░░░░░░ 31%
+  ? par-pow review 19h 4m … │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │events ▁▁▁▁▇█▇▆
+  ? par-rev review 19h 4m … │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │Temp --
+  ? sub-1 review 19h 13m ago│✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │RUNS
+▾ > Workers (1)             │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │free 0
+▸ > audit-long-aaaaaaaaaaa… │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │paid 0
+  ↳ omniroute/coding-free-… │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │agent time —
+▾ ? Waiting (13)            │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │LAST UPDATE
+  ? audit-ready-1 review 5… │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │3s ago
+  ? audit-ready-2 review 5… │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │
+  ? audit-ready-3 review 5… │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │
+  v c-div done   18h 58m ago│✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │
+  v c-max done   18h 58m ago│✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │
+  v c-pow done   18h 58m ago│○ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │
+  v c-rev done   18h 58m ago│◐ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │
+  v mult-1 done  19h 58m ago│✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… │
+  ? par-div review 19h 4m … │conversation                                                │
+  ? par-max review 19h 4m … │ctrl   ready -> leased (eligible:omniroute/coding-free-fal… │
+  ? par-pow review 19h 4m … │NEXT ACTION Open 8 ready reviews                            │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : p…
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 380

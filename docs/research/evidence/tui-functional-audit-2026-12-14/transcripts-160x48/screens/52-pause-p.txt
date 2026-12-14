@@ -1,0 +1,48 @@
+Review audit-ready-1: pass: branch task/audit-ready-1, status awaiting-review, actor cli
+Press y to confirm, Esc to cancel · p pass · f fail
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │[task audit-ready-1] review the diff, then approve or reject                                 │Open 8 ready reviews
+? Architect · standby            │[task audit-ready-2] review the diff, then approve or reject                                 │PROVIDERS
+◆ needs you (8)                  │[task audit-ready-3] review the diff, then approve or reject                                 │--
+▸ ? audit-ready-1 review   4m ago│[task par-div] review the diff, then approve or reject                                       │RESOURCES
+  ↳ attempt 1 · (no events yet)  │[task par-max] review the diff, then approve or reject                                       │cpu   ██████░░░░ 64% · load 5.14
+  ? audit-ready-2 review   4m ago│[task par-pow] review the diff, then approve or reject                                       │mem   ██████░░░░ 59%
+  ? audit-ready-3 review   4m ago│[task par-rev] review the diff, then approve or reject                                       │workers cap ?↔?
+  ? par-div review     19h 3m ago│[task sub-1] review the diff, then approve or reject                                         │disk  ███░░░░░░░ 31%
+  ? par-max review     19h 3m ago│[tool] edit power.js                                                                         │events ▁▁▁▁▁▁▂▇█▇
+  ? par-pow review     19h 3m ago│[step] done                                                                                  │Temp --
+  ? par-rev review     19h 3m ago│[tool] edit power.test.js                                                                    │RUNS
+  ? sub-1 review      19h 12m ago│[step] done                                                                                  │free 0
+▾ > Workers (1)                  │[tool] shell npm test 2>&1 | tail -n 40                                                      │paid 0
+  > audit-long-aaaaaaaaaaaaaaaa… │[step] done                                                                                  │agent time —
+▾ ? Waiting (13)                 │[tool] execute                                                                               │LAST UPDATE
+▸ ? audit-ready-1 review   4m ago│[step] done                                                                                  │0s ago
+  ↳ attempt 1 · (no events yet)  │[agent] All 26 tests pass. Owner note `p]6781` is non-actionable gibberish (no instruction … │
+  ? audit-ready-2 review   4m ago│[tool] shell git diff; git status --short                                                    │
+  ? audit-ready-3 review   4m ago│[step] done                                                                                  │
+  v c-div done        18h 57m ago│[tool] shell git add power.js power.test.js && git commit -m "fix(power): handle negative e… │
+  v c-max done        18h 57m ago│[step] done                                                                                  │
+  v c-pow done        18h 57m ago│[tool] execute                                                                               │
+  v c-rev done        18h 57m ago│[step] done                                                                                  │
+  v mult-1 done       19h 57m ago│[tool] execute                                                                               │
+  ? par-div review     19h 3m ago│[step] done                                                                                  │
+  ? par-max review     19h 3m ago│[tool] execute                                                                               │
+  ? par-pow review     19h 3m ago│[step] done                                                                                  │
+  ? par-rev review     19h 3m ago│[agent] Task `audit-ready-1` completed and queued for review (`awaiting-review`). **Situati… │
+  ? sub-1 review      19h 12m ago│[step] done                                                                                  │
+▾ v Archived (0)                 │conversation34m                                                                                 │
+
+VIEWS                            │ctrl   ready -> leased (eligible:omniroute/coding-free-fallback)                             │
+▸ 1 Overview                     │ctrl   leased -> running                                                                     │
+  2 Tasks                        │owner  p]6781                                                                                │
+  3 Agents                       │worker Fixed power() negative-exponent bug, added 3 tests, npm test 26/26 pass, committed c… │
+  4 Providers                    │ctrl   running -> awaiting-review                                                            │
+  5 Review                       │NEXT ACTION Open 8 ready reviews                                                             │
+  6 Activity                     │                                                                                             │
+  7 Setup                        │                                                                                             │
+  8 Settings                     │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+y confirm · Esc cancel

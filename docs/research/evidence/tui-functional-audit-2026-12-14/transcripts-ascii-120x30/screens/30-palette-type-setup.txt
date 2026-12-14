@@ -1,0 +1,30 @@
+palette: setup
+▸ Setup wizard (setup)
+unknown task command "pause"
+PROJECT TREE                |Overview — architect session                                |NEXT ACTION
+demo                        |[task audit-ready-1] review the diff, then approve or reject|Open 8 ready reviews
+? Architect · standby       |[task audit-ready-2] review the diff, then approve or reject|PROVIDERS
+◆ needs you (8)             |[task audit-ready-3] review the diff, then approve or reject|--
+▸ ? audit-ready-1 review 2… |[task par-div] review the diff, then approve or reject      |RESOURCES
+  ↳ attempt 1 · (no events… |[task par-max] review the diff, then approve or reject      |cpu   ██████████ 100%
+  ? audit-ready-2 review 2… |[task par-pow] review the diff, then approve or reject      |mem   ██████░░░░ 56%
+  ? audit-ready-3 review 2… |[task par-rev] review the diff, then approve or reject      |workers cap 3↔1
+  ? par-div review 19h 22m… |[task sub-1] review the diff, then approve or reject        |disk  ███░░░░░░░ 31%
+  ? par-max review 19h 22m… |[step] done                                                 |events ▆▆▆▆▆▆▆▆
+  ? par-pow review 19h 22m… |[tool] execute                                              |Temp --
+  ? par-rev review 19h 22m… |[step] done                                                 |RUNS
+  ? sub-1 review 19h 31m ago|[tool] execute                                              |free 0
+▾ > Workers (1)             |[step] done                                                 |paid 0
+  > audit-long-aaaaaaaaaaa… |[tool] execute                                              |agent time —
+▾ ? Waiting (13)            |[step] done                                                 |LAST UPDATE
+▸ ? audit-ready-137m review 2… |[agent] Task `audit-ready-1` completed and queued for revi… |2s ago
+
+  ↳ attempt 1 · (no events… |[step] done                                                 |
+  ? audit-ready-2 review 2… |conversation                                                |
+  ? audit-ready-3 review 2… |ctrl   ready -> leased (eligible:omniroute/coding-free-fal… |
+  v c-div done   19h 16m ago|ctrl   leased -> running                                    |
+  v c-max done   19h 16m ago|owner  p]6781                                               |
+  v c-pow done   19h 16m ago|worker Fixed power() negative-exponent bug, added 3 tests,… |
+  v c-rev done   19h 16m ago|ctrl   running -> awaiting-review                           |
+  v mult-1 done  20h 17m ago|NEXT ACTION Open 8 ready reviews                            |
+↑↓ select · Enter run · Esc close palette

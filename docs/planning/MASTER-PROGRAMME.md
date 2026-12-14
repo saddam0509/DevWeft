@@ -195,7 +195,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 |----|------|-------|-----|---------|--------|------|
 | R-U01 | Spec: web-ui-consistency | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 628bdcc6 |
 | R-U01B | Build: web-ui-pagination-search | U | P1 | R-U01 | Queued (auto-dispatch) | IMPL bf8a5302 |
-| R-U01C | Build: web-ui-visual-controls | U | P1 | R-U01 | Queued (auto-dispatch) | IMPL 5dd3b1ed |
+| R-U01C | Build: web-ui-visual-controls | U | P1 | R-U01 | Integrated (3.8 registry Activate modal follow-up) | IMPL 5dd3b1ed |
 | R-U02 | Spec: provider-and-agent-management | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 4cb27c53 |
 | R-U02b | Build: provider-and-agent-management (API, CLI, Web) | U | P1 | R-U02 | Queued (auto-dispatch) | IMPL 7354acd8 |
 | R-U03 | Spec: task-openspec-sync | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 01a1ac4e |

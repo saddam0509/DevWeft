@@ -41,7 +41,7 @@ The owner is away and asked for continuous development. If Claude's quota ends, 
   2. Seed a demo home with `node scripts/demo/seed.ts --home ~/.local/opt/devweft-review/devweft-home-demo`.
   3. Serve it on port 45031 with `DEVWEFT_HOME` set to the demo home.
   4. Open the Web UI and TUI for the owner, and send ONE consolidated acceptance checklist.
-- **Release check gotcha:** after `web:test`, `packages/web/dist/.vite/bundled-packages.json` can be a partial bundle, which gives false "absent from SBOM" or "stale notices" errors. Run `npm run web:build` before `node scripts/release.ts check`; regenerate the notices only if the check still fails after a real build.
+- **Release check gotcha:** after `web:test`, `packages/web/dist/.vite/bundled-packages.json` can be a partial bundle, which gives false "absent from SBOM" or "stale notices" errors. Run `npm run web:build` before `node scripts/release.ts check`; regenerate the notices only if the check still fails after a real build. On 2026-12-15, one build in four produced a different list (cose-base 2.2.0 and layout-base 2.0.1), most likely because a concurrent writer touched the same dist path. If it happens, rebuild once more before touching the notices.
 - **R-N21 merged (555ac69):** the live config has `quota_exempt` and the gemini tool mapping. After the owner restarts the watchdog (OA-38), append `architect-backup-gemini` to `architects.backups` (backup: `config.json.pre-rn21`). Gemini itself needs OA-37.
 - **Do not start** Phase P/Q learning builds, or R-Q06, R-Q07 or R-Q09 (owner-gated).
 

@@ -211,47 +211,56 @@ export const TOKEN_PAIRS: readonly TokenPair[] = [
     dark: { foreground: DARK.focus, background: DARK.surface },
     light: { foreground: LIGHT.focus, background: LIGHT.surface },
   },
-  // Glass panels: 4% white (dark) / 62% white (light) over the base,
-  // composited with blendOver above. Text sits on these effective
-  // backgrounds inside .panel / stat tiles / sheets.
+  // Glass panels (R-H20): surface alpha over the base —
+  // dark #111A2C/0.55 (stronger glass, owner 2026-12-14), light white/0.72 — composited with blendOver
+  // above. Text sits on these effective backgrounds inside glass
+  // chrome (topbar, sidebar, sheets, palette, rail).
   {
     name: 'text on glass panel',
     kind: 'text',
-    dark: { foreground: DARK.text, background: blendOver('#ffffff', 0.04, DARK.canvas) },
-    light: { foreground: LIGHT.text, background: blendOver('#ffffff', 0.62, LIGHT.canvas) },
+    dark: { foreground: DARK.text, background: blendOver(DARK.surface, 0.55, DARK.canvas) },
+    light: { foreground: LIGHT.text, background: blendOver('#ffffff', 0.72, LIGHT.canvas) },
   },
   {
     name: 'muted text on glass panel',
     kind: 'text',
-    dark: { foreground: DARK.muted, background: blendOver('#ffffff', 0.04, DARK.canvas) },
-    light: { foreground: LIGHT.muted, background: blendOver('#ffffff', 0.62, LIGHT.canvas) },
+    dark: { foreground: DARK.muted, background: blendOver(DARK.surface, 0.55, DARK.canvas) },
+    light: { foreground: LIGHT.muted, background: blendOver('#ffffff', 0.72, LIGHT.canvas) },
   },
   {
     name: 'state running on glass panel',
     kind: 'text',
-    dark: { foreground: DARK_STATUS.running, background: blendOver('#ffffff', 0.04, DARK.canvas) },
-    light: { foreground: LIGHT_STATUS.running, background: blendOver('#ffffff', 0.62, LIGHT.canvas) },
+    dark: { foreground: DARK_STATUS.running, background: blendOver(DARK.surface, 0.55, DARK.canvas) },
+    light: { foreground: LIGHT_STATUS.running, background: blendOver('#ffffff', 0.72, LIGHT.canvas) },
   },
   {
     name: 'state verified on glass panel',
     kind: 'text',
-    dark: { foreground: DARK_STATUS.verified, background: blendOver('#ffffff', 0.04, DARK.canvas) },
-    light: { foreground: LIGHT_STATUS.verified, background: blendOver('#ffffff', 0.62, LIGHT.canvas) },
+    dark: { foreground: DARK_STATUS.verified, background: blendOver(DARK.surface, 0.55, DARK.canvas) },
+    light: { foreground: LIGHT_STATUS.verified, background: blendOver('#ffffff', 0.72, LIGHT.canvas) },
   },
   // Chrome bars (topbar, phone bottom bar): near-opaque frosted fills
-  // — 88% canvas (dark) / 82% white (light) over the base — so nav
+  // — 72% canvas (dark) / 82% white (light) over the base — so nav
   // text keeps AA contrast over scrolling content.
   {
     name: 'text on glass bar',
     kind: 'text',
-    dark: { foreground: DARK.text, background: blendOver(DARK.canvas, 0.88, DARK.canvas) },
+    dark: { foreground: DARK.text, background: blendOver(DARK.canvas, 0.72, DARK.canvas) },
     light: { foreground: LIGHT.text, background: blendOver('#ffffff', 0.82, LIGHT.canvas) },
   },
   {
     name: 'muted text on glass bar',
     kind: 'text',
-    dark: { foreground: DARK.muted, background: blendOver(DARK.canvas, 0.88, DARK.canvas) },
+    dark: { foreground: DARK.muted, background: blendOver(DARK.canvas, 0.72, DARK.canvas) },
     light: { foreground: LIGHT.muted, background: blendOver('#ffffff', 0.82, LIGHT.canvas) },
+  },
+  // Worst case: dark glass over the brightest ambient glow peak
+  // (electric #2563EB at 32% over the canvas).
+  {
+    name: 'muted text on dark glass over glow peak',
+    kind: 'text',
+    dark: { foreground: DARK.muted, background: blendOver(DARK.surface, 0.55, blendOver('#2563eb', 0.32, DARK.canvas)) },
+    light: { foreground: LIGHT.muted, background: blendOver('#ffffff', 0.72, LIGHT.canvas) },
   },
   // Status text on its post-mix tint (chips, diff lines, avatars carry
   // the status colour on the tint). Minima: dark running 5.00:1, light

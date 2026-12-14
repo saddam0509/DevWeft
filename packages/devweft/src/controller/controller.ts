@@ -52,6 +52,9 @@ const ALLOWED: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
 /** Statuses in which a dependency counts as satisfied for promotion (D8). */
 const SATISFIED: ReadonlySet<string> = new Set(['reviewed', 'integrated', 'approved-merge']);
 
+/** Terminal statuses (mirrors classify.ts TERMINAL): never live again. */
+const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['approved-merge', 'failed', 'rejected', 'cancelled']);
+
 const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_MAX_ATTEMPTS = 3;
 
@@ -1126,6 +1129,23 @@ export function createController(store: Store, options: ControllerOptions = {}):
         'deleted',
         actor,
         `delete refused: task ${taskId} has ${attempts} attempt(s) recorded; only tasks with no attempts can be deleted`,
+      );
+    }
+    // Safety (architect review R-N01): dependency edges are never silently
+    // dropped. While any non-terminal task still depends on this one, the
+    // delete is refused so a dependent can never run without its
+    // prerequisite. The target's own outgoing edges are removed with it.
+    const liveDependents = dependentsOf(row.projectId, taskId)
+      .filter((d) => !TERMINAL_STATUSES.has(d.status))
+      .map((d) => d.id)
+      .sort();
+    if (liveDependents.length > 0) {
+      refuse(
+        taskId,
+        from,
+        'deleted',
+        actor,
+        `delete refused: tasks ${liveDependents.join(', ')} depend on ${taskId}; edit or cancel them first`,
       );
     }
     const projectId = row.projectId;

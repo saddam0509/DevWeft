@@ -261,6 +261,32 @@ test('R-N01 delete: only draft/cancelled attempt-0; events survive', () => {
   } finally { h.cleanup(); }
 });
 
+test('R-N01 delete: refused while a non-terminal dependent exists; allowed once terminal', () => {
+  // Architect review: dependency edges are never silently dropped — a
+  // dependent must never run without its prerequisite.
+  const h = makeReady('base');
+  try {
+    h.controller.createTask(completeTaskInput('dep-a', { dependencies: ['base'] }));
+    h.controller.createTask(completeTaskInput('dep-b', { dependencies: ['base'] }));
+    // dep-a / dep-b are draft (non-terminal) and base is draft attempt-0:
+    // the delete must refuse, naming both dependents.
+    assert.throws(
+      () => h.controller.deleteTask('base', ACTOR),
+      (e: unknown) => e instanceof IllegalTransitionError
+        && /delete refused: tasks dep-a, dep-b depend on base; edit or cancel them first/.test((e as Error).message),
+    );
+    assert.ok(h.store.getTask('base'), 'target survives the refused delete');
+    const evs = eventsOf(h, 'base', 'transition-refused');
+    assert.ok(evs.length >= 1, 'refusal is audited');
+    // Cancel one dependent (terminal), edit the other to drop the edge:
+    // then the delete succeeds and the target's own outgoing edges go too.
+    h.controller.cancelTask('dep-a', ACTOR);
+    h.controller.editTask('dep-b', ACTOR, { dependsOn: [] });
+    h.controller.deleteTask('base', ACTOR);
+    assert.equal(h.store.getTask('base'), null);
+  } finally { h.cleanup(); }
+});
+
 test('R-N01: unknown task refusals are ValidationError (400 path)', () => {
   const h = makeReady('u1');
   try {

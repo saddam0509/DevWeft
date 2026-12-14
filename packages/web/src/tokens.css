@@ -10,15 +10,17 @@
    source. State colours are semantic tokens and are always paired with
    an icon and a label in markup — never colour-only.
 
-   Glass: translucent fill (≈4% white in dark, frosted white in light)
-   over the background blobs, 16 px backdrop blur, a 1 px hairline
-   border and a soft shadow with a top-edge highlight. `--glass` is the
-   translucent fill used by `.panel` and friends; `--glass-blur` is the
-   shared blur radius. Chrome bars (topbar, phone bottom bar) use
-   `--glass-bar`: a near-opaque frosted fill so scrolling content never
-   bleeds through the nav text, still blurred over the background.
-   Glass is retained only where its composite pairs pass AA in
-   `tokens-contrast.ts`. */
+   Glass (R-H20): translucent fill at ~72% surface alpha (dark
+   #111A2C/0.72, light white/0.72) over the ambient brand layer,
+   16 px backdrop blur at 140% saturate, a 1 px hairline border and a
+   soft shadow with a top-edge highlight. `--glass` is the translucent
+   fill for chrome surfaces; `--glass-blur`/`--glass-saturate` are the
+   shared backdrop settings. Chrome bars (topbar, phone bottom bar)
+   use `--glass-bar`: a near-opaque frosted fill so scrolling content
+   never bleeds through the nav text, still blurred over the
+   background. Glass is retained only where its composite pairs pass
+   AA in `tokens-contrast.ts`; unsupported/reduced-transparency and
+   forced-colors fall back to solid surfaces (styles.css `.br-` block). */
 
 :root {
   color-scheme: light;
@@ -48,11 +50,18 @@
   --text-stat: 32px;
 
   /* Motion budget (brand §09): fast 120ms hover/press, normal 180ms,
-     panel 240ms drawer/inspector. Easing standard. */
+     panel 240ms drawer/inspector, reveal 320ms entry. Easing standard. */
   --dur-fast: 120ms;
   --dur-normal: 180ms;
   --dur-med: 240ms;
+  --dur-reveal: 320ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Wordmark gradient (R-H20; owner decision 2026-12-14): "Weft" in
+     the electric->cyan brand gradient, both stops >=4.5:1 on the
+     theme canvas (asserted in brand-polish.test.ts). */
+  --wordmark-weft-from: #1d4ed8;
+  --wordmark-weft-to: #0e7490;
 
   /* Brand primitives (canonical): Electric primary action, Cyan active
      connection, Teal collaboration, Violet AI/architecture accent.
@@ -74,9 +83,10 @@
   --bg-base: #f5f7fc;
   --bg-surface: #ffffff;
   --bg-raised: #eaf0fa;
-  --glass: rgb(255 255 255 / 0.62);
+  --glass: rgb(255 255 255 / 0.72);
   --glass-bar: rgb(255 255 255 / 0.82);
   --glass-blur: 16px;
+  --glass-saturate: 140%;
   --border-hairline: #cfd8e8;
   --border-strong: #64748b;
   --text-primary: #101b30;
@@ -112,16 +122,21 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
+  /* Wordmark gradient (dark): electric -> cyan, both stops AA on canvas. */
+  --wordmark-weft-from: #3b82f6;
+  --wordmark-weft-to: #22d3ee;
   --bg-base: #090e1c;
   --bg-surface: #111a2c;
   --bg-raised: #18243b;
-  /* ≈4% white over the midnight canvas; the background blobs show
-     through. */
-  --glass: rgb(255 255 255 / 0.04);
-  /* Chrome bars: canvas at 88% — frosted, but nav text stays legible
-     over scrolling content. */
-  --glass-bar: rgb(9 14 28 / 0.88);
-  --glass-blur: 16px;
+  /* Surface (#111A2C) at 55% over the midnight canvas + ambient glow
+     (owner 2026-12-14: stronger dark glass); composite pairs, incl. the
+     glow peak, stay AA (tokens-contrast.ts). */
+  --glass: rgb(17 26 44 / 0.55);
+  /* Chrome bars: canvas at 72% — frosted, nav text stays AA over
+     scrolling content and the glow. */
+  --glass-bar: rgb(9 14 28 / 0.72);
+  --glass-blur: 20px;
+  --glass-saturate: 160%;
   --border-hairline: rgb(255 255 255 / 0.08);
   --border-strong: #687b9b;
   --text-primary: #f1f5ff;
@@ -152,5 +167,5 @@
      tokens-contrast.ts. */
   --btn-primary-bg: #2563eb;
   --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
-  --edge-highlight: rgb(255 255 255 / 0.12);
+  --edge-highlight: rgb(255 255 255 / 0.16);
 }

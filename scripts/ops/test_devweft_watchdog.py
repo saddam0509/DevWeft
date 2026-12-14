@@ -4752,5 +4752,546 @@ class ArchitectActivationProtocol(unittest.TestCase):
                 self.assertEqual(rc, 0, (sid, err))
 
 
+# ----------------------------------------------------------------------------- watchdog auto-dispatch (R-B08)
+
+class DispatchDecision(unittest.TestCase):
+    """Pure dispatch_decision() fixture tests: no I/O, no Agent Manager."""
+
+    NOW = 2000.0
+
+    def _cfg(self, **over):
+        c = dict(w.DEFAULTS)
+        c["mode"] = "active"  # fixtures exercise the active gates unless overridden
+        c.update(over)
+        return c
+
+    def _entry(self, impl="T-old", added="2026-01-01T00:00:00+0000", state="queued", **over):
+        e = {"impl": impl, "review": "R-" + impl, "slug": "slug-" + impl.lower(),
+             "branch": f"task/{impl}-slug", "worktree": f"{ROOT}/slug-{impl.lower()}",
+             "added_at": added, "launches": 0, "revives": 0, "sessions": [], "state": state}
+        e.update(over)
+        return e
+
+    def _task(self, tid, state="pending", **over):
+        t = {"id": tid, "title": f"IMPL {tid}", "state": state, "owner": None, "blocked": False}
+        t.update(over)
+        return t
+
+    def decide(self, entries=None, tasks=None, sessions=None, state=None, lease_ok=True,
+               paused=False, dispatch_paused=False, avail=20.0, load1=0.5, ncpu=8,
+               cfg_over=None, last_launch=None, now=None):
+        state = {} if state is None else state
+        if last_launch is not None:
+            state["dispatch_last_launch"] = last_launch
+        lease = ({"holder": "arch1", "holder_name": "architect", "epoch": 3,
+                  "state": "active", "acked_epoch": 3} if lease_ok else None)
+        return w.dispatch_decision({"sessions": sessions or []},
+                                   tasks if tasks is not None else [self._task("T-old")],
+                                   entries if entries is not None else [self._entry()],
+                                   state, self._cfg(**(cfg_over or {})), self.NOW if now is None else now,
+                                   avail, load1, ncpu, lease=lease, paused=paused,
+                                   dispatch_paused=dispatch_paused)
+
+    def kinds(self, d):
+        return [a["kind"] for a in d["actions"]]
+
+    def reasons_text(self, d):
+        return " ".join(d.get("reasons") or []) + " " + " ".join(x.get("reason", "") for x in d.get("deferred") or [])
+
+    def test_config_defaults(self):
+        c = w.load_config()
+        self.assertEqual(c["max_workers"], 4)
+        self.assertEqual(c["worker_reserve_gib"], 2.0)
+        self.assertEqual(c["dispatch_spacing_s"], 180)
+        self.assertEqual(c["stall_grace_s"], 600)
+        self.assertEqual(c["idle_release_s"], 300)
+        self.assertTrue(str(c["worktrees_root"]).endswith("DevWeft-worktrees"))
+
+    def test_happy_launch_oldest_first_one_per_check(self):
+        entries = [self._entry("T-new", added="2026-01-02T00:00:00+0000"),
+                   self._entry("T-old", added="2026-01-01T00:00:00+0000")]
+        tasks = [self._task("T-new"), self._task("T-old")]
+        d = self.decide(entries=entries, tasks=tasks)
+        launches = [a for a in d["actions"] if a["kind"] in ("launch", "relaunch")]
+        self.assertEqual(len(launches), 1)
+        self.assertEqual(launches[0]["impl"], "T-old")
+
+    def test_memory_level_and_reserve_defer(self):
+        for avail in (5.0, 7.0):  # reduced level; and normal level failing the reserve gate
+            d = self.decide(avail=avail)
+            self.assertNotIn("launch", self.kinds(d), avail)
+            self.assertIn("memory", self.reasons_text(d))
+
+    def test_load_gate_defers(self):
+        d = self.decide(load1=8.0, ncpu=8)
+        self.assertNotIn("launch", self.kinds(d))
+        self.assertIn("load", self.reasons_text(d))
+
+    def test_max_workers_gate_defers(self):
+        sessions = [sess(f"w{i}", "working", name=f"impl-w{i}") for i in range(4)]
+        sessions.append(sess("w9", "working", name="impl-archived", archived=True))
+        d = self.decide(sessions=sessions)
+        self.assertEqual(d["live_workers"], 4)
+        self.assertNotIn("launch", self.kinds(d))
+        self.assertIn("max_workers", self.reasons_text(d))
+
+    def test_spacing_gate_defers_then_allows(self):
+        d = self.decide(last_launch=self.NOW - 60)
+        self.assertNotIn("launch", self.kinds(d))
+        self.assertIn("spacing", self.reasons_text(d))
+        d = self.decide(last_launch=self.NOW - 180)
+        self.assertIn("launch", self.kinds(d))
+
+    def test_paused_observe_dispatch_paused_and_lease_invalid_defer(self):
+        cases = [dict(paused=True), dict(cfg_over={"mode": "observe"}),
+                 dict(dispatch_paused=True), dict(lease_ok=False)]
+        for kw in cases:
+            d = self.decide(**kw)
+            self.assertNotIn("launch", self.kinds(d), kw)
+            self.assertTrue(d["reasons"] or d["deferred"], kw)
+
+    def test_dependency_gating_skips_to_oldest_eligible(self):
+        entries = [self._entry("T-blocked", added="2026-01-01T00:00:00+0000"),
+                   self._entry("T-free", added="2026-01-02T00:00:00+0000")]
+        tasks = [self._task("T-blocked", depends_on=["T-dep"]), self._task("T-dep", state="pending"),
+                 self._task("T-free")]
+        d = self.decide(entries=entries, tasks=tasks)
+        launches = [a for a in d["actions"] if a["kind"] == "launch"]
+        self.assertEqual([a["impl"] for a in launches], ["T-free"])
+        d = self.decide(entries=entries[:1], tasks=tasks)
+        self.assertNotIn("launch", self.kinds(d))
+        self.assertIn("dependencies", self.reasons_text(d).lower())
+
+    def test_relaunch_released_task(self):
+        e = self._entry(state="launched", launches=1, sessions=["old1"])
+        sessions = [sess("old1", "finished", running=False, name="impl-old")]
+        d = self.decide(entries=[e], sessions=sessions)
+        self.assertIn("relaunch", self.kinds(d))
+
+    def test_relaunch_limit_escalates(self):
+        e = self._entry(state="launched", launches=3, sessions=["old1"])
+        sessions = [sess("old1", "finished", running=False, name="impl-old")]
+        d = self.decide(entries=[e], sessions=sessions)
+        self.assertIn("escalate", self.kinds(d))
+        self.assertNotIn("relaunch", self.kinds(d))
+
+    def test_revive_ended_claim_after_stall_grace(self):
+        e = self._entry(state="launched", launches=1, sessions=["old1"])
+        tasks = [self._task("T-old", state="in_progress", owner="old1")]
+        sessions = [sess("old1", "finished", running=False, name="impl-old")]
+        state = {"sessions": {"old1": {"last_fail": self.NOW - 700}}}
+        d = self.decide(entries=[e], tasks=tasks, sessions=sessions, state=state)
+        revives = [a for a in d["actions"] if a["kind"] == "revive"]
+        self.assertEqual(len(revives), 1)
+        self.assertEqual(revives[0]["session"], "old1")
+
+    def test_revive_waits_for_stall_grace_and_skips_working_holder(self):
+        e = self._entry(state="launched", launches=1, sessions=["old1"])
+        tasks = [self._task("T-old", state="in_progress", owner="old1")]
+        sessions = [sess("old1", "finished", running=False, name="impl-old")]
+        state = {"sessions": {"old1": {"last_fail": self.NOW - 100}}}
+        d = self.decide(entries=[e], tasks=tasks, sessions=sessions, state=state)
+        self.assertNotIn("revive", self.kinds(d))
+        working = [sess("old1", "working", running=True, name="impl-old")]
+        state = {"sessions": {"old1": {"last_fail": self.NOW - 700}}}
+        d = self.decide(entries=[e], tasks=tasks, sessions=working, state=state)
+        self.assertNotIn("revive", self.kinds(d))
+
+    def test_revive_limit_escalates(self):
+        e = self._entry(state="launched", launches=1, revives=2, sessions=["old1"])
+        tasks = [self._task("T-old", state="in_progress", owner="old1")]
+        sessions = [sess("old1", "dead", running=False, name="impl-old")]
+        state = {"sessions": {"old1": {"last_fail": self.NOW - 700}}}
+        d = self.decide(entries=[e], tasks=tasks, sessions=sessions, state=state)
+        self.assertIn("escalate", self.kinds(d))
+        self.assertNotIn("revive", self.kinds(d))
+
+    def test_idle_release_dispatched_done_worker(self):
+        e = self._entry(state="launched", launches=1, sessions=["s1"])
+        tasks = [self._task("T-old", state="done")]
+        sessions = [sess("s1", "finished", running=True, name="impl-old")]
+        state = {"first_seen": {"idle-release:s1": self.NOW - 400}}
+        d = self.decide(entries=[e], tasks=tasks, sessions=sessions, state=state)
+        releases = [a for a in d["actions"] if a["kind"] == "idle-release"]
+        self.assertEqual([a["session"] for a in releases], ["s1"])
+
+    def test_idle_release_no_claim_impl_worker(self):
+        sessions = [sess("s2", "idle", running=True, name="impl-orphan")]
+        state = {"first_seen": {"idle-release:s2": self.NOW - 400}}
+        d = self.decide(sessions=sessions, state=state)
+        self.assertIn("s2", [a["session"] for a in d["actions"] if a["kind"] == "idle-release"])
+
+    def test_idle_release_exclusions(self):
+        holder_tasks = [self._task("T-old"), self._task("T-held", state="in_progress", owner="s-held")]
+        sessions = [
+            sess("arch1", "idle", running=True, tool="claude", name="architect"),
+            sess("bak1", "idle", running=True, tool="codex", name="architect-backup"),
+            sess("term1", "idle", running=True, tool="codex", name="devweft-watchdog"),
+            sess("s-held", "idle", running=True, name="impl-held"),
+            sess("s-work", "working", running=True, name="impl-working"),
+            sess("s-new", "idle", running=True, name="impl-new"),
+        ]
+        state = {"first_seen": {f"idle-release:{s['id']}": self.NOW - 400 for s in sessions}}
+        d = self.decide(tasks=holder_tasks, sessions=sessions, state=state)
+        released = [a["session"] for a in d["actions"] if a["kind"] == "idle-release"]
+        # Every excluded session is protected; s-new is the one genuinely
+        # releasable no-claim impl worker (covered as an inclusion elsewhere).
+        self.assertEqual(released, ["s-new"])
+
+    def test_done_and_paused_entries(self):
+        e = self._entry(state="launched", launches=1, sessions=["s1"])
+        d = self.decide(entries=[e], tasks=[self._task("T-old", state="done")],
+                        sessions=[sess("s1", "finished", running=False, name="impl-old")])
+        self.assertIn("done", self.kinds(d))
+        e = self._entry(state="paused")
+        d = self.decide(entries=[e])
+        self.assertEqual(d["actions"], [])
+
+
+class DispatchCli(unittest.TestCase):
+    """`dispatch add|list|remove|pause|resume` validation against fixture tasks."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = {k: os.environ.get(k) for k in (
+            "DEVWEFT_WATCHDOG_HOME", "AGENT_MANAGER_SESSION_ID", "DEVWEFT_WATCHDOG_FIXTURE")}
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = self.tmp.name
+        os.environ.pop("AGENT_MANAGER_SESSION_ID", None)
+        w.ensure_home()
+        self.fixture = Path(self.tmp.name) / "fixture"
+        self.fixture.mkdir()
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
+        (self.fixture / "tasks.json").write_text(json.dumps([
+            {"id": "T1", "title": "IMPL one", "state": "pending", "owner": None, "blocked": False},
+            {"id": "T2", "title": "IMPL done", "state": "done", "owner": None, "blocked": False},
+        ]))
+        (self.fixture / "snapshot.json").write_text(json.dumps({"sessions": [
+            {"id": "arch1", "name": "architect", "tool": "claude", "status": "idle",
+             "running": True, "archived": False}]}))
+        self.root = Path(self.tmp.name) / "worktrees"
+        w.save_json(w.home() / "config.json", {"worktrees_root": str(self.root)})
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def cli(self, *argv):
+        import io, contextlib
+        so, se = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
+            rc = w.main(list(argv))
+        return rc, so.getvalue(), se.getvalue()
+
+    def add(self, *extra):
+        return self.cli("dispatch", "add", "T1", "--review", "R1", "--slug", "my-task", *extra)
+
+    def test_add_valid_list_and_permissions(self):
+        rc, out, err = self.add()
+        self.assertEqual(rc, 0, err)
+        entry = json.loads(out)
+        self.assertEqual(entry["branch"], "task/T1-my-task")
+        self.assertTrue(entry["worktree"].startswith(str(self.root) + os.sep))
+        self.assertEqual(os.stat(w.home() / "dispatch.json").st_mode & 0o777, 0o600)
+        rc, out, _ = self.cli("dispatch", "list")
+        self.assertEqual(rc, 0)
+        doc = json.loads(out)
+        self.assertEqual([e["impl"] for e in doc["entries"]], ["T1"])
+        self.assertFalse(doc["paused"])
+
+    def test_add_refusals_leave_list_unchanged(self):
+        cases = [
+            ("dispatch", "add", "NOPE", "--slug", "my-task"),
+            ("dispatch", "add", "T2", "--slug", "my-task"),
+            ("dispatch", "add", "T1", "--slug", "Bad_Slug"),
+            ("dispatch", "add", "T1", "--slug", "my-task", "--branch", "main"),
+            ("dispatch", "add", "T1", "--slug", "my-task", "--worktree", "/tmp/evil-wt"),
+        ]
+        for argv in cases:
+            rc, _, err = self.cli(*argv)
+            self.assertNotEqual(rc, 0, (argv, err))
+            self.assertEqual(w.load_dispatch()["entries"], [], argv)
+
+    def test_add_duplicate_refused(self):
+        rc, _, err = self.add()
+        self.assertEqual(rc, 0, err)
+        rc, _, _ = self.add()
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(len(w.load_dispatch()["entries"]), 1)
+
+    def test_remove_and_pause_resume(self):
+        self.assertEqual(self.add()[0], 0)
+        rc, _, err = self.cli("dispatch", "pause")
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(w.load_dispatch()["paused"])
+        rc, _, err = self.cli("dispatch", "resume")
+        self.assertEqual(rc, 0, err)
+        self.assertFalse(w.load_dispatch()["paused"])
+        rc, _, err = self.cli("dispatch", "remove", "T1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(w.load_dispatch()["entries"], [])
+        rc, _, _ = self.cli("dispatch", "remove", "T1")
+        self.assertNotEqual(rc, 0)
+
+
+class DispatchExecutor(unittest.TestCase):
+    """Action execution: constant tool/model, worktree creation, logs, dry-run safety."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = {k: os.environ.get(k) for k in (
+            "DEVWEFT_WATCHDOG_HOME", "AGENT_MANAGER_SESSION_ID", "DEVWEFT_WATCHDOG_FIXTURE")}
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(Path(self.tmp.name) / "home")
+        os.environ.pop("AGENT_MANAGER_SESSION_ID", None)
+        self.fixture = Path(self.tmp.name) / "fixture"
+        self.fixture.mkdir()
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
+        w.ensure_home()
+        self.lease = {"holder": "arch1", "holder_name": "architect", "epoch": 1, "state": "active"}
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def _entry(self, **over):
+        e = {"impl": "T1", "review": "R1", "slug": "my-task", "branch": "task/T1-my-task",
+             "worktree": str(Path(self.tmp.name) / "worktrees" / "my-task"),
+             "added_at": "2026-01-01T00:00:00+0000", "launches": 0, "revives": 0,
+             "sessions": [], "state": "queued"}
+        e.update(over)
+        return e
+
+    def _cfg(self):
+        c = dict(w.DEFAULTS)
+        c["roots"] = [self.tmp.name]
+        c["mode"] = "active"
+        return c
+
+    def _fixture_lines(self, name):
+        p = self.fixture / name
+        return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+    def test_spawn_argv_carries_constant_tool_and_model(self):
+        wt = Path(self._entry()["worktree"])
+        wt.mkdir(parents=True)
+        (wt / ".git").write_text("gitdir: /tmp/x\n")
+        captured = []
+
+        def fake_run(cmd, **kw):
+            captured.append(list(cmd))
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"id": "ses99"}), stderr="")
+
+        orig = w.subprocess.run
+        os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+        w.subprocess.run = fake_run
+        try:
+            entry = self._entry()
+            w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
+                                       [entry], {}, self._cfg(), self.lease, 2000.0)
+        finally:
+            w.subprocess.run = orig
+            os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
+        self.assertTrue(captured)
+        cmd = captured[0]
+        self.assertEqual(cmd[:2], ["agent-manager", "spawn"])
+        self.assertIn("--tool", cmd)
+        self.assertEqual(cmd[cmd.index("--tool") + 1], "opencode")
+        self.assertEqual(cmd[cmd.index("--model") + 1], "omniroute/coding-free-fallback")
+        self.assertEqual((entry["launches"], entry["state"], entry["sessions"]), (1, "launched", ["ses99"]))
+        self.assertIn('"dispatch-launch"', (w.home() / "watchdog.log").read_text())
+
+    def test_worktree_created_without_force(self):
+        captured = []
+
+        def fake_run(cmd, **kw):
+            captured.append(list(cmd))
+            if cmd[:2] == ["git", "-C"]:
+                if "rev-parse" in cmd:
+                    return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+                wt = Path(cmd[-2])
+                wt.mkdir(parents=True, exist_ok=True)
+                (wt / ".git").write_text("gitdir: /tmp/x\n")
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"id": "ses1"}), stderr="")
+
+        orig = w.subprocess.run
+        os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+        w.subprocess.run = fake_run
+        try:
+            entry = self._entry()
+            w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
+                                       [entry], {}, self._cfg(), self.lease, 2000.0)
+        finally:
+            w.subprocess.run = orig
+            os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
+        adds = [c for c in captured if "worktree" in c and "add" in c]
+        self.assertEqual(len(adds), 1, captured)
+        self.assertNotIn("--force", adds[0])
+        self.assertIn("-b", adds[0])
+        self.assertIn("docs/foundation", adds[0])
+
+    def test_relaunch_uses_continuation_prompt(self):
+        wt = Path(self._entry()["worktree"])
+        wt.mkdir(parents=True)
+        (wt / ".git").write_text("gitdir: /tmp/x\n")
+        entry = self._entry(state="launched", launches=1, sessions=["old1"])
+        w._apply_dispatch_decision({"actions": [{"kind": "relaunch", "impl": "T1", "session": "old1"}]},
+                                   [entry], {}, self._cfg(), self.lease, 2000.0)
+        spawned = self._fixture_lines("spawned.jsonl")
+        self.assertEqual(len(spawned), 1)
+        self.assertEqual(spawned[0]["tool"], "opencode")
+        self.assertEqual(spawned[0]["model"], "omniroute/coding-free-fallback")
+        self.assertIn("continue", spawned[0]["prompt"].lower())
+        self.assertIn('"dispatch-relaunch"', (w.home() / "watchdog.log").read_text())
+
+    def test_revive_sends_continue_message(self):
+        entry = self._entry(state="launched", launches=1, sessions=["old1"])
+        w._apply_dispatch_decision({"actions": [{"kind": "revive", "impl": "T1", "session": "old1"}]},
+                                   [entry], {}, self._cfg(), self.lease, 2000.0)
+        self.assertEqual(self._fixture_lines("revived.jsonl")[0]["id"], "old1")
+        sent = self._fixture_lines("sent.jsonl")
+        self.assertEqual(len(sent), 1)
+        self.assertIn("continue from your progress note", sent[0]["text"])
+        self.assertEqual(entry["revives"], 1)
+
+    def test_running_claim_holder_is_nudged_not_revived(self):
+        # Architect fix: a still-running finished/idle holder gets the continue message only;
+        # the attempt counts so a repeat reaches the recovery limit.
+        entry = self._entry(state="launched", launches=1, sessions=["old1"])
+        w._apply_dispatch_decision({"actions": [{"kind": "revive", "impl": "T1", "session": "old1",
+                                                 "running": True}]},
+                                   [entry], {}, self._cfg(), self.lease, 2000.0)
+        self.assertEqual(self._fixture_lines("revived.jsonl"), [])
+        self.assertIn("task release T1", self._fixture_lines("sent.jsonl")[0]["text"])
+        self.assertEqual(entry["revives"], 1)
+
+    def test_launch_prompt_names_claim_command(self):
+        self.assertIn("agent-manager task claim T9", w._dispatch_worker_prompt("T9", "arch1"))
+
+    def test_idle_release_kills_session(self):
+        entry = self._entry(state="launched", launches=1, sessions=["s1"])
+        w._apply_dispatch_decision({"actions": [{"kind": "idle-release", "session": "s1", "impl": "T1"}]},
+                                   [entry], {}, self._cfg(), self.lease, 2000.0)
+        self.assertEqual(self._fixture_lines("killed.jsonl")[0]["id"], "s1")
+        self.assertIn('"idle-release"', (w.home() / "watchdog.log").read_text())
+
+    def test_escalate_notifies_holder_once(self):
+        entry = self._entry(state="launched", launches=1, sessions=["old1"])
+        action = {"kind": "escalate", "impl": "T1"}
+        w._apply_dispatch_decision({"actions": [action]}, [entry], {}, self._cfg(),
+                                   self.lease, 2000.0, holder_tool="claude")
+        w._apply_dispatch_decision({"actions": [dict(action)]}, [entry], {}, self._cfg(),
+                                   self.lease, 2001.0, holder_tool="claude")
+        self.assertEqual(entry["state"], "escalated")
+        self.assertEqual(len(self._fixture_lines("sent.jsonl")), 1)
+
+    def test_dry_run_executor_performs_no_actions(self):
+        entry = self._entry()
+        orig = w.subprocess.run
+
+        def boom(cmd, **kw):
+            raise AssertionError(f"dry-run called subprocess: {cmd}")
+
+        w.subprocess.run = boom
+        try:
+            done = w._apply_dispatch_decision(
+                {"actions": [{"kind": "launch", "impl": "T1"},
+                             {"kind": "idle-release", "session": "s1", "impl": "T1"}]},
+                [entry], {}, self._cfg(), self.lease, 2000.0, dry_run=True)
+        finally:
+            w.subprocess.run = orig
+        self.assertEqual(done, [])
+        self.assertEqual((entry["launches"], entry["state"]), (0, "queued"))
+        self.assertEqual(self._fixture_lines("spawned.jsonl"), [])
+        self.assertEqual(self._fixture_lines("killed.jsonl"), [])
+
+
+class DispatchCheckIntegration(unittest.TestCase):
+    """check() wiring: active launches, observe defers, dry-run is side-effect free, status."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = {k: os.environ.get(k) for k in ("DEVWEFT_WATCHDOG_HOME", "DEVWEFT_WATCHDOG_FIXTURE")}
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(Path(self.tmp.name) / "home")
+        self.fixture = Path(self.tmp.name) / "fixture"
+        self.fixture.mkdir()
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
+        w.ensure_home()
+        now = time.time()
+        w.save_lease(arch_lease("arch1", "architect", since=w.iso_ts(now)))
+        snap = {"sessions": [sess("arch1", "idle", tool="claude", name="architect")], "terminals": []}
+        (self.fixture / "snapshot.json").write_text(json.dumps(snap))
+        (self.fixture / "tasks.json").write_text(json.dumps([task("T1", None, state="pending")]))
+        (self.fixture / "git.json").write_text(json.dumps({"merge_in_progress": False, "clean": True}))
+        self.root = Path(self.tmp.name) / "worktrees"
+        self.wt = self.root / "my-task"
+        self.wt.mkdir(parents=True)
+        (self.wt / ".git").write_text("gitdir: /tmp/x\n")
+        w.save_json(w.home() / "config.json", {"mode": "active", "worktrees_root": str(self.root)})
+        entry = {"impl": "T1", "review": "R1", "slug": "my-task", "branch": "task/T1-my-task",
+                 "worktree": str(self.wt), "added_at": "2026-01-01T00:00:00+0000",
+                 "launches": 0, "revives": 0, "sessions": [], "state": "queued"}
+        w.save_dispatch({"entries": [entry], "paused": False})
+        self._orig_mem, self._orig_load = w.mem_available_gib, w._load1
+        w.mem_available_gib = lambda: 20.0
+        w._load1 = lambda: 0.1
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        w.mem_available_gib, w._load1 = self._orig_mem, self._orig_load
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def _spawned(self):
+        p = self.fixture / "spawned.jsonl"
+        return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+    def test_active_check_launches_and_status_reports_dispatch(self):
+        r = w.check()
+        spawned = self._spawned()
+        self.assertEqual(len(spawned), 1, spawned)
+        self.assertEqual((spawned[0]["tool"], spawned[0]["model"]),
+                         ("opencode", "omniroute/coding-free-fallback"))
+        entry = w.load_dispatch()["entries"][0]
+        self.assertEqual((entry["state"], entry["launches"]), ("launched", 1))
+        self.assertIn("dispatch", r)
+        import io, contextlib
+        so = io.StringIO()
+        with contextlib.redirect_stdout(so):
+            self.assertEqual(w.main(["status"]), 0)
+        status = json.loads(so.getvalue())
+        self.assertEqual(status["dispatch"]["max_workers"], 4)
+        self.assertEqual(status["dispatch"]["entries"][0]["impl"], "T1")
+        self.assertIn("live_workers", status["dispatch"]["last_decision"])
+
+    def test_observe_mode_defers_launch(self):
+        w.save_json(w.home() / "config.json", {"mode": "observe", "worktrees_root": str(self.root)})
+        r = w.check()
+        self.assertEqual(self._spawned(), [])
+        reasons = " ".join(r["dispatch"]["reasons"])
+        self.assertIn("mode", reasons)
+        self.assertEqual(w.load_dispatch()["entries"][0]["state"], "queued")
+
+    def test_check_dry_run_performs_no_actions(self):
+        r = w.check(dry_run=True)
+        self.assertEqual(self._spawned(), [])
+        self.assertFalse((self.fixture / "killed.jsonl").exists())
+        launches = [a for a in r["dispatch"]["actions"] if a["kind"] == "launch"]
+        self.assertEqual(len(launches), 1)
+        entry = w.load_dispatch()["entries"][0]
+        self.assertEqual((entry["state"], entry["launches"]), ("queued", 0))
+
+
 if __name__ == "__main__":
     unittest.main()

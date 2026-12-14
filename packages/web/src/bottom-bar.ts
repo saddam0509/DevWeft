@@ -55,5 +55,5 @@ export function BottomBar({ current, onSelect, onMore, moreOpen = false }: Botto
       h('span', null, 'More'),
     ),
   );
-  return h('nav', { className: 'bottom-bar', 'aria-label': 'Primary mobile' }, items);
+  return h('nav', { className: 'bottom-bar br-glass-bar', 'aria-label': 'Primary mobile' }, items);
 }

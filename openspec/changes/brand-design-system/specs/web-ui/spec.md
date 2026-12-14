@@ -23,3 +23,7 @@ The web UI SHALL style itself through semantic CSS custom-property tokens genera
 
 - **WHEN** text renders on a translucent glass panel over the shared canvas
 - **THEN** the effective composite pair is present in the contrast table and meets its AA ratio
+
+#### Scenario: Wordmark gradient meets AA
+- **WHEN** the wordmark gradient stops are checked against each theme's canvas
+- **THEN** both the dark (#3B82F6→#22D3EE) and light (#1D4ED8→#0E7490) gradients report at least 4.5:1 at every stop

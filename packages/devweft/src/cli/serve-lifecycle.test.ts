@@ -87,6 +87,10 @@ function taskOf(result: { body: unknown }): Record<string, unknown> {
   return (bodyOf(result).task ?? {}) as Record<string, unknown>;
 }
 
+function errorOf(result: { body: unknown }): { code: string; message: string } {
+  return ((bodyOf(result).error ?? {}) as { code?: string; message?: string });
+}
+
 test('R-N01 API: cancel/hold/release-hold/edit envelopes + audit events', async () => {
   const f = setup();
   try {
@@ -150,6 +154,20 @@ test('R-N01 API: retry/request-changes/delete envelopes; note-required 400', asy
     assert.equal(bodyOf(del).deleted, true);
     assert.equal(bodyOf(del).taskId, 't4');
     assert.equal(f.store.getTask('t4'), null);
+
+    // delete refused while a non-terminal dependent exists (architect
+    // review): 409 naming the dependent; succeeds once it is cancelled.
+    f.controller.createTask({ id: 't5', projectId: 'p1' });
+    f.controller.createTask({ id: 't6', projectId: 'p1', dependencies: ['t5'] });
+    const blockedDel = await req(f, 't5', { command: 'delete' });
+    assert.equal(blockedDel.status, 409);
+    assert.match(errorOf(blockedDel).message, /delete refused: tasks t6 depend on t5; edit or cancel them first/);
+    assert.ok(f.store.getTask('t5'), 'target survives the refused delete');
+    const cancelDep = await req(f, 't6', { command: 'cancel' });
+    assert.equal(cancelDep.status, 200);
+    const del2 = await req(f, 't5', { command: 'delete' });
+    assert.equal(del2.status, 200);
+    assert.equal(f.store.getTask('t5'), null);
 
     // unknown command still 400.
     const unknown = await req(f, 't3-r2', { command: 'bogus' });

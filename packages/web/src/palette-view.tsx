@@ -138,7 +138,7 @@ export function CommandPalette({
       <div className="palette-overlay" onClick={close} aria-hidden="true" />
       <div
         ref={dialogRef}
-        className="palette-content"
+        className="palette-content br-glass"
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"

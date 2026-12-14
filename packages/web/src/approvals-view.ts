@@ -9,6 +9,7 @@
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { TaskSummary } from './api.ts';
 import { stateMeta, stateTone } from './dashboard.ts';
+import { statusToneOf } from './status-tone.ts';
 import { nextFollowUpId, taskAgeSource, taskTitle } from './tasks-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 
@@ -68,7 +69,10 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
     const label = title === t.id ? t.id : `${t.id} · ${title}`;
     return h('tr', { key: t.id },
       h('td', { className: 'gp-ellipsis', title: label }, label),
-      h('td', null, h('span', { className: `ov-tone-${stateTone(t.status)}` }, stateMeta(t.status).label)),
+      h('td', null, h('span', { className: `ov-tone-${stateTone(t.status)} br-state-cell br-state-${statusToneOf(t.status).tone}` },
+        h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, statusToneOf(t.status).symbol),
+        ' ',
+        stateMeta(t.status).label)),
       h('td', { className: 'gp-muted' }, h('time', {
         dateTime: absolute === '' ? undefined : new Date(source as string | number).toISOString(),
         title: absolute || undefined,
@@ -80,7 +84,11 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
   const confirmRow = (key: string, text: string, confirmLabel: string, onConfirm: () => void): ReactElement =>
     h('tr', { key, className: 'gp-confirm' }, h('td', { colSpan: 4 },
       h('span', null, text, ' '),
-      h('button', { type: 'button', className: 'btn-primary', disabled: inFlight, onClick: onConfirm }, confirmLabel),
+      // R-H20 loading state: spinner + aria-busy while in flight.
+      h('button', { type: 'button', className: 'btn-primary', disabled: inFlight, 'aria-busy': inFlight || undefined, onClick: onConfirm },
+        inFlight ? h('span', { className: 'br-spinner', 'aria-hidden': 'true' }) : null,
+        inFlight ? ' ' : null,
+        confirmLabel),
       ' ',
       h('button', { type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
     ));
@@ -141,7 +149,7 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
   }
 
   const table = (key: string, rows: ReactElement[]): ReactElement =>
-    h('div', { key, className: 'gp-wrap' }, h('table', { className: 'gp-table' }, head(), h('tbody', null, rows)));
+    h('div', { key, className: 'gp-wrap' }, h('table', { className: 'gp-table gp-approvals br-row-in' }, head(), h('tbody', null, rows)));
 
   return h('section', { className: 'panel gp-page', 'aria-labelledby': 'approvals-heading' },
     h('h2', { id: 'approvals-heading' }, 'Approvals'),

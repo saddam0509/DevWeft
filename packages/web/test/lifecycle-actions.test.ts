@@ -90,13 +90,18 @@ test('blockedLabel: owner-hold reads "On hold", others Blocked', async () => {
   assert.equal(blockedLabel(''), 'Blocked');
 });
 
-test('cancelled chip: failed tone, state-failed class, Cancelled label, X icon', async () => {
+test('cancelled chip: status-tone authority — idle tone, neutral class, "-" symbol, Cancelled label', async () => {
   const { stateTone, stateMeta, STATE_LABELS } = await dashboard();
+  const { statusToneOf } = await import('../src/status-tone.ts');
   assert.equal(STATE_LABELS.cancelled, 'Cancelled');
-  assert.equal(stateTone('cancelled'), 'failed');
-  assert.deepEqual(stateMeta('cancelled'), { className: 'state-failed', label: 'Cancelled' });
+  // Architect ruling (R-H20 authority): cancelled is a neutral
+  // terminal — idle tone, "-" symbol — never a failure.
+  assert.equal(stateTone('cancelled'), 'idle');
+  assert.deepEqual(stateMeta('cancelled'), { className: 'state-neutral', label: 'Cancelled' });
+  assert.deepEqual(statusToneOf('cancelled'), { tone: 'idle', symbol: '-', label: 'Cancelled' });
   const chip = src('state-chip.ts');
-  assert.match(chip, /case 'cancelled': return X;/);
+  assert.match(chip, /statusToneOf/);
+  assert.doesNotMatch(chip, /from 'lucide-react'|return X;|stateIcon/);
 });
 
 test('postTaskCommand sends lifecycle bodies verbatim and returns follow-up fields', async () => {
@@ -167,7 +172,7 @@ test('rendered tasks: row menu button + items, cancelled chip, on-hold label', {
   assert.match(html, /aria-haspopup="menu"/);
   assert.match(html, /aria-label="More actions for t1"/);
   assert.match(html, /Cancelled/);
-  assert.match(html, /state-failed/);
+  assert.match(html, /state-neutral/);
   assert.match(html, /On hold/);
 });
 

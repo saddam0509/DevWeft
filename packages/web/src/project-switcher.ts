@@ -154,7 +154,7 @@ export function ProjectSwitcher({
             role: 'menu',
             'aria-label': 'Switch project',
             'aria-activedescendant': `project-item-${highlight}`,
-            className: 'dropdown-menu',
+            className: 'dropdown-menu br-glass',
             onKeyDown: onMenuKeyDown,
           },
           h('div', { className: 'dropdown-heading' }, 'Projects'),

@@ -105,7 +105,8 @@ import { ProvidersHub } from './providers-hub.tsx';
 import { initialTheme } from './theme.ts';
 import { readStoredProject, rememberProject } from './projects.ts';
 import { EmptyState } from './primitives.tsx';
-import { FolderOpen, ListTodo } from 'lucide-react';
+import { BrandIcon } from './brand.ts';
+import { ListTodo } from 'lucide-react';
 import { transitionFor, SPRING_PRESETS } from './motion.ts';
 import './styles.css';
 
@@ -1259,7 +1260,7 @@ function TasksView({
           <h2 id="tasks-heading">Tasks</h2>
           {newTaskButton}
           <EmptyState
-            icon={projectId ? <ListTodo size={22} aria-hidden="true" /> : <FolderOpen size={22} aria-hidden="true" />}
+            icon={projectId ? <ListTodo size={22} aria-hidden="true" /> : <BrandIcon size={96} />}
             message={copy.message}
             hint={copy.hint}
           />
@@ -1798,7 +1799,7 @@ function App() {
     }
     selectSectionForce(id);
   }, [rolesDirty, selectSectionForce]);
-  const { toasts, push: pushToast } = useToasts();
+  const { toasts, push: pushToast, pause: pauseToast, resume: resumeToast } = useToasts();
   const { theme, toggle: toggleTheme } = useTheme();
   const reducedMotion = useReducedMotion() ?? false;
 
@@ -2092,7 +2093,7 @@ function App() {
           openNewTask,
         }}
       />
-      <ToastStack toasts={toasts} />
+      <ToastStack toasts={toasts} onPause={pauseToast} onResume={resumeToast} />
     </>
   );
 }

@@ -1,41 +1,28 @@
-// State chip (M9-01 correction 1): JSX-free createElement version so
-// the tasks render test can drive it under node --test. Icon + label,
-// never colour alone (DW-021). The dashboard `.tsx` view keeps its
-// own JSX copy; both read `stateMeta` from dashboard.ts.
+// State chip (M9-01 correction 1; R-H20 §03 symbols, architect
+// correction 2026-12-14): JSX-free createElement version so the
+// tasks render test can drive it under node --test. Symbol + label
+// only — never colour alone (DW-021) and never a double glyph: the
+// §03 symbol IS the icon, so no lucide icon is rendered beside it.
+// The glyph comes from the single status-tone authority. Colour
+// classes: legacy `state-*` (kept byte-identical) plus the
+// `.br-state-*` tinted-chip pair.
 import { createElement, type ReactElement } from 'react';
-import { BadgeCheck, Ban, Circle, Hourglass, Play, X, type LucideIcon } from 'lucide-react';
 import { stateMeta, blockedLabel } from './dashboard.ts';
-
-function stateIcon(state: string): LucideIcon {
-  switch (state) {
-    case 'running': return Play;
-    case 'awaiting-review':
-    case 'review': return Hourglass;
-    case 'failed': return Ban;
-    case 'cancelled': return X;
-    case 'done':
-    case 'completed':
-    // Controller verified states (reviewed/integrated/approved-merge).
-    case 'reviewed':
-    case 'integrated':
-    case 'approved-merge':
-      return BadgeCheck;
-    default: return Circle;
-  }
-}
+import { statusToneOf } from './status-tone.ts';
 
 const h = createElement;
 
 export function StateChip({ state, blockedReason }: { state: string; blockedReason?: string | null }): ReactElement {
   const meta = stateMeta(state);
+  const tone = statusToneOf(state);
   const label = state === 'blocked' && blockedReason !== undefined && blockedReason !== null && blockedReason !== ''
     ? blockedLabel(blockedReason)
     : meta.label;
-  const Icon = stateIcon(state);
   return h(
     'span',
-    { className: `state-chip ${meta.className}` },
-    h(Icon, { size: 13, 'aria-hidden': 'true' }),
+    { className: `state-chip ${meta.className} br-chip br-state-${tone.tone}` },
+    h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, tone.symbol),
     h('span', null, label),
+
   );
 }

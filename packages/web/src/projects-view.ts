@@ -6,6 +6,7 @@ import type { FailureState } from './failure.ts';
 import type { ProjectRow } from './projects-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { tildePath } from './settings.ts';
+import { BrandIcon } from './brand.ts';
 
 const h = createElement;
 
@@ -38,6 +39,8 @@ export function ProjectsView({ rows, failure, onRetry, onSwitch }: ProjectsViewP
     children.push(h('p', { key: 'l', className: 'note', role: 'status' }, 'Loading projects…'));
   } else if (rows.length === 0) {
     children.push(h('div', { key: 'n', className: 'empty-state', role: 'status' },
+      // R-H20 welcome icon at 96px (cropped D, scripts/brand/crop-icon.py).
+      h(BrandIcon, { size: 96 }),
       h('p', null, 'No projects yet'),
       h('p', { className: 'note' }, 'Register one with “Add project…” in the project switcher, or ', h('code', null, 'devweft project add <name> <path>'), '.')));
   } else {

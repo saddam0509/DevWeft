@@ -21,6 +21,12 @@ Test-first per design.md §7. No commit; worker leaves tree for architect REVIEW
 - [x] 4.3 tasks-view row ⋯ menu + sheet actions slot; main.tsx TaskSheetActions bar/confirm/edit forms, TasksView menu/confirm/toast state, ApprovalsView request-changes kind; approvals-view pending action + confirm note field.
 - [x] 4.4 styles.css appended `.lc-` block only.
 
+## 4b. Architect review round (2026-12-14)
+- [x] 4b.1 Merge conflicts resolved onto R-H20: `cancelled` in status-tone.ts (symbol `-`, tone idle, label Cancelled) was already present landed-side; dropped parallel failed-tone/X-icon mappings (dashboard stateTone/stateMeta/STATE_LABELS now delegate; state-chip renders symbol + optional blockedLabel); CSS blocks kept (.br- in place, .lc- appended last, braces balanced).
+- [x] 4b.2 Delete safety: refused (409) while any non-terminal task depends on the target — `delete refused: tasks X, Y depend on <id>; edit or cancel them first`; controller + serve tests added; target's own outgoing edges still removed with it.
+- [x] 4b.3 Approvals actions fit at 1440 and 390: `.gp-actions` wraps (flex) and ≤720px the approvals table drops the 720px floor (own `gp-approvals` class) so Pass/Fail/Request changes stay on-screen.
+- [x] 4b.4 Gates: typecheck clean; `npm run check` 2204 pass/0 fail/29 skipped; `node --test packages/web/test/*.test.ts` 463/463, 0 skipped; openspec validate --strict valid. SEA rebuilt; re-shots r2-*: tasks dark/light 1440 + menu, approvals 1440 + 390, `- Cancelled` chip, delete-refused banner.
+
 ## 5. Verify
 - [x] 5.1 Targeted tests green; `npm run check` (2203 pass / 0 fail / 29 skipped — skipped are the Node-26 SEA smokes; typecheck clean); `openspec validate task-lifecycle-controls --strict` valid; `graphify update .` local only (rebuilt 19207 nodes). `npm run lint` still fails only on 6 pre-existing baseline errors in untouched files (tasks-sheet.tsx, roles-view.ts, task-notes.test.ts — verified on base 062b3eb).
 - [x] 5.2 Live SEA run on copied test home (`/tmp/claude-1000/s/420666277159/scratchpad/f7d3b67e/home`); screenshots 1440 dark / 1440 light / 390 in `shots/`; flows: cancel draft (× Cancelled chip + toast), hold+release ready (! On hold → Ready + menu), retry failed (→ lc-failed-r1 + toast), request-changes (s1 → rejected, follow-up s1-r1), edit deps incl refused cycle (transition-refused in sheet evidence), delete draft (row gone + toast).

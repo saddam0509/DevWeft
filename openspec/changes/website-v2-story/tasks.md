@@ -1,0 +1,32 @@
+## 0. Gate
+
+- [ ] 0.1 Start only after the Web UI (R-H20, R-N01–R-N06) and the TUI (R-I06) are integrated and the owner accepts them (MASTER-PROGRAMME R-J05). Owner approval is still required for any new dependency and for publication.
+
+## 1. Foundation (one worker)
+
+- [ ] 1.1 Route map and redirects (`packages/website/src/router*`, pages). Test: every new route renders; every retired route redirects.
+- [ ] 1.2 Brand header: R-H20 icon + `<Wordmark/>`, glass nav, theme toggle (`components/Nav*`). Test: wordmark contrast in both themes.
+- [ ] 1.3 Motion utilities: tokens incl. `story`, in-view pause controller, reduced-motion static mode (`src/motion*`). Test: reduced motion → durations 0; hidden → paused.
+
+## 2. Story home (one worker)
+
+- [ ] 2.1 Hero with woven-thread SVG animation and recording slot (`pages/Home.tsx`, `components/Hero*`). Test: heading order; LCP candidate is H1.
+- [ ] 2.2 Problem, Why, Idea, Students, Professionals, Trust and Start chapters with copy from design.md (`pages/Home.tsx`). Test: chapter order; no third-party logos; forbidden-claims scan.
+
+## 3. Modules (one worker per pair)
+
+- [ ] 3.1 M1 quota relay + M2 orchestration graph (`components/modules/*`). Tests: keyboard traversal, list alternative, illustration label.
+- [ ] 3.2 M3 steering chat + M6 subscriptions composer. Tests: skip-animation, role labels, no network.
+- [ ] 3.3 M7 student storyboard + M8 install picker. Tests: verified-commands test against README/INSTALL.
+
+## 4. Media (one worker, after 0.1)
+
+- [ ] 4.1 Disposable demo project and free-route run; recording scripts (`packages/website/media/record/*.mjs`). Evidence README with revision.
+- [ ] 4.2 Record the Web UI tour (Overview, Tasks, Review, Agents, Providers) and the TUI; scrub; encode WebM + MP4, posters, WebVTT. Test: media attributes + size budget.
+- [ ] 4.3 M4 product tour and M5 TUI module wired to the media.
+
+## 5. Quality
+
+- [ ] 5.1 Playwright at 320/390/768/1024/1280/1440, both themes, reduced motion, Firefox + WebKit fallback; axe plus a keyboard pass.
+- [ ] 5.2 Lighthouse on the production build (LCP/INP/CLS) and the bundle budget test.
+- [ ] 5.3 `openspec validate website-v2-story --strict`; update PROJECT-STATUS.md and SESSION-HANDOVER.md (architect).

@@ -158,6 +158,7 @@ const dialogProps = {
   onFieldChange: () => undefined,
   onTemplateChange: () => undefined,
   onSubmit: () => undefined,
+  onSaveDraft: () => undefined,
   onClose: () => undefined,
 };
 
@@ -174,6 +175,16 @@ test('dialog renders labelled fields with the template scaffolds pre-filled (sce
   assert.match(html, /The defect no longer reproduces/);
   assert.match(html, /<option value="bugfix"[^>]*selected[^>]*>|selected[^>]*value="bugfix"/);
   assert.match(html, /Create task/);
+});
+
+test('rk20 F6: dialog offers Save as draft beside Create task; container sends draftHeld', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderDialog(dialogProps);
+  assert.match(html, /Save as draft/);
+  assert.match(html, /Create task/);
+  const container = readFileSync(new URL('../src/task-dialog.tsx', import.meta.url), 'utf8');
+  assert.match(container, /draftHeld/);
+  const view = readFileSync(new URL('../src/task-dialog-view.ts', import.meta.url), 'utf8');
+  assert.match(view, /onSaveDraft/);
 });
 
 test('dialog shows the refusal message while open (scenario: Create refusal keeps the draft edits)', { skip: available ? false : SKIP_MSG }, async () => {

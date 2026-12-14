@@ -240,6 +240,50 @@ test('R-N01 edit: fields + role validation + same-project/self/cycle rules (3-no
   } finally { h.cleanup(); }
 });
 
+test('rk20 F6 hold-draft/mark-ready: held draft never leased; edit stays available', () => {
+  const h = harness();
+  try {
+    // A complete draft held via hold-draft must NOT promote or lease
+    // across scheduler ticks (F6 race fix).
+    h.controller.createTask(completeTaskInput('hd1'));
+    h.controller.holdDraft('hd1', ACTOR);
+    for (let i = 0; i < 5; i += 1) h.controller.tick();
+    assert.equal(h.store.getTask('hd1')?.status, 'draft');
+    assert.equal(h.store.currentLease('hd1'), null);
+    const blockers = eventsOf(h, 'hd1', 'queue-blocker').filter(
+      (e) => payload(e).classification === 'owner-only' && payload(e).reason === 'draft-held',
+    );
+    assert.equal(blockers.length, 1, 'owner-only draft-held blocker recorded exactly once (deduped)');
+    // Edit stays available on a held draft (F6 acceptance).
+    const edited = h.controller.editTask('hd1', ACTOR, { title: 'Still drafting' });
+    assert.equal(edited.title, 'Still drafting');
+    assert.equal(edited.status, 'draft');
+    // Mark ready clears the marker; the next tick promotes via the
+    // unchanged draft->ready edge.
+    h.controller.markReady('hd1', ACTOR);
+    const t = h.controller.tick();
+    assert.equal(t.promoted.includes('hd1'), true);
+    assert.equal(h.store.getTask('hd1')?.status === 'draft', false);
+    // hold-draft / mark-ready outside draft refuse.
+    assert.throws(() => h.controller.holdDraft('hd1', ACTOR), IllegalTransitionError);
+    assert.throws(() => h.controller.markReady('hd1', ACTOR), IllegalTransitionError);
+    // Incomplete held draft: mark-ready leaves it draft with
+    // missing-decomposition (no fake ready).
+    h.controller.createTask({ id: 'hd2', projectId: 'p1' });
+    h.controller.holdDraft('hd2', ACTOR);
+    h.controller.markReady('hd2', ACTOR);
+    h.controller.tick();
+    assert.equal(h.store.getTask('hd2')?.status, 'draft');
+    const missing = eventsOf(h, 'hd2', 'queue-blocker').filter((e) => payload(e).classification === 'missing-decomposition');
+    assert.equal(missing.length >= 1, true);
+    // Edit availability for ready remains.
+    h.controller.createTask(completeTaskInput('hd3'));
+    h.controller.transition('hd3', 'ready', { actor: 'scheduler' });
+    const editedReady = h.controller.editTask('hd3', ACTOR, { title: 'renamed while ready' });
+    assert.equal(editedReady.title, 'renamed while ready');
+  } finally { h.cleanup(); }
+});
+
 test('R-N01 delete: only draft/cancelled attempt-0; events survive', () => {
   const h = makeReady('d1');
   try {

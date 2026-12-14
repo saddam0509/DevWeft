@@ -98,6 +98,26 @@ test('other failures stay errors; empty results are an explicit empty state', ()
   assert.deepEqual(classifyKnowledgeOutcome({ ok: true, rows: [] }), { kind: 'empty' });
 });
 
+test('rk20 F5: never-synced empty classifies as nothing-indexed, synced empty stays no-matches', () => {
+  assert.deepEqual(
+    classifyKnowledgeOutcome({ ok: true, rows: [], synced: false }),
+    { kind: 'nothing-indexed' },
+  );
+  assert.deepEqual(
+    classifyKnowledgeOutcome({ ok: true, rows: [], synced: true }),
+    { kind: 'empty' },
+  );
+  // Results always win, synced or not.
+  const row: KnowledgeSearchRow = { path: 'README.md', kind: 'doc', snippet: 'quokka', score: 1 };
+  assert.deepEqual(
+    classifyKnowledgeOutcome({ ok: true, rows: [row], synced: false }),
+    { kind: 'results', rows: [row] },
+  );
+  const copy = searchStateCopy({ kind: 'nothing-indexed' }, 'quokka');
+  assert.match(copy.title, /Nothing indexed yet/);
+  assert.match(copy.body, /registered|devweft knowledge/);
+});
+
 test('state copy names the query for the empty state and never promises a build button', () => {
   assert.match(searchStateCopy({ kind: 'empty' }, 'quokka').title, /quokka/);
   assert.match(searchStateCopy({ kind: 'no-index' }, 'quokka').body, /devweft knowledge/);

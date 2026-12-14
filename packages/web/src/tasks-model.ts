@@ -249,7 +249,7 @@ export function contractSections(task: Pick<TaskDetail, 'objective' | 'acceptanc
  */
 export type LifecycleActionName =
   | 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry'
-  | 'request-changes' | 'edit' | 'delete';
+  | 'request-changes' | 'edit' | 'delete' | 'mark-ready' | 'hold-draft';
 
 export interface TaskAction {
   action: LifecycleActionName;
@@ -271,6 +271,9 @@ export function taskActions(
   switch (status) {
     case 'draft':
       actions = [
+        // R-K20 F6: releases a saved-as-draft task into the scheduler's
+        // normal promotion path (harmless no-op marker clear otherwise).
+        { action: 'mark-ready', label: 'Mark ready' },
         { action: 'edit', label: 'Edit task' },
         { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this draft task? Its branch and checkout are kept.' },
       ];

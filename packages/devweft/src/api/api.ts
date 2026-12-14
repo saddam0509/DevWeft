@@ -57,6 +57,15 @@ export interface KnowledgeSearchSeam {
     snippet: string;
     score: number;
   }>;
+  /**
+   * R-K20 F5 (optional: older seams omit it): true once the project's
+   * index has synced at least once. The search route reports it
+   * additively (`synced`/`documents`) so the web view can show
+   * "Nothing indexed yet" honestly instead of "No matches".
+   */
+  synced?(projectId: string): boolean;
+  /** R-K20 F5: indexed document count for the project (optional seam method). */
+  documentCount?(projectId: string): number;
 }
 
 // --- M6-01 adaptive concurrency (ADR-023, DW-016/021; design decision 5) ---
@@ -1996,6 +2005,11 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, {
                 projectId,
                 source: 'data',
+                // R-K20 F5: additive honesty fields — a never-synced project
+                // reports synced:false so surfaces never claim "No matches"
+                // for an index that was never built.
+                synced: internals.knowledge.synced?.(projectId) ?? true,
+                documents: internals.knowledge.documentCount?.(projectId) ?? bounded.length,
                 results: bounded.map((r) => ({ path: r.path, kind: r.kind, snippet: r.snippet, score: r.score })),
               }, redactor);
             } catch {

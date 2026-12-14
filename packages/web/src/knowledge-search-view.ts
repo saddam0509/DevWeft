@@ -142,8 +142,11 @@ export function KnowledgeSearchView(props: KnowledgeSearchViewProps): ReactEleme
     body.push(KnowledgeResultsList({ rows: outcome.rows, query, selectedIndex, onSelect }));
   } else {
     const copy = searchStateCopy(outcome, query);
+    // R-K20 F5: while a search runs against a never-synced project, say
+    // "Indexing…" — the first search may be the one that builds it.
+    const title = searching && outcome.kind === 'nothing-indexed' ? 'Indexing…' : copy.title;
     const stateChildren: ReactNode[] = [
-      h('p', { key: 't' }, copy.title),
+      h('p', { key: 't' }, title),
       h('p', { key: 'b', className: 'ov-muted' }, copy.body),
     ];
     if (outcome.kind === 'error' && outcome.failure.retryable && onRetry) {

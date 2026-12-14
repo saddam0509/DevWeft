@@ -748,7 +748,7 @@ function KnowledgeSearchContainer({ projectId }: { projectId: string }) {
     );
     setSearching(false);
     const next = classifyKnowledgeOutcome(
-      result.ok ? { ok: true, rows: result.value } : { ok: false, failure: result.failure },
+      result.ok ? { ok: true, rows: result.value.rows, synced: result.value.synced } : { ok: false, failure: result.failure },
     );
     setOutcome(next);
     setSelectedIndex(next.kind === 'results' && next.rows.length > 0 ? 0 : -1);
@@ -1504,6 +1504,8 @@ function TasksView({
       case 'cancel': return { command: 'cancel' };
       case 'hold': return { command: 'hold' };
       case 'release-hold': return { command: 'release-hold' };
+      case 'hold-draft': return { command: 'hold-draft' };
+      case 'mark-ready': return { command: 'mark-ready' };
       case 'pause': return { command: 'pause' };
       case 'resume': return { command: 'resume' };
       case 'retry': return { command: 'retry' };
@@ -1849,6 +1851,8 @@ function TaskSheetActions({
       case 'cancel': result = await postTaskCommand(task.id, { command: 'cancel' }); break;
       case 'hold': result = await postTaskCommand(task.id, { command: 'hold' }); break;
       case 'release-hold': result = await postTaskCommand(task.id, { command: 'release-hold' }); break;
+      case 'hold-draft': result = await postTaskCommand(task.id, { command: 'hold-draft' }); break;
+      case 'mark-ready': result = await postTaskCommand(task.id, { command: 'mark-ready' }); break;
       case 'pause': result = await postTaskCommand(task.id, { command: 'pause' }); break;
       case 'resume': result = await postTaskCommand(task.id, { command: 'resume' }); break;
       case 'retry': result = await postTaskCommand(task.id, { command: 'retry' }); break;

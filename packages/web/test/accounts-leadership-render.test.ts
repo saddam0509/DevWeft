@@ -3,6 +3,7 @@
 // history, editor confirm — including 403 "Needs local access".
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { dependencyAvailable } from './deps.ts';
 import { classifyFailure } from '../src/failure.ts';
 
@@ -115,6 +116,24 @@ test('leadership: holder, epoch, state, next candidate and history render', SKIP
   assert.match(html, /Leadership history/);
   assert.match(html, /c\/z\/3/);
   assert.match(html, /lease-expired/);
+});
+
+test('leadership: history cells carry title full-text and clip (F4)', SKIP, async () => {
+  const longHolder = 'very-long-provider/model-identifier-0123456789abcdef';
+  const longFrom = 'previous-architect-with-a-really-long-name-0123456789';
+  const lead = {
+    ...LEAD,
+    history: [{ event: 'leadership.transferred', at: NOW - 120_000, fromHolder: longFrom, toHolder: longHolder, holder: longHolder, epoch: 7, reason: 'lease-expired-and-no-eligible-successor-was-found' }],
+  };
+  const html = await render('../src/leadership-view.ts', 'LeadershipView', { ...LEAD_PROPS, data: lead });
+  assert.match(html, new RegExp(`title="${longHolder}"`), 'Holder cell carries the full holder id as title');
+  assert.match(html, new RegExp(`title="${longFrom} → ${longHolder}"`), 'From → to cell carries the full pair as title');
+  assert.match(html, /title="lease-expired-and-no-eligible-successor-was-found"/, 'Reason cell carries the full reason as title');
+  assert.match(html, new RegExp(longHolder), 'full text still rendered (clipping is CSS-only)');
+  // CSS guard: fixed-layout cells clip instead of painting over neighbours.
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.acc-history th, \.acc-history td \{[^}]*overflow: hidden/, 'acc-history cells clip overflow');
+  assert.match(css, /\.acc-history th, \.acc-history td \{[^}]*text-overflow: ellipsis/, 'acc-history cells ellipsise');
 });
 
 test('leadership: loading, denied and missing-project states', SKIP, async () => {

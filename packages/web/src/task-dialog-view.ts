@@ -22,11 +22,16 @@ export interface NewTaskDialogProps {
   onFieldChange: (patch: Partial<NewTaskFields>) => void;
   onTemplateChange: (id: string) => void;
   onSubmit: () => void;
+  /**
+   * R-K20 F6: "Save as draft" — creates the task held as a draft so the
+   * scheduler cannot promote/lease it until the owner marks it ready.
+   */
+  onSaveDraft?: () => void;
   onClose: () => void;
 }
 
 export function NewTaskDialog({
-  fields, templates, templateId, submitting, error, onFieldChange, onTemplateChange, onSubmit, onClose,
+  fields, templates, templateId, submitting, error, onFieldChange, onTemplateChange, onSubmit, onSaveDraft, onClose,
 }: NewTaskDialogProps): ReactElement {
   const field = (
     key: 'title' | 'objective' | 'acceptanceCriteria' | 'scopeIn' | 'scopeOut' | 'id',
@@ -110,6 +115,13 @@ export function NewTaskDialog({
           { type: 'submit', className: 'btn-primary', disabled: submitting },
           submitting ? 'Creating…' : 'Create task',
         ),
+        onSaveDraft
+          ? h(
+              'button',
+              { type: 'button', className: 'btn-secondary', disabled: submitting, onClick: onSaveDraft },
+              'Save as draft',
+            )
+          : null,
         h(
           'button',
           { type: 'button', disabled: submitting, onClick: onClose },

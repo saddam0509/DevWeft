@@ -46,6 +46,18 @@ test('empty result set is an explicit state naming the query', { skip: available
   assert.match(html, /quokka/);
 });
 
+test('rk20 F5: never-synced project reads Nothing indexed yet, never No matches', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderView({ ...BASE, outcome: { kind: 'nothing-indexed' } });
+  assert.match(html, /Nothing indexed yet/);
+  assert.doesNotMatch(html, /No matches for/);
+  assert.match(html, /indexed when a project is registered|devweft knowledge/);
+});
+
+test('rk20 F5: in-flight search on a never-synced project reads Indexing', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderView({ ...BASE, outcome: { kind: 'nothing-indexed' }, searching: true });
+  assert.match(html, /Indexing…/);
+});
+
 test('error state shows the failure message and a retry when retryable', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await renderView({
     ...BASE,

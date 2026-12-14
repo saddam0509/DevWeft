@@ -967,6 +967,64 @@ export function createController(store: Store, options: ControllerOptions = {}):
     });
   }
 
+  /**
+   * Draft-held marker (R-K20 F6, design D3): derive held-ness from the
+   * task's latest hold-draft/mark-ready `task-command` events — the same
+   * store-derived pattern as `blockedReasonsFor`. A held draft is never
+   * promoted while the marker stands; no status change, no new edges.
+   */
+  function draftHeldFor(projectId: string): Record<string, boolean> {
+    const out: Record<string, boolean> = {};
+    for (const e of store.listEvents({ projectId })) {
+      if (e.kind !== 'task-command' || !e.taskId) continue;
+      const p = (e.payload ?? {}) as { command?: unknown; reason?: unknown };
+      if (p.command === 'hold-draft' && p.reason === 'draft-held') out[e.taskId] = true;
+      else if (p.command === 'mark-ready') delete out[e.taskId];
+    }
+    return out;
+  }
+
+  function holdDraft(taskId: string, actor: string): TaskRow {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    if (from !== 'draft') {
+      refuse(taskId, from, 'draft', actor, `hold-draft refused: task ${taskId} is ${from}; only a draft task can be held`);
+    }
+    return store.withTransaction(() => {
+      const current = requireTask(taskId);
+      appendTaskCommand(current, actor, { command: 'hold-draft', reason: 'draft-held', from: 'draft', to: 'draft' });
+      return current;
+    });
+  }
+
+  /**
+   * Held-draft map across the projects in this tick's rows that have at
+   * least one `draft` row. Gating on the draft hint keeps the per-tick
+   * event-log walk off projects with nothing to promote (R-K20 review);
+   * phase 2 only consults held-ness for draft rows, so results match.
+   */
+  function draftHeldForAllProjects(allRows: readonly TaskRow[]): Record<string, boolean> {
+    const out: Record<string, boolean> = {};
+    const withDrafts = new Set(allRows.filter((r) => r.status === 'draft').map((r) => r.projectId));
+    for (const pid of withDrafts) {
+      Object.assign(out, draftHeldFor(pid));
+    }
+    return out;
+  }
+
+  function markReady(taskId: string, actor: string): TaskRow {
+    const row = requireTask(taskId);
+    const from = row.status as TaskStatus;
+    if (from !== 'draft') {
+      refuse(taskId, from, 'draft', actor, `mark-ready refused: task ${taskId} is ${from}; only a draft task can be marked ready`);
+    }
+    return store.withTransaction(() => {
+      const current = requireTask(taskId);
+      appendTaskCommand(current, actor, { command: 'mark-ready', from: 'draft', to: 'draft' });
+      return current;
+    });
+  }
+
   function pauseTask(taskId: string, actor: string, lease?: { owner: string; token: number }): TaskRow {
     const row = requireTask(taskId);
     const from = row.status as TaskStatus;
@@ -1472,10 +1530,17 @@ export function createController(store: Store, options: ControllerOptions = {}):
 
     // Phase 2: draft promotion. A skipped draft records a deduplicated
     // blocker reason (D4) so the wait is visible even while siblings lease.
+    // R-K20 F6: a draft-held task (owner saved it as a draft) is never
+    // promoted until `mark-ready` clears the marker.
+    const heldDrafts = draftHeldForAllProjects(allRows);
     for (const row of allRows) {
       if (row.status !== 'draft') continue;
       const current = store.getTask(row.id);
       if (!current || current.status !== 'draft') continue;
+      if (heldDrafts[row.id]) {
+        recordBlocker(current, 'owner-only', { reason: 'draft-held', action: ownerActionFor('draft-held') });
+        continue;
+      }
       if (!isComplete(current)) {
         recordBlocker(current, 'missing-decomposition', { missingFields: missingFieldsOf(current) });
         continue;
@@ -1634,6 +1699,8 @@ export function createController(store: Store, options: ControllerOptions = {}):
     cancelTask,
     holdTask,
     releaseHold,
+    holdDraft,
+    markReady,
     pauseTask,
     retryTask,
     requestChanges,

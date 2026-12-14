@@ -129,6 +129,22 @@ export function createKnowledgeIndex(options: KnowledgeIndexOptions): KnowledgeI
       return runSync(projectId, handle);
     },
 
+    synced(projectId) {
+      assertOpen();
+      const handle = open.get(projectId) ?? handleFor(projectId, { create: true });
+      if (!handle) return false;
+      const row = handle.db.prepare("SELECT value FROM meta WHERE key = 'last-sync-at'").get() as { value?: string } | undefined;
+      return row?.value !== undefined && row.value !== '';
+    },
+
+    documentCount(projectId) {
+      assertOpen();
+      const handle = open.get(projectId) ?? handleFor(projectId, { create: true });
+      if (!handle) return 0;
+      const row = handle.db.prepare('SELECT COUNT(*) AS n FROM files').get() as { n?: number } | undefined;
+      return typeof row?.n === 'number' ? row.n : 0;
+    },
+
     close() {
       if (closed) return;
       closed = true;

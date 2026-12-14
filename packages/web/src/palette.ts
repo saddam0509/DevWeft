@@ -46,6 +46,9 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   skills: 'Skills',
   plugins: 'Plugins',
   settings: 'Settings',
+  security: 'Security',
+  device: 'Device',
+  local: 'Local models',
   about: 'About',
 };
 

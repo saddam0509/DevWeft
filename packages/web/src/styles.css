@@ -3373,3 +3373,57 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
     gap: var(--space-2);
   }
 }
+
+/* Settings › Security / Device / Local models (R-N05, DW-016/018/019/023;
+   ADR-019/027/023/021). Single .sec- block appended at end of file per
+   task brief; base look from tokens + .gb-table/.ov-* primitives. */
+.sec-view button:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--link));
+  outline-offset: 2px;
+}
+.sec-view { display: flex; flex-direction: column; gap: var(--space-3); }
+.sec-view .ov-entry { border-top: 0; padding-top: 0; }
+.sec-view .ov-entry + .ov-entry { border-top: 1px solid var(--border-hairline); padding-top: var(--space-3); }
+.sec-mode { font-weight: 600; margin-bottom: var(--space-2); }
+.sec-primary { margin-top: var(--space-3); }
+.sec-danger { color: var(--danger); }
+/* R-N05 review correction 2: the bordered pairing panel keeps inner
+   padding so text never touches the hairline — this rule must stay
+   after the .sec-view .ov-entry reset above (padding is space-token). */
+/* Two classes so it outranks `.settings-page .ov-entry { padding: 16px 0 }`. */
+.ov-entry.sec-code-panel { border: 1px solid var(--border-hairline); border-radius: var(--radius-md); padding: var(--space-4); }
+/* R-N05 review correction 3: Refresh/Retry is content-width, left-aligned. */
+.sec-refresh { align-self: flex-start; }
+.sec-code {
+  font: 20px/1.4 var(--font-mono);
+  letter-spacing: 0.08em;
+  margin: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+.sec-failure { margin-top: var(--space-2); }
+.sec-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sec-sessions td { vertical-align: middle; }
+.sec-policies { margin: 0; }
+.sec-policy-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.sec-policy-row:last-child { border-bottom: 0; }
+.sec-policy-row dt { color: var(--text-secondary); }
+.sec-policy-row dd { margin: 0; overflow-wrap: anywhere; }
+.sec-list { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.sec-list li { margin-bottom: var(--space-1); }
+.sec-recommended {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--link);
+  white-space: nowrap;
+}
+.sec-local-table td[data-label="Model"] { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .sec-policy-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .sec-code { font-size: 17px; }
+}

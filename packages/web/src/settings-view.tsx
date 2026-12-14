@@ -7,6 +7,12 @@
 // explicit doctor-unavailable state; the view still renders context.
 // Read-only: no repository/protected settings mutation controls
 // (ADR-028) — the readonly note says so plainly.
+// R-N05 (DW-016/018/019/023): this is the General page of the Settings
+// area — Security, Device and Local models are sibling sections shown
+// by the shell's single area tab strip (sections.ts), so no in-section
+// tab strip lives here. The Security section's pairing/revoke
+// mutations are local-scope server-side and the issued code is never
+// stored.
 import { useEffect, useState } from 'react';
 import { getDiscovery, getDoctor } from './api.ts';
 import type { FailureState } from './failure.ts';
@@ -23,7 +29,6 @@ import {
   type DoctorReportView,
   type SettingsDeviceView,
 } from './settings.ts';
-
 type DoctorState =
   | { kind: 'loading' }
   | { kind: 'ready'; report: DoctorReportView }
@@ -65,6 +70,9 @@ export function SettingsView({
 
   // R-H19: guide rail language — .label sections separated by hairlines,
   // checks as rows with coloured status words, paths mono and home-relative.
+  // R-N05: General keeps the doctor surface; Security/Device/Local
+  // models are sibling sections (sections.ts) mounted by main.tsx,
+  // so the pairing code is never restored from storage (design D2).
   return (
     <section className="settings-page" aria-labelledby="settings-heading" aria-label="Settings">
       <h2 id="settings-heading" className="page-title">General</h2>

@@ -153,7 +153,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-Q02 | Pack storage lifecycle: install/remove/clean, reference-aware cleanup, local import, storage view (`pack-storage-lifecycle`) | Q | P1 | R-Q01 | Spec merged | brief §4; IMPL 4e49d89a |
 | R-Q03 | Pack trust boundaries: trust tiers, safe archive extraction, permission prompts, negative tests (`pack-trust-boundaries`) | Q | P0 | R-Q01 | Spec merged | brief §6; IMPL 8853905d |
 | R-Q04 | Learning primitives, instance lifecycle and assistance levels; amends `learning-paths` (`learning-primitives-and-progress`) | Q | P1 | R-P02 spec | Spec merged | brief §7; IMPL 4592bf80 |
-| R-Q05 | Install profiles (Essential/Student/Professional/Educator/Custom) and Essential footprint baseline (`install-profiles`) | Q | P2 | R-Q02; OA-30, OA-34 | Spec queued (build waits on OA-30, OA-34) | brief §2, §4.3; IMPL ef11aa3a |
+| R-Q05 | Install profiles (Essential/Student/Professional/Educator/Custom) and Essential footprint baseline (`install-profiles`) | Q | P2 | R-Q02; OA-30, OA-34 | Spec merged (build waits on OA-30, OA-34) | brief §2, §4.3; IMPL ef11aa3a |
 | R-Q06 | Registry discovery, signed updates, offline `.dwpack` bundles, private registries | Q | P2 | R-Q03; OA-29, OA-31, OA-35 | Blocked on owner | brief §5 |
 | R-Q07 | Authoring kit, Community Studio, publishing governance | Q | P2 | R-Q06; OA-36 | Blocked on owner | brief §9 |
 | R-Q08 | Further learning areas (EDU-01..26: playgrounds, debug labs, virtual workplace, team, educator, retention, career, localisation) | Q | P3 | R-Q04, R-P05 pilot; OA-33 | Later | brief §8 |

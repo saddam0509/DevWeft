@@ -134,7 +134,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-N13 | R-K20 runtime fixes: MCP binary and npm inside L1, overlay file precedence, leadership lease churn (`rk20-runtime-fixes`) | K | P0 | R-K20 | Integrated | IMPL f2599d47 / REVIEW b774c8c4 |
 | R-N14 | R-K20 UI fixes: leadership table overlap, empty knowledge search, Save as draft (`rk20-ui-fixes`) | H | P1 | R-K20 | Integrated | IMPL b8bc20a5 / REVIEW b84bda35 |
 | R-N15 | Integrate merges reviewed work into ai/integration (`integrate-merges-ai-integration`, F3) | C | P0 | R-K20 | Integrated | IMPL a358a5fc / REVIEW 54dafd8c |
-| R-N16 | Render Mermaid diagrams in the Web UI: strict mode, sanitised SVG, lazy load (`mermaid-rendering`) | H | P1 | OA-19 (done) | Queued (auto-dispatch) | IMPL d78ef683 / REVIEW aca8746d |
+| R-N16 | Render Mermaid diagrams in the Web UI: strict mode, sanitised SVG, lazy load (`mermaid-rendering`) | H | P1 | OA-19 (done) | Integrated (2 opus security rounds; spec archived) | IMPL d78ef683 / REVIEW aca8746d |
 | R-N17 | Watchdog verifies a spawned worker's model and fails closed; no duplicate live sessions per task (`watchdog-model-verify`) | K | P0 | none | Integrated | IMPL 4934b534 / REVIEW fc0653af; incident 2026-12-14 21:10 (session on local Ollama, killed) |
 | R-N18 | TUI header separator between counters and project (cosmetic) | H | P3 | none | Integrated | IMPL 92fe00ec / REVIEW 7f5c9a2b |
 | R-N19 | Verify OA-33 learning-tool licences; register groups A–D | Q | P2 | OA-33 (decided) | Integrated (no exceptions needed) | IMPL 8f0f18f0 / REVIEW 60c16ce8 |

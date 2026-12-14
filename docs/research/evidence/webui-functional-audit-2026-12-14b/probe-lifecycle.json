@@ -1,0 +1,69 @@
+{
+  "results": [
+    {
+      "check": "filter Awaiting review",
+      "detail": "Skip to main content\nDevWeft\n/\ndemo\n● Connected\nSearch / commands\n⌘K\nShortcut: Control or Command plus K\nLight\n\nWORKSPACE\n\nOverview\nProjects\nTasks & reviews\nAgents\nProviders\nKnowledge\nActivity\nSettings\nTasks\nApprovals\n\nTASKS & REVIEWS / TASKS\n\nTasks\nAll\n10\n?\nAwaiting review\n5\nv\nReviewed\n5\nNew task\nI",
+      "verdict": "INFO"
+    },
+    {
+      "check": "first row present",
+      "detail": "1",
+      "verdict": "INFO"
+    },
+    {
+      "check": "task sheet after open",
+      "detail": "Skip to main content DevWeft / demo ● Connected Search / commands ⌘K Shortcut: Control or Command plus K Light WORKSPACE Overview Projects Tasks & reviews Agents Providers Knowledge Activity Settings Tasks Approvals TASKS & REVIEWS / TASKS Tasks All 10 ? Awaiting review 5 v Reviewed 5 New task ID Title State Owner Attempt Updated Actions par-div Create divide.js exporting divide(a, b) that returns a / b and throws an Error when b is 0, and create divide.test.js with node:test cases for both beha",
+      "verdict": "CHECK-no-actions"
+    },
+    {
+      "check": "lifecycle Request changes confirm",
+      "detail": "Create divide.js exporting divide(a, b) that returns a / b and throws an Error when b is 0, and create divide.test.js with node:test cases for both behaviours. Run npm test.par-div?Awaiting reviewModelomniroute/coding-free-fallbackRoleworkerImplemented — a review pass is needed before this counts as verified.Lifecycle timelinePlannedAwaiting reviewAttempt 1worker attempts so farAttempt 1 · 20 hour | focusInDialog=BUTTON \"Request changes\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "lifecycle Cancel task",
+      "detail": "button not present for this task state",
+      "verdict": "NOT-PRESENT"
+    },
+    {
+      "check": "lifecycle Hold task",
+      "detail": "button not present for this task state",
+      "verdict": "NOT-PRESENT"
+    },
+    {
+      "check": "lifecycle Pause task",
+      "detail": "button not present for this task state",
+      "verdict": "NOT-PRESENT"
+    },
+    {
+      "check": "lifecycle Retry task",
+      "detail": "button not present for this task state",
+      "verdict": "NOT-PRESENT"
+    },
+    {
+      "check": "lifecycle Delete task",
+      "detail": "button not present for this task state",
+      "verdict": "NOT-PRESENT"
+    },
+    {
+      "check": "lifecycle Release hold",
+      "detail": "button not present for this task state",
+      "verdict": "NOT-PRESENT"
+    },
+    {
+      "check": "lifecycle Resume task",
+      "detail": "button not present for this task state",
+      "verdict": "NOT-PRESENT"
+    },
+    {
+      "check": "lifecycle Integrate locally",
+      "detail": "button not present for this task state",
+      "verdict": "NOT-PRESENT"
+    },
+    {
+      "check": "network >=400 during lifecycle probe",
+      "detail": "none",
+      "verdict": "PASS"
+    }
+  ]
+}

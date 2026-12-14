@@ -206,6 +206,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-U05 | Spec: tui-mission-control-v2 (owner-approved mockup a44d176) | U | P1 | mockup approved 2026-12-15 | Spec merged | IMPL 840171dc |
 | R-U05b | Build: tui-mission-control-v2 (depends on R-U05 IMPL; reviewed with spec) | U | P1 | R-U05 IMPL | Queued (auto-dispatch) | IMPL 945dfbdb |
 | R-U08 | Docs: how tasks, projects and OpenSpec work (UF-12) | U | P2 | none | Integrated | IMPL 3072db76 |
+| R-U07 | Verify: Web UI ⇄ TUI sync end-to-end (owner: synced properly) | U | P1 | REVIEW of R-U01b/U01c/U02b/U03b/U04b/U05b | Queued (auto-dispatch after reviews) | IMPL c29b87a7 |
 
 
 ## 5. Owner-only items (consolidated)

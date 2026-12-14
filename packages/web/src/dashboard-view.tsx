@@ -26,6 +26,7 @@ import type { FailureState } from './failure.ts';
 import { DependencyFlow, OverviewRail, OverviewStats, RecentActivity, WorkstreamTable } from './workstream-view.ts';
 import { listTasks, type TaskSummary } from './api.ts';
 import { loadTasks } from './tasks-model.ts';
+import { SkeletonRows } from './shell.tsx';
 import { loadProjects } from './projects.ts';
 
 export function DashboardView({
@@ -155,7 +156,9 @@ export function DashboardView({
     return (
       <section className="panel" aria-labelledby="dashboard-heading">
         <h2 id="dashboard-heading">Overview</h2>
-        <p role="status">Loading overview…</p>
+        {/* R-H20: shimmering skeletons instead of bare loading text;
+            the sr-only status inside SkeletonRows keeps the summary. */}
+        <SkeletonRows label="Loading overview…" />
       </section>
     );
   }

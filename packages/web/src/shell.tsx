@@ -25,6 +25,7 @@ import {
   type ProjectSummary,
 } from './projects.ts';
 import { initialTheme, nextTheme, storeTheme, type ThemeName } from './theme.ts';
+import { BrandIcon, Wordmark } from './brand.ts';
 
 export { Sidebar };
 
@@ -119,7 +120,7 @@ function HeaderOverflow({
         <MoreHorizontal size={18} aria-hidden="true" />
       </button>
       {open ? (
-        <div id="header-overflow-menu" role="menu" aria-label="Header actions" className="dropdown-menu header-overflow-menu">
+        <div id="header-overflow-menu" role="menu" aria-label="Header actions" className="dropdown-menu header-overflow-menu br-glass">
           <ConnectionPill state={connection} />
           <button
             type="button"
@@ -165,9 +166,9 @@ export function TopBar({
 }) {
   const registrationDisabled = projectRegistrationDisabledReason !== null || registering;
   return (
-    <header className="topbar">
+    <header className="topbar br-glass-bar">
       <div className="topbar-crumb">
-        <h1>DevWeft</h1>
+        <h1 className="br-brand-lockup"><BrandIcon size={28} /><Wordmark /></h1>
         <span className="crumb-sep" aria-hidden="true">/</span>
         <ProjectSwitcher
           projects={projects}
@@ -217,8 +218,8 @@ export function TopBar({
               onChange={(e) => onRegistrationChange({ ...registrationInput, targetBranch: e.target.value })}
             />
           </span>
-          <button type="submit" className="btn-primary" disabled={registrationDisabled} aria-describedby={projectRegistrationDisabledReason ? 'project-register-scope-note' : undefined}>
-            {registering ? 'Registering…' : 'Register project'}
+          <button type="submit" className="btn-primary" disabled={registrationDisabled} aria-busy={registering} aria-describedby={projectRegistrationDisabledReason ? 'project-register-scope-note' : undefined}>
+            {registering ? <><span className="br-spinner" aria-hidden="true" /> Registering…</> : 'Register project'}
           </button>
           <button type="button" onClick={onCloseAddProjectForm}>Cancel</button>
           {projectRegistrationDisabledReason ? (
@@ -263,7 +264,17 @@ export function SkeletonRows({ count = 3, label }: { count?: number; label: stri
   );
 }
 
-export function ToastStack({ toasts }: { toasts: readonly ToastItem[] }) {
+/** Toast dwell (R-H20; DESIGN §09 panel): 5 s, paused on hover/focus. */
+export const TOAST_DWELL_MS = 5000;
+
+export function ToastStack({
+  toasts, onPause, onResume,
+}: {
+  toasts: readonly ToastItem[];
+  /** Hover/focus pauses the auto-dismiss timers (R-H20). */
+  onPause?: (id: number) => void;
+  onResume?: (id: number) => void;
+}) {
   if (toasts.length === 0) return null;
   // M11-02: toasts carry save/load notices, so they must announce —
   // a polite live region that never moves focus (no focusable
@@ -271,7 +282,18 @@ export function ToastStack({ toasts }: { toasts: readonly ToastItem[] }) {
   return (
     <div className="toast-stack" role="status" aria-live="polite" aria-label="Notifications">
       {toasts.map((t) => (
-        <div key={t.id} className="toast">{t.text}</div>
+        <div
+          key={t.id}
+          className="toast br-glass"
+          tabIndex={0}
+          aria-label={t.text}
+          onMouseEnter={() => onPause?.(t.id)}
+          onMouseLeave={() => onResume?.(t.id)}
+          onFocus={() => onPause?.(t.id)}
+          onBlur={() => onResume?.(t.id)}
+        >
+          {t.text}
+        </div>
       ))}
     </div>
   );
@@ -280,20 +302,33 @@ export function ToastStack({ toasts }: { toasts: readonly ToastItem[] }) {
 export function useToasts() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+  const dismiss = useCallback((id: number) => {
+    timers.current.delete(id);
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+  const arm = useCallback((id: number) => {
+    const existing = timers.current.get(id);
+    if (existing) clearTimeout(existing);
+    const timer = setTimeout(() => dismiss(id), TOAST_DWELL_MS);
+    timers.current.set(id, timer);
+  }, [dismiss]);
   const push = useCallback((text: string) => {
     const id = ++toastSeq;
     setToasts((prev) => [...prev.slice(-2), { id, text }]);
-    const timer = setTimeout(() => {
-      timers.current.delete(id);
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
-    timers.current.set(id, timer);
+    arm(id);
+  }, [arm]);
+  /** Pause auto-dismiss while the pointer rests on the toast (R-H20). */
+  const pause = useCallback((id: number) => {
+    const timer = timers.current.get(id);
+    if (timer) { clearTimeout(timer); timers.current.delete(id); }
   }, []);
+  /** Resume with a fresh dwell window (R-H20). */
+  const resume = useCallback((id: number) => { arm(id); }, [arm]);
   useEffect(() => {
     const map = timers.current;
     return () => { for (const t of map.values()) clearTimeout(t); };
   }, []);
-  return { toasts, push };
+  return { toasts, push, pause, resume };
 }
 
 export function useTheme() {
@@ -381,7 +416,7 @@ export function MoreSheet({
   return (
     <div ref={rootRef}>
       <div className="sheet-overlay" aria-hidden="true" onClick={onClose} />
-      <div className="sheet-content" role="dialog" aria-modal="true" aria-labelledby="more-sheet-heading">
+      <div className="sheet-content br-glass" role="dialog" aria-modal="true" aria-labelledby="more-sheet-heading">
         <div className="sheet-head">
           <h2 id="more-sheet-heading">More</h2>
           <button type="button" className="sheet-close" aria-label="Close more menu" onClick={onClose}>
@@ -514,6 +549,10 @@ export function AppShell({
   }, [onSelectProject]);
 
   return (
+    <>
+      {/* R-H20 ambient brand layer: static electric/violet/cyan
+          gradients behind the glass chrome (.br-ambient in styles.css). */}
+      <div className="br-ambient" aria-hidden="true" />
     <div className="app-shell">
       {/* M12-01 skip link (WCAG 2.2 Bypass Blocks): first tab stop,
           visually hidden until focused, moves focus to <main>. */}
@@ -538,7 +577,7 @@ export function AppShell({
         onOpenPalette={onOpenPalette}
       />
       <Sidebar current={section} onSelect={onSelectSection} />
-      <main id="main-content" className="shell-main" tabIndex={-1}>
+      <main id="main-content" className="shell-main br-main br-view-enter" tabIndex={-1} key={section}>
         {/* R-H12/R-H16: one shared AREA / PAGE eyebrow and the area's
             tabs; Overview renders its own heading. */}
         {/* Tabs first, so the eyebrow sits directly above the page title as in the guide. */}
@@ -556,5 +595,6 @@ export function AppShell({
         />
       ) : null}
     </div>
+    </>
   );
 }

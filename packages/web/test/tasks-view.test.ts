@@ -58,7 +58,8 @@ test('a dashboard board deep link renders only the clicked state\'s tasks (M10-0
   const html = await render({ tasks, filter: 'running', query: '', now: NOW, onOpenTask: () => undefined });
   assert.match(html, /Wire the CLI/);
   assert.doesNotMatch(html, /Key vault/);
-  assert.match(html, /aria-pressed="true"[^>]*><span>Running<\/span>/);
+  // R-H20: the pressed filter chip leads with its §03 symbol glyph.
+  assert.match(html, /aria-pressed="true"[^>]*><span class="br-symbol"[^>]*>&gt;<\/span><span>Running<\/span>/);
 });
 
 test('a board deep link for a state absent from the seeded list still mounts cleanly', { skip: available ? false : SKIP_MSG }, async () => {
@@ -137,7 +138,9 @@ test('malicious task text renders inert (escaped, never raw HTML)', { skip: avai
 test('no status legend above the table; the state column labels each row (scenario: State column labels every row)', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await render({ tasks, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
   assert.doesNotMatch(html, /status-legend|Status guide/);
-  assert.match(html, /<td[^>]*data-label="State"[^>]*><span class="state-chip[^"]*"><svg/);
+  // R-H20: the chip leads with the §03 symbol glyph, then the icon + label.
+  // R-H20 correction: the §03 symbol IS the icon — no lucide svg beside it.
+  assert.match(html, /<td[^>]*data-label="State"[^>]*><span class="state-chip[^"]*"><span class="br-symbol"[^>]*>&gt;<\/span><span>Running<\/span>/);
   assert.match(html, /Awaiting review/);
 });
 

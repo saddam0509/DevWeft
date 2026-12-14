@@ -95,17 +95,22 @@ test('Overview tiles stay three across at every width, shrinking on phones (R-H1
   assert.match(block, /\.ov-stat\s*\{[^}]*min-width:\s*0/);
 });
 
-test('flat app surfaces: no glow layer, no backdrop frost (R-H01 correction round, DESIGN §03)', () => {
+test('flat app surfaces stay flat outside the R-H20 glass block (R-H01 correction, superseded by owner glass mandate)', () => {
   const css = readFileSync(new URL('../src/tokens.css', import.meta.url), 'utf8');
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   // The flat surface tokens still ship in both themes…
   assert.match(css, /--bg-base:/);
   assert.match(css, /--bg-surface:/);
-  // …and the app shell consumes them flat: no aurora glow layer, no
-  // backdrop-filter frost anywhere in the product stylesheet.
-  assert.doesNotMatch(styles, /\.aurora-/);
-  assert.doesNotMatch(styles, /backdrop-filter:\s*blur/);
-  assert.match(styles, /border-radius:\s*var\(--radius-lg\)/);
+  // …and still no aurora glow layer. Backdrop frost is now allowed
+  // ONLY inside the appended `/* aa61b7c2` glass block (owner decision
+  // 2026-12-14, architect correction: glass feel of the pre-13-Dec
+  // build); the pre-existing stylesheet stays flat.
+  const glassAt = styles.indexOf('/* aa61b7c2');
+  assert.ok(glassAt > 0, 'glass block appended at end of styles.css');
+  const beforeGlass = styles.slice(0, glassAt);
+  assert.doesNotMatch(beforeGlass, /\.aurora-/);
+  assert.doesNotMatch(beforeGlass, /backdrop-filter:\s*blur/);
+  assert.match(beforeGlass, /border-radius:\s*var\(--radius-lg\)/);
   // The dark hairline is the 8%-white token the correction specifies.
   assert.match(css, /--border-hairline:\s*rgb\(255 255 255 \/ 0\.08\)/);
 });

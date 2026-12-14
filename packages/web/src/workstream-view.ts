@@ -22,6 +22,7 @@ import {
   type TokenEconomizerRow,
 } from './dashboard.ts';
 import { taskTitle, workstreamRows } from './tasks-model.ts';
+import { statusToneOf } from './status-tone.ts';
 
 const h = createElement;
 export const WORKSTREAM_LIMIT = 8;
@@ -41,7 +42,7 @@ export function OverviewStats({ metrics, onDrill }: {
     metrics.map((m) => h('button', {
       key: m.key,
       type: 'button',
-      className: `ov-stat ov-stat-${m.key}`,
+      className: `ov-stat ov-stat-${m.key} br-glass`,
       disabled: !onDrill,
       'aria-label': `${m.label}: ${m.value === null ? 'unknown' : m.display}`,
       onClick: () => onDrill?.(m.drillState),
@@ -54,7 +55,7 @@ export function DependencyFlow({ stages, onDrill }: {
 }): ReactElement {
   const nodes: ReactElement[] = [];
   stages.forEach((s, i) => {
-    if (i > 0) nodes.push(h('span', { key: `e${i}`, className: 'ov-edge', 'aria-hidden': 'true' }, '→'));
+    if (i > 0) nodes.push(h('span', { key: `e${i}`, className: 'ov-edge br-edge', 'aria-hidden': 'true' }, '→'));
     nodes.push(h('button', {
       key: s.key,
       type: 'button',
@@ -65,9 +66,12 @@ export function DependencyFlow({ stages, onDrill }: {
       onClick: () => onDrill?.(s.drillState),
     }, s.label));
   });
-  return h('div', { className: 'ov-panel', role: 'group', 'aria-labelledby': 'ov-flow-heading' },
+  // R-H20: edges dash-flow ONLY while Implement work is really
+  // running (leased/running > 0 surfaces as the active stage).
+  const implementLive = stages.some((s) => s.key === 'implement' && s.active);
+  return h('div', { className: 'ov-panel br-glass', role: 'group', 'aria-labelledby': 'ov-flow-heading' },
     h('h3', { id: 'ov-flow-heading', className: 'ov-label ov-caps' }, 'Dependency flow'),
-    h('div', { className: 'ov-flow' }, nodes));
+    h('div', { className: implementLive ? 'ov-flow br-flow-live' : 'ov-flow' }, nodes));
 }
 
 export function WorkstreamTable({
@@ -91,7 +95,7 @@ export function WorkstreamTable({
   if (tasks.length === 0) return note('No tasks in this project yet.');
   const { rows, total } = workstreamRows(tasks, WORKSTREAM_LIMIT);
   return h('div', { className: 'ov-workstream' },
-    h('table', { className: 'ov-table', 'aria-label': `Recent tasks in ${projectId}` },
+    h('table', { className: 'ov-table br-row-in', 'aria-label': `Recent tasks in ${projectId}` },
       h('thead', null, h('tr', null,
         h('th', { scope: 'col' }, 'Task'),
         h('th', { scope: 'col' }, 'State'),
@@ -105,7 +109,13 @@ export function WorkstreamTable({
             'aria-label': `Open task ${task.id}`,
             onClick: () => onOpenTask(task.id),
           }, h('span', { className: 'ov-task-id' }, task.id), ` · ${taskTitle(task)}`)),
-        h('td', null, h('span', { className: `ov-state ov-tone-${stateTone(task.status)}` }, stateMeta(task.status).label)),
+        h('td', null, h('span', { className: `ov-state ov-tone-${stateTone(task.status)} br-state-cell br-state-${statusToneOf(task.status).tone}` },
+          h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, statusToneOf(task.status).symbol),
+          ' ',
+          stateMeta(task.status).label,
+          statusToneOf(task.status).tone === 'running'
+            ? h('span', { className: 'br-run-dot', 'aria-hidden': 'true' })
+            : null)),
         h('td', { className: 'ov-owner' }, task.owner
           ? task.owner
           : h('span', { className: 'ov-muted', 'aria-label': 'no owner' }, '—')),
@@ -163,10 +173,16 @@ export function OverviewRail({
       : attention.map((item) => h('div', { key: item.key, className: 'ov-entry' },
           h('button', {
             type: 'button',
-            className: `ov-chip ov-tone-${item.tone}`,
+            // R-H20: tinted chips — tone class carries tint/border;
+            // the §03 symbol leads the count text.
+            className: `ov-chip ov-tone-${item.tone} br-chip br-state-${item.tone === 'rev' ? 'review' : item.tone === 'wait' ? 'waiting' : 'failed'}`,
             disabled: !onDrill,
             onClick: () => onDrill?.(item.drillState),
-          }, item.chip),
+          },
+          h('span', { className: 'br-symbol', 'aria-hidden': 'true' },
+            item.tone === 'rev' ? '?' : item.tone === 'wait' ? '!' : 'x'),
+          ' ',
+          item.chip),
           h('p', null, item.text)))),
   ];
 
@@ -189,12 +205,12 @@ export function OverviewRail({
       ? h('button', { type: 'button', className: 'ov-more ov-inline', onClick: onOpenSetupPlugins }, 'Set up')
       : null);
 
-  return h('aside', { className: 'ov-rail', 'aria-label': 'Needs attention, architect and providers' },
+  return h('aside', { className: 'ov-rail br-glass', 'aria-label': 'Needs attention, architect and providers' },
     ...needs,
     entry('arch', 'Current architect', ...lease),
     entry('rec', 'Next recovery', ...(recovery === null
       ? [h('p', { key: 'n', className: 'ov-muted' }, 'No recovery pending')]
-      : [h('p', { key: 'p', className: 'ov-strong' }, `${recovery.provider} · ${clock(recovery.at)}`), h('p', { key: 'w', className: 'ov-tone-wait' }, 'Quota waiting')])),
+      : [h('p', { key: 'p', className: 'ov-strong' }, `${recovery.provider} · ${clock(recovery.at)}`), h('p', { key: 'w', className: 'ov-tone-wait br-state-waiting' }, h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, '!'), ' Quota waiting')])),
     entry('prov', 'Providers', h('ul', { className: 'ov-providers' },
       providers.length === 0 ? h('li', { key: 'none', className: 'ov-muted' }, 'No providers reported') : null,
       ...providers.map((p) => {

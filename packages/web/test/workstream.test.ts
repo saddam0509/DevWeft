@@ -52,8 +52,8 @@ test('workstream table: Task | State | Owner, coloured-text state (no pill), own
   assert.match(html, /UI-042/);
   assert.match(html, /Setup &lt;b&gt;flow&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>flow/);
-  assert.match(html, /class="ov-state ov-tone-running">Running</);
-  assert.match(html, /class="ov-state ov-tone-waiting">Blocked</);
+  assert.match(html, /class="ov-state ov-tone-running br-state-cell br-state-running"><span class="br-symbol"[^>]*>&gt;<\/span> Running/);
+  assert.match(html, /class="ov-state ov-tone-waiting br-state-cell br-state-waiting"><span class="br-symbol"[^>]*>!<\/span> Blocked/);
   assert.match(html, /omniroute\/x/);
   assert.match(html, /aria-label="no owner"/);
   assert.match(html, /View all 2 tasks/);
@@ -84,7 +84,9 @@ test('dependency flow: Plan, Implement, Review; only the active stage carries th
   assert.match(html, /DEPENDENCY FLOW|Dependency flow/);
   assert.equal((html.match(/ov-node-active/g) ?? []).length, 1);
   assert.match(html, /ov-node-active[^>]*>Implement</);
-  assert.equal((html.match(/class="ov-edge"/g) ?? []).length, 2);
+  // R-H20: edges carry .br-edge and dash-flow only while live.
+  assert.equal((html.match(/class="ov-edge br-edge"/g) ?? []).length, 2);
+  assert.match(html, /ov-flow br-flow-live/, 'running work puts the flow live');
   assert.doesNotMatch(html, />\s*3\s*</);
 });
 
@@ -103,13 +105,14 @@ test('rail: Needs attention chips, architect, next recovery, providers in order 
   const order = ['Needs attention', 'Current architect', 'Next recovery', 'Providers'].map((w) => html.indexOf(w));
   assert.ok(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1]!)), `rail order ${order.join(',')}`);
   assert.match(html, /<h3[^>]*>Needs attention<\/h3>/);
-  assert.match(html, /class="ov-chip[^"]*"[^>]*>5 reviews ready</);
+  // R-H20: chips lead with the §03 symbol glyph, then the count text.
+  assert.match(html, /class="ov-chip[^"]*"[^>]*><span class="br-symbol"[^>]*>\?<\/span> 5 reviews ready</);
   assert.match(html, /Inspect evidence and changes before integration\./);
   assert.match(html, /2 blocked/);
   assert.match(html, /<strong>Claude · epoch 9<\/strong>/);
   assert.match(html, /ov-tone-ok">Live lease</);
   assert.match(html, /codex · /);
-  assert.match(html, /ov-tone-wait">Quota waiting</);
+  assert.match(html, /ov-tone-wait br-state-waiting"><span class="br-symbol"[^>]*>!<\/span> Quota waiting</);
   assert.match(html, /omniroute[^<]*<\/span>.*signed in/);
   assert.match(html, /paused/);
   assert.doesNotMatch(html, /class="panel/);

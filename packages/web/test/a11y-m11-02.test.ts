@@ -85,11 +85,12 @@ test('SkeletonRows loading label sits outside the aria-hidden decoration (M11-02
 // navigation regions exist exactly once each.
 test('shell landmarks: header, labelled navs, main (M11-02)', () => {
   const shell = src('shell.tsx');
-  assert.match(shell, /<header className="topbar">/);
+  // R-H20: topbar/sidebar carry the .br-glass utilities; landmarks unchanged.
+  assert.match(shell, /<header className="topbar br-glass-bar">/);
   // R-H16: the sidebar moved to the JSX-free nav.ts.
-  assert.match(src('nav.ts'), /'nav',\s*\{ className: 'sidebar', 'aria-label': 'Primary' \}/);
+  assert.match(src('nav.ts'), /'nav',\s*\{ className: 'sidebar br-glass', 'aria-label': 'Primary' \}/);
   // M12-01: <main> now carries the skip-link target id + tabindex.
-  assert.match(shell, /<main id="main-content" className="shell-main"[^>]*>/);
+  assert.match(shell, /<main id="main-content" className="shell-main br-main br-view-enter"[^>]*>/);
   const bottom = src('bottom-bar.ts');
   assert.match(bottom, /'aria-label': 'Primary mobile'/, 'phone nav labelled distinctly from sidebar nav');
 });
@@ -101,7 +102,7 @@ test('shell landmarks: header, labelled navs, main (M11-02)', () => {
 test('skip link targets #main-content and main carries that id (M12-01)', () => {
   const shell = src('shell.tsx');
   assert.match(shell, /<a className="skip-link" href="#main-content">Skip to main content<\/a>/);
-  assert.match(shell, /<main id="main-content" className="shell-main"[^>]*tabIndex=\{-1\}/);
+  assert.match(shell, /<main id="main-content" className="shell-main br-main br-view-enter"[^>]*tabIndex=\{-1\}/);
   // The skip link precedes every other shell control (first tab stop):
   // it must appear before the TopBar and Sidebar in AppShell.
   const appShell = shell.slice(shell.indexOf('export function AppShell'));
@@ -158,7 +159,7 @@ test('labelled generic containers carry a role so the name is exposed (M11-02)',
   check('recipes-view.ts', /h\('div', \{ className: 'recipe-detail', role: 'group'/, 'recipe detail div needs role group');
   check('tasks-view.ts', /h\('div', \{ className: 'diff-viewer', role: 'group'/, 'tasks-view diff viewer needs role group');
   check('tasks-sheet.tsx', /<div className="diff-viewer" role="group"/, 'task-sheet diff viewer needs role group');
-  check('workstream-view.ts', /className: 'ov-panel', role: 'group'/, 'dependency flow panel div needs role group');
+  check('workstream-view.ts', /className: 'ov-panel br-glass', role: 'group'/, 'dependency flow panel div needs role group');
   assert.deepEqual(violations, []);
 });
 

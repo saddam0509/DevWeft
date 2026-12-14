@@ -2346,3 +2346,271 @@ td .state-chip[class] {
   .gp-text-button { min-height: 44px; }
   .setup-models summary { display: inline-block; min-height: 44px; line-height: 44px; }
 }
+
+/* aa61b7c2 brand-polish */
+/* R-H20 brand polish (owner decisions 2026-12-14; DESIGN §02/§03/§04/
+   §09/§10): glass chrome over a static ambient brand layer, the
+   live-text wordmark, §03 status chips, spacing/motion refinements.
+   Every new class carries the `.br-` prefix; existing classes are
+   never redefined — surfaces opt in via utility classes in markup.
+   Tables, forms and data stay solid by design. */
+.br-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 62% 46% at 4% -4%, rgb(37 99 235 / 0.18), transparent 72%),
+    radial-gradient(ellipse 55% 42% at 96% 104%, rgb(139 92 246 / 0.16), transparent 72%),
+    radial-gradient(ellipse 68% 48% at 58% 116%, rgb(34 211 238 / 0.14), transparent 74%);
+}
+.br-glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border-color: var(--border-hairline);
+  box-shadow: var(--shadow-panel), inset 0 1px 0 var(--edge-highlight);
+}
+.br-glass-bar {
+  background: var(--glass-bar);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: inset 0 -1px 0 var(--border-hairline), inset 0 1px 0 var(--edge-highlight);
+}
+
+/* Brand lockup: cropped icon + live-text wordmark (DESIGN §04). */
+.br-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  line-height: 1;
+}
+.br-brand-icon {
+  display: block;
+  flex: none;
+}
+.br-wordmark {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.br-wordmark-weft {
+  background: linear-gradient(90deg, var(--wordmark-weft-from), var(--wordmark-weft-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+@media (forced-colors: active) {
+  .br-wordmark { color: CanvasText; }
+  .br-wordmark-weft {
+    background: none;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+}
+@media print {
+  .br-wordmark-weft {
+    background: none;
+    color: var(--text-primary);
+    -webkit-text-fill-color: var(--text-primary);
+  }
+}
+
+/* Status chips + coloured state text (DESIGN §03 via status-tone.ts).
+   Tint = tone colour at ~14% into the surface, border tone at ~40%
+   (color-mix over the semantic tokens in both themes) — the token
+   tints stay the table/diff surfaces; chips mix from the same hues. */
+.br-chip {
+  gap: 0.35em; /* flex chips drop the whitespace text node between symbol and label */
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.br-symbol {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  margin-right: 0.35em;
+  flex: none;
+}
+/* Symbol + following text always gets a visible gap — a bare text
+   node space collapses in rendering ('?5 reviews ready' bug). */
+.br-state-cell { display: inline-flex; align-items: center; gap: 0.35em; }
+.br-chip .br-symbol { margin-right: 0; }
+.br-state-running { color: var(--state-running); }
+button.br-state-running, .br-chip.br-state-running { border-color: color-mix(in srgb, var(--state-running) 40%, transparent); background: color-mix(in srgb, var(--state-running) 14%, var(--bg-surface)); }
+.br-state-ready { color: var(--state-ready); }
+button.br-state-ready, .br-chip.br-state-ready { border-color: color-mix(in srgb, var(--state-ready) 40%, transparent); background: color-mix(in srgb, var(--state-ready) 14%, var(--bg-surface)); }
+.br-state-verified { color: var(--state-done); }
+button.br-state-verified, .br-chip.br-state-verified { border-color: color-mix(in srgb, var(--state-done) 40%, transparent); background: color-mix(in srgb, var(--state-done) 14%, var(--bg-surface)); }
+.br-state-review { color: var(--state-review); }
+button.br-state-review, .br-chip.br-state-review { border-color: color-mix(in srgb, var(--state-review) 40%, transparent); background: color-mix(in srgb, var(--state-review) 14%, var(--bg-surface)); }
+.br-state-waiting { color: var(--state-waiting); }
+button.br-state-waiting, .br-chip.br-state-waiting { border-color: color-mix(in srgb, var(--state-waiting) 40%, transparent); background: color-mix(in srgb, var(--state-waiting) 14%, var(--bg-surface)); }
+.br-state-failed { color: var(--state-failed); }
+button.br-state-failed, .br-chip.br-state-failed { border-color: color-mix(in srgb, var(--state-failed) 40%, transparent); background: color-mix(in srgb, var(--state-failed) 14%, var(--bg-surface)); }
+.br-state-idle { color: var(--state-idle); }
+button.br-state-idle, .br-chip.br-state-idle { border-color: color-mix(in srgb, var(--state-idle) 40%, transparent); background: color-mix(in srgb, var(--state-idle) 14%, var(--bg-surface)); }
+.br-state-unknown { color: var(--state-unknown); }
+button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in srgb, var(--state-unknown) 40%, transparent); background: color-mix(in srgb, var(--state-unknown) 14%, var(--bg-surface)); }
+.br-state-cell { white-space: nowrap; }
+
+/* Running indicators: pulse ONLY while a task is really running
+   (the dot is rendered only for running tone cells) and flow edges
+   dash ONLY under .br-flow-live (Implement stage active). */
+.br-run-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+  animation: br-pulse 1.6s ease-in-out infinite;
+}
+@keyframes br-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.br-flow-live .br-edge {
+  animation: br-dash 1.2s linear infinite;
+}
+@keyframes br-dash {
+  from { opacity: 1; }
+  50% { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+/* Motion (DESIGN §09): view enter fade+rise (normal), tabs underline
+   slide (normal), first-load row reveal stagger (reveal, <=8 rows).
+   Mount-only by construction: CSS animations do not replay on
+   data-only SSE refreshes because rows/main key on mount identity. */
+.br-view-enter {
+  animation: br-view-in var(--dur-normal) var(--ease-out);
+}
+@keyframes br-view-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.br-tab {
+  transition: color var(--dur-normal) var(--ease-out), border-bottom-color var(--dur-normal) var(--ease-out);
+}
+.br-row-in tbody tr {
+  animation: br-row-in var(--dur-reveal) var(--ease-out) both;
+}
+.br-row-in tbody tr:nth-child(1) { animation-delay: 0ms; }
+.br-row-in tbody tr:nth-child(2) { animation-delay: 40ms; }
+.br-row-in tbody tr:nth-child(3) { animation-delay: 80ms; }
+.br-row-in tbody tr:nth-child(4) { animation-delay: 120ms; }
+.br-row-in tbody tr:nth-child(5) { animation-delay: 160ms; }
+.br-row-in tbody tr:nth-child(6) { animation-delay: 200ms; }
+.br-row-in tbody tr:nth-child(7) { animation-delay: 240ms; }
+.br-row-in tbody tr:nth-child(n+8) { animation-delay: 280ms; }
+@keyframes br-row-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Loading spinner (buttons with aria-busy): static under reduced motion. */
+.br-spinner {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.1em;
+  animation: br-spin 0.7s linear infinite;
+}
+@keyframes br-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Spacing (DESIGN §04): 16px workspace below 1024px (24px above is
+   the base .shell-main rule); 44px touch targets under coarse pointers. */
+@media (max-width: 1023px) {
+  .br-main { padding: var(--space-4); }
+}
+@media (pointer: coarse) {
+  .br-glass-bar .nav-item,
+  .br-chip,
+  .filter-chip,
+  .gp-action {
+    min-height: 44px;
+  }
+}
+
+/* Solid fallbacks: no backdrop-filter support, reduced transparency,
+   forced colours — chrome goes solid, text stays legible. */
+@supports not (backdrop-filter: blur(1px)) {
+  .br-glass, .br-glass-bar { background: var(--bg-surface); }
+}
+@supports not (-webkit-backdrop-filter: blur(1px)) {
+  .br-glass, .br-glass-bar { background: var(--bg-surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .br-glass, .br-glass-bar {
+    background: var(--bg-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .br-ambient { display: none; }
+}
+@media (forced-colors: active) {
+  .br-glass, .br-glass-bar {
+    background: Canvas;
+    color: CanvasText;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    forced-color-adjust: none;
+  }
+  .br-ambient { display: none; }
+  .br-state-running, .br-state-ready, .br-state-verified, .br-state-review,
+  .br-state-waiting, .br-state-failed, .br-state-idle, .br-state-unknown {
+    color: CanvasText;
+  }
+  button.br-state-running, button.br-state-ready, button.br-state-verified,
+  button.br-state-review, button.br-state-waiting, button.br-state-failed,
+  button.br-state-idle, button.br-state-unknown,
+  .br-chip.br-state-running, .br-chip.br-state-ready, .br-chip.br-state-verified,
+  .br-chip.br-state-review, .br-chip.br-state-waiting, .br-chip.br-state-failed,
+  .br-chip.br-state-idle, .br-chip.br-state-unknown {
+    background: ButtonFace;
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+}
+
+/* Reduced motion: every §09 duration resolves to 0, no pulse/dash/spin. */
+@media (prefers-reduced-motion: reduce) {
+  .br-view-enter, .br-row-in tbody tr, .br-run-dot,
+  .br-flow-live .br-edge, .br-spinner {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+  .br-tab { transition-duration: 0s !important; }
+}
+
+/* aa61b7c2 glass-strength (architect correction 2026-12-14): the owner
+   wants the pre-13-Dec glass feel — ambient brand light at 16-20%
+   behind frosted chrome, glass on the Overview tiles/flow panel too. */
+.br-ambient {
+  background:
+    radial-gradient(ellipse 62% 46% at 4% -4%, rgb(37 99 235 / 0.18), transparent 72%),
+    radial-gradient(ellipse 55% 42% at 96% 104%, rgb(139 92 246 / 0.16), transparent 72%),
+    radial-gradient(ellipse 68% 48% at 58% 116%, rgb(34 211 238 / 0.14), transparent 74%);
+}
+.sheet-head .br-sheet-title {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  line-clamp: 3;
+  overflow: hidden;
+}

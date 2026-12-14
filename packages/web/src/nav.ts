@@ -18,7 +18,7 @@ export function Sidebar({
   const active = areaOf(current).id;
   return h(
     'nav',
-    { className: 'sidebar', 'aria-label': 'Primary' },
+    { className: 'sidebar br-glass', 'aria-label': 'Primary' },
     h('p', { className: 'nav-label', 'aria-hidden': 'true' }, 'Workspace'),
     AREAS.map((area) =>
       h(
@@ -57,7 +57,7 @@ export function AreaTabs({
         {
           key: id,
           type: 'button',
-          className: 'area-tab',
+          className: 'area-tab br-tab',
           'aria-current': id === current ? 'page' : undefined,
           onClick: () => onSelect(id),
         },

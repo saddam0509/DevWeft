@@ -9,6 +9,7 @@
 // `DASHBOARD_POLL_MS` (M10-05).
 
 import { classifyFailure, type FailureState } from './failure.ts';
+import { KNOWN_STATUSES, statusToneOf } from './status-tone.ts';
 
 export type RoleId = 'architect' | 'planner' | 'coder' | 'reviewer' | 'tester' | 'docs';
 
@@ -143,27 +144,15 @@ export async function loadDashboard(): Promise<DashboardLoadResult> {
   return { ok: true, source: 'live', data: body };
 }
 
-/** Human words for lifecycle states — state is never colour alone. */
-export const STATE_LABELS: Record<string, string> = {
-  running: 'Running',
-  leased: 'Leased',
-  'awaiting-review': 'Awaiting review',
-  review: 'In review',
-  failed: 'Failed',
-  done: 'Done',
-  completed: 'Done',
-  queued: 'Queued',
-  pending: 'Pending',
-  draft: 'Draft',
-  ready: 'Ready',
-  blocked: 'Blocked',
-  // Controller verified lifecycle (controller.ts ALLOWED): a pass
-  // moves awaiting-review → reviewed → integrated; approved-merge
-  // is the owner's final state. Labels say more than the raw key.
-  reviewed: 'Reviewed',
-  integrated: 'Integrated',
-  'approved-merge': 'Approved for merge',
-};
+/**
+ * Human words for lifecycle states — state is never colour alone.
+ * Derived from the single status-tone authority (R-H20) so labels
+ * can never drift from the tone/symbol mapping; wording is identical
+ * to the pre-R-H20 table for every previously known status.
+ */
+export const STATE_LABELS: Record<string, string> = Object.fromEntries(
+  KNOWN_STATUSES.map((key) => [key, statusToneOf(key).label]),
+);
 
 /** Dashboard auto-refresh cadence (M10-05): reload every 10 s, plus
  * immediately on task events over the existing SSE stream. */
@@ -304,17 +293,23 @@ export function attentionItems(data: Dashboard): AttentionItem[] {
   return items;
 }
 
-/** Guide status colour for a lifecycle state (.run .rev .wait .ok …), used as coloured text. */
+/**
+ * Guide status colour for a lifecycle state (.run .rev .wait .ok …),
+ * used as coloured text. Legacy vocabulary kept for existing
+ * consumers; delegates to the status-tone authority (R-H20):
+ * verified -> 'ok', unknown -> 'idle'.
+ */
 export type StateTone = 'running' | 'review' | 'waiting' | 'ok' | 'ready' | 'failed' | 'idle';
 
 export function stateTone(state: string): StateTone {
-  switch (state) {
-    case 'running': case 'leased': return 'running';
-    case 'awaiting-review': case 'review': return 'review';
-    case 'blocked': return 'waiting';
+  switch (statusToneOf(state).tone) {
+    case 'running': return 'running';
+    case 'review': return 'review';
+    case 'waiting': return 'waiting';
+    case 'verified': return 'ok';
+    case 'ready': return 'ready';
     case 'failed': return 'failed';
-    case 'ready': case 'queued': case 'pending': return 'ready';
-    default: return VERIFIED_STATES.includes(state as never) ? 'ok' : 'idle';
+    default: return 'idle';
   }
 }
 
@@ -401,23 +396,21 @@ export function architectCopy(entry: DashboardArchitect, nowMs: number): Archite
     : { holder: entry.holder, epochLabel, status: 'Lease expired', className: 'state-waiting' };
 }
 
-/** CSS class + label for a lifecycle state (icon is added by the view). */
+/**
+ * CSS class + label for a lifecycle state (symbol is added by the
+ * view from status-tone). Delegates to the authority (R-H20);
+ * class names are byte-identical to the pre-R-H20 mapping.
+ */
 export function stateMeta(state: string): StateMeta {
-  const label = STATE_LABELS[state] ?? state;
-  switch (state) {
+  const { tone, label } = statusToneOf(state);
+  switch (tone) {
     case 'running':
       return { className: 'state-running', label };
-    case 'awaiting-review':
     case 'review':
       return { className: 'state-review', label };
     case 'failed':
       return { className: 'state-failed', label };
-    case 'done':
-    case 'completed':
-    // Controller verified states share the done styling.
-    case 'reviewed':
-    case 'integrated':
-    case 'approved-merge':
+    case 'verified':
       return { className: 'state-done', label };
     default:
       return { className: 'state-neutral', label };

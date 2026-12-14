@@ -99,5 +99,8 @@ test('guide shell CSS: 56px bar, 224px nav, 24px workspace, quiet table heads', 
   assert.match(block, /\.shell-main \{[^}]*padding: var\(--space-6\)/);
   assert.match(block, /th \{\s*color: var\(--text-muted\);\s*font-weight: 500;/);
   assert.match(block, /\.panel \{[^}]*border-radius: var\(--radius-md\)/);
-  assert.doesNotMatch(block, /box-shadow/);
+  // R-H20: the R-H16 block stays shadow-free; glass shadows live only
+  // in the appended .br- block (owner glass mandate).
+  const brAt = block.indexOf('/* aa61b7c2');
+  assert.doesNotMatch(block.slice(0, brAt), /box-shadow/);
 });

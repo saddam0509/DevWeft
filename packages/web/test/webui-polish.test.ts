@@ -81,5 +81,6 @@ test('state column shows Ready with its icon; no separate status guide (R-H18)',
     filter: 'all', query: '', now: 0, onOpenTask: () => undefined,
   }));
   assert.doesNotMatch(html, /Status guide/);
-  assert.match(html, /state-chip[^>]*>(?:<svg.*?<\/svg>)?<span>Ready<\/span>/);
+  // R-H20 correction: symbol glyph (+) then label — no lucide svg.
+  assert.match(html, /state-chip[^>]*><span class="br-symbol"[^>]*>\+<\/span><span>Ready<\/span>/);
 });

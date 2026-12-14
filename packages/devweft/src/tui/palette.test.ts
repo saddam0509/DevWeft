@@ -48,6 +48,7 @@ test('dark palette tones project the canonical dark roles', () => {
   const d = canonical.themes.dark;
   const s = canonical.status;
   assert.equal(dark.accent, d.link);
+  assert.equal(dark.wordmark, '#3B82F6');
   assert.equal(dark.key, d.link);
   assert.equal(dark.done, s.verified.dark);
   assert.equal(dark.running, s.running.dark);
@@ -66,6 +67,7 @@ test('light palette tones project the canonical light roles', () => {
   const l = canonical.themes.light;
   const s = canonical.status;
   assert.equal(light.accent, l.link);
+  assert.equal(light.wordmark, l.link);
   assert.equal(light.key, l.link);
   assert.equal(light.done, s.verified.light);
   assert.equal(light.running, s.running.light);
@@ -109,7 +111,7 @@ test('NO_COLOR frame carries no colour-bearing segments (scenario: NO_COLOR rend
   // Glyph+word status remains legible in the plain frame.
   assert.doesNotMatch(text, /\x1b\[/);
   // Header brand is the spaced text wordmark (existing behaviour).
-  assert.match(text, /D E V W E F T/);
+  assert.match(text, /DevWeft \/ Mission Control/);
 });
 
 test('statuses stay glyph plus word in every theme (scenario: Status survives no-colour)', () => {
@@ -136,6 +138,6 @@ test('theme cycles dark -> light -> high-contrast (scenario: Theme cycles on t)'
 test('header shows the DevWeft text wordmark with no image dependency', () => {
   const line = headerLine(createTuiModel(), 0);
   // Spaced letters are the existing text wordmark treatment.
-  assert.match(line, /D E V W E F T/);
+  assert.match(line, /DevWeft \/ Mission Control/);
   assert.doesNotMatch(line, /\.(png|svg|ico)\b/i);
 });

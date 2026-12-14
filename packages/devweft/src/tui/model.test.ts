@@ -96,6 +96,24 @@ import {
   tuiActionForKey,
   viewText,
   visibleLines,
+  TUI_VIEW_ORDER,
+  layoutColumnsFor,
+  setActiveView,
+  setTreeOpen,
+  toggleTreeOverlay,
+  toggleTreeGroup,
+  treeGroupRows,
+  inspectorRows,
+  TUI_TREE_OVERLAY_KEY,
+  TUI_ASCII,
+  shouldRepaint,
+  frameSpinnerText,
+  setPending,
+  setSetupReport,
+  setSettings,
+  setReviewDiff,
+  reviewDiffNav,
+  type TuiViewId,
 } from './model.ts';
 import type { TuiTaskRow } from './model.ts';
 
@@ -159,7 +177,7 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('a', {}, events.focus, false), { type: 'approve-request' });
   assert.deepEqual(tuiActionForKey('i', {}, events.focus, false), { type: 'integrate-request' });
   // Addendum: r reviews, R retries, p pauses (r no longer refreshes).
-  assert.deepEqual(tuiActionForKey('r', {}, events.focus, false), { type: 'review-request' });
+  assert.deepEqual(tuiActionForKey('r', {}, events.focus, false, { view: 'review' }), { type: 'review-request' });
   assert.deepEqual(tuiActionForKey('R', {}, events.focus, false), { type: 'retry-request' });
   assert.deepEqual(tuiActionForKey('p', {}, events.focus, false), { type: 'pause-request' });
   assert.deepEqual(tuiActionForKey('x', {}, events.focus, false), { type: 'none' });
@@ -176,7 +194,7 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('t', {}, events.focus, false), { type: 'theme-cycle' });
   // The help line documents every binding (no mouse-only path).
   const help = helpLine();
-  for (const token of ['Enter detail', 'a approve', 'i integrate', 'r review', 'R retry', 'p pause', 'palette', 'Tab', 'q quit', 'filter', 'theme']) {
+  for (const token of ['Enter detail', 'a approve', 'i integrate', 'r review', 'R retry', 'p pause', 'palette', 'Tab', 'q quit', 'search', 'theme']) {
     assert.ok(help.includes(token), `help missing ${token}: ${help}`);
   }
   // CORRECTION 1 item 7: with a layout, 1–4 jump to tabs Tasks/Detail/Log/Events.
@@ -184,10 +202,11 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   const layout = layoutForCols(120);
   assert.equal(layoutForCols(119).mode, 'medium');
   assert.equal(layoutForCols(79).mode, 'narrow');
-  assert.deepEqual(tuiActionForKey('1', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'tasks' });
-  assert.deepEqual(tuiActionForKey('2', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'detail' });
-  assert.deepEqual(tuiActionForKey('3', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'log' });
-  assert.deepEqual(tuiActionForKey('4', {}, 'events', false, { layout }), { type: 'tab-jump', pane: 'events' });
+  assert.deepEqual(tuiActionForKey('1', {}, 'events', false, { layout }), { type: 'view-switch', view: 'overview' });
+  assert.deepEqual(tuiActionForKey('2', {}, 'events', false, { layout }), { type: 'view-switch', view: 'tasks' });
+  assert.deepEqual(tuiActionForKey('3', {}, 'events', false, { layout }), { type: 'view-switch', view: 'agents' });
+  assert.deepEqual(tuiActionForKey('4', {}, 'events', false, { layout }), { type: 'view-switch', view: 'providers' });
+  assert.deepEqual(tuiActionForKey('8', {}, 'events', false, { layout, paletteOpen: true }), { type: 'palette-query', text: '8' });
   assert.deepEqual(tuiActionForKey('', { tab: true }, 'tasks', false, { layout }), { type: 'tab-jump', pane: 'detail' });
 });
 
@@ -244,7 +263,7 @@ test('board-focused move keys move the selection, scrollable panes scroll (tui-b
   // Tab and pane jumps are preserved alongside the new branch.
   const layout = layoutForCols(160);
   assert.deepEqual(tuiActionForKey('', { tab: true }, 'tasks', false, { layout, mcFocus: 'tasks' }), { type: 'tab-jump', pane: 'detail' });
-  assert.deepEqual(tuiActionForKey('4', {}, 'tasks', false, { layout, mcFocus: 'tasks' }), { type: 'tab-jump', pane: 'events' });
+  assert.deepEqual(tuiActionForKey('4', {}, 'tasks', false, { layout, mcFocus: 'tasks' }), { type: 'view-switch', view: 'providers' });
 });
 
 test('pane focus is visible without colour alone (scenario: Pane switching by keyboard)', () => {
@@ -469,22 +488,21 @@ test('layout breakpoints: wide shows all panes, narrow one pane (scenario: Wide 
     const frame = frameLines(mcState(), cols, rows, NOW);
     assert.equal(frame.length, rows, `${cols}x${rows}: ${frame.length} lines != ${rows}`);
     for (const line of frame) assert.ok(displayWidth(line) <= cols, `${cols}x${rows}: wide line ${JSON.stringify(line)}`);
-    assert.match(frame[0] ?? '', /^D E V W E F T/);
+    assert.match(frame[0] ?? '', /^DevWeft/);
     assert.match(frame[frame.length - 1] ?? '', /quit/);
   }
   const narrow = viewText(mcState(), 72, NOW, 30);
-  assert.match(narrow, /tabs:/);
-  assert.match(narrow, /\[tasks\]/);
-  // Narrow shows only the tree (no side-by-side detail block).
-  assert.ok(!narrow.includes('machine'), 'narrow hides the machine box');
-  assert.ok(!narrow.includes('runs'), 'narrow hides the runs box');
+  assert.match(narrow, /1 Ovw/);
+  assert.match(narrow, /1 Ovw/);
+  // Narrow shows only the main view (no inspector block).
+  assert.ok(!narrow.includes('RESOURCES'), 'narrow hides the inspector');
+  assert.ok(!narrow.includes('RUNS'), 'narrow hides the runs section');
   const wide = viewText(mcState(), 160, NOW);
-  assert.match(wide, /D E V W E F T/);
+  assert.match(wide, /DevWeft \/ Mission Control/);
   assert.match(wide, /needs you/);
-  assert.match(wide, /machine/);
-  assert.match(wide, /runs/);
+  assert.match(wide, /RESOURCES/);
+  assert.match(wide, /RUNS/);
   // Addendum: the tree keeps the objective + latest-event lines.
-  assert.match(wide, /↳/);
   assert.match(wide, /↳/);
   // Runs box shows provider chips with quota bars (— while unwired).
   assert.match(wide, /omniroute/);
@@ -504,16 +522,17 @@ test('status glyphs and words: green done, amber running, violet review (scenari
   assert.equal(statusWord('approved-merge'), 'done');
   // Header counts carry glyphs + words (addendum line 1).
   const header = headerLine(mcState(), NOW);
-  assert.match(header, /D E V W E F T/);
+  assert.match(header, /DevWeft \/ Mission Control/);
   assert.match(header, /◐ 1 running/);
   assert.match(header, /◆ 1 review/);
 });
 
 test('agents panel fields and neutral quota (scenario: Agents render their fields)', () => {
-  const text = viewText(mcState(), 200, NOW);
+  const text = viewText(setActiveView(mcState(), 'agents'), 200, NOW);
   assert.match(text, /Build widget/);
-  assert.match(text, /✓/);
-  assert.match(text, /omniroute\/free · coder · attempt 2/);
+  assert.match(text, /◐ t1 Build widget/);
+  assert.match(text, /omniroute\/free · coder · 2m 0s/);
+  assert.match(text, /attempt 2 · quota ███░░░░░ 42%/);
   // CORRECTION 1 item 5: empty agents panel is exactly one instructional line.
   assert.equal(AGENTS_EMPTY_LINE, 'No agents running · press : to plan a task');
 });
@@ -565,14 +584,14 @@ test('away summary composes from the disconnect snapshot (scenario: While you we
   assert.match(viewText(after, 160, NOW), /while you were away/);
 });
 
-test('machine and runs boxes: gauges, cap line, provider chips (scenario: Machine and runs boxes)', () => {
+test('inspector resources and runs: gauges, cap line, providers (scenario: Inspector RESOURCES and RUNS)', () => {
   const state = { ...mcState(), machine: { cpuPct: 42, load1: 3.4, memUsedPct: 55, memUsedMb: 8000, memTotalMb: 16384, swapPct: null, diskUsedPct: 71, diskFreeMb: 51200, diskTotalMb: 204800 } };
   const text = viewText(state, 160, NOW);
-  assert.match(text, /machine/);
+  assert.match(text, /RESOURCES/);
   assert.match(text, /cpu/);
   assert.match(text, /42%/);
   assert.match(text, /load 3\.40/);
-  assert.match(text, /runs/);
+  assert.match(text, /RUNS/);
   assert.match(text, /free/);
   assert.match(text, /paid/);
   assert.match(text, /agent time/);
@@ -606,10 +625,10 @@ test('help overlay and theme cycle (scenarios: Help overlay lists every binding;
   assert.deepEqual(keyed, { type: 'theme-cycle' });
   state = setHelpOpen(state, true);
   assert.match(helpText(state), /theme: light/);
-  for (const token of ['command palette', 'filter board', 'high-contrast', 'task detail', '1 / 2 / 3 / 4', 'Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'focus mode', 'move-or-scroll']) {
+  for (const token of ['command palette', 'filter board', 'high-contrast', 'task detail', '1 / 2 / 3 / 4 / 5 / 6 / 7 / 8', 'Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'focus mode', 'move-or-scroll']) {
     assert.match(helpText(state), new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
-  assert.doesNotMatch(helpText(state), /hjkl/, 'h/l are inert and must not be documented as scroll keys (R-I01)');
+  assert.match(helpText(state), /h \/ l  collapse \/ expand/, 'h/l are documented tree actions (R-I06)');
   assert.match(viewText(state, 160, NOW), /Help — DevWeft mission control/);
 });
 
@@ -651,19 +670,19 @@ test('MISSION CONTROL §08 widths (R-I01): 120 wide / 80–119 standard / <80 na
     const frame = frameLines(state, cols, rows, NOW);
     assert.equal(frame.length, rows, `${cols}x${rows}: exact height`);
     for (const line of frame) assert.ok(displayWidth(line) <= cols, `${cols}x${rows}: wide line`);
-    assert.match(frame[0] ?? '', /^D E V W E F T/);
+    assert.match(frame[0] ?? '', /^DevWeft/);
     assert.match(frame[frame.length - 1] ?? '', /received/);
   }
   const wide = viewText(state, 140, NOW, 40);
-  assert.match(wide, /machine/);
-  assert.match(wide, /runs/);
+  assert.match(wide, /RESOURCES/);
+  assert.match(wide, /RUNS/);
   const standard = viewText(state, 100, NOW, 30);
-  assert.match(standard, /tabs:/);
-  assert.ok(!standard.includes('machine'), 'standard hides the inspector/bottom band');
+  assert.match(standard, /1 Ovw/);
+  assert.ok(!standard.includes('RESOURCES'), 'standard hides the inspector/bottom band');
   const narrow = viewText(state, 70, NOW, 24);
-  assert.match(narrow, /tabs:/);
-  assert.ok(!narrow.includes('machine'), 'narrow hides the machine box');
-  assert.ok(!narrow.includes('runs'), 'narrow hides the runs box');
+  assert.match(narrow, /1 Ovw/);
+  assert.ok(!narrow.includes('RESOURCES'), 'narrow hides the inspector');
+  assert.ok(!narrow.includes('RUNS'), 'narrow hides the runs section');
 });
 
 test('MISSION CONTROL focus mode (R-I01): f toggles, preserves state, keeps confirmation meaning', () => {
@@ -676,19 +695,19 @@ test('MISSION CONTROL focus mode (R-I01): f toggles, preserves state, keeps conf
   state = toggleFocusMode(state);
   assert.equal(state.focusMode, true);
   const wideFocus = viewText(state, 140, NOW, 40);
-  assert.match(wideFocus, /1\/2\/3\/4 panes/, 'focus mode at wide still exposes the pane jumps');
-  assert.ok(!wideFocus.includes('machine'), 'wide focus hides the machine box');
-  assert.ok(!wideFocus.includes('runs'), 'wide focus hides the runs box');
+  assert.match(wideFocus, /1–8 views/, 'focus mode at wide still exposes the pane jumps');
+  assert.ok(!wideFocus.includes('RESOURCES'), 'wide focus hides the inspector');
+  assert.ok(!wideFocus.includes('RUNS'), 'wide focus hides the runs section');
   assert.equal(frameLines(state, 140, 40, NOW).length, 40, 'exact height in focus mode');
   for (const line of frameLines(state, 140, 40, NOW)) assert.ok(displayWidth(line) <= 140, 'focus frame fits width');
   const standardFocus = viewText(state, 100, NOW, 30);
-  assert.match(standardFocus, /tabs:/);
+  assert.match(standardFocus, /1 Ovw/);
   // Standard focus shows exactly one pane body (no stacked tree-over-detail):
   // the tasks body has no `timeline` detail block below it.
   assert.ok(!standardFocus.includes('timeline'), 'standard focus shows the single selected pane only');
   assert.equal(frameLines(state, 100, 30, NOW).length, 30);
   assert.equal(toggleFocusMode(state).focusMode, false);
-  assert.match(viewText(toggleFocusMode(state), 140, NOW, 40), /machine/, 'toggling back restores the inspector');
+  assert.match(viewText(toggleFocusMode(state), 140, NOW, 40), /RESOURCES/, 'toggling back restores the inspector');
 });
 
 test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => {
@@ -723,7 +742,7 @@ test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => 
   assert.equal(statusAscii('blocked'), '!');
   assert.equal(statusAscii('failed'), 'x');
   assert.equal(statusAscii('unknown'), '?');
-  const narrow = viewText(state, 70, NOW, 24);
+  const narrow = viewText(toggleTreeOverlay(state), 70, NOW, 24);
   // At 70 cols the tree truncates the meta tail: the ASCII glyph+word still
   // leads the row (`> run1 running`, `? rev1 review`, `v fin1 done`).
   assert.match(narrow, /> run1 running/);
@@ -739,7 +758,7 @@ test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, c
   // TUI_KEYS is the single documented surface: its shapes must match the
   // footer help line so a new binding cannot land without Help coverage.
   assert.deepEqual([...TUI_KEYS.focus], ['f']);
-  assert.deepEqual([...TUI_KEYS.paneDetail], ['2']);
+  assert.deepEqual([...TUI_KEYS.views], ['1', '2', '3', '4', '5', '6', '7', '8']);
   assert.deepEqual([...TUI_KEYS.ctrlQuit], ['ctrl-c']);
   assert.deepEqual([...TUI_KEYS.ctrlPalette], ['ctrl-k']);
   assert.deepEqual([...TUI_KEYS.shiftTab], ['shift-tab']);
@@ -753,7 +772,7 @@ test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, c
   assert.match(helpLineText, /Ctrl-C/);
   assert.match(helpLineText, /Shift-Tab/);
   assert.match(helpLineText, /PageUp\/PageDown/);
-  assert.match(helpLineText, /1\/2\/3\/4/);
+  assert.match(helpLineText, /1–8/);
   // Every documented key is acted on by tuiActionForKey.
   const base = createTuiModel();
   assert.equal(tuiActionForKey('q', {}, base.focus, false).type, 'quit');
@@ -763,14 +782,14 @@ test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, c
   assert.equal(tuiActionForKey('', { tab: true, shift: true }, 'tasks', false, { layout: layoutForCols(120), mcFocus: 'tasks' }).type, 'tab-jump', 'Shift-Tab cycles back');
   assert.equal(tuiActionForKey('k', { ctrl: true }, base.focus, false).type, 'palette');
   // h/l are inert and undocumented as scroll keys.
-  assert.equal(tuiActionForKey('h', {}, base.focus, false).type, 'none');
-  assert.equal(tuiActionForKey('l', {}, base.focus, false).type, 'none');
+  assert.equal(tuiActionForKey('h', {}, base.focus, false).type, 'tree-group');
+  assert.equal(tuiActionForKey('l', {}, base.focus, false).type, 'tree-group');
   assert.doesNotMatch(helpLineText, /hjkl/);
   assert.doesNotMatch(helpText(base), /hjkl/);
   // Existing bindings are unchanged (no removal/rebind by R-I01).
   assert.equal(tuiActionForKey('a', {}, base.focus, false).type, 'approve-request');
   assert.equal(tuiActionForKey('i', {}, base.focus, false).type, 'integrate-request');
-  assert.equal(tuiActionForKey('r', {}, base.focus, false).type, 'review-request');
+  assert.equal(tuiActionForKey('r', {}, base.focus, false, { view: 'review' }).type, 'review-request');
   assert.equal(tuiActionForKey('R', {}, base.focus, false).type, 'retry-request');
   assert.equal(tuiActionForKey('p', {}, base.focus, false).type, 'pause-request');
   assert.equal(tuiActionForKey('t', {}, base.focus, false).type, 'theme-cycle');
@@ -901,15 +920,18 @@ function twoProjectState() {
 test('all-projects tree groups by project and the needs-you lane spans both (CORRECTION 2 item 1)', () => {
   const state = twoProjectState();
   const text = viewText(state, 160, NOW);
-  // Both project headers appear (the bare `devweft tui` case).
+  // Both project headers appear (the bare `devweft tui` case); the tree
+  // column carries them at line start (the frame joins columns with `│`).
   assert.match(text, /^alpha/m);
   assert.match(text, /^beta/m);
   // The needs-you lane holds the review tasks from BOTH projects.
   assert.match(text, /◆ needs you \(2\)/);
   const needIdx = text.indexOf('needs you');
-  const a1Idx = text.indexOf('a1');
-  const b1Idx = text.indexOf('b1');
-  assert.ok(a1Idx > needIdx && b1Idx > needIdx, 'both review tasks sit in the lane');
+  // The header carries the selected task's branch (feat/a1), so search the
+  // lane from its heading onwards, not from the frame start.
+  const a1Idx = text.indexOf('a1', needIdx);
+  const b1Idx = text.indexOf('b1', needIdx);
+  assert.ok(a1Idx > needIdx && b1Idx > needIdx, 'both review tasks appear after the lane heading');
   // Each needs-you row names its project.
   const laneLines = text.split('\n').slice(0, 12).join('\n');
   assert.match(laneLines, /alpha/);
@@ -1063,11 +1085,11 @@ test('live log renders OpenCode JSON events as readable tagged lines (R-I02)', (
   assert.ok(!viewText(state, 160, NOW).includes('"type"'));
 });
 
-test('task row is one line and truncates the title to fit (R-I02)', () => {
+test('task row is one line and admits the title only whole (R-I06 review correction 1)', () => {
   const state = setTasks(createTuiModel(), [{ id: 'par-div', status: 'awaiting-review', projectId: 'p1', branch: null, attempt: 1, title: 'x'.repeat(200), createdAt: NOW - 3_600_000 }]);
   const rows = treeRows(state, 60, NOW).map((r) => r.segs.map((s) => s.text).join(''));
   const row = rows.find((r) => r.includes('par-div')) ?? '';
-  assert.ok(displayWidth(row) <= 60 && row.includes('…') && row.includes('1h 0m'), row);
+  assert.ok(displayWidth(row) <= 60 && !row.includes('…') && row.includes('par-div') && row.includes('review') && row.includes('1h 0m'), row);
 });
 
 test('live log shows tool paths relative to the task checkout (R-H07)', () => {
@@ -1110,17 +1132,19 @@ test('setDashboard records runs, architects and last update (R-I03)', () => {
   const text = runsRows(s, 10_000).map(rowText).join('\n');
   assert.match(text, /free 4/);
   assert.match(text, /paid 0/);
-  assert.match(text, /omniroute ✓ signed in/);
-  assert.match(text, /x \? unknown/);
-  assert.match(text, /last update 2s ago/);
-  assert.doesNotMatch(text, /healthy|active/);
+  assert.doesNotMatch(text, /omniroute|x \? unknown|last update/, 'runsRows owns only free/paid/agent time after correction 2');
+  const insp = inspectorRows(s, 34, 10_000).map(rowText).join('\n');
+  assert.match(insp, /omniroute signed in · Reset --/);
+  assert.match(insp, /x unknown · Reset --/);
+  assert.match(insp, /LAST UPDATE\n2s ago/);
+  assert.doesNotMatch(insp, /healthy|active/);
 });
 
 test('header shows epoch only for a live lease of the selected project (R-I03)', () => {
   let s = setDashboard(createTuiModel(), [], [], { architects: [{ projectId: 'p1', holder: 'claude', epoch: 7, live: true }, { projectId: 'p2', holder: 'codex', epoch: 3, live: false }] });
   s = { ...s, projectId: 'p1', projectName: 'alpha' };
   assert.equal(architectHeaderText(s, false), 'epoch 7');
-  assert.match(rowText(headerRow(s, 140, 0)), /alpha · epoch 7 · claude/);
+  assert.match(rowText(headerRow(s, 140, 0)), /alpha Architect · epoch 7 · claude/);
   assert.equal(architectHeaderText({ ...s, projectId: 'p2' }, false), '');
   assert.equal(architectHeaderText({ ...s, projectId: 'p9' }, false), '');
   assert.doesNotMatch(rowText(headerRow({ ...s, projectId: 'p2' }, 140, 0)), /epoch/);
@@ -1150,10 +1174,199 @@ test('task next action is per-state (R-K12 F5)', () => {
 test('header keeps the failed count at 100 columns (R-K12 F7)', () => {
   const rows: Array<[string, string]> = [['a', 'running'], ['b', 'awaiting-review'], ['c', 'integrated'], ['d', 'failed']];
   const s = { ...setTasks(createTuiModel(), rows.map(([i, st]) => t(i, st))), projectId: 'p1', projectName: 'a-fairly-long-project-name', architects: [{ projectId: 'p1', holder: 'claude', epoch: 7, live: true }] };
-  for (const w of [100, 90, 80]) assert.match(rowText(headerRow(s, w, 0)), /✖ 1 failed/, `width ${w}`);
+  for (const w of [100, 90, 80]) assert.match(rowText(headerRow(s, w, 0)), /✖1/, `width ${w}: compact failed counter survives`);
 });
 
 test('taskNextAction: checkpointed is stopped, not running (R-I04 review)', () => {
   assert.equal(taskNextAction('checkpointed'), 'stopped at a checkpoint — resume it');
   assert.equal(taskNextAction('draft'), 'waiting to be scheduled');
+});
+
+// ---------------------------------------------------------------------------
+// R-I06 (tui-mission-control-guide): pure layout functions per DESIGN §08.
+// Column allocation is computed over (cols, view, focusMode); no PTY needed.
+// ---------------------------------------------------------------------------
+
+function tuiGuideState() {
+  let state = createTuiModel();
+  state = setProject(state, 'p1', 'demo');
+  state = setTasks(state, [
+    { id: 'run1', status: 'running', projectId: 'p1', branch: 'feat/run', attempt: 2, title: 'Run the widget' },
+    { id: 'rev1', status: 'awaiting-review', projectId: 'p1', branch: 'feat/rev', attempt: 1, title: 'Review the gadget' },
+    { id: 'fin1', status: 'integrated', projectId: 'p1', branch: 'feat/fin', attempt: 1, title: 'Finished widget' },
+  ]);
+  state = setDashboard(state, [
+    { taskId: 'run1', title: 'Run the widget', model: 'omniroute/free', role: 'coder', state: 'running', startedAt: '2026-12-13T09:58:00Z', attempt: 2, quotaUsedPct: 42 },
+  ], [
+    { id: 'omniroute', healthy: true, quotaUsedPct: 30 },
+    { id: 'local', healthy: null, quotaUsedPct: null },
+  ], { architects: [{ projectId: 'p1', holder: 'claude', epoch: 7, live: true }], nowMs: NOW });
+  state = setConnection(state, 'connected');
+  return state;
+}
+
+test('guide layout columns at widths 80/100/120/160 (scenario: Column widths are bounded)', () => {
+  // ≥120: tree 28–36 + inspector 28–34; 80–119: tree only; <80: main only.
+  for (const cols of [120, 140, 160, 200]) {
+    const layout = layoutColumnsFor(cols, 'overview', false);
+    assert.ok(layout.treeW >= 28 && layout.treeW <= 36, `${cols}: tree ${layout.treeW} in 28–36`);
+    assert.ok(layout.inspectorW >= 28 && layout.inspectorW <= 34, `${cols}: inspector ${layout.inspectorW} in 28–34`);
+    assert.ok(layout.mainW >= 20, `${cols}: main ${layout.mainW}`);
+    assert.equal(layout.mode, 'wide');
+    assert.equal(layout.treeVisible, true);
+    assert.equal(layout.inspectorVisible, true);
+  }
+  for (const cols of [80, 100, 119]) {
+    const layout = layoutColumnsFor(cols, 'overview', false);
+    assert.equal(layout.mode, 'medium', `${cols} is medium`);
+    assert.equal(layout.inspectorVisible, false, `${cols}: inspector hidden`);
+    assert.equal(layout.inspectorW, 0);
+    assert.ok(layout.treeW >= 28 && layout.treeW <= 36, `${cols}: tree ${layout.treeW}`);
+    assert.equal(layout.treeVisible, true);
+    assert.equal(layout.mainW, cols - layout.treeW - 1, `${cols}: tree + 1-col divider + main`);
+  }
+  for (const cols of [40, 70, 79]) {
+    const layout = layoutColumnsFor(cols, 'overview', false, false);
+    assert.equal(layout.mode, 'narrow', `${cols} is narrow`);
+    assert.equal(layout.treeVisible, false, `${cols}: tree is an overlay below 80`);
+    assert.equal(layout.mainW, cols, `${cols}: single view fills the width`);
+    // The overlay opens the tree beside the main area for choice; at very
+    // narrow widths (40 cols) a split cannot keep both ≥24/20 cols, so the
+    // overlay takes the full width instead of inverting the columns.
+    const open = layoutColumnsFor(cols, 'overview', false, true);
+    assert.equal(open.treeVisible, true);
+    assert.ok(open.treeW >= 24 && open.mainW >= 20, `${cols}: overlay keeps both readable (treeW ${open.treeW}, mainW ${open.mainW})`);
+  }
+  // Focus mode: wide hides the inspector; tree fills the width (§08). The
+  // tree column keeps its bounded width; focus hides the inspector only.
+  const focused = layoutColumnsFor(160, 'overview', true);
+  assert.equal(focused.inspectorVisible, false);
+  assert.equal(focused.inspectorW, 0);
+  assert.ok(focused.treeW >= 28 && focused.treeW <= 36, 'focus mode keeps the bounded tree column');
+  assert.equal(focused.mainW, 160 - focused.treeW - 1);
+  // Tiny widths never invert the columns or drop below a legible main area.
+  const tiny = layoutColumnsFor(30, 'overview', false, true);
+  assert.ok(tiny.mainW >= 1 && tiny.treeW >= 1, 'tiny widths stay positive');
+});
+
+test('guide frames fit exactly at 80/100/120/160 and truncate without breaking alignment', () => {
+  const state = tuiGuideState();
+  for (const [cols, rows] of [[80, 24], [100, 30], [120, 30], [160, 48]] as const) {
+    const frame = frameLines(state, cols, rows, NOW);
+    assert.equal(frame.length, rows, `${cols}x${rows}: exact height`);
+    for (const line of frame) assert.ok(displayWidth(line) <= cols, `${cols}x${rows}: line within width`);
+    assert.match(frame[0] ?? '', /^DevWeft/, `${cols}: wordmark leads the header`);
+    assert.ok(!frame[0]?.includes('D E V W E F T'), `${cols}: letter-spaced title removed`);
+    assert.match(frame[frame.length - 1] ?? '', /received/, `${cols}: counter protected`);
+  }
+  // Pane boundaries: divider columns appear only where the layout shows them.
+  const wide = frameRows(state, 160, 48, NOW);
+  assert.ok(wide.some((r) => /│/.test(rowText(r))), 'wide shows column dividers');
+  const medium = frameRows(state, 100, 30, NOW);
+  assert.ok(medium.some((r) => /│/.test(rowText(r))), 'standard shows the tree|main divider');
+  const narrow = frameRows(state, 70, 24, NOW);
+  assert.ok(!narrow.some((r) => /tabs:/.test(rowText(r))), 'narrow has no pane tab bar (views are keys 1–8)');
+});
+
+test('guide tree overlay below 80 cols toggles with the documented key and preserves selection', () => {
+  let state = tuiGuideState();
+  assert.equal(TUI_TREE_OVERLAY_KEY, 'T');
+  assert.equal(tuiActionForKey('T', {}, state.focus, false, {}).type, 'tree-toggle');
+  state = toggleTreeOverlay(state);
+  assert.equal(state.treeOverlayOpen, true);
+  const open = viewText(state, 70, NOW, 24);
+  assert.match(open, /run1/, 'overlay shows the tree');
+  state = toggleTreeOverlay(state);
+  assert.equal(state.treeOverlayOpen, false);
+  const closed = viewText(state, 70, NOW, 24);
+  assert.doesNotMatch(closed, /run1/, 'closed overlay hides the tree (single view)');
+  // Selection is preserved across overlay open/close and resize.
+  state = selectTask(state, 'rev1');
+  state = toggleTreeOverlay(state);
+  state = toggleTreeOverlay(state);
+  assert.equal(state.selectedTaskId, 'rev1');
+  const resized = viewText(state, 160, NOW, 48);
+  assert.match(resized, /rev1/, 'selection survives the 70→160 resize');
+});
+
+test('guide resize preserves selection, view and scroll (scenario: Resize preserves selection)', () => {
+  let state = tuiGuideState();
+  state = setActiveView(state, 'tasks');
+  state = selectTask(state, 'rev1');
+  const at160 = frameRows(state, 160, 48, NOW).map(rowText).join('\n');
+  assert.match(at160, /▸/, 'selected row marked at 160');
+  const at100 = frameRows(state, 100, 30, NOW).map(rowText).join('\n');
+  assert.match(at100, /▸/, 'selected row marked at 100');
+  assert.equal(state.selectedTaskId, 'rev1');
+  assert.equal(state.view, 'tasks');
+});
+
+test('guide view tab bar sits above the body only outside wide layout', () => {
+  const state = tuiGuideState();
+  const medium = viewText(state, 100, NOW, 30);
+  assert.match(medium, /1 Ovw/, 'standard keeps the view bar');
+  assert.match(medium, /8 Cfg/);
+  const wide = viewText(state, 160, NOW, 48);
+  // Wide shows no view tab bar row; the tree carries the VIEWS list with
+  // the active view marked by `▸` (the active entry therefore reads
+  // `▸ 1 Overview`, which is not the bare tab-bar entry).
+  assert.ok(!wide.includes('\n1 Overview'), 'wide tree carries the VIEWS list instead');
+  assert.match(wide, /▸ 1 Overview/, 'wide VIEWS list marks the active view');
+  const narrow = viewText(state, 70, NOW, 24);
+  assert.match(narrow, /1 Ovw/, 'narrow keeps the view bar');
+});
+
+test('inspector shows one section per fact in guide order (R-I06 review correction 2)', () => {
+  const state = { ...mcState(), machine: { cpuPct: 42, load1: 3.4, memUsedPct: 55, memUsedMb: 8000, memTotalMb: 16384, swapPct: null, diskUsedPct: 71, diskFreeMb: 51200, diskTotalMb: 204800 } };
+  const lines = inspectorRows(state, 31, NOW).map(rowText);
+  const text = lines.join('\n');
+  // Guide order, exactly once each: NEXT ACTION, PROVIDERS, RESOURCES, RUNS, LAST UPDATE.
+  const order = ['NEXT ACTION', 'PROVIDERS', 'RESOURCES', 'RUNS', 'LAST UPDATE'];
+  const idx = order.map((s) => lines.findIndex((l) => l.includes(s)));
+  assert.ok(idx.every((i) => i >= 0), `every section present: ${JSON.stringify(lines)}`);
+  assert.deepEqual([...idx].sort((a, b) => a - b), idx, 'sections in guide order');
+  for (const s of order) assert.equal(lines.filter((l) => l.includes(s)).length, 1, `${s} appears once`);
+  // No stale duplicate blocks from the old layout.
+  assert.ok(!text.includes('machine'));
+  assert.ok(!text.includes('runs'));
+  assert.ok(!/last update\s+\d/.test(text.toLowerCase()), 'no second lower-case last-update line');
+  // Resource values fit the column whole; sizes shortened ('18.5G' style).
+  assert.ok(!text.includes('……'), 'no double ellipsis anywhere in the inspector');
+  assert.match(text, /cpu/);
+  assert.match(text, /42%/);
+  assert.match(text, /mem\s+█+░+ 55%/);
+  assert.doesNotMatch(text, /\/\s*16/);
+  assert.doesNotMatch(text, /GB/);
+  assert.match(text, /Temp --/, 'unknown temperature reads -- (spec: Unknown temperature)');
+  assert.match(text, /omniroute signed in · Reset --/);
+});
+
+test('80-col header keeps all four counters and the full connection label (R-I06 review correction 3)', () => {
+  let s = createTuiModel();
+  s = setProject(s, 'p1', 'a-fairly-long-project-name');
+  s = setTasks(s, [
+    { id: 'a', status: 'running', projectId: 'p1', branch: 'b', attempt: 1 },
+    { id: 'b', status: 'awaiting-review', projectId: 'p1', branch: 'b', attempt: 1 },
+    { id: 'c', status: 'integrated', projectId: 'p1', branch: 'b', attempt: 1 },
+    { id: 'd', status: 'failed', projectId: 'p1', branch: 'b', attempt: 1 },
+  ]);
+  s = setConnection(s, 'connected');
+  const head = rowText(headerRow(s, 80, 0));
+  for (const token of ['◐1', '◆1', '●1', '✖1']) assert.ok(head.includes(token), `counter ${token} present at 80 cols: ${JSON.stringify(head)}`);
+  assert.ok(head.includes('● connected'), `full connection label at 80 cols: ${JSON.stringify(head)}`);
+  assert.ok(!head.includes('v0.1.0'), 'version drops first at 80 cols');
+  // Architect fix: a truncated project segment keeps a space before the connection pill.
+  const longHead = rowText(headerRow(setProject(s, 'p1', 'an-extremely-long-project-name-that-cannot-fit'), 80, 0));
+  assert.match(longHead, /\S ● connected/, `space before the pill: ${JSON.stringify(longHead)}`);
+});
+
+test('view bar fits 80 cols whole and hides the tree VIEWS list (R-I06 review correction 3)', () => {
+  const state = mcState();
+  const frame = frameLines(state, 80, 24, NOW);
+  const bar = frame[1] ?? '';
+  assert.ok(displayWidth(bar) <= 80, `view bar fits: ${JSON.stringify(bar)}`);
+  assert.ok(!bar.includes('……'), 'no double ellipsis in the view bar');
+  assert.ok(bar.includes('8'), 'all eight view entries visible whole');
+  // When the view bar is shown, the tree does not duplicate the VIEWS list.
+  assert.ok(!frame.join('\n').includes('\nVIEWS'), 'tree VIEWS list hidden when the view bar shows');
 });

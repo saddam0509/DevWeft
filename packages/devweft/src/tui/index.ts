@@ -137,6 +137,8 @@ export {
   pctText,
   durationText,
   headerCountSegs,
+  headerCountSegsCompact,
+  TUI_VIEW_SHORT_LABELS,
   connectionPillSegs,
   machineRows,
   runsRows,
@@ -148,6 +150,27 @@ export {
   truncateSegs,
   headerRow,
   footerRows,
+  TUI_VIEW_ORDER,
+  TUI_VIEW_LABELS,
+  TUI_TREE_OVERLAY_KEY,
+  TUI_ASCII,
+  layoutColumnsFor,
+  setActiveView,
+  setTreeOpen,
+  toggleTreeOverlay,
+  toggleTreeGroup,
+  treeGroupRows,
+  inspectorRows,
+  mainViewRows,
+  viewBarRow,
+  shouldRepaint,
+  frameSpinnerText,
+  setPending,
+  setLastPaint,
+  setSetupReport,
+  setSettings,
+  setReviewDiff,
+  reviewDiffNav,
 } from './model.ts';
 export type {
   TuiConnection,
@@ -172,9 +195,12 @@ export type {
   TuiLearningAids,
   TuiLearningExplanation,
   TuiLearningGitAid,
+  TuiGuideLayout,
+  TuiViewId,
+  TuiReviewFileDiff,
 } from './model.ts';
 export { TuiApp, renderTui, TUI_PALETTE, TUI_THEME_PROPS } from './app.ts';
-export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiConversationSource, TuiMachineSource, TuiTaskCommands, TuiAppProps } from './app.ts';
+export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiConversationSource, TuiMachineSource, TuiTaskCommands, TuiSettingsSource, TuiAppProps } from './app.ts';
 export { dashboardFromTasks, dashboardSourceFrom, isFixtureDashboard } from './dashboard.ts';
 export { attemptOwnerFor, eventRowsFor, setTasksForProject } from './model.ts';
 export {

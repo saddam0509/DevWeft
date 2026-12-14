@@ -50,6 +50,7 @@ Status words are not interchangeable: **implemented → integrated → tested �
 | M | Security and BLA | MM-19 | L baseline | OpenCode; Claude review |
 | N | Docs and release readiness | MM-20 | all | OpenCode docs |
 | P | Learning and design expansion (owner brief 2026-12-14) | DW-025, DW-026 | H, I accepted (build); specs now | OpenCode IMPL; Claude specs and review |
+| Q | Modular packs and community ecosystem (owner brief 2026-12-14, [ecosystem brief](../requirements/MODULAR-LEARNING-COMMUNITY-ECOSYSTEM.md)) | DW-025, DW-026 | H, I accepted (build); OA-29..OA-36 for registry, signing, hosting, licences; specs now | OpenCode IMPL; Claude specs and review |
 
 ## 3. Completion gates (mandate §26)
 
@@ -146,6 +147,15 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-P07 | Website Learn/Missions chapter and browser-only apartment demo (amend `website-v2-story`) | P | P1 | R-J05 gate | Spec amended (M9 in `website-v2-story`) | brief §10 WEB-01..WEB-08 |
 | R-P08 | README redesign on `docs/foundation` (docs only) | P | P1 | R-N10, R-N11 reviews | Integrated | brief §11; IMPL c98eec25 |
 | R-P09 | Bring-your-own-problem, simulations, then tracks: MCP + AI, hosting + networking, testing + CI, security | P | P2 | R-P05 pilot | Later | brief §5, LX-12/13/16/18 |
+| R-Q01 | Pack manifest (`pack.json`), compatibility and lock record (`pack-manifest-and-compatibility`) | Q | P1 | none (spec); OA-32 to freeze | Spec queued | brief §3 |
+| R-Q02 | Pack storage lifecycle: install/remove/clean, reference-aware cleanup, local import, storage view (`pack-storage-lifecycle`) | Q | P1 | R-Q01 | Spec queued | brief §4 |
+| R-Q03 | Pack trust boundaries: trust tiers, safe archive extraction, permission prompts, negative tests (`pack-trust-boundaries`) | Q | P0 | R-Q01 | Spec queued | brief §6 |
+| R-Q04 | Learning primitives, instance lifecycle and assistance levels; amends `learning-paths` (`learning-primitives-and-progress`) | Q | P1 | R-P02 spec | Spec queued | brief §7 |
+| R-Q05 | Install profiles (Essential/Student/Professional/Educator/Custom) and Essential footprint baseline (`install-profiles`) | Q | P2 | R-Q02; OA-30, OA-34 | Planned | brief §2, §4.3 |
+| R-Q06 | Registry discovery, signed updates, offline `.dwpack` bundles, private registries | Q | P2 | R-Q03; OA-29, OA-31, OA-35 | Blocked on owner | brief §5 |
+| R-Q07 | Authoring kit, Community Studio, publishing governance | Q | P2 | R-Q06; OA-36 | Blocked on owner | brief §9 |
+| R-Q08 | Further learning areas (EDU-01..26: playgrounds, debug labs, virtual workplace, team, educator, retention, career, localisation) | Q | P3 | R-Q04, R-P05 pilot; OA-33 | Later | brief §8 |
+| R-Q09 | Community hub website section and README ecosystem update | Q | P2 | R-Q06; website publication (owner) | Later | brief §10 |
 | R-H02 | Docs accuracy pass for Gate H (README, FIRST-10-MINUTES, MANUAL-TEST-GUIDE match the redesigned build; commands re-run) | H | P1 | R-J02 | Integrated | 18 statements corrected; 61 shown commands re-run on a scratch home, 5 not run (quota); links resolve; Linux-verified-only claims; evidence `docs-accuracy-2026-12-13/REPORT.md` |
 | R-I01 | TUI Mission Control (MM-15) | I | P0 | R-G01 | Integrated | merged + archived `tui-mission-control`; TUI 86/0, check 2091 pass / 0 fail; PTY 140x40/100x30/70x24; follow-ups: lease/branch header seam (no controller field), running/review/archived states not producible via CLI for PTY |
 | R-I02 | TUI readable live log and one-line rows | I | P0 | R-I01 | Integrated | formatAgentLogLine over real OpenCode 2.4.4 event shapes (test added by architect); one-line task rows; guide 3-pane layout/epoch header/next action = R-I03 |

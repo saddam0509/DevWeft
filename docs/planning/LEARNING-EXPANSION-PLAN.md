@@ -56,6 +56,15 @@ The workstream letters follow the brief (§12). Programme ids are in [MASTER-PRO
 
 Existing release gates (R-K20 clean Ubuntu E2E, owner acceptance, macOS/Windows evidence OA-25) are unchanged. None of the P items gates release 0.1.
 
+## 3a. Phase Q: modular packs and community ecosystem
+
+Source: [ecosystem brief](../requirements/MODULAR-LEARNING-COMMUNITY-ECOSYSTEM.md). Rows R-Q01..R-Q09 in [MASTER-PROGRAMME](MASTER-PROGRAMME.md).
+
+- Specs first, for items needing no owner decision: R-Q01 manifest, R-Q02 storage lifecycle, R-Q03 trust boundaries, R-Q04 learning primitives.
+- Manifests are JSON (`pack.json`), owner decision 2026-12-14. No new dependency without the owner.
+- Builds start after the Web UI and TUI are accepted. The pack foundation (R-Q01..R-Q03) is built before further Phase P features, as the brief's §12 orders it.
+- Registry, signing, hosting, profiles and community publishing wait on OA-29..OA-36.
+
 ## 4. Owner actions
 
 - **OA-27:**

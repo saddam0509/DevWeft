@@ -1,0 +1,45 @@
+DevWeft / Mission Control      ◐ 2 run ◆ 4 rev ● 1 done ✖ 1 fail demo · task/t1-t1 Architect · epoch 17 · omniroute/coding-free-fallback ● connected 08:38:29 PM
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │[task t2] review the diff, then approve or reject                                            │Open 4 ready reviews
+> Architect · epoch 17           │[task t3-r1] review the diff, then approve or reject                                         │PROVIDERS
+◆ needs you (4)                  │[task t4] review the diff, then approve or reject                                            │-- no reading yet
+  ? t2 review             10m ago│[task t5] review the diff, then approve or reject                                            │RESOURCES
+  ? t3-r1 review           5m ago│[step] done                                                                                  │cpu   ░░░░░░░░░░ 4% · load 0.31
+  ? t4 review             10m ago│[tool] shell python3 -c " import socket, os, json cap=os.environ['DEVWEFT_ATTEMPT_CAPABILIT… │mem   █████░░░░░ 48%
+  ? t5 review             10m ago│[step] done                                                                                  │workers cap ?↔?
+▾ > Workers (2)                  │[tool] shell python3 << 'PYEOF' import socket, os, json cap=os.environ['DEVWEFT_ATTEMPT_CAP… │disk  ███░░░░░░░ 34%
+  > t6-r1 running          1m ago│[step] done                                                                                  │events ▄▃▁▂█▂▅▄▆▁
+  > t7 running             1m ago│[tool] shell python3 << 'PYEOF' import socket, os, json cap=os.environ['DEVWEFT_ATTEMPT_CAP… │Temp --
+▾ ? Waiting (6)                  │[step] done                                                                                  │RUNS
+  ? t2 review             10m ago│[agent] `tools/list` works on the socket but `tools/call` returns "unknown tool: " — probin… │free 0
+  x t3 rejected           10m ago│[tool] shell python3 << 'PYEOF' import socket, os, json cap=os.environ['DEVWEFT_ATTEMPT_CAP… │paid 0
+  ↳ attempt 1 · queue-reconciled │[step] done                                                                                  │agent time —
+  ? t3-r1 review           5m ago│[tool] shell python3 << 'PYEOF' import socket, os, json cap=os.environ['DEVWEFT_ATTEMPT_CAP… │LAST UPDATE
+  ? t4 review             10m ago│[step] done                                                                                  │2s ago
+  ? t5 review             10m ago│[agent] Found it — the socket dispatcher reads the tool name from the top-level `tool` fiel… │
+  ? t6 unknown             3m ago│[tool] shell python3 << 'PYEOF' import socket, os, json cap=os.environ['DEVWEFT_ATTEMPT_CAP… │
+▾ v Archived (1)                 │[step] done                                                                                  │
+▸ v t1 done               22m ago│[tool] shell git status --short; git log --oneline -2; ~/.nvm/versions/node/v24.21… │
+  ↳ attempt 3 · queue-reconciled │[step] done                                                                                  │
+VIEWS                            │[tool] shell python3 << 'PYEOF' import socket, os, json cap=os.environ['DEVWEFT_ATTEMPT_CAP… │
+▸ 1 Overview                     │[step] done                                                                                  │
+  2 Tasks                        │[agent] Task complete — `task t1 queued for review` (`awaiting-review`). **Work verified on… │
+  3 Agents                       │[step] done                                                                                  │
+  4 Providers                    │conversation                                                                                 │
+  5 Review                       │ctrl   draft -> ready (draft-complete)                                                       │
+  6 Activity                     │ctrl   ready -> leased (eligible:omniroute/coding-free-fallback)                             │
+  7 Setup                        │ctrl   leased -> running                                                                     │
+  8 Settings                     │ctrl   running -> retryable (exited-without-report)                                          │
+                                 │ctrl   retryable -> leased (eligible:omniroute/coding-free-fallback)                         │
+                                 │ctrl   leased -> running                                                                     │
+                                 │ctrl   running -> retryable (exited-without-report)                                          │
+                                 │ctrl   retryable -> leased (eligible:omniroute/coding-free-fallback)                         │
+                                 │ctrl   leased -> running                                                                     │
+                                 │ctrl   running -> awaiting-review                                                            │
+                                 │ctrl   awaiting-review -> reviewed                                                           │
+                                 │ctrl   reviewed -> integrated                                                                │
+                                 │NEXT ACTION Open 4 ready reviews                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : palette
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 121

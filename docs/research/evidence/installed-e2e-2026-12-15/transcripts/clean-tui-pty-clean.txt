@@ -1,0 +1,417 @@
+Script started on 2026-12-14 20:37:52+06:00 [COMMAND="<scratch>/bin/devweft tui --project demo" <not executed on terminal>]
+DevWeft / Mission Control v0.1.0       ◐0 ◆0 ●0 ✖0 demo ○ connecting 08:37:53 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │No tasks need you
+? Architect · standby       │(no events yet)
+▾ > Workers (0)             │NEXT ACTION Nothing needs you
+▾ ? Waiting (0)             │
+▾ v Archived (0)            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit    · received 0DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:37:53 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      4m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    38s ago│[step] done
+  > t7 running       28s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │NEXT ACTION Open 4 ready reviews
+  ? t3-r1 review      4m ago│
+  ? t4 review        10m ago│
+  ? t5 review        10m ago│
+  ? t6 unknown        2m ago│
+▾ v Archived (1)            │
+▸ v t1 done          22m ago│
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:37:53 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      4m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    38s ago│[step] done
+  > t7 running       28s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      4m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:37:54 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      4m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    39s ago│[step] done
+  > t7 running       29s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      4m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:37:55 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      4m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    40s ago│[step] done
+  > t7 running       30s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      4m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:37:56 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      4m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    41s ago│[step] done
+  > t7 running       31s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      4m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:37:57 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      4m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    42s ago│[step] done
+  > t7 running       32s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      4m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:37:58 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      4m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    43s ago│[step] done
+  > t7 running       33s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      4m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:37:59 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      4m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    44s ago│[step] done
+  > t7 running       34s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      4m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:38:00 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      4m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    45s ago│[step] done
+  > t7 running       35s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      4m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:38:01 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      5m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    46s ago│[step] done
+  > t7 running       36s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      5m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:38:02 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      5m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    47s ago│[step] done
+  > t7 running       37s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      5m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:38:03 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      5m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    48s ago│[step] done
+  > t7 running       38s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      5m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 120DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:38:03 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      5m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    48s ago│[step] done
+  > t7 running       38s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      5m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        2m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 121DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:38:04 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      5m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    49s ago│[step] done
+  > t7 running       39s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      5m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        3m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 121DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:38:05 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      5m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    50s ago│[step] done
+  > t7 running       40s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      5m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        3m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 121DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:38:06 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      5m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    51s ago│[step] done
+  > t7 running       41s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      5m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        3m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 121DevWeft / Mission Control  ◐2 ◆4 ●1 ✖1 demo · task/t1-t1 ● connected 08:38:07 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+PROJECT TREE                │Overview — architect session
+demo                        │[task t2] review the diff, then approve or reject
+> Architect · epoch 16      │[task t3-r1] review the diff, then approve or rej…
+◆ needs you (4)             │[task t4] review the diff, then approve or reject
+  ? t2 review        10m ago│[task t5] review the diff, then approve or reject
+  ? t3-r1 review      5m ago│[agent] Found it — the socket dispatcher reads th…
+  ? t4 review        10m ago│[tool] shell python3 << 'PYEOF' import socket, os…
+  ? t5 review        10m ago│[step] done
+▾ > Workers (2)             │[tool] shell git status --short; git log --onelin…
+  > t6-r1 running    52s ago│[step] done
+  > t7 running       42s ago│[tool] shell python3 << 'PYEOF' import socket, os…
+▾ ? Waiting (6)             │[step] done
+  ? t2 review        10m ago│[agent] Task complete — `task t1 queued for revie…
+  x t3 rejected      10m ago│[step] done
+  ↳ attempt 1 · queue-reco… │conversation
+  ? t3-r1 review      5m ago│ctrl   retryable -> leased (eligible:omniroute/co…
+  ? t4 review        10m ago│ctrl   leased -> running
+  ? t5 review        10m ago│ctrl   running -> awaiting-review
+  ? t6 unknown        3m ago│ctrl   awaiting-review -> reviewed
+▾ v Archived (1)            │ctrl   reviewed -> integrated
+▸ v t1 done          22m ago│NEXT ACTION Open 4 ready reviews
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 121
+Script done on 2026-12-14 20:38:09+06:00 [COMMAND_EXIT_CODE="0"]

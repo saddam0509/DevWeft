@@ -1,0 +1,28 @@
+t1(reviewed) buttons: demo | Search / commands
+⌘K
+Shortcut: Control or Command plus K | Light | Overview | Projects | Tasks & reviews | Agents | Providers | Knowledge | Activity | Settings | All
+6 | ?
+Awaiting review
+2 | >
+Running
+2 | x
+Rejected
+1 | v
+Reviewed
+1 | New task | t1 | ⋯ | t2 | ⋯ | t3 | ⋯ | t3-r1 | ⋯ | t4 | ⋯ | t5 | ⋯ |  | Send | Integrate locally t1
+t1 integrate clicked
+newtask inputs: 3 buttons: demo | Search / commands
+⌘K
+Shortcut: Control or Command plus K | Light | Overview | Projects | Tasks & reviews | Agents | Providers | Knowledge | Activity | Settings | All
+6 | ?
+Awaiting review
+2 | >
+Running
+2 | v
+Integrated
+1 | x
+Rejected
+1 | New task | t1 | ⋯ | t2 | ⋯ | t3 | ⋯ | t3-r1 | ⋯ | t4 | ⋯ | t5 | ⋯ |  | Create task | Cancel
+text inputs=2
+input0: placeholder=null label=
+input1: placeholder=null label=

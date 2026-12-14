@@ -485,7 +485,7 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
       {notice ? <p role="status">{notice}</p> : null}
       {!allowed ? <p>Your session cannot decide skills (needs local or approve scope). Items are shown for review only.</p> : null}
       {skills.length === 0 ? (
-        <div className="gp-empty" role="status">
+        <div className="gb-empty" role="status">
           <p>No skill intakes awaiting review.</p>
           <p className="ov-muted">Skills a worker or you propose land here first; none is loaded until it is approved.</p>
         </div>
@@ -1049,7 +1049,7 @@ function AboutView() {
       {entries.length === 0 ? <p className="ov-muted">No third-party components are bundled.</p> : (
         <>
         <p className="ov-meta">{entries.length} package{entries.length === 1 ? '' : 's'} bundled, with their licences.</p>
-        <table className="gp-table licences-table">
+        <table className="gb-table licences-table">
           <thead>
             <tr><th scope="col">Name</th><th scope="col">Version</th><th scope="col">Licence</th></tr>
           </thead>

@@ -55,7 +55,7 @@ export function ProjectsView({ rows, failure, onRetry, onSwitch }: ProjectsViewP
           ? h('span', { className: 'ov-muted' }, 'Selected')
           : h('button', { type: 'button', className: 'gp-text-button', onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onSwitch?.(r.id); }, 'aria-label': `Switch to project ${r.id}` }, 'Switch'))));
     children.push(h('div', { key: 'tw', className: 'tasks-table-wrap' },
-      h('table', { className: 'gp-table projects-table' },
+      h('table', { className: 'gb-table projects-table' },
         h('thead', null, h('tr', null, ['Project', 'Status', 'Repository path', 'Target branch', 'Tasks', 'Registered', ''].map((c, i) => h('th', { key: i, scope: 'col' }, c)))),
         h('tbody', null, body))));
   }

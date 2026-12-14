@@ -111,7 +111,7 @@ export function HistoryPanel(p: HistoryPanelProps): ReactElement {
         (Object.keys(BAND_LABELS) as Band[]).map((b) => h('li', { key: b }, h('svg', { width: 22, height: 14, 'aria-hidden': 'true' }, h('rect', { width: 22, height: 14, rx: 3, fill: FILL[b], stroke: STROKE[b] }), PATTERN[b] ? h('rect', { width: 22, height: 14, rx: 3, fill: PATTERN[b] }) : null), ` ${BAND_LABELS[b]}`))),
       h('p', { key: 'note', className: 'ov-note' }, 'Unknown means the controller recorded no transition covering that time; it is not interpolated.'),
       table && list.length > 0 ? h('div', { key: 'tbl', className: 'tasks-table-wrap' },
-        h('table', { className: 'tasks-table agents-table gp-table', 'aria-label': 'State transitions' },
+        h('table', { className: 'tasks-table agents-table gb-table', 'aria-label': 'State transitions' },
           h('thead', null, h('tr', null, ['Time', 'Task', 'Transition', 'Reason'].map((c) => h('th', { key: c, scope: 'col' }, c)))),
           h('tbody', null, list.map((t) => h('tr', { key: t.id },
             h('td', { 'data-label': 'Time' }, h('time', { dateTime: new Date(t.at).toISOString() }, absoluteTime(t.at))),

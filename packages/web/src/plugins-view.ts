@@ -152,7 +152,7 @@ export function PluginsView(props: PluginsViewProps): ReactElement {
   if (notice) body.push(h('p', { key: 'notice', role: 'status' }, notice));
   if (!allowed) body.push(h('p', { key: 'scope-note' }, 'Your session cannot decide plugins (needs local scope). Items are shown for review only.'));
   if (plugins.length === 0) {
-    body.push(h('div', { key: 'empty', className: 'gp-empty', role: 'status' },
+    body.push(h('div', { key: 'empty', className: 'gb-empty', role: 'status' },
       h('p', null, 'No plugin intakes recorded.'),
       h('p', { className: 'ov-muted' }, 'A plugin appears here when it is submitted for intake; it runs only after you approve it.')));
   } else {

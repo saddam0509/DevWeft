@@ -113,7 +113,7 @@ export function SettingsView({
             {doctorChecks(doctor.report).length === 0 ? (
               <p className="ov-muted">No doctor checks registered.</p>
             ) : (
-              <table className="gp-table settings-checks" aria-label="Doctor checks list">
+              <table className="gb-table settings-checks" aria-label="Doctor checks list">
                 <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead>
                 <tbody>
                   {doctorChecks(doctor.report).map((check) => (

@@ -243,7 +243,7 @@ function rolesTable(
     }
   }
   return h('div', { className: 'tasks-table-wrap' },
-    h('table', { className: 'gp-table roles-table', 'aria-label': 'Roles' },
+    h('table', { className: 'gb-table roles-table', 'aria-label': 'Roles' },
       h('thead', null, h('tr', null, ['Role', 'Resolution', 'Active model', 'Budget', ''].map((c, i) => h('th', { key: i, scope: 'col' }, c)))),
       h('tbody', null, rows)));
 }

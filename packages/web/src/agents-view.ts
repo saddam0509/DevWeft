@@ -41,7 +41,7 @@ const text = (v: string | null | undefined): string => (v ? v : '—');
 
 function table(label: string, cols: string[], rows: ReactNode[]): ReactElement {
   return h('div', { className: 'tasks-table-wrap' },
-    h('table', { className: 'tasks-table agents-table gp-table', 'aria-label': label },
+    h('table', { className: 'tasks-table agents-table gb-table', 'aria-label': label },
       h('thead', null, h('tr', null, cols.map((c) => h('th', { key: c, scope: 'col' }, c)))),
       h('tbody', null, rows)));
 }

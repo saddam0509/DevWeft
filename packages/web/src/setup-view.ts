@@ -164,7 +164,7 @@ function modelsCell(models: readonly string[]): ReactNode {
 }
 
 function table(cols: readonly string[], rows: ReactNode[]): ReactElement {
-  return h('table', { className: 'gp-table setup-table' },
+  return h('table', { className: 'gb-table setup-table' },
     h('thead', null, h('tr', null, cols.map((c, i) => h('th', { key: i, scope: 'col' }, c)))),
     h('tbody', null, rows));
 }

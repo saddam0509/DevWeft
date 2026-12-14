@@ -164,11 +164,18 @@ function successor(
 }
 
 /**
- * Reconcile one project's leadership lease: acquire (first ever), keep,
- * transfer (holder ineligible, lease expired, or anti-flap successor after the
- * hold), or vacate (no eligible candidate) — each transition in one store
- * transaction with its `leadership.*` event. A vacancy is recorded once per
- * vacancy; repeated passes while vacant change nothing.
+ * Reconcile one project's leadership lease: acquire (first ever), renew in
+ * place (live eligible holder), keep, transfer (holder ineligible, lease
+ * expired, or anti-flap successor after the hold), or vacate (no eligible
+ * candidate) — each transition in one store transaction with its
+ * `leadership.*` event. A vacancy is recorded once per vacancy; repeated
+ * passes while vacant change nothing.
+ *
+ * R-N13 F8: a live eligible holder renews in place here (same token, no
+ * history row) so the scheduler tick — which runs every second, far more
+ * often than the lease TTL — keeps the lease alive instead of letting it
+ * expire and transferring it to the same holder with `lease-expired`
+ * churn (epochs 6→12 in R-K20 evidence).
  */
 export function reconcileLeadership(store: Store, projectId: string, deps: LeadershipDeps): LeadershipOutcome {
   if (!projectId?.trim()) throw new LeadershipError('projectId is required');
@@ -270,6 +277,19 @@ export function reconcileLeadership(store: Store, projectId: string, deps: Leade
       },
     });
     return { action: 'transferred', holder: next.id, token: transferred.token, reason };
+  }
+
+  // Live eligible holder renews in place (F8): same fencing token, no
+  // history row. The tick cadence runs far more often than the TTL, so
+  // renew only once less than half the TTL remains — ticks in between are
+  // `kept` with no store write (≈2 renewals per TTL, not one per tick).
+  // A live holder therefore never reaches the expired branch above.
+  if (lease.expiry - ts < ttlMs / 2) {
+    const renewed = store.renewLeadershipLease(projectId, holder, lease.token, ttlMs);
+    if (!renewed) {
+      const current = store.currentLeadershipLease(projectId);
+      return { action: 'kept', holder: current?.holder ?? holder, token: current?.token ?? lease.token };
+    }
   }
 
   // Eligible holder: anti-flap — an earlier successor displaces only after the hold.

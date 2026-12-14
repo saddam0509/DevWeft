@@ -1,6 +1,7 @@
 // `devweft overlay add <provider/model> --access <a> --cost-input <n>
-// --cost-output <n> --context <n> [--tools] --evidence "<text>" [--yes]`
-// (M9-05, ADR-041 decision 3; DW-023): a loopback client only. The
+// --cost-output <n> --context <n> [--tools] [--trains-on-prompts <yes|no|unknown>]
+// --evidence "<text>" [--yes]`
+// (M9-05, ADR-041 decision 3; DW-023; R-N13 F2): a loopback client only. The
 // running controller owns the reviewed-overlay file; this command
 // confirms with the user (the prompt happens before any dial) and
 // POSTs `{ entry, confirmation }` to `/v1/overlay/entries`, where the
@@ -40,11 +41,12 @@ export interface OverlayCommandOptions {
 }
 
 const OVERLAY_USAGE =
-  'Usage: devweft overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] --evidence "<text>" [--yes]\n' +
+  'Usage: devweft overlay add <provider/model> --access <a> --cost-input <n> --cost-output <n> --context <n> [--tools] [--trains-on-prompts yes|no|unknown] --evidence "<text>" [--yes]\n' +
   '  --access          local | api-key | free-tier | subscription-cli\n' +
   '  --cost-input/-output  per-token cost; use 0 only where the evidence states the model is free\n' +
   '  --context         context limit (positive integer)\n' +
   '  --tools           the model supports tool calls\n' +
+  '  --trains-on-prompts  yes | no | unknown (unknown keeps training-consent-missing)\n' +
   '  --evidence "<t>"  the evidence you reviewed (stored with the entry)\n' +
   '  --yes             skip the confirmation prompt\n';
 
@@ -89,6 +91,7 @@ export async function runOverlayCommand(options: OverlayCommandOptions, io: CliI
         'cost-output': { type: 'string' },
         context: { type: 'string' },
         tools: { type: 'boolean' },
+        'trains-on-prompts': { type: 'string' },
         evidence: { type: 'string' },
         yes: { type: 'boolean' },
         json: { type: 'boolean' },
@@ -126,6 +129,17 @@ export async function runOverlayCommand(options: OverlayCommandOptions, io: CliI
     if (!Number.isInteger(context) || context <= 0) {
       return usageError(io, '--context must be a positive integer');
     }
+  }
+
+  // R-N13 F2: training use stated in the reviewed entry. `unknown` (or an
+  // absent flag) leaves the field unset, keeping training-consent-missing.
+  const trainsRaw = values['trains-on-prompts'] as string | undefined;
+  let trainsOnPrompts: boolean | undefined;
+  if (trainsRaw !== undefined) {
+    if (trainsRaw === 'yes') trainsOnPrompts = true;
+    else if (trainsRaw === 'no') trainsOnPrompts = false;
+    else if (trainsRaw === 'unknown') trainsOnPrompts = undefined;
+    else return usageError(io, '--trains-on-prompts must be yes, no or unknown');
   }
 
   const evidence = values.evidence as string | undefined;
@@ -178,6 +192,7 @@ export async function runOverlayCommand(options: OverlayCommandOptions, io: CliI
     };
   }
   if (context !== undefined) entry.limit = { context };
+  if (trainsOnPrompts !== undefined) entry.trainsOnPrompts = trainsOnPrompts;
 
   const res = await client.request<OverlayEntryResponse>('POST', '/v1/overlay/entries', {
     entry,

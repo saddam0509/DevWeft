@@ -259,6 +259,76 @@ test('lease expiry transfers with reason lease-expired (scenario: Lease expiry t
   s.store.close();
 });
 
+test('live holder renews in place without churn (scenario: Live holder renews in place without churn (F8))', () => {
+  const s = setup({ named: [oid('acme/a'), oid('acme/b')], leaseTtlMs: 1000 });
+  const first = reconcileLeadership(s.store, 'p1', s.deps);
+  assert.equal(first.action, 'acquired');
+  assert.equal(first.token, 1);
+  // R-K20 F8: nothing renewed a live lease, so every TTL produced a
+  // lease-expired transfer to the same holder with an epoch bump. A live
+  // eligible holder must renew in place instead — but only once less than
+  // half the TTL remains: at exactly half, remaining == ttl/2, so the tick
+  // is 'kept' with no store write (review fix 3).
+  s.setNow(NOW0 + 500);
+  const atHalf = reconcileLeadership(s.store, 'p1', s.deps);
+  assert.equal(atHalf.action, 'kept');
+  assert.equal(atHalf.token, 1);
+  assert.equal(s.store.currentLeadershipLease('p1')?.renewedAt, NOW0, 'no renewal yet at exactly half the TTL');
+  assert.equal(s.store.currentLeadershipLease('p1')?.expiry, NOW0 + 1000);
+  s.setNow(NOW0 + 600);
+  const kept = reconcileLeadership(s.store, 'p1', s.deps);
+  assert.equal(kept.action, 'kept');
+  assert.equal(kept.token, 1);
+  const lease = s.store.currentLeadershipLease('p1');
+  assert.ok(lease);
+  assert.equal(lease.token, 1, 'token unchanged on renewal');
+  assert.equal(lease.renewedAt, NOW0 + 600, 'renewed_at advances past the half-TTL tick');
+  assert.equal(lease.expiry, NOW0 + 1600, 'expiry extended from the renewal tick');
+  assert.equal(eventsOf(s.store, 'leadership.transferred').length, 0);
+  s.store.close();
+});
+
+test('renewals at the interval keep one epoch over many TTLs (scenario: Renewals at the interval keep one epoch over many TTLs (F8))', () => {
+  const s = setup({ named: [oid('acme/a'), oid('acme/b')], leaseTtlMs: 1000 });
+  reconcileLeadership(s.store, 'p1', s.deps);
+  // Ticks every 100ms (a tenth of the TTL, mirroring the 1s serve tick
+  // against a much longer TTL) across 10 TTL durations of clock time.
+  // Renewal happens only below half remaining, so over 10 TTLs the store
+  // sees roughly 2 renewals per TTL — not one per tick (review fix 3).
+  let lastRenewedAt = s.store.currentLeadershipLease('p1')?.renewedAt;
+  let renewals = 0;
+  for (let step = 1; step <= 100; step++) {
+    s.setNow(NOW0 + step * 100);
+    const outcome = reconcileLeadership(s.store, 'p1', s.deps);
+    assert.equal(outcome.action, 'kept', `step ${step}: live holder must be kept`);
+    assert.equal(outcome.token, 1, `step ${step}: epoch must not bump`);
+    const renewedAt = s.store.currentLeadershipLease('p1')?.renewedAt;
+    if (renewedAt !== lastRenewedAt) {
+      renewals++;
+      lastRenewedAt = renewedAt;
+    }
+  }
+  assert.equal(s.store.currentLeadershipLease('p1')?.token, 1);
+  assert.equal(eventsOf(s.store, 'leadership.transferred').length, 0);
+  assert.equal(eventsOf(s.store, 'leadership.acquired').length, 1);
+  assert.ok(renewals >= 15 && renewals <= 25, `expected ~2 renewals per TTL over 10 TTLs, got ${renewals}`);
+  s.store.close();
+});
+
+test('expired lease still transfers to the same holder when it alone is eligible (scenario: Lease expiry transfers leadership)', () => {
+  const s = setup({ named: [oid('acme/a')], leaseTtlMs: 1000 });
+  reconcileLeadership(s.store, 'p1', s.deps);
+  // Holder was alive but never renewed (crashed): expiry still transfers.
+  s.setNow(NOW0 + 5000);
+  const outcome = reconcileLeadership(s.store, 'p1', s.deps);
+  assert.equal(outcome.action, 'transferred');
+  assert.equal(outcome.holder, oid('acme/a'));
+  assert.equal(outcome.token, 2);
+  const payload = eventsOf(s.store, 'leadership.transferred')[0]?.payload as { reason?: string };
+  assert.equal(payload.reason, 'lease-expired');
+  s.store.close();
+});
+
 test('renewal extends the lease with the current token', () => {
   const s = setup({ named: [oid('acme/a'), oid('acme/b')], leaseTtlMs: 1000 });
   reconcileLeadership(s.store, 'p1', s.deps);

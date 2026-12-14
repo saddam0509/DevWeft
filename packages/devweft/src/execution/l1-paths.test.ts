@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { PassThrough, Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -27,6 +27,7 @@ import {
   resolveAgentProtectedPaths,
   resolveTokenEconomizerBinds,
   checkToolchainPaths,
+  resolveNpmPrefix,
   suggestToolchainPaths,
   StartRefusedError,
   type ExecutionBackend,
@@ -339,6 +340,68 @@ test('resolveAgentLaunchPaths: MCP runtime directory and program tree under home
   }
 });
 
+test('resolveAgentLaunchPaths: MCP binary under /tmp is returned as a read-only file bind after the mask (F1)', () => {
+  const home = scratchHome();
+  const scratch = mkdtempSync(join(tmpdir(), 'dw-mcp-tmp-'));
+  try {
+    // Mirrors the R-K20 install: the SEA binary (MCP server) lives under
+    // /tmp, so --tmpfs /tmp would hide it. The launch must bind exactly
+    // that file read-only — never its parent directory, never home.
+    const binDir = join(scratch, 'bin');
+    mkdirSync(binDir, { recursive: true });
+    const mcpBin = join(binDir, 'devweft');
+    writeFileSync(mcpBin, 'fake-sea');
+    chmodSync(mcpBin, 0o755);
+    const res = resolveAgentLaunchPaths(opencodeDefinition(), {
+      home,
+      pathEnv: '/usr/bin:/bin',
+      mcpServerPath: [mcpBin, 'mcp-stdio'],
+      isSea: true,
+      execPath: mcpBin,
+    });
+    assert.deepEqual(res.readOnlyLaunchFiles, [mcpBin], 'exact MCP file bound read-only, whatever its location');
+    assert.ok(!res.readOnlyPaths.includes(binDir), 'parent directory must never be bound');
+    assert.ok(!res.readOnlyPaths.includes(scratch), 'scratch root must never be bound');
+    assert.ok(!res.readOnlyPaths.includes(home), 'home must never be bound');
+    // The sandbox applies ordinary readOnlyPaths after the /tmp tmpfs mask,
+    // as a same-path --ro-bind of exactly that file.
+    const argv = bubblewrapArgv(
+      { command: '/bin/true', readOnlyPaths: res.readOnlyLaunchFiles, network: false, env: {} },
+      '/usr/bin/bwrap',
+      false,
+    );
+    const tmpfsIdx = argv.indexOf('/tmp');
+    const roIdx = argv.findIndex((v, i) => v === '--ro-bind' && argv[i + 1] === mcpBin && argv[i + 2] === mcpBin);
+    assert.ok(roIdx >= 0, `MCP file ro-bind missing: ${argv.join(' ')}`);
+    assert.ok(roIdx > tmpfsIdx, 'MCP bind must land after the /tmp tmpfs mask');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('resolveAgentLaunchPaths: MCP binary under home keeps the directory bind and adds no file bind (F1 scope)', () => {
+  const home = scratchHome();
+  try {
+    const binDir = join(home, '.local', 'bin');
+    mkdirSync(binDir, { recursive: true });
+    const mcpBin = join(binDir, 'devweft');
+    writeFileSync(mcpBin, 'fake-sea');
+    chmodSync(mcpBin, 0o755);
+    const res = resolveAgentLaunchPaths(opencodeDefinition(), {
+      home,
+      pathEnv: '/usr/bin:/bin',
+      mcpServerPath: [mcpBin, 'mcp-stdio'],
+      isSea: true,
+      execPath: mcpBin,
+    });
+    assert.ok(res.readOnlyPaths.includes(binDir), 'under-home directory bind unchanged (home-mask scoped)');
+    assert.deepEqual(res.readOnlyLaunchFiles, [], 'no /tmp file bind needed under home hosts');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('resolveAgentLaunchPaths: SEA mode binds the executable file under home as the program', () => {
   const home = scratchHome();
   try {
@@ -355,6 +418,7 @@ test('resolveAgentLaunchPaths: SEA mode binds the executable file under home as 
     assert.equal(res.programPath, exe);
     assert.ok(res.readOnlyPaths.includes(binDir), 'runtime directory bound');
     assert.ok(res.readOnlyPaths.includes(exe) || res.readOnlyPaths.includes(binDir));
+    assert.deepEqual(res.readOnlyLaunchFiles, [], 'under-home SEA exe needs no /tmp file bind');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -1601,5 +1665,144 @@ test('suggestToolchainPaths: names the tool root of a home-installed node, skips
     assert.deepEqual(suggestToolchainPaths({ home, pathEnv: shallow, configured: [] }), [realpathSync(shallow)]);
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// F7 (R-N13): npm needs its install prefix, not just bin/ symlinks.
+// ---------------------------------------------------------------------------
+
+test('checkToolchainPaths: resolved npm prefix binds read-only alongside the declared folder (F7)', () => {
+  const home = scratchHome();
+  try {
+    const root = join(home, '.nvm', 'versions', 'node', 'v1');
+    mkdirFile(join(root, 'bin', 'node'), '');
+    chmodSync(join(root, 'bin', 'node'), 0o755);
+    mkdirFile(join(root, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), '');
+    symlinkSync(join(root, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), join(root, 'bin', 'npm'));
+    const npmPrefix = join(root, 'lib', 'node_modules', 'npm');
+    assert.deepEqual(checkToolchainPaths([root], home), [realpathSync(root), realpathSync(npmPrefix)]);
+    // The R-K20 evidence shape: the declared folder is the `bin/` folder
+    // itself — the prefix must still be derived from bin/npm's symlink (F7).
+    const binDir = join(root, 'bin');
+    assert.deepEqual(checkToolchainPaths([binDir], home), [realpathSync(binDir), realpathSync(npmPrefix)]);
+    // A toolchain folder with no npm install adds nothing.
+    const bare = join(home, 'tools', 'bare');
+    mkdirSync(bare, { recursive: true });
+    assert.deepEqual(checkToolchainPaths([bare], home), [realpathSync(bare)]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('checkToolchainPaths: an npm directory outside lib/node_modules is never bound (F7 review fix 2)', () => {
+  const home = scratchHome();
+  try {
+    // `~/x/npm` is not a `.../lib/node_modules/npm` path: only the declared
+    // folder itself is bound, never that stray directory.
+    const root = join(home, 'x');
+    mkdirFile(join(root, 'npm', 'bin', 'npm-cli.js'), '');
+    mkdirSync(join(root, 'holder', 'bin'), { recursive: true });
+    symlinkSync(join(root, 'npm', 'bin', 'npm-cli.js'), join(root, 'holder', 'bin', 'npm'));
+    const bound = checkToolchainPaths([root], home);
+    assert.deepEqual(bound, [realpathSync(root)]);
+    assert.ok(!bound.includes(realpathSync(join(root, 'npm'))));
+    assert.equal(resolveNpmPrefix(realpathSync(join(root, 'holder', 'bin'))), undefined, 'symlink chain into a non-lib/node_modules/npm path resolves nothing');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('resolveNpmPrefix: the bin/npm symlink chain alone resolves the prefix (F7 review fix 1)', () => {
+  const home = scratchHome();
+  try {
+    // Prefix lives where neither (2) nor (3) can reach: the `npm` entry is a
+    // symlink into a lib/node_modules/npm tree under a different root.
+    const install = join(home, '.nvm', 'versions', 'node', 'v9');
+    mkdirFile(join(install, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), '');
+    const binDir = join(home, 'tools', 'holder', 'bin');
+    mkdirSync(binDir, { recursive: true });
+    symlinkSync(join(install, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), join(binDir, 'npm'));
+    assert.equal(resolveNpmPrefix(realpathSync(binDir)), realpathSync(join(install, 'lib', 'node_modules', 'npm')));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('F7 argv: npm prefix ro-binds after the /tmp mask while home stays hidden', () => {
+  const home = scratchHome();
+  try {
+    const root = join(home, '.nvm', 'versions', 'node', 'v1');
+    mkdirFile(join(root, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), '');
+    const npmPrefix = realpathSync(join(root, 'lib', 'node_modules', 'npm'));
+    const argv = bubblewrapArgv(
+      { command: '/bin/true', readOnlyPaths: [realpathSync(root), npmPrefix], network: false, env: {} },
+      '/usr/bin/bwrap',
+      false,
+    );
+    const tmpfsIdx = argv.indexOf('/tmp');
+    const npmIdx = argv.findIndex((v, i) => v === '--ro-bind' && argv[i + 1] === npmPrefix && argv[i + 2] === npmPrefix);
+    assert.ok(npmIdx >= 0, `npm prefix ro-bind missing: ${argv.join(' ')}`);
+    assert.ok(npmIdx > tmpfsIdx, 'npm prefix bind must land after the /tmp tmpfs mask');
+    assert.equal(argv[npmIdx], '--ro-bind', 'bind must be read-only');
+    // Home is masked by tmpfs (real homedir); the scratch home under /tmp is
+    // hidden by the /tmp mask itself.
+    const tmpfsIdx2 = argv.indexOf('--tmpfs');
+    assert.ok(tmpfsIdx2 >= 0 && argv[tmpfsIdx2 + 1] !== home, 'home mask present');
+    assert.ok(!argv.includes(home), 'scratch home itself must not be bound');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('F7 real sandbox: npm --version and npm test work inside L1', { skip: linuxOnly, timeout: 120000 }, async (t) => {
+  const backend0 = createSandboxBackend();
+  const l1 = (await backend0.levels()).find((l) => l.level === 'L1');
+  if (!l1?.available) return t.skip(`L1 unavailable on this host: ${l1?.reason ?? 'unknown'}`);
+  const home = scratchHome();
+  const work = mkdtempSync(join(tmpdir(), 'dw-f7-npm-'));
+  try {
+    // Build a minimal fixture toolchain: bin/node + bin/npm symlinks into
+    // lib/node_modules/npm, exactly like an nvm install. Node itself is
+    // resolved from the host test process (same binary family).
+    const root = join(home, '.nvm', 'versions', 'node', 'v1');
+    const npmDir = join(root, 'lib', 'node_modules', 'npm');
+    // Copy the real host npm prefix so npm genuinely runs.
+    const hostNpm = join(dirname(realpathSync(process.execPath)), '..', 'lib', 'node_modules', 'npm');
+    cpSync(hostNpm, npmDir, { recursive: true });
+    mkdirSync(join(root, 'bin'), { recursive: true });
+    symlinkSync(join(npmDir, 'bin', 'npm-cli.js'), join(root, 'bin', 'npm'));
+    symlinkSync(process.execPath, join(root, 'bin', 'node'));
+    // Fixture project whose test script is npm test itself.
+    writeFileSync(join(work, 'package.json'), JSON.stringify({ name: 'f7-fixture', version: '1.0.0', scripts: { test: 'node -e "process.exit(0)"' } }), 'utf8');
+    const toolchain = checkToolchainPaths([root], home);
+    const script = [
+      `export PATH="${join(root, 'bin')}:/usr/bin:/bin"`,
+      'node --version',
+      'npm --version',
+      'npm test',
+      'echo f7-npm-ok',
+    ].join('\n');
+    const handle = await createSandboxBackend().run(
+      {
+        command: '/bin/sh',
+        args: ['-lc', script],
+        cwd: work,
+        writablePaths: [work],
+        readOnlyPaths: toolchain,
+        network: false,
+        env: { PATH: `${join(root, 'bin')}:/usr/bin:/bin` },
+      },
+      'L1',
+    );
+    const chunks: Buffer[] = [];
+    for await (const chunk of handle.stdout as NodeJS.ReadableStream) chunks.push(chunk as Buffer);
+    const out = Buffer.concat(chunks).toString('utf8');
+    const exit = await handle.exit;
+    assert.equal(exit.reason, 'completed', out);
+    assert.match(out, /f7-npm-ok/, out);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
   }
 });

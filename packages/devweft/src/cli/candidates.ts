@@ -74,12 +74,13 @@ export interface BuildCandidatesOptions {
   /** Gateway provider name for alias detection. Default `omniroute`. */
   gatewayProviderName?: string;
   /**
-   * Startup-loaded reviewed-overlay-file entries (M8-05, #79): owner-reviewed
-   * evidence that fills gaps in the stored evidence — entry cost/limit/
-   * tool_call, overlay access/training, and listing — for rebuilt
-   * candidates. Absent or refused file ⇒ undefined/empty ⇒ no file evidence.
-   * The caller passes only loader-validated entries; stored evidence wins
-   * per field, and nothing is inferred beyond what the owner wrote.
+   * Startup-loaded reviewed-overlay-file entries (M8-05, #79; R-N13 F2,
+   * ADR-041 decision 3): owner-reviewed evidence that wins per field over
+   * stored evidence — entry cost/limit/tool_call, overlay access/training —
+   * and also counts as listing evidence for rebuilt candidates. Absent or
+   * refused file ⇒ undefined/empty ⇒ no file evidence. The caller passes only
+   * loader-validated entries; stored evidence fills only fields the file does
+   * not state, and nothing is inferred beyond what the owner wrote.
    */
   reviewOverlayEntries?: ReadonlyArray<ReviewedOverlayEntry> | undefined;
 }
@@ -141,10 +142,11 @@ export async function buildCandidates(
       ? { provider, model, overlay: overlayByProvider.get(provider) as Overlay }
       : undefined);
 
-  // Reviewed-overlay-file evidence (M8-05, #79): entries already validated
-  // by the owner-only loader. Fills only gaps the stored layers leave:
-  // entry cost/limit/tool_call fields, overlay access/training, and listing
-  // (source `overlay`). Stored evidence always wins per field; an entry
+  // Reviewed-overlay-file evidence (M8-05, #79; R-N13 F2, ADR-041 decision 3):
+  // entries already validated by the owner-only loader. The file is the source
+  // of truth: per field it states (entry cost/limit/tool_call, overlay
+  // access/training) the file value wins over stored layers; stored evidence
+  // fills only unstated fields, and listing carries source `overlay`. An entry
   // without cost leaves the price unknown (fail-closed).
   const reviewByKey = new Map<string, ReviewedOverlayEntry>();
   for (const entry of options?.reviewOverlayEntries ?? []) {
@@ -210,33 +212,51 @@ export async function buildCandidates(
   };
 
   // Evidence sets handed to the resolver (catalogue + live listing + overlay).
-  // Stored catalogue/overlay evidence wins per field; the reviewed file
-  // fills gaps only (M8-05): a field the stored entry does not state (cost,
-  // limit.context, tool_call) is supplied from the file entry; a stored
-  // value is never overwritten. A stored overlay always beats the file
-  // overlay for the same key. Gateway members take the same gap fill
-  // through this join, exactly like stored rows would.
+  // R-N13 F2 (ADR-041 decision 3): the reviewed file is the source of truth.
+  // Per field the file entry states (cost, limit.context, tool_call, overlay
+  // access/trainsOnPrompts), the file value wins over stored catalogue/overlay
+  // evidence, so an owner file edit takes effect without a manual store edit;
+  // stored evidence fills only fields the file does not state. Gateway members
+  // take the same join, exactly like direct candidates.
   const evidenceFor = (provider: string, model: string): ResolveEvidence => {
     const decision = listingDecisionFor(provider, model);
     const liveListing: LiveListingEvidence[] = decision.listed ? [{ provider, model, listed: true }] : [];
-    const overlayRow = overlayEvidenceFor(provider, model) ??
-      (reviewOverlayFor(provider, model) !== undefined
-        ? { provider, model, overlay: reviewOverlayFor(provider, model) as Overlay }
-        : undefined);
+    const review = reviewByKey.get(keyOf(provider, model));
+    const storedOverlay = overlayEvidenceFor(provider, model);
+    const reviewOverlay = reviewOverlayFor(provider, model);
+    let overlayRow: OverlayEvidence | undefined;
+    if (reviewOverlay !== undefined) {
+      const stored = storedOverlay?.overlay;
+      overlayRow = {
+        provider,
+        model,
+        overlay: {
+          access: reviewOverlay.access,
+          ...(reviewOverlay.trainsOnPrompts !== undefined
+            ? { trainsOnPrompts: reviewOverlay.trainsOnPrompts }
+            : stored?.trainsOnPrompts !== undefined
+              ? { trainsOnPrompts: stored.trainsOnPrompts }
+              : {}),
+        },
+      };
+    } else {
+      overlayRow = storedOverlay;
+    }
     const storedRow = catalogueByKey.get(keyOf(provider, model));
     const reviewEntry = reviewEvidenceFor(provider, model);
     let catalogueRow: CatalogueEvidence | undefined;
     if (storedRow && reviewEntry) {
       const merged: ModelEntry = { ...storedRow.entry };
-      if (merged.cost === undefined && reviewEntry.cost !== undefined) merged.cost = reviewEntry.cost;
-      if (reviewEntry.limit?.context !== undefined && merged.limit?.context === undefined) {
+      if (reviewEntry.cost !== undefined) merged.cost = reviewEntry.cost;
+      if (reviewEntry.limit?.context !== undefined) {
         merged.limit = { ...merged.limit, context: reviewEntry.limit.context };
       }
-      if (merged.tool_call === undefined && reviewEntry.tool_call !== undefined) merged.tool_call = reviewEntry.tool_call;
+      if (reviewEntry.tool_call !== undefined) merged.tool_call = reviewEntry.tool_call;
       catalogueRow = { provider, model, entry: merged };
     } else {
       catalogueRow = storedRow ?? (reviewEntry ? { provider, model, entry: reviewEntry } : undefined);
     }
+    void review;
     return {
       ...(catalogueRow ? { catalogue: [catalogueRow] } : {}),
       liveListing,

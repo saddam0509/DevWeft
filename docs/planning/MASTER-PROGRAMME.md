@@ -202,7 +202,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-U03b | Build: task-openspec-sync (backend, CLI, Web; TUI part with R-U05) | U | P1 | R-U03 | Queued (auto-dispatch) | IMPL 41bc83b2 |
 | R-U04 | Spec: project-files-and-overview | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 2219b30b |
 | R-U04b | Build: project-files-and-overview (API, Web, shared model) | U | P1 | R-U04 | Queued (auto-dispatch) | IMPL c80093f1 |
-| R-U06 | Demo workspace seeder (UF-11) | U | P1 | none | Queued (auto-dispatch) | IMPL b5af5785 |
+| R-U06 | Demo workspace seeder (UF-11) | U | P1 | none | Integrated (spec archived) | IMPL b5af5785 |
 | R-U05 | Spec: tui-mission-control-v2 (owner-approved mockup a44d176) | U | P1 | mockup approved 2026-12-15 | Spec queued | IMPL 840171dc |
 | R-U05b | Build: tui-mission-control-v2 (depends on R-U05 IMPL; reviewed with spec) | U | P1 | R-U05 IMPL | Queued (auto-dispatch) | IMPL 945dfbdb |
 | R-U08 | Docs: how tasks, projects and OpenSpec work (UF-12) | U | P2 | none | Queued (auto-dispatch) | IMPL 3072db76 |

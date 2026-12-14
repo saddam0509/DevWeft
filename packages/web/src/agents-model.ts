@@ -2,6 +2,7 @@
 // The route answers 501/404 when the supervision seam is absent; that
 // is "not available on this controller", never an empty success.
 import { classifyFailure, type FailureState } from './failure.ts';
+import type { DashboardAgent } from './dashboard.ts';
 
 export interface SupervisionRunning {
   taskId: string;
@@ -95,4 +96,18 @@ const CLEAN_EXIT_REASONS = new Set(['completed', 'exited']);
 
 export function incidentsOf(recent: readonly SupervisionIncident[]): SupervisionIncident[] {
   return recent.filter((e) => !(e.kind === 'attempt-exit' && CLEAN_EXIT_REASONS.has(e.reason ?? '')));
+}
+
+export interface WorkerRow extends SupervisionRunning {
+  role: string | null;
+  model: string | null;
+  startedAt: string | null;
+}
+
+/** Running attempts joined with the dashboard's role/model/start by task id (R-H19); unknown stays null. */
+export function workerRows(running: readonly SupervisionRunning[], agents: readonly DashboardAgent[]): WorkerRow[] {
+  return running.map((r) => {
+    const a = agents.find((x) => x.taskId === r.taskId);
+    return { ...r, role: a?.role ?? null, model: a?.model ?? null, startedAt: a?.startedAt ?? null };
+  });
 }

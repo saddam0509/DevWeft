@@ -19,6 +19,7 @@ import {
   doctorStatusWord,
   parseDeviceSummary,
   parseDoctorReport,
+  tildePath,
   type DoctorReportView,
   type SettingsDeviceView,
 } from './settings.ts';
@@ -62,97 +63,100 @@ export function SettingsView({
     };
   }, []);
 
+  // R-H19: guide rail language — .label sections separated by hairlines,
+  // checks as rows with coloured status words, paths mono and home-relative.
   return (
-    <section className="panel" aria-labelledby="settings-heading" aria-label="Settings">
-      <h2 id="settings-heading">Settings</h2>
+    <section className="settings-page" aria-labelledby="settings-heading" aria-label="Settings">
+      <h2 id="settings-heading" className="page-title">General</h2>
 
-      <div className="settings-device" role="region" aria-label="Device summary">
-        <h3>Device</h3>
+      <div className="ov-entry" role="region" aria-label="Device summary">
+        <h3 className="ov-label ov-caps">Device</h3>
         {deviceLoaded ? (
           <p>{deviceSummaryLine(device)}</p>
         ) : (
-          <p role="status">Loading device summary…</p>
+          <p role="status" className="ov-muted">Loading device summary…</p>
         )}
       </div>
 
-      <div className="settings-project" role="region" aria-label="Current project">
-        <h3>Project</h3>
-        <p>{projectId !== '' ? projectId : 'No project selected.'}</p>
+      <div className="ov-entry" role="region" aria-label="Current project">
+        <h3 className="ov-label ov-caps">Project</h3>
+        <p className={projectId !== '' ? 'task-id' : 'ov-muted'}>{projectId !== '' ? projectId : 'No project selected.'}</p>
       </div>
 
-      <div className="settings-doctor" role="region" aria-label="Doctor checks">
-        <h3>Doctor</h3>
-        {doctor.kind === 'loading' ? (
-          <p role="status">Loading doctor report…</p>
-        ) : doctor.kind === 'malformed' ? (
-          <p role="alert">Doctor report unavailable (malformed response).</p>
-        ) : doctor.kind === 'unavailable' ? (
-          <p role="alert">
-            Doctor unavailable: {doctor.failure.message}
-          </p>
-        ) : (
-          <div role="group" aria-label="Doctor report" className="settings-doctor-report">
+      {doctor.kind !== 'ready' ? (
+        <div className="ov-entry" role="region" aria-label="Doctor checks">
+          <h3 className="ov-label ov-caps">Doctor</h3>
+          {doctor.kind === 'loading' ? (
+            <p role="status" className="ov-muted">Loading doctor report…</p>
+          ) : doctor.kind === 'malformed' ? (
+            <p role="alert" className="fail">Doctor report unavailable (malformed response).</p>
+          ) : (
+            <p role="alert" className="fail">Doctor unavailable: {doctor.failure.message}</p>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="ov-entry" role="region" aria-label="Doctor checks">
+            <h3 className="ov-label ov-caps">Doctor</h3>
             {doctor.report.supported === false ? (
-              <p role="alert">
+              <p role="alert" className="fail">
                 Unsupported platform{doctor.report.refusal ? `: ${doctor.report.refusal}` : ''}.
               </p>
             ) : null}
             {doctor.report.warnings.length > 0 ? (
-              <div role="group" aria-label="Doctor warnings" className="settings-doctor-warnings">
-                <h4>Warnings</h4>
-                <ul>
-                  {doctor.report.warnings.map((w, i) => (
-                    <li key={i}>{w}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            <div role="group" aria-label="Doctor checks list" className="settings-doctor-checks">
-              <h4>Checks</h4>
-              {doctorChecks(doctor.report).length === 0 ? (
-                <p>No doctor checks registered.</p>
-              ) : (
-                <ul>
-                  {doctorChecks(doctor.report).map((check) => (
-                    <li key={check.id} data-status={check.status} className={`settings-doctor-check settings-doctor-check-${check.status}`}>
-                      <span aria-label={`Check ${check.id} status ${doctorStatusWord(check.status)}`}>
-                        {check.id}: {doctorStatusWord(check.status)} — {check.detail}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div role="group" aria-label="Doctor paths" className="settings-doctor-paths">
-              <h4>Paths</h4>
-              <dl>
-                {doctorPathRows(doctor.report).map((row) => (
-                  <div key={row.label}>
-                    <dt>{row.label}</dt>
-                    <dd>{row.path}</dd>
-                  </div>
+              <ul aria-label="Doctor warnings" className="settings-list">
+                {doctor.report.warnings.map((w, i) => (
+                  <li key={i} className="wait">{w}</li>
                 ))}
-              </dl>
-            </div>
-            <div role="group" aria-label="Doctor outbound destinations" className="settings-doctor-outbound">
-              <h4>Outbound destinations</h4>
-              {doctorOutbound(doctor.report).length === 0 ? (
-                <p>No outbound destinations registered.</p>
-              ) : (
-                <ul>
-                  {doctorOutbound(doctor.report).map((dest) => (
-                    <li key={dest}>{dest}</li>
+              </ul>
+            ) : null}
+            {doctorChecks(doctor.report).length === 0 ? (
+              <p className="ov-muted">No doctor checks registered.</p>
+            ) : (
+              <table className="gp-table settings-checks" aria-label="Doctor checks list">
+                <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead>
+                <tbody>
+                  {doctorChecks(doctor.report).map((check) => (
+                    <tr key={check.id} data-status={check.status}>
+                      <td data-label="Check" className="task-id">{check.id}</td>
+                      <td data-label="Status" className={check.status === 'ok' ? 'ok' : check.status === 'warn' ? 'wait' : 'fail'}
+                        aria-label={`Check ${check.id} status ${doctorStatusWord(check.status)}`}>
+                        {doctorStatusWord(check.status)}
+                      </td>
+                      <td data-label="Detail" className="settings-detail">{tildePath(check.detail)}</td>
+                    </tr>
                   ))}
-                </ul>
-              )}
-            </div>
+                </tbody>
+              </table>
+            )}
           </div>
-        )}
-      </div>
+          <div className="ov-entry" role="region" aria-label="Doctor paths">
+            <h3 className="ov-label ov-caps">Paths</h3>
+            <dl className="settings-paths">
+              {doctorPathRows(doctor.report).map((row) => (
+                <div key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd title={row.path}>{tildePath(row.path)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="ov-entry" role="region" aria-label="Doctor outbound destinations">
+            <h3 className="ov-label ov-caps">Outbound</h3>
+            {doctorOutbound(doctor.report).length === 0 ? (
+              <p className="ov-muted">No outbound destinations registered.</p>
+            ) : (
+              <ul className="settings-list">
+                {doctorOutbound(doctor.report).map((dest) => (
+                  <li key={dest} className="task-id">{dest}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
 
-      <p role="note">{SETTINGS_READONLY_NOTE}</p>
+      <p role="note" className="ov-note">{SETTINGS_READONLY_NOTE}</p>
     </section>
   );
 }
-
-

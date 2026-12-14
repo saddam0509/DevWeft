@@ -46,15 +46,23 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   about: 'About',
 };
 
-/** Tab label inside an area (R-H16): the section label, except Vault reads "Keys". */
+/** Tabs renamed so no tab repeats its area (R-H16, R-H19). */
+const TAB_RENAMES: Partial<Record<SectionId, string>> = {
+  agents: 'Workers',
+  providers: 'Connections',
+  vault: 'Keys',
+  settings: 'General',
+};
+
+/** Tab label inside an area: the section label unless renamed above. */
 export function tabLabel(id: SectionId): string {
-  return id === 'vault' ? 'Keys' : SECTION_LABELS[id];
+  return TAB_RENAMES[id] ?? SECTION_LABELS[id];
 }
 
 /**
- * Brand-guide "AREA / PAGE" eyebrow (R-H12, R-H16): the section's area
- * and tab label. When the page repeats its area's name ("Agents /
- * Agents") the area reads "Workspace" instead, as in the guide's nav.
+ * Brand-guide "AREA / TAB" eyebrow (R-H12, R-H16, R-H19). Only a
+ * single-page area whose page shares its name (Projects) reads
+ * "Workspace / Projects", as in the guide's nav.
  */
 export function sectionEyebrow(id: SectionId): string {
   if (id === 'dashboard') return 'Project / Overview';

@@ -155,6 +155,20 @@ function stepFooter(props: SetupWizardViewProps, children: ReactNode[]): ReactEl
   );
 }
 
+/** "N models" plus a Show models disclosure — never a wall of ids (R-H19). */
+function modelsCell(models: readonly string[]): ReactNode {
+  if (models.length === 0) return h('span', { className: 'ov-muted' }, '—');
+  return h('div', { className: 'setup-models' },
+    h('span', null, `${models.length} model${models.length === 1 ? '' : 's'}`),
+    h('details', null, h('summary', null, 'Show models'), h('p', { className: 'gp-path' }, models.join(', '))));
+}
+
+function table(cols: readonly string[], rows: ReactNode[]): ReactElement {
+  return h('table', { className: 'gp-table setup-table' },
+    h('thead', null, h('tr', null, cols.map((c, i) => h('th', { key: i, scope: 'col' }, c)))),
+    h('tbody', null, rows));
+}
+
 function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
   const report = props.discovery;
   if (!report) return [];
@@ -162,7 +176,7 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
   const section = (
     key: string,
     title: string,
-    rows: ReactNode[],
+    body: ReactNode,
     toggleLabel: string,
   ): ReactElement => {
     const isCollapsed = collapsed.has(key);
@@ -172,11 +186,12 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
       h(
         'div',
         { className: 'setup-group-head' },
-        h('h3', { id: `setup-group-${key}`, className: 'section-label' }, title),
+        h('h3', { id: `setup-group-${key}`, className: 'ov-label ov-caps' }, title),
         h(
           'button',
           {
             type: 'button',
+            className: 'gp-text-button',
             'aria-expanded': !isCollapsed,
             'aria-controls': `setup-group-body-${key}`,
             onClick: () => props.onToggleSection(key),
@@ -186,110 +201,70 @@ function discoveryCards(props: SetupWizardViewProps): ReactNode[] {
       ),
       isCollapsed
         ? null
-        : h('div', { id: `setup-group-body-${key}` }, h('ul', { className: 'setup-cards' }, rows)),
+        : h('div', { id: `setup-group-body-${key}`, className: 'tasks-table-wrap' }, body),
     );
   };
 
+  const testButton = (id: string, name: string): ReactNode => props.canWrite
+    ? h('button', {
+        type: 'button',
+        className: 'gp-text-button',
+        disabled: props.testingId === id,
+        onClick: () => props.onTestProvider(id),
+        'aria-label': props.testingId === id ? `Testing ${name}…` : `Test ${name}`,
+      }, props.testingId === id ? 'Testing…' : `Test ${name}`)
+    : null;
+  const testLine = (id: string): ReactNode => {
+    const result = props.testResults[id];
+    const failure = props.testFailures[id];
+    return [
+      result ? h('p', { key: 'r', className: 'setup-test-result', role: 'status' }, `${testOutcome(result).label}: ${result.detail}`) : null,
+      failure ? h('p', { key: 'f', className: 'setup-test-result', role: 'status' }, failure.message) : null,
+    ];
+  };
+
   const agentRows = report.agents.map((a) =>
-    h(
-      'li',
-      { key: a.id, className: 'setup-card' },
-      h('p', { className: 'setup-card-title' }, a.name),
-      h(
-        'p',
-        { className: 'setup-card-meta' },
-        a.installed
-          ? `${a.version ?? 'version unknown'}${a.path ? ` — ${a.path}` : ''}${a.signedIn === true ? ' — signed in' : a.signedIn === false ? ' — not signed in' : ''}`
-          : 'Not installed',
-      ),
-      a.models.length > 0
-        ? h('p', { className: 'setup-card-meta' }, `Models: ${a.models.join(', ')}`)
-        : null,
+    h('tr', { key: a.id },
+      h('td', { 'data-label': 'Agent' }, a.name),
+      h('td', { 'data-label': 'Version', className: 'task-id' }, a.installed ? (a.version ?? 'unknown') : '—'),
+      h('td', { 'data-label': 'Path', className: 'gp-path' }, a.path ?? '—'),
+      h('td', { 'data-label': 'Status', className: a.installed ? (a.signedIn === false ? 'wait' : 'ok') : 'ov-muted' },
+        a.installed ? (a.signedIn === true ? 'Signed in' : a.signedIn === false ? 'Not signed in' : 'Installed') : 'Not installed'),
+      h('td', { 'data-label': 'Models' }, modelsCell(a.models)),
     ),
   );
 
   const gatewayRows = report.gateways.map((g) => {
     const needsKey = g.authRequired === true;
-    const result = props.testResults[g.id];
-    const failure = props.testFailures[g.id];
-    return h(
-      'li',
-      { key: g.id, className: 'setup-card' },
-      h('p', { className: 'setup-card-title' }, g.name),
-      h(
-        'p',
-        { className: 'setup-card-meta' },
-        needsKey
-          ? 'Reachable — needs a key'
-          : g.reachable
-            ? `Reachable${g.url ? ` — ${g.url}` : ''} · ${g.models.length} model${g.models.length === 1 ? '' : 's'}`
-            : 'Not reachable',
-      ),
-      needsKey
-        ? h('p', { className: 'setup-card-badge' }, 'Needs a key')
-        : null,
-      props.canWrite
-        ? h(
-            'button',
-            {
-              type: 'button',
-              disabled: props.testingId === g.id,
-              onClick: () => props.onTestProvider(g.id),
-              'aria-label': props.testingId === g.id ? `Testing ${g.name}…` : `Test ${g.name}`,
-            },
-            props.testingId === g.id ? 'Testing…' : `Test ${g.name}`,
-          )
-        : null,
-      result
-        ? h('p', { className: 'setup-test-result', role: 'status' }, `${testOutcome(result).label}: ${result.detail}`)
-        : null,
-      failure ? h('p', { className: 'setup-test-result', role: 'status' }, failure.message) : null,
+    return h('tr', { key: g.id },
+      h('td', { 'data-label': 'Gateway' }, g.name),
+      h('td', { 'data-label': 'URL', className: 'gp-path' }, g.url ?? '—'),
+      h('td', { 'data-label': 'Status', className: needsKey ? 'wait' : g.reachable ? 'ok' : 'ov-muted' },
+        needsKey ? 'Needs a key' : g.reachable ? 'Reachable' : 'Not reachable'),
+      h('td', { 'data-label': 'Models' }, modelsCell(g.models)),
+      h('td', { 'data-label': 'Test' }, testButton(g.id, g.name), testLine(g.id)),
     );
   });
 
   const localRows = report.localServers.map((s) => {
     const name = s.id === 'ollama' ? 'Ollama (local)' : s.id === 'lmstudio' ? 'LM Studio (local)' : s.id;
-    const result = props.testResults[s.id];
-    return h(
-      'li',
-      { key: s.id, className: 'setup-card' },
-      h('p', { className: 'setup-card-title' }, name),
-      h(
-        'p',
-        { className: 'setup-card-meta' },
-        s.reachable
-          ? `Reachable${s.url ? ` — ${s.url}` : ''} · ${s.models.length} model${s.models.length === 1 ? '' : 's'}`
-          : 'Not reachable',
-      ),
-      s.models.length > 0
-        ? h('p', { className: 'setup-card-meta' }, `Models: ${s.models.map((m) => m.id).join(', ')}`)
-        : null,
-      props.canWrite
-        ? h(
-            'button',
-            {
-              type: 'button',
-              disabled: props.testingId === s.id,
-              onClick: () => props.onTestProvider(s.id),
-              'aria-label': props.testingId === s.id ? `Testing ${name}…` : `Test ${name}`,
-            },
-            props.testingId === s.id ? 'Testing…' : `Test ${name}`,
-          )
-        : null,
-      result
-        ? h('p', { className: 'setup-test-result', role: 'status' }, `${testOutcome(result).label}: ${result.detail}`)
-        : null,
+    return h('tr', { key: s.id },
+      h('td', { 'data-label': 'Server' }, name),
+      h('td', { 'data-label': 'URL', className: 'gp-path' }, s.url ?? '—'),
+      h('td', { 'data-label': 'Status', className: s.reachable ? 'ok' : 'ov-muted' }, s.reachable ? 'Reachable' : 'Not reachable'),
+      h('td', { 'data-label': 'Models' }, modelsCell(s.models.map((m) => m.id))),
+      h('td', { 'data-label': 'Test' }, testButton(s.id, name), testLine(s.id)),
     );
   });
 
   return [
-    section('agents', 'Agents detected', agentRows, 'agents'),
+    section('agents', 'Agents detected', table(['Agent', 'Version', 'Path', 'Status', 'Models'], agentRows), 'agents'),
     // R-H01 gloss at point of use: what "gateway" means, here.
-    section('gateways', 'Gateways on this machine — services that connect DevWeft to model providers', gatewayRows, 'gateways'),
-    section('local', 'Local model servers', localRows, 'local servers'),
+    section('gateways', 'Gateways on this machine — services that connect DevWeft to model providers', table(['Gateway', 'URL', 'Status', 'Models', ''], gatewayRows), 'gateways'),
+    section('local', 'Local model servers', table(['Server', 'URL', 'Status', 'Models', ''], localRows), 'local servers'),
     h(
       'p',
-      { key: 'device', className: 'note' },
+      { key: 'device', className: 'ov-note' },
       `Device: ${report.device.cpuCores} cores · ${report.device.memoryGb} GB${report.device.gpu ? ` · ${report.device.gpu}` : ''} · recommended workers ${report.device.recommendedWorkers}. Scanned ${report.scannedAt}.`,
     ),
   ];

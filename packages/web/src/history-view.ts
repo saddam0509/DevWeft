@@ -93,7 +93,7 @@ function Timeline(p: HistoryPanelProps & { transitions: readonly HistoryTransiti
 
 export function HistoryPanel(p: HistoryPanelProps): ReactElement {
   const [table, setTable] = useState(p.showTable ?? false);
-  const head = h('h3', { id: 'agents-history', className: 'section-label' }, 'Worker state history');
+  const head = h('h3', { id: 'agents-history', className: 'ov-label ov-caps' }, 'Worker state history');
   let body: ReactNode;
   if (p.projectId === '') body = h('p', { className: 'note' }, 'Select a project to see its history.');
   else if (p.transitions === null) body = h('p', { className: 'note', role: 'status' }, p.failure ? p.failure.message : 'Loading…');
@@ -102,16 +102,16 @@ export function HistoryPanel(p: HistoryPanelProps): ReactElement {
     body = [
       h('div', { key: 'ctl', className: 'history-controls' },
         h('div', { role: 'group', 'aria-label': 'History window', className: 'history-windows' },
-          HISTORY_WINDOWS.map((w) => h('button', { key: w.label, type: 'button', className: 'history-window', 'aria-pressed': p.windowMs === w.ms, onClick: () => p.onWindow(w.ms) }, w.label))),
-        h('button', { type: 'button', className: 'history-toggle', 'aria-expanded': table, onClick: () => setTable(!table) }, table ? 'Hide data table' : 'Show data table')),
+          HISTORY_WINDOWS.map((w) => h('button', { key: w.label, type: 'button', className: 'history-window ov-chip', 'aria-pressed': p.windowMs === w.ms, onClick: () => p.onWindow(w.ms) }, w.label))),
+        h('button', { type: 'button', className: 'history-toggle gp-text-button', 'aria-expanded': table, onClick: () => setTable(!table) }, table ? 'Hide data table' : 'Show data table')),
       list.length === 0
         ? h('p', { key: 'none' }, 'No state changes recorded in this window.')
         : h(Timeline, { key: 'tl', ...p, transitions: list }),
       h('ul', { key: 'legend', className: 'history-legend', 'aria-label': 'Legend' },
         (Object.keys(BAND_LABELS) as Band[]).map((b) => h('li', { key: b }, h('svg', { width: 22, height: 14, 'aria-hidden': 'true' }, h('rect', { width: 22, height: 14, rx: 3, fill: FILL[b], stroke: STROKE[b] }), PATTERN[b] ? h('rect', { width: 22, height: 14, rx: 3, fill: PATTERN[b] }) : null), ` ${BAND_LABELS[b]}`))),
-      h('p', { key: 'note', className: 'note' }, 'Unknown means the controller recorded no transition covering that time; it is not interpolated.'),
+      h('p', { key: 'note', className: 'ov-note' }, 'Unknown means the controller recorded no transition covering that time; it is not interpolated.'),
       table && list.length > 0 ? h('div', { key: 'tbl', className: 'tasks-table-wrap' },
-        h('table', { className: 'tasks-table agents-table', 'aria-label': 'State transitions' },
+        h('table', { className: 'tasks-table agents-table gp-table', 'aria-label': 'State transitions' },
           h('thead', null, h('tr', null, ['Time', 'Task', 'Transition', 'Reason'].map((c) => h('th', { key: c, scope: 'col' }, c)))),
           h('tbody', null, list.map((t) => h('tr', { key: t.id },
             h('td', { 'data-label': 'Time' }, h('time', { dateTime: new Date(t.at).toISOString() }, absoluteTime(t.at))),
@@ -120,5 +120,5 @@ export function HistoryPanel(p: HistoryPanelProps): ReactElement {
             h('td', { 'data-label': 'Reason', className: 'agents-reason' }, t.reason ?? '—')))))) : null,
     ];
   }
-  return h('section', { className: 'panel history-panel', 'aria-labelledby': 'agents-history' }, head, body);
+  return h('section', { className: 'ov-entry history-panel', 'aria-labelledby': 'agents-history' }, head, body);
 }

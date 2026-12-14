@@ -1361,7 +1361,6 @@ table {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-width: 960px;
 }
 
 .setup-banner {
@@ -1373,16 +1372,6 @@ table {
 /* Roles designer + recipes gallery (M10-04, ADR-041 decisions 4/6):
    token-based surfaces only; no animation beyond the shell (drag uses
    no transition, reduced-motion rules below cover everything). */
-.roles-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
-  gap: var(--space-2);
-}
-
-.role-card {
-  margin: 0;
-}
-
 .chain-list {
   list-style: none;
   margin: 0 0 var(--space-1);
@@ -1435,12 +1424,6 @@ table {
   align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-1);
-}
-
-.role-preview {
-  border-top: 1px solid var(--border-hairline);
-  margin-top: var(--space-1);
-  padding-top: var(--space-1);
 }
 
 .preview-list,
@@ -1499,59 +1482,9 @@ table {
   flex: 1 1 280px;
 }
 
-.setup-step-nav {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  padding: var(--space-1) var(--space-2);
-}
-
-.setup-step-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.setup-step-nav-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  border-radius: 999px;
-}
-
-.setup-step-state { font-weight: 700; }
-.setup-step-done { color: var(--state-done); }
-.setup-step-current { color: var(--state-running); }
-.setup-step-skipped { color: var(--state-review); }
-.setup-step-todo { color: var(--text-muted); }
-
-.setup-step {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  padding: var(--space-2);
-  box-shadow: var(--shadow-panel);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
 .setup-step-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-}
-
-.setup-group-head {
-  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-1);
@@ -1624,10 +1557,6 @@ table {
 .setup-test-rejected { color: var(--state-failed); }
 .setup-test-unreachable, .setup-test-failed { color: var(--state-review); }
 .setup-failure { color: var(--state-failed); }
-
-.recipe-card {
-  margin: 0;
-}
 
 .recipe-detail {
   border: 1px solid var(--border-hairline);
@@ -1706,98 +1635,6 @@ table {
   }
 }
 
-/* Settings + doctor (m12-tui-setup-web-settings-doctor): stacked
-   labelled regions inside the glass panel. Check status is carried by
-   text in markup; colour only reinforces it. */
-.settings-device,
-.settings-project,
-.settings-doctor {
-  border-top: 1px solid var(--border-hairline);
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-}
-
-.settings-device h3,
-.settings-project h3,
-.settings-doctor h3 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-section);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.settings-doctor h4 {
-  margin: var(--space-2) 0 var(--space-1);
-  font-size: 0.95rem;
-}
-
-.settings-doctor ul {
-  margin: 0;
-  padding-left: 1.25rem;
-}
-
-.settings-doctor li {
-  margin: 0.3rem 0;
-  overflow-wrap: anywhere;
-}
-
-.settings-doctor-check {
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  padding: 0.45rem 0.65rem;
-  list-style: none;
-}
-
-.settings-doctor-checks > ul {
-  padding-left: 0;
-}
-
-.settings-doctor-check-ok {
-  border-color: var(--state-done);
-}
-
-.settings-doctor-check-warn {
-  border-color: var(--state-review);
-  background: var(--state-review-tint);
-}
-
-.settings-doctor-check-fail {
-  border-color: var(--state-failed);
-  background: var(--state-failed-tint);
-}
-
-.settings-doctor-paths dl {
-  margin: 0;
-}
-
-.settings-doctor-paths dl > div {
-  display: grid;
-  grid-template-columns: minmax(5rem, 10rem) minmax(0, 1fr);
-  gap: var(--space-1);
-  margin: 0.35rem 0;
-}
-
-.settings-doctor-paths dt {
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.settings-doctor-paths dd {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.88rem;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 720px) {
-  .settings-doctor-paths dl > div {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* === Control Center (R-H01 / MM-14, DESIGN §06): grouped sidebar,
    needs-attention panel, metric tiles as drill-down buttons, Tasks
    legend + sheet review note, providers quota line. All values are
@@ -1861,13 +1698,6 @@ button.stat-tile-button {
   margin: 0 0 var(--space-1);
 }
 
-/* R-H04 architect panel */
-.architect-row { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
-.architect-epoch { color: var(--text-muted, inherit); font-size: 0.85rem; }
-.architect-status { font-weight: 600; }
-.architect-status.state-done { color: var(--state-done); }
-.architect-status.state-waiting { color: var(--state-waiting); }
-
 /* R-H05 tasks table */
 .tasks-table td { white-space: nowrap; }
 .tasks-table .task-id { font-family: var(--font-mono, ui-monospace, monospace); }
@@ -1885,13 +1715,7 @@ button.stat-tile-button {
 }
 
 /* R-H06 projects and agents */
-.projects-table .project-path { font-family: var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; white-space: normal; }
-.projects-table .project-active { margin-left: 0.5rem; }
 .agents-table .agents-reason { white-space: normal; overflow-wrap: anywhere; }
-.agents-page .panel { margin-block: var(--space-2, 1rem); }
-@media (max-width: 720px) {
-  .projects-table .project-active { margin-left: 0; }
-}
 
 /* R-H10 review workspace */
 .contract-field { margin: 0 0 var(--space-3, 12px); }
@@ -1906,8 +1730,6 @@ button.stat-tile-button {
 /* R-H11 state history */
 .history-controls { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .history-windows { display: inline-flex; gap: 4px; }
-.history-window, .history-toggle { min-height: 32px; padding: 4px 12px; border: 1px solid var(--border, #c9d1de); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.history-window[aria-pressed='true'] { background: var(--state-running-tint); border-color: var(--state-running); font-weight: 600; }
 .history-scroll { overflow-x: auto; max-width: 100%; }
 /* Fills the panel; text scales at most ~1.2x at 1440. Phones scroll at the 720px floor. */
 .history-svg { display: block; width: 100%; height: auto; min-width: 720px; }
@@ -2323,4 +2145,131 @@ td .state-chip[class] {
   .ov-table tr { display: table-row; width: auto; border: 0; border-radius: 0; margin: 0; padding: 0; background: none; }
   .ov-table th, .ov-table td { display: table-cell; width: auto; padding: 10px 6px; }
   .ov-table td::before { content: none; }
+}
+
+
+/* R-H19 guide pages B */
+/* Agents, Roles, Projects, Knowledge and Settings in the brand guide's
+   language (guide.css .label .entry .status table .panel): mono muted
+   labels over plain content, hairline separators instead of boxes,
+   plain 13px tables, coloured state words, quiet text buttons. Reuses
+   the R-H17 .ov-label/.ov-entry/.ov-chip/.ov-note primitives. */
+.fail { color: var(--state-failed); }
+
+.gp-table { width: 100%; margin: 0; font-size: 13px; }
+.gp-table td { vertical-align: baseline; }
+.gp-table th { white-space: nowrap; }
+.gp-table .task-id, .gp-table .gp-path, .gp-path { font: 12px/1.6 var(--font-mono); }
+.gp-path { color: var(--text-muted); overflow-wrap: anywhere; }
+
+.gp-text-button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--link);
+  cursor: pointer;
+}
+.gp-text-button:hover:not(:disabled) { text-decoration: underline; background: none; }
+.gp-text-button:disabled { color: var(--text-muted); cursor: default; }
+
+.gp-empty { font-size: 13px; margin: var(--space-2) 0; }
+.gp-empty p { margin: 0 0 2px; }
+.gp-form-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; }
+.gp-form-row input[type="file"] { max-width: 100%; font-size: 13px; }
+
+/* Workers */
+.agents-page > .ov-entry:first-of-type, .settings-page > .ov-entry:first-of-type { border-top: 0; padding-top: 4px; }
+.agents-page .ov-entry, .settings-page .ov-entry { padding: 16px 0; }
+.agents-entry > .ov-label, .history-panel > .ov-label { margin-bottom: 6px; }
+.agents-entry > p { margin: 0; font-size: 13px; }
+.architect-row { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; font-size: 13px; }
+.agents-model { overflow-wrap: anywhere; }
+.history-panel { font-size: 13px; }
+.history-window.ov-chip { margin: 0; color: var(--text-secondary); }
+.history-window.ov-chip[aria-pressed="true"] { color: var(--link); border-color: var(--link); }
+
+/* Roles */
+.roles-table .role-name { font-weight: 600; white-space: nowrap; }
+.roles-table .role-chain { font: 12px/1.6 var(--font-mono); overflow-wrap: anywhere; }
+.roles-table .role-action { text-align: right; white-space: nowrap; }
+.role-editor-row > td { background: var(--bg-surface); padding: var(--space-3) var(--space-4); }
+.role-editor { display: flex; flex-direction: column; gap: var(--space-2); }
+.role-editor .ov-label { margin: 0; }
+.role-editor .chain-row { border: 0; border-bottom: 1px solid var(--border-hairline); border-radius: 0; background: none; padding: 6px 0; margin: 0; }
+.role-editor .chain-row button, .chain-add button { font-size: 13px; }
+.chain-add { font-size: 13px; }
+.role-rules { margin: 0; font-size: 13px; }
+
+/* Projects */
+.project-row:not(.project-row-active) { cursor: pointer; }
+.project-row:not(.project-row-active):hover td { background: var(--bg-surface); }
+
+/* Knowledge: recipe cards as guide .panel */
+.recipes-grid { gap: var(--space-3); }
+.recipe-card { border: 1px solid var(--border-hairline); border-radius: var(--radius-md); background: var(--bg-surface); padding: var(--space-5); margin: 0; }
+.recipe-title { margin: 0 0 6px; font-size: 16px; line-height: 1.4; font-weight: 600; }
+.recipe-meta { margin: 0 0 6px; font-size: 13px; color: var(--text-muted); }
+.recipe-card .gp-text-button { margin-top: 4px; }
+.recipe-import { margin-top: var(--space-4); }
+.recipe-import > .ov-label { margin-bottom: var(--space-2); }
+
+/* Setup: steps as quiet mono tabs; detection results as tables */
+.setup-step-nav { margin: 0 0 var(--space-4); border-bottom: 1px solid var(--border-hairline); overflow-x: auto; }
+.setup-step-list { display: flex; gap: var(--space-4); list-style: none; margin: 0; padding: 0; }
+.setup-step-nav-item {
+  display: inline-flex;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  font: 12px/1.5 var(--font-mono);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.setup-step-nav-item:hover:not(:disabled) { color: var(--text-primary); background: none; }
+.setup-step-nav-item[aria-current="step"] { color: var(--link); border-bottom-color: var(--link); opacity: 1; }
+.setup-step-done { color: var(--state-done); }
+.setup-step-skipped { color: var(--state-waiting); }
+.setup-step-todo { color: var(--text-muted); }
+.setup-step { display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; }
+.setup-step > p { margin: 0; color: var(--text-secondary); }
+.setup-step-head h2 { font-size: 18px; margin: 0; }
+.setup-group { border-top: 1px solid var(--border-hairline); padding-top: var(--space-3); }
+.setup-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.setup-group-head .ov-label { margin: 0; }
+.setup-models details { margin-top: 2px; }
+.setup-models summary { cursor: pointer; color: var(--link); font-size: 12px; }
+.setup-models details p { margin: 6px 0 0; max-width: 60ch; }
+.setup-table .setup-test-result { margin: 4px 0 0; color: var(--text-muted); }
+
+/* Settings › General */
+.settings-page { font-size: 13px; }
+.settings-page .ov-entry > .ov-label { margin-bottom: 6px; }
+.settings-page .ov-entry p { margin: 0; }
+.settings-detail { overflow-wrap: anywhere; color: var(--text-secondary); }
+.settings-list { list-style: none; margin: 0; padding: 0; }
+.settings-list li { padding: 4px 0; overflow-wrap: anywhere; }
+.settings-paths { margin: 0; }
+.settings-paths > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: var(--space-2); padding: 6px 0; border-bottom: 1px solid var(--border-hairline); }
+.settings-paths > div:last-child { border-bottom: 0; }
+.settings-paths dt { color: var(--text-secondary); }
+.settings-paths dd { margin: 0; font: 12px/1.6 var(--font-mono); color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* About */
+.licences-table td { padding-top: 8px; padding-bottom: 8px; }
+
+@media (max-width: 720px) {
+  .gp-table td:not([data-label])::before { content: none; }
+  .gp-table tr { background: none; }
+  .roles-table .role-action { text-align: left; }
+  .role-editor-row > td { padding: var(--space-2); }
+  .setup-step-list { gap: var(--space-3); }
+  .gp-text-button { min-height: 44px; }
+  .setup-models summary { display: inline-block; min-height: 44px; line-height: 44px; }
 }

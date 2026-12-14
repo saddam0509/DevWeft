@@ -168,3 +168,16 @@ test('discovery device flows through getDiscovery into the summary line', async 
     },
   );
 });
+
+test('tildePath shows paths under the user home as ~/ (R-H19)', async () => {
+  const { tildePath } = await import('../src/settings.ts');
+  assert.equal(tildePath('/home/sadi/.local/opt/x/config'), '~/.local/opt/x/config');
+  assert.equal(tildePath('/home/sadi'), '~');
+  assert.equal(tildePath('/Users/ann/Library/x'), '~/Library/x');
+  assert.equal(tildePath('/root/.devweft'), '~/.devweft');
+  assert.equal(tildePath('/var/lib/devweft'), '/var/lib/devweft');
+  assert.equal(tildePath('/home'), '/home');
+  assert.equal(tildePath('/homework/x'), '/homework/x');
+  assert.equal(tildePath('~/already'), '~/already');
+  assert.equal(tildePath('ok — /home/sadi/.opencode/bin/opencode tested'), 'ok — ~/.opencode/bin/opencode tested');
+});

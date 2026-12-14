@@ -16,7 +16,11 @@ test('F2: every section has an AREA / PAGE eyebrow from its area (R-H16)', () =>
   assert.equal(sectionEyebrow('approvals'), 'Tasks & reviews / Approvals');
   assert.equal(sectionEyebrow('vault'), 'Providers / Keys');
   assert.equal(sectionEyebrow('plugins'), 'Knowledge / Plugins');
-  assert.equal(sectionEyebrow('settings'), 'Workspace / Settings');
+  assert.equal(sectionEyebrow('settings'), 'Settings / General');
+  assert.equal(sectionEyebrow('agents'), 'Agents / Workers');
+  assert.equal(sectionEyebrow('providers'), 'Providers / Connections');
+  assert.equal(sectionEyebrow('projects'), 'Workspace / Projects');
+  assert.equal(sectionEyebrow('logs'), 'Activity / Logs');
   assert.equal(sectionEyebrow('about'), 'Settings / About');
   assert.equal(sectionEyebrow('dashboard'), 'Project / Overview');
   for (const id of SECTION_IDS) assert.match(sectionEyebrow(id), /^.+ \/ .+$/);

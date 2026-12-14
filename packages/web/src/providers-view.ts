@@ -34,77 +34,60 @@ function failurePanel(failure: FailureState, onRetry: () => void): ReactElement 
   return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
 }
 
-function rowCard(row: ProviderRow, props: ProvidersHubViewProps): ReactElement {
+function row(row: ProviderRow, props: ProvidersHubViewProps): ReactElement[] {
   const result = props.testResults[row.id];
   const failure = props.testFailures[row.id];
-  const children: ReactNode[] = [
-    h('p', { key: 'title', className: 'setup-card-title' }, row.name),
-    h(
-      'p',
-      { key: 'meta', className: 'setup-card-meta' },
-      `${row.kind === 'gateway' ? 'Gateway' : 'Local server'}${row.url ? ` — ${row.url}` : ''}`,
-    ),
-    h(
-      'p',
-      { key: 'badges', className: 'providers-badges' },
-      h(
-        'span',
-        { className: `state-chip ${row.needsKey ? 'state-review' : row.reachable ? 'state-done' : 'state-failed'}` },
+  const tone = row.needsKey ? 'review' : row.reachable ? 'ok' : 'failed';
+  const testing = props.testingId === row.id;
+  const out = [h(
+    'tr',
+    { key: row.id },
+    h('td', { className: 'gp-ellipsis' },
+      h('span', { className: 'ov-strong' }, row.name),
+      // Additive overlay badge: muted, never a health claim.
+      row.reviewed ? h('span', { className: 'gp-muted' }, ` · Reviewed overlay (${row.overlayAccess.join(', ')})`) : null),
+    h('td', null, row.kind === 'gateway' ? 'Gateway' : 'Local server'),
+    h('td', { className: 'gp-ellipsis gp-mono', title: row.url ?? undefined }, row.url ?? h('span', { className: 'gp-muted' }, '—')),
+    h('td', { title: row.models.length > 0 ? `Models: ${row.models.join(', ')}` : undefined },
+      h('span', { className: `ov-tone-${tone}` },
         h('span', { 'aria-hidden': 'true' }, row.needsKey ? '⚠' : row.reachable ? '✓' : '✕'),
-        ` ${healthLabel(row)}`,
-      ),
-      row.reviewed
-        ? h('span', { className: 'state-chip state-running', key: 'reviewed' }, `✓ Reviewed overlay (${row.overlayAccess.join(', ')})`)
-        : null,
-    ),
-  ];
-  if (row.models.length > 0) {
-    children.push(h('p', { key: 'models', className: 'setup-card-meta' }, `Models: ${row.models.join(', ')}`));
+        ` ${healthLabel(row)}`)),
+    // R-H01 / OP-8: no quota figure exists on this contract — say so plainly.
+    h('td', { className: 'gp-muted', 'aria-label': PROVIDER_QUOTA_UNKNOWN_LABEL }, 'unknown'),
+    h('td', { className: 'gp-actions' }, props.canWrite
+      ? h('button', {
+        type: 'button',
+        className: 'gp-action',
+        disabled: testing,
+        onClick: () => props.onTest(row.id),
+        'aria-label': testing ? `Testing ${row.name}…` : `Test ${row.name}`,
+      }, testing ? 'Testing…' : 'Test')
+      : null),
+  )];
+  if (result || failure) {
+    const o = result ? testOutcome(result) : null;
+    out.push(h('tr', { key: `${row.id}-outcome`, className: 'gp-confirm' }, h('td', { colSpan: 6 },
+      o ? h('p', { role: 'status', className: `setup-test-outcome setup-test-${o.kind}` }, `${row.name} — ${o.label}: ${o.detail}`) : null,
+      failure ? h('p', { role: 'status' }, failure.message) : null)));
   }
-  // R-H01 / OP-8: no quota percent exists on this contract — say so
-  // plainly instead of implying a health figure.
-  children.push(
-    h('p', { key: 'quota', className: 'setup-card-meta provider-quota-note' }, PROVIDER_QUOTA_UNKNOWN_LABEL),
-  );
-  if (props.canWrite) {
-    children.push(
-      h(
-        'button',
-        {
-          key: 'test',
-          type: 'button',
-          disabled: props.testingId === row.id,
-          onClick: () => props.onTest(row.id),
-          'aria-label': props.testingId === row.id ? `Testing ${row.name}…` : `Test ${row.name}`,
-        },
-        props.testingId === row.id ? 'Testing…' : `Test ${row.name}`,
-      ),
-    );
-  } else {
-    children.push(h('span', { key: 'readonly', className: 'note' }, 'Read-only session — testing needs local scope.'));
-  }
-  if (result) {
-    const o = testOutcome(result);
-    children.push(h('p', { key: 'outcome', role: 'status', className: `setup-test-outcome setup-test-${o.kind}` }, `${o.label}: ${o.detail}`));
-  }
-  if (failure) {
-    children.push(h('p', { key: 'tfail', role: 'status' }, failure.message));
-  }
-  return h('li', { className: 'setup-card providers-row' }, children);
+  return out;
 }
 
-/** The providers hub view: cards + Vault link + explicit states. */
+/** The providers hub view: guide table + Manage keys link + explicit states. */
 export function ProvidersHubView(props: ProvidersHubViewProps): ReactElement {
   if (props.failure) return failurePanel(props.failure, props.onRetry);
   const head: ReactNode[] = [
-    h('h2', { key: 't', className: 'page-title' }, 'Providers'),
+    h('h2', { key: 't', id: 'providers-heading', className: 'page-title' }, 'Providers'),
     h(
       'p',
-      { key: 'intro' },
-      'Gateways and local servers detected on this machine, plus reviewed overlay entries. A test makes one minimal call to that provider only.',
+      { key: 'intro', className: 'gp-sub' },
+      'Gateways and local servers detected on this machine, plus reviewed overlay entries. A test makes one minimal call to that provider only. ',
+      h('button', { type: 'button', className: 'gp-link', onClick: props.onOpenVault }, 'Manage keys →'),
     ),
-    h('button', { key: 'vault', type: 'button', onClick: props.onOpenVault }, 'Open the Vault'),
   ];
+  if (!props.canWrite) {
+    head.push(h('p', { key: 'readonly', className: 'gp-sub' }, 'Read-only session — testing needs local scope.'));
+  }
   if (props.notice) {
     head.push(h('p', { key: 'notice', role: 'status' }, props.notice));
   }
@@ -132,6 +115,16 @@ export function ProvidersHubView(props: ProvidersHubViewProps): ReactElement {
     );
     return h('section', { className: 'panel providers-hub', 'aria-labelledby': 'providers-heading' }, head);
   }
-  head.push(h('ul', { key: 'rows', className: 'setup-cards providers-list' }, props.rows.map((r) => rowCard(r, props))));
+  head.push(h('div', { key: 'rows', className: 'gp-wrap' }, h('table', { className: 'gp-table gp-providers' },
+    h('thead', null, h('tr', null,
+      h('th', null, 'Provider'),
+      h('th', null, 'Kind'),
+      h('th', null, 'Endpoint'),
+      h('th', null, 'Status'),
+      h('th', null, 'Quota'),
+      h('th', { className: 'gp-col-test' }, h('span', { className: 'sr-only' }, 'Actions')),
+    )),
+    h('tbody', null, props.rows.flatMap((r) => row(r, props))),
+  )));
   return h('section', { className: 'panel providers-hub', 'aria-labelledby': 'providers-heading' }, head);
 }

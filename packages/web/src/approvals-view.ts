@@ -1,0 +1,123 @@
+// Approvals markup (R-H18; brand guide §03 table language, DESIGN §06
+// "Tasks and review"): two plain guide tables (awaiting review,
+// reviewed) with "ID · title" on one line, coloured state text,
+// relative time and quiet row actions. JSX-free so node --test can
+// server-render it; the container in main.tsx keeps the fetches,
+// confirmations and the local command sends (m12-review-workflow;
+// ADR-019/028/041). Openers only arm a confirmation — nothing sends
+// from a row button.
+import { createElement, type ReactElement, type ReactNode } from 'react';
+import type { TaskSummary } from './api.ts';
+import { stateMeta, stateTone } from './dashboard.ts';
+import { taskAgeSource, taskTitle } from './tasks-model.ts';
+import { absoluteTime, relativeTime } from './time.ts';
+
+const h = createElement;
+
+export type ReviewConfirmation =
+  | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail' }
+  | { taskId: string; kind: 'integrate' };
+
+export interface ApprovalsTableProps {
+  pending: readonly TaskSummary[];
+  reviewed: readonly TaskSummary[];
+  canReviewLocally: boolean;
+  confirming: ReviewConfirmation | null;
+  inFlight: boolean;
+  summaries: Record<string, string>;
+  notice: string | null;
+  refusal: string | null;
+  now?: number;
+  onOpenReview: (taskId: string, verdict: 'pass' | 'fail') => void;
+  onOpenIntegrate: (taskId: string) => void;
+  onCancel: () => void;
+  onConfirmReview: (verdict: 'pass' | 'fail', taskId: string) => void;
+  onConfirmIntegrate: (taskId: string) => void;
+  /** Diff viewer for the item under confirmation (container-owned). */
+  diff?: ReactNode;
+}
+
+function action(label: string, ariaLabel: string, onClick: () => void): ReactElement {
+  return h('button', { key: label, type: 'button', className: 'gp-action', 'aria-label': ariaLabel, onClick }, label);
+}
+
+function head(): ReactElement {
+  return h('thead', null, h('tr', null,
+    h('th', { className: 'gp-col-task' }, 'Task'),
+    h('th', { className: 'gp-col-state' }, 'State'),
+    h('th', { className: 'gp-col-time' }, 'Updated'),
+    h('th', { className: 'gp-col-actions' }, h('span', { className: 'sr-only' }, 'Actions')),
+  ));
+}
+
+export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
+  const { pending, reviewed, canReviewLocally, confirming, inFlight, summaries } = props;
+  const stamp = props.now ?? Date.now();
+
+  const row = (t: TaskSummary, actions: ReactNode): ReactElement => {
+    const source = taskAgeSource(t);
+    const absolute = absoluteTime(source);
+    const title = taskTitle(t);
+    const label = title === t.id ? t.id : `${t.id} · ${title}`;
+    return h('tr', { key: t.id },
+      h('td', { className: 'gp-ellipsis', title: label }, label),
+      h('td', null, h('span', { className: `ov-tone-${stateTone(t.status)}` }, stateMeta(t.status).label)),
+      h('td', { className: 'gp-muted' }, h('time', {
+        dateTime: absolute === '' ? undefined : new Date(source as string | number).toISOString(),
+        title: absolute || undefined,
+      }, relativeTime(source, stamp))),
+      h('td', { className: 'gp-actions' }, actions),
+    );
+  };
+
+  const confirmRow = (key: string, text: string, confirmLabel: string, onConfirm: () => void): ReactElement =>
+    h('tr', { key, className: 'gp-confirm' }, h('td', { colSpan: 4 },
+      h('span', null, text, ' '),
+      h('button', { type: 'button', className: 'btn-primary', disabled: inFlight, onClick: onConfirm }, confirmLabel),
+      ' ',
+      h('button', { type: 'button', disabled: inFlight, onClick: props.onCancel }, 'Cancel'),
+    ));
+
+  const pendingRows: ReactElement[] = [];
+  for (const t of pending) {
+    const idle = canReviewLocally && confirming?.taskId !== t.id;
+    pendingRows.push(row(t, idle
+      ? [action('Pass review', `Pass review ${t.id}`, () => props.onOpenReview(t.id, 'pass')),
+        action('Fail review', `Fail review ${t.id}`, () => props.onOpenReview(t.id, 'fail'))]
+      : null));
+    if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'review') {
+      const verdict = confirming.verdict;
+      pendingRows.push(confirmRow(`${t.id}-confirm`,
+        `${verdict === 'pass' ? 'Pass' : 'Fail'} review ${t.id}?${summaries[t.id] ? ` ${summaries[t.id]}.` : ''} This records a local review verdict; it is not a protected-branch merge approval.`,
+        inFlight ? 'Recording…' : `Confirm ${verdict} review`,
+        () => props.onConfirmReview(verdict, t.id)));
+    }
+  }
+
+  const reviewedRows: ReactElement[] = [];
+  for (const t of reviewed) {
+    const idle = canReviewLocally && confirming?.taskId !== t.id;
+    reviewedRows.push(row(t, idle ? action('Integrate locally', `Integrate locally ${t.id}`, () => props.onOpenIntegrate(t.id)) : null));
+    if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'integrate') {
+      reviewedRows.push(confirmRow(`${t.id}-confirm`,
+        `Integrate ${t.id} locally? Local integration moves this reviewed task to integrated on this machine; it is not a protected-branch merge approval.`,
+        inFlight ? 'Integrating…' : 'Confirm local integration',
+        () => props.onConfirmIntegrate(t.id)));
+    }
+  }
+
+  const table = (key: string, rows: ReactElement[]): ReactElement =>
+    h('div', { key, className: 'gp-wrap' }, h('table', { className: 'gp-table' }, head(), h('tbody', null, rows)));
+
+  return h('section', { className: 'panel gp-page', 'aria-labelledby': 'approvals-heading' },
+    h('h2', { id: 'approvals-heading' }, 'Approvals'),
+    h('p', { className: 'gp-sub' }, 'Protected-branch merge is not available here — protected merges are approved and performed by the owner with git (ADR-028). Local review and local integration are separate local actions.'),
+    props.notice ? h('p', { role: 'status' }, props.notice) : null,
+    props.refusal ? h('p', { role: 'alert', className: 'review-refusal' }, props.refusal) : null,
+    canReviewLocally ? null : h('p', { className: 'gp-sub' }, 'Your session cannot review or integrate locally (needs local scope). Items are shown for review only.'),
+    pending.length === 0 ? h('p', { className: 'gp-empty' }, 'Nothing awaiting review.') : table('pending', pendingRows),
+    reviewed.length > 0 ? h('p', { className: 'gp-label' }, 'Reviewed') : null,
+    reviewed.length > 0 ? table('reviewed', reviewedRows) : null,
+    props.diff ?? null,
+  );
+}

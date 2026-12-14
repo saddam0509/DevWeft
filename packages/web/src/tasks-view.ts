@@ -115,30 +115,10 @@ export function TasksView({
     ),
   );
 
-  // R-H01 (DESIGN §06, OP-4): plain-language status legend, always
-  // visible above the table — each state pairs its symbol with its
-  // label, never colour alone. Static help text; no new data.
-  const legend = h(
-    'ul',
-    { key: 'legend', className: 'status-legend', 'aria-label': 'Task state meanings' },
-    h('li', null, 'Status guide — '),
-    h('li', null,
-      h('span', { className: 'state-chip state-running' }, '▸ Running')),
-    h('li', null,
-      h('span', { className: 'state-chip state-review' }, '? Awaiting review')),
-    h('li', null,
-      h('span', { className: 'state-chip state-failed' }, '✕ Failed')),
-    h('li', null,
-      h('span', { className: 'state-chip state-done' }, '✓ Done')),
-    h('li', null,
-      h('span', { className: 'state-chip state-neutral' }, '○ Ready — planned, waiting for a runner')),
-    h('li', null,
-      h('span', { className: 'state-chip state-neutral' }, '? Unknown / draft')),
-  );
-
+  // R-H18: no separate status legend — the State column names every
+  // row's state with icon and label (DW-021, never colour alone).
   const children: ReactNode[] = [
     h('h2', { key: 'title', id: 'tasks-heading' }, 'Tasks'),
-    legend,
     h(
       'div',
       { key: 'toolbar', className: 'tasks-toolbar' },

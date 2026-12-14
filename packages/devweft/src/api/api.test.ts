@@ -8,7 +8,7 @@ import { networkInterfaces } from 'node:os';
 import { openStore } from '../store/index.ts';
 import { createRedactor } from '../log/index.ts';
 import { createApiServer, requireBearerToken } from './index.ts';
-import type { ApiServer, TaskCommandHandler } from './index.ts';
+import type { ApiServer, SpecSyncSeam, TaskCommandHandler } from './index.ts';
 
 interface Resp {
   status: number;
@@ -86,7 +86,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 async function withServer(
   fn: (ctx: { dir: string; token: string; server: ApiServer; port: number; auth: Record<string, string>; redactor: ReturnType<typeof createRedactor> }) => Promise<void>,
-  options: { handlers?: TaskCommandHandler; dbFile?: string; tokenFile?: string; vault?: import('./api.ts').VaultSeam | undefined } = {},
+  options: { handlers?: TaskCommandHandler; dbFile?: string; tokenFile?: string; vault?: import('./api.ts').VaultSeam | undefined; specSync?: SpecSyncSeam | undefined } = {},
 ): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-api-'));
   const dbFile = options.dbFile ?? join(dir, 'devweft.db');
@@ -101,6 +101,7 @@ async function withServer(
     devweftVersion: '0.1.0-test',
     handlers: options.handlers,
     vault: options.vault,
+    specSync: options.specSync,
   });
   const { port } = await server.listen();
   try {
@@ -155,7 +156,7 @@ test('handler runs only after admission passes; refused requests change no state
     assert.equal(denied.status, 401);
     assert.equal(calls, 0);
 
-    const ok = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{"objective":"x"}' });
+    const ok = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{"objective":"x","changeName":"alpha"}' });
     assert.equal(ok.status, 201);
     assert.equal(calls, 1);
   }, { handlers });
@@ -242,11 +243,172 @@ test('error messages pass through the redactor (scenario: Error message is redac
     },
   };
   await withServer(async ({ port, auth }) => {
-    const res = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{}' });
+    const res = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{"changeName":"alpha"}' });
     assert.equal(res.status, 500);
     assert.ok(!res.body.includes('sk-abcdefghijklmnop'));
     assert.ok(res.body.includes('[REDACTED:openai-key]'));
   }, { handlers });
+});
+
+test('manual create without changeName is refused and the handler never runs (scenario: Create without changeName is refused)', async () => {
+  let calls = 0;
+  const handlers: TaskCommandHandler = {
+    handleCommand: () => {
+      calls += 1;
+      return { status: 201, body: { created: true } };
+    },
+  };
+  await withServer(async ({ port, auth }) => {
+    const missing = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{"objective":"x"}' });
+    assert.equal(missing.status, 400);
+    assert.equal((JSON.parse(missing.body) as { error: { code: string } }).error.code, 'bad-request');
+    assert.equal(calls, 0);
+
+    const invalid = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{"objective":"x","changeName":"Bad Name"}' });
+    assert.equal(invalid.status, 400);
+    assert.equal(calls, 0);
+
+    // R-U03b review #5: a specItemId carrying a newline (line injection
+    // toward a smuggled pre-ticked line) is refused before delegation.
+    const smuggled = await request(port, 'POST', '/v1/tasks', {
+      headers: auth,
+      body: JSON.stringify({ objective: 'x', changeName: 'alpha', specItemId: '1.2\n- [x] 9.9 smuggled' }),
+    });
+    assert.equal(smuggled.status, 400);
+    assert.equal(calls, 0);
+
+    const ok = await request(port, 'POST', '/v1/tasks', { headers: auth, body: '{"objective":"x","changeName":"alpha"}' });
+    assert.equal(ok.status, 201);
+    assert.equal(calls, 1);
+  }, { handlers });
+});
+
+test('spec change list and sync sit behind admission (scenario: Change list reads metadata from the project tree; scenario: Unadmitted sync is refused)', async () => {
+  let synced: { projectId: string; changeName: string | undefined } | null = null;
+  let linked: { projectId: string; changeName: string } | null = null;
+  const specSync: SpecSyncSeam = {
+    listChanges: () => [{ name: 'alpha', archived: false, ticked: 2, total: 5 }],
+    sync: (projectId, changeName) => {
+      synced = { projectId, changeName };
+      return {
+        status: 'committed',
+        changes: [{ name: changeName ?? 'alpha', archived: false, ticked: 2, total: 5 }],
+        conflicts: [],
+        orphaned: [],
+      };
+    },
+    linkStandaloneTasks: (projectId, changeName) => {
+      linked = { projectId, changeName };
+      return { linked: ['t1', 't2'], legacy: [] };
+    },
+  };
+  await withServer(async ({ port, auth }) => {
+    const denied = await request(port, 'GET', '/v1/spec/changes?project=p1');
+    assert.equal(denied.status, 401);
+
+    const listed = await request(port, 'GET', '/v1/spec/changes?project=p1', { headers: auth });
+    assert.equal(listed.status, 200);
+    assert.deepEqual((JSON.parse(listed.body) as { changes: unknown[] }).changes, [
+      { name: 'alpha', archived: false, ticked: 2, total: 5 },
+    ]);
+
+    const deniedSync = await request(port, 'POST', '/v1/spec/sync', { body: '{"projectId":"p1"}' });
+    assert.equal(deniedSync.status, 401);
+    assert.equal(synced, null);
+
+    const syncedRes = await request(port, 'POST', '/v1/spec/sync', { headers: auth, body: '{"projectId":"p1","changeName":"alpha"}' });
+    assert.equal(syncedRes.status, 200);
+    assert.deepEqual(synced, { projectId: 'p1', changeName: 'alpha' });
+    const body = JSON.parse(syncedRes.body) as { sync: { status: string; changes: Array<{ ticked: number }> } };
+    assert.equal(body.sync.status, 'committed');
+    assert.equal(body.sync.changes[0]?.ticked, 2);
+
+    // One-time legacy link migration (R-U03b): admitted, local scope.
+    const deniedLink = await request(port, 'POST', '/v1/spec/link', { body: '{"projectId":"p1"}' });
+    assert.equal(deniedLink.status, 401);
+    assert.equal(linked, null);
+
+    const linkedRes = await request(port, 'POST', '/v1/spec/link', { headers: auth, body: '{"projectId":"p1","changeName":"alpha"}' });
+    assert.equal(linkedRes.status, 200);
+    assert.deepEqual(linked, { projectId: 'p1', changeName: 'alpha' });
+    assert.deepEqual(JSON.parse(linkedRes.body) as { linked: string[]; legacy: string[] }, { linked: ['t1', 't2'], legacy: [] });
+
+    const badLink = await request(port, 'POST', '/v1/spec/link', { headers: auth, body: '{"projectId":"p1","changeName":"Bad Name"}' });
+    assert.equal(badLink.status, 400);
+  }, { specSync });
+});
+
+// R-U03b review LOW: the spec write routes refuse a remote principal
+// (read scope, `local` stripped at admission) before the seam runs —
+// same posture as the project-files routes. Pair locally, redeem on the
+// remote host, then POST both spec routes with the remote cookie.
+test('spec sync/link refuse a remote principal with 403 before the seam runs (R-U03b review)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devweft-api-spec-remote-'));
+  const tokenFile = join(dir, 'config', 'api-token');
+  const token = requireBearerToken(tokenFile);
+  const store = openStore(join(dir, 'devweft.db'));
+  let syncCalls = 0;
+  let linkCalls = 0;
+  const specSync: SpecSyncSeam = {
+    listChanges: () => [{ name: 'alpha', archived: false, ticked: 0, total: 0 }],
+    sync: () => {
+      syncCalls += 1;
+      return { status: 'noop', changes: [], conflicts: [], orphaned: [] };
+    },
+    linkStandaloneTasks: () => {
+      linkCalls += 1;
+      return { linked: [], legacy: [] };
+    },
+  };
+  const server = createApiServer({
+    store,
+    tokenFile,
+    specSync,
+    remoteAccess: { allowedHosts: ['dw-remote.example:8443'] },
+  } as Parameters<typeof createApiServer>[0]);
+  const { port } = await server.listen();
+  try {
+    const auth = { authorization: `Bearer ${token}` };
+    const pairing = await request(port, 'POST', '/v1/remote/pairing', { headers: auth, body: '{}' });
+    assert.equal(pairing.status, 201, pairing.body);
+    const code = (JSON.parse(pairing.body) as { code?: string }).code;
+    assert.ok(code);
+    const REMOTE_HOST = 'dw-remote.example:8443';
+    const redeem = await request(port, 'POST', '/v1/remote/pair', {
+      hostHeader: REMOTE_HOST,
+      headers: { origin: `https://${REMOTE_HOST}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    assert.equal(redeem.status, 200, redeem.body);
+    const setCookie = redeem.headers['set-cookie'];
+    const cookieHeader = Array.isArray(setCookie) ? setCookie[0] ?? '' : (setCookie ?? '');
+    const sid = /__Host-dw_remote=([^;]+)/.exec(cookieHeader)?.[1];
+    assert.ok(sid, `expected remote cookie, got ${cookieHeader}`);
+    const remoteHeaders = {
+      host: REMOTE_HOST,
+      origin: `https://${REMOTE_HOST}`,
+      cookie: `__Host-dw_remote=${sid}`,
+      'content-type': 'application/json',
+    };
+    const syncRes = await request(port, 'POST', '/v1/spec/sync', {
+      hostHeader: REMOTE_HOST,
+      headers: remoteHeaders,
+      body: '{"projectId":"p1","changeName":"alpha"}',
+    });
+    assert.equal(syncRes.status, 403, syncRes.body);
+    assert.equal(syncCalls, 0, 'sync seam must not run for a remote principal');
+    const linkRes = await request(port, 'POST', '/v1/spec/link', {
+      hostHeader: REMOTE_HOST,
+      headers: remoteHeaders,
+      body: '{"projectId":"p1","changeName":"alpha"}',
+    });
+    assert.equal(linkRes.status, 403, linkRes.body);
+    assert.equal(linkCalls, 0, 'link seam must not run for a remote principal');
+  } finally {
+    await server.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('SSE on an empty store opens (headers flushed) with no events', async () => {

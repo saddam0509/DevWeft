@@ -6,7 +6,7 @@ check that proves it. Nothing here is ticked yet.
 
 ## 1. Store link columns and migration
 
-- [ ] 1.1 `packages/devweft/src/store/types.ts` — add nullable
+- [x] 1.1 `packages/devweft/src/store/types.ts` — add nullable
   `changeName` / `specItemId` to `TaskRow`; `packages/devweft/src/store/store.ts`
   — forward-only migration adding `tasks.change_name` / `tasks.spec_item_id`;
   `devweft spec link` (one-time) assigns every standalone row a change or the
@@ -17,14 +17,14 @@ check that proves it. Nothing here is ticked yet.
 
 ## 2. specsync module (shared by API, TUI, CLI — UF-14)
 
-- [ ] 2.1 `packages/devweft/src/specsync/index.ts` — `listChanges(root)`
+- [x] 2.1 `packages/devweft/src/specsync/index.ts` — `listChanges(root)`
   (metadata from `<root>/openspec/changes/[archive/]`, bounded, symlinks
   refused). Proved by: `specsync/index.test.ts` list/count/archived cases.
-- [ ] 2.2 `packages/devweft/src/specsync/index.ts` — `ensureStubChange` +
+- [x] 2.2 `packages/devweft/src/specsync/index.ts` — `ensureStubChange` +
   `appendTaskLine` (stub proposal + `tasks.md`, duplicate-safe
   `specItemId` reuse, `specItemId` allocator). Proved by: append/create/
   duplicate cases in the same test file against a temp project tree.
-- [ ] 2.3 `packages/devweft/src/specsync/index.ts` — `syncChange` /
+- [x] 2.3 `packages/devweft/src/specsync/index.ts` — `syncChange` /
   `syncAll` (tick only on `integrated`/`approved-merge`, `failed`
   annotation, hand tick → owner-confirmed audited completion or a surfaced
   conflict, git-conflict refusal, dirty-tree refusal, atomic commits on the
@@ -35,13 +35,13 @@ check that proves it. Nothing here is ticked yet.
 
 ## 3. Controller + API link plumbing
 
-- [ ] 3.1 `packages/devweft/src/controller/types.ts` /
+- [x] 3.1 `packages/devweft/src/controller/types.ts` /
   `controller.ts` — `TaskInput.changeName` / `specItemId`; manual create
   with a link calls specsync; transitions that complete a task tick its
   line; archived-linked advances refused. Proved by:
   `packages/devweft/src/controller/controller.test.ts` link cases
   (standalone warning recorded, tick on completion, archived refusal).
-- [ ] 3.2 `packages/devweft/src/api/types.ts` / `api.ts` — `createTask`
+- [x] 3.2 `packages/devweft/src/api/types.ts` / `api.ts` — `createTask`
   command carries the link fields; change-list and sync endpoints behind
   admission with the shared error envelope. Proved by:
   `packages/devweft/src/api/api.test.ts` admission/link/sync cases
@@ -49,20 +49,20 @@ check that proves it. Nothing here is ticked yet.
 
 ## 4. Surfaces
 
-- [ ] 4.1 `packages/web/src/task-dialog-view.ts` — change picker (existing
+- [x] 4.1 `packages/web/src/task-dialog-view.ts` — change picker (existing
   changes + "New change"), link shown in task list/detail, standalone
   warning. Proved by: `packages/web/test/task-dialog-*.test.ts` and the
   existing web test suite.
 - [ ] 4.2 `packages/devweft/src/tui/` — `:new-task` picker (existing
   changes + "New change", identical behaviour to the Web dialog, UF-14).
   Proved by: the TUI model tests.
-- [ ] 4.3 `packages/devweft/src/cli/` — `devweft task create --change …`
+- [x] 4.3 `packages/devweft/src/cli/` — `devweft task create --change …`
   and `devweft spec sync`; the >20 untracked-files prompt at planning
   start. Proved by: the CLI tests.
 
 ## 5. Validation and handover
 
-- [ ] 5.1 `openspec validate task-openspec-sync --strict` and
+- [x] 5.1 `openspec validate task-openspec-sync --strict` and
   `openspec validate --all --strict` clean.
 - [ ] 5.2 Update `PROJECT-STATUS.md` and `SESSION-HANDOVER.md` in the
   integration commit (architect), refresh Graphify, archive the change

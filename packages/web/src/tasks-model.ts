@@ -74,6 +74,27 @@ export function taskRole(task: TaskSummary): string | null {
   return task.role?.trim() ? task.role : null;
 }
 
+/**
+ * OpenSpec link chip (R-U03b; UF-14): `<change> · tasks.md#<line>` for
+ * linked rows, null for legacy standalone rows (pre-migration rows read
+ * standalone — the view shows the "belongs to no OpenSpec change" warning
+ * for those).
+ */
+export function taskChangeLabel(task: Pick<TaskSummary, 'changeName' | 'specItemId'>): string | null {
+  const change = task.changeName?.trim() ?? '';
+  if (change === '') return null;
+  const item = task.specItemId?.trim() ?? '';
+  return item === '' ? change : `${change} · tasks.md#${item}`;
+}
+
+/** True when the task has no OpenSpec link (legacy standalone row). */
+export function taskIsStandalone(task: Pick<TaskSummary, 'changeName'>): boolean {
+  return !task.changeName || task.changeName.trim() === '';
+}
+
+/** The standalone warning sentence, shared by the table and the sheet. */
+export const STANDALONE_WARNING = 'Belongs to no OpenSpec change — run `devweft spec link` to migrate it.';
+
 export interface TasksEmptyCopy {
   message: string;
   hint: string;

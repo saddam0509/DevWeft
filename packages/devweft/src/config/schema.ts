@@ -32,7 +32,8 @@ export type ConfigKey =
   | 'discoveryOllamaPort'
   | 'discoveryLmstudioPort'
   | 'roles'
-  | 'editor.command';
+  | 'editor.command'
+  | 'untrackedFilesThreshold';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
@@ -104,6 +105,12 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // user-only: it is spawned with shell:false, so a repository file must
   // never be able to aim it (same direction as gatewayBaseUrl).
   { key: 'editor.command', kind: 'string', default: '', trust: { kind: 'user-only' } },
+  // R-U03b (DW-015; ADR-036): untracked-files threshold for the
+  // planning-start prompt. Default 20; informational only (planning
+  // proceeds regardless), so any trust direction is fine — a repository
+  // file can only change how early the hint appears, never widen access.
+  // The integer rule is enforced in validate.ts beside stallMinutes.
+  { key: 'untrackedFilesThreshold', kind: 'number', minimum: 0, default: 20 },
 ];
 
 export const KEY_SPEC_MAP: ReadonlyMap<string, KeySpec> = new Map(KEY_SPECS.map((s) => [s.key, s]));

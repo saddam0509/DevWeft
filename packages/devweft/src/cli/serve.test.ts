@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -109,6 +109,28 @@ test('Fix A end-to-end: unknown configured runner stays ready without a lease', 
   mkdirSync(roots.config, { recursive: true });
   setConfigValue(join(roots.config, 'config.json'), 'allowedRunners', ['acme/reasoning-model']);
 
+  // R-U03b review #4: a linked `--change` create refuses without a
+  // registered repository path — seed `p1` against a scratch repo in the
+  // home before serve opens the store (serve seeds its registry from
+  // stored rows at startup).
+  {
+    const repo = join(home, 'p1-repo');
+    mkdirSync(repo, { recursive: true });
+    const init = spawnSync('git', ['-C', repo, 'init', '-q', '-b', 'main'], { encoding: 'utf8' });
+    assert.equal(init.status, 0, init.stderr);
+    writeFileSync(join(repo, 'README.md'), 'test project\n');
+    assert.equal(spawnSync('git', ['-C', repo, 'add', '.'], { encoding: 'utf8' }).status, 0);
+    const commit = spawnSync('git', ['-C', repo, 'commit', '-q', '-m', 'init', '--author=Test <test@localhost>'], { encoding: 'utf8' });
+    assert.equal(commit.status, 0, commit.stderr);
+    mkdirSync(roots.data, { recursive: true });
+    const seeded = openStore(join(roots.data, 'devweft.db'));
+    try {
+      seeded.addProject({ id: 'p1', repositoryPath: repo, targetBranch: 'main' });
+    } finally {
+      seeded.close();
+    }
+  }
+
   const child: ChildProcess = spawn(process.execPath, [MAIN, 'serve'], {
     cwd: REPO_ROOT,
     env: { ...process.env, DEVWEFT_HOME: home },
@@ -131,7 +153,7 @@ test('Fix A end-to-end: unknown configured runner stays ready without a lease', 
     }
     assert.ok(port > 0, `serve did not publish livedata.json: ${out}`);
 
-    const plan = spawn(process.execPath, [MAIN, 'task', 'plan', '--project', 'p1', '--id', 't1', '--objective', 'Do the thing', '--acceptance', 'It works'], {
+    const plan = spawn(process.execPath, [MAIN, 'task', 'plan', '--project', 'p1', '--id', 't1', '--change', 'openspec-sync', '--objective', 'Do the thing', '--acceptance', 'It works'], {
       cwd: REPO_ROOT,
       env: { ...process.env, DEVWEFT_HOME: home },
       stdio: ['ignore', 'pipe', 'pipe'],

@@ -15,6 +15,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 import type { DiffSource, TaskDetail, TaskSummary, StoredEventView } from './api.ts';
 import {
+  STANDALONE_WARNING,
   contractSections,
   diffSourceLabel,
   filterTasks,
@@ -22,6 +23,8 @@ import {
   taskActions,
   taskAgeSource,
   taskAttemptLabel,
+  taskChangeLabel,
+  taskIsStandalone,
   taskModel,
   taskRole,
   taskTimeline,
@@ -188,6 +191,15 @@ export function TasksView({
         ),
       ),
       h('td', { 'data-label': 'Title', className: 'task-title', title: taskTitle(task) }, taskTitle(task)),
+      // OpenSpec link (R-U03b): `<change>#<line>`; legacy standalone
+      // rows carry the warning instead of a link.
+      h(
+        'td',
+        { 'data-label': 'Change' },
+        taskChangeLabel(task)
+          ? taskChangeLabel(task)
+          : h('span', { className: 'change-warning', title: STANDALONE_WARNING, 'aria-label': STANDALONE_WARNING }, 'standalone'),
+      ),
       h('td', { 'data-label': 'State' }, h(StateChip, { state: task.status, blockedReason: task.blockedReason ?? null })),
       h(
         'td',
@@ -262,6 +274,7 @@ export function TasksView({
               null,
               h('th', { scope: 'col' }, 'ID'),
               h('th', { scope: 'col' }, 'Title'),
+              h('th', { scope: 'col' }, 'Change'),
               h('th', { scope: 'col' }, 'State'),
               h('th', { scope: 'col' }, 'Owner'),
               h('th', { scope: 'col' }, 'Attempt'),
@@ -382,7 +395,15 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
         h('div', { className: 'sheet-fact' },
           h('dt', null, 'Role'),
           h('dd', null, factFor('Role', role, 'role-chip'))),
+        h('div', { className: 'sheet-fact' },
+          h('dt', null, 'Change'),
+          h('dd', null, taskIsStandalone(task)
+            ? h('span', { className: 'cell-empty', title: STANDALONE_WARNING, 'aria-label': STANDALONE_WARNING }, 'standalone')
+            : h('span', { className: 'change-chip' }, taskChangeLabel(task)))),
       ),
+      taskIsStandalone(task)
+        ? h('p', { className: 'change-warning', role: 'status' }, STANDALONE_WARNING)
+        : null,
       reviewNote
         ? h('p', { className: 'review-note', role: 'status' }, reviewNote)
         : null,

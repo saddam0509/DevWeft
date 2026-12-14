@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  STANDALONE_WARNING,
   filterTasks,
   loadTasks,
   modelFromEvents,
@@ -11,6 +12,8 @@ import {
   stateFacets,
   taskAgeSource,
   taskAttemptLabel,
+  taskChangeLabel,
+  taskIsStandalone,
   taskModel,
   taskRole,
   taskTimeline,
@@ -192,4 +195,19 @@ test('diffSourceLabel names the provenance honestly (R-H10)', () => {
   assert.equal(diffSourceLabel('git'), 'from the task branch');
   assert.equal(diffSourceLabel('checkpoint'), 'from the last checkpoint');
   assert.equal(diffSourceLabel('none'), null);
+});
+
+// R-U03b: link label + standalone detection. Pre-migration rows read
+// changeName null/undefined ⇒ standalone, no label; linked rows read
+// `<change>#<line>`; a change without a line id reads the bare change.
+test('taskChangeLabel and taskIsStandalone read the OpenSpec link (R-U03b)', () => {
+  assert.equal(taskChangeLabel({ changeName: 'task-openspec-sync', specItemId: '1.2' }), 'task-openspec-sync · tasks.md#1.2');
+  assert.equal(taskChangeLabel({ changeName: 'task-openspec-sync', specItemId: null }), 'task-openspec-sync');
+  assert.equal(taskChangeLabel({ changeName: null, specItemId: null }), null);
+  assert.equal(taskChangeLabel({}), null);
+  assert.equal(taskChangeLabel({ changeName: '  ' }), null);
+  assert.equal(taskIsStandalone({ changeName: 'x' }), false);
+  assert.equal(taskIsStandalone({ changeName: null }), true);
+  assert.equal(taskIsStandalone({}), true);
+  assert.match(STANDALONE_WARNING, /devweft spec link/);
 });

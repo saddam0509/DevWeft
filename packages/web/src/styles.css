@@ -1744,6 +1744,18 @@ button.stat-tile-button {
   margin: var(--space-2) 0;
 }
 
+/* OpenSpec link warning (R-U03b): legacy standalone rows carry it in
+   the table, the sheet fact, and the note under the facts. */
+.change-warning {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.change-chip {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Phone target size (WCAG 2.2 AA): the drill-down tiles and alert
    links keep a 44 px minimum height on narrow screens. */
 @media (max-width: 720px) {

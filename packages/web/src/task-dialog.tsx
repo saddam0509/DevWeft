@@ -8,12 +8,14 @@
 // server message and keeps every edit. The markup is the JSX-free
 // `NewTaskDialog` in `task-dialog-view.ts`.
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import { createTask, listTaskTemplates } from './api.ts';
+import { createTask, listSpecChanges, listTaskTemplates } from './api.ts';
 import {
   BLANK_FIELDS,
   fillFieldsFromTemplate,
   generateTaskId,
+  isValidChangeName,
   newTaskBody,
+  type ChangeSummaryView,
   type NewTaskFields,
   type TaskTemplateView,
 } from './task-templates.ts';
@@ -31,6 +33,9 @@ export interface NewTaskDialogContainerProps {
 export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTaskDialogContainerProps): ReactElement {
   const [fields, setFields] = useState<NewTaskFields>(BLANK_FIELDS);
   const [templates, setTemplates] = useState<TaskTemplateView[]>([]);
+  // OpenSpec changes for the picker (R-U03b): metadata from the project
+  // tree (`GET /v1/spec/changes`), fetched alongside the templates.
+  const [changes, setChanges] = useState<ChangeSummaryView[]>([]);
   const [templateId, setTemplateId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,8 +51,12 @@ export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTas
       const result = await listTaskTemplates();
       if (!cancelled && result.ok) setTemplates(result.value);
     })();
+    void (async () => {
+      const result = await listSpecChanges(projectId);
+      if (!cancelled && result.ok) setChanges(result.value);
+    })();
     return () => { cancelled = true; };
-  }, []);
+  }, [projectId]);
 
   // Focus management: move focus in on open, trap Tab, Escape closes
   // (without creating), restore focus to the opener on unmount.
@@ -101,6 +110,13 @@ export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTas
 
   const submit = useCallback(async (asDraft: boolean) => {
     if (submittingRef.current) return; // one create in flight, never two
+    // OpenSpec link (R-U03b): a change name is required on every manual
+    // create — refuse locally with the same words the server uses, so
+    // the edits stay put either way.
+    if (!isValidChangeName(fields.changeName)) {
+      setError('OpenSpec change is required (name it ^[a-z0-9][a-z0-9-]*$ — every new task names its change)');
+      return;
+    }
     const id = fields.id.trim() !== '' ? fields.id.trim() : generateTaskId(fields.title, String(Date.now()).slice(-6));
     const effective: NewTaskFields = { ...fields, id };
     submittingRef.current = true;
@@ -130,6 +146,7 @@ export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTas
         onTemplateChange={onTemplateChange}
         onSubmit={() => void submit(false)}
         onSaveDraft={() => void submit(true)}
+        changes={changes}
         onClose={onClose}
       />
     </div>

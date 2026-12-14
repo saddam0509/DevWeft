@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -51,7 +51,39 @@ interface ServeFixture {
   stop: () => Promise<void>;
 }
 
+/**
+ * Register project `p1` against a scratch git repo inside the test home
+ * BEFORE serve starts (R-U03b review #4): a linked `--change` create now
+ * refuses when no repository path is registered, so these live-serve
+ * tests seed the store row serve reads at startup. The repo lives inside
+ * `home` so the existing `rmSync(home, …)` cleanup removes it; serve's
+ * only filesystem writes there are specsync's `ai/integration` commits.
+ */
+async function seedTestProject(home: string): Promise<void> {
+  const repo = join(home, 'p1-repo');
+  if (!existsSync(join(repo, '.git'))) {
+    mkdirSync(repo, { recursive: true });
+    const git = (...args: string[]) =>
+      spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+    assert.equal(git('init', '-q', '-b', 'main').status, 0);
+    writeFileSync(join(repo, 'README.md'), 'test project\n');
+    assert.equal(git('add', '.').status, 0);
+    const commit = spawnSync('git', ['-C', repo, 'commit', '-q', '-m', 'init', '--author=Test <test@localhost>'], { encoding: 'utf8' });
+    assert.equal(commit.status, 0, commit.stderr);
+  }
+  const { openStore } = await import('../store/index.ts');
+  const store = openStore(join(home, 'data', 'devweft.db'));
+  try {
+    if (!store.getProject('p1')) {
+      store.addProject({ id: 'p1', repositoryPath: repo, targetBranch: 'main' });
+    }
+  } finally {
+    store.close();
+  }
+}
+
 async function startServe(home: string, extraArgs: string[] = []): Promise<ServeFixture> {
+  await seedTestProject(home);
   const child: ChildProcess = spawn(process.execPath, [MAIN, 'serve', ...extraArgs], {
     cwd: REPO_ROOT,
     env: { ...process.env, DEVWEFT_HOME: home },
@@ -256,7 +288,7 @@ test('happy paths against a live serve: status, tasks, task plan/status/review/r
 
     // task plan -> list -> status
     const plan = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't1', '--title', 'Fix login',
+      'task', 'plan', '--project', 'p1', '--id', 't1', '--change', 'openspec-sync', '--title', 'Fix login',
       '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
     ], { env });
     assert.equal(plan.code, 0, plan.stderr);
@@ -299,7 +331,7 @@ test('happy paths against a live serve: status, tasks, task plan/status/review/r
     // explicit `--objective` overrides the scaffold (scenario: CLI
     // override wins over scaffold). Verify against the store row.
     const templated = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't2', '--template', 'feature',
+      'task', 'plan', '--project', 'p1', '--id', 't2', '--change', 'openspec-sync', '--template', 'feature',
       '--objective', 'Explicit objective wins',
     ], { env });
     assert.equal(templated.code, 0, templated.stderr);
@@ -323,7 +355,7 @@ test('happy paths against a live serve: status, tasks, task plan/status/review/r
     // Unknown template id: usage error, and no task row is written
     // (scenario: Unknown template id is refused).
     const unknownTemplate = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't3', '--template', 'nope',
+      'task', 'plan', '--project', 'p1', '--id', 't3', '--change', 'openspec-sync', '--template', 'nope',
     ], { env });
     assert.equal(unknownTemplate.code, 2, `${unknownTemplate.stdout} ${unknownTemplate.stderr}`);
     assert.match(unknownTemplate.stderr, /unknown task template "nope"/);
@@ -348,7 +380,7 @@ test('bad token exits 3 and performs no mutation; review/resume go through the c
   const env = envFor(home);
   try {
     const plan = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't1',
+      'task', 'plan', '--project', 'p1', '--id', 't1', '--change', 'openspec-sync',
       '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
     ], { env });
     assert.equal(plan.code, 0, plan.stderr);
@@ -360,7 +392,7 @@ test('bad token exits 3 and performs no mutation; review/resume go through the c
     const original = readFileSync(tokenFile, 'utf8');
     writeFileSync(tokenFile, 'wrong-token-value\n');
     const refused = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't2',
+      'task', 'plan', '--project', 'p1', '--id', 't2', '--change', 'openspec-sync',
       '--objective', 'x', '--acceptance', 'y',
     ], { env });
     assert.equal(refused.code, 3, `${refused.stdout} ${refused.stderr}`);
@@ -482,7 +514,7 @@ test('protected merge approval is unavailable in M1: CLI shows the item, exits 3
   const env = envFor(home);
   try {
     const plan = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't1',
+      'task', 'plan', '--project', 'p1', '--id', 't1', '--change', 'openspec-sync',
       '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
     ], { env });
     assert.equal(plan.code, 0, plan.stderr);
@@ -730,7 +762,7 @@ test('logs -f resumes after controller restart with no gap or duplicate (--event
     const env = envFor(home);
     // Seed events through a task plan (controller writes transition events).
     const plan = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't1',
+      'task', 'plan', '--project', 'p1', '--id', 't1', '--change', 'openspec-sync',
       '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
     ], { env });
     assert.equal(plan.code, 0, plan.stderr);
@@ -752,7 +784,7 @@ test('logs -f resumes after controller restart with no gap or duplicate (--event
     await serve.stop();
     serve = await startServe(home);
     const plan2 = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't2',
+      'task', 'plan', '--project', 'p1', '--id', 't2', '--change', 'openspec-sync',
       '--objective', 'Second task', '--acceptance', 'Second acceptance',
     ], { env });
     assert.equal(plan2.code, 0, plan2.stderr);
@@ -801,7 +833,7 @@ test('logs --events without -f prints stored events and exits 0 (scenario: logs 
     serve = await startServe(home);
     const env = envFor(home);
     const plan = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't1',
+      'task', 'plan', '--project', 'p1', '--id', 't1', '--change', 'openspec-sync',
       '--objective', 'Users can log in', '--acceptance', 'Login tests pass',
     ], { env });
     assert.equal(plan.code, 0, plan.stderr);
@@ -1028,7 +1060,7 @@ test('task egm-review prints unavailable with reason, and --json carries it (sce
   const env = envFor(home);
   try {
     const plan = await runCli([
-      'task', 'plan', '--project', 'p1', '--id', 't1',
+      'task', 'plan', '--project', 'p1', '--id', 't1', '--change', 'openspec-sync',
       '--objective', 'Ship the thing', '--acceptance', 'Tests pass',
     ], { env });
     assert.equal(plan.code, 0, plan.stderr);

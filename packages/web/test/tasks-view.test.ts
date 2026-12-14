@@ -191,7 +191,8 @@ test('R-H05 tasks table columns are ID, Title, State, Owner, Attempt, Updated; o
   ];
   const html = await render({ tasks: withOwner, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
   const heads = [...html.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((m) => m[1]);
-  assert.deepEqual(heads, ['ID', 'Title', 'State', 'Owner', 'Attempt', 'Updated']);
+  // R-U03b: the Change column (with the standalone warning) joins the table.
+  assert.deepEqual(heads, ['ID', 'Title', 'Change', 'State', 'Owner', 'Attempt', 'Updated']);
   assert.doesNotMatch(html, />Model</);
   assert.doesNotMatch(html, />Role</);
   assert.match(html, /data-label="ID" class="task-id"><button[^>]*>t-1</);
@@ -199,6 +200,39 @@ test('R-H05 tasks table columns are ID, Title, State, Owner, Attempt, Updated; o
   // Title: ellipsis cell with the full text in a title attribute; objective is the fallback.
   assert.match(html, /class="task-title" title="Wire the CLI"/);
   assert.match(html, /title="Objective only"/);
+});
+
+// R-U03b: linked rows show `<change>#<line>`; legacy standalone rows
+// carry the visible "belongs to no OpenSpec change" warning.
+test('tasks table shows the OpenSpec link and the standalone warning (R-U03b)', { skip: available ? false : SKIP_MSG }, async () => {
+  const linked = [
+    { id: 't-1', projectId: 'alpha', status: 'running', title: 'Linked', changeName: 'task-openspec-sync', specItemId: '1.2' },
+    { id: 't-2', projectId: 'alpha', status: 'draft', title: 'Legacy row' },
+  ];
+  const html = await render({ tasks: linked, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
+  assert.match(html, /<td data-label="Change"[^>]*>task-openspec-sync · tasks\.md#1\.2<\/td>/);
+  assert.match(html, /<td data-label="Change"[^>]*><span class="change-warning"[^>]*>standalone<\/span>/);
+  assert.match(html, /aria-label="Belongs to no OpenSpec change — run `devweft spec link` to migrate it\."/);
+});
+
+// R-U03b: the sheet carries the Change fact; standalone tasks also get
+// the warning sentence under the facts.
+test('task sheet shows the OpenSpec change fact and the standalone warning (R-U03b)', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  const linkedSheet = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    task: { id: 't-1', projectId: 'alpha', status: 'running', title: 'Linked', changeName: 'task-openspec-sync', specItemId: '1.2' },
+    diff: '', events: [], now: NOW, onClose: () => undefined,
+  }));
+  assert.match(linkedSheet, /<span class="change-chip">task-openspec-sync · tasks\.md#1\.2<\/span>/);
+  assert.doesNotMatch(linkedSheet, /Belongs to no OpenSpec change/);
+
+  const standaloneSheet = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    task: { id: 't-2', projectId: 'alpha', status: 'draft', title: 'Legacy row' },
+    diff: '', events: [], now: NOW, onClose: () => undefined,
+  }));
+  assert.match(standaloneSheet, /<p class="change-warning" role="status">Belongs to no OpenSpec change — run `devweft spec link` to migrate it\.<\/p>/);
 });
 
 // R-N20 (R-K21 F3): the sheet's EVIDENCE list must surface the

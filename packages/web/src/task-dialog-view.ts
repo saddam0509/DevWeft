@@ -4,11 +4,14 @@
 // can server-render it. The container (`task-dialog.tsx`) owns the
 // fetch state and the dialog behaviour (focus trap, Escape, restore,
 // one-create-in-flight); this view is pure props → markup. All text
-// is inert data.
+// is inert data. Shell and standard fields use the shared R-U01c
+// primitives (`ModalDialog`, `Field`); the template select and the
+// OpenSpec change picker (R-U03b) stay hand-rolled because they need
+// per-option disabled state and a sentinel value `Field` cannot
+// express.
 import { createElement, type ReactElement } from 'react';
-import { X } from 'lucide-react';
-import type { TaskTemplateView, NewTaskFields } from './task-templates.ts';
-import { btnClass } from './primitives-view.ts';
+import type { TaskTemplateView, NewTaskFields, ChangeSummaryView } from './task-templates.ts';
+import { btnClass, Field, ModalDialog } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -28,106 +31,147 @@ export interface NewTaskDialogProps {
    * scheduler cannot promote/lease it until the owner marks it ready.
    */
   onSaveDraft?: () => void;
+  /**
+   * OpenSpec change picker (R-U03b; UF-14): existing changes (active
+   * first; archived labelled and disabled — no new lines land there)
+   * plus "New change" (a fresh name typed in, created as a stub
+   * server-side). The selected name lives in `fields.changeName`;
+   * `fields.specItemId` optionally names the `tasks.md` line.
+   */
+  changes?: readonly ChangeSummaryView[];
   onClose: () => void;
 }
 
 export function NewTaskDialog({
-  fields, templates, templateId, submitting, error, onFieldChange, onTemplateChange, onSubmit, onSaveDraft, onClose,
+  fields, templates, templateId, submitting, error, onFieldChange, onTemplateChange, onSubmit, onSaveDraft, changes, onClose,
 }: NewTaskDialogProps): ReactElement {
   const field = (
     key: 'title' | 'objective' | 'acceptanceCriteria' | 'scopeIn' | 'scopeOut' | 'id',
     label: string,
     control: 'input' | 'textarea',
-  ): ReactElement => {
-    const controlId = `new-task-${key}`;
-    const common = {
-      id: controlId,
+  ): ReactElement =>
+    h(Field, {
+      key,
+      id: `new-task-${key}`,
+      label,
       value: fields[key],
       disabled: submitting,
-      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-        onFieldChange({ [key]: e.target.value } as Partial<NewTaskFields>),
-    };
-    return h(
-      'div',
-      { key, className: 'field' },
-      h('label', { htmlFor: controlId }, label),
-      control === 'input' ? h('input', { ...common, type: 'text' }) : h('textarea', common),
-    );
-  };
+      multiline: control === 'textarea',
+      onChange: (value: string) => onFieldChange({ [key]: value } as Partial<NewTaskFields>),
+    });
 
   return h(
-    'div',
-    { className: 'sheet-root' },
-    h('div', { className: 'sheet-overlay', 'aria-hidden': 'true', onClick: onClose }),
+    ModalDialog,
+    {
+      labelledBy: 'new-task-heading',
+      title: 'New task',
+      onClose,
+      className: 'new-task-content',
+      onSubmit: (e: { preventDefault: () => void }) => { e.preventDefault(); onSubmit(); },
+    },
+    h('p', { key: 'subtitle', className: 'sheet-subtitle' }, 'Pick a template to pre-fill the draft, then create it.'),
+    error
+      ? h('p', { key: 'error', role: 'alert', className: 'new-task-error' }, error)
+      : null,
     h(
-      'form',
-      {
-        className: 'new-task-content br-glass',
-        role: 'dialog',
-        'aria-modal': 'true',
-        'aria-labelledby': 'new-task-heading',
-        onSubmit: (e: React.FormEvent) => { e.preventDefault(); onSubmit(); },
-      },
+      'div',
+      { key: 'template', className: 'field' },
+      h('label', { htmlFor: 'new-task-template', className: 'field-label' }, 'Template'),
       h(
-        'div',
-        { className: 'sheet-head' },
-        h(
-          'div',
-          null,
-          h('h2', { id: 'new-task-heading' }, 'New task'),
-          h('p', { className: 'sheet-subtitle' }, 'Pick a template to pre-fill the draft, then create it.'),
-        ),
-        h(
-          'button',
-          { type: 'button', 'aria-label': 'Close new task dialog', className: 'sheet-close', onClick: onClose },
-          h(X, { size: 18, 'aria-hidden': 'true' }),
-        ),
+        'select',
+        {
+          id: 'new-task-template',
+          value: templateId,
+          disabled: submitting,
+          onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onTemplateChange(e.target.value),
+        },
+        h('option', { value: '' }, 'Blank task'),
+        templates.map((t) => h('option', { key: t.id, value: t.id }, `${t.title} — ${t.description}`)),
       ),
-      error
-        ? h('p', { key: 'error', role: 'alert', className: 'new-task-error' }, error)
+    ),
+    // OpenSpec change picker (R-U03b): every new task names its
+    // change. The select lists the project's changes (active first;
+    // archived labelled and disabled); the free-text input is the
+    // source of truth (typing a fresh name = a new change, created
+    // as a stub server-side), so the select mirrors the field when
+    // it names a listed change and otherwise sits on "New change…".
+    h(
+      'div',
+      { key: 'change', className: 'field' },
+      h('label', { htmlFor: 'new-task-change', className: 'field-label' }, 'OpenSpec change'),
+      h(
+        'select',
+        {
+          id: 'new-task-change',
+          'aria-label': 'OpenSpec change',
+          value:
+            (changes ?? []).some((c) => c.name === fields.changeName)
+              ? fields.changeName
+              : fields.changeName === ''
+                ? ''
+                : '__new__',
+          disabled: submitting,
+          onChange: (e: React.ChangeEvent<HTMLSelectElement>) => {
+            const v = e.target.value;
+            if (v === '__new__') onFieldChange({ changeName: '' });
+            else onFieldChange({ changeName: v });
+          },
+        },
+        h('option', { value: '' }, 'Pick a change…'),
+        ...(changes ?? []).map((c) =>
+          h(
+            'option',
+            { key: c.name, value: c.name, disabled: c.archived },
+            c.archived ? `${c.name} (archived)` : `${c.name} — ${c.ticked}/${c.total} ticked`,
+          ),
+        ),
+        h('option', { value: '__new__' }, 'New change…'),
+      ),
+      h('input', {
+        'aria-label': 'New change name',
+        placeholder: 'New change name (a-z, 0-9, -)',
+        value: fields.changeName,
+        disabled: submitting,
+        onChange: (e: React.ChangeEvent<HTMLInputElement>) => onFieldChange({ changeName: e.target.value }),
+      }),
+      h(
+        'label',
+        { htmlFor: 'new-task-spec-item', className: 'new-task-sublabel field-label' },
+        'tasks.md line id (optional)',
+      ),
+      h('input', {
+        id: 'new-task-spec-item',
+        placeholder: 'e.g. 1.3 (blank = next free id)',
+        value: fields.specItemId,
+        disabled: submitting,
+        onChange: (e: React.ChangeEvent<HTMLInputElement>) => onFieldChange({ specItemId: e.target.value }),
+      }),
+    ),
+    field('title', 'Title', 'input'),
+    field('objective', 'Objective', 'textarea'),
+    field('acceptanceCriteria', 'Acceptance criteria', 'textarea'),
+    field('scopeIn', 'Scope in (optional)', 'textarea'),
+    field('scopeOut', 'Scope out (optional)', 'textarea'),
+    field('id', 'Task id (generated when blank)', 'input'),
+    h(
+      'div',
+      { key: 'actions', className: 'new-task-actions' },
+      h(
+        'button',
+        { type: 'submit', className: btnClass('primary'), disabled: submitting },
+        submitting ? 'Creating…' : 'Create task',
+      ),
+      onSaveDraft
+        ? h(
+            'button',
+            { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onSaveDraft },
+            'Save as draft',
+          )
         : null,
       h(
-        'div',
-        { key: 'template', className: 'field' },
-        h('label', { htmlFor: 'new-task-template' }, 'Template'),
-        h(
-          'select',
-          {
-            id: 'new-task-template',
-            value: templateId,
-            disabled: submitting,
-            onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onTemplateChange(e.target.value),
-          },
-          h('option', { value: '' }, 'Blank task'),
-          templates.map((t) => h('option', { key: t.id, value: t.id }, `${t.title} — ${t.description}`)),
-        ),
-      ),
-      field('title', 'Title', 'input'),
-      field('objective', 'Objective', 'textarea'),
-      field('acceptanceCriteria', 'Acceptance criteria', 'textarea'),
-      field('scopeIn', 'Scope in (optional)', 'textarea'),
-      field('scopeOut', 'Scope out (optional)', 'textarea'),
-      field('id', 'Task id (generated when blank)', 'input'),
-      h(
-        'div',
-        { key: 'actions', className: 'new-task-actions' },
-        h(
-          'button',
-          { type: 'submit', className: btnClass('primary'), disabled: submitting },
-          submitting ? 'Creating…' : 'Create task',
-        ),
-        onSaveDraft
-          ? h(
-              'button',
-              { type: 'button', className: btnClass('secondary'), disabled: submitting, onClick: onSaveDraft },
-              'Save as draft',
-            )
-          : null,
-        h(
-          'button',
-          { type: 'button', disabled: submitting, onClick: onClose },
-          'Cancel',
-        ),
+        'button',
+        { type: 'button', disabled: submitting, onClick: onClose },
+        'Cancel',
       ),
     ),
   );

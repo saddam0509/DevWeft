@@ -84,8 +84,8 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
   try {
     const file = join(dir, 'devweft.db');
     const store: Store = openStore(file);
-    assert.equal(store.schemaVersion(), 16);
-    assert.equal(LATEST_SCHEMA_VERSION, 16);
+    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
+    assert.equal(LATEST_SCHEMA_VERSION, 17);
     store.insertTask({
       id: 'ctx1',
       projectId: 'p1',
@@ -111,6 +111,9 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
     assert.equal(row?.role, 'reviewer');
     assert.equal(row?.minContext, 64000);
     assert.equal(row?.requireReasoning, true);
+    // Migration 17 (R-U03b): pre-link rows read back standalone.
+    assert.equal(row?.changeName, null);
+    assert.equal(row?.specItemId, null);
     // Defaults for rows written without context: the v15 defaults backfill.
     store.insertTask({
       id: 'ctx2',
@@ -131,6 +134,7 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
       attempt: 0,
     });
     const plain = store.getTask('ctx2');
+    assert.equal(plain?.changeName, null, 'rows written without a link stay standalone');
     assert.equal(plain?.role, 'worker');
     assert.equal(plain?.minContext, null);
     assert.equal(plain?.requireReasoning, null);
@@ -145,9 +149,12 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
     raw.prepare('INSERT INTO tasks(id, project_id, objective, acceptance_criteria, status, attempt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('old1', 'p1', 'o', 'a', 'draft', 0, 1, 1);
     raw.close();
     const upgraded = openStore(oldFile);
-    assert.equal(upgraded.schemaVersion(), 16);
+    assert.equal(upgraded.schemaVersion(), LATEST_SCHEMA_VERSION);
     assert.equal(upgraded.getTask('old1')?.role, 'worker', 'pre-migration rows backfill the worker default');
     assert.equal(upgraded.getTask('old1')?.minContext, null);
+    // Migration 17: pre-link rows read back as standalone (null link).
+    assert.equal(upgraded.getTask('old1')?.changeName, null);
+    assert.equal(upgraded.getTask('old1')?.specItemId, null);
     upgraded.close();
 
     // A newer-than-known database is still refused after v15.

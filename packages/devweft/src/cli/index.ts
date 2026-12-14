@@ -80,6 +80,7 @@ Commands:
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
+  spec sync|link [--project <id>] [--change <name>]  OpenSpec checkbox sync + one-time legacy link (R-U03b)
   project add|list|remove <args> register, list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
   tui [--project <id>]         bounded live view (non-TTY stdout: bounded plain-lines replay, exits 0)
@@ -130,7 +131,8 @@ const COMMAND_USAGE: Record<string, string> = {
   serve: 'Usage: devweft serve [--remote-host <host>] [--port <n>]\n  Start the controller and loopback API (remote mode off by default).',
   status: 'Usage: devweft status [--project <id>]\n  Controller status (version + task counts).',
   tasks: 'Usage: devweft tasks --project <id>\n  List tasks (alias of `task list`).',
-  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n  Task lifecycle commands. `task plan` accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold.',
+  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold.',
+  spec: 'Usage: devweft spec sync|link [--project <id>] [--change <name>]\n  Reconcile OpenSpec checkboxes from the store (sync), or one-time migrate standalone tasks onto a change / the generated legacy-tasks change (link).',
   project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
   doctor: 'Usage: devweft doctor [--bundle]\n  Diagnose the installation.',
@@ -318,6 +320,9 @@ interface TaskView {
   branch?: string | null;
   attempt?: number;
   title?: string | null;
+  /** OpenSpec link (R-U03b): the change this task belongs to (nullable). */
+  changeName?: string | null;
+  specItemId?: string | null;
 }
 
 /**
@@ -549,6 +554,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'task': {
       return { code: await runTaskCommand(io, roots, args, { json, host, port }) };
+    }
+    case 'spec': {
+      // Loopback client only (ADR-017 single writer; R-U03b): the running
+      // controller owns the store; spec commands go through its API
+      // (the shared specsync module, UF-14).
+      const code = await runSpecCommand(io, roots, args, { json, host, port });
+      return { code };
     }
     case 'project': {
       // Loopback client only (ADR-017 single writer; M8-04): the running
@@ -848,7 +860,7 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
   }
 
   if (sub === 'plan') {
-    const p = parseSub(rest, ['project', 'id', 'title', 'objective', 'acceptance', 'scope-in', 'scope-out', 'depends-on', 'branch', 'base-ref', 'source-requirement', 'template']);
+    const p = parseSub(rest, ['project', 'id', 'title', 'objective', 'acceptance', 'scope-in', 'scope-out', 'depends-on', 'branch', 'base-ref', 'source-requirement', 'template', 'change', 'spec-item']);
     if ('error' in p) return usageError(io, p.error);
     const project = p.values.project as string | undefined;
     const id = (p.values.id as string | undefined) ?? p.positionals[0];
@@ -888,6 +900,25 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
     if (p.values['base-ref']) body.baseRef = p.values['base-ref'];
     if (p.values['source-requirement']) body.sourceRequirement = p.values['source-requirement'];
     if (p.values['depends-on']) body.dependencies = (p.values['depends-on'] as string).split(',').map((s) => s.trim()).filter(Boolean);
+    // OpenSpec link (R-U03b; UF-14): `--change` names the change the
+    // task belongs to (created as a stub when absent); `--spec-item`
+    // optionally names the tasks.md line id. The API boundary refuses a
+    // manual create without a changeName — standalone rows come only
+    // from the legacy migration — so the CLI requires `--change` here
+    // too, surfacing a usage error rather than a server 400.
+    const changeName = p.values.change as string | undefined;
+    if (!changeName || changeName.trim() === '') {
+      return subUsage(io, 'task plan', '--project <id> --id <id> --change <name> [--spec-item <id>] (a change name is required: every new task names its OpenSpec change)');
+    }
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(changeName.trim())) {
+      return subUsage(io, 'task plan', '--change <name> must match ^[a-z0-9][a-z0-9-]*$ (no separators, no "..")');
+    }
+    body.changeName = changeName.trim();
+    if (p.values['spec-item']) body.specItemId = p.values['spec-item'];
+    // Planning-start hint (R-U03b; DW-015): more than the configured
+    // untracked-files threshold in git ⇒ show the informational
+    // explanation. Informational only — planning proceeds either way.
+    await warnUntrackedIfOverThreshold(io, roots);
     const created = await client.request<{ task: TaskView }>('POST', '/v1/tasks', body);
     if (!created.ok) {
       io.stderr(`devweft task plan: ${created.message}\n`);
@@ -1066,6 +1097,135 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
   }
 
   return usageError(io, `unknown task subcommand "${sub}"`);
+}
+
+/**
+ * Planning-start untracked-files hint (R-U03b; DW-015; ADR-036): count
+ * untracked files in the current working-directory project tree via the
+ * shared specsync counter (git argv only, capped at threshold + 1) and,
+ * when over the configured threshold (default 20), print the settled
+ * informational explanation. Informational only — planning proceeds
+ * regardless; a non-git cwd or a failed count stays silent (the hint
+ * must never block a create).
+ */
+async function warnUntrackedIfOverThreshold(io: CliIo, roots: DataRoots): Promise<void> {
+  try {
+    const { countUntrackedFiles, UNTRACKED_PROMPT } = await import('../specsync/index.ts');
+    const threshold = await resolveUntrackedThreshold(io, roots);
+    const count = countUntrackedFiles(io.cwd, threshold);
+    if (count !== null && count > threshold) {
+      io.stderr(`note: ${count} untracked files in ${io.cwd} (threshold ${threshold}) — ${UNTRACKED_PROMPT}\n`);
+    }
+  } catch {
+    // The hint is best-effort: never let it fail the planning start.
+  }
+}
+
+/**
+ * Resolve the untracked-files threshold (project config value, default
+ * 20) from the cwd project file. Falls back to 20 on any read failure —
+ * the controller resolves authoritatively; this is only the hint.
+ * Mirrors `cli/config.ts` file discovery (nearest `.devweft/config.json`
+ * ancestor, else cwd) so `--project` and this hint read the same file.
+ */
+async function resolveUntrackedThreshold(io: CliIo, roots: DataRoots): Promise<number> {
+  try {
+    const { loadConfig } = await import('../config/index.ts');
+    const { existsSync } = await import('node:fs');
+    const { dirname, join, resolve } = await import('node:path');
+    const projectFileOf = (cwd: string): string => {
+      let dir = resolve(cwd);
+      for (;;) {
+        const candidate = join(dir, '.devweft', 'config.json');
+        if (existsSync(candidate)) return candidate;
+        const parent = dirname(dir);
+        if (parent === dir) return join(resolve(cwd), '.devweft', 'config.json');
+        dir = parent;
+      }
+    };
+    const cfg = loadConfig({ userFile: join(roots.config, 'config.json'), projectFile: projectFileOf(io.cwd) });
+    const v = cfg.get('untrackedFilesThreshold');
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 0) return v;
+  } catch {
+    // fall through to the default
+  }
+  return 20;
+}
+
+/**
+ * `devweft spec sync|link` (R-U03b; DW-003/DW-004; ADR-036): explicit
+ * OpenSpec checkbox sync and the one-time legacy link migration.
+ * Loopback client only (ADR-017): the running controller owns the
+ * store and the shared specsync module (UF-14); the CLI prints the
+ * per-change counts (and any conflicts/refusals) verbatim — it never
+ * recomputes a checkbox locally.
+ */
+async function runSpecCommand(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string | undefined; port?: number | undefined }): Promise<number> {
+  const sub = args[0] ?? '';
+  const rest = args.slice(1);
+  if (sub === '' || sub === '--help' || sub === '-h') {
+    io.stdout(`Usage: devweft spec sync|link [--project <id>] [--change <name>]\n  Reconcile OpenSpec checkboxes from the store (sync), or one-time migrate standalone tasks onto a change / the generated legacy-tasks change (link).\n\nExit codes:\n${EXIT_TABLE}\n`);
+    return sub === '' ? EXIT_USAGE : EXIT_OK;
+  }
+  if (sub !== 'sync' && sub !== 'link') {
+    return usageError(io, `unknown spec subcommand "${sub}"`);
+  }
+
+  const p = parseSub(rest, ['project', 'change']);
+  if ('error' in p) return usageError(io, p.error);
+  const project = (p.values.project as string | undefined) ?? p.positionals[0];
+  const changeName = p.values.change as string | undefined;
+  if (!project) return subUsage(io, `spec ${sub}`, '--project <id> [--change <name>] [--json]');
+  if (sub === 'sync' && changeName !== undefined && changeName.trim() !== '' && !/^[a-z0-9][a-z0-9-]*$/.test(changeName.trim())) {
+    return subUsage(io, 'spec sync', '--change <name> must match ^[a-z0-9][a-z0-9-]*$');
+  }
+  if (sub === 'link' && changeName !== undefined && changeName.trim() !== '' && !/^[a-z0-9][a-z0-9-]*$/.test(changeName.trim())) {
+    return subUsage(io, 'spec link', '--change <name> must match ^[a-z0-9][a-z0-9-]*$');
+  }
+
+  const clientOrCode = await connect(io, roots, opts.host, opts.port);
+  const client = asClient(clientOrCode);
+  if (!client) return clientOrCode as number;
+
+  if (sub === 'sync') {
+    const body: Record<string, unknown> = { projectId: project };
+    if (changeName !== undefined && changeName.trim() !== '') body.changeName = changeName.trim();
+    const res = await client.request<{ sync: { status: string; message?: string; changes: Array<{ name: string; archived: boolean; ticked: number; total: number }>; conflicts: Array<{ taskId: string; changeName: string; specItemId: string; reason: string }>; orphaned: string[] } }>('POST', '/v1/spec/sync', body);
+    if (!res.ok) {
+      io.stderr(`devweft spec sync: ${res.message}\n`);
+      return res.exitCode;
+    }
+    const out = res.value.sync;
+    if (opts.json) io.stdout(`${jsonLine(out)}\n`);
+    else {
+      io.stdout(`spec sync ${project}: ${out.status}${out.message ? ` — ${out.message}` : ''}\n`);
+      for (const c of out.changes) {
+        io.stdout(`  ${c.name}${c.archived ? ' (archived)' : ''}: ${c.ticked}/${c.total} ticked\n`);
+      }
+      for (const conflict of out.conflicts) {
+        io.stderr(`  conflict: task ${conflict.taskId} (${conflict.changeName}#${conflict.specItemId}) — ${conflict.reason}\n`);
+      }
+      if (out.orphaned.length > 0) io.stderr(`  orphaned lines (left in place): ${out.orphaned.join(', ')}\n`);
+    }
+    return out.status === 'refused' ? 1 : EXIT_OK;
+  }
+
+  // link: one-time migration. No `--change` ⇒ the generated
+  // `legacy-tasks` change (server resolves; empty string routes there).
+  const linkBody: Record<string, unknown> = { projectId: project };
+  if (changeName !== undefined && changeName.trim() !== '') linkBody.changeName = changeName.trim();
+  const res = await client.request<{ linked: string[]; legacy: string[] }>('POST', '/v1/spec/link', linkBody);
+  if (!res.ok) {
+    io.stderr(`devweft spec link: ${res.message}\n`);
+    return res.exitCode;
+  }
+  const { linked, legacy } = res.value;
+  if (opts.json) io.stdout(`${jsonLine({ linked, legacy })}\n`);
+  else {
+    io.stdout(`spec link ${project}: ${linked.length} linked${legacy.length > 0 ? `, ${legacy.length} still standalone (${legacy.join(', ')})` : ''}\n`);
+    if (legacy.length === 0 && linked.length === 0) io.stdout(`  (no standalone tasks in ${project})\n`);
+  }
+  return EXIT_OK;
 }
 
 async function runApprove(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string | undefined; port?: number | undefined }): Promise<number> {

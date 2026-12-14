@@ -162,7 +162,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-Q08a | Spec: challenges/labs/missions scales, PRIMM comprehension, CS fundamentals, productivity (`learning-scales-and-comprehension`) | Q | P2 | R-Q04 | Spec merged | EDU-02/06/12/13; IMPL 0154208b |
 | R-Q08b | Spec: Debug Lab, Architecture Lab, Failure Academy in disposable sandboxes (`learning-debug-and-failure-labs`) | Q | P2 | R-Q03, R-Q04 | Spec merged | EDU-05/07/08; IMPL 63c138a0 |
 | R-Q08c | Spec: personal knowledge base, spaced practice, multilingual/accessible, milestones (`learning-retention-and-knowledge`) | Q | P2 | R-Q04 | Spec merged | EDU-18/19/22/23; IMPL 4a7d8328 |
-| R-Q08d | Spec: playgrounds with Pyodide/Blockly/JupyterLite as optional packs (`learning-playgrounds`) | Q | P2 | R-Q04, R-N19 | Spec queued | EDU-03/06; OA-33 group A; IMPL c2ee1073 (replaced 156c6af1: worker switched to a non-approved model, stopped) |
+| R-Q08d | Spec: playgrounds with Pyodide/Blockly/JupyterLite as optional packs (`learning-playgrounds`) | Q | P2 | R-Q04, R-N19 | Spec merged | EDU-03/06; OA-33 group A; IMPL c2ee1073 (replaced 156c6af1: worker switched to a non-approved model, stopped) |
 | R-Q08e | Spec: learning-ai-engineering | Q | P3 | R-Q04 | Spec queued | IMPL ac5b926b |
 | R-Q08f | Spec: learning-collaboration-and-educator | Q | P3 | R-Q04 | Spec queued | IMPL 67a483c1 |
 | R-Q08g | Spec: learning-career-and-specialist | Q | P3 | R-Q04 | Spec queued | IMPL 25aba46e |

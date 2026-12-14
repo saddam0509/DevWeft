@@ -79,7 +79,7 @@ Every bundled component appears exactly once with its name, version, licence, so
 | is-in-ci | 2.0.0 | MIT | https://registry.npmjs.org/is-in-ci/-/is-in-ci-2.0.0.tgz | true |
 | katex | 0.18.10 | MIT | https://registry.npmjs.org/katex/-/katex-0.18.10.tgz | true |
 | khroma | 2.1.0 | NOASSERTION | https://registry.npmjs.org/khroma/-/khroma-2.1.0.tgz | true |
-| layout-base | 2.0.1 | MIT | https://registry.npmjs.org/layout-base/-/layout-base-2.0.1.tgz | true |
+| layout-base | 1.0.2 | MIT | https://registry.npmjs.org/layout-base/-/layout-base-1.0.2.tgz | true |
 | linkify-it | 6.1.0 | MIT | https://registry.npmjs.org/linkify-it/-/linkify-it-6.1.0.tgz | true |
 | lodash-es | 4.18.1 | MIT | https://registry.npmjs.org/lodash-es/-/lodash-es-4.18.1.tgz | true |
 | lucide-react | 1.89.0 | ISC | https://registry.npmjs.org/lucide-react/-/lucide-react-1.89.0.tgz | true |

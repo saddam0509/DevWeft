@@ -117,7 +117,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-H19 | Agents, Roles, Projects, Knowledge, Settings in the guide language; consistent eyebrows/tabs | H | P0 | R-H16 | Integrated | AREA / TAB eyebrows, roles table + inline editor, setup tables, ~/ paths; architect fixed gp-/gb- class collision after merge |
 | R-H20 | Web UI brand polish: logo icon + wordmark, glass back (owner 2026-12-14), DESIGN §03 status colours, spacing, motion | H | P0 | — | Integrated (6936337, d649e80) | IMPL aa61b7c2 / REVIEW 3cd46561 closed; owner install rebuilt |
 | R-N01 | Task lifecycle controls: cancel, hold, pause, retry, request changes, edit, delete (controller + API + Web) | H | P0 | — | In progress (OpenCode) | IMPL f7d3b67e / REVIEW a1570e64; new terminal status `cancelled` |
-| R-I06 | TUI Mission Control to the terminal design guide (tree, views 1–8, inspector, wordmark) | I | P0 | — | In progress (OpenCode) | IMPL 5707ae25 / REVIEW 8e17d6f3 |
+| R-I06 | TUI Mission Control to the terminal design guide (tree, views 1–8, inspector, wordmark) | I | P0 | — | Integrated | IMPL 5707ae25 / REVIEW 8e17d6f3 |
 | R-N06 | Functional audit of every Web UI control (report only) | H | P0 | — | Integrated (c58f5c6) | defects feed R-N07 |
 | R-N02 | Web accounts + architect leadership (unused /v1/accounts, /v1/quota, leadership APIs) | H | P1 | R-H20 | Integrated | IMPL d779820e / REVIEW 77fbf167 |
 | R-N03 | Web project detail: Git remote/GitHub, push, onboarding, remove (unused APIs) | H | P1 | R-H20 | In progress (OpenCode) | IMPL 3afd77be / REVIEW 2a7d4812 |

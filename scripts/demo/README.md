@@ -25,6 +25,7 @@ paths and your live platform home are always refused.
 Options:
 
 - `--seed <n>` — deterministic seed (default `1`); same seed + same clock
+- `--epoch <iso|now-<N>h>`: the demo window start (default: the fixed 2026-12-15T08:00Z, for determinism). Events span about 16 h, so `--epoch now-16h` makes ages read naturally on a live review install.
   reproduces identical ids, timestamps and counts.
 
 The demo home is disposable scratch data — never point it at your real home.

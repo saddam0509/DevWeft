@@ -6,7 +6,7 @@
 // Store, createController lifecycle methods, createEvidenceStore,
 // KnowledgeIndex.sync and the accounts helpers — never hand-written rows.
 //
-//   node scripts/demo/seed.ts --home <dir> [--force] [--seed <n>]
+//   node scripts/demo/seed.ts --home <dir> [--force] [--seed <n>] [--epoch <iso|now-<N>h>]
 //
 // Deterministic: fixed epoch + seed-derived offsets. Offline: no network, no
 // model calls, no credentials. See openspec/changes/demo-workspace-seed/.
@@ -32,6 +32,8 @@ export interface SeedDemoHomeOptions {
   home: string;
   force?: boolean;
   seed?: number;
+  /** Demo window start (ms). Default: the fixed DEFAULT_EPOCH, for determinism. */
+  epoch?: number;
 }
 
 export interface SeedSummary {
@@ -44,7 +46,7 @@ export interface SeedSummary {
 }
 
 /** Fixed epoch: the demo window opens 2026-12-15T08:00:00Z. */
-const EPOCH = Date.parse('2026-12-15T08:00:00Z');
+const DEFAULT_EPOCH = Date.parse('2026-12-15T08:00:00Z');
 const HOUR = 3_600_000;
 /** Far-future lease TTL for seeded live work (survives serve ticks, D4). */
 const LONG_TTL_MS = 7 * 24 * HOUR;
@@ -554,6 +556,7 @@ function guardHome(home: string, force: boolean): string {
 export function seedDemoHome(options: SeedDemoHomeOptions): SeedSummary {
   const home = guardHome(options.home, options.force ?? false);
   const seed = options.seed ?? 1;
+  const EPOCH = options.epoch ?? DEFAULT_EPOCH;
   const roots = Platform.paths({ home });
   Platform.ensureRoots(roots);
 
@@ -636,6 +639,7 @@ export function main(argv: string[]): number {
   let home: string | undefined;
   let force = false;
   let seed = 1;
+  let epoch: number | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--home') {
@@ -650,9 +654,19 @@ export function main(argv: string[]): number {
         return 2;
       }
       seed = n;
+    } else if (arg === '--epoch') {
+      // 'now-<N>h' anchors the window N hours back; events span ~16 h, so now-16h ends it near the present (owner review installs).
+      const v = argv[++i] ?? '';
+      const rel = /^now-(\d{1,3})h$/.exec(v);
+      const t = rel ? Date.now() - Number(rel[1]) * 3600_000 : Date.parse(v);
+      if (!Number.isFinite(t)) {
+        process.stderr.write(`seed: --epoch needs an ISO time or now-<N>h, got "${v}"\n`);
+        return 2;
+      }
+      epoch = t;
     } else if (arg === '--help' || arg === '-h') {
       process.stdout.write(
-        'Usage: node scripts/demo/seed.ts --home <dir> [--force] [--seed <n>]\n' +
+        'Usage: node scripts/demo/seed.ts --home <dir> [--force] [--seed <n>] [--epoch <iso|now-<N>h>]\n' +
           'Fills a disposable demo DEVWEFT_HOME (see scripts/demo/README.md).\n',
       );
       return 0;
@@ -666,7 +680,7 @@ export function main(argv: string[]): number {
     return 2;
   }
   try {
-    const summary = seedDemoHome({ home, force, seed });
+    const summary = seedDemoHome({ home, force, seed, ...(epoch === undefined ? {} : { epoch }) });
     const lines = Object.keys(summary.byStatus)
       .sort()
       .map((s) => `  ${s}: ${summary.byStatus[s]}`)

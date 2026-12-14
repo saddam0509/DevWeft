@@ -173,6 +173,22 @@ test('seedDemoHome is deterministic for the same seed', () => {
   }
 });
 
+test('seedDemoHome --epoch shifts the whole demo window; default stays fixed', () => {
+  const homeA = mkdtempSync(join(tmpdir(), 'devweft-demo-ep-a-'));
+  const homeB = mkdtempSync(join(tmpdir(), 'devweft-demo-ep-b-'));
+  try {
+    const a = seedDemoHome({ home: homeA, seed: 3 });
+    const epoch = Date.parse('2030-01-01T00:00:00Z');
+    const b = seedDemoHome({ home: homeB, seed: 3, epoch });
+    assert.deepEqual(b.byStatus, a.byStatus);
+    assert.ok(a.firstEventAt < epoch, 'default epoch is the fixed 2026 window');
+    assert.ok(b.firstEventAt >= epoch && b.lastEventAt <= epoch + 24 * 3_600_000, 'window starts at --epoch');
+  } finally {
+    rmSync(homeA, { recursive: true, force: true });
+    rmSync(homeB, { recursive: true, force: true });
+  }
+});
+
 test('seedDemoHome refuses a non-empty home without --force and writes nothing', () => {
   const home = mkdtempSync(join(tmpdir(), 'devweft-demo-refuse-'));
   try {

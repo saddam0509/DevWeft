@@ -74,6 +74,21 @@ test('every project-scoped row carries project_id and schema refuses missing pro
   store.close();
 });
 
+test('newestFirst returns the tail window in descending id order (R-U04b re-review)', () => {
+  const store = openStore(':memory:');
+  const ids: number[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    ids.push(store.appendEvent({ projectId: 'p1', kind: `test.e${i}`, actor: 'tester' }));
+  }
+  // Ascending (default) with a limit takes the OLDEST rows.
+  const head = store.listEvents({ projectId: 'p1', limit: 2 });
+  assert.deepEqual(head.map((e) => e.id), [ids[0], ids[1]]);
+  // newestFirst with the same limit takes the TAIL (newest) rows.
+  const tail = store.listEvents({ projectId: 'p1', limit: 2, newestFirst: true });
+  assert.deepEqual(tail.map((e) => e.id), [ids[5], ids[4]]);
+  store.close();
+});
+
 test('foreign keys refuse rows for missing tasks (scenario: Foreign-key violations are refused)', () => {
   const store = openStore(':memory:');
   assert.throws(() => store.addTaskDep({ projectId: 'p1', taskId: 'nope', dependsOnTaskId: 'alsono' }), /FOREIGN KEY/);

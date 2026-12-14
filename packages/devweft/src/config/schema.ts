@@ -31,7 +31,8 @@ export type ConfigKey =
   | 'discoveryMagpiePort'
   | 'discoveryOllamaPort'
   | 'discoveryLmstudioPort'
-  | 'roles';
+  | 'roles'
+  | 'editor.command';
 
 export type TrustDirection =
   | { kind: 'set-subset' }
@@ -99,6 +100,10 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // RolesConfig; default reproduces today's ranked-eligible behaviour.
   // Project files may only tighten (roles-tighten, resolve.ts D3).
   { key: 'roles', kind: 'roles', default: defaultRolesConfig(), trust: { kind: 'roles-tighten' } },
+  // project-files-and-overview D6: the editor argv for "Open in editor".
+  // user-only: it is spawned with shell:false, so a repository file must
+  // never be able to aim it (same direction as gatewayBaseUrl).
+  { key: 'editor.command', kind: 'string', default: '', trust: { kind: 'user-only' } },
 ];
 
 export const KEY_SPEC_MAP: ReadonlyMap<string, KeySpec> = new Map(KEY_SPECS.map((s) => [s.key, s]));

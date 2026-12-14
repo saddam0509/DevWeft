@@ -54,6 +54,7 @@ export function tokenEconomizerPathIsSymlink(p: string): boolean {
   }
 }
 import { createApiServer, createSeaUiAssetSource } from '../api/index.ts';
+import { createProjectFiles } from '../projectfiles/index.ts';
 import { parseNoticesEntries, readNoticesText } from './about.ts';
 import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, TaskTemplatesSeam } from '../api/index.ts';
 import { getTemplate as getBundledTemplate, listTemplates as listBundledTemplates } from '../task-templates/index.ts';
@@ -3128,6 +3129,16 @@ export class ServeHandler implements TaskCommandHandler {
     return this;
   }
 
+  /** The handler's vault service (project-files seam; read-only callers). */
+  getVaultService(): VaultService {
+    return this.vaultService;
+  }
+
+  /** The handler's resolved config (project-files seam reads). */
+  getConfig(): Config {
+    return this.config;
+  }
+
   /** The handler's current quota view over its own store (read-only). */
   async quotaView(): Promise<QuotaViewRow[]> {
     return buildQuotaView(this.store, this.quotaReaders, Date.now());
@@ -3296,6 +3307,14 @@ export class ServeHandler implements TaskCommandHandler {
     freeRuns: number;
     paidRuns: number;
     architects: Array<{ projectId: string; holder: string | null; epoch: number; expiresAt: string; renewedAt: string; live: boolean }>;
+    overview: {
+      projectId: string | null;
+      reviewQueue: { count: number; oldestAgeMs: number | null } | null;
+      firstPassRate: { passed: number; decided: number } | null;
+      workerUtilisation: { active: number; capacity: number | null } | null;
+      freeQuotaHeadroom: Array<{ accountId: string; remaining: number | null; unit: string | null }> | null;
+      integrations: { today: number | null; trend: Array<{ day: string; count: number }> } | null;
+    };
     tokenEconomizer?: Array<{
       projectId: string;
       host: string;
@@ -3443,6 +3462,12 @@ export class ServeHandler implements TaskCommandHandler {
         ...(s.reason ? { reason: s.reason } : {}),
       }));
 
+    // --- Shared overview KPIs (project-files-and-overview D1/D2) ---
+    // Computed here, read-only, from stored controller data only. Every
+    // unsourced value stays null; `taskCounts` is never duplicated inside
+    // `overview`. The tile set is identical for Web UI and TUI (UF-14).
+    const overview = this.buildOverview(now, allTasks, quotaRows, snapshot, overlays);
+
     // R-H04: the stored per-project architect lease, verbatim (epoch =
     // fencing token). Projects without a lease row are omitted.
     const architects = this.store.listLeadershipLeases()
@@ -3464,8 +3489,148 @@ export class ServeHandler implements TaskCommandHandler {
       freeRuns,
       paidRuns,
       architects,
+      overview,
       ...(tokenEconomizer ? { tokenEconomizer } : {}),
       ...(egmReview.length > 0 ? { egmReview } : {}),
+    };
+  }
+
+  /**
+   * The shared overview KPIs (D2): review-queue age from the latest
+   * `transition` event to `awaiting-review` per task; first-pass from
+   * recorded `reviews` verdicts (first recorded verdict decides);
+   * utilisation = leased/running count with the live `capacity()` probe
+   * or null (never an invented denominator); free-quota headroom from
+   * the quota view filtered by free price class; integrations today +
+   * trailing-14-day trend from `integration-recorded` events.
+   */
+  private buildOverview(
+    now: number,
+    allTasks: Array<{ id: string; projectId: string; title: string | null; status: string; attempt: number }>,
+    quotaRows: QuotaViewRow[],
+    snapshot: Map<string, ModelEntry>,
+    overlays: Map<string, string>,
+  ): {
+    projectId: string | null;
+    reviewQueue: { count: number; oldestAgeMs: number | null } | null;
+    firstPassRate: { passed: number; decided: number } | null;
+    workerUtilisation: { active: number; capacity: number | null } | null;
+    freeQuotaHeadroom: Array<{ accountId: string; remaining: number | null; unit: string | null }> | null;
+    integrations: { today: number | null; trend: Array<{ day: string; count: number }> } | null;
+  } {
+    const dayKey = (ms: number): string => {
+      const d = new Date(ms);
+      const m = `${d.getMonth() + 1}`.padStart(2, '0');
+      const day = `${d.getDate()}`.padStart(2, '0');
+      return `${d.getFullYear()}-${m}-${day}`;
+    };
+    const allEvents = this.store.listEvents({ limit: 100000 });
+
+    // Review queue: tasks currently in awaiting-review, aged from their
+    // latest transition into that state.
+    const queueTasks = allTasks.filter((t) => t.status === 'awaiting-review');
+    let oldestAgeMs: number | null = null;
+    if (queueTasks.length > 0) {
+      const latestToReview = new Map<string, number>();
+      for (const e of allEvents) {
+        if (e.kind !== 'transition' || e.taskId === null) continue;
+        const p = (e.payload ?? {}) as { to?: unknown };
+        if (p.to !== 'awaiting-review') continue;
+        const prev = latestToReview.get(e.taskId);
+        if (prev === undefined || e.createdAt > prev) latestToReview.set(e.taskId, e.createdAt);
+      }
+      for (const t of queueTasks) {
+        const at = latestToReview.get(t.id);
+        if (at === undefined) continue;
+        const age = Math.max(0, now - at);
+        if (oldestAgeMs === null || age > oldestAgeMs) oldestAgeMs = age;
+      }
+    }
+    const reviewQueue = queueTasks.length > 0 ? { count: queueTasks.length, oldestAgeMs } : null;
+
+    // First-pass: the first recorded verdict per task decides. A fail on
+    // any attempt counts as not-first-pass (the first verdict decides).
+    const firstVerdict = new Map<string, string>();
+    for (const review of this.store.listReviews()) {
+      if (review.verdict === null) continue;
+      const prev = firstVerdict.get(review.taskId);
+      if (prev === undefined) firstVerdict.set(review.taskId, review.verdict);
+    }
+    let passed = 0;
+    for (const verdict of firstVerdict.values()) {
+      if (verdict === 'pass') passed += 1;
+    }
+    const firstPassRate = firstVerdict.size > 0 ? { passed, decided: firstVerdict.size } : null;
+
+    // Worker utilisation: active = leased/running tasks (the dashboard
+    // `agents` set); capacity = live probe or null — the tile stays
+    // visible either way and no ratio is ever invented.
+    const active = allTasks.filter((t) => t.status === 'leased' || t.status === 'running').length;
+    let capacity: number | null = null;
+    try {
+      const controller = this.controllerForDispatch() as unknown as {
+        capacity?: () => { workers: number; reasons: string[] };
+      };
+      const cap = controller.capacity?.();
+      if (cap && typeof cap.workers === 'number' && Number.isFinite(cap.workers)) capacity = cap.workers;
+    } catch {
+      capacity = null;
+    }
+    const workerUtilisation = { active, capacity };
+
+    // Free-quota headroom: quota rows whose provider/model is free under
+    // the catalogue+overlay price class. Reported figures only; an
+    // account with no reader reports null members, never an estimate.
+    const accounts = this.store.listAccounts();
+    if (accounts.length === 0) {
+      // No accounts at all: no headroom data exists.
+    }
+    const freeQuotaHeadroom: Array<{ accountId: string; remaining: number | null; unit: string | null }> = [];
+    for (const row of quotaRows) {
+      const entries = [...snapshot.entries()].filter(([key]) => key.startsWith(`${row.provider}/`));
+      const isFree = entries.some(([key, entry]) => {
+        const model = key.slice(row.provider.length + 1);
+        const access = overlays.get(key) ?? overlays.get(row.provider) ?? undefined;
+        void model;
+        return priceClass(entry, access) === 'free';
+      });
+      if (!isFree) continue;
+      freeQuotaHeadroom.push({
+        accountId: row.id,
+        remaining: row.remaining.state === 'reported' ? row.remaining.remaining : null,
+        unit: row.remaining.state === 'reported' ? row.remaining.unit : null,
+      });
+    }
+    freeQuotaHeadroom.sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0));
+
+    // Integrations: today + trailing 14 days from integration-recorded
+    // events (the merge audit stream; the table is not separately read).
+    const integrationEvents = allEvents.filter((e) => e.kind === 'integration-recorded');
+    let integrations: { today: number | null; trend: Array<{ day: string; count: number }> } | null = null;
+    if (integrationEvents.length > 0 || this.store.listProjects().length > 0) {
+      const trend: Array<{ day: string; count: number }> = [];
+      for (let i = 13; i >= 0; i -= 1) {
+        trend.push({ day: dayKey(now - i * 24 * 60 * 60 * 1000), count: 0 });
+      }
+      const byDay = new Map(trend.map((t) => [t.day, t]));
+      let today = 0;
+      const todayKey = dayKey(now);
+      for (const e of integrationEvents) {
+        const key = dayKey(e.createdAt);
+        const row = byDay.get(key);
+        if (row) row.count += 1;
+        if (key === todayKey) today += 1;
+      }
+      integrations = { today, trend };
+    }
+
+    return {
+      projectId: null,
+      reviewQueue,
+      firstPassRate,
+      workerUtilisation,
+      freeQuotaHeadroom: freeQuotaHeadroom.length > 0 ? freeQuotaHeadroom : null,
+      integrations,
     };
   }
 
@@ -5031,6 +5196,22 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       dashboard: {
         dashboard: () => activeHandler.dashboardView(),
       },
+      // project-files-and-overview (UF-12): LOCAL-scope files surface over
+      // the handler's store/vault/config. The port enforces membership,
+      // containment, preview caps and the config-gated editor spawn; the
+      // api layer only owns admission and the envelope.
+      projectFiles: (() => {
+        const port = createProjectFiles({
+          store,
+          vaultSecrets: () => activeHandler.getVaultService().vaultSecrets(),
+          editorCommand: () => (activeHandler.getConfig().get('editor.command') as string) ?? '',
+        });
+        return {
+          list: (input: { projectId: string; after: string | null }) => port.list(input.projectId, input.after),
+          preview: (input: { projectId: string; path: string }) => port.preview(input.projectId, input.path),
+          open: (input: { projectId: string; path: string; actor: string }) => port.openInEditor(input),
+        };
+      })(),
       // M10-01 (ADR-042): agent plugin catalogue + consent-gated install.
       // The api layer already refused remote/under-scoped principals;
       // the seam re-checks the human gate before running anything.

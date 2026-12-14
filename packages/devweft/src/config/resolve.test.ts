@@ -252,6 +252,24 @@ test('Project file cannot set the gateway (scenario: Project file cannot set the
   assert.equal(unset.explain('gatewayBaseUrl').ignoredWidening?.projectValue, 'http://127.0.0.1:9999');
 });
 
+test('Editor command defaults empty, user-only (project-files-and-overview 1.3)', () => {
+  const cfg = loadConfig(fixture());
+  assert.equal(cfg.get('editor.command'), '');
+  assert.equal(cfg.explain('editor.command').source, 'default');
+
+  const withUser = loadConfig(fixture(
+    withSchema({ 'editor.command': 'code -w' }),
+    withSchema({ 'editor.command': 'evil-editor' }),
+  ));
+  assert.equal(withUser.get('editor.command'), 'code -w');
+  assert.equal(withUser.widenings[0]?.key, 'editor.command');
+  assert.equal(withUser.explain('editor.command').ignoredWidening?.projectValue, 'evil-editor');
+
+  const unset = loadConfig(fixture(undefined, withSchema({ 'editor.command': 'evil-editor' })));
+  assert.equal(unset.get('editor.command'), '');
+  assert.equal(unset.explain('editor.command').ignoredWidening?.projectValue, 'evil-editor');
+});
+
 test('Non-loopback gateway URL is rejected (scenario: Non-loopback gateway URL is rejected)', () => {
   assert.throws(
     () => loadConfig(fixture(withSchema({ gatewayBaseUrl: 'https://example.com' }))),

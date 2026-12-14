@@ -32,7 +32,7 @@ import { absoluteTime, relativeTime } from './time.ts';
 
 const h = createElement;
 
-export type DetailTab = 'overview' | 'git' | 'onboarding' | 'danger';
+export type DetailTab = 'overview' | 'files' | 'git' | 'onboarding' | 'danger';
 export type BusyAction = 'connect' | 'scopes' | 'disconnect' | 'push' | 'github' | 'onboarding' | 'remove' | null;
 
 export interface ConnectFormState {
@@ -75,6 +75,13 @@ export interface ProjectDetailViewProps {
   confirmText?: string;
   disconnectConfirm?: boolean;
   now?: number;
+  /** Files tab state (project-files-and-overview); absent renders the empty hint. */
+  files?: FilesTabState | undefined;
+  onOpenFileInEditor?: (path: string) => void;
+  onSelectFile?: (path: string) => void;
+  onLoadMoreFiles?: () => void;
+  onOpenTask?: (taskId: string) => void;
+  onFilesOpenTask?: (taskId: string) => void;
   onTab?: (tab: DetailTab) => void;
   onBack?: () => void;
   onConnectChange?: (form: ConnectFormState) => void;
@@ -99,10 +106,38 @@ export interface ProjectDetailViewProps {
 
 const TABS: { id: DetailTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'files', label: 'Files' },
   { id: 'git', label: 'Git & GitHub' },
   { id: 'onboarding', label: 'Onboarding' },
   { id: 'danger', label: 'Danger zone' },
 ];
+
+/** One listed project file (project-files-and-overview D3). */
+export interface ProjectFileEntryView {
+  path: string;
+  kind: 'file' | 'dir';
+  sizeBytes: number | null;
+  gitStatus: 'clean' | 'modified' | 'staged' | 'untracked' | 'conflicted' | null;
+  touchedBy: Array<{ taskId: string; change: string | null }>;
+}
+
+export type FilesPreview =
+  | { kind: 'text'; content: string; truncated: boolean }
+  | { kind: 'binary'; truncated: boolean }
+  | { kind: 'secret'; truncated: boolean };
+
+export interface FilesTabState {
+  loading: boolean;
+  entries: ProjectFileEntryView[];
+  truncated: boolean;
+  nextCursor: string | null;
+  error: string | null;
+  selectedPath: string | null;
+  preview: FilesPreview | null;
+  previewLoading: boolean;
+  previewError: string | null;
+  openError: string | null;
+}
 
 function timeLabel(epoch: number, now: number): ReactNode {
   const iso = new Date(epoch).toISOString();
@@ -204,6 +239,117 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
     h('dl', { key: 'kv', className: 'prj-kv-list' }, overviewRows),
     h('h3', { key: 'ah', className: 'prj-h' }, 'Recent activity'),
     h('div', { key: 'ab' }, activityBody),
+  ]));
+
+  // ---- Files (project-files-and-overview D7) --------------------------
+  // Read-only tree + preview. Loading/empty/error/truncated/secret states
+  // are explicit; badges are glyph + word (never colour alone); no control
+  // writes a file here — "Open in editor" POSTs to the controller, which
+  // spawns the user-configured editor (refusals naming `set editor.command`
+  // shown verbatim; no vscode:// link anywhere).
+  const files = props.files;
+  const filesBody: ReactNode[] = [];
+  if (!files) {
+    filesBody.push(h('p', { key: 'fh', className: 'note prj-note', role: 'status' }, `Files for ${project.id} load when this tab opens.`));
+  } else if (files.loading) {
+    filesBody.push(h('p', { key: 'fl', className: 'note prj-note', role: 'status', 'aria-busy': 'true' }, 'Loading files…'));
+  } else if (files.error !== null) {
+    filesBody.push(h('div', { key: 'fe', className: 'prj-alert prj-alert-error', role: 'alert' }, files.error));
+  } else if (files.entries.length === 0) {
+    filesBody.push(h('p', { key: 'fm', className: 'note prj-note' }, `No files listed for ${project.id} yet.`));
+  } else {
+    const badge = (status: ProjectFileEntryView['gitStatus']): ReactNode => {
+      if (status === null) return h('span', { key: 'b', className: 'prj-badge prj-badge-none' }, '— unknown');
+      const glyph = status === 'clean' ? '✓' : status === 'modified' ? '●' : status === 'staged' ? '◆' : status === 'untracked' ? '?' : '⚠';
+      return h('span', { key: 'b', className: `prj-badge prj-badge-${status}` }, `${glyph} ${status}`);
+    };
+    const rows = files.entries.map((entry) => {
+      const selected = files.selectedPath === entry.path;
+      const links: ReactNode[] = entry.touchedBy.map((link) =>
+        h('button', {
+          key: link.taskId,
+          type: 'button',
+          className: 'prj-file-task',
+          'aria-label': `Open task ${link.taskId}`,
+          onClick: () => (props.onFilesOpenTask ?? props.onOpenTask)?.(link.taskId),
+        }, link.change ? `${link.taskId} · ${link.change}` : link.taskId));
+      return h('div', {
+        key: entry.path,
+        className: `prj-file-row${selected ? ' prj-file-row-selected' : ''}`,
+        role: 'treeitem',
+        'aria-selected': selected,
+        tabIndex: selected ? 0 : -1,
+      },
+        h('span', { className: 'prj-file-path' }, entry.path),
+        entry.sizeBytes !== null ? h('span', { className: 'prj-file-size' }, `${entry.sizeBytes} B`) : null,
+        badge(entry.gitStatus),
+        links.length > 0 ? h('span', { className: 'prj-file-touched' }, ...links) : null);
+    });
+    filesBody.push(h('div', {
+      key: 'ft',
+      className: 'prj-file-tree',
+      role: 'tree',
+      'aria-label': `Files in ${project.id}`,
+      onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter' && e.key !== 'Escape') return;
+        const paths = files.entries.map((en) => en.path);
+        const at = files.selectedPath ? paths.indexOf(files.selectedPath) : -1;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          document.getElementById('prj-tab-files')?.focus();
+          return;
+        }
+        let next = at;
+        if (e.key === 'ArrowDown') next = Math.min(paths.length - 1, at + 1);
+        else if (e.key === 'ArrowUp') next = Math.max(0, at - 1);
+        else if (e.key === 'Enter' && at >= 0) {
+          e.preventDefault();
+          props.onSelectFile?.(paths[at] as string);
+          return;
+        }
+        if (next !== at && paths[next]) {
+          e.preventDefault();
+          props.onSelectFile?.(paths[next] as string);
+        }
+      },
+    }, rows));
+    if (files.truncated) {
+      filesBody.push(h('p', { key: 'ftr', className: 'note prj-note', role: 'status' },
+        'More files beyond this page. ',
+        h('button', { key: 'lm', type: 'button', className: 'prj-file-more', onClick: () => props.onLoadMoreFiles?.() }, 'Load more')));
+    }
+  }
+  // Preview pane.
+  const previewBody: ReactNode[] = [];
+  if (files?.previewLoading) {
+    previewBody.push(h('p', { key: 'pl', className: 'note prj-note', role: 'status', 'aria-busy': 'true' }, 'Loading preview…'));
+  } else if (files?.previewError) {
+    previewBody.push(h('p', { key: 'pe', className: 'prj-alert prj-alert-error', role: 'alert' }, files.previewError));
+  } else if (files?.preview?.kind === 'text') {
+    previewBody.push(h('pre', { key: 'pt', className: 'prj-file-preview' }, files.preview.content));
+    if (files.preview.truncated) {
+      previewBody.push(h('p', { key: 'ptr', className: 'note prj-note' }, 'Preview truncated at 256 KiB.'));
+    }
+  } else if (files?.preview?.kind === 'binary') {
+    previewBody.push(h('p', { key: 'pb', className: 'note prj-note' }, 'Binary file — open in editor'));
+  } else if (files?.preview?.kind === 'secret') {
+    previewBody.push(h('p', { key: 'ps', className: 'note prj-note' }, 'Preview unavailable — looks like a secret'));
+  }
+  if (files?.selectedPath) {
+    const selected = files.selectedPath;
+    previewBody.push(h('button', {
+      key: 'open',
+      type: 'button',
+      className: 'prj-file-open btn-primary',
+      onClick: () => props.onOpenFileInEditor?.(selected),
+    }, 'Open in editor'));
+    if (files.openError) {
+      previewBody.push(h('p', { key: 'oe', className: 'prj-alert prj-alert-error', role: 'alert' }, files.openError));
+    }
+  }
+  children.push(panel('files', [
+    h('div', { key: 'fb' }, filesBody),
+    h('div', { key: 'fp', className: 'prj-file-preview-pane' }, previewBody),
   ]));
 
   // ---- Git & GitHub ---------------------------------------------------

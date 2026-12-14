@@ -127,6 +127,7 @@ import {
   type TuiViewId,
 } from './model.ts';
 import type { TuiTaskRow } from './model.ts';
+import { overviewKpiRowsFromDashboard } from './dashboard.ts';
 
 test('delivered events flip connecting to connected (scenario: Stream resume and connection state)', () => {
   let state = createTuiModel();
@@ -1184,6 +1185,61 @@ test('header shows epoch only for a live lease of the selected project (R-I03)',
   assert.equal(architectHeaderText({ ...s, projectId: 'p2' }, false), '');
   assert.equal(architectHeaderText({ ...s, projectId: 'p9' }, false), '');
   assert.doesNotMatch(rowText(headerRow({ ...s, projectId: 'p2' }, 140, 0)), /epoch/);
+});
+
+// project-files-and-overview task 4.1: the TUI consumes the shared server
+// overview verbatim — KPI rows render the server values; without a
+// payload (older controllers) no KPI line appears at all (honest absence).
+test('overview KPIs render verbatim from the server payload (task 4.1)', () => {
+  const payload = {
+    projectId: null,
+    reviewQueue: { count: 2, oldestAgeMs: 3_600_000 },
+    firstPassRate: { passed: 3, decided: 4 },
+    workerUtilisation: { active: 2, capacity: null },
+    freeQuotaHeadroom: [{ accountId: 'acct-free', remaining: 40, unit: 'requests' }],
+    integrations: { today: 1, trend: [{ day: '2026-12-15', count: 1 }] },
+  };
+  const { overview } = overviewKpiRowsFromDashboard({ agents: [], providers: [], taskCounts: {}, freeRuns: 0, paidRuns: 0, overview: payload });
+  // Verbatim: every member passes through; the server's `projectId` is the
+  // only field the TUI reading drops (it never renders it).
+  assert.deepEqual(overview, {
+    reviewQueue: payload.reviewQueue,
+    firstPassRate: payload.firstPassRate,
+    workerUtilisation: payload.workerUtilisation,
+    freeQuotaHeadroom: payload.freeQuotaHeadroom,
+    integrations: payload.integrations,
+  });
+
+  let s = setDashboard(createTuiModel(), [], [], { overview });
+  s = setTasks(s, [{ id: 't1', status: 'awaiting-review', attempt: 1 } as never]);
+  const line = frameLines(s, 200, 40, 0).join('\n');
+  assert.match(line, /oldest review 1h 0m \(2 waiting\) · first-pass 3\/4 · workers 2 \(cap —\)/);
+  assert.match(line, /free quota acct-free 40 requests/);
+  assert.match(line, /integrated today 1/);
+
+  // Unsourced KPIs read `—`, never a fabricated value.
+  const { overview: sparse } = overviewKpiRowsFromDashboard({
+    agents: [], providers: [], freeRuns: 0, paidRuns: 0,
+    overview: {
+      projectId: null, reviewQueue: null, firstPassRate: null,
+      workerUtilisation: { active: 0, capacity: null },
+      freeQuotaHeadroom: null, integrations: null,
+    },
+  });
+  const line2 = frameLines(setDashboard(createTuiModel(), [], [], { overview: sparse }), 200, 40, 0).join('\n');
+  assert.match(line2, /oldest review — · first-pass — · workers 0 \(cap —\)/);
+  assert.match(line2, /free quota —/);
+  assert.match(line2, /integrated today —/);
+});
+
+test('absent overview (older controller) renders no KPI line (task 4.1)', () => {
+  assert.equal(overviewKpiRowsFromDashboard({ agents: [], providers: [] }).overview, null);
+  assert.equal(overviewKpiRowsFromDashboard(null).overview, null);
+  assert.equal(overviewKpiRowsFromDashboard('junk').overview, null);
+
+  const s = setDashboardUnavailable(createTuiModel());
+  const line = frameLines(s, 120, 28, 0).join('\n');
+  assert.doesNotMatch(line, /oldest review|first-pass|integrated today/);
 });
 
 test('live log paths are relative even when the checkout path was not probed (R-H09)', () => {

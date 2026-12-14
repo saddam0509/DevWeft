@@ -324,3 +324,97 @@ test('dashboard without architects still validates as live (older controllers)',
     assert.equal(mod.DASHBOARD_FIXTURE.architects?.length, 1);
   });
 });
+
+// project-files-and-overview D7: shared overview KPIs render verbatim from
+// the server payload. Five tiles, `—` for null members, capacity `—`
+// without a probe, server trend only; absent overview = no tiles
+// (honest absence, never derived client-side).
+test('overviewKpiTiles: verbatim shared-overview rendering (scenario: Shared overview, verbatim)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  const data = makeDashboard({
+    overview: {
+      projectId: null,
+      reviewQueue: { count: 3, oldestAgeMs: 7_200_000 },
+      firstPassRate: { passed: 4, decided: 5 },
+      workerUtilisation: { active: 2, capacity: null },
+      freeQuotaHeadroom: [
+        { accountId: 'acct-a', remaining: 40, unit: 'requests' },
+        { accountId: 'acct-b', remaining: null, unit: null },
+      ],
+      integrations: { today: 2, trend: [{ day: '2026-12-15', count: 2 }, { day: '2026-12-14', count: 1 }] },
+    },
+  });
+  const tiles = mod.overviewKpiTiles(data);
+  assert.deepEqual(tiles.map((t) => t.key), ['review-age', 'first-pass', 'utilisation', 'quota', 'integrations']);
+  const byKey = Object.fromEntries(tiles.map((t) => [t.key, t]));
+  assert.equal(byKey['review-age']?.display, '2.0h');
+  assert.equal(byKey['review-age']?.detail, '3 waiting');
+  assert.equal(byKey['review-age']?.drillState, 'awaiting-review');
+  assert.equal(byKey['first-pass']?.display, '4/5');
+  assert.equal(byKey['utilisation']?.display, '2');
+  assert.equal(byKey['utilisation']?.detail, 'capacity —');
+  assert.equal(byKey['quota']?.display, '40 requests');
+  assert.equal(byKey['quota']?.detail, '2 accounts');
+  assert.equal(byKey['integrations']?.display, '2');
+  assert.equal(byKey['integrations']?.drillState, 'integrated');
+});
+
+test('overviewKpiTiles: null members render — (scenario: Unsourced KPI is honest absence)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  const tiles = mod.overviewKpiTiles(makeDashboard({
+    overview: {
+      projectId: null,
+      reviewQueue: null,
+      firstPassRate: null,
+      workerUtilisation: null,
+      freeQuotaHeadroom: null,
+      integrations: null,
+    },
+  }));
+  assert.equal(tiles.length, 5);
+  assert.ok(tiles.every((t) => t.display === '—' && t.detail === null));
+});
+
+test('overviewKpiTiles: capacity reported shows the denominator (scenario: Utilisation with a probe)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  const tiles = mod.overviewKpiTiles(makeDashboard({
+    overview: {
+      projectId: null,
+      reviewQueue: { count: 1, oldestAgeMs: null },
+      firstPassRate: null,
+      workerUtilisation: { active: 3, capacity: 8 },
+      freeQuotaHeadroom: [{ accountId: 'a', remaining: null, unit: null }],
+      integrations: { today: null, trend: [] },
+    },
+  }));
+  const byKey = Object.fromEntries(tiles.map((t) => [t.key, t]));
+  assert.equal(byKey['review-age']?.display, '—', 'unknown age renders the dash, count still shown');
+  assert.equal(byKey['review-age']?.detail, '1 waiting');
+  assert.equal(byKey['utilisation']?.display, '3');
+  assert.equal(byKey['utilisation']?.detail, 'capacity 8');
+  assert.equal(byKey['quota']?.display, '—', 'no reported figure: never estimated');
+  assert.equal(byKey['integrations']?.display, '—');
+});
+
+test('overviewKpiTiles: absent overview yields no tiles (older controllers, honest absence)', async () => {
+  const mod = await import('../src/dashboard.ts');
+  assert.deepEqual(mod.overviewKpiTiles(makeDashboard({})), []);
+  assert.deepEqual(mod.overviewKpiTiles(mod.DASHBOARD_FIXTURE), []);
+});
+
+test('loadDashboard passes overview through verbatim when the server sends it', async () => {
+  const mod = await import('../src/dashboard.ts');
+  const overview = {
+    projectId: null,
+    reviewQueue: { count: 1, oldestAgeMs: 60_000 },
+    firstPassRate: null,
+    workerUtilisation: { active: 1, capacity: null },
+    freeQuotaHeadroom: null,
+    integrations: null,
+  };
+  await withFetch(() => ({ status: 200, body: { ...LIVE, overview } }), async () => {
+    const result = await mod.loadDashboard();
+    assert.equal(result.ok, true);
+    if (result.ok) assert.deepEqual(result.data.overview, overview);
+  });
+});

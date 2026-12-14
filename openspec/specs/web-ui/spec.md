@@ -531,7 +531,7 @@ Add, verify, remove, export and import SHALL send exactly one request each throu
 
 ### Requirement: Guided setup wizard walks a new user to a working setup
 
-The UI SHALL provide a setup wizard in five steps — Detect (discovery cards with rescan), Recipe (plan view, apply only after explicit confirmation), Key (only when a gateway reports `authRequired`), Plugins (ADR-042 offers after a confirm dialog), Done (roles preview) — skippable and resumable from `localStorage` progress that never contains a secret. (DW-003, DW-006; ADR-041 decisions 1–6; ADR-042).
+The UI SHALL provide a setup wizard in five steps — Detect (detection tables with rescan), Recipe (plan view, apply only after explicit confirmation), Key (only when a gateway reports `authRequired`), Plugins (ADR-042 offers after a confirm dialog), Done (roles preview) — skippable and resumable from `localStorage` progress that never contains a secret. (DW-003, DW-006; ADR-041 decisions 1–6; ADR-042).
 
 #### Scenario: Recipe plan shows changes, missing items and unverified free models before apply
 - **WHEN** a user picks a recipe and views its plan
@@ -623,7 +623,7 @@ The wizard and hub SHALL render loading (skeleton), empty (contextual copy with 
 
 ### Requirement: Roles designer in the UI
 
-The Roles view SHALL load `GET /v1/roles` and show each of the six roles with its ordered model chain and rules; chains SHALL be editable by reorder, add and remove, with candidates from discovery and overlay models. (DW-003; ADR-041).
+The Roles view SHALL load `GET /v1/roles` and show the six roles as one table (role, resolution, active model, budget) whose Edit action expands an inline editor with the ordered model chain and rules; chains SHALL be editable by reorder, add and remove, with candidates from discovery and overlay models. (DW-003; ADR-041).
 
 #### Scenario: Roles load with chains and rules
 - **WHEN** an admitted user opens Roles and `GET /v1/roles` returns a config
@@ -639,15 +639,15 @@ The Roles view SHALL load `GET /v1/roles` and show each of the six roles with it
 
 ### Requirement: Roles live preview
 
-The Roles view SHALL show a live preview from `GET /v1/roles/preview`, debounced after edits and refetched after save, naming the resolved model per role and blocked reasons when none resolves; the pane SHALL state it previews the saved roles. (DW-003; ADR-041).
+The Roles view SHALL show a live preview from `GET /v1/roles/preview`, debounced after edits and refetched after save, naming the resolved model per role in the table's Active model column and blocked reasons when none resolves; the view SHALL state it previews the saved roles. (DW-003; ADR-041).
 
 #### Scenario: Preview names the resolved model per role
 - **WHEN** the preview returns an active model for a role
-- **THEN** the pane shows that role, the active model and the reason as inert text
+- **THEN** the role's row shows the active model and the reason as inert text
 
 #### Scenario: Blocked role shows its reasons
 - **WHEN** the preview returns `active: null` for a role with fallback reasons
-- **THEN** the pane shows the role as blocked with each member's reasons, never a blank row
+- **THEN** the row reads Blocked with the reason, and its editor lists each member's reasons, never a blank row
 
 ### Requirement: Roles save refusal and unsaved guard
 
@@ -910,31 +910,16 @@ The Overview rail SHALL open with a "Needs attention" heading followed by one en
 - **WHEN** a dashboard provider has `healthy: true` but `quotaUsedPct: null`
 - **THEN** the providers entry reads "signed in", never "Healthy"
 
-### Requirement: Tasks legend and review-versus-verified honesty
-The Tasks view SHALL show a plain-language status legend (symbol + label per DESIGN §03);
-the task sheet SHALL state that an `awaiting-review` task is implemented and needs a
-review pass before it counts as verified, and SHALL state that merging to a protected
-branch remains the human's action in Git. Review, integrate and create behaviour SHALL
-not change. (DW-003, DW-024, DW-021; ADR-041, ADR-027).
-
-#### Scenario: Legend precedes the table
-- **WHEN** the Tasks view renders tasks
-- **THEN** the legend names each state with its symbol and label before the table
-
-#### Scenario: Awaiting-review sheet distinguishes implemented from verified
-- **WHEN** a task in `awaiting-review` is opened
-- **THEN** the sheet says it is implemented and needs review to be verified, and no verified claim is made
-
 ### Requirement: Providers and Setup share the control-center components
-Provider rows and setup wizard surfaces SHALL use the shared chip/panel styles; health
-badges SHALL pair symbol with label (Reachable / Needs a key / Not reachable / Reviewed
-overlay) and SHALL render "quota — unknown" when no percent exists; setup SHALL gloss
+Provider rows and setup wizard surfaces SHALL use the shared guide styles; health
+states SHALL pair symbol with label (Reachable / Needs a key / Not reachable / Reviewed
+overlay) and the Quota column SHALL read "unknown" (named "quota — unknown") when no percent exists; setup SHALL gloss
 gateway, overlay and lease at first use. Existing test, vault and install behaviour
 SHALL NOT change. (DW-006, DW-003, DW-021; ADR-041, ADR-042).
 
 #### Scenario: Unknown quota is labelled, not percentaged
 - **WHEN** a provider row has no quota percent
-- **THEN** the row shows "quota — unknown" and no percentage
+- **THEN** the Quota cell shows "unknown", named "quota — unknown", and no percentage
 
 #### Scenario: Wizard glosses first-use terms
 - **WHEN** the setup wizard renders its step copy
@@ -1001,7 +986,7 @@ The Web UI SHALL provide an Agents section showing architect leases, running wor
 
 #### Scenario: Supervision available
 - **WHEN** the controller reports running workers and recent incidents
-- **THEN** each worker row shows task, attempt, owner, project and last activity, and each incident shows kind, task, time and reason
+- **THEN** each worker row shows task, role, model, elapsed time and last activity (a dash where the dashboard does not know the task), and each incident shows kind, task, time and reason
 
 #### Scenario: Supervision seam absent
 - **WHEN** `GET /v1/supervision` answers 501
@@ -1069,7 +1054,7 @@ The Agents page SHALL show, for the selected project, a timeline with one row pe
 - **THEN** the panel reads "Select a project to see its history."
 
 ### Requirement: Every section page carries an area eyebrow
-Every section page SHALL show an "AREA / PAGE" eyebrow above its content, from the section's area and tab label, rendered once by the shell; when both are equal the area reads "Workspace". Overview renders its own heading. (Brand guide §03).
+Every section page SHALL show an "AREA / TAB" eyebrow above its content, from the section's area and tab label, rendered once by the shell. No tab SHALL repeat its area's name (Agents › Workers, Providers › Connections, Settings › General); only a single-page area named like its page reads "Workspace" (Projects). Palette entries keep their section names and show "Area / Tab". Overview renders its own heading. (Brand guide §03).
 
 #### Scenario: Grouped section
 - **WHEN** the Approvals tab is shown
@@ -1078,6 +1063,10 @@ Every section page SHALL show an "AREA / PAGE" eyebrow above its content, from t
 #### Scenario: Ungrouped section
 - **WHEN** the About tab is shown
 - **THEN** the eyebrow reads "Settings / About"
+
+#### Scenario: Renamed first tab
+- **WHEN** the Settings section is shown
+- **THEN** its tab reads "General", the eyebrow reads "Settings / General", and typing "settings" in the palette still finds it
 
 ### Requirement: Command palette reaches every section
 
@@ -1128,3 +1117,40 @@ The Overview SHALL follow the brand guide §03 mock: eyebrow "PROJECT / OVERVIEW
 #### Scenario: No decorative panels
 - **WHEN** the Overview renders
 - **THEN** no Live agents or TokenEconomizer panel and no icon tiles are present
+
+### Requirement: Work, provider and activity pages use the guide's table language
+Approvals, Providers and Keys SHALL list items in plain guide tables (muted heads, hairline rows, "ID · title" or name on one line, state as coloured text, quiet 6 px row actions) that scroll inside their wrapper on phones; Keys SHALL never render a secret; Live logs SHALL show mono lines with a muted clock and "No log lines yet. Logs appear here while agents run." when empty.
+
+#### Scenario: Approvals table
+- **WHEN** tasks await review and others are reviewed
+- **THEN** two Task | State | Updated tables render with Pass review / Fail review and Integrate locally row actions that only open the confirmation
+
+#### Scenario: Providers table
+- **WHEN** discovery lists providers
+- **THEN** a Provider | Kind | Endpoint | Status | Quota table renders with a Test action per row and a "Manage keys →" link
+
+### Requirement: Tasks state column and review-versus-verified honesty
+The Tasks view SHALL label every row's state with symbol and label in the State column and SHALL NOT show a separate status legend;
+the task sheet SHALL state that an `awaiting-review` task is implemented and needs a
+review pass before it counts as verified, and SHALL state that merging to a protected
+branch remains the human's action in Git. Review, integrate and create behaviour SHALL
+not change. (DW-003, DW-024, DW-021; ADR-041, ADR-027).
+
+#### Scenario: State column labels every row
+- **WHEN** the Tasks view renders tasks
+- **THEN** each row's State cell shows its icon and label and no "Status guide" row precedes the table
+
+#### Scenario: Awaiting-review sheet distinguishes implemented from verified
+- **WHEN** a task in `awaiting-review` is opened
+- **THEN** the sheet says it is implemented and needs review to be verified, and no verified claim is made
+
+### Requirement: Agent, knowledge and settings pages use the guide's language
+The Agents, Roles, Projects, Knowledge and Settings pages SHALL use the brand guide's language: mono muted labels over plain content separated by hairlines instead of boxed cards, plain 13 px tables, state as coloured words, quiet text actions, mono 12 px paths shown home-relative (`~/`), and long model lists collapsed to a count with a disclosure. (DW-021; ADR-041; DESIGN §04/§06).
+
+#### Scenario: Settings General shows paths home-relative
+- **WHEN** the doctor reports a config path under the user's home
+- **THEN** Settings › General shows it as `~/…` in mono with the full path as a tooltip, and each check as a row with a coloured status word
+
+#### Scenario: Setup collapses model lists
+- **WHEN** a detected agent reports forty models
+- **THEN** its row reads "40 models" with a Show models disclosure, never the joined list

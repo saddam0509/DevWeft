@@ -1296,6 +1296,9 @@ function App() {
   const [projectRegistrationDisabledReason, setProjectRegistrationDisabledReason] = useState<string | null>(
     'Checking session scope…',
   );
+  // R-N03: the Projects page Register button opens the switcher form
+  // (in AppShell) by bumping this nonce — one registration flow only.
+  const [registrationRequest, setRegistrationRequest] = useState(0);
   useEffect(() => {
     let cancelled = false;
     void sessionScopes().then((scopes) => {
@@ -1508,7 +1511,16 @@ function App() {
       );
     }
     if (section === 'projects') {
-      return <ProjectsPage key={`projects-${reloadNonce}`} projectId={projectId} onSelectProject={selectProject} />;
+      return (
+        <ProjectsPage
+          key={`projects-${reloadNonce}`}
+          projectId={projectId}
+          onSelectProject={selectProject}
+          onOpenRegistration={() => setRegistrationRequest((n) => n + 1)}
+          onToast={stableNotice}
+          onProjectRemoved={() => setReloadNonce((n) => n + 1)}
+        />
+      );
     }
     if (section === 'agents') {
       return <AgentsPage key={`agents-${reloadNonce}`} onOpenTask={openTask} projectId={projectId} />;
@@ -1609,6 +1621,7 @@ function App() {
         projectId={projectId}
         onSelectProject={selectProject}
         projectRegistrationDisabledReason={projectRegistrationDisabledReason}
+        registrationRequest={registrationRequest}
         connection={connection}
         onOpenPalette={() => setPaletteOpen(true)}
         theme={theme}

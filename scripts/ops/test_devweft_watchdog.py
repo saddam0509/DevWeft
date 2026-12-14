@@ -5,12 +5,14 @@ Run: python3 -m unittest scripts/ops/test_devweft_watchdog.py -v
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -222,7 +224,8 @@ class Supervision(unittest.TestCase):
         r, _ = assess([sess("arch", tool="claude"), sess("w2", "idle")], [LEASE], st, now=301)
         self.assertEqual(kinds(r), ["startup-stall"])
         # an idle standby architect (roster name) is never a blank start
-        r, _ = assess([sess("arch", tool="claude"), sess("w2", "idle", tool="cursor", name="architect-backup-cursor")], [LEASE], st, now=301)
+        # (R-N21: the grok backup is a default roster member now)
+        r, _ = assess([sess("arch", tool="claude"), sess("w2", "idle", tool="grok", name="architect-backup-grok")], [LEASE], st, now=301)
         self.assertNotIn("startup-stall", kinds(r))
 
     def test_unrelated_and_archived_sessions_ignored(self):
@@ -477,6 +480,13 @@ class EndToEnd(unittest.TestCase):
 
     def test_cursor_activation_uses_direct_type(self):
         """AM 0.50.0 cannot rest-detect Unified CLI; cursor activations must use type."""
+        # R-N21: Cursor left the DEFAULT roster; this pin keeps exercising the
+        # legacy Cursor delivery path by opting into that roster explicitly.
+        w.save_json(w.home() / "config.json",
+                    {"architects": {"primary": "architect",
+                                    "backups": ["architect-backup", "architect-backup-cursor"]},
+                     "backup_tools": {"architect-backup": "codex",
+                                      "architect-backup-cursor": "cursor"}})
         self._failover_fixture()
         # Codex backup gone (not merely stopped/revivable): fixture alive is None, so a
         # dead+running=False row would still be eligible via revive. Drop it entirely.
@@ -625,9 +635,12 @@ class LeaseClassify(unittest.TestCase):
         self.assertEqual(w.classify(s, text, True, self.C), "quota")
 
     def test_codex_usage_limit_text_is_quota(self):
+        # R-N21: Codex is quota-exempt by default now; this pin keeps Codex quota
+        # detection available when the architect opts it out of the exemption list.
         s = sess("bak1", "errored", running=True, tool="codex")
-        self.assertEqual(w.classify(s, "You have reached your usage limit. Try again later.", True, self.C), "quota")
-        self.assertEqual(w.classify(s, "rate limit exceeded", True, self.C), "quota")
+        c = cfg(quota_exempt=[])
+        self.assertEqual(w.classify(s, "You have reached your usage limit. Try again later.", True, c), "quota")
+        self.assertEqual(w.classify(s, "rate limit exceeded", True, c), "quota")
 
     def test_context_text_is_context(self):
         s = sess("arch1", "idle", running=True, tool="claude")
@@ -725,15 +738,20 @@ class LeasePlan(unittest.TestCase):
         self.assertIn("transfer", kinds_of(long_))
 
     def test_ineligible_backups_are_skipped(self):
+        # R-N21 note: the retired Cursor tertiary is no longer in the DEFAULT
+        # roster, so this pin opts into the legacy roster explicitly; the
+        # skip-ineligible behaviour under test is roster-agnostic.
+        legacy = cfg(architects={"primary": "architect",
+                                 "backups": ["architect-backup", "architect-backup-cursor"]})
         entries = live_entries(bak1={"name": "architect-backup", "tool": "codex", "status": "errored",
                                      "running": True, "archived": False, "alive": True})
         cls = classes(bak1="quota")
-        actions = plan(entries=entries, cls=cls)
+        actions = plan(entries=entries, cls=cls, cfgd=legacy)
         tr = next(a for a in actions if (a.get("kind") or a.get("action")) == "transfer")
         self.assertEqual(tr.get("to_id") or tr.get("to"), "cur1")
         entries2 = live_entries(bak1={"name": "architect-backup", "tool": "codex", "status": "idle",
                                       "running": True, "archived": False, "alive": False})
-        actions = plan(entries=entries2, cls=classes(bak1="dead"))
+        actions = plan(entries=entries2, cls=classes(bak1="dead"), cfgd=legacy)
         tr = next(a for a in actions if (a.get("kind") or a.get("action")) == "transfer")
         self.assertEqual(tr.get("to_id") or tr.get("to"), "cur1")
 
@@ -791,15 +809,20 @@ class LeasePlan(unittest.TestCase):
         actions = plan(entries=entries, cls=cls, cfgd=dup_cfg)
         targets = {(a.get("to_id") or a.get("to")) for a in actions if a.get("kind") == "transfer"}
         self.assertEqual(targets, {"gro1"})
-        # rollback: with the default (Cursor) config the Grok name is not roster at all
-        self.assertNotIn("architect-backup-grok", w._roster_names(cfg()))
+        # R-N21: the default roster now carries Grok (and Gemini); the retired
+        # Cursor name is the one that has left the roster.
+        self.assertIn("architect-backup-grok", w._roster_names(cfg()))
+        self.assertNotIn("architect-backup-cursor", w._roster_names(cfg()))
 
     def test_ack_timeout_tries_next_backup_once(self):
+        # R-N21: legacy Cursor roster opted in explicitly (see ineligible test).
+        legacy = cfg(architects={"primary": "architect",
+                                 "backups": ["architect-backup", "architect-backup-cursor"]})
         lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=2, acked_epoch=0,
                            since=w.iso_ts(NOW - 700), reason="quota", history=[
                                {"t": w.iso_ts(NOW - 700), "epoch": 2, "event": "transfer",
                                 "from": "arch1", "to": "bak1", "class": "quota", "tried": ["architect-backup"]}])
-        actions = plan(lease=lease, cls=classes(bak1="available", arch1="quota"))
+        actions = plan(lease=lease, cls=classes(bak1="available", arch1="quota"), cfgd=legacy)
         trs = [a for a in actions if (a.get("kind") or a.get("action")) == "transfer"]
         self.assertEqual(len(trs), 1)
         self.assertEqual(trs[0].get("to_id") or trs[0].get("to"), "cur1")
@@ -887,6 +910,370 @@ class LeasePlan(unittest.TestCase):
         self.assertNotIn("handback", kinds_of(actions))
 
 
+class FailoverOrderFour(unittest.TestCase):
+    """R-N21: Claude -> Codex -> Grok -> Gemini; cycle back to Claude only when it
+    is genuinely available again; a missing Gemini is skipped, never a crash."""
+
+    def cfg4(self, **over):
+        c = cfg(architects={"primary": "architect",
+                            "backups": ["architect-backup", "architect-backup-grok",
+                                        "architect-backup-gemini"]},
+                backup_tools={"architect-backup": "codex", "architect-backup-grok": "grok",
+                              "architect-backup-gemini": "gemini"})
+        c.update(over)
+        return c
+
+    def entries4(self):
+        return {
+            "arch1": {"name": "architect", "tool": "claude", "status": "errored",
+                      "running": True, "archived": False, "alive": True},
+            "bak1": {"name": "architect-backup", "tool": "codex", "status": "idle",
+                     "running": True, "archived": False, "alive": True},
+            "gro1": {"name": "architect-backup-grok", "tool": "grok", "status": "idle",
+                     "running": True, "archived": False, "alive": True},
+            "gem1": {"name": "architect-backup-gemini", "tool": "gemini", "status": "idle",
+                     "running": True, "archived": False, "alive": True},
+        }
+
+    def hist4(self, primary_cls="quota"):
+        return {"architect": [(NOW - 400, primary_cls)],
+                "architect-backup": [(NOW - 4000, "available")],
+                "architect-backup-grok": [(NOW - 4000, "available")],
+                "architect-backup-gemini": [(NOW - 4000, "available")]}
+
+    def test_failover_follows_the_four_architect_roster_order(self):
+        cls = {"arch1": "quota", "bak1": "available", "gro1": "available", "gem1": "available"}
+        actions = plan(entries=self.entries4(), cls=cls, hist=self.hist4(), cfgd=self.cfg4())
+        trs = [a for a in actions if a.get("kind") == "transfer"]
+        self.assertEqual(len(trs), 1)
+        self.assertEqual((trs[0].get("to_id"), trs[0].get("to_name"), trs[0].get("tool")),
+                         ("bak1", "architect-backup", "codex"))
+
+    def test_gemini_is_reached_after_codex_and_grok(self):
+        entries = self.entries4()
+        entries["bak1"] = {**entries["bak1"], "status": "errored"}
+        cls = {"arch1": "quota", "bak1": "errored-sustained-candidate",
+               "gro1": "available", "gem1": "available"}
+        hist = self.hist4()
+        hist["architect-backup"] = [(NOW - 4000, "errored-sustained-candidate")]
+        actions = plan(entries=entries, cls=cls, hist=hist, cfgd=self.cfg4())
+        tr = next(a for a in actions if a.get("kind") == "transfer")
+        self.assertEqual((tr.get("to_id"), tr.get("to_name"), tr.get("tool")),
+                         ("gro1", "architect-backup-grok", "grok"))
+        # Grok out too: Gemini is the last resort before the cycle-back to Claude.
+        entries["gro1"] = {**entries["gro1"], "status": "errored"}
+        cls["gro1"] = "errored-sustained-candidate"
+        hist["architect-backup-grok"] = [(NOW - 4000, "errored-sustained-candidate")]
+        actions = plan(entries=entries, cls=cls, hist=hist, cfgd=self.cfg4())
+        tr = next(a for a in actions if a.get("kind") == "transfer")
+        self.assertEqual((tr.get("to_id"), tr.get("to_name"), tr.get("tool")),
+                         ("gem1", "architect-backup-gemini", "gemini"))
+
+    def test_gemini_missing_is_skipped_not_crash(self):
+        # No Gemini session at all (CLI not installed / never spawned): a holder
+        # failure flows to no-architect without ever targeting Gemini.
+        entries = self.entries4()
+        del entries["gem1"]
+        entries["bak1"] = {**entries["bak1"], "status": "errored"}
+        entries["gro1"] = {**entries["gro1"], "status": "errored"}
+        cls = {"arch1": "quota", "bak1": "errored-sustained-candidate",
+               "gro1": "errored-sustained-candidate"}
+        hist = self.hist4()
+        hist["architect-backup"] = [(NOW - 4000, "errored-sustained-candidate")]
+        hist["architect-backup-grok"] = [(NOW - 4000, "errored-sustained-candidate")]
+        actions = plan(entries=entries, cls=cls, hist=hist, cfgd=self.cfg4())
+        self.assertNotIn("transfer", kinds_of(actions))
+        self.assertIn("no-architect", kinds_of(actions))
+        # PATH-independent: assert the missing-binary skip with an empty PATH,
+        # so this passes on hosts where gemini IS installed too.
+        with patch.dict(os.environ, {"PATH": tempfile.mkdtemp()}):
+            self.assertIsNone(shutil.which("gemini"))
+            self.assertFalse(w.gemini_available())
+            self.assertEqual(w._backup_spawn_tool("architect-backup-gemini",
+                                                  {"architect-backup-gemini": "gemini"}), None)
+        # and with a (fake) binary present it would be spawnable
+        bindir = Path(tempfile.mkdtemp())
+        fake = bindir / "gemini"
+        fake.write_text("#!/bin/sh\nexit 0\n")
+        fake.chmod(0o755)
+        with patch.dict(os.environ, {"PATH": str(bindir)}):
+            self.assertTrue(w.gemini_available())
+            self.assertEqual(w._backup_spawn_tool("architect-backup-gemini",
+                                                  {"architect-backup-gemini": "gemini"}), "gemini")
+
+    def test_gemini_quota_limited_cycles_back_to_claude_when_available(self):
+        # Owner instruction: "If that hits limit then move to the claude again."
+        # Cycle-back uses the existing quota-reset/probe logic: Claude is not
+        # quota-exempt, so it can reach quota; once a bounded probe acks it
+        # available again, a quota-limited Gemini holder hands back to Claude.
+        lease = arch_lease("gem1", "architect-backup-gemini", role="backup",
+                           epoch=5, acked_epoch=5,
+                           probe={"architect": {"epoch": 5, "n": 1, "t": w.iso_ts(NOW - 900),
+                                                "session_id": "arch1",
+                                                "ack_t": w.iso_ts(NOW - 800), "ack_epoch": 5}})
+        entries = self.entries4()
+        entries["arch1"] = {**entries["arch1"], "status": "working"}
+        entries["gem1"] = {**entries["gem1"], "status": "errored"}
+        cls = {"arch1": "available", "bak1": "available", "gro1": "available", "gem1": "quota"}
+        hist = {"architect": [(NOW - 400, "quota"), (NOW - 700, "available")],
+                "architect-backup-gemini": [(NOW - 400, "quota")]}
+        actions = plan(lease=lease, entries=entries, cls=cls, hist=hist, cfgd=self.cfg4())
+        self.assertIn("transfer", kinds_of(actions))
+        tr = next(a for a in actions if a.get("kind") == "transfer")
+        self.assertEqual((tr.get("to_id"), tr.get("to_name"), tr.get("tool")),
+                         ("arch1", "architect", "claude"))
+        # Healthy-Gemini variant: the cycle-back is the ordered handback path —
+        # Gemini (healthy holder) + Claude verified available -> handback-pending
+        # to Claude (never to Codex/Grok, who sit below Claude in that sweep).
+        lease2 = arch_lease("gem1", "architect-backup-gemini", role="backup",
+                            epoch=5, acked_epoch=5)
+        entries2 = self.entries4()
+        entries2["arch1"] = {**entries2["arch1"], "status": "working"}
+        cls2 = {"arch1": "available", "bak1": "available", "gro1": "available",
+                "gem1": "available"}
+        hist2 = {"architect": [(NOW - 700, "available")],
+                 "architect-backup-gemini": [(NOW - 4000, "available")]}
+        actions2 = plan(lease=lease2, entries=entries2, cls=cls2, hist=hist2,
+                        cfgd=self.cfg4())
+        self.assertIn("handback-pending", kinds_of(actions2))
+        self.assertEqual(actions2[0].get("to_name"), "architect")
+
+    def test_gemini_stays_holder_until_claude_available_again(self):
+        # While Claude is still quota-limited there is no handback: the
+        # best-available architect (Gemini) stays holder; only a bounded probe runs.
+        lease = arch_lease("gem1", "architect-backup-gemini", role="backup",
+                           epoch=5, acked_epoch=5)
+        entries = self.entries4()
+        entries["bak1"] = {**entries["bak1"], "status": "errored"}
+        entries["gro1"] = {**entries["gro1"], "status": "errored"}
+        cls = {"arch1": "quota", "bak1": "errored-sustained-candidate",
+               "gro1": "errored-sustained-candidate", "gem1": "available"}
+        hist = self.hist4()
+        hist["architect-backup"] = [(NOW - 4000, "errored-sustained-candidate")]
+        hist["architect-backup-grok"] = [(NOW - 4000, "errored-sustained-candidate")]
+        actions = plan(lease=lease, entries=entries, cls=cls, hist=hist, cfgd=self.cfg4())
+        self.assertNotIn("handback", kinds_of(actions))
+        self.assertNotIn("handback-pending", kinds_of(actions))
+        self.assertNotIn("transfer", kinds_of(actions))
+
+
+class QuotaExempt(unittest.TestCase):
+    """R-N21: Codex and native Grok carry no usage limit (owner, 2026-12-15)."""
+
+    def test_exempt_banners_never_classify_quota(self):
+        c = cfg()
+        # the roster name is the session's `name` in live roster views; `sess()`
+        # defaults it to the session id, which is exactly the name-less case
+        # classify must NOT exempt. Use explicit roster-named sessions.
+        for tool, sid, name in (("codex", "bak1", "architect-backup"),
+                                ("grok", "gro1", "architect-backup-grok")):
+            def exempt_sess(status, **kw):
+                return {**sess(sid, status, running=True, tool=tool, name=name), **kw}
+            for banner in ("You have reached your usage limit. Try again tomorrow.",
+                           "You've hit your usage limit. Upgrade to Pro.",
+                           "rate limit exceeded", "quota exceeded"):
+                self.assertNotEqual(
+                    w.classify(exempt_sess("errored"), banner, True, c),
+                    "quota", (tool, banner))
+            # non-quota failover classes still fire for exempt architects
+            self.assertEqual(
+                w.classify(exempt_sess("errored"), "context window exceeded", True, c), "context")
+            self.assertEqual(w.classify(exempt_sess("errored"),
+                                        "some unexplained failure", True, c),
+                             "errored-sustained-candidate")
+            self.assertEqual(w.classify(exempt_sess("idle"), "", True, c), "available")
+
+    def test_non_exempt_tools_still_classify_quota(self):
+        c = cfg()
+        self.assertEqual(w.classify(sess("arch1", "errored", running=True, tool="claude"),
+                                    "You've hit your 5-hour limit · resets 3:10pm", True, c), "quota")
+        self.assertEqual(w.classify(sess("gem1", "errored", running=True, tool="gemini"),
+                                    "You have reached your usage limit.", True, c), "quota")
+
+    def test_classification_is_name_keyed_via_config(self):
+        # classify keys on the roster NAME, not the tool: exempting an unusual
+        # session name works, and a codex-tool session under a non-exempt roster
+        # name still classifies quota.
+        c = cfg(quota_exempt=["custom-backup"])
+        custom = sess("cx1", "errored", running=True, tool="claude")
+        named = {**custom, "name": "custom-backup"}
+        self.assertNotEqual(w.classify(named, "You have reached your usage limit.", True, c), "quota")
+        plain = {**sess("bak1", "errored", running=True, tool="codex"),
+                 "name": "architect-backup"}
+        self.assertEqual(
+            w.classify(plain, "You have reached your usage limit.", True,
+                       cfg(quota_exempt=["custom-backup"])), "quota")
+
+    def _stale_state(self):
+        return {
+            "quota_evidence_by_name": {
+                "architect-backup": {"last_ts": 100.0, "reset_ts": 200.0,
+                                     "banner_hash": "h1", "first_ts": 90.0,
+                                     "session_id": "bak1"},
+                "architect-backup-grok": {"last_ts": 100.0, "reset_ts": 300.0,
+                                          "banner_hash": "h2", "first_ts": 90.0,
+                                          "session_id": "gro1"},
+                "architect": {"last_ts": 100.0, "reset_ts": 400.0,
+                              "banner_hash": "h3", "first_ts": 90.0,
+                              "session_id": "arch1"},
+            },
+            "quota_evidence": {
+                "bak1": {"last_ts": 100.0, "reset_ts": 200.0, "banner_hash": "h1"},
+                "gro1": {"last_ts": 100.0, "reset_ts": 300.0, "banner_hash": "h2"},
+                "arch1": {"last_ts": 100.0, "reset_ts": 400.0, "banner_hash": "h3"},
+            },
+            "roster": {
+                "bak1": {"name": "architect-backup", "tool": "codex"},
+                "gro1": {"name": "architect-backup-grok", "tool": "grok"},
+                "arch1": {"name": "architect", "tool": "claude"},
+            },
+            "lease_class_history": {
+                "architect-backup": [[90.0, "quota"]],
+                "architect-backup-grok": [[90.0, "quota"]],
+                "architect": [[90.0, "quota"]],
+            },
+        }
+
+    def test_stale_exempt_evidence_is_cleared_on_startup(self):
+        state = self._stale_state()
+        changed = w._clear_stale_quota_exempt_evidence(state, cfg())
+        self.assertTrue(changed)
+        by_name = state["quota_evidence_by_name"]
+        for name in ("architect-backup", "architect-backup-grok"):
+            rec = by_name.get(name) or {}
+            self.assertNotIn("reset_ts", rec, name)
+            self.assertNotIn("banner_hash", rec, name)
+        for sid in ("bak1", "gro1"):
+            self.assertNotIn("reset_ts", (state["quota_evidence"] or {}).get(sid, {}), sid)
+        # non-exempt Claude evidence is untouched
+        self.assertEqual(by_name["architect"]["reset_ts"], 400.0)
+        # R-N21 review: stale 'quota' class-history entries for exempt names are
+        # cleared too (they otherwise gate recovery via _had_quota_history),
+        # while other classes and non-exempt history survive.
+        hist = state["lease_class_history"]
+        self.assertEqual(hist["architect-backup"], [])
+        self.assertEqual(hist["architect-backup-grok"], [])
+        self.assertEqual(hist["architect"], [[90.0, "quota"]])
+        # idempotent on the second pass
+        self.assertFalse(w._clear_stale_quota_exempt_evidence(state, cfg()))
+        # and nothing records quota for an exempt member again
+        entries = roster({
+            "bak1": {"name": "architect-backup", "tool": "codex", "status": "errored",
+                     "running": True, "archived": False, "alive": True}})
+        w._record_classifications(
+            state, entries, {"bak1": "errored-sustained-candidate"}, 500.0,
+            {"bak1": "You have reached your usage limit."}, cfg())
+        rec = (state.get("quota_evidence_by_name") or {}).get("architect-backup") or {}
+        self.assertNotIn("reset_ts", rec)
+        self.assertFalse(w._clear_stale_quota_exempt_evidence(state, cfg()))
+
+    def test_exempt_history_clears_only_quota_entries(self):
+        state = {
+            "lease_class_history": {
+                "architect-backup": [[80.0, "available"], [90.0, "quota"],
+                                     [95.0, "quota"], [100.0, "available"]],
+                "architect-backup-grok": [[90.0, "quota"]],
+                "architect": [[90.0, "quota"]],
+            },
+        }
+        self.assertTrue(w._clear_stale_quota_exempt_evidence(state, cfg()))
+        hist = state["lease_class_history"]
+        self.assertEqual(hist["architect-backup"],
+                         [[80.0, "available"], [100.0, "available"]])
+        self.assertEqual(hist["architect-backup-grok"], [])
+        self.assertEqual(hist["architect"], [[90.0, "quota"]])
+        self.assertFalse(w._clear_stale_quota_exempt_evidence(state, cfg()))
+
+    def test_exempt_quota_banner_logs_once_per_hash_without_failover(self):
+        # R-N21 review: an exempt member showing a usage-limit banner must not
+        # fail over (never classified quota), but the banner is visible in the
+        # log exactly once per banner hash so the owner can see it.
+        home_tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(home_tmp.cleanup)
+        old = os.environ.get("DEVWEFT_WATCHDOG_HOME")
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = home_tmp.name
+        self.addCleanup(lambda: os.environ.pop(
+            "DEVWEFT_WATCHDOG_HOME", None) if old is None else os.environ.__setitem__(
+                "DEVWEFT_WATCHDOG_HOME", old))
+        w.ensure_home()
+        exempt = {**sess("bak1", "errored", running=True, tool="codex",
+                         name="architect-backup")}
+        banner = "You have reached your usage limit. Try again tomorrow."
+        # classification first: never quota, so no failover is ever planned
+        self.assertNotEqual(w.classify(exempt, banner, True, cfg()), "quota")
+        state = {}
+        entries = roster({"bak1": exempt})
+        # same banner twice: exactly one visible event
+        w._record_classifications(state, entries, {"bak1": "errored-sustained-candidate"},
+                                  1000.0, {"bak1": banner}, cfg())
+        w._record_classifications(state, entries, {"bak1": "errored-sustained-candidate"},
+                                  1001.0, {"bak1": banner}, cfg())
+        log_text = (Path(home_tmp.name) / "watchdog.log").read_text()
+        events = [ln for ln in log_text.splitlines()
+                  if "exempt-quota-banner-ignored" in ln]
+        self.assertEqual(len(events), 1, log_text)
+        self.assertIn("architect-backup", events[0])
+        self.assertIn("bak1", events[0])
+        hashes = json.loads(events[0])["banner_hash"]
+        self.assertEqual(len(hashes), 12)
+        # a DIFFERENT banner is a new visible event
+        w._record_classifications(state, entries, {"bak1": "errored-sustained-candidate"},
+                                  1002.0, {"bak1": "You've hit your usage limit. Upgrade to Pro."},
+                                  cfg())
+        log_text = (Path(home_tmp.name) / "watchdog.log").read_text()
+        events = [ln for ln in log_text.splitlines()
+                  if "exempt-quota-banner-ignored" in ln]
+        self.assertEqual(len(events), 2, log_text)
+        # non-exempt members never emit it (their banners classify quota instead)
+        state2 = {}
+        claude = {**sess("arch1", "errored", running=True, tool="claude",
+                         name="architect")}
+        w._record_classifications(state2, roster({"arch1": claude}),
+                                  {"arch1": "quota"}, 1003.0,
+                                  {"arch1": banner}, cfg())
+        log_text = (Path(home_tmp.name) / "watchdog.log").read_text()
+        events = [ln for ln in log_text.splitlines()
+                  if "exempt-quota-banner-ignored" in ln]
+        self.assertEqual(len(events), 2, log_text)
+
+
+class SpawnTool(unittest.TestCase):
+    def test_gemini_spawn_tool_only_when_binary_present(self):
+        bindir = Path(tempfile.mkdtemp())
+        fake = bindir / "gemini"
+        fake.write_text("#!/bin/sh\nexit 0\n")
+        fake.chmod(0o755)
+        with patch.dict(os.environ, {"PATH": str(bindir)}):
+            self.assertIsNotNone(shutil.which("gemini"))
+            self.assertTrue(w.gemini_available())
+            self.assertEqual(w._backup_spawn_tool("architect-backup-gemini",
+                                                {"architect-backup-gemini": "gemini"}), "gemini")
+        empty = tempfile.mkdtemp()
+        with patch.dict(os.environ, {"PATH": empty}):
+            self.assertIsNone(shutil.which("gemini"))
+            self.assertEqual(w._backup_spawn_tool("architect-backup-gemini",
+                                                {"architect-backup-gemini": "gemini"}), None)
+            self.assertFalse(w.gemini_available())
+
+    def test_only_cursor_and_gated_gemini_auto_spawn_codex_grok_never(self):
+        # R-N21 review: previous behaviour auto-spawned ONLY Cursor (via
+        # _am_spawn_cursor) and logged-and-skipped Grok. Codex was NEVER
+        # auto-spawned; the only NEW auto-spawn is Gemini, gated on its binary.
+        tools = {"architect-backup-cursor": "cursor", "architect-backup": "codex",
+                 "architect-backup-grok": "grok", "architect-backup-gemini": "gemini"}
+        self.assertEqual(w._backup_spawn_tool("architect-backup-cursor", tools), "cursor")
+        self.assertIsNone(w._backup_spawn_tool("architect-backup", tools))
+        self.assertIsNone(w._backup_spawn_tool("architect-backup-grok", tools))
+        with patch.dict(os.environ, {"PATH": tempfile.mkdtemp()}):
+            self.assertIsNone(w._backup_spawn_tool("architect-backup-gemini", tools))
+        bindir = Path(tempfile.mkdtemp())
+        fake = bindir / "gemini"
+        fake.write_text("#!/bin/sh\nexit 0\n")
+        fake.chmod(0o755)
+        with patch.dict(os.environ, {"PATH": str(bindir)}):
+            self.assertEqual(w._backup_spawn_tool("architect-backup-gemini", tools), "gemini")
+
+
 class LeaseFileAndCli(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -948,8 +1335,12 @@ class LeaseFileAndCli(unittest.TestCase):
         c = w.load_config()
         self.assertTrue(c["failover"])
         self.assertEqual(c["architects"], {"primary": "architect",
-                                           "backups": ["architect-backup", "architect-backup-cursor"]})
-        self.assertEqual(c["backup_tools"], {"architect-backup": "codex", "architect-backup-cursor": "cursor"})
+                                           "backups": ["architect-backup", "architect-backup-grok",
+                                                       "architect-backup-gemini"]})
+        self.assertEqual(c["backup_tools"], {"architect-backup": "codex",
+                                             "architect-backup-grok": "grok",
+                                             "architect-backup-gemini": "gemini"})
+        self.assertEqual(c["quota_exempt"], ["architect-backup", "architect-backup-grok"])
         self.assertEqual(c["failover_confirm_s"], {"dead": 180, "quota": 180, "context": 180,
                                                    "errored-sustained": 900})
         self.assertEqual(c["handback_stable_s"], 600)
@@ -1440,6 +1831,9 @@ class UndeliveredActivationRecovery(unittest.TestCase):
     def test_undelivered_activation_retries_next_target(self):
         # the epoch-2 holder never acked and the stand-by delivery failed: next pass
         # must try the next verified target, not silently stall
+        # (R-N21: legacy Cursor roster opted in explicitly; retired from defaults)
+        legacy = cfg(architects={"primary": "architect",
+                                 "backups": ["architect-backup", "architect-backup-cursor"]})
         lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=2,
                            acked_epoch=1, since=w.iso_ts(NOW - 700), reason="quota",
                            activation_failed={"epoch": 2, "to_name": "architect-backup",
@@ -1447,18 +1841,22 @@ class UndeliveredActivationRecovery(unittest.TestCase):
                            history=[{"t": w.iso_ts(NOW - 700), "epoch": 2, "event": "transfer",
                                      "from": "arch1", "to": "bak1", "class": "quota",
                                      "tried": ["architect-backup"]}])
-        a = plan(lease=lease, cls=classes(bak1="available", arch1="quota", cur1="available"))
+        a = plan(lease=lease, cls=classes(bak1="available", arch1="quota", cur1="available"),
+                 cfgd=legacy)
         self.assertIn("transfer", kinds_of(a))
         tr = [x for x in a if x.get("kind") == "transfer"][0]
         self.assertEqual(tr.get("to_name"), "architect-backup-cursor")
 
     def test_ack_expiry_still_moves_to_next(self):
+        legacy = cfg(architects={"primary": "architect",
+                                 "backups": ["architect-backup", "architect-backup-cursor"]})
         lease = arch_lease(holder="bak1", holder_name="architect-backup", role="backup", epoch=2,
                            acked_epoch=0, since=w.iso_ts(NOW - 700), reason="quota",
                            history=[{"t": w.iso_ts(NOW - 700), "epoch": 2, "event": "transfer",
                                      "from": "arch1", "to": "bak1", "class": "quota",
                                      "tried": ["architect-backup"]}])
-        a = plan(lease=lease, cls=classes(bak1="available", arch1="quota", cur1="available"))
+        a = plan(lease=lease, cls=classes(bak1="available", arch1="quota", cur1="available"),
+                 cfgd=legacy)
         self.assertIn("transfer", kinds_of(a))
 
 
@@ -1543,7 +1941,11 @@ class ActivationDeliveryStates(unittest.TestCase):
         return lease
 
     def test_terminal_failure_advances_to_next(self):
-        a = plan(lease=self.failed_lease("terminal"), cls=classes(bak1="available", arch1="quota", cur1="available"))
+        # R-N21: legacy Cursor roster opted in explicitly (retired from defaults).
+        legacy = cfg(architects={"primary": "architect",
+                                 "backups": ["architect-backup", "architect-backup-cursor"]})
+        a = plan(lease=self.failed_lease("terminal"), cls=classes(bak1="available", arch1="quota", cur1="available"),
+                 cfgd=legacy)
         self.assertIn("transfer", kinds_of(a))
         tr = [x for x in a if x.get("kind") == "transfer"][0]
         self.assertEqual(tr.get("to_name"), "architect-backup-cursor")
@@ -1559,7 +1961,11 @@ class ActivationDeliveryStates(unittest.TestCase):
 
     def test_legacy_failure_without_delivery_advances(self):
         # pre-decision records (no delivery field) keep the old advance behaviour
-        a = plan(lease=self.failed_lease(None), cls=classes(bak1="available", arch1="quota", cur1="available"))
+        # (R-N21: legacy Cursor roster opted in explicitly, as above)
+        legacy = cfg(architects={"primary": "architect",
+                                 "backups": ["architect-backup", "architect-backup-cursor"]})
+        a = plan(lease=self.failed_lease(None), cls=classes(bak1="available", arch1="quota", cur1="available"),
+                 cfgd=legacy)
         # failed_lease stores delivery=None explicitly; drop the key to model the legacy shape
         self.assertIn("transfer", kinds_of(a))
 
@@ -1736,7 +2142,9 @@ class QuotaResetParsing(unittest.TestCase):
     def test_parse_reset_time_codex_relative(self):
         s = sess("bak1", "errored", running=True, tool="codex")
         text = "You've hit your usage limit. Upgrade to Pro, or try again in 2h 15m.\n"
-        self.assertEqual(w.classify(s, text, True, cfg()), "quota")
+        # R-N21: Codex is quota-exempt by default, so classify no longer calls this
+        # banner quota; the parser pin is exercised with the exemption opted out.
+        self.assertEqual(w.classify(s, text, True, cfg(quota_exempt=[])), "quota")
         got = w.parse_quota_reset(text, NOW)
         self.assertIsNotNone(got)
         self.assertAlmostEqual(got, NOW + 2 * 3600 + 15 * 60, delta=2)
@@ -2196,6 +2604,12 @@ class Correction4EndToEnd(unittest.TestCase):
         # The seeded reset (now+1800) is in the past relative to check's real clock:
         # state quota_evidence is seeded with a reset that has already elapsed, so the
         # post-reset gate opens and the probe fires (pre-reset would correctly wait).
+        # R-N21: Codex is quota-exempt by default now; this all-quota pin opts the
+        # exemption out and keeps the legacy Cursor roster the fixture names.
+        w.save_json(w.home() / "config.json",
+                    {"quota_exempt": [],
+                     "architects": {"primary": "architect",
+                                    "backups": ["architect-backup", "architect-backup-cursor"]}})
         self._fixture_all_quota()
         now = time.time()
         w.save_lease(arch_lease("bak1", "architect-backup", role="backup", epoch=4,
@@ -2368,12 +2782,12 @@ class Correction4EndToEnd(unittest.TestCase):
                                                     "running": True, "alive": True}},
                                           "architect-backup-grok"))
 
-    def test_rollback_restores_cursor_tertiary_and_never_spawns_grok(self):
-        # Rollback = drop the explicit Grok mapping: the default Cursor roster must
-        # govern again, the Grok session is out of roster, and a transfer whose
-        # target has no live session must NOT auto-spawn a fresh Grok conversation
-        # (verified history must never be replaced by a new spawn). The legacy
-        # Cursor spawn path is preserved.
+    def test_rollback_restores_default_roster_and_never_spawns_grok(self):
+        # R-N21: the explicit Grok cutover is now the DEFAULT roster itself
+        # (Claude -> Codex -> Grok -> Gemini), so dropping the config restores
+        # that same order. The invariant under test is unchanged: a transfer
+        # whose target has no live session must NOT auto-spawn a fresh Grok
+        # conversation (verified history must never be replaced by a new spawn).
         self._grok_config()
         self._grok_fixture()
         w.check()
@@ -2382,10 +2796,11 @@ class Correction4EndToEnd(unittest.TestCase):
         (w.home() / "config.json").unlink()
         restored = w.load_config()
         self.assertEqual(restored["architects"]["backups"],
-                         ["architect-backup", "architect-backup-cursor"])
-        self.assertNotIn("architect-backup-grok", w._roster_names(restored))
-        # Grok-only world, default config: no transfer (Cursor session absent, and
-        # spawning is not attempted for a non-Cursor/absent target in fixture runs)
+                         ["architect-backup", "architect-backup-grok", "architect-backup-gemini"])
+        self.assertIn("architect-backup-grok", w._roster_names(restored))
+        self.assertNotIn("architect-backup-cursor", w._roster_names(restored))
+        # Default config with the Grok session present: transferring to the
+        # EXISTING Grok session is legitimate and still spawns nothing.
         lease = w.load_lease()
         lease = {**lease, "holder": "arch1", "holder_name": "architect", "epoch": 1,
                  "acked_epoch": 0, "state": "active", "since": w.iso_ts(time.time() - 1000),
@@ -2394,7 +2809,7 @@ class Correction4EndToEnd(unittest.TestCase):
         w.check()
         w.check()
         self.assertFalse((self.fx / "spawned.jsonl").exists())
-        self.assertEqual(w.load_lease()["holder_name"], "architect")
+        self.assertEqual(w.load_lease()["holder_name"], "architect-backup-grok")
         # the watchdog never auto-spawns a Grok session, even when explicitly mapped
         grok_cfg = cfg(architects={"primary": "architect",
                                    "backups": ["architect-backup", "architect-backup-grok"]},
@@ -3421,7 +3836,8 @@ class ActualTerminalRecovery(unittest.TestCase):
         state = {"lease_class_history":{"architect":[[self.dhaka(12, 13, 20), "quota"]],
                                        "architect-backup":[[self.dhaka(12, 2, 37), "quota"]]},
                  "quota_evidence":{"arch1":{"last_ts":now-120}, "bak1":{"last_ts":now-120}}}
-        c = cfg(quota_timezone=self.ZONE)
+        # R-N21: Codex quota episode opted back in for this machinery pin.
+        c = cfg(quota_timezone=self.ZONE, quota_exempt=[])
         cl = classes(arch1="quota", bak1="quota", cur1="available")
         hist = w._record_classifications(state, entries, cl, now, {"arch1":self.CLAUDE, "bak1":self.CODEX}, c)
         self.assertEqual(w._quota_resets(state), {"arch1":self.dhaka(13, 15), "bak1":self.dhaka(12, 2, 41)})
@@ -3465,7 +3881,12 @@ class ActualTerminalRecovery(unittest.TestCase):
                  patch.object(w,"_git_state_for_integration",return_value={"merge_in_progress":False,"clean":True}), \
                  patch.object(w.time,"time",return_value=now) as clock:
                 w.ensure_home()
-                w.save_json(w.home()/"config.json", {"quota_timezone":self.ZONE})
+                # R-N21: pins use Codex as the quota-episode member -> opt the
+                # exemption out and keep the legacy Cursor roster for the holder.
+                w.save_json(w.home()/"config.json", {"quota_timezone":self.ZONE, "quota_exempt": [],
+                                                      "architects": {"primary": "architect",
+                                                                     "backups": ["architect-backup",
+                                                                                 "architect-backup-cursor"]}})
                 w.save_json(w.home()/"state.json", {"lease_class_history":{
                     "architect":[[self.dhaka(12,13,20),"quota"]],"architect-backup":[[self.dhaka(12,2,37),"quota"]]},
                     "quota_evidence":{"arch1":{"last_ts":now-120},"bak1":{"last_ts":now-120}}})
@@ -3537,6 +3958,13 @@ class QuotaHardeningParsingExtra(unittest.TestCase):
     """Tasks 1.1/1.2 pins beyond the QuotaResetParsing additions (kept separate so the
     earlier class' docstring/tests stay untouched by the architect review)."""
 
+    def test_explicit_grok_quota_banner_is_never_classified_quota(self):
+        # R-N21: native Grok carries no usage limit either (same defaults as Codex).
+        s = sess("gro1", "errored", running=True, tool="grok", name="architect-backup-grok")
+        text = "You've hit your usage limit. Upgrade to Pro, or try again in 2h 15m.\n"
+        self.assertNotEqual(w.classify(s, text, True, cfg()), "quota")
+        self.assertEqual(w.classify(s, text, True, cfg(quota_exempt=[])), "quota")
+
     def test_explicit_zone_wins_over_configured_for_ordinal(self):
         ztokyo = datetime(2026, 12, 13, 3, 12, tzinfo=ZoneInfo("Asia/Tokyo")).timestamp()
         text = ("You've hit your usage limit. Try again at "
@@ -3564,7 +3992,9 @@ class QuotaPerNameEvidence(unittest.TestCase):
                   "running": True, "archived": False, "alive": True}))
 
     def test_independent_deadlines_coexist_and_planner_gates_by_name(self):
-        c = cfg(quota_timezone="Asia/Dhaka")
+        # R-N21: Codex carries no quota episode by default; this pin opts the
+        # exemption out to keep exercising the per-name deadline machinery.
+        c = cfg(quota_timezone="Asia/Dhaka", quota_exempt=[])
         state = {"lease_class_history": {}}
         future = "You've hit your weekly limit · resets Dec 14, 3pm (Asia/Dhaka)"
         past = "You've hit your usage limit. Upgrade to Pro or try again at Dec 13th, 2026 3:12 AM."
@@ -3601,7 +4031,8 @@ class QuotaPerNameEvidence(unittest.TestCase):
         self.assertEqual(probes[0].get("to_name"), "architect-backup")
 
     def test_respawn_under_same_name_keeps_deadline_and_hash(self):
-        c = cfg(quota_timezone="Asia/Dhaka")
+        # R-N21: exemption opted out (see independent-deadlines pin above).
+        c = cfg(quota_timezone="Asia/Dhaka", quota_exempt=[])
         state = {"lease_class_history": {}}
         now = datetime(2026, 12, 13, 20, 0, tzinfo=ZoneInfo("Asia/Dhaka")).timestamp()
         banner = "You've hit your usage limit. Upgrade to Pro or try again at Dec 13th, 2026 3:12 AM."
@@ -3832,7 +4263,13 @@ class QuotaHardeningEndToEnd(unittest.TestCase):
         self.old = {k: os.environ.get(k) for k in self.env}
         os.environ.update(self.env)
         w.ensure_home()
-        w.save_json(w.home() / "config.json", {"quota_timezone": "Asia/Dhaka", "mode": "active"})
+        # R-N21: these D1/D5 pins use the Codex backup as the quota-episode member.
+        # Codex is quota-exempt by default now, so the pin opts it back in
+        # (quota_exempt=[]) and keeps the legacy Cursor roster its holders use.
+        w.save_json(w.home() / "config.json",
+                    {"quota_timezone": "Asia/Dhaka", "mode": "active", "quota_exempt": [],
+                     "architects": {"primary": "architect",
+                                    "backups": ["architect-backup", "architect-backup-cursor"]}})
 
     def tearDown(self):
         for k, v in self.old.items():
@@ -4799,7 +5236,11 @@ class DispatchDecision(unittest.TestCase):
         return " ".join(d.get("reasons") or []) + " " + " ".join(x.get("reason", "") for x in d.get("deferred") or [])
 
     def test_config_defaults(self):
-        c = w.load_config()
+        # Isolated home: the live watchdog config legitimately overrides defaults
+        # (e.g. max_workers=8), so defaults are only observable with no config file.
+        with tempfile.TemporaryDirectory() as d, \
+                patch.dict(os.environ, {"DEVWEFT_WATCHDOG_HOME": d}):
+            c = w.load_config()
         self.assertEqual(c["max_workers"], 4)
         self.assertEqual(c["worker_reserve_gib"], 2.0)
         self.assertEqual(c["dispatch_spacing_s"], 180)

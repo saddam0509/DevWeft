@@ -27,3 +27,7 @@ The web UI SHALL style itself through semantic CSS custom-property tokens genera
 #### Scenario: Wordmark gradient meets AA
 - **WHEN** the wordmark gradient stops are checked against each theme's canvas
 - **THEN** both the dark (#3B82F6→#22D3EE) and light (#1D4ED8→#0E7490) gradients report at least 4.5:1 at every stop
+
+#### Scenario: Interactive targets meet the size floor
+- **WHEN** the audit script scans every reachable control at 1440 px and at 390 px
+- **THEN** no enabled control measures below 40×40 px at 1440 px or below 44×44 px at 390 px (WD-03…WD-14, WD-16)

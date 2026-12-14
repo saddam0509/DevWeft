@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
-import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody } from './tui.ts';
+import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runLifecycleCommand, lifecycleCommandBody } from './tui.ts';
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
 import type { ClientOutcome } from './client.ts';
@@ -466,6 +466,35 @@ test('approver surfaces the server refusal instead of claiming success (m12-revi
   assert.equal(result.ok, false);
   assert.match(result.message ?? '', /illegal-transition/);
   assert.equal(client.calls.length, 1, 'one supported command attempted; the server refusal is shown');
+});
+
+test('lifecycle commands send the exact R-N01 bodies (R-N08 c/h/p/r/x)', async () => {
+  const client = commandClient(() => ({ ok: true, value: { task: { id: 't1', status: 'cancelled' } } }));
+  for (const [action, body] of [
+    ['cancel', { command: 'cancel' }],
+    ['hold', { command: 'hold' }],
+    ['release-hold', { command: 'release-hold' }],
+    ['pause', { command: 'pause' }],
+    ['resume', { command: 'resume' }],
+    ['retry', { command: 'retry' }],
+  ] as const) {
+    const result = await runLifecycleCommand(client, 't1', action);
+    assert.deepEqual(result, { ok: true }, action);
+    assert.deepEqual(client.calls.at(-1), { method: 'POST', path: '/v1/tasks/t1/commands', body }, action);
+  }
+  const noted = await runLifecycleCommand(client, 't1', 'request-changes', '  please fix the tests  ');
+  assert.deepEqual(noted, { ok: true });
+  assert.deepEqual(client.calls.at(-1)?.body, { command: 'request-changes', note: 'please fix the tests' });
+  assert.deepEqual(lifecycleCommandBody('request-changes', ' x '), { command: 'request-changes', note: 'x' });
+});
+
+test('lifecycle refusals ride verbatim (R-N08 409/403)', async () => {
+  const msg = 'illegal-transition: transition running -> cancelled is not declared for task t1';
+  const client = commandClient(() => ({ ok: false, exitCode: 409, message: msg }));
+  const result = await runLifecycleCommand(client, 't1', 'cancel');
+  assert.deepEqual(result, { ok: false, message: msg });
+  const forbidden = commandClient(() => ({ ok: false, exitCode: 403, message: 'insufficient-scope: local access required' }));
+  assert.deepEqual(await runLifecycleCommand(forbidden, 't1', 'hold'), { ok: false, message: 'insufficient-scope: local access required' });
 });
 
 test('single-project load keeps the --project behaviour (CORRECTION 2 item 1)', async () => {

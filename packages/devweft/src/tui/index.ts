@@ -45,6 +45,16 @@ export {
   integrateCommandForStatus,
   cancelApproval,
   recordApprovalOutcome,
+  lifecycleActionsFor,
+  selectedTask,
+  beginLifecycle,
+  cancelLifecycle,
+  recordLifecycleOutcome,
+  beginLifecycleNote,
+  setLifecycleNoteText,
+  cancelLifecycleNote,
+  submitLifecycleNote,
+  lifecyclePromptText,
   tuiActionForKey,
   paletteActionToIntent,
   paletteCandidates,
@@ -198,6 +208,10 @@ export type {
   TuiGuideLayout,
   TuiViewId,
   TuiReviewFileDiff,
+  TuiLifecycleActionName,
+  TuiLifecycleAction,
+  TuiLifecycleConfirm,
+  TuiLifecycleNote,
 } from './model.ts';
 export { TuiApp, renderTui, TUI_PALETTE, TUI_THEME_PROPS } from './app.ts';
 export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiConversationSource, TuiMachineSource, TuiTaskCommands, TuiSettingsSource, TuiAppProps } from './app.ts';

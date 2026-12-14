@@ -54,6 +54,14 @@ import {
   setLayout,
   setTaskLog,
   setConversation,
+  beginLifecycle,
+  beginLifecycleNote,
+  cancelLifecycle,
+  cancelLifecycleNote,
+  recordLifecycleOutcome,
+  selectedTask,
+  setLifecycleNoteText,
+  submitLifecycleNote,
   beginSteer,
   setSteerText,
   cancelSteer,
@@ -76,7 +84,7 @@ import {
   tuiActionForKey,
 } from './model.ts';
 import { STEER_QUEUED, type TuiConversationEntry } from './conversation.ts';
-import type { TuiArchitectRow, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
+import type { TuiArchitectRow, TuiLifecycleActionName, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
 import { dashboardFromTasks } from './dashboard.ts';
 
 /**
@@ -140,11 +148,14 @@ export interface TuiMachineSource {
 }
 
 /**
- * Task-command seam (addendum; m12-review-workflow): palette + tree keys
- * (r review · i integrate · R retry · p pause) route through the same
- * loopback commands the CLI uses. Review and integrate are confirmed
- * through the shared two-step confirmation before any request is sent;
- * retry and pause keep their existing immediate behaviour.
+ * Task-command seam (addendum; m12-review-workflow; R-N08 lifecycle keys):
+ * palette + tree keys (r review · i integrate · R retry · p pause) route
+ * through the same loopback commands the CLI uses. Review and integrate
+ * are confirmed through the shared two-step confirmation before any
+ * request is sent; retry and pause keep their existing immediate
+ * behaviour when no selected status is known. The R-N08 lifecycle keys
+ * (c/h/p/r/x on the tasks board) arm a y/N confirmation first and send
+ * only on `y`/Enter.
  */
 export interface TuiTaskCommands {
   review(taskId: string, verdict: 'pass' | 'fail'): Promise<{ ok: boolean; message?: string }>;
@@ -154,6 +165,12 @@ export interface TuiTaskCommands {
   integrate?(taskId: string): Promise<{ ok: boolean; message?: string }>;
   /** Review diff (view 5; R-I06): absent ⇒ the view shows "diff unavailable". */
   getDiff?(taskId: string): Promise<{ files: readonly { path: string; hunks: readonly (readonly string[])[] }[] } | null>;
+  /** R-N08 lifecycle commands; each absent ⇒ that key is a no-op. */
+  cancel?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  hold?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  releaseHold?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  resume?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  requestChanges?(taskId: string, note: string): Promise<{ ok: boolean; message?: string }>;
 }
 
 /** Settings facts seam (view 8, R-I06): read-only config/data paths. */
@@ -620,6 +637,47 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       setState((s) => setPaletteText(s, s.paletteText + input));
       return;
     }
+    // R-N08: request-changes note prompt (footer input, y/N after Enter).
+    if (current.lifecycleNote !== null) {
+      if (key.escape === true) {
+        setState((s) => cancelLifecycleNote(s));
+      } else if (key.return === true) {
+        const { state: next } = submitLifecycleNote(current);
+        setState(next);
+      } else if (key.backspace === true || key.delete === true) {
+        setState((s) => setLifecycleNoteText(s, [...(s.lifecycleNote?.text ?? '')].slice(0, -1).join('')));
+      } else if (key.ctrl !== true && key.meta !== true && key.tab !== true && key.upArrow !== true && key.downArrow !== true) {
+        setState((s) => setLifecycleNoteText(s, (s.lifecycleNote?.text ?? '') + input));
+      }
+      return;
+    }
+    // R-N08: lifecycle confirmation — y/Enter sends, Esc cancels out,
+    // every other key is swallowed (mirrors the approval confirmation).
+    if (current.lifecycleConfirm !== null) {
+      const armed = current.lifecycleConfirm;
+      if (key.escape === true) {
+        setState((s) => cancelLifecycle(s));
+      } else if (input === 'y' || key.return === true) {
+        const commands = props.commands;
+        const send = (async (): Promise<{ ok: boolean; message?: string }> => {
+          switch (armed.action) {
+            case 'cancel': return commands?.cancel ? commands.cancel(armed.taskId) : { ok: false, message: 'cancel command is not wired' };
+            case 'hold': return commands?.hold ? commands.hold(armed.taskId) : { ok: false, message: 'hold command is not wired' };
+            case 'release-hold': return commands?.releaseHold ? commands.releaseHold(armed.taskId) : { ok: false, message: 'release-hold command is not wired' };
+            case 'pause': return commands?.pause ? commands.pause(armed.taskId) : { ok: false, message: 'pause command is not wired' };
+            case 'resume': return commands?.resume ? commands.resume(armed.taskId) : { ok: false, message: 'resume command is not wired' };
+            case 'retry': return commands?.retry ? commands.retry(armed.taskId) : { ok: false, message: 'retry command is not wired' };
+            case 'request-changes': return commands?.requestChanges ? commands.requestChanges(armed.taskId, armed.note ?? '') : { ok: false, message: 'request-changes command is not wired' };
+            default: return { ok: false, message: 'lifecycle command is not wired' };
+          }
+        })();
+        void send.then(
+          (result) => setState((s) => recordLifecycleOutcome(s, result.ok ? null : (result.message ?? 'lifecycle command refused'))),
+          (err: unknown) => setState((s) => recordLifecycleOutcome(s, err instanceof Error ? err.message : 'lifecycle command refused')),
+        );
+      }
+      return;
+    }
     if (current.steering !== null) {
       if (key.escape === true) {
         setState((s) => cancelSteer(s));
@@ -659,6 +717,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       detailOpen: current.detailOpen,
       treeOverlayOpen: current.treeOverlayOpen,
       view: current.view,
+      selectedStatus: selectedTask(current)?.status,
       // r arms a review when any task awaits review (navigation mode, §08).
       reviewEligible: current.tasks.some((t) => t.status === 'awaiting-review'),
       // CORRECTION 1 item 7: resolve against the LIVE terminal size, not
@@ -731,6 +790,17 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : `${label} refused`)),
           );
         }
+        break;
+      }
+      case 'lifecycle-request': {
+        // R-N08: arm the y/N confirmation; nothing is sent until `y`.
+        const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+        if (taskId) setState((s) => beginLifecycle(s, taskId, action.action as TuiLifecycleActionName, props.scopes));
+        break;
+      }
+      case 'lifecycle-note-request': {
+        const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+        if (taskId) setState((s) => beginLifecycleNote(s, taskId, props.scopes));
         break;
       }
       case 'steer-request':

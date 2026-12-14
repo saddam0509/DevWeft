@@ -233,6 +233,41 @@ export interface TuiApprovalItem {
   verdict: 'pass' | 'fail' | undefined;
 }
 
+/** Lifecycle action names the TUI keybindings can arm (R-N08; DW-010,
+ * DW-022). Mirrors the Web UI `LifecycleActionName` subset bound to keys. */
+export type TuiLifecycleActionName =
+  | 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry' | 'request-changes'
+  | 'edit' | 'delete';
+
+/** One lifecycle-matrix entry (R-N08): the pure mirror of the Web UI
+ * `taskActions` row the TUI acts on. */
+export interface TuiLifecycleAction {
+  action: TuiLifecycleActionName;
+  label: string;
+  destructive?: boolean;
+  requiresNote?: boolean;
+  confirmText?: string;
+  disabled?: boolean;
+  disabledReason?: string;
+}
+
+/** A lifecycle confirmation armed in the model (item shown, awaiting `y`). */
+export interface TuiLifecycleConfirm {
+  taskId: string;
+  action: TuiLifecycleActionName;
+  label: string;
+  confirmText: string;
+  /** Required note for request-changes (null otherwise). */
+  note: string | null;
+}
+
+/** The request-changes note prompt (R-N08): footer text input, bounded. */
+export interface TuiLifecycleNote {
+  taskId: string;
+  action: Extract<TuiLifecycleActionName, 'request-changes'>;
+  text: string;
+}
+
 /** Actions the keybinding layer can produce (keyboard-only operation). */
 export type TuiAction =
   | { type: 'quit' }
@@ -267,7 +302,9 @@ export type TuiAction =
   | { type: 'review-request' }
   | { type: 'retry-request' }
   | { type: 'pause-request' }
-  | { type: 'steer-request' };
+  | { type: 'steer-request' }
+  | { type: 'lifecycle-request'; action: TuiLifecycleActionName }
+  | { type: 'lifecycle-note-request' };
 
 export type PaletteActionName =
   | 'approve'
@@ -305,7 +342,7 @@ export interface TuiDashboardRow {
 
 /** Documented keybindings, shown verbatim in the on-screen help line (addendum footer). */
 export const TUI_HELP_LINE =
-  'Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · Tab pane · Shift-Tab pane · / search · : palette · Ctrl-K palette · ↑/k ↓/j move · h/l collapse · T tree (narrow) · PageUp/PageDown scroll · t theme · ? keys · q quit · Ctrl-C quit';
+  'Enter detail · a approve · i integrate · r review · R retry · p pause/resume · c cancel · h hold · x request changes · n note · f focus · 1–8 views · Tab pane · Shift-Tab pane · / search · : palette · Ctrl-K palette · ↑/k ↓/j move · l expand · T tree (narrow) · PageUp/PageDown scroll · t theme · ? keys · q quit · Ctrl-C quit';
 
 /** The keys that quit, switch panes, scroll, approve and refresh. */
 export const TUI_KEYS = {
@@ -319,6 +356,9 @@ export const TUI_KEYS = {
   review: ['r'],
   retry: ['R'],
   pause: ['p'],
+  cancel: ['c'],
+  hold: ['h'],
+  requestChanges: ['x'],
   steer: ['n'],
   focus: ['f'],
   scrollUp: ['up', 'k'],
@@ -440,7 +480,7 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined }): TuiAction {
   if (key.escape === true) {
     if (mc?.paletteOpen) return { type: 'palette', open: false };
     if (mc?.filtering || mc?.helpOpen || mc?.detailOpen) {
@@ -529,7 +569,15 @@ export function tuiActionForKey(input: string, key: {
   }
   // h/l collapse/expand the tree group of the selected item (§08; R-I06):
   // in navigation mode they are real actions, never inert-and-documented.
+  // R-N08: on the tasks board `h` arms hold/release-hold when the selected
+  // task offers it (status-contextual; DESIGN §08 key conflicts checked);
+  // `l` always expands, and agents/tree contexts keep the group meaning.
   if ((input === 'h' || input === 'l') && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering) {
+    if (input === 'h' && mc?.view !== 'agents'
+      && (mc?.mcFocus ?? mcFocusOf(focus)) === 'tasks'
+      && (mc?.selectedStatus === 'ready' || mc?.selectedStatus === 'blocked')) {
+      return { type: 'lifecycle-request', action: mc.selectedStatus === 'ready' ? 'hold' : 'release-hold' };
+    }
     const collapsed = input === 'h';
     if (mc?.view === 'agents') return { type: 'tree-group', group: collapsed ? 'standby' : 'archived', collapsed };
     return { type: 'tree-group', group: 'workers', collapsed };
@@ -545,16 +593,41 @@ export function tuiActionForKey(input: string, key: {
   // confirm-then-send). 'r' no longer means refresh.
   if (input === 'a') return { type: 'approve-request' };
   if (input === 'i') return { type: 'integrate-request' };
+  // R-N08 lifecycle keys (status-contextual, same matrix as the Web UI;
+  // existing bindings are never rebound — DESIGN §08 keys stay):
+  // `c` cancel, `x` request changes (note prompt), `R` retry (only),
+  // `r` review (unchanged), `p` pause/resume.
+  const boardTasks = (mc?.mcFocus ?? mcFocusOf(focus)) === 'tasks' && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering;
+  const selectedStatus = mc?.selectedStatus;
+  const retryable = selectedStatus === 'retryable' || selectedStatus === 'failed' || selectedStatus === 'rejected' || selectedStatus === 'cancelled';
+  if (input === 'c' && boardTasks && selectedStatus !== undefined
+    && ['draft', 'ready', 'blocked', 'checkpointed', 'retryable', 'leased', 'running'].includes(selectedStatus)) {
+    return { type: 'lifecycle-request', action: 'cancel' };
+  }
+  if (input === 'x' && boardTasks && selectedStatus === 'awaiting-review') {
+    return { type: 'lifecycle-note-request' };
+  }
   // r in navigation mode (DESIGN §08): arms the two-step review confirmation
   // when some reviewed-eligible task awaits review (the Overview default);
   // `review-open` (view switch) is only the fallback when nothing awaits.
   if (input === 'r') {
+    // Review correction (R-N08): `r` is review only — one key, one meaning.
+    // Retry is `R` only (its existing binding), on any retryable status.
     if (mc?.view === 'review') return { type: 'review-request' };
     if (mc?.reviewEligible === true) return { type: 'review-request' };
     return { type: 'review-open' };
   }
-  if (input === 'R') return { type: 'retry-request' };
-  if (input === 'p') return { type: 'pause-request' };
+  if (input === 'R') {
+    if (boardTasks && retryable) return { type: 'lifecycle-request', action: 'retry' };
+    return { type: 'retry-request' };
+  }
+  if (input === 'p') {
+    if (boardTasks && selectedStatus === 'checkpointed') return { type: 'lifecycle-request', action: 'resume' };
+    if (boardTasks && (selectedStatus === 'leased' || selectedStatus === 'running')) {
+      return { type: 'lifecycle-request', action: 'pause' };
+    }
+    return { type: 'pause-request' };
+  }
   if (input === 'n') return { type: 'steer-request' };
   return { type: 'none' };
 }
@@ -757,6 +830,10 @@ export interface TuiModelState {
   tasks: readonly TuiTaskRow[];
   /** Approval confirmation in progress (item shown, awaiting `y`). */
   confirming: TuiApprovalItem | null;
+  /** Lifecycle confirmation armed (R-N08; item shown, awaiting `y`). */
+  lifecycleConfirm: TuiLifecycleConfirm | null;
+  /** Request-changes note prompt open (R-N08); null = not prompting. */
+  lifecycleNote: TuiLifecycleNote | null;
   /** Last approval outcome message (envelope text on refusal). */
   approvalMessage: string | null;
   /** Literal pasted text inserted into the detail line (never executed). */
@@ -878,6 +955,8 @@ export function createTuiModel(): TuiModelState {
     scrollOffset: 0,
     tasks: [],
     confirming: null,
+    lifecycleConfirm: null,
+    lifecycleNote: null,
     approvalMessage: null,
     pasted: null,
     lastEventId: 0,
@@ -1281,6 +1360,207 @@ export function cancelApproval(state: TuiModelState): TuiModelState {
 /** Record the outcome of the single approved request (envelope text). */
 export function recordApprovalOutcome(state: TuiModelState, message: string | null): TuiModelState {
   return { ...state, confirming: null, approvalMessage: message === null ? null : sanitize(message) };
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle keys (R-N08; DW-010, DW-022; ADR-020, ADR-041): the pure
+// mirror of the Web UI `taskActions(status, scope)` matrix
+// (packages/web/src/tasks-model.ts). The controller route stays the
+// authority for every edge; this table only decides which keys act and
+// which hints show. Every action arms a two-step y/N confirmation.
+// ---------------------------------------------------------------------------
+
+/** Owner lifecycle actions for a task (R-N01 matrix, mirrored). */
+export function lifecycleActionsFor(
+  status: string,
+  scopes: readonly string[],
+  opts?: { attempt?: number },
+): TuiLifecycleAction[] {
+  let actions: TuiLifecycleAction[] = [];
+  const attempt = opts?.attempt;
+  switch (status) {
+    case 'draft':
+      actions = [
+        { action: 'edit', label: 'Edit task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this draft task? Its branch and checkout are kept.' },
+      ];
+      if (attempt === undefined || attempt === 0) {
+        actions.push({ action: 'delete', label: 'Delete task', destructive: true, confirmText: 'Delete this draft task? This cannot be undone.' });
+      }
+      break;
+    case 'ready':
+      actions = [
+        { action: 'hold', label: 'Hold task' },
+        { action: 'edit', label: 'Edit task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this ready task? Its branch and checkout are kept.' },
+      ];
+      break;
+    case 'blocked':
+      actions = [
+        { action: 'release-hold', label: 'Release hold' },
+        { action: 'edit', label: 'Edit task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this blocked task? Its branch and checkout are kept.' },
+      ];
+      break;
+    case 'checkpointed':
+      actions = [
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this task? Its branch and checkout are kept.' },
+        { action: 'resume', label: 'Resume task' },
+      ];
+      break;
+    case 'retryable':
+      actions = [
+        { action: 'retry', label: 'Retry task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this task? Its branch and checkout are kept.' },
+      ];
+      break;
+    case 'leased':
+    case 'running':
+      actions = [
+        { action: 'pause', label: 'Pause task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'The worker is stopped; its branch and checkout are kept.' },
+      ];
+      break;
+    case 'awaiting-review':
+      actions = [{ action: 'request-changes', label: 'Request changes', requiresNote: true }];
+      break;
+    case 'failed':
+    case 'rejected':
+    case 'cancelled':
+      actions = [{ action: 'retry', label: 'Retry task' }];
+      if (status === 'cancelled' && (attempt === undefined || attempt === 0)) {
+        actions.push({ action: 'delete', label: 'Delete task', destructive: true, confirmText: 'Delete this cancelled task? This cannot be undone.' });
+      }
+      break;
+    default:
+      actions = [];
+  }
+  if (!scopes.includes('local')) {
+    return actions.map((a) => ({ ...a, disabled: true, disabledReason: 'Needs local access' }));
+  }
+  return actions;
+}
+
+/** The currently selected board task (null when the board is empty). */
+export function selectedTask(state: TuiModelState): TuiTaskRow | null {
+  return state.tasks.find((t) => t.id === state.selectedTaskId) ?? state.tasks[0] ?? null;
+}
+
+/** Arm a lifecycle confirmation: shows the item, sends nothing.
+ * Requires `local` scope and a valid status/action edge (the matrix). */
+export function beginLifecycle(
+  state: TuiModelState,
+  taskId: string,
+  action: TuiLifecycleActionName,
+  scopes: readonly string[],
+  note: string | null = null,
+): TuiModelState {
+  if (!scopes.includes('local')) {
+    return { ...state, lifecycleConfirm: null, approvalMessage: 'not admitted: lifecycle actions require local scope (Needs local access)' };
+  }
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task) {
+    return { ...state, approvalMessage: `no such task in view: ${sanitize(taskId)}` };
+  }
+  const entry = lifecycleActionsFor(task.status, scopes, { attempt: task.attempt }).find((a) => a.action === action);
+  if (!entry || entry.disabled === true) {
+    return { ...state, lifecycleConfirm: null, approvalMessage: `no lifecycle action ${sanitize(action)} for task ${sanitize(task.id)} in status ${sanitize(task.status)}` };
+  }
+  if (entry.requiresNote === true) {
+    const trimmed = (note ?? '').trim();
+    if (trimmed === '') {
+      return { ...state, lifecycleConfirm: null, approvalMessage: 'request changes needs a note: describe what to change' };
+    }
+    note = trimmed;
+  }
+  return {
+    ...state,
+    lifecycleConfirm: {
+      taskId: task.id,
+      action,
+      label: entry.label,
+      confirmText: entry.confirmText ?? entry.label,
+      note: entry.requiresNote === true ? note : null,
+    },
+    lifecycleNote: null,
+    approvalMessage: null,
+  };
+}
+
+/** Cancel an armed lifecycle confirmation; nothing was sent. */
+export function cancelLifecycle(state: TuiModelState): TuiModelState {
+  return state.lifecycleConfirm === null && state.lifecycleNote === null
+    ? state
+    : { ...state, lifecycleConfirm: null, lifecycleNote: null, approvalMessage: null };
+}
+
+/** Record the outcome of one confirmed lifecycle command; refusals ride
+ * verbatim (controller message, e.g. 409/403) into the overlay. */
+export function recordLifecycleOutcome(state: TuiModelState, message: string | null): TuiModelState {
+  return { ...state, lifecycleConfirm: null, approvalMessage: message === null ? null : sanitize(message) };
+}
+
+/** Open the request-changes note prompt (R-N08), or refuse with the reason. */
+export function beginLifecycleNote(state: TuiModelState, taskId: string, scopes: readonly string[]): TuiModelState {
+  if (!scopes.includes('local')) {
+    return { ...state, approvalMessage: 'not admitted: lifecycle actions require local scope (Needs local access)' };
+  }
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task) return { ...state, approvalMessage: `no such task in view: ${sanitize(taskId)}` };
+  const entry = lifecycleActionsFor(task.status, scopes, { attempt: task.attempt })
+    .find((a) => a.action === 'request-changes');
+  if (!entry || entry.disabled === true) {
+    return { ...state, lifecycleNote: null, approvalMessage: `request changes is not available for task ${sanitize(task.id)} in status ${sanitize(task.status)}` };
+  }
+  return { ...state, lifecycleNote: { taskId: task.id, action: 'request-changes', text: '' }, approvalMessage: null };
+}
+
+export function setLifecycleNoteText(state: TuiModelState, text: string): TuiModelState {
+  return state.lifecycleNote === null
+    ? state
+    : { ...state, lifecycleNote: { ...state.lifecycleNote, text: oneLine(text).slice(0, STEER_NOTE_MAX) } };
+}
+
+/** Esc: close the note prompt, send nothing, arm no confirmation. */
+export function cancelLifecycleNote(state: TuiModelState): TuiModelState {
+  return state.lifecycleNote === null
+    ? state
+    : { ...state, lifecycleNote: null, lifecycleConfirm: null };
+}
+
+/**
+ * Enter: close the prompt. An empty/whitespace note refuses locally
+ * (nothing armed, nothing sent). A non-empty note arms the shared
+ * y/N confirmation and returns the send intent for the app to dispatch
+ * only after `y` (the confirmation carries the note).
+ */
+export function submitLifecycleNote(state: TuiModelState): {
+  state: TuiModelState;
+  send: { taskId: string; action: 'request-changes'; note: string } | null;
+} {
+  const st = state.lifecycleNote;
+  if (st === null) return { state, send: null };
+  const note = st.text.trim();
+  if (note === '') {
+    return {
+      state: { ...state, lifecycleNote: null, lifecycleConfirm: null, approvalMessage: 'request changes needs a note: describe what to change' },
+      send: null,
+    };
+  }
+  const task = selectedTask(state);
+  const armed = beginLifecycle({ ...state, lifecycleNote: { ...st, text: note } }, st.taskId, 'request-changes', ['local'], note);
+  void task;
+  return { state: armed.lifecycleConfirm === null ? { ...armed, lifecycleNote: null } : armed, send: { taskId: st.taskId, action: 'request-changes', note } };
+}
+
+/** Footer prompt text: `request changes t1 › note▏`, tail-clipped. */
+export function lifecyclePromptText(state: TuiModelState, width: number = 120): string {
+  const st = state.lifecycleNote;
+  if (st === null) return '';
+  const head = `request changes ${sanitize(st.taskId)} › `;
+  const room = Math.max(1, width - displayWidth(head) - 1);
+  const tail = [...st.text].slice(-room).join('');
+  return `${head}${tail}▏`;
 }
 
 /** Status-bar text: connection state is always visible, plus the total. */
@@ -2794,10 +3074,13 @@ export function headerRow(state: TuiModelState, width: number, nowMs: number): T
 
 /** Footer rows (addendum): two rows at wide, one at medium/narrow. */
 export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narrow', width: number): TuiRow[] {
+  if (state.lifecycleNote !== null) {
+    return [{ segs: truncateSegs([{ text: lifecyclePromptText(state, Math.max(1, width - 24)), tone: 'plain' }, { text: '  Enter confirm · Esc cancel', tone: 'dim' }], width) }];
+  }
   if (state.steering !== null) {
     return [{ segs: truncateSegs([{ text: steerPromptText(state, Math.max(1, width - 24)), tone: 'plain' }, { text: '  Enter send · Esc cancel', tone: 'dim' }], width) }];
   }
-  if (state.confirming) {
+  if (state.confirming || state.lifecycleConfirm) {
     return [{ segs: [{ text: 'y', tone: 'key', bold: true }, { text: ' confirm · ', tone: 'dim' }, { text: 'Esc', tone: 'key', bold: true }, { text: ' cancel', tone: 'dim' }] }];
   }
   if (state.paletteOpen) {
@@ -2827,14 +3110,34 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     });
     return out;
   };
+  // R-N08 lifecycle hints: only the actions valid for the selected task
+  // (shared matrix, local scope) appear — never resolve them locally here.
+  const selected = selectedTask(state);
+  const lifecycleHints: TuiSeg[][] = [];
+  if (selected !== null) {
+    for (const entry of lifecycleActionsFor(selected.status, ['local'], { attempt: selected.attempt })) {
+      if (entry.disabled === true) continue;
+      if (entry.action === 'cancel') lifecycleHints.push(hint('c', 'cancel'));
+      else if (entry.action === 'hold') lifecycleHints.push(hint('h', 'hold'));
+      else if (entry.action === 'release-hold') lifecycleHints.push(hint('h', 'release hold'));
+      else if (entry.action === 'pause') lifecycleHints.push(hint('p', 'pause'));
+      else if (entry.action === 'resume') lifecycleHints.push(hint('p', 'resume'));
+      else if (entry.action === 'retry') lifecycleHints.push(hint('R', 'retry'));
+      else if (entry.action === 'request-changes') lifecycleHints.push(hint('x', 'request changes'));
+    }
+  }
+  // R-N08 review correction: the strip lists the selected task's valid
+  // actions (fixed order, each key once) plus the global keys — never the
+  // full keymap. `r` is review only; retry is `R` only. The lifecycle
+  // hints already carry c/h/p/R/x for this status, so the global
+  // R/p hints are dropped from row 1 when a task offers actions.
   const row1Segs = join([
     chip('Mission'),
     hint('Enter', 'detail'),
     hint('a', 'approve'),
     hint('i', 'integrate'),
     hint('r', 'review'),
-    hint('R', 'retry'),
-    hint('p', 'pause'),
+    ...(lifecycleHints.length > 0 ? lifecycleHints : [hint('R', 'retry'), hint('p', 'pause')]),
     hint('n', 'note'),
     focusHint,
     hint('1–8', 'views'),
@@ -3101,6 +3404,10 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     overlay.push(item.command === 'review'
       ? 'Press y to confirm, Esc to cancel · p pass · f fail'
       : 'Press y to confirm, Esc to cancel');
+  } else if (state.lifecycleConfirm) {
+    const lc = state.lifecycleConfirm;
+    overlay.push(`${lc.label} ${lc.taskId}: ${lc.confirmText}`);
+    overlay.push('Press y to confirm, Esc to cancel');
   } else if (state.approvalMessage !== null) overlay.push(state.approvalMessage);
   if (state.pasted !== null) overlay.push(state.pasted);
 
@@ -3289,7 +3596,9 @@ export function helpText(state: TuiModelState): string {
     'a  approve (scoped, two-step confirm)',
     'i  integrate locally (two-step confirm)',
     'r  review (two-step confirm)',
-    'R  retry · p  pause',
+    'R  retry · p  pause/resume',
+    'c cancel (two-step confirm) · h hold/release hold · x request changes (note required)',
+    'l  expand the selected tree group',
     'n  note: steer the selected task (Enter sends, Esc cancels; delivered when the worker next calls the controller)',
     'NO_COLOR / reduced-motion: no colour baked in; status stays textual',
   ];

@@ -124,6 +124,11 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-N04 | Web knowledge search, skill registry lifecycle, model catalogue/overlay (unused APIs) | H | P1 | R-H20 | In progress (OpenCode) | IMPL cb7cb84c / REVIEW 9cf3d62b |
 | R-N05 | Web Settings › Security (remote pairing), Device, local model recommendations (unused APIs) | H | P1 | R-H20 | Queued | IMPL be123e55 / REVIEW 8f79d299 |
 | R-N07 | Fix R-N06 audit defects: target sizes, focus return, tablist, 390 clipping, bottom bar, stale fetches | H | P0 | R-H20 | In progress (OpenCode) | IMPL 48d49907 / REVIEW d5ac8b54 |
+| R-B08 | Watchdog auto-dispatch: resource-gated OpenCode launch, continuation, idle release (owner 2026-12-14) | A | P0 | — | In progress (OpenCode) | IMPL 9c326d1a / REVIEW f4b0c42b; spec `watchdog-auto-dispatch` |
+| R-N08 | TUI lifecycle keys (cancel, hold, pause, retry, request changes) | I | P1 | R-N01, R-I06 | Queued (dispatch) | IMPL 75fd715f / REVIEW 4d96c3ed |
+| R-N09 | TUI functional audit, report only | I | P1 | R-I06 | Queued (dispatch) | IMPL 75c59053 / REVIEW 6462c441 |
+| R-N10 | Web UI re-audit after wave 2 + API coverage, report only | H | P1 | R-N01..R-N05, R-N07 | Queued (dispatch) | IMPL ff0ce1b4 / REVIEW 4b78802f |
+| R-K20 | Clean Ubuntu install + E2E with new Web UI and TUI (evidence) | K | P0 | R-N09, R-N10 | Queued (dispatch) | IMPL 809b1be7 / REVIEW b8a20310 |
 | R-J05 | Website v2 story-first spec (`website-v2-story`), implementation gated on Web UI + TUI acceptance | J | P0 | R-H20..R-I06 accepted | Spec merged | owner decisions 2026-12-14: unnamed maintainer story, tool names in text, real UI/TUI recordings + labelled animations |
 | R-H02 | Docs accuracy pass for Gate H (README, FIRST-10-MINUTES, MANUAL-TEST-GUIDE match the redesigned build; commands re-run) | H | P1 | R-J02 | Integrated | 18 statements corrected; 61 shown commands re-run on a scratch home, 5 not run (quota); links resolve; Linux-verified-only claims; evidence `docs-accuracy-2026-12-13/REPORT.md` |
 | R-I01 | TUI Mission Control (MM-15) | I | P0 | R-G01 | Integrated | merged + archived `tui-mission-control`; TUI 86/0, check 2091 pass / 0 fail; PTY 140x40/100x30/70x24; follow-ups: lease/branch header seam (no controller field), running/review/archived states not producible via CLI for PTY |

@@ -41,8 +41,8 @@ test('approvals render two guide tables: Task | State | Updated with ID · title
   const html = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps());
   assert.deepEqual(headers(html), ['Task', 'State', 'Updated', 'Actions', 'Task', 'State', 'Updated', 'Actions']);
   assert.match(html, /par-div · Create divide\.js/);
-  assert.match(html, /class="[^"]*ov-tone-review[^"]*"[^>]*>Awaiting review</);
-  assert.match(html, /class="[^"]*ov-tone-ok[^"]*"[^>]*>Reviewed</);
+  assert.match(html, /class="[^"]*ov-tone-review[^"]*"[^>]*>(?:<span class="br-symbol"[^>]*>[^<]*<\/span> )?Awaiting review</);
+  assert.match(html, /class="[^"]*ov-tone-ok[^"]*"[^>]*>(?:<span class="br-symbol"[^>]*>[^<]*<\/span> )?Reviewed</);
   assert.match(html, /1 hour ago/);
   assert.match(html, /class="[^"]*gp-label[^"]*"[^>]*>Reviewed</);
   assert.match(html, /ADR-028/);

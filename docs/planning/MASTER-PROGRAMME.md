@@ -125,7 +125,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-N05 | Web Settings › Security (remote pairing), Device, local model recommendations (unused APIs) | H | P1 | R-H20 | Queued | IMPL be123e55 / REVIEW 8f79d299 |
 | R-N07 | Fix R-N06 audit defects: target sizes, focus return, tablist, 390 clipping, bottom bar, stale fetches | H | P0 | R-H20 | In progress (OpenCode) | IMPL 48d49907 / REVIEW d5ac8b54 |
 | R-B08 | Watchdog auto-dispatch: resource-gated OpenCode launch, continuation, idle release (owner 2026-12-14) | A | P0 | — | Integrated and deployed (475ad71; watchdog restarted) | IMPL 9c326d1a / REVIEW f4b0c42b closed; dispatch list seeded with R-N05, R-N08..R-N10, R-K20 and the running R-N01/R-N03/R-N04/R-N07 |
-| R-N08 | TUI lifecycle keys (cancel, hold, pause, retry, request changes) | I | P1 | R-N01, R-I06 | Queued (auto-dispatch) | IMPL 75fd715f / REVIEW 4d96c3ed |
+| R-N08 | TUI lifecycle keys (cancel, hold, pause, retry, request changes) | I | P1 | R-N01, R-I06 | Integrated | IMPL 75fd715f / REVIEW 4d96c3ed |
 | R-N09 | TUI functional audit, report only | I | P1 | R-I06 | Queued (auto-dispatch) | IMPL 75c59053 / REVIEW 6462c441 |
 | R-N10 | Web UI re-audit after wave 2 + API coverage, report only | H | P1 | R-N01..R-N05, R-N07 | Queued (auto-dispatch) | IMPL ff0ce1b4 / REVIEW 4b78802f |
 | R-K20 | Clean Ubuntu install + E2E with new Web UI and TUI (evidence) | K | P0 | R-N09, R-N10 | Queued (auto-dispatch) | IMPL 809b1be7 / REVIEW b8a20310 |

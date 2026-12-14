@@ -165,7 +165,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-Q08d | Spec: playgrounds with Pyodide/Blockly/JupyterLite as optional packs (`learning-playgrounds`) | Q | P2 | R-Q04, R-N19 | Spec merged | EDU-03/06; OA-33 group A; IMPL c2ee1073 (replaced 156c6af1: worker switched to a non-approved model, stopped) |
 | R-Q08e | Spec: learning-ai-engineering | Q | P3 | R-Q04 | Spec merged | IMPL ac5b926b |
 | R-Q08f | Spec: learning-collaboration-and-educator | Q | P3 | R-Q04 | Spec merged | IMPL 67a483c1 |
-| R-Q08g | Spec: learning-career-and-specialist | Q | P3 | R-Q04 | Spec queued | IMPL 25aba46e |
+| R-Q08g | Spec: learning-career-and-specialist | Q | P3 | R-Q04 | Spec merged | IMPL 25aba46e |
 | R-Q09 | Community hub website section and README ecosystem update | Q | P2 | R-Q06; website publication (owner) | Later | brief §10 |
 | R-H02 | Docs accuracy pass for Gate H (README, FIRST-10-MINUTES, MANUAL-TEST-GUIDE match the redesigned build; commands re-run) | H | P1 | R-J02 | Integrated | 18 statements corrected; 61 shown commands re-run on a scratch home, 5 not run (quota); links resolve; Linux-verified-only claims; evidence `docs-accuracy-2026-12-13/REPORT.md` |
 | R-I01 | TUI Mission Control (MM-15) | I | P0 | R-G01 | Integrated | merged + archived `tui-mission-control`; TUI 86/0, check 2091 pass / 0 fail; PTY 140x40/100x30/70x24; follow-ups: lease/branch header seam (no controller field), running/review/archived states not producible via CLI for PTY |

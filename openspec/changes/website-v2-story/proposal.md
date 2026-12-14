@@ -22,6 +22,7 @@ The owner wants a premium site with a "wow" feeling: interactive animations, GIF
   6. "Free vs your subscriptions" calculator: inputs only; it computes nothing about prices and shows what routes where.
   7. Student journey storyboard.
   8. Install command picker.
+  9. Learn/Missions (owner brief 2026-12-14, R-P07). A three-path selector (Learn, Build, Engineer), a `#/learn` route, and a browser-only apartment demo: chat → problems → MVP scope → sample OpenSpec → architecture → test evidence. The demo is labelled "Illustrative learning demo" until missions ship. It makes no network calls and keeps no personal input. See [brief §10](../../../docs/requirements/LEARNING-DESIGN-PRODUCT-EXPERIENCE.md).
 - **Media policy (owner decision 2026-12-14).** Real recordings for everything showing the Web UI or terminal, made on a disposable demo project using only the free route, scrubbed of paths and secrets. Designed animations for architecture, flows, user stories and work process, labelled as illustrations.
 - **Story section (owner decision).** "Why DevWeft" is written in the founder's voice without the founder's name ("a developer paying for five AI subscriptions…"). Real tools are named in text (Claude Code, Codex, OpenCode, Gemini CLI, Grok, Ollama, LM Studio, OmniRoute). No third-party logos.
 - **Motion.** Richer than today but token-based: one hero sequence, scroll-linked chapter reveals, graph edge flow only in the section in view, and all of it paused or static under reduced motion. This replaces "Token-timed restrained motion".

@@ -152,3 +152,17 @@ The production build SHALL meet at p75 LCP ≤ 2.5s, INP ≤ 200ms and CLS ≤ 0
 
 - **WHEN** the production build is analysed
 - **THEN** a test fails if any route's JavaScript exceeds 120 KB gzip
+
+### Requirement: Learn chapter with an honest apartment demo
+
+The website SHALL have a Learn/Missions route linked from home, audiences and get-started, with Learn, Build and Engineer paths shown equally. Its apartment demo SHALL be browser-only and deterministic, with reset and replay. It SHALL make no network request, keep no personal input, be keyboard and touch operable, work with reduced motion, and be labelled "Illustrative learning demo" until missions ship. (DW-026, DW-021, DW-003; ADR-035)
+
+#### Scenario: Demo with network blocked
+
+- **WHEN** the demo is completed with all network access blocked and reduced motion on
+- **THEN** every step works, no request is made, and the "Illustrative learning demo" label is visible
+
+#### Scenario: Planned missions are labelled
+
+- **WHEN** the mission catalogue preview lists a mission that has not shipped
+- **THEN** it is labelled "planned" and links to the roadmap, not to a command or a download

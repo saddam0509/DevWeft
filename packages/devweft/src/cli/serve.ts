@@ -3714,8 +3714,10 @@ export class ServeHandler implements TaskCommandHandler {
             };
           }
           case 'integrate': {
-            const moved = this.controller.integrate(taskId, this.actor);
-            return { status: 200, body: { task: serializeTask(moved) } };
+            // R-N20: carry the merge SHA so the Web UI banner/notice can
+            // show it in the same response ('' when no merge ran).
+            const { task: moved, mergeSha } = this.controller.integrate(taskId, this.actor);
+            return { status: 200, body: { task: serializeTask(moved), mergeSha: mergeSha ?? '' } };
           }
           // --- R-N01 owner lifecycle commands (f7d3b67e; design.md §5) ---
           // Route scope is `local` (admission 403s read-only/remote-viewer

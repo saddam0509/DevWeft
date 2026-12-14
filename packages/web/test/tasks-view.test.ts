@@ -201,6 +201,30 @@ test('R-H05 tasks table columns are ID, Title, State, Owner, Attempt, Updated; o
   assert.match(html, /title="Objective only"/);
 });
 
+// R-N20 (R-K21 F3): the sheet's EVIDENCE list must surface the
+// integration merge SHA from the `integration-recorded` event payload
+// (short SHA visible, full SHA in title/aria) instead of kind+actor only.
+test('sheet EVIDENCE shows the integration merge SHA for an integration-recorded event (R-N20, R-K21 F3)', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/tasks-view.ts');
+  const FULL = 'a26e5d426ed3a70e8d294f21457f268f67717519';
+  const html = renderToStaticMarkup(React.createElement(mod.TaskSheet, {
+    task: { id: 't1', projectId: 'p', status: 'integrated', title: 'T1', attempt: 1 },
+    diff: '',
+    now: NOW,
+    onClose: () => undefined,
+    events: [{
+      id: 33, projectId: 'p', taskId: 't1', kind: 'integration-recorded', actor: 'architect-1',
+      createdAt: NOW - 60_000,
+      payload: { mergeSha: FULL, targetBranch: 'ai/integration', taskBranch: 'task/t1-t1', created: true },
+    }],
+  }));
+  assert.match(html, /a26e5d4/);
+  assert.match(html, new RegExp(`title="${FULL}"`));
+  assert.match(html, new RegExp(`aria-label="[^"]*${FULL}[^"]*"`));
+});
+
 test('review sheet shows the contract, diff source, one title, no stray unknown line (R-H10)', { skip: available ? false : SKIP_MSG }, async () => {
   const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');

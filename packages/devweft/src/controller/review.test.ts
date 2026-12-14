@@ -65,7 +65,7 @@ test('integrated to approved-merge on human approval (scenario: Integrated to ap
   const h = harness();
   awaitingReview(h);
   h.controller.recordReview('t1', 'pass', 'architect-1');
-  const integrated = h.controller.integrate('t1', 'architect-1');
+  const { task: integrated } = h.controller.integrate('t1', 'architect-1');
   assert.equal(integrated.status, 'integrated');
   const approved = h.controller.approveMerge('t1', 'human-owner', true);
   assert.equal(approved.status, 'approved-merge');

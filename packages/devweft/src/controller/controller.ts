@@ -757,7 +757,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
     });
   }
 
-  function integrate(taskId: string, actor: string): TaskRow {
+  function integrate(taskId: string, actor: string): { task: TaskRow; mergeSha: string | null } {
     // R-N15 (integrate-merges-ai-integration): with an integration seam
     // wired (serve), the merge runs FIRST and only a clean merge may
     // move reviewed -> integrated, in the same transaction as the
@@ -765,15 +765,17 @@ export function createController(store: Store, options: ControllerOptions = {}):
     // Conflict/unavailable refuse before any status write, recording
     // a `transition-refused` event like the other chokepoint refusals.
     // Without a seam (direct controller use) this stays the legacy
-    // bare transition.
+    // bare transition. R-N20: the merge SHA rides along so the command
+    // response (and the Web UI notices) can show it without re-reading
+    // the audit event; null when no merge ran (legacy path).
     if (!options.integration) {
-      return transition(taskId, 'integrated', { actor });
+      return { task: transition(taskId, 'integrated', { actor }), mergeSha: null };
     }
     const before = store.getTask(taskId);
     if (!before) throw new ValidationError(`task ${taskId} not found`);
     const from = before.status as TaskStatus;
     if (!(ALLOWED[from] ?? []).includes('integrated')) {
-      return transition(taskId, 'integrated', { actor }); // records the refusal + throws
+      return { task: transition(taskId, 'integrated', { actor }), mergeSha: null }; // records the refusal + throws
     }
     const branch = before.branch ?? null;
     let result: ReturnType<NonNullable<ControllerOptions['integration']>>;
@@ -837,7 +839,7 @@ export function createController(store: Store, options: ControllerOptions = {}):
           created: result.created === true,
         },
       });
-      return moved;
+      return { task: moved, mergeSha: result.mergeSha };
     });
   }
 

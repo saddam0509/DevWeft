@@ -515,6 +515,8 @@ export interface LifecycleCommandResult {
   retryOf?: string | null;
   taskId?: string;
   deleted?: boolean;
+  /** R-N20: full integration merge SHA from the integrate response ('' when no merge ran). */
+  mergeSha?: string;
 }
 
 /**
@@ -536,6 +538,7 @@ export async function postTaskCommand(
     retryOf?: string | null;
     taskId?: string;
     deleted?: boolean;
+    mergeSha?: string;
   };
   const payload: LifecycleCommandResult = {
     ...(rawPayload.task !== undefined ? { task: rawPayload.task } : {}),
@@ -543,6 +546,7 @@ export async function postTaskCommand(
     ...(typeof rawPayload.retryOf === 'string' ? { retryOf: rawPayload.retryOf } : {}),
     ...(rawPayload.taskId !== undefined ? { taskId: rawPayload.taskId } : {}),
     ...(rawPayload.deleted !== undefined ? { deleted: rawPayload.deleted } : {}),
+    ...(typeof rawPayload.mergeSha === 'string' ? { mergeSha: rawPayload.mergeSha } : {}),
   };
   // Delete answers `{ taskId, deleted: true }` with no task row.
   if (payload.task === undefined && payload.deleted === true && typeof payload.taskId === 'string') {

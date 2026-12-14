@@ -7,7 +7,7 @@
   - workers continue while the architect is out of time;
   - idle sessions must not hold resources.
 - **Change** `watchdog-auto-dispatch`: spec merged in `3831988`. IMPL R-B08 is running in worktree `DevWeft-worktrees/watchdog-auto-dispatch`.
-- **Until R-B08 is deployed:** the architect launches by hand.
+- **R-B08 deployed** (475ad71; watchdog restarted, PID changes on restart; `status` shows `dispatch`). The list is seeded. The watchdog now launches, continues and idle-releases workers by itself; the architect reviews and integrates. Inspect with `devweft_watchdog.py dispatch list` or `status`.
 - **After deploy:**
   - restart the watchdog (`stop`, then `start`);
   - seed the dispatch list with `dispatch add` for:

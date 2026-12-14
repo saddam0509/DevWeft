@@ -1,0 +1,84 @@
+# Tasks
+
+## 0. Traceability (brief §8 EDU ids / AC ids → requirements)
+
+| ID | Requirement in this delta |
+|---|---|
+| EDU-18 | Personal knowledge entries are learner-owned with provenance; Knowledge is editable, deletable and retrievable offline; Knowledge exports as local redacted Markdown |
+| EDU-19 | Weak topics derive from evidence, never activity counts; Spaced revision is optional, local and coercion-free |
+| EDU-22 | Bangla and English first, glossary keeps original terms; Low-bandwidth text path stays complete offline; retention-flow accessibility scenario |
+| EDU-23 | Milestones derive from evidence with labelled origins |
+| AC-31 | Knowledge provenance + Markdown export requirements |
+| AC-32 | Spaced revision requirement (disabled = no prompts, no background requests) |
+| AC-30, AC-15 | Bangla/English requirement (settled locale mechanism referenced); low-bandwidth offline scenario |
+| AC-42 | Milestones requirement (evidence-linked artefact trail) |
+
+PRD trace: DW-026 (learning paths, extended), DW-025 (host-reviewed operations for
+variations), DW-021 (student accessibility / free-first), DW-022 (audit trail), DW-023
+(privacy). ADRs: ADR-013, ADR-017, ADR-021, ADR-025, ADR-026, ADR-028, ADR-035 (relies on
+ADR-019, ADR-020, ADR-041 as implemented).
+
+## 1. Specification (this change)
+
+- [x] 1.1 Create the change with proposal, design (incl. the sibling overlap map) and the
+  ADDED-requirements delta on `learning-paths` covering the personal knowledge base with
+  provenance and Markdown export, evidence-derived weakness with optional spaced
+  revision, Bangla/English-first locales with glossary, the low-bandwidth offline text
+  path, retention-flow accessibility and evidence-derived milestones; verify
+  `openspec validate learning-retention-and-knowledge --strict` passes
+- [x] 1.2 Verify every requirement cites a PRD/ADR id, is at most 500 characters, and
+  carries at least one deterministic scenario; verify `openspec validate --all --strict`
+  passes
+
+## 2. Knowledge base store and retrieval (implementation, after the three siblings)
+
+- [ ] 2.1 Knowledge-entry tables via a forward-only Store migration (ADR-017): entry
+  kinds (`note`, `decision`, `debugging-history`, `command`, `reference`), provenance
+  fields (origin, instance/primitive/project links, assistance mode, timestamps);
+  verify unit tests cover save-from-error with evidence link, edit-as-revision,
+  delete-removes-index-rows and pack-reinstall survival (AC-13/AC-31 scenarios)
+- [ ] 2.2 Retrieval through the existing `KnowledgeIndex` port: entries indexed per
+  project with the settled secrets/size/isolation rules of capabilities
+  `knowledge-index`/`knowledge-search`, labelled as data; verify tests cover offline
+  retrieve, no cross-project rows, secret-shaped note exclusion and no model/network call
+- [ ] 2.3 Markdown knowledge export through the existing shared redactor path (selected
+  entries only, provenance headers, secret never exportable, no network); verify tests
+  cover the selected-only export and the blocked-secret scenarios (AC-31)
+
+## 3. Spaced revision, locales and milestones (implementation)
+
+- [ ] 3.1 Weakness derivation from settled evidence states only (failed attempt,
+  `needs-revision`, `needs-reassessment`, rubric below `demonstrated`) plus the
+  learner-owned cadence schedule (off by default, pause/postpone/disable, in-app only);
+  verify tests cover AC-32 (disabled = no prompts, no background requests), the
+  reading-alone non-trigger and postpone-changes-nothing scenarios
+- [ ] 3.2 Variation serving: authored variation primitives first; any model-generated
+  variation eligible-only and labelled, never generated at assistance level
+  `independent`; answering records an ordinary attempt; verify tests cover
+  answer-not-replayable and no-call-at-independent with a counting fake model
+- [ ] 3.3 Glossary lookup beside the settled translation overlay loader (`bn`/`en`
+  first, original term always shown, unlisted term shows original only); verify tests
+  cover AC-30 locale switch (same ids/rubric, labelled fallback, no duplicate base) and
+  the glossary scenarios
+- [ ] 3.4 Milestone derivation over verified evidence, rubric levels and attribution
+  with `simulated`/`assisted`/`independent` origin labels, reusing the settled portfolio
+  export; verify tests cover evidence-linked milestone naming, no-level-raise from a
+  milestone alone, and the keyboard-only reduced-motion retention flow (Web UI + TUI)
+
+## 4. Validation and handover
+
+- [ ] 4.1 Run `openspec validate learning-retention-and-knowledge --strict` and
+  `openspec validate --all --strict`; verify both pass
+- [ ] 4.2 Run `npm run check` and the runtime tests; verify green before archive
+- [ ] 4.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`,
+  then `learning-assessment-portfolio`, then this change, so the composed living spec
+  validates; the lead architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md after
+  integration
+
+## Workflow follow-up
+
+- Implement after `learning-paths`, `learning-primitives-and-progress` and
+  `learning-assessment-portfolio` are implemented (LEARNING-EXPANSION-PLAN §3a sequencing).
+- OA-33 was decided by the owner on 2026-12-14 (groups A–D; design.md Open questions) and
+  is recorded as decided; the remaining OA-29..OA-36 items stay open there. None blocks
+  this spec.

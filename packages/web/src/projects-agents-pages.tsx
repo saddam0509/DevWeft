@@ -1,22 +1,67 @@
 // Projects and Agents page containers (R-H06): load, poll, render the
 // JSX-free views. Agents refreshes on the dashboard's 10 s cadence and
-// on task events over the existing SSE stream.
+// on task events over the existing SSE stream. R-N03 adds the project
+// detail container (remote/push/GitHub/onboarding/removal writes).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listTasks, type TaskSummary } from './api.ts';
+import {
+  getLeadership, getRolesPreview, getTask, listModels, listTasks, postLeadership, sessionScopes,
+  type TaskSummary,
+} from './api.ts';
 import { loadProjects, type ProjectSummary } from './projects.ts';
-import { projectRowsModel } from './projects-model.ts';
+import { projectRowsModel, summarizeTasks } from './projects-model.ts';
 import { ProjectsView } from './projects-view.ts';
+import { ProjectDetailView, type BusyAction, type ConnectFormState, type DetailTab, type ProjectDetailViewProps } from './project-detail-view.ts';
+import {
+  connectRemote,
+  disconnectRemote,
+  getRemote,
+  pushProjectBranch,
+  removeProject,
+  runGithubOp,
+  runOnboarding,
+  setRemoteScopes,
+  type GithubOpInput,
+} from './project-detail.ts';
+import {
+  githubOutcomeMessage,
+  pushOutcomeMessage,
+  pushPreviewRows,
+  recentActivityModel,
+  type GithubOutcomeView,
+  type PushOutcomeView,
+  type RemoteView,
+  type StoredEventLike,
+} from './project-detail-model.ts';
 import { loadSupervision, type Supervision } from './agents-model.ts';
 import { AgentsView } from './agents-view.ts';
 import { DASHBOARD_POLL_MS, isTaskEventRefresh, loadDashboard, type DashboardAgent, type DashboardArchitect } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
 import { loadHistory, type HistoryTransition } from './history-model.ts';
 import { HistoryPanel } from './history-view.ts';
+import {
+  addCandidate, candidatePool, moveCandidate, removeCandidate,
+  type ArchitectPreviewWire, type LeadershipWire,
+} from './leadership-model.ts';
+import { LeadershipView } from './leadership-view.ts';
+import { canApprove } from './scope.ts';
 
-export function ProjectsPage({ projectId, onSelectProject }: { projectId: string; onSelectProject: (id: string) => void }) {
+export interface ProjectsPageProps {
+  projectId: string;
+  onSelectProject: (id: string) => void;
+  /** R-N03: open the existing switcher registration form (AppShell). */
+  onOpenRegistration?: () => void;
+  /** R-N03: shell toast sink for action confirmations. */
+  onToast?: (text: string) => void;
+  /** R-N03: bump the App reload nonce after removal (shell re-resolves). */
+  onProjectRemoved?: () => void;
+}
+
+export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, onToast, onProjectRemoved }: ProjectsPageProps) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [lists, setLists] = useState<Record<string, TaskSummary[] | null>>({});
   const [failure, setFailure] = useState<FailureState | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [sessionScopeList, setSessionScopeList] = useState<readonly string[]>([]);
 
   const load = useCallback(async () => {
     setFailure(null);
@@ -30,6 +75,22 @@ export function ProjectsPage({ projectId, onSelectProject }: { projectId: string
     setLists(Object.fromEntries(entries));
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void sessionScopes().then(setSessionScopeList); }, []);
+
+  const detailProject = detailId !== null ? projects?.find((p) => p.id === detailId) ?? null : null;
+  if (detailId !== null && detailProject !== null) {
+    return (
+      <ProjectDetailPage
+        project={detailProject}
+        active={detailProject.id === projectId}
+        scopes={sessionScopeList}
+        taskList={lists[detailProject.id] ?? null}
+        onBack={() => setDetailId(null)}
+        onToast={onToast}
+        onRemoved={() => { setDetailId(null); onProjectRemoved?.(); }}
+      />
+    );
+  }
 
   return (
     <ProjectsView
@@ -37,6 +98,259 @@ export function ProjectsPage({ projectId, onSelectProject }: { projectId: string
       failure={failure}
       onRetry={() => { void load(); }}
       onSwitch={onSelectProject}
+      onOpen={(id) => setDetailId(id)}
+      onRegisterProject={onOpenRegistration ? () => onOpenRegistration() : undefined}
+      registerDisabledReason={sessionScopeList.includes('local') ? null : 'Registering a project needs local scope. Re-run `devweft ui`.'}
+    />
+  );
+}
+
+interface ProjectDetailPageProps {
+  project: ProjectSummary;
+  active: boolean;
+  scopes: readonly string[];
+  taskList: readonly TaskSummary[] | null;
+  onBack: () => void;
+  onToast?: (text: string) => void;
+  onRemoved: () => void;
+}
+
+/**
+ * Project detail container (R-N03): owns every write's busy/error/
+ * notice state. The controller re-authorises each POST (ADR-018/028);
+ * the view's disabled states are presentation only. Recent activity
+ * subscribes to the existing SSE stream (the only events read) and
+ * keeps a bounded, project-filtered buffer.
+ */
+export function ProjectDetailPage({ project, active, scopes, taskList, onBack, onToast, onRemoved }: ProjectDetailPageProps) {
+  const [tab, setTab] = useState<DetailTab>('overview');
+  const [remote, setRemote] = useState<RemoteView | null>(null);
+  const [remoteLoading, setRemoteLoading] = useState(true);
+  const [branch, setBranch] = useState<string | null>(null);
+  const [busy, setBusy] = useState<BusyAction>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [events, setEvents] = useState<StoredEventLike[]>([]);
+  const [connectForm, setConnectForm] = useState<ConnectFormState>({ url: '', scopes: [], authMethod: 'ssh-agent', keychainRef: '' });
+  const [selectedScopes, setSelectedScopes] = useState<string[] | null>(null);
+  const [pushConfirm, setPushConfirm] = useState(false);
+  const [pushShowAll, setPushShowAll] = useState(false);
+  const [pushOutcomes, setPushOutcomes] = useState<Readonly<Record<string, PushOutcomeView>>>({});
+  const [disconnectConfirm, setDisconnectConfirm] = useState(false);
+  const [githubOutcome, setGithubOutcome] = useState<GithubOutcomeView | null>(null);
+  const [issues, setIssues] = useState<readonly { number?: unknown; title?: unknown; state?: unknown; url?: unknown }[]>([]);
+  const [onboardingResult, setOnboardingResult] = useState<ProjectDetailViewProps['onboardingResult']>(null);
+  const [onboardingSource, setOnboardingSource] = useState<'openspec' | 'markdown' | 'issues'>('openspec');
+  const [onboardingPath, setOnboardingPath] = useState('');
+  const [confirmText, setConfirmText] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  const busyRef = useRef(false);
+
+  const toast = useCallback((text: string) => { onToast?.(text); }, [onToast]);
+
+  const loadRemote = useCallback(async () => {
+    setRemoteLoading(true);
+    const res = await getRemote(project.id);
+    setRemoteLoading(false);
+    if (res.ok) {
+      setRemote(res.value);
+      setSelectedScopes(res.value ? [...res.value.scopes] : null);
+      if (res.value?.url && connectForm.url === '') {
+        setConnectForm((f) => (f.url === '' ? { ...f, url: res.value?.url ?? '' } : f));
+      }
+    } else {
+      setError(res.failure.message);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id]);
+
+  // Task branches for the push preview + the overview current branch:
+  // one recorded branch per task (TaskDetail.branch), never merged.
+  const taskBranches = useRef<Readonly<Record<string, string | null>>>({});
+  const loadBranches = useCallback(async () => {
+    if (!taskList) return;
+    const details = await Promise.all(taskList.slice(0, 20).map(async (t) => {
+      const d = await getTask(t.id);
+      return [t.id, d.ok ? (d.value.branch ?? null) : null] as const;
+    }));
+    taskBranches.current = Object.fromEntries(details);
+    const first = details.find(([, b]) => b !== null);
+    setBranch(first ? first[1] : null);
+  }, [taskList]);
+
+  useEffect(() => { void loadRemote(); void loadBranches(); }, [loadRemote, loadBranches]);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    let source: EventSource | null = null;
+    try {
+      source = new EventSource('/v1/events');
+      source.onmessage = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.data) as StoredEventLike;
+          if (typeof parsed?.kind !== 'string') return;
+          setEvents((prev) => [...prev.filter((e) => e.projectId === project.id), parsed].slice(-40));
+        } catch { /* malformed event: the next poll covers it */ }
+      };
+    } catch { source = null; }
+    return () => { clearInterval(tick); source?.close(); };
+  }, [project.id]);
+
+  const run = useCallback(async (action: Exclude<BusyAction, null>, fn: () => Promise<void>): Promise<void> => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(action);
+    setError(null);
+    try {
+      await fn();
+    } finally {
+      busyRef.current = false;
+      setBusy(null);
+    }
+  }, []);
+
+  const failText = (serverMessage: string | undefined, message: string): string => serverMessage ?? message;
+
+  const handleConnect = (): void => {
+    void run('connect', async () => {
+      const res = await connectRemote({ projectId: project.id, ...connectForm });
+      if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); return; }
+      setRemote(res.value);
+      setSelectedScopes([...res.value.scopes]);
+      toast(`Remote connected for ${project.id}.`);
+    });
+  };
+
+  const handleSaveScopes = (): void => {
+    void run('scopes', async () => {
+      const res = await setRemoteScopes(project.id, selectedScopes ?? []);
+      if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); return; }
+      setRemote(res.value);
+      setSelectedScopes([...res.value.scopes]);
+      toast('Remote scopes updated.');
+    });
+  };
+
+  const handleDisconnect = (): void => {
+    void run('disconnect', async () => {
+      const res = await disconnectRemote(project.id);
+      if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); return; }
+      setRemote(null);
+      setSelectedScopes(null);
+      setDisconnectConfirm(false);
+      toast('Remote disconnected. Local branches and commits are kept.');
+    });
+  };
+
+  const previewSource = (taskList ?? []).map((t) => ({ id: t.id, branch: taskBranches.current[t.id] ?? null }));
+  const preview = pushPreviewRows({ tasks: previewSource, remote, repositoryPath: project.repositoryPath ?? '' });
+
+  const handlePushConfirm = (): void => {
+    void run('push', async () => {
+      const outcomes: Record<string, PushOutcomeView> = {};
+      for (const row of preview) {
+        if (row.refused !== null || !project.repositoryPath) continue;
+        const res = await pushProjectBranch(project.id, project.repositoryPath, row.branch);
+        if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); continue; }
+        outcomes[row.branch] = res.value;
+        toast(pushOutcomeMessage(res.value));
+      }
+      setPushOutcomes(outcomes);
+      setPushConfirm(false);
+    });
+  };
+
+  const handleGithub = (input: GithubOpInput): void => {
+    void run('github', async () => {
+      const res = await runGithubOp(project.id, input);
+      if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); return; }
+      setGithubOutcome(res.value);
+      if (res.value.ok && 'issues' in res.value) {
+        setIssues(res.value.issues as typeof issues);
+      }
+      toast(githubOutcomeMessage(res.value));
+    });
+  };
+
+  const handleOnboarding = (choice: 'analyse' | 'import' | 'skip'): void => {
+    void run('onboarding', async () => {
+      const res = await runOnboarding(project.id, {
+        choice,
+        ...(choice === 'import' ? { source: onboardingSource } : {}),
+        ...(choice === 'import' && onboardingSource === 'markdown' && onboardingPath.trim() !== '' ? { path: onboardingPath } : {}),
+      });
+      if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); return; }
+      setOnboardingResult({
+        choice: res.value.choice,
+        ...(res.value.sync ? { sync: res.value.sync } : {}),
+        imported: res.value.imported,
+        tasks: res.value.tasks,
+      });
+      const summary = res.value.sync
+        ? `Scan complete: ${res.value.sync.added} added.`
+        : res.value.imported.length > 0
+          ? `Imported ${res.value.imported.length} item(s).`
+          : `Onboarding choice “${res.value.choice}” recorded.`;
+      toast(summary);
+      void loadBranches();
+    });
+  };
+
+  const handleRemove = (): void => {
+    void run('remove', async () => {
+      const res = await removeProject(project.id);
+      if (!res.ok) { setError(failText(res.serverMessage, res.failure.message)); return; }
+      toast(`Project ${project.id} removed from DevWeft. Checkouts and branches on disk are kept.`);
+      onRemoved();
+    });
+  };
+
+  return (
+    <ProjectDetailView
+      project={project}
+      active={active}
+      branch={branch}
+      taskSummary={summarizeTasks(taskList)}
+      remote={remote}
+      remoteLoading={remoteLoading}
+      activity={recentActivityModel(events, project.id)}
+      scopes={scopes}
+      tab={tab}
+      busy={busy}
+      error={error}
+      notice={null}
+      connectForm={connectForm}
+      selectedScopes={selectedScopes ?? undefined}
+      pushPreview={preview}
+      pushShowAll={pushShowAll}
+      pushOutcomes={pushOutcomes}
+      pushConfirm={pushConfirm}
+      githubOutcome={githubOutcome}
+      issues={issues}
+      onboardingResult={onboardingResult}
+      onboardingSource={onboardingSource}
+      onboardingPath={onboardingPath}
+      confirmText={confirmText}
+      disconnectConfirm={disconnectConfirm}
+      now={now}
+      onTab={setTab}
+      onBack={onBack}
+      onConnectChange={setConnectForm}
+      onConnect={handleConnect}
+      onScopesChange={setSelectedScopes}
+      onSaveScopes={handleSaveScopes}
+      onDisconnectAsk={() => setDisconnectConfirm(true)}
+      onDisconnectCancel={() => setDisconnectConfirm(false)}
+      onDisconnect={handleDisconnect}
+      onPushPreview={() => setPushConfirm(true)}
+      onTogglePushList={setPushShowAll}
+      onPushConfirm={handlePushConfirm}
+      onPushCancel={() => setPushConfirm(false)}
+      onGithubOpenPr={() => { if (branch) handleGithub({ op: 'open-pr', branch }); }}
+      onGithubReadIssues={() => handleGithub({ op: 'read-issues' })}
+      onOnboarding={handleOnboarding}
+      onOnboardingSource={setOnboardingSource}
+      onOnboardingPath={setOnboardingPath}
+      onConfirmText={setConfirmText}
+      onRemove={handleRemove}
     />
   );
 }
@@ -108,7 +422,104 @@ export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId
       now={now}
       onRetry={() => { void reload(); }}
       onOpenTask={onOpenTask}
+      leadership={<LeadershipSection projectId={projectId} now={now} />}
       history={<HistoryPanel projectId={projectId} transitions={history} failure={historyFailure} now={now} windowMs={windowMs} onWindow={(ms) => { if (ms !== windowMs) { setHistory(null); setWindowMs(ms); } }} onOpenTask={onOpenTask} />}
+    />
+  );
+}
+
+/**
+ * Architect leadership section (R-N02, DW-007/DW-010; ADR-018/019):
+ * loads the project leadership read + models + roles preview, owns
+ * the "Choose architects" draft, and saves through POST leadership
+ * after an explicit confirm naming the next-handover effect. Save
+ * refusals keep the draft and show the server message verbatim.
+ */
+function LeadershipSection({ projectId, now }: { projectId: string; now: number }) {
+  const [data, setData] = useState<LeadershipWire | null>(null);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [canWrite, setCanWrite] = useState(false);
+  const [preview, setPreview] = useState<ArchitectPreviewWire | null>(null);
+  const [poolModels, setPoolModels] = useState<Array<{ provider: string; model: string }>>([]);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [saveFailure, setSaveFailure] = useState<{ message: string } | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const saveInFlightRef = useRef(false);
+
+  useEffect(() => {
+    void sessionScopes().then((scopes) => setCanWrite(canApprove(scopes) && scopes.includes('local')));
+  }, []);
+
+  const reload = useCallback(async () => {
+    if (projectId === '') { setData(null); return; }
+    const [lead, models, roles] = await Promise.all([getLeadership(projectId), listModels(), getRolesPreview()]);
+    if (lead.ok) { setData(lead.value); setFailure(null); }
+    else { setFailure(lead.failure); }
+    if (models.ok) setPoolModels(models.value);
+    if (roles.ok) {
+      const arch = roles.value.roles.find((r) => r.role === 'architect');
+      setPreview(arch ? { role: 'architect', active: arch.active, reason: arch.reason, fallbacks: arch.fallbacks } : null);
+    }
+  }, [projectId]);
+
+  useEffect(() => { void reload(); }, [reload]);
+
+  const pool = candidatePool(draft ?? data?.candidateIds ?? [], poolModels, preview);
+
+  const doConfirm = useCallback(async () => {
+    if (draft === null || saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
+    try {
+      const result = await postLeadership(projectId, draft.length === 0 ? null : draft);
+      if (result.ok) {
+        setData(result.value);
+        setEditing(false);
+        setConfirming(false);
+        setDraft(null);
+        setSaveFailure(null);
+        setSavedNotice('Architect order saved — it takes effect at the next handover.');
+        // The POST response omits history/acquired times; refresh from
+        // the GET read so the section keeps showing them.
+        void reload();
+      } else {
+        setSaveFailure({ message: result.serverMessage ?? result.failure.message });
+        setConfirming(false);
+      }
+    } finally {
+      saveInFlightRef.current = false;
+    }
+  }, [draft, projectId]);
+
+  return (
+    <LeadershipView
+      data={data}
+      failure={failure}
+      canWrite={canWrite}
+      now={now}
+      draft={draft}
+      pool={pool}
+      editing={editing}
+      confirming={confirming}
+      saveFailure={saveFailure}
+      savedNotice={savedNotice}
+      preview={preview}
+      projectId={projectId}
+      onRetry={() => void reload()}
+      onEdit={() => {
+        setDraft(data?.candidateIds ? [...data.candidateIds] : []);
+        setSaveFailure(null);
+        setConfirming(false);
+        setEditing(true);
+      }}
+      onMove={(index, delta) => setDraft((prev) => (prev ? moveCandidate(prev, index, delta) : prev))}
+      onRemove={(index) => setDraft((prev) => (prev ? removeCandidate(prev, index) : prev))}
+      onAddCandidate={(id) => setDraft((prev) => addCandidate(prev ?? [], id))}
+      onSave={() => { setSaveFailure(null); setConfirming(true); }}
+      onConfirm={() => void doConfirm()}
+      onCancelEdit={() => { setEditing(false); setConfirming(false); setDraft(null); setSaveFailure(null); }}
+      onCancelConfirm={() => setConfirming(false)}
     />
   );
 }

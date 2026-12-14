@@ -1,5 +1,26 @@
 # DevWeft — session handover
 
+### 2026-12-14 (late) — auto-dispatch and backlog
+
+- **Owner instruction:**
+  - OpenCode tasks launch by resource availability;
+  - workers continue while the architect is out of time;
+  - idle sessions must not hold resources.
+- **Change** `watchdog-auto-dispatch`: spec merged in `3831988`. IMPL R-B08 is running in worktree `DevWeft-worktrees/watchdog-auto-dispatch`.
+- **R-B08 deployed** (475ad71; watchdog restarted, PID changes on restart; `status` shows `dispatch`). The list is seeded. The watchdog now launches, continues and idle-releases workers by itself; the architect reviews and integrates. Inspect with `devweft_watchdog.py dispatch list` or `status`.
+- **After deploy:**
+  - restart the watchdog (`stop`, then `start`);
+  - seed the dispatch list with `dispatch add` for:
+    - R-N05 be123e55 (slug `webui-security-device-local`);
+    - R-N08 75fd715f (`tui-lifecycle-keys`);
+    - R-N09 75c59053 (`tui-functional-audit`);
+    - R-N10 ff0ce1b4 (`webui-reaudit`);
+    - R-K20 809b1be7 (`installed-e2e-new-ui`).
+  - Their dependencies gate them automatically.
+- **Running:** R-N01 and R-I06 (continuations), R-N02, R-N03, R-N04, R-N07, R-B08. The IDs are in MASTER-PROGRAMME.
+- **Glass:** fixed in Chromium (`c4b84a7`); the owner install was rebuilt.
+- **Codex:** the backup's queued messages from 13 Dec are stale. It was told to stand by.
+
 ### 2026-12-14 (afternoon) — owner review wave 2
 
 - **Owner asked for:**

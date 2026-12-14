@@ -65,7 +65,12 @@ test('areas partition SECTION_IDS exactly once (R-H16)', async () => {
   assert.equal(new Set(all).size, SECTION_IDS.length);
   assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['overview', 'projects', 'tasks-reviews', 'agents']);
   assert.deepEqual([...s.BOTTOM_BAR_REST], ['providers', 'knowledge', 'activity', 'settings']);
-  assert.equal(SECTION_IDS.length, 15);
+  assert.equal(SECTION_IDS.length, 21);
+  // R-N05: Security, Device and Local models are real Settings-area
+  // sections, so the shell's single area tab strip shows them.
+  assert.deepEqual(AREAS.find((a) => a.id === 'settings')!.sections, [
+    'setup', 'settings', 'security', 'device', 'local', 'about',
+  ]);
 });
 
 test('the section-fixture module is deleted, not emptied', () => {
@@ -91,10 +96,13 @@ test('main.tsx mounts every live container and has no placeholder branch', () =>
   assert.doesNotMatch(main, /isLiveSection/);
   assert.doesNotMatch(main, /Coming next/);
   // Each live section still mounts its container (smoke wiring).
-  for (const section of ['providers', 'roles', 'recipes', 'vault', 'settings', 'setup', 'projects', 'agents']) {
+  for (const section of ['providers', 'roles', 'recipes', 'vault', 'settings', 'security', 'device', 'local', 'setup', 'projects', 'agents']) {
     assert.match(main, new RegExp(`section === '${section}'`), `main.tsx must route '${section}'`);
   }
   assert.match(main, /<SettingsView/);
+  assert.match(main, /<SecurityView/);
+  assert.match(main, /<DeviceView/);
+  assert.match(main, /<LocalModelsView/);
   assert.match(main, /<ProvidersHub/);
   assert.match(main, /<RolesContainer/);
   assert.match(main, /<RecipesContainer/);

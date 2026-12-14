@@ -7,6 +7,13 @@ import { getJsonShared, type GetResult } from './http-get.ts';
 export { getJsonShared };
 import type { LearningAidsView, LearningExplanationView } from './learning.ts';
 import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
+import type { KnowledgeSearchRow } from './knowledge-search.ts';
+import type { RegistryEntryView, SkillPathView } from './skill-registry.ts';
+import type { OverlayRowView } from './models-catalogue.ts';
+
+export type { KnowledgeSearchRow } from './knowledge-search.ts';
+export type { RegistryEntryView, RegistryIntakeView, SkillPathView } from './skill-registry.ts';
+export type { CatalogueModelView, CatalogueRow, CatalogueFilter, OverlayFormInput, OverlayFormIssues, OverlayRowView } from './models-catalogue.ts';
 
 export type { LearningAidsView, LearningExplanationView, LearningChecklistView, LearningGitAidView } from './learning.ts';
 
@@ -70,6 +77,12 @@ export interface TaskSummary {
   model?: string | null;
   role?: string | null;
   attempt?: number;
+  /** R-N01: the task this one was retried/requested from, when any. */
+  retryOf?: string | null;
+  /** R-N01: dependency task ids (same project). */
+  dependencies?: string[];
+  /** R-N01: latest blocked-transition reason while blocked, else null. */
+  blockedReason?: string | null;
   /** Current attempt lease owner while leased/running, else null (R-H05). */
   owner?: string | null;
   /** Epoch ms from the store row (`created_at`/`updated_at`). */
@@ -241,6 +254,14 @@ export interface SkillIntakeView {
   status: string;
 }
 
+/** Every skill intake (R-N04): the read route without a status filter. */
+export async function listSkillIntakes(): Promise<ApiResult<SkillIntakeView[]>> {
+  const result = await getJson('/v1/skills');
+  if (!result.ok) return result;
+  const body = result.value as { skills?: SkillIntakeView[] };
+  return { ok: true, value: body.skills ?? [] };
+}
+
 /** Skill intakes awaiting review (M5-02): existing read route, ?status=review. */
 export async function listReviewSkills(): Promise<ApiResult<SkillIntakeView[]>> {
   const result = await getJson('/v1/skills?status=review');
@@ -380,7 +401,7 @@ export interface VaultCommandOutcomeView {
  * roles PUT, recipes POST): envelope failures ride along with the
  * verbatim server message so refusals reach the user unrewritten.
  */
-async function sendJson(
+export async function sendJson(
   path: string,
   method: string,
   body?: unknown,
@@ -442,7 +463,39 @@ export type TaskReviewVerdict = 'pass' | 'fail';
 
 export type TaskCommandBody =
   | { command: 'review'; verdict: TaskReviewVerdict }
-  | { command: 'integrate' };
+  | { command: 'integrate' }
+  // R-N01 owner lifecycle commands (design.md §5).
+  | { command: 'cancel'; reason?: string }
+  | { command: 'hold'; reason?: string }
+  | { command: 'release-hold' }
+  | { command: 'pause' }
+  | { command: 'resume' }
+  | { command: 'retry' }
+  | { command: 'request-changes'; note: string }
+  | {
+      command: 'edit';
+      title?: string;
+      objective?: string;
+      acceptance?: string;
+      dependsOn?: string[];
+      role?: string;
+      priority?: string;
+    }
+  | { command: 'delete' };
+
+/**
+ * Lifecycle command result (R-N01): the primary task plus, for retry,
+ * the follow-up link, and for request-changes the created follow-up.
+ * Review/integrate callers keep reading `task` as before.
+ */
+export interface LifecycleCommandResult {
+  task?: TaskSummary;
+  followUp?: TaskSummary;
+  /** Top-level retry link (string) or the task's own (`string | null`). */
+  retryOf?: string | null;
+  taskId?: string;
+  deleted?: boolean;
+}
 
 /**
  * POST one local task command (`POST /v1/tasks/:id/commands`, local
@@ -454,10 +507,28 @@ export type TaskCommandBody =
 export async function postTaskCommand(
   taskId: string,
   body: TaskCommandBody,
-): Promise<ApiResult<TaskSummary> & { serverMessage?: string | undefined }> {
+): Promise<ApiResult<TaskSummary & LifecycleCommandResult> & { serverMessage?: string | undefined }> {
   const result = await sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/commands`, 'POST', body);
   if (!result.ok) return result;
-  const task = (result.value as { task?: TaskSummary }).task;
+  const rawPayload = result.value as {
+    task?: TaskSummary;
+    followUp?: TaskSummary;
+    retryOf?: string | null;
+    taskId?: string;
+    deleted?: boolean;
+  };
+  const payload: LifecycleCommandResult = {
+    ...(rawPayload.task !== undefined ? { task: rawPayload.task } : {}),
+    ...(rawPayload.followUp !== undefined ? { followUp: rawPayload.followUp } : {}),
+    ...(typeof rawPayload.retryOf === 'string' ? { retryOf: rawPayload.retryOf } : {}),
+    ...(rawPayload.taskId !== undefined ? { taskId: rawPayload.taskId } : {}),
+    ...(rawPayload.deleted !== undefined ? { deleted: rawPayload.deleted } : {}),
+  };
+  // Delete answers `{ taskId, deleted: true }` with no task row.
+  if (payload.task === undefined && payload.deleted === true && typeof payload.taskId === 'string') {
+    return { ok: true, value: { id: payload.taskId, projectId: '', status: 'deleted', ...payload } };
+  }
+  const task = payload.task;
   if (!task || typeof task.id !== 'string' || typeof task.status !== 'string') {
     return {
       ok: false,
@@ -469,7 +540,7 @@ export async function postTaskCommand(
       }),
     };
   }
-  return { ok: true, value: task };
+  return { ok: true, value: { ...task, ...payload } };
 }
 
 /** `GET /v1/vault/status` (read scope): backend kind + locked state. */
@@ -526,6 +597,114 @@ export async function postVaultImport(
   const result = await sendJson('/v1/vault/import', 'POST', { file, passphrase });
   if (!result.ok) return result;
   return { ok: true, value: result.value as { imported: number; skipped: number } };
+}
+
+// --- Provider accounts + architect leadership (R-N02, DW-006/DW-007/
+// DW-010/DW-024; ADR-018): same-origin calls over the existing account
+// command routes and the project leadership routes. Secrets never enter
+// these calls (accounts store only id/provider); the controller gates
+// writes on the human principal.
+
+import type { AccountWire, QuotaWireRow } from './accounts-model.ts';
+import type {
+  ArchitectPreviewWire,
+  LeadershipHistoryWire,
+  LeadershipWire,
+} from './leadership-model.ts';
+
+export type {
+  AccountWire,
+  QuotaWireRow,
+  ArchitectPreviewWire,
+  LeadershipHistoryWire,
+  LeadershipWire,
+};
+
+export interface AccountsWithQuotaView {
+  /** Raw account wires (`GET /v1/accounts`); the hub joins them with quota. */
+  accounts: AccountWire[];
+  /** Raw quota rows (`GET /v1/quota`); empty when unwired (see quotaStale). */
+  quota: QuotaWireRow[];
+  /** True when quota could not be read (501 / unwired) and is degraded. */
+  quotaStale: boolean;
+}
+
+/** `GET /v1/accounts` + `GET /v1/quota`; the pure join lives in accounts-model.ts. */
+export async function listAccountsWithQuota(): Promise<
+  ApiResult<AccountsWithQuotaView> & { serverMessage?: string | undefined }
+> {
+  const [accountsResult, quotaResult] = await Promise.all([getJson('/v1/accounts'), getJson('/v1/quota')]);
+  if (!accountsResult.ok) return accountsResult as unknown as ApiResult<AccountsWithQuotaView> & { serverMessage?: string | undefined };
+  let quota: QuotaWireRow[] = [];
+  let quotaStale = false;
+  if (quotaResult.ok) {
+    const body = quotaResult.value as { quota?: QuotaWireRow[] };
+    quota = body.quota ?? [];
+  } else {
+    // Quota is additive: unwired (501) or failed degrades gracefully, never
+    // turning an accounts read into a failure.
+    quotaStale = true;
+  }
+  const accountsRaw = accountsResult.value as { accounts?: AccountWire[] };
+  const accounts = accountsRaw.accounts ?? [];
+  return {
+    ok: true,
+    value: { accounts, quota, quotaStale },
+  };
+}
+
+/** `POST /v1/accounts` (local): add an account — id + provider only, never secrets. */
+export async function postAccount(
+  body: { id: string; provider: string },
+): Promise<ApiResult<AccountWire> & { serverMessage?: string | undefined }> {
+  const result = await sendJson('/v1/accounts', 'POST', body);
+  if (!result.ok) return result;
+  const account = (result.value as { account?: AccountWire }).account ?? (result.value as AccountWire);
+  return { ok: true, value: account };
+}
+
+/** `POST /v1/accounts/:id/commands` (local): sign-in / sign-out / pause / clear-pause. */
+export async function postAccountCommand(
+  id: string,
+  body: { command: string; pausedUntil?: number; resetSource?: string },
+): Promise<ApiResult<AccountWire> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`/v1/accounts/${encodeURIComponent(id)}/commands`, 'POST', body);
+  if (!result.ok) return result;
+  const account = (result.value as { account?: AccountWire }).account ?? (result.value as AccountWire);
+  return { ok: true, value: account };
+}
+
+/** `GET /v1/projects/:id/leadership` (read): holder, epoch, lease times, history (additive fields). */
+export async function getLeadership(
+  projectId: string,
+): Promise<ApiResult<LeadershipWire> & { serverMessage?: string | undefined }> {
+  const result = await getJson(`/v1/projects/${encodeURIComponent(projectId)}/leadership`);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as LeadershipWire };
+}
+
+/** `POST /v1/projects/:id/leadership` (local): save ordered architect candidates. */
+export async function postLeadership(
+  projectId: string,
+  candidateIds: string[] | null,
+): Promise<ApiResult<LeadershipWire> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`/v1/projects/${encodeURIComponent(projectId)}/leadership`, 'POST', {
+    candidateIds,
+  });
+  if (!result.ok) return result;
+  const leadership = (result.value as { leadership?: LeadershipWire }).leadership ?? (result.value as LeadershipWire);
+  return { ok: true, value: leadership };
+}
+
+/** `GET /v1/models` (read): provider/model catalogue rows for the architect editor pool. */
+export async function listModels(): Promise<ApiResult<{ provider: string; model: string }[]>> {
+  const result = await getJson('/v1/models');
+  if (!result.ok) return result;
+  const body = result.value as { models?: Array<{ provider?: unknown; model?: unknown }> };
+  const models = (body.models ?? [])
+    .filter((m): m is { provider: string; model: string } =>
+      typeof m.provider === 'string' && typeof m.model === 'string');
+  return { ok: true, value: models };
 }
 
 // --- Setup wizard + providers hub (M10-03, DW-003/DW-006;
@@ -738,6 +917,145 @@ export async function getConversation(taskId: string): Promise<ApiResult<Convers
   const result = await getJson(`/v1/tasks/${encodeURIComponent(taskId)}/conversation`);
   if (!result.ok) return result;
   return { ok: true, value: (result.value as { entries?: ConversationEntry[] }).entries ?? [] };
+}
+
+// --- Knowledge search + skill registry + model catalogue (R-N04,
+// DW-013/DW-012/DW-005; ADR-025/024/021): same-origin calls to the
+// existing /v1 contract. Search is read scope; registry commands,
+// catalogue refresh and overlay writes are local scope — the server
+// stays the authority (human-principal gate + refusal text verbatim).
+
+/** `GET /v1/projects/:id/knowledge/search?q=&kind=&limit=` (read scope). */
+export async function searchKnowledge(
+  path: string,
+): Promise<ApiResult<KnowledgeSearchRow[]>> {
+  const result = await getJson(path);
+  if (!result.ok) return result;
+  const body = result.value as { results?: KnowledgeSearchRow[] };
+  return { ok: true, value: body.results ?? [] };
+}
+
+/** `GET /v1/skills/registry` (read scope): every pinned registry entry. */
+export async function listSkillRegistry(): Promise<ApiResult<RegistryEntryView[]>> {
+  const result = await getJson('/v1/skills/registry');
+  if (!result.ok) return result;
+  const body = result.value as { skills?: RegistryEntryView[] };
+  return { ok: true, value: body.skills ?? [] };
+}
+
+/**
+ * `POST /v1/skills/registry/:name/commands` (local scope). For
+ * `mark-path-verified` the name segment is ignored by the server and
+ * the caller passes 'opencode'; any other command scopes to the
+ * entry's own skill name. Refusals ride along verbatim.
+ */
+export async function postSkillRegistryCommand(
+  name: string,
+  body: Record<string, unknown>,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson(`/v1/skills/registry/${encodeURIComponent(name)}/commands`, 'POST', body);
+}
+
+/** `GET /v1/skills/paths` (read scope): per-agent skill paths + verification. */
+export async function listSkillPaths(): Promise<ApiResult<SkillPathView[]>> {
+  const result = await getJson('/v1/skills/paths');
+  if (!result.ok) return result;
+  const body = result.value as { paths?: SkillPathView[] };
+  return { ok: true, value: body.paths ?? [] };
+}
+
+export interface CatalogueStatusView {
+  status: string;
+  snapshotAt: number | null;
+  providers: string[];
+  models: number;
+}
+
+/** `GET /v1/catalogue` (read scope): snapshot status + evidence age. */
+export async function getCatalogueStatus(): Promise<ApiResult<CatalogueStatusView>> {
+  const result = await getJson('/v1/catalogue');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as CatalogueStatusView };
+}
+
+export interface CatalogueModelEntryView {
+  provider: string;
+  model: string;
+  entry: Record<string, unknown>;
+}
+
+/** `GET /v1/models` (read scope): `{ models: [{ provider, model, entry }] }`. */
+export async function listCatalogueModels(): Promise<ApiResult<CatalogueModelEntryView[]>> {
+  const result = await getJson('/v1/models');
+  if (!result.ok) return result;
+  const body = result.value as { models?: CatalogueModelEntryView[] };
+  return { ok: true, value: body.models ?? [] };
+}
+
+/** Reviewed overlay rows narrowed for the catalogue join (R-N04). */
+export async function listOverlayRowsCatalogue(): Promise<ApiResult<OverlayRowView[]>> {
+  const result = await getJson('/v1/overlay');
+  if (!result.ok) return result;
+  const body = result.value as { overlay?: OverlayRowView[] };
+  return { ok: true, value: body.overlay ?? [] };
+}
+
+/** `POST /v1/catalogue/refresh` (local scope): re-pull the snapshot. */
+export async function refreshCatalogue(): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson('/v1/catalogue/refresh', 'POST', {});
+}
+
+/** `POST /v1/overlay/entries` (local scope): record one reviewed entry. */
+export async function postOverlayEntry(
+  body: unknown,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson('/v1/overlay/entries', 'POST', body);
+}
+
+/** `GET /v1/remote/access` (local scope): mode, hosts, hashed sessions (R-N05). */
+export async function getRemoteAccess(): Promise<ApiResult<unknown>> {
+  return getJson('/v1/remote/access');
+}
+
+/**
+ * `POST /v1/remote/pairing` (local scope): issues a one-time pairing code.
+ * The code is returned once, in memory only — callers must not persist,
+ * log, or put it in a URL (ADR-027 proof surface, DW-019).
+ */
+export async function issuePairingCode(): Promise<ApiResult<{ code: string; expiresAt: number }> & { serverMessage?: string | undefined }> {
+  const result = await sendJson('/v1/remote/pairing', 'POST', {});
+  if (!result.ok) return result;
+  const body = result.value as { code?: unknown; expiresAt?: unknown } | null;
+  if (body === null || typeof body.code !== 'string' || body.code === '' || typeof body.expiresAt !== 'number' || !Number.isFinite(body.expiresAt)) {
+    return {
+      ok: false,
+      failure: classifyFailure({
+        kind: 'envelope',
+        status: 502,
+        code: 'malformed-response',
+        message: 'The controller responded without a pairing code; none was shown.',
+      }),
+    };
+  }
+  return { ok: true, value: { code: body.code, expiresAt: body.expiresAt } };
+}
+
+/** `POST /v1/remote/revoke` (local scope): revoke one session by idHash (R-N05). */
+export async function revokeRemoteSession(idHash: string): Promise<ApiResult<{ revoked: number }> & { serverMessage?: string | undefined }> {
+  const result = await sendJson('/v1/remote/revoke', 'POST', { idHash });
+  if (!result.ok) return result;
+  const revoked = (result.value as { revoked?: unknown } | null)?.revoked;
+  return { ok: true, value: { revoked: typeof revoked === 'number' && Number.isFinite(revoked) ? revoked : 0 } };
+}
+
+/** `GET /v1/device` (read scope): profile + worker recommendation (R-N05). */
+export async function getDeviceSnapshot(): Promise<ApiResult<unknown>> {
+  return getJson('/v1/device');
+}
+
+/** `GET /v1/local-models` (read scope): recommendations + policy (R-N05). */
+export async function getLocalModels(): Promise<ApiResult<unknown>> {
+  return getJson('/v1/local-models');
 }
 
 /** `POST /v1/tasks/:id/notes` (local scope); the server's refusal text rides along. */

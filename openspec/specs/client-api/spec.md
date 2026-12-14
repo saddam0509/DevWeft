@@ -236,3 +236,54 @@ The system SHALL expose `GET /v1/doctor` under read scope that returns the `Plat
 #### Scenario: Doctor endpoint is read-only
 - **WHEN** `GET /v1/doctor` is called
 - **THEN** no settings, roots or registered check state are modified
+
+### Requirement: Leadership is configured through the controller by a human
+Per-project leadership configuration SHALL be read through `GET /v1/projects/:id/leadership` and changed only through `POST /v1/projects/:id/leadership` by a local human principal; `devweft leader show|set|auto` SHALL use these routes and never open the store (ADR-017, ADR-018; DW-007).
+
+#### Scenario: Human sets named candidates
+- **WHEN** a human runs `devweft leader set --project p1 A B`
+- **THEN** the stored configuration for `p1` lists `A` then `B`, and a leadership event is recorded
+
+#### Scenario: Non-human principal cannot change leadership
+- **WHEN** an agent or remote principal posts to `/v1/projects/p1/leadership`
+- **THEN** the request is refused and the stored configuration is unchanged
+
+#### Scenario: Leader CLI without a controller
+- **WHEN** `devweft leader show` runs while no controller is running
+- **THEN** it reports the controller unreachable without opening the store
+
+### Requirement: Leadership read carries lease times
+The leadership read SHALL additionally return `acquiredAt` and `renewedAt` from the lease row (`null` when no lease exists) as additive fields: no existing field is renamed or removed, and the read scope, admission and error envelopes are unchanged. (DW-007, DW-010; ADR-017, ADR-018)
+
+#### Scenario: Extended read is additive
+- **WHEN** an admitted client reads leadership for a project with a lease
+- **THEN** the response carries the existing fields plus `acquiredAt` and `renewedAt`, unchanged otherwise
+
+### Requirement: Leadership history is bounded and newest-first
+The leadership read SHALL return a `history` array derived only from stored `leadership.*` events (`leadership.acquired`, `leadership.transferred`, `leadership.vacant`), newest first, default 20 entries with an optional `?limit` hard-capped at 50. Each entry carries `{ at, event, holder, epoch, reason }` read defensively from the event payload; raw payloads and credentials never ride along. (DW-007, DW-010; ADR-017, ADR-018)
+
+#### Scenario: History is bounded newest-first
+- **WHEN** an admitted read-scope client calls `GET /v1/projects/:id/leadership` for a project with more than 20 stored leadership events
+- **THEN** `history` carries the 20 newest events first, each `{ at, event, holder, epoch, reason }`; `?limit=500` returns at most 50, and an invalid limit falls back to 20
+
+### Requirement: Task lifecycle commands
+`POST /v1/tasks/:id/commands` (scope `local`) SHALL accept `cancel`, `hold`, `release-hold`, `pause`, `retry`, `request-changes`, `edit` and `delete`, returning the single error envelope: 200 with the updated (or follow-up) task, 409 naming the current state when the command does not apply, 403 for read-only/remote-viewer principals. (DW-022, DW-024; ADR-018; task-lifecycle-controls)
+
+#### Scenario: Lifecycle command succeeds with an audit event
+- **WHEN** a local principal holds a `ready` task
+- **THEN** the response is 200 with the task `blocked`, and a `task-command` event records actor, command, from→to and reason
+
+#### Scenario: Inapplicable command is refused 409
+- **WHEN** a local principal pauses a `draft` task
+- **THEN** the response is the 409 `illegal-transition` envelope naming the current state, and no status changes
+
+### Requirement: Request-changes note is required and preserved
+`request-changes` SHALL require a non-empty note (cleaned via `cleanNoteText`), move the task `awaiting-review → rejected`, and append `Reviewer requested: <note>` to the follow-up task's acceptance criteria. (DW-009, DW-024; ADR-018; task-lifecycle-controls)
+
+#### Scenario: Missing note is refused
+- **WHEN** `request-changes` is sent with an empty or absent note
+- **THEN** the response is the 400 `bad-request` envelope and no task changes
+
+#### Scenario: Note lands on the follow-up
+- **WHEN** `request-changes` succeeds
+- **THEN** the follow-up task's acceptance criteria end with `Reviewer requested: <note>` and the response names the follow-up id

@@ -132,6 +132,34 @@ export async function loadProjectTasks(client: TuiApiClient, projectId: string):
  * client distinguishes it from local integration. Unsupported
  * task/command combinations send nothing and refuse locally.
  */
+/** Request body for one R-N08 lifecycle command (c/h/p/r/x): the same
+ * `POST /v1/tasks/:id/commands` bodies the Web UI sends (R-N01). */
+export function lifecycleCommandBody(
+  action: 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry' | 'request-changes',
+  note?: string,
+): { command: string; note?: string } {
+  switch (action) {
+    case 'cancel': return { command: 'cancel' };
+    case 'hold': return { command: 'hold' };
+    case 'release-hold': return { command: 'release-hold' };
+    case 'pause': return { command: 'pause' };
+    case 'resume': return { command: 'resume' };
+    case 'retry': return { command: 'retry' };
+    case 'request-changes': return { command: 'request-changes', note: (note ?? '').trim() };
+  }
+}
+
+/** Send one lifecycle command (R-N08) through the loopback seam. */
+export async function runLifecycleCommand(
+  client: TuiApiClient,
+  taskId: string,
+  action: 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry' | 'request-changes',
+  note?: string,
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, lifecycleCommandBody(action, note));
+  return res.ok ? { ok: true } : { ok: false, message: res.message };
+}
+
 export async function runTuiCommandBody(
   client: TuiApiClient,
   item: TuiApprovalItem,
@@ -618,16 +646,16 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
           const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'integrate' });
           return res.ok ? { ok: true } : { ok: false, message: res.message };
         },
-        retry: async (taskId) => {
-          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'resume' });
-          return res.ok ? { ok: true } : { ok: false, message: res.message };
-        },
-        pause: async (taskId) => {
-          const checkpointed = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'pause' });
-          if (checkpointed.ok) return { ok: true };
-          const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'resume' });
-          return res.ok ? { ok: true } : { ok: false, message: checkpointed.message ?? res.message };
-        },
+        retry: async (taskId) => runLifecycleCommand(client, taskId, 'retry'),
+        pause: async (taskId) => runLifecycleCommand(client, taskId, 'pause'),
+        // R-N08 lifecycle keys (c/h/x + pause/resume pair): same
+        // `POST /v1/tasks/:id/commands` route and bodies as the Web UI
+        // (R-N01); the controller stays authoritative on every edge.
+        cancel: async (taskId) => runLifecycleCommand(client, taskId, 'cancel'),
+        hold: async (taskId) => runLifecycleCommand(client, taskId, 'hold'),
+        releaseHold: async (taskId) => runLifecycleCommand(client, taskId, 'release-hold'),
+        resume: async (taskId) => runLifecycleCommand(client, taskId, 'resume'),
+        requestChanges: async (taskId, note) => runLifecycleCommand(client, taskId, 'request-changes', note),
       },
       // R-I05: GET /v1/tasks/<id>/conversation and POST .../notes through the
       // same client seam as the commands above.

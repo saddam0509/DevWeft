@@ -89,6 +89,31 @@ export interface DeviceSeam {
 }
 
 /**
+ * Injected local-models seam (R-N05, DW-018; ADR-018/021/023): serve passes
+ * a reader over its catalogue + live device probe + config through
+ * `createApiServer` options. The api module never imports the localmodels
+ * or config modules; it serves the rows verbatim. Absent ⇒ 501, throwing
+ * ⇒ 503. Read-only: nothing is downloaded, installed, or written.
+ */
+export interface LocalModelsSeam {
+  recommendations(): Promise<{
+    recommendations: Array<{
+      provider: string;
+      model: string;
+      fit: 'fits-gpu' | 'fits-cpu-slow' | 'does-not-fit' | 'unknown';
+      requiredMb: number | null;
+      quantBits: number | null;
+      contextTokens: number | null;
+      toolSupport: 'supported' | 'unsupported' | 'unknown';
+      recommended: boolean;
+      reasons: string[];
+      offer: { sizeMb: number | null; licence: string; needsApproval: true } | null;
+    }>;
+    policy: { spendPolicy: string; approvalMode: string };
+  }>;
+}
+
+/**
  * Injected quota view (M2-09, ADR-017/021): the api module never imports
  * the accounts module — serve passes the controller-owned quota view
  * builder through `createApiServer` options. Absent ⇒ the route answers
@@ -341,7 +366,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models';
 }
 
 const ROUTES: readonly Route[] = [
@@ -410,6 +435,9 @@ const ROUTES: readonly Route[] = [
   // scope, served from the injected live-probe seam — the api module
   // probes nothing itself.
   { method: 'GET', segments: ['v1', 'device'], scope: 'read', kind: 'device' },
+  // Local-model recommendations (R-N05, DW-018): read scope, served from
+  // the injected catalogue+probe seam; read-only, downloads nothing.
+  { method: 'GET', segments: ['v1', 'local-models'], scope: 'read', kind: 'local-models' },
   // Automatic local discovery (M9-03, ADR-041 decision 5; DW-005): the read
   // returns the cached scan (scanning once when cold); the refresh is
   // local-scope and rescans. Both are served from the injected
@@ -664,6 +692,40 @@ function skillsPathPlatform(value: string | null): SkillPathPlatform {
   return value === 'win32' || value === 'darwin' ? value : 'linux';
 }
 
+/** R-N02 (DW-007/DW-010; ADR-018; architect constraint 2026-12-14):
+ *  additive handover history derived only from the stored
+ *  `leadership.*` events, newest first, bounded (default 20, optional
+ *  `?limit` capped at 50). Payload text is untrusted stored data: only
+ *  known fields with checked types ride along — never raw payloads,
+ *  tokens-as-secrets, env or paths. Entry shape (additive):
+ *  `{ at, event, holder, epoch, reason, fromHolder, toHolder }` where
+ *  `epoch` is the fencing token number (not a credential) and
+ *  `fromHolder`/`toHolder` feed the brief's from→to column. */
+const LEADERSHIP_HISTORY_KINDS = new Set(['leadership.acquired', 'leadership.transferred', 'leadership.vacant']);
+const LEADERSHIP_HISTORY_DEFAULT_LIMIT = 20;
+const LEADERSHIP_HISTORY_MAX_LIMIT = 50;
+
+function leadershipHistoryRow(event: { kind: string; createdAt: number; payload: unknown }): Record<string, unknown> {
+  const p = (event.payload ?? {}) as Record<string, unknown>;
+  const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const reasonRaw = p.reason;
+  const reason = typeof reasonRaw === 'string'
+    ? reasonRaw
+    : Array.isArray(reasonRaw)
+      ? reasonRaw.filter((r): r is string => typeof r === 'string').join(', ')
+      : null;
+  return {
+    at: event.createdAt,
+    event: event.kind,
+    holder: str(p.holder) ?? str(p.formerHolder),
+    epoch: num(p.toToken) ?? num(p.token) ?? num(p.formerToken),
+    reason,
+    fromHolder: str(p.fromHolder),
+    toHolder: str(p.toHolder),
+  };
+}
+
 function serializeAccount(store: Store, row: StoredAccount): Record<string, unknown> {
   const pause = store.getLimitPause(row.id);
   return {
@@ -707,6 +769,8 @@ interface ApiInternals {
   supervision?: import('./types.ts').SupervisionSeam | undefined;
   /** Injected device seam (M6-01); absent ⇒ route answers 501. */
   device?: DeviceSeam | undefined;
+  /** Injected local-models seam (R-N05); absent ⇒ route answers 501. */
+  localModels?: LocalModelsSeam | undefined;
   /** Injected quota view seam (M2-09); absent ⇒ route answers 501. */
   quota?: QuotaSeam | undefined;
   /** Injected learning aids seam (M6-04); absent ⇒ route answers 501. */
@@ -998,7 +1062,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1015,6 +1079,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     knowledge: options.knowledge,
     supervision: options.supervision,
     device: options.device,
+    localModels: options.localModels,
     quota: options.quota,
     learning: options.learning,
     licences: options.licences,
@@ -1512,8 +1577,20 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 400, 'bad-request', 'project query parameter is required', redactor);
               return;
             }
+            // R-N01: latest blocked reason per task (same derivation as the
+            // controller's `blockedReasonsFor`), computed once per request.
+            const blockedReasons: Record<string, string> = {};
+            for (const e of internals.store.listEvents({ projectId })) {
+              if (e.kind !== 'transition' || !e.taskId) continue;
+              const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown };
+              if (p.to === 'blocked' && typeof p.reason === 'string' && p.reason !== '') blockedReasons[e.taskId] = p.reason;
+              else if (p.to !== 'blocked') delete blockedReasons[e.taskId];
+            }
             const tasks = internals.store.listTasks(projectId).map((t) => ({
               ...t,
+              retryOf: t.retryOf ?? null,
+              dependencies: Array.isArray(t.dependencies) ? (t.dependencies as string[]) : [],
+              blockedReason: t.status === 'blocked' ? (blockedReasons[t.id] ?? null) : null,
               owner: t.status === 'leased' || t.status === 'running' ? (internals.store.currentLease(t.id)?.owner ?? null) : null,
             }));
             writeJson(res, 200, { tasks }, redactor);
@@ -1597,6 +1674,19 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               acceptanceCriteria: task.acceptanceCriteria ?? null,
               expectedTests: task.expectedTests ?? null,
               branch: task.branch ?? null,
+              // R-N01: retry link, dependencies, latest blocked reason.
+              retryOf: task.retryOf ?? null,
+              dependencies: Array.isArray(task.dependencies) ? (task.dependencies as string[]) : [],
+              blockedReason: (() => {
+                let reason: string | null = null;
+                for (const e of internals.store.listEvents({ projectId: task.projectId })) {
+                  if (e.kind !== 'transition' || e.taskId !== id) continue;
+                  const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown };
+                  if (p.to === 'blocked') reason = typeof p.reason === 'string' ? p.reason : null;
+                  else if (p.to !== undefined) reason = null;
+                }
+                return task.status === 'blocked' ? reason : null;
+              })(),
               ...(egmReview ? { egmReview } : {}),
             }, redactor);
             return;
@@ -1820,9 +1910,22 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           case 'leadership-get': {
             // Stored config plus the current lease, flattened. No row means
             // automatic mode with the store defaults and a vacant lease.
+            // R-N02 additive fields: acquiredAt/renewedAt from the lease row
+            // and a bounded newest-first handover history from stored events.
             const projectId = decodeURIComponent(params.id as string);
             const config = internals.store.getLeadershipConfig(projectId);
             const lease = internals.store.currentLeadershipLease(projectId);
+            // Optional ?limit (default 20, hard cap 50); invalid values
+            // fall back to the default. Newest first, kept from the tail.
+            const limitRaw = Number(url.searchParams.get('limit'));
+            const historyLimit = Number.isFinite(limitRaw) && limitRaw >= 1
+              ? Math.min(Math.floor(limitRaw), LEADERSHIP_HISTORY_MAX_LIMIT)
+              : LEADERSHIP_HISTORY_DEFAULT_LIMIT;
+            const history = internals.store.listEvents({ projectId })
+              .filter((e) => LEADERSHIP_HISTORY_KINDS.has(e.kind))
+              .map(leadershipHistoryRow)
+              .slice(-historyLimit)
+              .reverse();
             writeJson(res, 200, {
               projectId,
               candidateIds: config?.candidateIds ?? null,
@@ -1831,6 +1934,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               holder: lease?.holder ?? null,
               token: lease?.token ?? null,
               expiry: lease?.expiry ?? null,
+              acquiredAt: lease?.acquiredAt ?? null,
+              renewedAt: lease?.renewedAt ?? null,
+              history,
             }, redactor);
             return;
           }
@@ -1931,6 +2037,26 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               }, redactor);
             } catch {
               writeEnvelope(res, 503, 'device-unavailable', 'device profile unavailable', redactor);
+            }
+            return;
+          }
+          case 'local-models': {
+            // Read-scope admission already ran (ADR-018). The seam is the
+            // controller's catalogue+probe+config reader (DW-018); the api
+            // module imports neither localmodels nor config. Unwired ->
+            // 501, failing seam -> 503; read-only either way.
+            if (!internals.localModels) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const result = await internals.localModels.recommendations();
+              writeJson(res, 200, {
+                recommendations: result.recommendations,
+                policy: result.policy,
+              }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'local-models-unavailable', 'local model recommendations unavailable', redactor);
             }
             return;
           }

@@ -7,18 +7,22 @@
 // classes: legacy `state-*` (kept byte-identical) plus the
 // `.br-state-*` tinted-chip pair.
 import { createElement, type ReactElement } from 'react';
-import { stateMeta } from './dashboard.ts';
+import { stateMeta, blockedLabel } from './dashboard.ts';
 import { statusToneOf } from './status-tone.ts';
 
 const h = createElement;
 
-export function StateChip({ state }: { state: string }): ReactElement {
+export function StateChip({ state, blockedReason }: { state: string; blockedReason?: string | null }): ReactElement {
   const meta = stateMeta(state);
   const tone = statusToneOf(state);
+  const label = state === 'blocked' && blockedReason !== undefined && blockedReason !== null && blockedReason !== ''
+    ? blockedLabel(blockedReason)
+    : meta.label;
   return h(
     'span',
     { className: `state-chip ${meta.className} br-chip br-state-${tone.tone}` },
     h('span', { className: 'br-symbol', 'aria-hidden': 'true' }, tone.symbol),
-    h('span', null, meta.label),
+    h('span', null, label),
+
   );
 }

@@ -1200,3 +1200,274 @@ Workspace padding SHALL be 24px at ≥1024px and 16px below; page headers SHALL 
 #### Scenario: Loading button announces busy
 - **WHEN** project registration or a review decision is in flight
 - **THEN** its button carries `aria-busy`, shows a spinner, and stays disabled until the request settles
+
+### Requirement: Providers Accounts tab over accounts and quota
+The Providers area SHALL include an Accounts tab listing accounts from `GET /v1/accounts` joined with `GET /v1/quota` by id (provider, account id, signed-in/paused status with reason, quota with local reset time and UTC tooltip, source, verified age) with Sign in, Sign out, Pause and Clear pause actions, an Add-account form that never takes secrets, and explicit loading, empty, stale and error states. (DW-006, DW-024; ADR-018, ADR-019)
+
+#### Scenario: Accounts render with quota
+- **WHEN** accounts and quota return rows
+- **THEN** each account shows provider, status, and quota (reported figure, paused reset in local time with a UTC tooltip, or an honest unknown reason), never a guessed number
+
+#### Scenario: Empty, error and denied states
+- **WHEN** the list is empty, the request fails, or the controller answers 403
+- **THEN** the view shows contextual empty copy, the server message with retry, or "Needs local access" respectively
+
+### Requirement: Architect leadership section
+Agents › Workers SHALL show the current holder, epoch, state and acquired time, next candidate, last probe and last handover refusal (`—` "not reported" when the API provides none), and a Leadership history table (epoch, holder, from→to, time, reason) from the stored leadership events. (DW-007, DW-010, DW-024; ADR-018, ADR-019)
+
+#### Scenario: Lease and history render honestly
+- **WHEN** leadership data loads
+- **THEN** holder, epoch, state and acquired time show, missing fields read `—` with "not reported", and history rows render as inert text
+
+### Requirement: Choose architects editor
+The Architect section SHALL offer an ordered editor over the saved architect candidates (move up/down buttons, add/remove) with candidates from `GET /v1/models` and the roles preview, a confirmation explaining the change takes effect at the next handover, and one save through `POST /v1/projects/:id/leadership`; refusals show the server message with the draft kept. (DW-007, DW-010; ADR-018)
+
+#### Scenario: Reorder is keyboard-operable and confirmed
+- **WHEN** a user moves a candidate up or down, adds or removes one, and confirms
+- **THEN** the draft reflects button-only reorder, confirmation names the next-handover effect, and exactly one leadership POST is sent
+
+#### Scenario: Save refusal keeps the draft
+- **WHEN** the leadership POST is refused
+- **THEN** the server message is shown verbatim and the edited order remains, unsaved
+
+### Requirement: Leadership read carries lease times and history
+`GET /v1/projects/:id/leadership` SHALL additionally return `acquiredAt`, `renewedAt` and a bounded newest-first `history` derived from stored `leadership.*` events, as additive fields only (see the `client-api` delta for the bounded-history contract). (DW-007, DW-010; ADR-018)
+
+#### Scenario: Extended read is additive
+- **WHEN** an admitted client reads leadership for a project with a lease
+- **THEN** the response carries the existing fields plus acquired/renewed times and history entries, unchanged otherwise
+
+### Requirement: Task lifecycle actions in the UI
+The Tasks view and task sheet SHALL offer exactly the owner commands valid for the task's status, ALL derived from one pure `taskActions(status, scope)` helper; without `local` scope every action is disabled with the reason "Needs local access". (DW-024; ADR-019; task-lifecycle-controls)
+
+#### Scenario: Actions match the status
+- **WHEN** a `running` task's sheet opens with a local session
+- **THEN** the actions bar offers pause and cancel, and cancel requires a confirm step explaining the worker is stopped and its branch and checkout are kept
+
+#### Scenario: Read-only session sees disabled actions
+- **WHEN** a session without local scope opens a task sheet
+- **THEN** every valid action renders disabled with the reason "Needs local access"
+
+### Requirement: Approvals request-changes
+The Approvals view SHALL offer "Request changes" next to Pass/Fail; it requires a note, its confirm names the follow-up task that will be created, and the created follow-up id is shown after the command succeeds. (DW-009, DW-024; ADR-019; task-lifecycle-controls)
+
+#### Scenario: Note is required before confirming
+- **WHEN** the owner opens request-changes and leaves the note empty
+- **THEN** the confirm action stays disabled and names the follow-up task id that will be created once a note exists
+
+#### Scenario: Confirm sends one command
+- **WHEN** the owner confirms request-changes with a note
+- **THEN** exactly one `request-changes` command is sent and the follow-up task id from the response is shown
+
+### Requirement: Project detail page with tabs (DW-004, DW-014, DW-015; ADR-019)
+
+The Projects page SHALL offer "Register project" (reusing the switcher
+registration flow) and SHALL open a Project detail page per row with
+Overview, Git & GitHub, Onboarding and Danger zone tabs; Overview shows
+path, target branch, status, task summary and recent activity (DW-004).
+
+#### Scenario: Row click opens the detail page
+- **WHEN** the user clicks a project row or its Open control
+- **THEN** the detail page for that project renders with the Overview tab active
+
+#### Scenario: Register project reuses the existing flow
+- **WHEN** the user activates "Register project" on the Projects page
+- **THEN** the same registration form as the switcher opens and no second implementation exists
+
+### Requirement: Remote connect, scopes and disconnect (DW-014; ADR-018, ADR-028)
+
+The Git & GitHub tab SHALL show remote status, SHALL render every
+approved mutation scope as a checkbox, and SHALL connect, change scopes
+and disconnect through the remote commands (`POST /v1/remotes`,
+`POST /v1/remotes/:projectId/commands`); it SHALL never display a token
+and SHALL state merges to protected branches stay human-approved (ADR-028).
+
+#### Scenario: Connect with chosen scopes
+- **WHEN** the user enters a URL, picks scopes and auth method, and confirms connect
+- **THEN** the remote status and checked scopes shown are the controller-confirmed record
+
+#### Scenario: Disconnect requires confirmation
+- **WHEN** the user chooses Disconnect
+- **THEN** a confirmation runs before the disconnect command is sent
+
+#### Scenario: Insufficient scope disables mutation controls
+- **WHEN** the session lacks the `local` scope
+- **THEN** connect, change-scopes, disconnect, push and onboarding controls are disabled with the reason shown
+
+### Requirement: Push task branches with preview (DW-014; ADR-028)
+
+The Git & GitHub tab SHALL preview which task branches would be pushed
+and to which remote, SHALL confirm before pushing, and SHALL push one
+branch per `POST /v1/projects/:id/push` call; a refusal (no remote,
+missing scope, protected branch) SHALL surface the envelope text and
+push nothing.
+
+#### Scenario: Confirmed push reports each branch outcome
+- **WHEN** the user confirms the preview
+- **THEN** each branch ends with a reported pushed or refused outcome
+
+#### Scenario: Refusal pushes nothing
+- **WHEN** the controller refuses a push (e.g. scope-missing)
+- **THEN** the refusal text is shown and no branch is reported pushed
+
+### Requirement: GitHub connect without tokens (DW-014; ADR-028)
+
+The Git & GitHub tab SHALL connect GitHub through
+`POST /v1/projects/:id/github` (open PR / read issues), SHALL never
+display a token, and SHALL state that merges to protected branches stay
+human-approved (ADR-028).
+
+#### Scenario: Open PR reports the URL
+- **WHEN** the user opens a pull request for a task branch
+- **THEN** the returned PR URL is shown and no token is displayed
+
+#### Scenario: Missing read-issues scope refuses visibly
+- **WHEN** the remote lacks the `read-issues` scope
+- **THEN** the issues control is disabled with the missing scope named
+
+### Requirement: Onboarding choices (DW-015; ADR-017, ADR-018)
+
+The Onboarding tab SHALL offer scan the repository (`analyse`), import
+existing specs or issues (`import`), and skip (`skip`) through
+`POST /v1/projects/:id/onboarding`, SHALL show progress and the result
+counts, and SHALL surface a scope refusal without creating tasks.
+
+#### Scenario: Analyse reports sync counts
+- **WHEN** the user chooses "Scan repository"
+- **THEN** the added/updated/removed/skipped counts are shown
+
+#### Scenario: Issue import without scope is refused
+- **WHEN** the user imports issues without the `read-issues` scope
+- **THEN** the refusal is shown and no tasks are created
+
+### Requirement: Remove project with typed confirmation (DW-004; ADR-017)
+
+The Danger zone SHALL remove the project through `DELETE /v1/projects/:id`
+only after the user types the exact project name, SHALL explain that
+checkouts and branches on disk are kept, and SHALL return to the
+Projects list on success (DW-004).
+
+#### Scenario: Typed name enables removal
+- **WHEN** the typed text differs from the project name
+- **THEN** the Remove control stays disabled
+
+#### Scenario: Non-empty project removal is refused by the controller
+- **WHEN** the project still has non-terminal tasks
+- **THEN** the controller's `project-not-empty` text is shown and the row remains
+
+### Requirement: Knowledge search view (DW-013, ADR-025)
+The Knowledge area's Search tab SHALL search the selected project's index with a query box and kind filter, and SHALL list file path, kind, score and snippet with the query match highlighted as inert text. On 501/503 index-unavailable it SHALL show "no index yet" with the next action; an empty result set SHALL be an explicit state; Enter SHALL search and arrow keys SHALL move the selected result.
+
+#### Scenario: Search returns highlighted results
+- **WHEN** the user enters a query and presses Enter
+- **THEN** results list path, kind and snippet with the match wrapped in `<mark>` and no raw HTML from snippets
+
+#### Scenario: No index yet state
+- **WHEN** the search route answers 501 or 503 knowledge-unavailable
+- **THEN** the view shows "no index yet" with the CLI sync next action, not a blank or error-only panel
+
+### Requirement: Skill registry lifecycle (DW-012, ADR-024)
+The Skills view SHALL show the registry table (name, digest pin, origin, licence, state, approver) and per-agent skill paths; each row SHALL offer only the commands its state allows (verify, revoke, rollback to another approved digest, activate for the active entry, promote/approve-promote from intakes, mark-path-verified), each behind a confirm explaining its effect, single-flighted, with server refusals shown verbatim.
+
+#### Scenario: Command matrix by state
+- **WHEN** a registry row is revoked, inactive or active
+- **THEN** revoke is offered only when not revoked, rollback only when another approved digest exists, activate only for the active entry
+
+#### Scenario: Confirm before send
+- **WHEN** the user clicks a registry command
+- **THEN** an inline confirm names the skill, digest and effect, and only Confirm sends the POST
+
+### Requirement: Model catalogue and overlay (DW-005, DW-021, ADR-021)
+The Providers area's Models tab SHALL list catalogue models with provider, model, price class (unknown price shown as paid), eligibility with reasons, tool support, source and snapshot age; it SHALL offer free-only and eligible-only filters, a refresh action, and an overlay-entry form validated inline against the overlay contract before posting with an explicit reviewed-evidence confirmation.
+
+#### Scenario: Unknown price reads as paid
+- **WHEN** a model has no stated cost or a partial cost
+- **THEN** its price class reads "paid (unknown price)" and the free-only filter excludes it
+
+#### Scenario: Overlay validation is inline
+- **WHEN** the overlay form has an invalid access class, negative cost or empty evidence
+- **THEN** the field error is shown inline and no request is sent
+
+### Requirement: Settings Security shows remote-access state and policy
+
+Settings SHALL open a Security section (a real Settings-area tab, eyebrow `SETTINGS / SECURITY`, no in-section strip) showing remote-access state from `GET /v1/remote/access` (off by default, never public) and a read-only policy summary (spend, sandbox, approval), with explicit loading/failure/not-admitted states. (DW-019, DW-023; ADR-027, ADR-018, ADR-019)
+
+#### Scenario: Remote state off by default
+- **WHEN** an admitted user opens Settings › Security
+- **THEN** remote mode, allowed hosts and the paired-device list render from the route (off with no hosts), and the policy summary shows the configured spend policy, sandbox level and approval default
+
+#### Scenario: Unadmitted or remote session is refused
+- **WHEN** the access route answers 403 (`insufficient-scope` / not-admitted)
+- **THEN** the Security section shows the not-admitted state directing to `devweft ui`, renders no pairing or revoke control, and sends no mutation
+
+### Requirement: Pairing code has a one-time lifecycle in the UI
+
+"Create pairing code" SHALL send exactly one `POST /v1/remote/pairing` and show the issued code with an expiry countdown; the code SHALL leave the DOM on expiry, on Close, and on unmount, SHALL never be written to storage, logs or a URL, and a refusal SHALL show the server message with nothing shown. (DW-019, DW-022; ADR-027, ADR-018)
+
+#### Scenario: Code shows with countdown, then is removed at expiry
+- **WHEN** a scoped user creates a pairing code and the expiry passes
+- **THEN** the code and countdown are visible before expiry and the code text is absent from the DOM after expiry
+
+#### Scenario: Code removed on close
+- **WHEN** a user closes the issued-code panel before expiry
+- **THEN** the code text leaves the DOM immediately and cannot be re-shown without issuing a new code
+
+#### Scenario: Issuance refusal shows the server message
+- **WHEN** `POST /v1/remote/pairing` answers an error envelope
+- **THEN** the view shows that message, shows no code, and focus stays usable
+
+### Requirement: Paired devices revoke with confirmation
+
+The Security section SHALL list paired sessions by hash prefix and expiry and SHALL send exactly one `POST /v1/remote/revoke` only after a confirmation naming the session; success refetches the list, failure shows the server message verbatim. (DW-019; ADR-027, ADR-018)
+
+#### Scenario: Revoke confirms then sends one request
+- **WHEN** a scoped user activates Revoke on a session row and confirms
+- **THEN** a confirmation naming the session prefix is shown first, confirming sends exactly one revoke for that `idHash`, and the refreshed list no longer shows it
+
+#### Scenario: Unscoped session sees no revoke control
+- **WHEN** the session lacks `local` scope
+- **THEN** no revoke or create-pairing control is rendered and no mutation is sent
+
+### Requirement: Settings Device shows sourced readings and worker recommendation
+
+The Device section — a real tab of the Settings area in the shell's single area tab strip, eyebrow `SETTINGS / DEVICE` — SHALL render `GET /v1/device` readings — CPU, RAM, GPU/VRAM, disk — with sample age, the recommended worker count and its reasons; a reading with no value SHALL render `--`, never a guess. The Refresh/Retry control SHALL be content-width and left-aligned, never full-width. (DW-016; ADR-023, ADR-019)
+
+#### Scenario: Readings render with unknowns as --
+- **WHEN** an admitted user opens Settings › Device and the snapshot returns null-valued readings
+- **THEN** each unknown reading shows `--` beside its source, known readings show value plus age, and the worker recommendation with reasons renders
+
+#### Scenario: Device failure is explicit, not blank
+- **WHEN** `GET /v1/device` fails at the network level or with an error envelope
+- **THEN** the Device section shows the classified failure with a retry control, never a blank panel
+
+### Requirement: Settings Local models recommends only fitting eligible models
+
+The Local models section (a real Settings-area tab, eyebrow `SETTINGS / LOCAL MODELS`) SHALL render the `GET /v1/local-models` table (model, fit, quantisation, context, tools, why); recommended only when it fits and is worker-eligible; no auto-install; text-only guidance requiring owner approval. (DW-018, DW-016; ADR-021, ADR-023, ADR-019)
+
+#### Scenario: Recommended row requires fit and eligibility
+- **WHEN** the route returns a fitting eligible model and a does-not-fit model
+- **THEN** only the fitting eligible model is marked recommended, the other shows its fit and required memory, and neither carries an install control
+
+#### Scenario: No stated sizes is an honest empty recommendation state
+- **WHEN** no candidate states params/quantisation numbers wide enough to estimate
+- **THEN** the table shows the explicit no-recommendation state with the text-only install guidance and no invented fit
+
+#### Scenario: No local-access model remains
+- **WHEN** the route returns no rows because no candidate has local access (gateway routes and non-local candidates excluded server-side)
+- **THEN** the section shows "No local models found. Install one with your local server (for example Ollama or LM Studio), then it appears here." instead of an empty table, with the text-only install guidance below
+
+### Requirement: Local-models route is read-only behind admission
+
+The API SHALL expose `GET /v1/local-models` at read scope through the injected seam (501 unwired, 503 failing, no write/download). The serve seam SHALL list only locally runnable models: gateway-route candidates excluded, included only on overlay `access: 'local'` evidence — by marker, never provider name. (DW-018; ADR-018, ADR-021)
+
+#### Scenario: Unwired seam answers 501
+- **WHEN** an admitted read-scope client requests the route with no seam wired
+- **THEN** the response is the 501 error envelope and no state changes
+
+#### Scenario: Unadmitted request is refused before the seam
+- **WHEN** a request without a valid session hits the route
+- **THEN** admission refuses with the error envelope and the seam is never called
+
+#### Scenario: Gateway routes and non-local candidates are excluded
+- **WHEN** the handler's candidates include a gateway-route alias, an api-key-access candidate and a local-access candidate
+- **THEN** the route lists only the local-access candidate and no other row

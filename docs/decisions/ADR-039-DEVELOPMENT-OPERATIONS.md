@@ -80,3 +80,11 @@ Go back to architect-dispatched tasks only (Point 3 mode). The queue tasks can s
 Project settings in `.codex/config.toml` specify Sol low for new Codex threads and Luna low for unnamed native subagents. Named roles in `.codex/agents/` pin both model and reasoning. Use native subagents only when the task benefits from a second bounded pass. Keep free OpenCode workers as the implementation workforce. Check the authenticated model list and rate limits when eligibility or remaining allowance matters. Never add model tiers by guessing identifiers. Escalate reasoning for a specific risk, failed check or unresolved decision.
 
 The native model picker supports an explicit in-session operator choice. Task-based allocation uses named delegation. Keep the live architect session and its lease. OpenAI documents role settings taking precedence over explicit spawn settings, which precede subagent defaults and parent inheritance. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) · [CLI commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli)
+
+## Resource-gated dispatch (owner instruction 2026-12-14)
+
+The owner asked for an OpenCode task list that launches by laptop resource availability, continues while the architect is out of time or quota, and frees idle sessions. Concurrency stays the architect's decision, expressed in two places:
+- **the dispatch list:** which IMPL tasks may run;
+- **`max_workers`:** the cap, default 4.
+
+The watchdog, not the architect, then launches a free-route OpenCode worker when memory, load and spacing allow. It continues released or stalled tasks, at most twice each. It stops the processes of idle `impl-*` sessions without archiving them. It never claims, releases, finishes or approves tasks. Change: `watchdog-auto-dispatch` (R-B08).

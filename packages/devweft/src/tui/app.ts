@@ -54,6 +54,14 @@ import {
   setLayout,
   setTaskLog,
   setConversation,
+  beginLifecycle,
+  beginLifecycleNote,
+  cancelLifecycle,
+  cancelLifecycleNote,
+  recordLifecycleOutcome,
+  selectedTask,
+  setLifecycleNoteText,
+  submitLifecycleNote,
   beginSteer,
   setSteerText,
   cancelSteer,
@@ -62,10 +70,21 @@ import {
   setTasks,
   setTasksForProject,
   toggleFocusMode,
+  setActiveView,
+  toggleTreeOverlay,
+  setTreeOpen,
+  toggleTreeGroup,
+  setPending,
+  setSetupReport,
+  setSettings,
+  setReviewDiff,
+  reviewDiffNav,
+  setLastPaint,
+  shouldRepaint,
   tuiActionForKey,
 } from './model.ts';
 import { STEER_QUEUED, type TuiConversationEntry } from './conversation.ts';
-import type { TuiArchitectRow, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
+import type { TuiArchitectRow, TuiLifecycleActionName, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
 import { dashboardFromTasks } from './dashboard.ts';
 
 /**
@@ -129,11 +148,14 @@ export interface TuiMachineSource {
 }
 
 /**
- * Task-command seam (addendum; m12-review-workflow): palette + tree keys
- * (r review · i integrate · R retry · p pause) route through the same
- * loopback commands the CLI uses. Review and integrate are confirmed
- * through the shared two-step confirmation before any request is sent;
- * retry and pause keep their existing immediate behaviour.
+ * Task-command seam (addendum; m12-review-workflow; R-N08 lifecycle keys):
+ * palette + tree keys (r review · i integrate · R retry · p pause) route
+ * through the same loopback commands the CLI uses. Review and integrate
+ * are confirmed through the shared two-step confirmation before any
+ * request is sent; retry and pause keep their existing immediate
+ * behaviour when no selected status is known. The R-N08 lifecycle keys
+ * (c/h/p/r/x on the tasks board) arm a y/N confirmation first and send
+ * only on `y`/Enter.
  */
 export interface TuiTaskCommands {
   review(taskId: string, verdict: 'pass' | 'fail'): Promise<{ ok: boolean; message?: string }>;
@@ -141,6 +163,19 @@ export interface TuiTaskCommands {
   pause(taskId: string): Promise<{ ok: boolean; message?: string }>;
   /** Local integrate (reviewed -> integrated); absent on old seams ⇒ no-op. */
   integrate?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  /** Review diff (view 5; R-I06): absent ⇒ the view shows "diff unavailable". */
+  getDiff?(taskId: string): Promise<{ files: readonly { path: string; hunks: readonly (readonly string[])[] }[] } | null>;
+  /** R-N08 lifecycle commands; each absent ⇒ that key is a no-op. */
+  cancel?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  hold?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  releaseHold?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  resume?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  requestChanges?(taskId: string, note: string): Promise<{ ok: boolean; message?: string }>;
+}
+
+/** Settings facts seam (view 8, R-I06): read-only config/data paths. */
+export interface TuiSettingsSource {
+  getSettings(): Promise<{ configPath: string; dataPath: string } | null>;
 }
 
 /** Approval mutation seam: exactly one request per confirmed approval. */
@@ -181,6 +216,8 @@ export interface TuiAppProps {
   conversation?: TuiConversationSource | undefined;
   /** Setup-walk seam (m12-tui-setup-web-settings-doctor): absent ⇒ palette `setup` is a no-op. */
   setup?: TuiSetupSource | undefined;
+  /** Settings seam (view 8, R-I06): absent ⇒ paths read `--`. */
+  settings?: TuiSettingsSource | undefined;
   /** Scopes admitted for this principal (gates the approve control). */
   scopes: readonly string[];
   /** Injectable exit callback for tests; defaults to Ink's exit. */
@@ -242,17 +279,17 @@ export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[
  */
 export const TUI_PALETTE: Record<TuiTheme, Record<TuiSeg['tone'], string>> = {
   dark: {
-    accent: '#80B2FF', key: '#80B2FF', done: '#34D399', running: '#60A5FA', failed: '#FDA4AF',
+    accent: '#80B2FF', wordmark: '#3B82F6', key: '#80B2FF', done: '#34D399', running: '#60A5FA', failed: '#FDA4AF',
     review: '#C4B5FD', idle: '#A9B7D0', label: '#A9B7D0', name: '#F1F5FF', dim: '#8597B5',
     warn: '#FBBF24', plain: '#F1F5FF',
   },
   light: {
-    accent: '#1D4ED8', key: '#1D4ED8', done: '#047857', running: '#1D4ED8', failed: '#BE123C',
+    accent: '#1D4ED8', wordmark: '#1D4ED8', key: '#1D4ED8', done: '#047857', running: '#1D4ED8', failed: '#BE123C',
     review: '#6D28D9', idle: '#586A83', label: '#46566F', name: '#101B30', dim: '#586A83',
     warn: '#92400E', plain: '#101B30',
   },
   'high-contrast': {
-    accent: 'white', key: 'white', done: 'white', running: 'white', failed: 'white',
+    accent: 'white', wordmark: 'white', key: 'white', done: 'white', running: 'white', failed: 'white',
     review: 'white', idle: 'white', label: 'white', name: 'white', dim: 'white',
     warn: 'white', plain: 'white',
   },
@@ -289,6 +326,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   const stateRef = useRef(state);
   const nowFn = (): number => (props.now ? props.now() : Date.now());
   const dashboard404 = useRef(false);
+  // R-I06: SSE burst coalescing (see onEvents below).
+  const pendingBatch = useRef<readonly Record<string, unknown>[] | null>(null);
+  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   stateRef.current = state;
 
   // Throttled clock: header/footer repaint no faster than once a second,
@@ -337,10 +377,41 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         const next = status === 'connected' ? streamOpened(s) : setConnection(s, status);
         return status === 'reconnecting' || status === 'unreachable' ? noteDisconnected(next) : next;
       }),
-      onEvents: (batch) => setState((s) => appendEvents(s, batch, TUI_WINDOW, props.now ? props.now() : Date.now())),
+      onEvents: (batch) => {
+        // R-I06 rendering cadence: a burst of SSE batches is coalesced so
+        // repaints never exceed 4 fps; the model seam (`shouldRepaint`)
+        // is the single gate and idle state never repaints. The trailing
+        // batch still lands — buffered here and flushed by the timer.
+        pendingBatch.current = [...(pendingBatch.current ?? []), ...batch];
+        const nowMs = props.now ? props.now() : Date.now();
+        if (!shouldRepaint(stateRef.current.lastPaintMs, nowMs, true)) {
+          if (flushTimer.current === null) {
+            flushTimer.current = setTimeout(() => {
+              flushTimer.current = null;
+              const buffered = pendingBatch.current ?? [];
+              pendingBatch.current = null;
+              if (buffered.length === 0) return;
+              setState((s) => {
+                const next = appendEvents(s, buffered, TUI_WINDOW, props.now ? props.now() : Date.now());
+                return setLastPaint(next, props.now ? props.now() : Date.now());
+              });
+            }, 250);
+          }
+          return;
+        }
+        const buffered = pendingBatch.current ?? [];
+        pendingBatch.current = null;
+        setState((s) => {
+          const base = buffered.length > 0 ? appendEvents(s, buffered, TUI_WINDOW, nowMs) : s;
+          return setLastPaint(base, nowMs);
+        });
+      },
       onRefresh: (projectId) => refreshProject.current(projectId),
     });
-    return () => stop();
+    return () => {
+      if (flushTimer.current !== null) { clearTimeout(flushTimer.current); flushTimer.current = null; }
+      stop();
+    };
   }, [props.events, props.now]);
 
   // CORRECTION 3 item 2: while connected, re-read the task list every poll
@@ -566,6 +637,47 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       setState((s) => setPaletteText(s, s.paletteText + input));
       return;
     }
+    // R-N08: request-changes note prompt (footer input, y/N after Enter).
+    if (current.lifecycleNote !== null) {
+      if (key.escape === true) {
+        setState((s) => cancelLifecycleNote(s));
+      } else if (key.return === true) {
+        const { state: next } = submitLifecycleNote(current);
+        setState(next);
+      } else if (key.backspace === true || key.delete === true) {
+        setState((s) => setLifecycleNoteText(s, [...(s.lifecycleNote?.text ?? '')].slice(0, -1).join('')));
+      } else if (key.ctrl !== true && key.meta !== true && key.tab !== true && key.upArrow !== true && key.downArrow !== true) {
+        setState((s) => setLifecycleNoteText(s, (s.lifecycleNote?.text ?? '') + input));
+      }
+      return;
+    }
+    // R-N08: lifecycle confirmation — y/Enter sends, Esc cancels out,
+    // every other key is swallowed (mirrors the approval confirmation).
+    if (current.lifecycleConfirm !== null) {
+      const armed = current.lifecycleConfirm;
+      if (key.escape === true) {
+        setState((s) => cancelLifecycle(s));
+      } else if (input === 'y' || key.return === true) {
+        const commands = props.commands;
+        const send = (async (): Promise<{ ok: boolean; message?: string }> => {
+          switch (armed.action) {
+            case 'cancel': return commands?.cancel ? commands.cancel(armed.taskId) : { ok: false, message: 'cancel command is not wired' };
+            case 'hold': return commands?.hold ? commands.hold(armed.taskId) : { ok: false, message: 'hold command is not wired' };
+            case 'release-hold': return commands?.releaseHold ? commands.releaseHold(armed.taskId) : { ok: false, message: 'release-hold command is not wired' };
+            case 'pause': return commands?.pause ? commands.pause(armed.taskId) : { ok: false, message: 'pause command is not wired' };
+            case 'resume': return commands?.resume ? commands.resume(armed.taskId) : { ok: false, message: 'resume command is not wired' };
+            case 'retry': return commands?.retry ? commands.retry(armed.taskId) : { ok: false, message: 'retry command is not wired' };
+            case 'request-changes': return commands?.requestChanges ? commands.requestChanges(armed.taskId, armed.note ?? '') : { ok: false, message: 'request-changes command is not wired' };
+            default: return { ok: false, message: 'lifecycle command is not wired' };
+          }
+        })();
+        void send.then(
+          (result) => setState((s) => recordLifecycleOutcome(s, result.ok ? null : (result.message ?? 'lifecycle command refused'))),
+          (err: unknown) => setState((s) => recordLifecycleOutcome(s, err instanceof Error ? err.message : 'lifecycle command refused')),
+        );
+      }
+      return;
+    }
     if (current.steering !== null) {
       if (key.escape === true) {
         setState((s) => cancelSteer(s));
@@ -603,6 +715,11 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       filtering: current.filtering,
       helpOpen: current.helpOpen,
       detailOpen: current.detailOpen,
+      treeOverlayOpen: current.treeOverlayOpen,
+      view: current.view,
+      selectedStatus: selectedTask(current)?.status,
+      // r arms a review when any task awaits review (navigation mode, §08).
+      reviewEligible: current.tasks.some((t) => t.status === 'awaiting-review'),
       // CORRECTION 1 item 7: resolve against the LIVE terminal size, not
       // the stored snapshot (which lags a resize by one effect tick).
       layout: layoutForCols(columns),
@@ -617,6 +734,37 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         break;
       case 'tab-jump':
         setState((s) => focusMcPane(s, action.pane));
+        break;
+      case 'view-switch':
+        setState((s) => {
+          const next = setActiveView(s, action.view);
+          if (action.view === 'review') {
+            const taskId = next.selectedTaskId ?? next.tasks.find((t) => t.status === 'awaiting-review')?.id ?? next.tasks[0]?.id;
+            const commands = props.commands;
+            if (taskId && commands?.getDiff) {
+              void (async () => {
+                const diff = await commands.getDiff!(taskId).catch(() => null);
+                if (diff) setState((cur) => setReviewDiff(cur, { taskId, files: diff.files }));
+              })();
+            }
+          }
+          if (action.view === 'settings' && props.settings) {
+            void props.settings.getSettings().then(
+              (settings) => { if (settings) setState((cur) => setSettings(cur, settings)); },
+              () => { /* keep -- */ },
+            );
+          }
+          return next;
+        });
+        break;
+      case 'tree-toggle':
+        setState((s) => toggleTreeOverlay(s));
+        break;
+      case 'tree-group':
+        setState((s) => setTreeOpen(s, action.group, !action.collapsed));
+        break;
+      case 'review-open':
+        setState((s) => setActiveView(s, 'review'));
         break;
       case 'review-request': {
         // m12-review-workflow: a review verdict is a supported local
@@ -644,6 +792,17 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         }
         break;
       }
+      case 'lifecycle-request': {
+        // R-N08: arm the y/N confirmation; nothing is sent until `y`.
+        const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+        if (taskId) setState((s) => beginLifecycle(s, taskId, action.action as TuiLifecycleActionName, props.scopes));
+        break;
+      }
+      case 'lifecycle-note-request': {
+        const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
+        if (taskId) setState((s) => beginLifecycleNote(s, taskId, props.scopes));
+        break;
+      }
       case 'steer-request':
         if (props.conversation) setState((s) => beginSteer(s));
         break;
@@ -668,6 +827,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           quit();
         } else if (action.name === 'filter') {
           setState((s) => setFiltering(s, true));
+        } else if (action.name === 'setup') {
+          setState((s) => setActiveView(s, 'setup'));
         } else if (intent.kind === 'mutating') {
           setState((s) => setPaletteOpen(s, false));
         }

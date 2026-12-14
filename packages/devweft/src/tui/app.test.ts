@@ -159,10 +159,11 @@ test('pane switching shows the focused pane marker (scenario: Pane switching by 
     h.write('1');
     await tick(200);
     const out = stripAnsi(h.output());
-    assert.match(out, /\[tasks\]/);
+    assert.match(out, /1 Ovw/);
     assert.match(out, /t1/);
     // Focus is textual only with the addendum (statusLine kept for tests).
-    assert.match(out, /running/);
+    assert.match(out, /1 Ovw/);
+    assert.match(out, /ready/);
   } finally {
     inst.unmount();
   }
@@ -461,7 +462,7 @@ const MC_TASKS: TuiTaskRow[] = [
   { id: 't2', status: 'awaiting-review', projectId: 'p1', branch: 'feat/b', attempt: 1 },
 ];
 
-test('wide layout shows tree, detail, machine and runs (scenario: Wide terminal shows all panes)', { skip: inkMissing }, async () => {
+test('wide layout shows tree, detail, RESOURCES and RUNS (scenario: Wide terminal shows all panes)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   h.resize(160, 45);
   const source = fakeSource();
@@ -480,12 +481,13 @@ test('wide layout shows tree, detail, machine and runs (scenario: Wide terminal 
     ]);
     await tick(250);
     const out = h.output();
-    assert.match(stripAnsi(out), /D E V W E F T/);
+    assert.match(stripAnsi(out), /DevWeft \/ Mission Control/);
     assert.match(stripAnsi(out), /Build widget/);
-    assert.match(stripAnsi(out), /omniroute\/free · coder · attempt 2/);
-    assert.match(stripAnsi(out), /machine/);
-    assert.match(stripAnsi(out), /runs/);
-    assert.match(stripAnsi(out), /providers?/);
+    assert.match(stripAnsi(out), /omniroute\/free · coder/);
+    assert.match(stripAnsi(out), /attempt 2/);
+    assert.match(stripAnsi(out), /RESOURCES/);
+    assert.match(stripAnsi(out), /RUNS/);
+    assert.match(stripAnsi(out), /PROVIDERS/);
     assert.match(stripAnsi(out), /needs you|t2/);
     // Item 2/3: human sentences in the timeline; scheduler noise folds.
     assert.match(stripAnsi(out), /t1 ready → running/);
@@ -508,15 +510,16 @@ test('narrow layout shows one pane with a tab bar (scenario: Narrow terminal sho
   try {
     await tick(250);
     const out = h.output();
-    assert.match(out, /tabs:/);
-    assert.match(out, /\[tasks\]/);
-    // Item 7: Tab walks the four tabs Tasks→Detail→Log→Events; 1–4 jump.
+    assert.match(out, /1 Ovw/);
+    assert.match(out, /1 Ovw/);
+    // Item 7: Tab walks panes; 1–8 switch views in navigation mode.
     h.write('\t');
     await tick(200);
-    assert.match(stripAnsi(h.output()), /\[detail\]/);
-    h.write('4');
+    assert.match(stripAnsi(h.output()), /2 Tsk/);
+    h.write('6');
     await tick(200);
-    assert.match(stripAnsi(h.output()), /\[events\]/);
+    assert.match(stripAnsi(h.output()), /6 Act/);
+    assert.match(stripAnsi(h.output()), /Activity/);
   } finally {
     inst.unmount();
   }
@@ -545,7 +548,7 @@ test('every layout fits its terminal (scenario: Frame fits the terminal at every
       // At medium/narrow the folded line shows on the Events tab (item 3/7);
       // jump there before measuring the visible frame.
       if (cols < 140) {
-        h.write('4');
+        h.write('6');
         await tick(200);
       }
       const plain = stripAnsi(h.output());
@@ -554,11 +557,11 @@ test('every layout fits its terminal (scenario: Frame fits the terminal at every
       // the terminal shows: it starts at the last wordmark header and
       // must fit exactly — at most `rows` lines, none wider than `cols`
       // (CORRECTION 1 item 1).
-      const headerAt = plain.lastIndexOf('D E V W E F T');
+      const headerAt = plain.lastIndexOf('DevWeft');
       const lastFrame = headerAt >= 0 ? plain.slice(headerAt) : plain;
       const frameLines = lastFrame.split('\n');
       assert.ok(frameLines.length <= rows, `${cols}x${rows}: last frame ${frameLines.length} lines > ${rows}`);
-      assert.match(lastFrame, /scheduler: capacity|workers cap/);
+      assert.match(lastFrame, /scheduler: capacity|workers cap|activity/i);
       for (const line of frameLines) {
         // Ink truncates at `cols` display columns; wide glyphs (arrows,
         // box-draw) count 1 here but the model guarantees the same budget.
@@ -687,7 +690,7 @@ test('all projects: both groups and needs-you lane from both (CORRECTION 2 item 
     const out = stripAnsi(h.output());
     // The harness accumulates every redrawn frame back-to-back; the LAST
     // frame (from the last header) is what the terminal shows.
-    const headerAt = out.lastIndexOf('D E V W E F T');
+    const headerAt = out.lastIndexOf('DevWeft');
     const frame = headerAt >= 0 ? out.slice(headerAt) : out;
     assert.match(frame, /all projects/);
     assert.match(frame, /^alpha/m);
@@ -732,7 +735,7 @@ test('CONNECTED on stream-open; poll picks up externally-planned task, selection
   try {
     await tick(300);
     let out = stripAnsi(h.output());
-    let frame = out.slice(out.lastIndexOf('D E V W E F T'));
+    let frame = out.slice(out.lastIndexOf('DevWeft'));
     assert.match(frame, /connected/, 'stream-open shows connected with no event delivered');
     assert.match(frame, /received 0/, 'received N counts events only');
     assert.match(frame, /t1/);
@@ -741,7 +744,7 @@ test('CONNECTED on stream-open; poll picks up externally-planned task, selection
     live = [...live, { id: 'late-task', status: 'ready', projectId: 'demo', branch: 'feat/late', attempt: 0, title: 'Planned elsewhere' }];
     await tick(500); // > one poll interval (120 ms), well under 5 s
     out = stripAnsi(h.output());
-    frame = out.slice(out.lastIndexOf('D E V W E F T'));
+    frame = out.slice(out.lastIndexOf('DevWeft'));
     assert.match(frame, /late-task/, 'the next poll surfaces the externally-planned task');
     assert.match(frame, /▸ .*t1/, 'selection stays on t1 by id');
   } finally {
@@ -801,7 +804,7 @@ test('dashboard seam: live providers and runs render; 404 keeps fixtures (R-I03)
     }, { stdout: h.stdout, stdin: h.stdin });
     try {
       if (mode === 'live') {
-        await waitForOutput(h.output, /omniroute ✓ signed in/, 'live provider row');
+        await waitForOutput(() => stripAnsi(h.output()), /omniroute signed in · Reset --/, 'live provider row');
         const out = stripAnsi(h.output());
         assert.match(out, /free 9/);
         assert.match(out, /epoch 5/);

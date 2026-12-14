@@ -175,7 +175,7 @@ export interface TuiRunsReading {
 /** One styled text segment of a frame row (CORRECTION 1 addendum palette). */
 export interface TuiSeg {
   text: string;
-  tone: 'accent' | 'key' | 'done' | 'running' | 'failed' | 'review' | 'idle' | 'label' | 'name' | 'dim' | 'warn' | 'plain';
+  tone: 'accent' | 'wordmark' | 'key' | 'done' | 'running' | 'failed' | 'review' | 'idle' | 'label' | 'name' | 'dim' | 'warn' | 'plain';
   bold?: boolean;
 }
 
@@ -192,6 +192,30 @@ export function rowText(row: TuiRow): string {
 /** Mission-control themes (M9-06, ADR-041 decision 7). */
 export type TuiTheme = 'dark' | 'light' | 'high-contrast';
 
+/** Mission-control views 1–8 (DESIGN §08; R-I06). */
+export type TuiViewId = 'overview' | 'tasks' | 'agents' | 'providers' | 'review' | 'activity' | 'setup' | 'settings';
+
+/** View ids in key order (keys 1–8). */
+export const TUI_VIEW_ORDER: readonly TuiViewId[] = ['overview', 'tasks', 'agents', 'providers', 'review', 'activity', 'setup', 'settings'];
+
+/** Display labels for views 1–8 (tree VIEWS list and the narrow view bar). */
+export const TUI_VIEW_LABELS: Record<TuiViewId, string> = {
+  overview: 'Overview',
+  tasks: 'Tasks',
+  agents: 'Agents',
+  providers: 'Providers',
+  review: 'Review',
+  activity: 'Activity',
+  setup: 'Setup',
+  settings: 'Settings',
+};
+
+/** One review-diff file with its hunks (existing diff API shape, R-I06). */
+export interface TuiReviewFileDiff {
+  path: string;
+  hunks: readonly (readonly string[])[];
+}
+
 /**
  * The item shown before any confirmation request is sent
  * (m12-review-workflow): the same item plus the exact supported local
@@ -207,6 +231,41 @@ export interface TuiApprovalItem {
   command: 'pass' | 'review' | 'integrate';
   /** Review verdict for the `review` kind (pass/fail); undefined otherwise. */
   verdict: 'pass' | 'fail' | undefined;
+}
+
+/** Lifecycle action names the TUI keybindings can arm (R-N08; DW-010,
+ * DW-022). Mirrors the Web UI `LifecycleActionName` subset bound to keys. */
+export type TuiLifecycleActionName =
+  | 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry' | 'request-changes'
+  | 'edit' | 'delete';
+
+/** One lifecycle-matrix entry (R-N08): the pure mirror of the Web UI
+ * `taskActions` row the TUI acts on. */
+export interface TuiLifecycleAction {
+  action: TuiLifecycleActionName;
+  label: string;
+  destructive?: boolean;
+  requiresNote?: boolean;
+  confirmText?: string;
+  disabled?: boolean;
+  disabledReason?: string;
+}
+
+/** A lifecycle confirmation armed in the model (item shown, awaiting `y`). */
+export interface TuiLifecycleConfirm {
+  taskId: string;
+  action: TuiLifecycleActionName;
+  label: string;
+  confirmText: string;
+  /** Required note for request-changes (null otherwise). */
+  note: string | null;
+}
+
+/** The request-changes note prompt (R-N08): footer text input, bounded. */
+export interface TuiLifecycleNote {
+  taskId: string;
+  action: Extract<TuiLifecycleActionName, 'request-changes'>;
+  text: string;
 }
 
 /** Actions the keybinding layer can produce (keyboard-only operation). */
@@ -232,6 +291,10 @@ export type TuiAction =
   | { type: 'help-open'; open: boolean }
   | { type: 'theme-cycle' }
   | { type: 'focus-toggle' }
+  | { type: 'view-switch'; view: TuiViewId }
+  | { type: 'tree-toggle' }
+  | { type: 'tree-group'; group: string; collapsed: boolean }
+  | { type: 'review-open' }
   | { type: 'tab-cycle' }
   | { type: 'tab-jump'; pane: TuiMcPaneId }
   | { type: 'select'; delta: number }
@@ -239,7 +302,9 @@ export type TuiAction =
   | { type: 'review-request' }
   | { type: 'retry-request' }
   | { type: 'pause-request' }
-  | { type: 'steer-request' };
+  | { type: 'steer-request' }
+  | { type: 'lifecycle-request'; action: TuiLifecycleActionName }
+  | { type: 'lifecycle-note-request' };
 
 export type PaletteActionName =
   | 'approve'
@@ -277,7 +342,7 @@ export interface TuiDashboardRow {
 
 /** Documented keybindings, shown verbatim in the on-screen help line (addendum footer). */
 export const TUI_HELP_LINE =
-  'Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · : palette · Ctrl-K palette · ↑/k ↓/j move · Tab pane · Shift-Tab pane · PageUp/PageDown scroll · 1/2/3/4 panes · / filter · t theme · ? keys · q quit · Ctrl-C quit';
+  'Enter detail · a approve · i integrate · r review · R retry · p pause/resume · c cancel · h hold · x request changes · n note · f focus · 1–8 views · Tab pane · Shift-Tab pane · / search · : palette · Ctrl-K palette · ↑/k ↓/j move · l expand · T tree (narrow) · PageUp/PageDown scroll · t theme · ? keys · q quit · Ctrl-C quit';
 
 /** The keys that quit, switch panes, scroll, approve and refresh. */
 export const TUI_KEYS = {
@@ -291,6 +356,9 @@ export const TUI_KEYS = {
   review: ['r'],
   retry: ['R'],
   pause: ['p'],
+  cancel: ['c'],
+  hold: ['h'],
+  requestChanges: ['x'],
   steer: ['n'],
   focus: ['f'],
   scrollUp: ['up', 'k'],
@@ -302,6 +370,8 @@ export const TUI_KEYS = {
   approve: ['a'],
   integrate: ['i'],
   theme: ['t'],
+  treeOverlay: ['T'],
+  views: ['1', '2', '3', '4', '5', '6', '7', '8'],
   help: ['?'],
   filter: ['/'],
   palette: [':'],
@@ -320,6 +390,75 @@ export interface TuiMcLayout {
   /** `wide` ≥120, `medium` (standard) 80–119, `narrow` <80 (DESIGN.md §08; R-I01). */
   mode: 'wide' | 'medium' | 'narrow';
 };
+
+/**
+ * Pure column allocation (DESIGN §08; R-I06): computed only from the
+ * terminal width, the active view, focus mode and the narrow tree-overlay
+ * flag, so every width is unit-testable without a PTY. At ≥120 cols the
+ * tree is 28–36 cols and the inspector 28–34; at 80–119 the inspector is
+ * hidden; below 80 the main view fills the width and the tree appears only
+ * as an overlay (bounded, never inverting the columns at tiny widths).
+ * Dividers between visible columns are single `│` columns.
+ */
+export interface TuiGuideLayout {
+  mode: 'wide' | 'medium' | 'narrow';
+  treeW: number;
+  mainW: number;
+  inspectorW: number;
+  treeVisible: boolean;
+  inspectorVisible: boolean;
+  dividers: number;
+}
+
+/** Key that toggles the tree overlay below 80 cols (DESIGN §08; R-I06). */
+export const TUI_TREE_OVERLAY_KEY = 'T';
+
+/** True when ASCII box drawing + status glyphs apply (`DEVWEFT_ASCII=1` or a non-UTF-8 locale). */
+export const TUI_ASCII: boolean = (() => {
+  const flag = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.['DEVWEFT_ASCII'];
+  if (flag === '1') return true;
+  const lang = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.['LC_ALL']
+    ?? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.['LANG'] ?? '';
+  return lang !== '' && !/utf-?8/i.test(lang);
+})();
+
+const clampInt = (value: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.floor(value)));
+
+/** Pure column allocation for one terminal width (see `TuiGuideLayout`). */
+export function layoutColumnsFor(cols: number, _view: TuiViewId, focusMode: boolean, treeOverlayOpen = false): TuiGuideLayout {
+  const width = Math.max(1, cols | 0);
+  if (width >= 120) {
+    const inspectorVisible = !focusMode;
+    if (!inspectorVisible) {
+      const treeW = clampInt(width * 0.22, 28, 36);
+      return { mode: 'wide', treeW, mainW: Math.max(1, width - treeW - 1), inspectorW: 0, treeVisible: true, inspectorVisible: false, dividers: 1 };
+    }
+    const treeW = clampInt(width * 0.21, 28, 36);
+    // Start at 30 cols so ordinary guide rows (for example,
+    // `omniroute signed in · Reset --`) fit whole at 120–149 cols; the
+    // range still ends at the guide maximum of 34.
+    const inspectorW = clampInt(width * 0.2, 30, 34);
+    const mainW = Math.max(20, width - treeW - inspectorW - 2);
+    return { mode: 'wide', treeW, mainW, inspectorW, treeVisible: true, inspectorVisible: true, dividers: 2 };
+  }
+  if (width >= 80) {
+    // Focus mode at standard width fills the body with the main view (§08).
+    if (focusMode) return { mode: 'medium', treeW: 0, mainW: width, inspectorW: 0, treeVisible: false, inspectorVisible: false, dividers: 0 };
+    const treeW = clampInt(width * 0.34, 28, 36);
+    return { mode: 'medium', treeW, mainW: Math.max(1, width - treeW - 1), inspectorW: 0, treeVisible: true, inspectorVisible: false, dividers: 1 };
+  }
+  if (!treeOverlayOpen) {
+    return { mode: 'narrow', treeW: 0, mainW: width, inspectorW: 0, treeVisible: false, inspectorVisible: false, dividers: 0 };
+  }
+  // Very narrow: the overlay replaces the body at full width (a split
+  // cannot keep both readable); otherwise it sits beside the main area.
+  if (width < 45) {
+    return { mode: 'narrow', treeW: width, mainW: width, inspectorW: 0, treeVisible: true, inspectorVisible: false, dividers: 0 };
+  }
+  const treeW = clampInt(width * 0.45, 24, 36);
+  const mainW = Math.max(1, width - treeW - 1);
+  return { mode: 'narrow', treeW, mainW, inspectorW: 0, treeVisible: true, inspectorVisible: false, dividers: 1 };
+}
 
 /** Legacy focus → mission-control pane (CORRECTION 1 item 7). */
 function mcFocusOf(legacy: TuiPaneId): TuiMcPaneId {
@@ -341,13 +480,14 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined }): TuiAction {
   if (key.escape === true) {
     if (mc?.paletteOpen) return { type: 'palette', open: false };
     if (mc?.filtering || mc?.helpOpen || mc?.detailOpen) {
       if (mc.filtering) return { type: 'filter-open', open: false };
       return { type: 'none' };
     }
+    if (mc?.treeOverlayOpen) return { type: 'tree-toggle' };
     return confirming ? { type: 'approve-cancel' } : { type: 'none' };
   }
   if (confirming) {
@@ -385,13 +525,24 @@ export function tuiActionForKey(input: string, key: {
   if (input === ':' && !mc?.filtering) return { type: 'palette', open: true };
   if (key.ctrl === true && input === 'k') return { type: 'palette', open: true };
   if (input === '/') return { type: 'filter-open', open: true };
-  if (input === '?') return { type: 'help-open', open: true };
+  // Question mark opens help; pressing it again (or Esc) closes it (R-I06):
+  // help is an overlay, so its own toggle key must be able to dismiss it.
+  if (input === '?' && !mc?.filtering) return { type: 'help-open', open: !mc?.helpOpen };
   if (input === 't') return { type: 'theme-cycle' };
-  // CORRECTION 1 item 7: 1–4 jump straight to a tab (Tasks/Detail/Log/Events).
-  if (input === '1') return layout ? { type: 'tab-jump', pane: 'tasks' } : { type: 'focus', pane: 'tasks' };
-  if (input === '2') return layout ? { type: 'tab-jump', pane: 'detail' } : { type: 'focus', pane: 'tasks' };
-  if (input === '3') return { type: 'tab-jump', pane: 'log' };
-  if (input === '4') return { type: 'tab-jump', pane: 'events' };
+  if (input === TUI_TREE_OVERLAY_KEY && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering) return { type: 'tree-toggle' };
+  // DESIGN §08 views 1–8 (R-I06): in navigation mode the digit keys switch
+  // the active view. Inside overlays/text input they stay plain text, and
+  // callers that pass no layout keep the legacy 1–4 pane jumps.
+  if (/^[1-8]$/.test(input) && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering) {
+    const view = TUI_VIEW_ORDER[Number(input) - 1] as TuiViewId;
+    if (mc?.layout) return { type: 'view-switch', view };
+    if (input === '1') return { type: 'focus', pane: 'tasks' };
+    if (input === '2') return { type: 'focus', pane: 'tasks' };
+    return { type: 'none' };
+  }
+  // CORRECTION 1 item 7 (legacy callers without a layout): 1–4 jump panes.
+  if (!mc?.layout && input === '3') return { type: 'tab-jump', pane: 'log' };
+  if (!mc?.layout && input === '4') return { type: 'tab-jump', pane: 'events' };
   if (key.tab === true) {
     if (layout) {
       const cur = (mc?.mcFocus ?? mcFocusOf(focus) ?? layout.tabbedPanes[0]) as TuiMcPaneId;
@@ -416,7 +567,21 @@ export function tuiActionForKey(input: string, key: {
       ? { type: 'select-move', delta: 1 }
       : { type: 'scroll', delta: 1 };
   }
-  if (input === 'h' || input === 'l') return { type: 'none' };
+  // h/l collapse/expand the tree group of the selected item (§08; R-I06):
+  // in navigation mode they are real actions, never inert-and-documented.
+  // R-N08: on the tasks board `h` arms hold/release-hold when the selected
+  // task offers it (status-contextual; DESIGN §08 key conflicts checked);
+  // `l` always expands, and agents/tree contexts keep the group meaning.
+  if ((input === 'h' || input === 'l') && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering) {
+    if (input === 'h' && mc?.view !== 'agents'
+      && (mc?.mcFocus ?? mcFocusOf(focus)) === 'tasks'
+      && (mc?.selectedStatus === 'ready' || mc?.selectedStatus === 'blocked')) {
+      return { type: 'lifecycle-request', action: mc.selectedStatus === 'ready' ? 'hold' : 'release-hold' };
+    }
+    const collapsed = input === 'h';
+    if (mc?.view === 'agents') return { type: 'tree-group', group: collapsed ? 'standby' : 'archived', collapsed };
+    return { type: 'tree-group', group: 'workers', collapsed };
+  }
   // Enter opens detail from the tree. Gate on the mission-control focus
   // (falling back to the legacy pane): the two can diverge because
   // `focusMcPane` maps every non-tasks tab to legacy `events`.
@@ -428,9 +593,41 @@ export function tuiActionForKey(input: string, key: {
   // confirm-then-send). 'r' no longer means refresh.
   if (input === 'a') return { type: 'approve-request' };
   if (input === 'i') return { type: 'integrate-request' };
-  if (input === 'r') return { type: 'review-request' };
-  if (input === 'R') return { type: 'retry-request' };
-  if (input === 'p') return { type: 'pause-request' };
+  // R-N08 lifecycle keys (status-contextual, same matrix as the Web UI;
+  // existing bindings are never rebound — DESIGN §08 keys stay):
+  // `c` cancel, `x` request changes (note prompt), `R` retry (only),
+  // `r` review (unchanged), `p` pause/resume.
+  const boardTasks = (mc?.mcFocus ?? mcFocusOf(focus)) === 'tasks' && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering;
+  const selectedStatus = mc?.selectedStatus;
+  const retryable = selectedStatus === 'retryable' || selectedStatus === 'failed' || selectedStatus === 'rejected' || selectedStatus === 'cancelled';
+  if (input === 'c' && boardTasks && selectedStatus !== undefined
+    && ['draft', 'ready', 'blocked', 'checkpointed', 'retryable', 'leased', 'running'].includes(selectedStatus)) {
+    return { type: 'lifecycle-request', action: 'cancel' };
+  }
+  if (input === 'x' && boardTasks && selectedStatus === 'awaiting-review') {
+    return { type: 'lifecycle-note-request' };
+  }
+  // r in navigation mode (DESIGN §08): arms the two-step review confirmation
+  // when some reviewed-eligible task awaits review (the Overview default);
+  // `review-open` (view switch) is only the fallback when nothing awaits.
+  if (input === 'r') {
+    // Review correction (R-N08): `r` is review only — one key, one meaning.
+    // Retry is `R` only (its existing binding), on any retryable status.
+    if (mc?.view === 'review') return { type: 'review-request' };
+    if (mc?.reviewEligible === true) return { type: 'review-request' };
+    return { type: 'review-open' };
+  }
+  if (input === 'R') {
+    if (boardTasks && retryable) return { type: 'lifecycle-request', action: 'retry' };
+    return { type: 'retry-request' };
+  }
+  if (input === 'p') {
+    if (boardTasks && selectedStatus === 'checkpointed') return { type: 'lifecycle-request', action: 'resume' };
+    if (boardTasks && (selectedStatus === 'leased' || selectedStatus === 'running')) {
+      return { type: 'lifecycle-request', action: 'pause' };
+    }
+    return { type: 'pause-request' };
+  }
   if (input === 'n') return { type: 'steer-request' };
   return { type: 'none' };
 }
@@ -633,6 +830,10 @@ export interface TuiModelState {
   tasks: readonly TuiTaskRow[];
   /** Approval confirmation in progress (item shown, awaiting `y`). */
   confirming: TuiApprovalItem | null;
+  /** Lifecycle confirmation armed (R-N08; item shown, awaiting `y`). */
+  lifecycleConfirm: TuiLifecycleConfirm | null;
+  /** Request-changes note prompt open (R-N08); null = not prompting. */
+  lifecycleNote: TuiLifecycleNote | null;
   /** Last approval outcome message (envelope text on refusal). */
   approvalMessage: string | null;
   /** Literal pasted text inserted into the detail line (never executed). */
@@ -721,6 +922,24 @@ export interface TuiModelState {
   /** Bounded labelled explanations for `learningTaskId` only (M11-01). */
   learningExplanations: readonly TuiLearningExplanation[];
   learningTaskId: string | null;
+  /** Active guide view (DESIGN §08 views 1–8; R-I06). */
+  view: TuiViewId;
+  /** Narrow tree overlay open below 80 cols (R-I06). */
+  treeOverlayOpen: boolean;
+  /** Collapsed tree groups; `archived` starts collapsed (R-I06). */
+  treeCollapsed: Readonly<Record<string, boolean>>;
+  /** Real pending operation: the only state that may show a spinner (R-I06). */
+  pending: string | null;
+  /** Last repaint instant for the ≤4 fps seam (R-I06). */
+  lastPaintMs: number;
+  /** Setup (view 7) doctor/discovery lines; null = not run yet (R-I06). */
+  setupReport: readonly string[] | null;
+  /** Settings (view 8) read-only facts; theme always shown (R-I06). */
+  settings: { configPath: string; dataPath: string } | null;
+  /** Review (view 5) diff files + selection; null = diff API absent (R-I06). */
+  reviewDiff: { taskId: string; files: readonly TuiReviewFileDiff[] } | null;
+  reviewFileIndex: number;
+  reviewHunkIndex: number;
 }
 
 export function createTuiModel(): TuiModelState {
@@ -736,6 +955,8 @@ export function createTuiModel(): TuiModelState {
     scrollOffset: 0,
     tasks: [],
     confirming: null,
+    lifecycleConfirm: null,
+    lifecycleNote: null,
     approvalMessage: null,
     pasted: null,
     lastEventId: 0,
@@ -781,6 +1002,16 @@ export function createTuiModel(): TuiModelState {
     learningAids: null,
     learningExplanations: [],
     learningTaskId: null,
+    view: 'overview',
+    treeOverlayOpen: false,
+    treeCollapsed: {},
+    pending: null,
+    lastPaintMs: 0,
+    setupReport: null,
+    settings: null,
+    reviewDiff: null,
+    reviewFileIndex: 0,
+    reviewHunkIndex: 0,
   };
 }
 
@@ -1131,6 +1362,207 @@ export function recordApprovalOutcome(state: TuiModelState, message: string | nu
   return { ...state, confirming: null, approvalMessage: message === null ? null : sanitize(message) };
 }
 
+// ---------------------------------------------------------------------------
+// Lifecycle keys (R-N08; DW-010, DW-022; ADR-020, ADR-041): the pure
+// mirror of the Web UI `taskActions(status, scope)` matrix
+// (packages/web/src/tasks-model.ts). The controller route stays the
+// authority for every edge; this table only decides which keys act and
+// which hints show. Every action arms a two-step y/N confirmation.
+// ---------------------------------------------------------------------------
+
+/** Owner lifecycle actions for a task (R-N01 matrix, mirrored). */
+export function lifecycleActionsFor(
+  status: string,
+  scopes: readonly string[],
+  opts?: { attempt?: number },
+): TuiLifecycleAction[] {
+  let actions: TuiLifecycleAction[] = [];
+  const attempt = opts?.attempt;
+  switch (status) {
+    case 'draft':
+      actions = [
+        { action: 'edit', label: 'Edit task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this draft task? Its branch and checkout are kept.' },
+      ];
+      if (attempt === undefined || attempt === 0) {
+        actions.push({ action: 'delete', label: 'Delete task', destructive: true, confirmText: 'Delete this draft task? This cannot be undone.' });
+      }
+      break;
+    case 'ready':
+      actions = [
+        { action: 'hold', label: 'Hold task' },
+        { action: 'edit', label: 'Edit task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this ready task? Its branch and checkout are kept.' },
+      ];
+      break;
+    case 'blocked':
+      actions = [
+        { action: 'release-hold', label: 'Release hold' },
+        { action: 'edit', label: 'Edit task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this blocked task? Its branch and checkout are kept.' },
+      ];
+      break;
+    case 'checkpointed':
+      actions = [
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this task? Its branch and checkout are kept.' },
+        { action: 'resume', label: 'Resume task' },
+      ];
+      break;
+    case 'retryable':
+      actions = [
+        { action: 'retry', label: 'Retry task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'Cancel this task? Its branch and checkout are kept.' },
+      ];
+      break;
+    case 'leased':
+    case 'running':
+      actions = [
+        { action: 'pause', label: 'Pause task' },
+        { action: 'cancel', label: 'Cancel task', destructive: true, confirmText: 'The worker is stopped; its branch and checkout are kept.' },
+      ];
+      break;
+    case 'awaiting-review':
+      actions = [{ action: 'request-changes', label: 'Request changes', requiresNote: true }];
+      break;
+    case 'failed':
+    case 'rejected':
+    case 'cancelled':
+      actions = [{ action: 'retry', label: 'Retry task' }];
+      if (status === 'cancelled' && (attempt === undefined || attempt === 0)) {
+        actions.push({ action: 'delete', label: 'Delete task', destructive: true, confirmText: 'Delete this cancelled task? This cannot be undone.' });
+      }
+      break;
+    default:
+      actions = [];
+  }
+  if (!scopes.includes('local')) {
+    return actions.map((a) => ({ ...a, disabled: true, disabledReason: 'Needs local access' }));
+  }
+  return actions;
+}
+
+/** The currently selected board task (null when the board is empty). */
+export function selectedTask(state: TuiModelState): TuiTaskRow | null {
+  return state.tasks.find((t) => t.id === state.selectedTaskId) ?? state.tasks[0] ?? null;
+}
+
+/** Arm a lifecycle confirmation: shows the item, sends nothing.
+ * Requires `local` scope and a valid status/action edge (the matrix). */
+export function beginLifecycle(
+  state: TuiModelState,
+  taskId: string,
+  action: TuiLifecycleActionName,
+  scopes: readonly string[],
+  note: string | null = null,
+): TuiModelState {
+  if (!scopes.includes('local')) {
+    return { ...state, lifecycleConfirm: null, approvalMessage: 'not admitted: lifecycle actions require local scope (Needs local access)' };
+  }
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task) {
+    return { ...state, approvalMessage: `no such task in view: ${sanitize(taskId)}` };
+  }
+  const entry = lifecycleActionsFor(task.status, scopes, { attempt: task.attempt }).find((a) => a.action === action);
+  if (!entry || entry.disabled === true) {
+    return { ...state, lifecycleConfirm: null, approvalMessage: `no lifecycle action ${sanitize(action)} for task ${sanitize(task.id)} in status ${sanitize(task.status)}` };
+  }
+  if (entry.requiresNote === true) {
+    const trimmed = (note ?? '').trim();
+    if (trimmed === '') {
+      return { ...state, lifecycleConfirm: null, approvalMessage: 'request changes needs a note: describe what to change' };
+    }
+    note = trimmed;
+  }
+  return {
+    ...state,
+    lifecycleConfirm: {
+      taskId: task.id,
+      action,
+      label: entry.label,
+      confirmText: entry.confirmText ?? entry.label,
+      note: entry.requiresNote === true ? note : null,
+    },
+    lifecycleNote: null,
+    approvalMessage: null,
+  };
+}
+
+/** Cancel an armed lifecycle confirmation; nothing was sent. */
+export function cancelLifecycle(state: TuiModelState): TuiModelState {
+  return state.lifecycleConfirm === null && state.lifecycleNote === null
+    ? state
+    : { ...state, lifecycleConfirm: null, lifecycleNote: null, approvalMessage: null };
+}
+
+/** Record the outcome of one confirmed lifecycle command; refusals ride
+ * verbatim (controller message, e.g. 409/403) into the overlay. */
+export function recordLifecycleOutcome(state: TuiModelState, message: string | null): TuiModelState {
+  return { ...state, lifecycleConfirm: null, approvalMessage: message === null ? null : sanitize(message) };
+}
+
+/** Open the request-changes note prompt (R-N08), or refuse with the reason. */
+export function beginLifecycleNote(state: TuiModelState, taskId: string, scopes: readonly string[]): TuiModelState {
+  if (!scopes.includes('local')) {
+    return { ...state, approvalMessage: 'not admitted: lifecycle actions require local scope (Needs local access)' };
+  }
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task) return { ...state, approvalMessage: `no such task in view: ${sanitize(taskId)}` };
+  const entry = lifecycleActionsFor(task.status, scopes, { attempt: task.attempt })
+    .find((a) => a.action === 'request-changes');
+  if (!entry || entry.disabled === true) {
+    return { ...state, lifecycleNote: null, approvalMessage: `request changes is not available for task ${sanitize(task.id)} in status ${sanitize(task.status)}` };
+  }
+  return { ...state, lifecycleNote: { taskId: task.id, action: 'request-changes', text: '' }, approvalMessage: null };
+}
+
+export function setLifecycleNoteText(state: TuiModelState, text: string): TuiModelState {
+  return state.lifecycleNote === null
+    ? state
+    : { ...state, lifecycleNote: { ...state.lifecycleNote, text: oneLine(text).slice(0, STEER_NOTE_MAX) } };
+}
+
+/** Esc: close the note prompt, send nothing, arm no confirmation. */
+export function cancelLifecycleNote(state: TuiModelState): TuiModelState {
+  return state.lifecycleNote === null
+    ? state
+    : { ...state, lifecycleNote: null, lifecycleConfirm: null };
+}
+
+/**
+ * Enter: close the prompt. An empty/whitespace note refuses locally
+ * (nothing armed, nothing sent). A non-empty note arms the shared
+ * y/N confirmation and returns the send intent for the app to dispatch
+ * only after `y` (the confirmation carries the note).
+ */
+export function submitLifecycleNote(state: TuiModelState): {
+  state: TuiModelState;
+  send: { taskId: string; action: 'request-changes'; note: string } | null;
+} {
+  const st = state.lifecycleNote;
+  if (st === null) return { state, send: null };
+  const note = st.text.trim();
+  if (note === '') {
+    return {
+      state: { ...state, lifecycleNote: null, lifecycleConfirm: null, approvalMessage: 'request changes needs a note: describe what to change' },
+      send: null,
+    };
+  }
+  const task = selectedTask(state);
+  const armed = beginLifecycle({ ...state, lifecycleNote: { ...st, text: note } }, st.taskId, 'request-changes', ['local'], note);
+  void task;
+  return { state: armed.lifecycleConfirm === null ? { ...armed, lifecycleNote: null } : armed, send: { taskId: st.taskId, action: 'request-changes', note } };
+}
+
+/** Footer prompt text: `request changes t1 › note▏`, tail-clipped. */
+export function lifecyclePromptText(state: TuiModelState, width: number = 120): string {
+  const st = state.lifecycleNote;
+  if (st === null) return '';
+  const head = `request changes ${sanitize(st.taskId)} › `;
+  const room = Math.max(1, width - displayWidth(head) - 1);
+  const tail = [...st.text].slice(-room).join('');
+  return `${head}${tail}▏`;
+}
+
 /** Status-bar text: connection state is always visible, plus the total. */
 export function statusLine(state: TuiModelState): string {
   const where = state.focus === 'events' ? 'events' : 'tasks';
@@ -1177,6 +1609,81 @@ export function cycleTheme(state: TuiModelState): TuiModelState {
 /** Set theme (M9-06). */
 export function setTheme(state: TuiModelState, theme: TuiTheme): TuiModelState {
   return { ...state, theme };
+}
+
+/** Switch the active guide view (R-I06); selection/scroll/connection preserved. */
+export function setActiveView(state: TuiModelState, view: TuiViewId): TuiModelState {
+  return state.view === view ? state : { ...state, view };
+}
+
+/** Toggle the narrow tree overlay (R-I06); selection preserved. */
+export function toggleTreeOverlay(state: TuiModelState): TuiModelState {
+  return { ...state, treeOverlayOpen: !state.treeOverlayOpen };
+}
+
+/** Set a tree group collapsed/expanded (R-I06). */
+export function setTreeOpen(state: TuiModelState, group: string, open: boolean): TuiModelState {
+  return { ...state, treeCollapsed: { ...state.treeCollapsed, [group]: !open } };
+}
+
+/** Collapse/expand a tree group (R-I06). */
+export function toggleTreeGroup(state: TuiModelState, group: string): TuiModelState {
+  return { ...state, treeCollapsed: { ...state.treeCollapsed, [group]: !(state.treeCollapsed[group] ?? false) } };
+}
+
+/** Mark a real pending operation (spinner seam, R-I06); null clears it. */
+export function setPending(state: TuiModelState, pending: string | null): TuiModelState {
+  return state.pending === pending ? state : { ...state, pending: pending === null ? null : sanitize(pending) };
+}
+
+/** Spinner text shown only while a real operation is pending (R-I06). */
+export function frameSpinnerText(state: TuiModelState, frame: number): string {
+  if (state.pending === null) return '';
+  const steps = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+  return `${steps[Math.abs(frame) % steps.length]} ${state.pending}`;
+}
+
+/** Repaint gate (R-I06): state-driven only, SSE bursts batched to ≤4 fps. */
+export function shouldRepaint(lastPaintMs: number, nowMs: number, dirty: boolean): boolean {
+  if (!dirty) return false;
+  return nowMs - lastPaintMs >= 250;
+}
+
+/** Record a repaint instant for the ≤4 fps seam (R-I06). */
+export function setLastPaint(state: TuiModelState, nowMs: number): TuiModelState {
+  return { ...state, lastPaintMs: nowMs };
+}
+
+/** Set the Setup (view 7) doctor/discovery report (R-I06). */
+export function setSetupReport(state: TuiModelState, report: readonly string[] | null): TuiModelState {
+  return { ...state, setupReport: report === null ? null : report.map((l) => sanitize(l)).slice(0, 60) };
+}
+
+/** Set read-only settings facts (view 8, R-I06). */
+export function setSettings(state: TuiModelState, settings: { configPath: string; dataPath: string } | null): TuiModelState {
+  return { ...state, settings };
+}
+
+/** Set the Review (view 5) diff from the diff API (R-I06). */
+export function setReviewDiff(state: TuiModelState, diff: { taskId: string; files: readonly TuiReviewFileDiff[] } | null): TuiModelState {
+  return { ...state, reviewDiff: diff, reviewFileIndex: 0, reviewHunkIndex: 0 };
+}
+
+/** Move the Review diff selection: `n`/`p` hunks, `]`/`[` files (R-I06). */
+export function reviewDiffNav(state: TuiModelState, key: 'next-hunk' | 'prev-hunk' | 'next-file' | 'prev-file'): TuiModelState {
+  const diff = state.reviewDiff;
+  if (diff === null || diff.files.length === 0) return state;
+  let file = state.reviewFileIndex;
+  let hunk = state.reviewHunkIndex;
+  if (key === 'next-hunk' || key === 'prev-hunk') {
+    const count = (diff.files[file]?.hunks.length ?? 0);
+    if (count === 0) return state;
+    hunk = Math.min(count - 1, Math.max(0, hunk + (key === 'next-hunk' ? 1 : -1)));
+  } else {
+    file = Math.min(diff.files.length - 1, Math.max(0, file + (key === 'next-file' ? 1 : -1)));
+    hunk = 0;
+  }
+  return file === state.reviewFileIndex && hunk === state.reviewHunkIndex ? state : { ...state, reviewFileIndex: file, reviewHunkIndex: hunk };
 }
 
 /** Toggle §08 focus mode (R-I01): preserves selection/scroll/connection state. */
@@ -1608,13 +2115,18 @@ export function taskNextAction(status: string): string {
 }
 
 /** Architect segment for the header (R-I03): live lease of the selected project only. */
+
+/** Architect segment for the header (R-I03): live lease of the selected project only.
+ * R-I06: the holder name is the violet lease segment gated on leaving room
+ * for the project name — it never displaces the project or the pill. */
 export function architectHeaderText(state: TuiModelState, withHolder: boolean): string {
   const a = state.projectId === null
     ? (state.architects.length === 1 ? state.architects[0] : undefined)
     : state.architects.find((x) => x.projectId === state.projectId);
   if (a === undefined || !a.live) return '';
-  return withHolder ? `epoch ${a.epoch} · ${sanitize(a.holder)}` : `epoch ${a.epoch}`;
+  return withHolder ? `Architect · epoch ${a.epoch} · ${sanitize(a.holder)}` : `epoch ${a.epoch}`;
 }
+
 
 /** LAST UPDATE label (R-I03): relative time, `—` before the first refresh. */
 export function lastUpdateLabel(state: TuiModelState, nowMs: number): string {
@@ -1877,11 +2389,11 @@ export function gaugeTone(pct: number | null): TuiSeg['tone'] {
   return 'done';
 }
 
-/** Absolute size: `1.2 GB`, `512 MB`, `—` when unknown (addendum). */
+/** Absolute size, shortened for narrow columns: `18.5G`, `512M`, `—` unknown. */
 export function sizeText(mb: number | null): string {
   if (mb === null || !Number.isFinite(mb)) return '—';
-  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
-  return `${Math.round(mb)} MB`;
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)}G`;
+  return `${Math.round(mb)}M`;
 }
 
 /** Percent text: `42%`, `—` when unknown (addendum gauges). */
@@ -1930,6 +2442,21 @@ export function timelineRowsFor(state: TuiModelState, taskId: string, limit: num
  * Header counts (addendum): running/review/done/failed segments with
  * glyphs (`◐ 2 running · ◆ 2 review · ● 1 done · ✖ 0 failed`).
  */
+/** Compact header counts (`◐1 ◆1 ●1 ✖1`) — the <120 col form (R-I06 review). */
+export function headerCountSegsCompact(state: TuiModelState): TuiSeg[] {
+  const counts = (pred: (s: string) => boolean): number => state.tasks.filter((t) => pred(t.status)).length;
+  const segs: TuiSeg[] = [];
+  const add = (glyph: string, tone: TuiSeg['tone'], n: number): void => {
+    if (segs.length > 0) segs.push({ text: ' ', tone: 'dim' });
+    segs.push({ text: `${glyph}${n}`, tone, bold: true });
+  };
+  add('◐', 'running', counts((s) => s === 'running' || s === 'leased' || s === 'checkpointed'));
+  add('◆', 'review', counts((s) => s === 'awaiting-review'));
+  add('●', 'done', counts((s) => s === 'reviewed' || s === 'approved-merge' || s === 'integrated'));
+  add('✖', 'failed', counts((s) => s === 'failed' || s === 'rejected' || s === 'blocked' || s === 'escalated'));
+  return segs;
+}
+
 export function headerCountSegs(state: TuiModelState): TuiSeg[] {
   const counts = (pred: (s: string) => boolean): number => state.tasks.filter((t) => pred(t.status)).length;
   const group = (glyph: string, tone: TuiSeg['tone'], n: number, word: string): TuiSeg[] => [
@@ -1963,35 +2490,49 @@ export function connectionPillSegs(state: TuiModelState): TuiSeg[] {
  * Machine box rows (addendum bottom-left): cpu/mem/swap/disk gauges with
  * percent and absolute values, the workers cap line, and the load sparkline.
  */
-export function machineRows(state: TuiModelState, nowMs: number, sparkCells: number): TuiRow[] {
+/**
+ * Machine gauge rows (addendum): cpu/mem/disk gauges with percent and
+ * absolute values, the workers cap line, and the event sparkline. Width-
+ * aware (R-I06 review): the note column is dropped whole when it cannot fit
+ * instead of being sliced mid-value, and sizes use the shortened `18.5G`
+ * form so machine rows fit the 28–34 col inspector without truncation.
+ */
+export function machineRows(state: TuiModelState, nowMs: number, sparkCells: number, width: number = Number.MAX_SAFE_INTEGER): TuiRow[] {
   const m = state.machine;
-  const row = (label: string, pct: number | null, note: string): TuiRow => ({
-    segs: [
+  const row = (label: string, pct: number | null, note: string, essentials: boolean): TuiRow => {
+    const base: TuiSeg[] = [
       { text: `${label.padEnd(6)}`, tone: 'label' },
       { text: gaugeBar(pct, 10), tone: gaugeTone(pct) },
       { text: ` ${pctText(pct)}`, tone: 'plain' },
-      ...(note !== '' ? [{ text: ` · ${note}`, tone: 'dim' as const }] : []),
-    ],
-  });
+    ];
+    const baseW = base.reduce((n, s) => n + displayWidth(s.text), 0);
+    const withNote: TuiSeg[] = [...base, ...(note !== '' ? [{ text: ` · ${note}`, tone: 'dim' as const }] : [])];
+    const noteW = withNote.reduce((n, s) => n + displayWidth(s.text), 0);
+    // Drop the note column whole when it cannot fit; essentials (percent)
+    // always ride, but the label shrinks to its bare form at tiny widths.
+    return { segs: essentials ? (noteW <= width ? withNote : base) : (noteW <= width ? withNote : baseW <= width ? base : truncateSegs(withNote, width)) };
+  };
   const cpuPct = m === null ? null : m.cpuPct;
   const load = m !== null && m.load1 !== null && Number.isFinite(m.load1) ? `load ${m.load1.toFixed(2)}` : '';
   const rows: TuiRow[] = [
-    row('cpu', cpuPct, load),
-    row('mem', m === null ? null : m.memUsedPct, m === null ? '' : `${sizeText(m.memUsedMb)} / ${sizeText(m.memTotalMb)}`),
-    row('swap', m === null ? null : m.swapPct, ''),
-    row('disk', m === null ? null : m.diskUsedPct, m === null ? '' : `${sizeText(m.diskFreeMb)} free / ${sizeText(m.diskTotalMb)}`),
+    row('cpu', cpuPct, load, false),
+    row('mem', m === null ? null : m.memUsedPct, m === null ? '' : `${sizeText(m.memUsedMb)} / ${sizeText(m.memTotalMb)}`, false),
   ];
   const cap = state.systemCapacity ?? '?↔?';
   const note = state.systemNote ?? '';
   const changes = state.systemChanges;
-  rows.push({
-    segs: [
-      { text: 'workers ', tone: 'label' },
-      { text: `cap ${cap}`, tone: 'name', bold: true },
-      ...(note !== '' ? [{ text: ` · ${note}`, tone: 'dim' as const }] : []),
-      ...(changes > 0 ? [{ text: ` · ${changes} change${changes === 1 ? '' : 's'}`, tone: 'dim' as const }] : []),
-    ],
-  });
+  const workersBase: TuiSeg[] = [
+    { text: 'workers ', tone: 'label' },
+    { text: `cap ${cap}`, tone: 'name', bold: true },
+  ];
+  const workersFull: TuiSeg[] = [
+    ...workersBase,
+    ...(note !== '' ? [{ text: ` · ${note}`, tone: 'dim' as const }] : []),
+    ...(changes > 0 ? [{ text: ` · ${changes} change${changes === 1 ? '' : 's'}`, tone: 'dim' as const }] : []),
+  ];
+  const workersW = workersFull.reduce((n, s) => n + displayWidth(s.text), 0);
+  rows.push({ segs: workersW <= width ? workersFull : workersBase });
+  rows.push(row('disk', m === null ? null : m.diskUsedPct, m === null ? '' : `${sizeText(m.diskFreeMb)} free`, false));
   const spark = sparkline(state.eventTimes, nowMs);
   const trimmed = sparkCells >= 30 ? spark : spark.slice(Math.max(0, spark.length - sparkCells));
   rows.push({
@@ -2008,18 +2549,23 @@ export function machineRows(state: TuiModelState, nowMs: number, sparkCells: num
  * runs and agent time, each with dim subtext, plus provider health chips
  * with quota bars (`—` while sources are unwired).
  */
+/**
+ * Runs rows (addendum): free/paid counts and agent time. The inspector
+ * shows these under RUNS (R-I06 review); the old `last update` +
+ * providers tail is owned by the inspector sections now.
+ */
 export function runsRows(state: TuiModelState, nowMs?: number): TuiRow[] {
   const r = state.runs;
-  const big = (label: string, value: number | null, sub: string): TuiRow => ({
+  const big = (label: string, value: number | null): TuiRow => ({
     segs: [
       { text: `${label} `, tone: 'label' },
       { text: value === null ? '—' : String(value), tone: 'name', bold: true },
-      ...(sub !== '' ? [{ text: ` · ${sub}`, tone: 'dim' as const }] : []),
     ],
   });
-  const rows: TuiRow[] = [
-    big('free', r === null ? null : r.freeRuns, ''),
-    big('paid', r === null ? null : r.paidRuns, ''),
+  void nowMs;
+  return [
+    big('free', r === null ? null : r.freeRuns),
+    big('paid', r === null ? null : r.paidRuns),
     {
       segs: [
         { text: 'agent time ', tone: 'label' },
@@ -2029,23 +2575,163 @@ export function runsRows(state: TuiModelState, nowMs?: number): TuiRow[] {
       ],
     },
   ];
-  if (nowMs !== undefined) {
-    rows.push({ segs: [{ text: 'last update ', tone: 'label' }, { text: lastUpdateLabel(state, nowMs), tone: 'dim' }] });
+}
+
+/** Project-tree group rows (R-I06; DESIGN §08): Architect · state, a needs-you
+ * lane (all projects), Workers (n)/Waiting (n)/Archived (n) groups, VIEWS
+ * 1–8. Group status symbols use §03 (`>` running, `+` ready, `v` verified,
+ * `?` review, `!` waiting, `x` failed, `-` idle); the word always follows
+ * the symbol. `toggleTreeGroup`/`setTreeOpen` drive `treeCollapsed`;
+ * selection is kept across refresh/resize because groups never reorder tasks. */
+export function treeGroupRows(state: TuiModelState, width: number, nowMs: number, opts?: { showViews?: boolean }): TuiRow[] {
+  const tasks = filteredTasks(state);
+  const out: TuiRow[] = [];
+  const project = sanitize(state.projectName ?? state.projectId ?? 'all projects');
+  out.push({ segs: truncateSegs([{ text: 'PROJECT TREE', tone: 'label', bold: true }], width) });
+  out.push({ segs: truncateSegs([{ text: sanitize(project), tone: 'name', bold: true }], width) });
+  const arch = state.architects.find((a) => a.live) ?? state.architects[0];
+  const archState = arch === undefined ? 'idle' : arch.live ? 'running' : 'idle';
+  out.push({
+    segs: truncateSegs([
+      { text: `${statusAscii(archState)} `, tone: statusTone(archState), bold: true },
+      { text: `Architect · ${arch === undefined ? 'standby' : arch.live ? `epoch ${arch.epoch}` : 'standby'}`, tone: 'plain' },
+    ], width),
+  });
+  const multiProject = new Set(tasks.map((t) => t.projectId)).size > 1;
+  // §08 tree (R-I06): the needs-you lane floats to the top (all projects);
+  // Workers/Waiting/Archived groups follow, project-grouped, Archived last.
+  // Tasks needing certification keep their ↳ reason line (failed too).
+  const taskRow = (t: TuiTaskRow, nameProject: boolean): void => {
+    const selected = t.id === state.selectedTaskId;
+    const tone = statusTone(t.status);
+    const age = relativeAgeLabel(t.createdAt ?? t.updatedAt, nowMs);
+    // R-I06 review correction 1: row = symbol + id + state + age. The title
+    // column is admitted only when it fits whole (with its two-space gap);
+    // otherwise it is dropped entirely — never a truncated mid-word column.
+    const title = sanitize(`${nameProject ? `${t.projectId}/ ` : ''}${t.title ?? t.objective ?? ''}`);
+    const head: TuiSeg[] = [
+      { text: selected ? '▸ ' : '  ', tone: 'accent' },
+      { text: `${statusAscii(t.status)} `, tone, bold: true },
+      { text: sanitize(t.id), tone: 'name', bold: true },
+      { text: ' ', tone: 'idle' },
+      { text: statusWord(t.status), tone, bold: true },
+    ];
+    const headW = head.reduce((n, x) => n + displayWidth(x.text), 0);
+    const titleW = title !== '' ? displayWidth(`  ${title}`) : 0;
+    const showTitle = title !== '' && headW + titleW + displayWidth(age) + 2 <= width;
+    // Multi-project lane rows name their project (CORRECTION 2 item 1): when
+    // the full title cannot fit, the short project prefix still rides whole
+    // (`alpha/ `); a prefix too long to fit is dropped, never sliced.
+    const prefix = nameProject ? `${sanitize(t.projectId)}/ ` : '';
+    const prefixW = displayWidth(`  ${prefix}`);
+    const showPrefix = !showTitle && prefix !== '' && headW + prefixW + displayWidth(age) + 2 <= width;
+    const titleSegs: TuiSeg[] = showTitle ? [{ text: `  ${title}`, tone: 'dim' }] : showPrefix ? [{ text: `  ${prefix}`, tone: 'dim' }] : [];
+    const used = headW + titleSegs.reduce((n, x) => n + displayWidth(x.text), 0);
+    out.push({ segs: truncateSegs([...head, ...titleSegs, { text: ' '.repeat(Math.max(1, width - used - displayWidth(age))), tone: 'idle' }, { text: age, tone: 'dim' }], width) });
+    if (selected || tone === 'failed') {
+      const agent = state.agents.find((a) => a.taskId === t.id);
+      const model = t.model ?? (agent !== undefined && agent.model !== '' ? agent.model : null) ?? attemptOwnerFor(state, t.id);
+      const role = t.role ?? agent?.role ?? null;
+      const meta: string[] = [];
+      if (model !== null && model !== '') meta.push(sanitize(model));
+      if (role !== null && role !== '') meta.push(sanitize(role));
+      meta.push(`attempt ${t.attempt}`);
+      const latest = latestEventFor(state, t.id);
+      out.push({ segs: truncateSegs([{ text: '  ↳ ', tone: 'label' }, { text: `${meta.join(' · ')} · ${(latest ?? '(no events yet)').replace(/^[·\s]+/, '')}`, tone: 'dim' }], width) });
+    }
+  };
+  const need = needsYouTasks(tasks);
+  if (need.length > 0) {
+    out.push({ segs: truncateSegs([{ text: '◆ ', tone: 'review', bold: true }, { text: `needs you (${need.length})`, tone: 'review', bold: true }], width) });
+    for (const t of need) taskRow(t, multiProject);
   }
+  const group = (id: string, label: string, pred: (t: TuiTaskRow) => boolean, symbol: string, tone: TuiSeg['tone']): void => {
+    const items = tasks.filter(pred);
+    const collapsed = state.treeCollapsed[id] ?? false;
+    out.push({
+      segs: truncateSegs([
+        { text: `${collapsed ? '▸' : '▾'} `, tone: 'label', bold: true },
+        { text: `${symbol} `, tone, bold: true },
+        { text: `${label} (${items.length})`, tone: 'name', bold: true },
+      ], width),
+    });
+    if (collapsed) return;
+    const byProject = new Map<string, TuiTaskRow[]>();
+    for (const t of items) {
+      const arr = byProject.get(t.projectId) ?? [];
+      arr.push(t);
+      byProject.set(t.projectId, arr);
+    }
+    for (const [projectId, list] of byProject) {
+      if (multiProject) out.push({ segs: truncateSegs([{ text: sanitize(projectId), tone: 'label', bold: true }], width) });
+      for (const t of list) taskRow(t, false);
+    }
+  };
+  group('workers', 'Workers', (t) => t.status === 'running' || t.status === 'leased' || t.status === 'checkpointed', '>', 'running');
+  // Waiting = everything not running and not archived: review/blocked/
+  // escalated (needs you), ready/queued (eligible), failed (inspect),
+  // reviewed (integrate). Empty groups still render with their count (§08).
+  group('waiting', 'Waiting', (t) => !isArchivedTask(t) && !(t.status === 'running' || t.status === 'leased' || t.status === 'checkpointed'), '?', 'review');
+  group('archived', 'Archived', (t) => isArchivedTask(t), 'v', 'done');
+  // R-I06 review correction 3: when the compact view bar shows (non-wide),
+  // the tree must not duplicate the VIEWS list. `width` here is the tree
+  // column width, so the frame passes the decision explicitly.
+  if (opts?.showViews === false) return out;
+  out.push({ segs: truncateSegs([{ text: 'VIEWS', tone: 'label', bold: true }], width) });
+  TUI_VIEW_ORDER.forEach((v, i) => {
+    const active = v === state.view;
+    out.push({
+      segs: truncateSegs([
+        { text: active ? '▸ ' : '  ', tone: 'accent' },
+        { text: `${i + 1} ${TUI_VIEW_LABELS[v]}`, tone: active ? 'name' : 'dim', bold: active },
+      ], width),
+    });
+  });
+  return out;
+}
+
+/**
+ * Tree rows (addendum left column): projects → tasks, one line per task
+/**
+ * Right inspector rows (DESIGN §08; R-I06): one section per fact, in guide
+ * order — NEXT ACTION, PROVIDERS (name · state · Reset HH:MM / `--`),
+ * RESOURCES (cpu/mem/disk/workers/events gauges, Temp `--` if unknown),
+ * RUNS (free/paid/agent time), LAST UPDATE. Shown only at ≥120 cols;
+ * unknown values read `--`, never fabricated. (R-I06 review correction 2:
+ * the old `machine`/`runs` blocks duplicated RESOURCES/RUNS facts and
+ * LAST UPDATE appeared twice.)
+ */
+export function inspectorRows(state: TuiModelState, width: number, nowMs: number): TuiRow[] {
+  const out: TuiRow[] = [];
+  const title = (text: string): void => { out.push({ segs: truncateSegs([{ text: text, tone: 'label', bold: true }], width) }); };
+  const line = (segs: TuiSeg[]): void => { out.push({ segs: truncateSegs(segs, width) }); };
+  title('NEXT ACTION');
+  line([{ text: nextActionLine(state), tone: 'accent', bold: true }]);
+  title('PROVIDERS');
   if (state.providers.length === 0) {
-    rows.push({ segs: [{ text: 'providers ', tone: 'label' }, { text: state.dashboardUnavailable ? 'dashboard-unavailable (fixtures)' : '—', tone: 'dim' }] });
+    line([{ text: state.dashboardUnavailable ? 'dashboard-unavailable (fixtures)' : '--', tone: 'dim' }]);
   } else {
     for (const p of state.providers) {
-      rows.push({
-        segs: [
-          { text: `${sanitize(p.id)} `, tone: 'label' },
-          { text: `${p.healthy === true ? '✓' : p.healthy === false ? '✖' : '?'} ${providerStatusText(p.healthy)}`, tone: p.healthy === true ? 'done' : p.healthy === false ? 'warn' : 'dim' },
-          ...(p.quotaUsedPct === null ? [] : [{ text: ` ${quotaLabel(p.quotaUsedPct)}`, tone: 'accent' as const }]),
-        ],
-      });
+      const reset = (p as TuiProviderRow & { resetAt?: string | null }).resetAt;
+      const resetTxt = reset ? new Date(reset).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--';
+      // “Reset” fits the 28–34 col inspector whole for ordinary provider
+      // ids (for example, omniroute signed in · Reset -- is 30 columns).
+      line([
+        { text: `${sanitize(p.id)} `, tone: 'name' },
+        { text: `${providerStatusText(p.healthy)} · Reset ${resetTxt}`, tone: 'dim' },
+      ]);
     }
   }
-  return rows;
+  title('RESOURCES');
+  const m = state.machine;
+  const temp = (m as (TuiMachineReading & { tempC?: number | null }) | null)?.tempC;
+  for (const r of machineRows(state, nowMs, Math.max(8, width - 22), width)) out.push(r);
+  line([{ text: `Temp ${temp === null || temp === undefined || !Number.isFinite(temp) ? '--' : `${Math.round(temp)}°C`}`, tone: 'dim' }]);
+  title('RUNS');
+  for (const r of runsRows(state)) out.push(r);
+  title('LAST UPDATE');
+  line([{ text: lastUpdateLabel(state, nowMs), tone: 'dim' }]);
+  return out;
 }
 
 /**
@@ -2084,9 +2770,10 @@ export function treeRows(state: TuiModelState, width: number, nowMs: number): Tu
       { text: statusWord(task.status), tone, bold: true },
     ];
     const headW = head.reduce((n, x) => n + displayWidth(x.text), 0);
-    const room = Math.max(0, width - headW - displayWidth(age) - 2);
+    // R-I06 review correction 1: the title column is admitted only whole.
     const title = sanitize(`${opts.nameProject ? `${task.projectId}/ ` : ''}${task.title ?? task.objective ?? ''}`);
-    const titleSegs = room > 3 && title !== '' ? truncateSegs([{ text: `  ${title}`, tone: 'dim' }], room) : [];
+    const titleW = title !== '' ? displayWidth(`  ${title}`) : 0;
+    const titleSegs: TuiSeg[] = title !== '' && headW + titleW + displayWidth(age) + 2 <= width ? [{ text: `  ${title}`, tone: 'dim' }] : [];
     const used = headW + titleSegs.reduce((n, x) => n + displayWidth(x.text), 0);
     const row1: TuiSeg[] = [...head, ...titleSegs, { text: ' '.repeat(Math.max(1, width - used - displayWidth(age))), tone: 'idle' }, { text: age, tone: 'dim' }];
     const rows: TuiRow[] = [{ segs: truncateSegs(row1, width) }];
@@ -2242,6 +2929,14 @@ export function truncateSegs(segs: readonly TuiSeg[], width: number): TuiSeg[] {
       break;
     }
   }
+  // One ellipsis char, never a doubled pair (R-I06 review correction 4):
+  // drop a trailing ellipsis the cut already landed on.
+  const last = out[out.length - 1];
+  if (last !== undefined && last.text.endsWith('…')) {
+    const trimmed = last.text.replace(/…+$/, '');
+    if (trimmed !== '') out[out.length - 1] = { ...last, text: trimmed };
+    else out.pop();
+  }
   out.push({ text: '…', tone: 'dim' });
   return out;
 }
@@ -2263,92 +2958,129 @@ export function eventRowsFor(state: TuiModelState, budgetRows: number, width: nu
   return out;
 }
 
+/** Compact (glyph+number) count groups: `◐1`, `◆1`, `●1`, `✖1`. */
+interface CompactCountGroup { text: string; tone: TuiSeg['tone'] }
+function compactCountGroups(state: TuiModelState): CompactCountGroup[] {
+  const counts = (pred: (s: string) => boolean): number => state.tasks.filter((t) => pred(t.status)).length;
+  const tones: Array<[string, TuiSeg['tone'], number]> = [
+    ['◐', 'running', counts((s) => s === 'running' || s === 'leased' || s === 'checkpointed')],
+    ['◆', 'review', counts((s) => s === 'awaiting-review')],
+    ['●', 'done', counts((s) => s === 'reviewed' || s === 'approved-merge' || s === 'integrated')],
+    ['✖', 'failed', counts((s) => s === 'failed' || s === 'rejected' || s === 'blocked' || s === 'escalated')],
+  ];
+  return tones.map(([g, t, n]) => ({ text: `${g}${n}`, tone: t }));
+}
+
 /** Segment-row for a plain string (overlays are plain text, addendum). */
 function plainRow(text: string, tone: TuiSeg['tone'] = 'plain'): TuiRow {
   return { segs: [{ text, tone }] };
 }
 
-/** Header row segments (addendum): wordmark, version, project, counts, pill, clock. */
+/**
+ * Header row segments (addendum + §08): wordmark, version, counts, project
+ * · branch, architect epoch, connection pill, clock. Priority when space
+ * runs short (R-I06 review correction 3): drop the version first, then use
+ * compact glyph+number counts (`◐1 ◆1 ●1 ✖1`, all four always kept), then
+ * truncate the project segment. The connection label and clock are never
+ * truncated.
+ */
 export function headerRow(state: TuiModelState, width: number, nowMs: number): TuiRow {
   const time = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const project = sanitize(state.projectName ?? state.projectId ?? 'all projects');
-  const counts = headerCountSegs(state);
   const pill = connectionPillSegs(state);
-  const left: TuiSeg[] = [
-    { text: 'D E V W E F T', tone: 'accent', bold: true },
-    { text: ` v${state.version}`, tone: 'dim' },
+  // DESIGN §08 wordmark (R-I06): `Dev` bold default + `Weft` at the §03 blue
+  // (tone `wordmark`; the renderer resolves dark #3B82F6 / light #1D4ED8 and
+  // drops colour entirely under NO_COLOR) + ` / Mission Control`. The old
+  // letter-spaced title is gone. Branch of the selected task rides with the
+  // project name on the right-hand cluster.
+  const wordmarkSegs: TuiSeg[] = [
+    { text: 'Dev', tone: 'name', bold: true },
+    { text: 'Weft', tone: 'wordmark', bold: true },
+    { text: ' / Mission Control', tone: 'label' },
   ];
-  const countsW = counts.reduce((n, s) => n + displayWidth(s.text), 0);
-  const room = (txt: string): boolean => txt !== '' && width - (leftWBase + countsW + displayWidth(` ${project} · ${txt} `) + pillWBase + displayWidth(time) + 2 + displayWidth(state.dashboardUnavailable ? ' (fixtures)' : '')) >= 1;
-  const leftWBase = displayWidth('D E V W E F T') + displayWidth(` v${state.version}`);
-  const pillWBase = pill.reduce((n, s) => n + displayWidth(s.text), 0);
+  const versionSeg: TuiSeg = { text: ` v${state.version}`, tone: 'dim' };
+  const selectedTask = state.tasks.find((t) => t.id === state.selectedTaskId);
+  const branchTxt = selectedTask?.branch ? sanitize(selectedTask.branch) : '';
+  const branchPart = branchTxt === '' ? '' : ` · ${branchTxt}`;
   const holderTxt = architectHeaderText(state, true);
   const epochTxt = architectHeaderText(state, false);
-  const archTxt = room(holderTxt) ? holderTxt : room(epochTxt) ? epochTxt : '';
-  const rightPlain = archTxt === '' ? ` ${project} ` : ` ${project} · ${archTxt} `;
-  const pillW = pill.reduce((n, s) => n + displayWidth(s.text), 0);
-  const clockW = displayWidth(time);
-  const leftW = left.reduce((n, s) => n + displayWidth(s.text), 0);
-  const fixturesW = state.dashboardUnavailable ? displayWidth(' (fixtures)') : 0;
-  const protectedW = leftW + pillW + 1 + clockW + fixturesW + 1;
-  // Compact fallback: at extreme widths the full wordmark/version/project
-  // cannot leave room even for the whole connection pill. Keep status visible
-  // as glyph + word (never colour alone) and drop the lower-priority chrome.
+  const segsW = (segs: readonly TuiSeg[]): number => segs.reduce((n, s) => n + displayWidth(s.text), 0);
+  const pillW = segsW(pill);
+  const clockSegs: TuiSeg[] = [{ text: ` ${time}`, tone: 'label' }];
+  const clockW = segsW(clockSegs);
+  const fixturesSegs: TuiSeg[] = state.dashboardUnavailable ? [{ text: ' (fixtures)', tone: 'dim' }] : [];
+  const fixturesW = segsW(fixturesSegs);
+  const wmW = segsW(wordmarkSegs);
+  const verW = displayWidth(versionSeg.text);
+  // The architect segment is violet lease chrome (R-I06): show the full
+  // `Architect · epoch N · holder` when it fits beside the project name,
+  // else the epoch alone, else nothing. Gated against the fullest left
+  // (wordmark + version) so it only appears when it truly fits.
+  const archFits = (txt: string): boolean => txt !== '' && wmW + verW + 1 + displayWidth(` ${project}${branchPart} · ${txt} `) + pillW + clockW + fixturesW <= width;
+  const archTxt = archFits(holderTxt) ? holderTxt : archFits(epochTxt) ? epochTxt : '';
+  const rightSegs: TuiSeg[] = [
+    { text: ` ${project}${branchPart} `, tone: 'label' },
+    ...(archTxt === '' ? [] : [{ text: archTxt, tone: 'review' as const, bold: true }, { text: ' ', tone: 'idle' as const }]),
+  ];
+  const rightW = segsW(rightSegs);
+  const fullCounts = headerCountSegs(state);
+  const compactCounts: TuiSeg[] = [];
+  compactCountGroups(state).forEach((g, gi) => {
+    if (gi > 0) compactCounts.push({ text: ' ', tone: 'dim' });
+    compactCounts.push({ text: g.text, tone: g.tone, bold: true });
+  });
+  // Extreme widths: not even the wordmark + longest pill + clock fit. Keep
+  // status visible as glyph + word and drop the lower-priority chrome.
   const minimumPillW = displayWidth('◐ reconnecting');
-  if (width < leftW + minimumPillW + clockW + 2) {
+  if (width < wmW + minimumPillW + clockW + 2) {
     const compactLeft: TuiSeg[] = [
-      { text: 'D E V W E F T', tone: 'accent', bold: true },
+      { text: 'Dev', tone: 'name', bold: true },
+      { text: 'Weft', tone: 'wordmark', bold: true },
       { text: ' ', tone: 'idle' },
       ...pill,
     ];
-    const compactClock: TuiSeg[] = [{ text: ` ${time}`, tone: 'label' }];
-    const compactLeftW = compactLeft.reduce((n, s) => n + displayWidth(s.text), 0);
+    const compactLeftW = segsW(compactLeft);
     const compactGap = Math.max(1, width - compactLeftW - clockW);
     const compactSegs: TuiSeg[] = [
       ...compactLeft,
       { text: ' '.repeat(compactGap), tone: 'idle' },
-      ...compactClock,
+      ...clockSegs,
     ];
     return { segs: truncateSegs(compactSegs, width) };
   }
-  // At narrow widths the counts are what make room: drop whole count groups
-  // (from the right) before ever truncating the pill or the clock.
-  // Failures must never be hidden: drop done, then review, then running.
-  const groups: TuiSeg[][] = [[]];
-  for (const sg of counts) { if (sg.text === ' · ') groups.push([]); else groups[groups.length - 1]!.push(sg); }
-  const gw = (g: TuiSeg[]): number => g.reduce((n, x) => n + displayWidth(x.text), 0);
-  const sepW = displayWidth(' · ');
-  const keep = groups.map(() => true);
-  const widthOf = (): number => groups.reduce((n, g, i) => n + (keep[i] ? gw(g) : 0), 0) + sepW * Math.max(0, keep.filter(Boolean).length - 1);
-  for (const i of [2, 1, 0]) {
-    if (width - protectedW - widthOf() - displayWidth(rightPlain) >= 1) break;
-    if (keep[i]) keep[i] = false;
+  const build = (leftSegs: TuiSeg[], countsSegs: TuiSeg[], right: TuiSeg[]): TuiRow => {
+    const used = segsW(leftSegs) + segsW(countsSegs) + segsW(right) + pillW + clockW + fixturesW + 1;
+    const gap = Math.max(1, width - used + 1);
+    return { segs: truncateSegs([...leftSegs, { text: ' '.repeat(gap), tone: 'idle' }, ...countsSegs, ...right, ...pill, ...clockSegs, ...fixturesSegs], width) };
+  };
+  // Priority: full counts (word form) -> drop version -> compact counts
+  // with version -> compact counts without. All four counters survive at
+  // every width that reaches this point.
+  for (const countsSegs of [fullCounts, compactCounts]) {
+    for (const leftSegs of [[...wordmarkSegs, versionSeg], wordmarkSegs]) {
+      if (segsW(leftSegs) + segsW(countsSegs) + rightW + pillW + clockW + fixturesW + 1 <= width) {
+        return build(leftSegs, countsSegs, rightSegs);
+      }
+    }
   }
-  const shownCounts: TuiSeg[] = [];
-  groups.forEach((g, i) => { if (keep[i]) { if (shownCounts.length > 0) shownCounts.push({ text: ' · ', tone: 'dim' }); shownCounts.push(...g); } });
-  const shownW = widthOf();
-  // Reserve always-visible elements (pill, clock, fixtures marker) and let
-  // only the gap shrink: at the narrowest widths the project name then
-  // truncates before the connection state ever disappears.
-  const gap = Math.max(1, width - leftW - shownW - displayWidth(rightPlain) - pillW - clockW - fixturesW - 2);
-  const segs: TuiSeg[] = [
-    ...left,
-    { text: ' '.repeat(gap), tone: 'idle' },
-    ...shownCounts,
-    { text: rightPlain, tone: 'label' },
-    ...pill,
-    { text: ` ${time}`, tone: 'label' },
-  ];
-  if (state.dashboardUnavailable) segs.push({ text: ' (fixtures)', tone: 'dim' });
-  return { segs: truncateSegs(segs, width) };
+  // Last resort: long project/branch at narrow widths. Truncate the project
+  // segment (architect chrome dropped) before touching counts, pill, clock.
+  const leftSegs = wordmarkSegs;
+  const room = width - segsW(leftSegs) - 1 - segsW(compactCounts) - pillW - clockW - fixturesW;
+  // Truncate inside the segment and keep one trailing space so the pill never abuts the cut text.
+  const projectSegs: TuiSeg[] = room > 2 ? [...truncateSegs([{ text: ` ${project}${branchPart}`, tone: 'label' }], room - 1), { text: ' ', tone: 'idle' }] : [];
+  return build(leftSegs, compactCounts, projectSegs);
 }
 
 /** Footer rows (addendum): two rows at wide, one at medium/narrow. */
 export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narrow', width: number): TuiRow[] {
+  if (state.lifecycleNote !== null) {
+    return [{ segs: truncateSegs([{ text: lifecyclePromptText(state, Math.max(1, width - 24)), tone: 'plain' }, { text: '  Enter confirm · Esc cancel', tone: 'dim' }], width) }];
+  }
   if (state.steering !== null) {
     return [{ segs: truncateSegs([{ text: steerPromptText(state, Math.max(1, width - 24)), tone: 'plain' }, { text: '  Enter send · Esc cancel', tone: 'dim' }], width) }];
   }
-  if (state.confirming) {
+  if (state.confirming || state.lifecycleConfirm) {
     return [{ segs: [{ text: 'y', tone: 'key', bold: true }, { text: ' confirm · ', tone: 'dim' }, { text: 'Esc', tone: 'key', bold: true }, { text: ' cancel', tone: 'dim' }] }];
   }
   if (state.paletteOpen) {
@@ -2378,23 +3110,44 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     });
     return out;
   };
+  // R-N08 lifecycle hints: only the actions valid for the selected task
+  // (shared matrix, local scope) appear — never resolve them locally here.
+  const selected = selectedTask(state);
+  const lifecycleHints: TuiSeg[][] = [];
+  if (selected !== null) {
+    for (const entry of lifecycleActionsFor(selected.status, ['local'], { attempt: selected.attempt })) {
+      if (entry.disabled === true) continue;
+      if (entry.action === 'cancel') lifecycleHints.push(hint('c', 'cancel'));
+      else if (entry.action === 'hold') lifecycleHints.push(hint('h', 'hold'));
+      else if (entry.action === 'release-hold') lifecycleHints.push(hint('h', 'release hold'));
+      else if (entry.action === 'pause') lifecycleHints.push(hint('p', 'pause'));
+      else if (entry.action === 'resume') lifecycleHints.push(hint('p', 'resume'));
+      else if (entry.action === 'retry') lifecycleHints.push(hint('R', 'retry'));
+      else if (entry.action === 'request-changes') lifecycleHints.push(hint('x', 'request changes'));
+    }
+  }
+  // R-N08 review correction: the strip lists the selected task's valid
+  // actions (fixed order, each key once) plus the global keys — never the
+  // full keymap. `r` is review only; retry is `R` only. The lifecycle
+  // hints already carry c/h/p/R/x for this status, so the global
+  // R/p hints are dropped from row 1 when a task offers actions.
   const row1Segs = join([
     chip('Mission'),
     hint('Enter', 'detail'),
     hint('a', 'approve'),
     hint('i', 'integrate'),
     hint('r', 'review'),
-    hint('R', 'retry'),
-    hint('p', 'pause'),
+    ...(lifecycleHints.length > 0 ? lifecycleHints : [hint('R', 'retry'), hint('p', 'pause')]),
     hint('n', 'note'),
     focusHint,
+    hint('1–8', 'views'),
     hint(':', 'palette'),
   ]);
   const row2Segs = join([
     hint('↑/k ↓/j', 'move'),
     hint('Tab', 'pane'),
-    hint('1/2/3/4', 'panes'),
-    hint('/', 'filter'),
+    hint('1–8', 'views'),
+    hint('/', 'search'),
     hint('t', 'theme'),
     hint('?', 'keys'),
     hint('q', 'quit'),
@@ -2421,6 +3174,7 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     hint('i', 'integrate'),
     hint('r', 'review'),
     focusHint,
+    hint('1–8', 'views'),
     hint('Tab', 'pane'),
     hint('q', 'quit'),
   ];
@@ -2428,9 +3182,12 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     const segs = join(group);
     return segs.reduce((n, s) => n + displayWidth(s.text), 0);
   };
-  while (compactGroups.length > 2 && groupWidth(compactGroups) + receivedW + 1 > width) {
-    // Preserve Mission + q; remove the lowest-priority middle hint first.
-    compactGroups.splice(1, 1);
+  while (compactGroups.length > 1 && groupWidth(compactGroups) + receivedW + 1 > width) {
+    // Keep `q quit` (invariant: quit stays discoverable); remove the
+    // lowest-priority hint first (Mission is a wordmark chip, so it gives
+    // way before `q`). Whole groups drop before any mid-group slice, so a
+    // visible hint is never cut in half and the received counter survives.
+    compactGroups.splice(0, 1);
   }
   const hints = join(compactGroups);
   const hintsUsed = hints.reduce((n, s) => n + displayWidth(s.text), 0);
@@ -2454,6 +3211,154 @@ export function logTaskTitle(state: TuiModelState): string {
  * Overlays (palette/filter/help/confirm/detail) take rows from the top of
  * the pane budget; the footer is always the last row(s).
  */
+
+/** Main-area rows for the active guide view (DESIGN §08 views 1–8; R-I06).
+ * Pure row-builders over the existing model state: Overview reuses the
+ * needs-you/architect feed + NEXT ACTION, Tasks reuses the task table,
+ * Review uses the diff seam, and absent data reads '--', never fabricated. */
+export function mainViewRows(state: TuiModelState, width: number, budget: number, nowMs: number): TuiRow[] {
+  const b = Math.max(1, budget);
+  const out: TuiRow[] = [];
+  const title = (text: string): void => { out.push({ segs: truncateSegs([{ text, tone: 'label', bold: true }], width) }); };
+  const line = (segs: TuiSeg[]): void => { out.push({ segs: truncateSegs(segs, width) }); };
+  const dim = (text: string): void => line([{ text, tone: 'dim' }]);
+  if (state.view === 'overview') {
+    title('Overview — architect session');
+    const feed = needsYouTasks(filteredTasks(state));
+    if (feed.length === 0) dim('No tasks need you');
+    for (const t of feed) line([{ text: `[task ${sanitize(t.id)}] ${taskNextAction(t.status)}`, tone: 'plain' }]);
+    // CORRECTION 1 item 6: the selected task's worker log wins; events fold.
+    const recent = logPaneLines(state, Math.max(0, b - out.length - 3));
+    if (recent.length === 0) dim('(no events yet)');
+    else for (const l of recent) line([{ text: l.text, tone: logTone(l) }]);
+    // R-I05: the selected task's conversation (notes/progress) rides below
+    // the feed so steer feedback stays visible (detail overlay keeps it too).
+    const selId = state.selectedTaskId ?? feed[0]?.id ?? state.tasks[0]?.id;
+    if (selId !== undefined) {
+      for (const r of conversationRowsFor(state, selId, width, Math.max(0, b - out.length - 2))) { if (out.length >= b - 1) break; out.push(r); }
+    }
+    line([{ text: 'NEXT ACTION ', tone: 'label', bold: true }, { text: nextActionLine(state), tone: 'accent', bold: true }]);
+    return out.slice(0, b);
+  }
+  if (state.view === 'tasks') {
+    title('Tasks');
+    dim(boardSummaryLine(state));
+    const groups = groupedTasks(state);
+    if (groups.length === 0) dim('(no tasks)');
+    for (const g of groups) {
+      if (out.length >= b) break;
+      line([{ text: `${g.label} (${g.tasks.length})`, tone: 'name', bold: true }]);
+      for (const t of g.tasks) {
+        if (out.length >= b) break;
+        line([{ text: taskBoardRow(t, t.id === state.selectedTaskId, nowMs), tone: 'plain' }]);
+      }
+    }
+    return out.slice(0, b);
+  }
+  if (state.view === 'agents') {
+    title('Agents');
+    const all = filteredAgents(state);
+    const sel = state.selectedAgentId;
+    const rowFor = (a: TuiAgentRow): void => {
+      for (const f of agentFields(a, a.taskId === sel, nowMs)) line([{ text: f, tone: 'plain' }]);
+    };
+    if (all.length === 0) dim(AGENTS_EMPTY_LINE);
+    else {
+      const running = all.filter((a) => a.state === 'running');
+      const standby = all.filter((a) => a.state !== 'running');
+      if (running.length > 0) { line([{ text: `Running (${running.length})`, tone: 'name', bold: true }]); for (const a of running) rowFor(a); }
+      if (!state.treeCollapsed['standby'] && standby.length > 0) { line([{ text: `Standby (${standby.length})`, tone: 'name', bold: true }]); for (const a of standby) rowFor(a); }
+      if (!state.treeCollapsed['archived']) line([{ text: `Archived (${all.filter((a) => a.state !== 'running').length})`, tone: 'name', bold: true }]);
+    }
+    return out.slice(0, b);
+  }
+  if (state.view === 'providers') {
+    title('Providers');
+    if (state.providers.length === 0) dim(state.dashboardUnavailable ? 'dashboard-unavailable (fixtures)' : '--');
+    for (const p of state.providers) {
+      const extra = p as TuiProviderRow & { resetAt?: string | null; source?: string | null; verifiedAt?: string | null };
+      const reset = extra.resetAt ? new Date(extra.resetAt) : null;
+      const resetLocal = reset ? reset.toLocaleString([], { hour12: false }) : '--';
+      const resetUtc = reset ? reset.toISOString().replace('T', ' ').slice(0, 19) + 'Z' : '--';
+      const age = extra.verifiedAt ? relativeAgeLabel(Date.parse(extra.verifiedAt), nowMs) : '--';
+      line([{ text: `${sanitize(p.id)} ${providerStatusText(p.healthy)} · Reset ${resetLocal} / ${resetUtc} UTC · source ${sanitize(extra.source ?? '--')} · verified ${age}`, tone: 'plain' }]);
+    }
+    return out.slice(0, b);
+  }
+  if (state.view === 'review') {
+    title('Review');
+    const awaiting = filteredTasks(state).filter((t) => t.status === 'awaiting-review');
+    if (awaiting.length === 0) dim('Nothing awaiting review');
+    for (const t of awaiting) line([{ text: `${statusAscii(t.status)} ${sanitize(t.id)} ${sanitize(t.title ?? t.objective ?? '')} — ${taskNextAction(t.status)}`, tone: 'plain' }]);
+    const diff = state.reviewDiff;
+    if (diff !== null && diff.files.length > 0) {
+      const file = diff.files[Math.min(state.reviewFileIndex, diff.files.length - 1)] as TuiReviewFileDiff;
+      line([{ text: `diff ${sanitize(diff.taskId)}: ${sanitize(file.path)} (file ${state.reviewFileIndex + 1}/${diff.files.length})`, tone: 'name', bold: true }]);
+      const hunks = file.hunks;
+      const cur = Math.min(state.reviewHunkIndex, Math.max(0, hunks.length - 1));
+      line([{ text: `hunk ${hunks.length === 0 ? 0 : cur + 1}/${hunks.length} — n/p hunk · ]/[ file`, tone: 'dim' }]);
+      const hunkLines = hunks[cur] ?? [];
+      for (const hl of hunkLines) { if (out.length >= b - 1) break; line([{ text: sanitize(hl), tone: hl.startsWith('+') ? 'done' : hl.startsWith('-') ? 'failed' : 'plain' }]); }
+    } else if (awaiting.length > 0) {
+      dim('diff unavailable');
+    }
+    return out.slice(0, b);
+  }
+  if (state.view === 'activity') {
+    title('Activity');
+    // CORRECTION 1 item 6: worker-log lines preferred, events as fallback.
+    const win = logPaneLines(state, Math.max(0, b - 1));
+    if (win.length === 0) dim('(no events yet)');
+    else for (const l of win) line([{ text: l.text, tone: logTone(l) }]);
+    // R-I05: conversation of the selected task (visible in Activity too).
+    const selId = state.selectedTaskId ?? state.tasks[0]?.id;
+    if (selId !== undefined) {
+      for (const r of conversationRowsFor(state, selId, width, Math.max(0, b - out.length))) { if (out.length >= b) break; out.push(r); }
+    }
+    return out.slice(0, b);
+  }
+  if (state.view === 'setup') {
+    title('Setup');
+    if (state.setupReport === null) dim('No setup run yet — run the setup walk from the palette');
+    else for (const r of state.setupReport) { if (out.length >= b) break; line([{ text: r, tone: 'plain' }]); }
+    return out.slice(0, b);
+  }
+  title('Settings');
+  if (state.settings !== null) {
+    line([{ text: `config ${sanitize(state.settings.configPath)}`, tone: 'plain' }]);
+    line([{ text: `data ${sanitize(state.settings.dataPath)}`, tone: 'plain' }]);
+  } else {
+    dim('config --');
+    dim('data --');
+  }
+  line([{ text: `theme ${state.theme}`, tone: 'plain' }]);
+  dim('read-only — change values with the devweft config command');
+  return out.slice(0, b);
+}
+
+/** Narrow/medium view bar (R-I06): . */
+/** Short view-bar labels so all eight entries fit 80 cols (R-I06 review). */
+export const TUI_VIEW_SHORT_LABELS: Record<TuiViewId, string> = {
+  overview: 'Ovw',
+  tasks: 'Tsk',
+  agents: 'Agt',
+  providers: 'Prv',
+  review: 'Rev',
+  activity: 'Act',
+  setup: 'Set',
+  settings: 'Cfg',
+};
+
+export function viewBarRow(state: TuiModelState): TuiRow {
+  const segs: TuiSeg[] = [];
+  TUI_VIEW_ORDER.forEach((v, i) => {
+    if (i > 0) segs.push({ text: '  ', tone: 'label' });
+    const active = v === state.view;
+    segs.push({ text: active ? `[${i + 1} ${TUI_VIEW_SHORT_LABELS[v]}]` : `${i + 1} ${TUI_VIEW_SHORT_LABELS[v]}`, tone: active ? 'accent' : 'dim', bold: active });
+  });
+  return { segs };
+}
+
 export function frameLines(state: TuiModelState, cols: number, rows: number, nowMs: number): string[] {
   return frameRows(state, cols, rows, nowMs).map(rowText);
 }
@@ -2466,9 +3371,11 @@ export function frameLines(state: TuiModelState, cols: number, rows: number, now
 export function frameRows(state: TuiModelState, cols: number, rows: number, nowMs: number): TuiRow[] {
   const width = Math.max(1, cols | 0);
   const height = Math.max(1, rows | 0);
-  const layout = layoutForCols(width);
+  const layout = layoutColumnsFor(width, state.view, state.focusMode, state.treeOverlayOpen);
   const mode = layout.mode;
   const isWide = mode === 'wide';
+  const ascii = TUI_ASCII;
+  const divider = ascii ? '|' : '│';
   const overlay: string[] = [];
   if (state.helpOpen) overlay.push(helpText(state));
   if (state.paletteOpen) {
@@ -2497,13 +3404,15 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     overlay.push(item.command === 'review'
       ? 'Press y to confirm, Esc to cancel · p pass · f fail'
       : 'Press y to confirm, Esc to cancel');
+  } else if (state.lifecycleConfirm) {
+    const lc = state.lifecycleConfirm;
+    overlay.push(`${lc.label} ${lc.taskId}: ${lc.confirmText}`);
+    overlay.push('Press y to confirm, Esc to cancel');
   } else if (state.approvalMessage !== null) overlay.push(state.approvalMessage);
   if (state.pasted !== null) overlay.push(state.pasted);
 
-  // Fixed frame chrome (addendum): header + footer rows; medium/narrow add
-  // the tab bar. The medium status line is inside the medium body budget
-  // (subtracted there for the stacked tasks view), so it must not also be
-  // reserved here — that double-count made medium frames one row short.
+  // Fixed frame chrome (R-I06): header + footer rows; the view bar sits
+  // above the body outside wide layout (the wide tree carries VIEWS).
   const footer = footerRows(state, mode, width);
   const fixedRows = 1 + (isWide ? 0 : 1) + footer.length;
   const overlayBudget = Math.max(1, height - fixedRows);
@@ -2512,15 +3421,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
 
   const out: TuiRow[] = [];
   out.push(headerRow(state, width, nowMs));
-  if (!isWide) {
-    const tabs: TuiSeg[] = [{ text: 'tabs: ', tone: 'label' }];
-    MC_PANE_ORDER.forEach((p, i) => {
-      if (i > 0) tabs.push({ text: '  ', tone: 'label' });
-      if (p === state.mcFocus) tabs.push({ text: `[${p}]`, tone: 'accent', bold: true });
-      else tabs.push({ text: p, tone: 'dim' });
-    });
-    out.push({ segs: truncateSegs(tabs, width) });
-  }
+  if (!isWide) out.push({ segs: truncateSegs(viewBarRow(state).segs, width) });
   for (const l of overlayShown) for (const piece of eachLine(l, width)) out.push(plainRow(piece));
   const awayTaken = state.awayLine !== null && paneBudget > 1 ? 1 : 0;
   if (awayTaken === 1) {
@@ -2533,109 +3434,41 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
     while (arr.length < target) arr.push(emptyRow);
     return arr.slice(0, target);
   };
-  const joinSegRows = (left: readonly TuiRow[], right: readonly TuiRow[], lw: number, opts?: { divider?: boolean }): TuiRow[] => {
-    const n = Math.max(left.length, right.length);
+  const joinCols = (colsIn: ReadonlyArray<{ rows: readonly TuiRow[]; w: number }>): TuiRow[] => {
+    const n = Math.max(...colsIn.map((c) => c.rows.length));
     const outRows: TuiRow[] = [];
     for (let i = 0; i < n; i += 1) {
-      // CORRECTION 2 item 5: a dim vertical divider separates the left tree
-      // from the right detail so the columns can never collide.
-      const dividerW = opts?.divider === true ? 2 : 1;
-      const l = truncateSegs((left[i] ?? emptyRow).segs, lw);
-      const lwUsed = l.reduce((acc, s) => acc + displayWidth(s.text), 0);
-      const gap = Math.max(dividerW === 2 ? 1 : 1, lw - lwUsed - (dividerW === 2 ? 1 : 0));
-      const r = (right[i] ?? emptyRow).segs;
-      const mid: TuiSeg[] = opts?.divider === true
-        ? [{ text: ' '.repeat(Math.max(0, gap - 1)), tone: 'idle' }, { text: '│ ', tone: 'dim' }]
-        : [{ text: ' '.repeat(gap), tone: 'idle' }];
-      outRows.push({ segs: [...l, ...mid, ...r] });
+      const segs: TuiSeg[] = [];
+      colsIn.forEach((c, ci) => {
+        if (ci > 0) segs.push({ text: divider, tone: 'dim' });
+        const cells = truncateSegs((c.rows[i] ?? emptyRow).segs, c.w);
+        segs.push(...cells);
+        const used = cells.reduce((acc, x) => acc + displayWidth(x.text), 0);
+        if (used < c.w) segs.push({ text: ' '.repeat(c.w - used), tone: 'idle' });
+      });
+      outRows.push({ segs });
     }
     return outRows;
   };
 
-  if (isWide && state.focusMode) {
-    // §08 focus mode at wide (R-I01): the inspector (detail column) and the
-    // machine/runs bottom band hide; the tree fills the width. The tab bar
-    // still shows so the other panes stay one jump away; selection/scroll/
-    // connection are untouched.
-    const body = padSegRows(treeRows(state, width, nowMs), Math.max(1, paneBudget - awayTaken));
-    out.push(...body);
-  } else if (isWide) {
-    const treeW = Math.max(28, Math.floor(width * 0.45));
-    const detailW = Math.max(20, width - treeW - 3);
-    const bottomRows = 7;
-    const topBudget = Math.max(1, paneBudget - awayTaken - bottomRows);
-    const tree = padSegRows(treeRows(state, treeW, nowMs), topBudget);
-    const detail = padSegRows(detailColumnRows(state, detailW, topBudget, nowMs), topBudget);
-    out.push(...joinSegRows(tree, detail, treeW, { divider: true }));
-    const machine: TuiRow[] = [{ segs: [{ text: 'machine', tone: 'label', bold: true }] }, ...padSegRows(machineRows(state, nowMs, Math.max(10, treeW - 14)), bottomRows - 1)];
-    const runs: TuiRow[] = [{ segs: [{ text: 'runs', tone: 'label', bold: true }] }, ...padSegRows(runsRows(state, nowMs), bottomRows - 1)];
-    out.push(...joinSegRows(machine, runs, treeW, { divider: true }));
-  } else if (mode === 'medium' && !state.focusMode) {
-    // Medium stacks the tree over the detail column by default; choosing a
-    // non-default tab (Detail/Log/Events) replaces that stacked body with the
-    // selected full-width pane instead of silently ignoring the tab bar.
-    const bodyBudget = Math.max(1, paneBudget - awayTaken);
-    let body: TuiRow[];
-    if (state.mcFocus === 'events') {
-      body = padSegRows(eventRowsFor(state, bodyBudget, width), bodyBudget);
-    } else if (state.mcFocus === 'log') {
-      const logLines = logPaneLines(state, TUI_WINDOW);
-      const lines: TuiRow[] = [{ segs: [{ text: logTaskTitle(state), tone: 'label', bold: true }] }];
-      if (logLines.length === 0) lines.push(plainRow('(no log lines yet)'));
-      else for (const l of logLines.slice(-Math.max(0, bodyBudget - 1))) lines.push({ segs: truncateSegs([{ text: l.text, tone: logTone(l) }], width) });
-      body = padSegRows(lines, bodyBudget);
-    } else if (state.mcFocus === 'detail') {
-      body = padSegRows(detailColumnRows(state, width, bodyBudget, nowMs), bodyBudget);
-    } else {
-      const statusBand = 1;
-      const stackedBudget = Math.max(1, bodyBudget - statusBand);
-      const treeBudget = Math.max(1, Math.floor(stackedBudget / 2));
-      const detailBudget = Math.max(1, stackedBudget - treeBudget);
-      const tree = treeRows(state, width, nowMs).slice(0, treeBudget);
-      const detail = detailColumnRows(state, width, detailBudget, nowMs);
-      body = [
-        ...padSegRows(tree, treeBudget),
-        ...padSegRows(detail, detailBudget),
-      ];
-    }
-    out.push(...body);
-    if (state.mcFocus === 'tasks') {
-      const m = state.machine;
-      const cap = state.systemCapacity ?? '?↔?';
-      const statusSegs: TuiSeg[] = [
-        { text: `cpu ${pctText(m === null ? null : m.cpuPct)} · mem ${pctText(m === null ? null : m.memUsedPct)} · workers cap ${cap} · `, tone: 'label' },
-        ...headerCountSegs(state),
-      ];
-      out.push({ segs: truncateSegs(statusSegs, width) });
-    }
+  const bodyBudget = Math.max(1, paneBudget - awayTaken);
+  // The view bar shows outside wide layout, so the tree shows its VIEWS
+  // list only at wide (R-I06 review correction 3).
+  const tree = padSegRows(treeGroupRows(state, layout.treeW, nowMs, { showViews: isWide }), bodyBudget);
+  const main = padSegRows(mainViewRows(state, layout.mainW, bodyBudget, nowMs), bodyBudget);
+  const inspector = padSegRows(inspectorRows(state, layout.inspectorW, nowMs), bodyBudget);
+  if (layout.treeVisible && layout.inspectorVisible) {
+    out.push(...joinCols([{ rows: tree, w: layout.treeW }, { rows: main, w: layout.mainW }, { rows: inspector, w: layout.inspectorW }]));
+  } else if (layout.treeVisible && layout.dividers > 0) {
+    out.push(...joinCols([{ rows: tree, w: layout.treeW }, { rows: main, w: layout.mainW }]));
+  } else if (layout.treeVisible) {
+    // Very narrow overlay at full width: the tree replaces the body.
+    out.push(...tree);
   } else {
-    // Narrow, or focus mode at standard: exactly the selected pane fills the
-    // body (the stacked tree-over-detail default becomes tree-only, like
-    // narrow); Enter detail overlay still takes the body when open.
-    const bodyBudget = Math.max(1, paneBudget - awayTaken);
-    let body: TuiRow[];
-    if (state.detailOpen) {
-      const task = state.tasks.find((t) => t.id === state.detailTaskId);
-      const lines: TuiRow[] = [plainRow('detail:')];
-      for (const l of detailTimeline(task, state.lines)) lines.push(plainRow(l));
-      body = padSegRows(lines, bodyBudget);
-    } else if (state.mcFocus === 'detail') {
-      body = padSegRows(detailColumnRows(state, width, bodyBudget, nowMs), bodyBudget);
-    } else if (state.mcFocus === 'log') {
-      const logLines = logPaneLines(state, TUI_WINDOW);
-      const lines: TuiRow[] = [{ segs: [{ text: logTaskTitle(state), tone: 'label', bold: true }] }];
-      if (logLines.length === 0) lines.push(plainRow('(no log lines yet)'));
-      else for (const l of logLines.slice(-Math.max(0, bodyBudget - 1))) lines.push({ segs: truncateSegs([{ text: l.text, tone: logTone(l) }], width) });
-      body = padSegRows(lines, bodyBudget);
-    } else if (state.mcFocus === 'events') {
-      body = padSegRows(eventRowsFor(state, bodyBudget, width), bodyBudget);
-    } else {
-      body = padSegRows(treeRows(state, width, nowMs), bodyBudget);
-    }
-    out.push(...body);
+    out.push(...main);
   }
   out.push(...footer);
-  // Guarantee: never taller than the terminal, never wider than `cols`.
+  // Guarantee: never taller than the terminal, never wider than cols.
   return out.slice(0, height).map((r) => ({ segs: truncateSegs(r.segs, width) }));
 }
 
@@ -2745,21 +3578,27 @@ export function helpText(state: TuiModelState): string {
   const lines = [
     'Help — DevWeft mission control',
     `theme: ${state.theme}${state.noColor ? ' · no-colour' : ''}${state.reducedMotion ? ' · reduced-motion' : ''}`,
-    'q / Ctrl-C  quit',
-    'Tab / Shift-Tab  cycle panes (Tasks · Detail · Log · Events)',
-    '1 / 2 / 3 / 4  jump to Tasks · Detail · Log · Events',
+    'q / Ctrl-C  quit (exits the UI only; workers keep running)',
+    'Tab / Shift-Tab  cycle panes (tree · main · inspector)',
+    '1 / 2 / 3 / 4 / 5 / 6 / 7 / 8  views: Overview · Tasks · Agents · Providers · Review · Activity · Setup · Settings',
     '↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)',
+    'h / l  collapse / expand the selected tree group (Workers · Waiting · Archived)',
     'PageUp / PageDown  scroll',
     'Enter  task detail (timeline · diff · evidence · raw JSON)',
+    'T  tree overlay below 80 cols (toggle; Esc closes)',
     ': / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · setup)',
-    '/  filter board and agents',
-    '?  this help',
+    '/  filter board and agents; in Activity it searches the events log',
+    'r  in the Review view: review the selected task (two-step confirm); elsewhere: open Review',
+    'n/p hunk · ]/[ file  move inside the Review diff',
+    '?  this help (press ? again or Esc to close)',
     't  cycle theme (dark · light · high-contrast)',
     'f  toggle focus mode (inside a review confirmation: verdict fail)',
     'a  approve (scoped, two-step confirm)',
     'i  integrate locally (two-step confirm)',
     'r  review (two-step confirm)',
-    'R  retry · p  pause',
+    'R  retry · p  pause/resume',
+    'c cancel (two-step confirm) · h hold/release hold · x request changes (note required)',
+    'l  expand the selected tree group',
     'n  note: steer the selected task (Enter sends, Esc cancels; delivered when the worker next calls the controller)',
     'NO_COLOR / reduced-motion: no colour baked in; status stays textual',
   ];

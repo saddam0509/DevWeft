@@ -356,6 +356,12 @@ export interface AppShellProps {
    * Presentation only — the controller still authorises every POST.
    */
   projectRegistrationDisabledReason?: string | null;
+  /**
+   * R-N03: incrementing nonce — the Projects page "Register project"
+   * button bumps it and the switcher registration form opens (the one
+   * existing form; no duplicate implementation on the page).
+   */
+  registrationRequest?: number;
   connection: ConnectionState;
   onOpenPalette: () => void;
   /** Theme state lifted to App so the palette's toggle shares one path. */
@@ -452,7 +458,7 @@ export function MoreSheet({
 }
 
 export function AppShell({
-  section, onSelectSection, projectId, onSelectProject, projectRegistrationDisabledReason,
+  section, onSelectSection, projectId, onSelectProject, projectRegistrationDisabledReason, registrationRequest = 0,
   connection, onOpenPalette, theme: themeProp, onToggleTheme: onToggleThemeProp,
   children,
 }: AppShellProps) {
@@ -529,6 +535,15 @@ export function AppShell({
     setRegisterError(null);
     setShowAddProjectForm((v) => !v);
   }, []);
+
+  // R-N03: the Projects page Register button opens this same form.
+  const lastRegistrationRequest = useRef(registrationRequest);
+  useEffect(() => {
+    if (lastRegistrationRequest.current === registrationRequest) return;
+    lastRegistrationRequest.current = registrationRequest;
+    setRegisterError(null);
+    setShowAddProjectForm(true);
+  }, [registrationRequest]);
 
   const closeAddProjectForm = useCallback((): void => {
     setShowAddProjectForm(false);

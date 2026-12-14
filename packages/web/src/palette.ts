@@ -34,15 +34,21 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   agents: 'Agents',
   tasks: 'Tasks',
   providers: 'Providers',
+  accounts: 'Accounts',
+  models: 'Models',
   setup: 'Setup',
   roles: 'Roles',
   vault: 'Vault',
   recipes: 'Recipes',
   logs: 'Logs',
   approvals: 'Approvals',
+  knowledge: 'Knowledge',
   skills: 'Skills',
   plugins: 'Plugins',
   settings: 'Settings',
+  security: 'Security',
+  device: 'Device',
+  local: 'Local models',
   about: 'About',
 };
 
@@ -52,6 +58,7 @@ const TAB_RENAMES: Partial<Record<SectionId, string>> = {
   providers: 'Connections',
   vault: 'Keys',
   settings: 'General',
+  knowledge: 'Search',
 };
 
 /** Tab label inside an area: the section label unless renamed above. */

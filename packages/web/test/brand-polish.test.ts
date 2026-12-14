@@ -47,19 +47,21 @@ test('wordmark gradient stops meet AA on each theme canvas', () => {
   }
 });
 
-test('glass tokens ship at ~72% surface alpha with blur and saturate', () => {
-  assert.equal(cssVarIn(darkBlock, 'glass'), 'rgb(17 26 44 / 0.72)');
+test('glass tokens: dark 55% (stronger, owner 2026-12-14), light 72%, with blur and saturate', () => {
+  assert.equal(cssVarIn(darkBlock, 'glass'), 'rgb(17 26 44 / 0.55)');
   assert.equal(cssVarIn(lightBlock, 'glass'), 'rgb(255 255 255 / 0.72)');
-  assert.equal(cssVarIn(darkBlock, 'glass-blur'), '16px');
+  assert.equal(cssVarIn(darkBlock, 'glass-blur'), '20px');
   assert.equal(cssVarIn(lightBlock, 'glass-blur'), '16px');
-  assert.equal(cssVarIn(darkBlock, 'glass-saturate'), '140%');
+  assert.equal(cssVarIn(darkBlock, 'glass-saturate'), '160%');
   assert.equal(cssVarIn(lightBlock, 'glass-saturate'), '140%');
   assert.equal(cssVarIn(lightBlock, 'dur-reveal'), '320ms');
   // Composited glass panels keep AA text contrast in both themes.
-  const darkPanel = blendOver('#111a2c', 0.72, '#090e1c');
+  const darkPanel = blendOver('#111a2c', 0.55, '#090e1c');
+  const darkPeak = blendOver('#111a2c', 0.55, blendOver('#2563eb', 0.32, '#090e1c'));
   const lightPanel = blendOver('#ffffff', 0.72, '#f5f7fc');
   assert.ok(contrastRatio('#f1f5ff', darkPanel) >= 4.5, 'dark text on dark glass');
   assert.ok(contrastRatio('#8597b5', darkPanel) >= 4.5, 'dark muted on dark glass');
+  assert.ok(contrastRatio('#8597b5', darkPeak) >= 4.5, 'dark muted on dark glass over the glow peak');
   assert.ok(contrastRatio('#101b30', lightPanel) >= 4.5, 'light text on light glass');
   assert.ok(contrastRatio('#586a83', lightPanel) >= 4.5, 'light muted on light glass');
 });
@@ -93,7 +95,9 @@ test('reduced motion zeroes every br- animation and transition', () => {
 
 test('glass fallbacks cover no-backdrop-filter, reduced transparency and forced colors', () => {
   const block = stylesCss.slice(stylesCss.indexOf('/* aa61b7c2'));
-  assert.match(block, /@supports not \(backdrop-filter: blur\(1px\)\)/);
+  // Fallback fires only when neither the unprefixed nor the -webkit- form is supported (Chromium lacks the prefix).
+  assert.match(block, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
+  assert.doesNotMatch(block, /@supports not \(-webkit-backdrop-filter/);
   assert.match(block, /prefers-reduced-transparency:\s*reduce/);
   assert.match(block, /forced-colors:\s*active/);
   assert.match(block, /@media print/);
@@ -150,4 +154,15 @@ test('shell source carries the ambient layer and glass bar utilities', () => {
   assert.match(shellTsx, /br-ambient/, 'ambient layer mounted');
   assert.match(shellTsx, /br-glass-bar/, 'top bar is glass');
   assert.match(shellTsx, /TOAST_DWELL_MS|5000/, 'toast dwell is 5s');
+});
+
+test('styles.css braces balance (catches lost closers when appended blocks merge)', () => {
+  const noComments = stylesCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 0;
+  for (const ch of noComments) {
+    if (ch === '{') depth += 1;
+    else if (ch === '}') depth -= 1;
+    assert.ok(depth >= 0, 'closing brace without an opener');
+  }
+  assert.equal(depth, 0, 'every block in styles.css is closed');
 });

@@ -149,7 +149,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-P08 | README redesign on `docs/foundation` (docs only) | P | P1 | R-N10, R-N11 reviews | Integrated | brief §11; IMPL c98eec25 |
 | R-P09 | Bring-your-own-problem, simulations, then tracks: MCP + AI, hosting + networking, testing + CI, security | P | P2 | R-P05 pilot | Later | brief §5, LX-12/13/16/18 |
 | R-Q01 | Pack manifest (`pack.json`), compatibility and lock record (`pack-manifest-and-compatibility`) | Q | P1 | none (spec); OA-32 to freeze | Spec queued | brief §3 |
-| R-Q02 | Pack storage lifecycle: install/remove/clean, reference-aware cleanup, local import, storage view (`pack-storage-lifecycle`) | Q | P1 | R-Q01 | Spec queued | brief §4 |
+| R-Q02 | Pack storage lifecycle: install/remove/clean, reference-aware cleanup, local import, storage view (`pack-storage-lifecycle`) | Q | P1 | R-Q01 | Spec merged | brief §4; IMPL 4e49d89a |
 | R-Q03 | Pack trust boundaries: trust tiers, safe archive extraction, permission prompts, negative tests (`pack-trust-boundaries`) | Q | P0 | R-Q01 | Spec queued | brief §6 |
 | R-Q04 | Learning primitives, instance lifecycle and assistance levels; amends `learning-paths` (`learning-primitives-and-progress`) | Q | P1 | R-P02 spec | Spec queued | brief §7 |
 | R-Q05 | Install profiles (Essential/Student/Professional/Educator/Custom) and Essential footprint baseline (`install-profiles`) | Q | P2 | R-Q02; OA-30, OA-34 | Planned | brief §2, §4.3 |

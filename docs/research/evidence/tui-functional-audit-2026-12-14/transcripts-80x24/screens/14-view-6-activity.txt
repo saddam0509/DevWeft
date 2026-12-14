@@ -1,0 +1,24 @@
+DevWeft / Mission Control  ◐1 ◆8 ●5 ✖0 demo · task/audi… ● connected 04:34:18 PM
+1 Ovw  2 Tsk  3 Agt  4 Prv  5 Rev  [6 Act]  7 Set  8 Cfg
+unknown task command "pause"
+PROJECT TREE                │Activity
+demo                        │[agent] All 26 tests pass. Owner note `p]6781` is…
+? Architect · standby       │[tool] shell git diff; git status --short
+◆ needs you (8)             │[step] done
+▸ ? audit-ready-1 review 1… │[tool] shell git add power.js power.test.js && gi…
+  ↳ attempt 1 · ✖ audit-re… │[step] done
+  ? audit-ready-2 review 1… │[tool] execute
+  ? audit-ready-3 review 1… │[step] done
+  ? par-div review 19h 10m… │[tool] execute
+  ? par-max review 19h 10m… │[step] done
+  ? par-pow review 19h 10m… │[tool] execute
+  ? par-rev review 19h 10m… │[step] done
+  ? sub-1 review 19h 19m ago│[agent] Task `audit-ready-1` completed and queued…
+▾ > Workers (1)             │[step] done
+  > audit-long-aaaaaaaaaaa… │conversation
+▾ ? Waiting (13)            │ctrl   ready -> leased (eligible:omniroute/coding…
+▸ ? audit-ready-1 review 1… │ctrl   leased -> running
+  ↳ attempt 1 · ✖ audit-re… │owner  p]6781
+  ? audit-ready-2 review 1… │worker Fixed power() negative-exponent bug, added…
+  ? audit-ready-3 review 1… │ctrl   running -> awaiting-review
+i integrate · r review · f focus · 1–8 views · Tab pane · q quit  · received 769

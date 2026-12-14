@@ -1,0 +1,30 @@
+DevWeft / Mission Control v0.1.0                           ◐1 ◆8 ●5 ✖0 demo · task/audit-ready-1 ● connected 04:29:13 PM
+unknown task command "pause"
+PROJECT TREE                │Review                                                      │NEXT ACTION
+demo                        │? audit-ready-1 Audit ready task one with a reasonably lon… │Open 8 ready reviews
+? Architect · standby       │? audit-ready-2 Second ready task — review the diff, then … │PROVIDERS
+◆ needs you (8)             │? audit-ready-3 Third ready task — review the diff, then a… │--
+▸ ? audit-ready-1 review 6… │? par-div Create divide.js exporting divide(a, b) that ret… │RESOURCES
+  ↳ attempt 1 · ✖ audit-re… │? par-max Create maxof.js exporting maxOf(list) that retur… │cpu   ████░░░░░░ 44%
+  ? audit-ready-2 review 6… │? par-pow Create power.js exporting power(base, exp) for n… │mem   ██████░░░░ 59%
+  ? audit-ready-3 review 6… │? par-rev Create reverse.js exporting reverse(str) that re… │workers cap 1↔3
+  ? par-div review 19h 5m … │? sub-1 Add a subtract(a, b) function to math.js, export i… │disk  ███░░░░░░░ 31%
+  ? par-max review 19h 5m … │diff unavailable                                            │events ▁▁▂▇█▇▆▇
+  ? par-pow review 19h 5m … │                                                            │Temp --
+  ? par-rev review 19h 5m … │                                                            │RUNS
+  ? sub-1 review 19h 14m ago│                                                            │free 0
+▾ > Workers (1)             │                                                            │paid 0
+  > audit-long-aaaaaaaaaaa… │                                                            │agent time —
+▾ ? Waiting (13)            │                                                            │LAST UPDATE
+▸ ? audit-ready-1 review 6… │                                                            │1s ago
+  ↳ attempt 1 · ✖ audit-re… │                                                            │
+  ? audit-ready-2 review 6… │                                                            │
+  ? audit-ready-3 review 6… │                                                            │
+  v c-div done   18h 59m ago│                                                            │
+  v c-max done   18h 59m ago│                                                            │
+  v c-pow done   18h 59m ago│                                                            │
+  v c-rev done   18h 59m ago│                                                            │
+  v mult-1 done  19h 59m ago│                                                            │
+  ? par-div review 19h 5m … │                                                            │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : p…
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 452

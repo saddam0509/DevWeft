@@ -1,0 +1,48 @@
+unknown task command "pause"
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │[task audit-ready-1] review the diff, then approve or reject                                 │Open 6 ready reviews
+? Architect · standby            │[task par-div] review the diff, then approve or reject                                       │PROVIDERS
+◆ needs you (6)                  │[task par-max] review the diff, then approve or reject                                       │--
+▸ ? audit-ready-1 review   3m ago│[task par-pow] review the diff, then approve or reject                                       │RESOURCES
+  ↳ attempt 1 · ✖ audit-ready-1… │[task par-rev] review the diff, then approve or reject                                       │cpu   ████░░░░░░ 38% · load 3.01
+  ? par-div review     19h 2m ago│[task sub-1] review the diff, then approve or reject                                         │mem   ██████░░░░ 60%
+  ? par-max review     19h 2m ago│[tool] edit power.js                                                                         │workers cap ?↔?
+  ? par-pow review     19h 2m ago│[step] done                                                                                  │disk  ███░░░░░░░ 31%
+  ? par-rev review     19h 2m ago│[tool] edit power.test.js                                                                    │events ▁▁▁▁▁▁▁▁▇█
+  ? sub-1 review      19h 11m ago│[step] done                                                                                  │Temp --
+▾ > Workers (3)                  │[tool] shell npm test 2>&1 | tail -n 40                                                      │RUNS
+  > audit-long-aaaaaaaaaaaaaaaa… │[step] done                                                                                  │free 0
+  > audit-ready-2 running  3m ago│[tool] execute37m                                                                               │paid 0
+
+  > audit-ready-3 running  3m ago│[step] done                                                                                  │agent time —
+▾ ? Waiting (11)                 │[agent] All 26 tests pass. Owner note `p]6781` is non-actionable gibberish (no instruction … │LAST UPDATE
+▸ ? audit-ready-1 review   3m ago│[tool] shell git diff; git status --short                                                    │2s ago
+  ↳ attempt 1 · ✖ audit-ready-1… │[step] done                                                                                  │
+  v c-div done        18h 56m ago│[tool] shell git add power.js power.test.js && git commit -m "fix(power): handle negative e… │
+  v c-max done        18h 56m ago│[step] done                                                                                  │
+  v c-pow done        18h 56m ago│[tool] execute                                                                               │
+  v c-rev done        18h 56m ago│[step] done                                                                                  │
+  v mult-1 done       19h 56m ago│[tool] execute                                                                               │
+  ? par-div review     19h 2m ago│[step] done                                                                                  │
+  ? par-max review     19h 2m ago│[tool] execute                                                                               │
+  ? par-pow review     19h 2m ago│[step] done                                                                                  │
+  ? par-rev review     19h 2m ago│[agent] Task `audit-ready-1` completed and queued for review (`awaiting-review`). **Situati… │
+  ? sub-1 review      19h 11m ago│[step] done                                                                                  │
+▾ v Archived (0)                 │conversation                                                                                 │
+VIEWS                            │ctrl   ready -> leased (eligible:omniroute/coding-free-fallback)                             │
+▸ 1 Overview                     │ctrl   leased -> running                                                                     │
+  2 Tasks                        │owner  p]6781                                                                                │
+  3 Agents                       │worker Fixed power() negative-exponent bug, added 3 tests, npm test 26/26 pass, committed c… │
+  4 Providers                    │ctrl   running -> awaiting-review                                                            │
+  5 Review                       │NEXT ACTION Open 6 ready reviews                                                             │
+  6 Activity                     │                                                                                             │
+  7 Setup                        │                                                                                             │
+  8 Settings                     │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : palette
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 247

@@ -1,0 +1,19 @@
+DevWeft / Mission Control v0.1.0                              ◐ 2 running · ◆ 7 review · ● 5 done · ✖ 0 failed demo · task/audit-ready-1 ● connected 04:26:19 PM
+palette: (type to search)
+▸ Approve task (approve)
+  Integrate locally (integrate)
+  Review task (review)
+  Retry task (retry)
+  Pause task (pause)
+  Switch project (switch-project)
+  Filter tasks (filter)
+  Setup wizard (setup)
+  Quit (quit)
+unknown task command "pause"
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │[task audit-ready-1] review the diff, then approve or reject                                 │Open 7 ready reviews
+? Architect · standby            │[task audit-ready-3] review the diff, then approve or reject                                 │PROVIDERS
+◆ needs you (7)                  │[task par-div] review the diff, then approve or reject                                       │--
+▸ ? audit-ready-1 review   3m ago│[task par-max] review the diff, then approve or reject                                       │RESOURCES
+  ↳ attempt 1 · queue-reconciled │[task par-pow] review the diff, then approve or reject                                       │cpu   ████░░░░░░ 43% · load 3.42
+  ? audit-

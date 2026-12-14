@@ -1,0 +1,48 @@
+DevWeft / Mission Control v0.1.0                              ◐ 3 running · ◆ 6 review · ● 5 done · ✖ 0 failed demo · task/audit-ready-1 ● connected 04:26:10 PM
+Help — DevWeft mission control
+theme: dark
+q / Ctrl-C  quit (exits the UI only; workers keep running)
+Tab / Shift-Tab  cycle panes (tree · main · inspector)
+1 / 2 / 3 / 4 / 5 / 6 / 7 / 8  views: Overview · Tasks · Agents · Providers · Review · Activity · Setup · Settings
+↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)
+h / l  collapse / expand the selected tree group (Workers · Waiting · Archived)
+PageUp / PageDown  scroll
+Enter  task detail (timeline · diff · evidence · raw JSON)
+T  tree overlay below 80 cols (toggle; Esc closes)
+: / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · setup)
+/  filter board and agents; in Activity it searches the events log
+r  in the Review view: review the selected task (two-step confirm); elsewhere: open Review
+n/p hunk · ]/[ file  move inside the Review diff
+?  this help (press ? again or Esc to close)
+t  cycle theme (dark · light · high-contrast)
+f  toggle focus mode (inside a review confirmation: verdict fail)
+a  approve (scoped, two-step confirm)
+i  integrate locally (two-step confirm)
+r  review (two-step confirm)
+R  retry · p  pause
+n  note: steer the selected task (Enter sends, Esc cancels; delivered when the worker next calls the controller)
+NO_COLOR / reduced-motion: no colour baked in; status stays textual
+unknown task command "pause"
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │[task audit-ready-1] review the diff, then approve or reject                                 │Open 6 ready reviews
+? Architect · standby            │[task par-div] review the diff, then approve or reject                                       │PROVIDERS
+◆ needs you (6)                  │[task par-max] review the diff, then approve or reject                                       │--
+▸ ? audit-ready-1 review   3m ago│[task par-pow] review the diff, then approve or reject                                       │RESOURCES
+  ↳ attempt 1 · ✖ audit-ready-1… │[task par-rev] review the diff, then approve or reject                                       │cpu   ████░░░░░░ 38% · load 3.01
+  ? par-div review     19h 2m ago│[task sub-1] review the diff, then approve or reject                                         │mem   ██████░░░░ 60%
+  ? par-max review     19h 2m ago│[tool] edit power.js                                                                         │workers cap ?↔?
+  ? par-pow review     19h 2m ago│[step] done                                                                                  │disk  ███░░░░░░░ 31%
+  ? par-rev review     19h 2m ago│[tool] edit power.test.js                                                                    │events ▁▁▁▁▁▁▁▂▇█
+  ? sub-1 review      19h 11m ago│[step] done                                                                                  │Temp --
+▾ > Workers (3)                  │[tool] shell npm test 2>&1 | tail -n 40                                                      │RUNS
+  > audit-long-aaaaaaaaaaaaaaaa… │[step] done                                                                                  │free 0
+  > audit-ready-2 running  3m ago│[tool] execute                                                                               │paid 0
+  > audit-ready-3 running  3m ago│[step] done                                                                                  │agent time —
+▾ ? Waiting (11)                 │[agent] All 26 tests pass. Owner note `p]6781` is non-actionable gibberish (no instruction … │LAST UPDATE
+▸ ? audit-ready-1 review   3m ago│[tool] shell git diff; git status --short                                                    │2s ago
+  ↳ attempt 1 · ✖ audit-ready-1… │[step] done                                                                                  │
+  v c-div done        18h 56m ago│[tool] shell git add power.js power.test.js && git commit -m "fix(power): handle negative e… │
+  v c-max done        18h 56m ago│[step] done                                                                                  │
+  v c-pow done        18h 56m ago│[tool] execute                                                                               │
+  v c-rev done        18h 56m ago│[step] done                                                                                  │
+  v mult-1 done       19h 56m ago│[tool] execute                                                                               │

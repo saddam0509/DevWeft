@@ -1,0 +1,24 @@
+DevWeft / Mission Control  ◐1 ◆8 ●5 ✖0 demo · task/audi… ● connected 04:36:56 PM
+[1 Ovw]  2 Tsk  3 Agt  4 Prv  5 Rev  6 Act  7 Set  8 Cfg
+Discovery: 4 agent(s) installed · 2 gateway(s) · 2 local server(s) · Key vault:…
+Overview — architect session
+[task audit-ready-1] review the diff, then approve or reject
+[task audit-ready-2] review the diff, then approve or reject
+[task audit-ready-3] review the diff, then approve or reject
+[task par-div] review the diff, then approve or reject
+[task par-max] review the diff, then approve or reject
+[task par-pow] review the diff, then approve or reject
+[task par-rev] review the diff, then approve or reject
+[task sub-1] review the diff, then approve or reject
+[tool] execute
+[step] done
+[tool] execute
+[step] done
+[agent] Task `audit-ready-1` completed and queued for review (`awaiting-review…
+[step] done
+conversation
+owner  p]6781
+worker Fixed power() negative-exponent bug, added 3 tests, npm test 26/26 pass…
+ctrl   running -> awaiting-review
+NEXT ACTION Open 8 ready reviews
+r review · f unfocus · 1–8 views · Tab pane · q quit              · received 932

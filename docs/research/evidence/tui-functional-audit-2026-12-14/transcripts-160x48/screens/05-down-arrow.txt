@@ -1,0 +1,48 @@
+DevWeft / Mission Control v0.1.0                              ◐ 3 running · ◆ 6 review · ● 5 done · ✖ 0 failed demo · task/audit-ready-2 ● connected 04:25:51 PM
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │[task audit-ready-1] review the diff, then approve or reject                                 │Open 6 ready reviews
+? Architect · standby            │[task par-div] review the diff, then approve or reject                                       │PROVIDERS
+◆ needs you (6)                  │[task par-max] review the diff, then approve or reject                                       │--
+  ? audit-ready-1 review   2m ago│[task par-pow] review the diff, then approve or reject                                       │RESOURCES
+  ? par-div review     19h 1m ago│[task par-rev] review the diff, then approve or reject                                       │cpu   ████░░░░░░ 42% · load 3.36
+  ? par-max review     19h 1m ago│[task sub-1] review the diff, then approve or reject                                         │mem   ██████░░░░ 61%
+  ? par-pow review     19h 1m ago│[step] done                                                                                  │workers cap ?↔?
+  ? par-rev review     19h 1m ago│[agent] Interactive questions aren’t available in this run, so I’ll proceed on reasonable a… │disk  ███░░░░░░░ 31%
+  ? sub-1 review      19h 11m ago│[tool] read /tmp/opencode/tui-functional-audit-2026-12-14/home/data                          │events ▁▁▁▁▁▁▁▁▆█
+▾ > Workers (3)                  │[step] done                                                                                  │Temp --
+  > audit-long-aaaaaaaaaaaaaaaa… │[tool] glob /tmp/opencode/tui-functional-audit-2026-12-14/home/data/runtime                  │RUNS
+▸ > audit-ready-2 running  2m ago│[step] done                                                                                  │free 0
+  ↳ omniroute/coding-free-fallb… │[tool] read /tmp/opencode/tui-functional-audit-2026-12-14/home/data/runtime                  │paid 0
+  > audit-ready-3 running  2m ago│[step] done                                                                                  │agent time —
+▾ ? Waiting (11)                 │[agent] No further task data there. Final notes check (per instructions, before any complet… │LAST UPDATE
+  ? audit-ready-1 review   2m ago│[tool] execute                                                                               │3s ago
+  v c-div done        18h 56m ago│[step] done                                                                                  │
+  v c-max done        18h 56m ago│[tool] execute                                                                               │
+  v c-pow done        18h 56m ago│[step] done                                                                                  │
+  v c-rev done        18h 56m ago│[agent] I completed the investigation for task **audit-ready-2** (“Second ready task”, obje… │
+  v mult-1 done       19h 56m ago│[step] done                                                                                  │
+  ? par-div review     19h 1m ago│[agent] Second ready task — inspecting the checkout, then completing and committing the work.│
+  ? par-max review     19h 1m ago│[tool] read .                                                                                │
+  ? par-pow review     19h 1m ago│[step] done                                                                                  │
+  ? par-rev review     19h 1m ago│[tool] read package.json                                                                     │
+  ? sub-1 review      19h 11m ago│[tool] read README.md                                                                        │
+▾ v Archived (0)                 │[tool] shell git status --porcelain --branch; git log --oneline -10; git diff HEAD           │
+VIEWS                            │[step] done                                                                                  │
+▸ 1 Overview                     │conversation                                                                                 │
+  2 Tasks                        │ctrl   ready -> leased (eligible:omniroute/coding-free-fallback)                             │
+  3 Agents                       │ctrl   leased -> running                                                                     │
+  4 Providers                    │worker Task 'Second ready task' / objective 'obj' has no actionable criteria: no owner note… │
+  5 Review                       │ctrl   running -> retryable (exited-without-report)                                          │
+  6 Activity                     │ctrl   retryable -> leased (eligible:omniroute/coding-free-fallback)                         │
+  7 Setup                        │ctrl   leased -> running                                                                     │
+  8 Settings                     │NEXT ACTION Open 6 ready reviews                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : palette
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 230

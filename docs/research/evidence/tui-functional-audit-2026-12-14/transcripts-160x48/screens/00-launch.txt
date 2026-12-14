@@ -1,0 +1,48 @@
+DevWeft / Mission Control v0.1.0                                                  ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed demo ○ connecting 04:25:47 PM
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │No tasks need you                                                                            │Nothing needs you
+? Architect · standby            │(no events yet)                                                                              │PROVIDERS
+▾ > Workers (0)                  │NEXT ACTION Nothing needs you                                                                │--
+▾ ? Waiting (0)                  │                                                                                             │RESOURCES
+▾ v Archived (0)                 │                                                                                             │cpu   —————————— —
+VIEWS                            │                                                                                             │mem   —————————— —
+▸ 1 Overview                     │                                                                                             │workers cap ?↔?
+  2 Tasks                        │                                                                                             │disk  —————————— —
+  3 Agents                       │                                                                                             │events ▁▁▁▁▁▁▁▁▁▁
+  4 Providers                    │                                                                                             │Temp --
+  5 Review                       │                                                                                             │RUNS
+  6 Activity                     │                                                                                             │free —
+  7 Setup                        │                                                                                             │paid —
+  8 Settings                     │                                                                                             │agent time —
+                                 │                                                                                             │LAST UPDATE
+                                 │                                                                                             │—
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : palette
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 0

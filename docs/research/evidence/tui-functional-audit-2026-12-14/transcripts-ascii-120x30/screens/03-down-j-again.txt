@@ -1,0 +1,30 @@
+DevWeft / Mission Control v0.1.0                           ◐1 ◆8 ●5 ✖0 demo · task/audit-ready-2 ● connected 04:44:09 PM
+PROJECT TREE                |Overview — architect session                                |NEXT ACTION
+demo                        |[task audit-ready-1] review the diff, then approve or reject|Open 8 ready reviews
+? Architect · standby       |[task audit-ready-2] review the diff, then approve or reject|PROVIDERS
+◆ needs you (8)             |[task audit-ready-3] review the diff, then approve or reject|--
+  ? audit-ready-1 review 2… |[task par-div] review the diff, then approve or reject      |RESOURCES
+▸ ? audit-ready-2 review 2… |[task par-max] review the diff, then approve or reject      |cpu   ███████░░░ 67%
+  ↳ attempt 2 · (no events… |[task par-pow] review the diff, then approve or reject      |mem   █████░░░░░ 55%
+  ? audit-ready-3 review 2… |[task par-rev] review the diff, then approve or reject      |workers cap 1↔3
+  ? par-div review 19h 20m… |[task sub-1] review the diff, then approve or reject        |disk  ███░░░░░░░ 31%
+  ? par-max review 19h 20m… |[tool] shell git log --oneline origin/main..HEAD; echo "--… |events ▇▇▇▇▇▇▇▇
+  ? par-pow review 19h 20m… |[step] done                                                 |Temp --
+  ? par-rev review 19h 20m… |[tool] shell git rev-parse HEAD origin/main origin/task/au… |RUNS
+  ? sub-1 review 19h 29m ago|[step] done                                                 |free 0
+▾ > Workers (1)             |[agent] No owner notes and no specification beyond `obj`; … |paid 0
+  > audit-long-aaaaaaaaaaa… |[tool] execute                                              |agent time —
+▾ ? Waiting (13)            |[step] done                                                 |LAST UPDATE
+  ? audit-ready-1 review 2… |[tool] execute                                              |3s ago
+▸ ? audit-ready-2 review 2… |[step] done                                                 |
+  ↳ attempt 2 · (no events… |[agent] Task `audit-ready-2` completed and queued for revi… |
+  ? audit-ready-3 review 2… |[step] done                                                 |
+  v c-div done   19h 14m ago|conversation                                                |
+  v c-max done   19h 14m ago|ctrl   running -> retryable (exited-without-report)         |
+  v c-pow done   19h 14m ago|ctrl   retryable -> leased (eligible:omniroute/coding-free… |
+  v c-rev done   19h 14m ago|ctrl   leased -> running                                    |
+  v mult-1 done  20h 14m ago|worker Verified checkout on task/audit-ready-2: objective … |
+  ? par-div review 19h 20m… |ctrl   running -> awaiting-review                           |
+  ? par-max review 19h 20m… |NEXT ACTION Open 8 ready reviews                            |
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : p…
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 1381

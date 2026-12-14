@@ -1,0 +1,30 @@
+DevWeft / Mission Control v0.1.0                           ◐1 ◆8 ●5 ✖0 demo · task/audit-ready-1 ● connected 04:45:59 PM
+Help — DevWeft mission control
+theme: dark
+q / Ctrl-C  quit (exits the UI only; workers keep running)
+Tab / Shift-Tab  cycle panes (tree · main · inspector)
+1 / 2 / 3 / 4 / 5 / 6 / 7 / 8  views: Overview · Tasks · Agents · Providers · Review · Activity · Setup · Settings
+↑↓ / j k  move-or-scroll (board moves selection; Log/Events scroll)
+h / l  collapse / expand the selected tree group (Workers · Waiting · Archived)
+PageUp / PageDown  scroll
+Enter  task detail (timeline · diff · evidence · raw JSON)
+T  tree overlay below 80 cols (toggle; Esc closes)
+: / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · setup)
+/  filter board and agents; in Activity it searches the events log
+r  in the Review view: review the selected task (two-step confirm); elsewhere: open Review
+n/p hunk · ]/[ file  move inside the Review diff
+?  this help (press ? again or Esc to close)
+t  cycle theme (dark · light · high-contrast)
+f  toggle focus mode (inside a review confirmation: verdict fail)
+a  approve (scoped, two-step confirm)
+i  integrate locally (two-step confirm)
+r  review (two-step confirm)
+R  retry · p  pause
+n  note: steer the selected task (Enter sends, Esc cancels; delivered when the worker next calls the controller)
+NO_COLOR / reduced-motion: no colour baked in; status stays textual
+unknown task command "pause"
+PROJECT TREE                |Overview — architect session                                |NEXT ACTION
+demo                        |[task audit-ready-1] review the diff, then approve or reject|Open 8 ready reviews
+? Architect · standby       |[task audit-ready-2] review the diff, then approve or reject|PROVIDERS
+◆ needs you (8)             |[task audit-ready-3] review the diff, then approve or reject|--
+▸ ? audit-ready-1 review 2… |[task par-div] review the diff, then approve or reject      |RESOURCES

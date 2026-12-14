@@ -1,0 +1,16 @@
+DevWeft / Mission Control v0.1.0                              ◐ 2 running · ◆ 7 review · ● 5 done · ✖ 0 failed demo · task/audit-ready-1 ● connected 04:26:21 PM
+filter:
+unknown task command "pause"
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │[task audit-ready-1] review the diff, then approve or reject                                 │Open 7 ready reviews
+? Architect · standby            │[task audit-ready-3] review the diff, then approve or reject                                 │PROVIDERS
+◆ needs you (7)                  │[task par-div] review the diff, then approve or reject                                       │--
+▸ ? audit-ready-1 review   3m ago│[task par-max] review the diff, then approve or reject                                       │RESOURCES
+  ↳ attempt 1 · queue-reconciled │[task par-pow] review the diff, then approve or reject                                       │cpu   ████░░░░░░ 43% · load 3.42
+  ? audit-ready-3 review   3m ago│[task par-rev] review the diff, then approve or reject                                       │mem   ██████░░░░ 61%
+  ? par-div review     19h 2m ago│[task sub-1] review the diff, then approve or reject                                         │workers cap ?↔?
+  ? par-max review     19h 2m ago│[tool] edit power.js                                                                         │disk  ███░░░░░░░ 31%
+  ? par-pow review     19h 2m ago│[step] done                                                                                  │events ▁▁▁▁▁▁▁▃▇█
+  ? par-rev review     19h 2m ago│[tool] edit power.test.js                                                                    │Temp --
+  ? sub-1 review      19h 11m ago│[step] done                                                                                  │RUNS
+▾ > Workers (2)                  │[tool] shell npm test 2>&1 | tail -n 40

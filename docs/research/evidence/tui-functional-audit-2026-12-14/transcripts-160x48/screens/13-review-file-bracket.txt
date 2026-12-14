@@ -1,0 +1,48 @@
+DevWeft / Mission Control v0.1.0                              ◐ 3 running · ◆ 6 review · ● 5 done · ✖ 0 failed demo · task/audit-ready-1 ● connected 04:25:59 PM
+unknown task command "pause"
+PROJECT TREE                     │Review                                                                                       │NEXT ACTION
+demo                             │? audit-ready-1 Audit ready task one with a reasonably long title for overflow checks at na… │Open 6 ready reviews
+? Architect · standby            │? par-div Create divide.js exporting divide(a, b) that returns a / b and throws an Error wh… │PROVIDERS
+◆ needs you (6)                  │? par-max Create maxof.js exporting maxOf(list) that returns the largest number in a non-em… │--
+▸ ? audit-ready-1 review   3m ago│? par-pow Create power.js exporting power(base, exp) for non-negative integer exp without u… │RESOURCES
+  ↳ attempt 1 · ✖ audit-ready-1… │? par-rev Create reverse.js exporting reverse(str) that reverses a string, and create rever… │cpu   ████░░░░░░ 37% · load 2.92
+  ? par-div review     19h 1m ago│? sub-1 Add a subtract(a, b) function to math.js, export it, add a node:test case for it in… │mem   ██████░░░░ 59%
+  ? par-max review     19h 1m ago│diff unavailable                                                                             │workers cap ?↔?
+  ? par-pow review     19h 1m ago│                                                                                             │disk  ███░░░░░░░ 31%
+  ? par-rev review     19h 1m ago│                                                                                             │events ▁▁▁▁▁▁▁▁▆█
+  ? sub-1 review      19h 11m ago│                                                                                             │Temp --
+▾ > Workers (3)                  │                                                                                             │RUNS
+  > audit-long-aaaaaaaaaaaaaaaa… │                                                                                             │free 0
+  > audit-ready-2 running  3m ago│                                                                                             │paid 0
+  > audit-ready-3 running  3m ago│                                                                                             │agent time —
+▾ ? Waiting (11)                 │                                                                                             │LAST UPDATE
+▸ ? audit-ready-1 review   3m ago│                                                                                             │1s ago
+  ↳ attempt 1 · ✖ audit-ready-1… │                                                                                             │
+  v c-div done        18h 56m ago│                                                                                             │
+  v c-max done        18h 56m ago│                                                                                             │
+  v c-pow done        18h 56m ago│                                                                                             │
+  v c-rev done        18h 56m ago│                                                                                             │
+  v mult-1 done       19h 56m ago│                                                                                             │
+  ? par-div review     19h 1m ago│                                                                                             │
+  ? par-max review     19h 1m ago│                                                                                             │
+  ? par-pow review     19h 1m ago│                                                                                             │
+  ? par-rev review     19h 1m ago│                                                                                             │
+  ? sub-1 review      19h 11m ago│                                                                                             │
+▾ v Archived (0)                 │                                                                                             │
+VIEWS                            │                                                                                             │
+  1 Overview                     │                                                                                             │
+  2 Tasks                        │                                                                                             │
+  3 Agents                       │                                                                                             │
+  4 Providers                    │                                                                                             │
+▸ 5 Review                       │                                                                                             │
+  6 Activity                     │                                                                                             │
+  7 Setup                        │                                                                                             │
+  8 Settings                     │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : palette
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 239

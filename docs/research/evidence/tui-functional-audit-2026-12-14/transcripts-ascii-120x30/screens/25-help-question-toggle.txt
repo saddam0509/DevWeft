@@ -1,0 +1,30 @@
+DevWeft / Mission Control v0.1.0                           ◐1 ◆8 ●5 ✖0 demo · task/audit-ready-1 ● connected 04:46:12 PM
+unknown task command "pause"
+PROJECT TREE                |Overview — architect session                                |NEXT ACTION
+demo                        |[task audit-ready-1] review the diff, then approve or reject|Open 8 ready reviews
+? Architect · standby       |[task audit-ready-2] review the diff, then approve or reject|PROVIDERS
+◆ needs you (8)             |[task audit-ready-3] review the diff, then approve or reject|--
+▸ ? audit-ready-1 review 2… |[task par-div] review the diff, then approve or reject      |RESOURCES
+  ↳ attempt 1 · (no events… |[task par-max] review the diff, then approve or reject      |cpu   ██████████ 100%
+  ? audit-ready-2 review 2… |[task par-pow] review the diff, then approve or reject      |mem   ██████░░░░ 57%
+  ? audit-ready-3 review 2… |[task par-rev] review the diff, then approve or reject      |workers cap 3↔1
+  ? par-div review 19h 22m… |[task sub-1] review the diff, then approve or reject        |disk  ███░░░░░░░ 31%
+  ? par-max review 19h 22m… |[tool] shell git add power.js power.test.js && git commit … |events ▆▆▆▆▆▆▆▆
+  ? par-pow review 19h 22m… |[step] done                                                 |Temp --
+  ? par-rev review 19h 22m… |[tool] execute                                              |RUNS
+  ? sub-1 review 19h 31m ago|[step] done                                                 |free 0
+▾ > Workers (1)             |[tool] execute                                              |paid 0
+  > audit-long-aaaaaaaaaaa… |[step] done                                                 |agent time —
+▾ ? Waiting (13)            |[tool] execute                                              |LAST UPDATE
+▸ ? audit-ready-1 review 2… |[step] done                                                 |1s ago
+  ↳ attempt 1 · (no events… |[agent] Task `audit-ready-1` completed and queued for revi… |
+  ? audit-ready-2 review 2… |[step] done                                                 |
+  ? audit-ready-3 review 2… |conversation                                                |
+  v c-div done   19h 16m ago|ctrl   ready -> leased (eligible:omniroute/coding-free-fal… |
+  v c-max done   19h 16m ago|ctrl   leased -> running                                    |
+  v c-pow done   19h 16m ago|owner  p]6781                                               |
+  v c-rev done   19h 16m ago|worker Fixed power() negative-exponent bug, added 3 tests,… |
+  v mult-1 done  20h 16m ago|ctrl   running -> awaiting-review                           |
+  ? par-div review 19h 22m… |NEXT ACTION Open 8 ready reviews                            |
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : p…
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 1509

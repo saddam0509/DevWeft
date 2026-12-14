@@ -1,0 +1,48 @@
+DevWeft / Mission Control v0.1.0                              ◐ 3 running · ◆ 6 review · ● 5 done · ✖ 0 failed demo · task/audit-ready-1 ● connected 04:25:53 PM
+PROJECT TREE                     │Tasks                                                                                        │NEXT ACTION
+demo                             │Running 3 · Awaiting review 6 · Reviewed 5 · Queued 0 · Blocked 0 · Failed 0 · Rejected 0 ·… │Open 6 ready reviews
+? Architect · standby            │Running (3)                                                                                  │PROVIDERS
+◆ needs you (6)                  │ ◐ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa · Extremely long task id… │--
+▸ ? audit-ready-1 review   3m ago│ ◐ audit-ready-2 · Second ready task · 3m · attempt 2                                        │RESOURCES
+  ↳ attempt 1 · ■ audit-ready-1… │ ◐ audit-ready-3 · Third ready task · 3m · attempt 1                                         │cpu   ████░░░░░░ 39% · load 3.09
+  ? par-div review     19h 1m ago│Awaiting review (6)                                                                          │mem   ██████░░░░ 61%
+  ? par-max review     19h 1m ago│▸◆ audit-ready-1 · Audit ready task one with a reasonably long title for overflow checks at… │workers cap ?↔?
+  ? par-pow review     19h 1m ago│ ◆ par-div · Create divide.js exporting divide(a, b) that returns a / b and throws an Error… │disk  ███░░░░░░░ 31%
+  ? par-rev review     19h 1m ago│ ◆ par-max · Create maxof.js exporting maxOf(list) that returns the largest number in a non… │events ▁▁▁▁▁▁▁▁▆█
+  ? sub-1 review      19h 11m ago│ ◆ par-pow · Create power.js exporting power(base, exp) for non-negative integer exp withou… │Temp --
+▾ > Workers (3)                  │ ◆ par-rev · Create reverse.js exporting reverse(str) that reverses a string, and create re… │RUNS
+  > audit-long-aaaaaaaaaaaaaaaa… │ ◆ sub-1 · Add a subtract(a, b) function to math.js, export it, add a node:test case for it… │free 0
+  > audit-ready-2 running  3m ago│Reviewed (5)                                                                                 │paid 0
+  > audit-ready-3 running  3m ago│ ● c-div · Create divide.js exporting divide(a, b) that returns a / b and throws an Error w… │agent time —
+▾ ? Waiting (11)                 │ ● c-max · Create maxof.js exporting maxOf(list) that returns the largest number in a non-e… │LAST UPDATE
+▸ ? audit-ready-1 review   3m ago│ ● c-pow · Create power.js exporting power(base, exp) for non-negative integer exp without … │0s ago
+  ↳ attempt 1 · ■ audit-ready-1… │ ● c-rev · Create reverse.js exporting reverse(str) that returns the string reversed, and c… │
+  v c-div done        18h 56m ago│ ● mult-1 · Add a multiply(a, b) function to math.js, export it, and add a node:test case f… │
+  v c-max done        18h 56m ago│                                                                                             │
+  v c-pow done        18h 56m ago│                                                                                             │
+  v c-rev done        18h 56m ago│                                                                                             │
+  v mult-1 done       19h 56m ago│                                                                                             │
+  ? par-div review     19h 1m ago│                                                                                             │
+  ? par-max review     19h 1m ago│                                                                                             │
+  ? par-pow review     19h 1m ago│                                                                                             │
+  ? par-rev review     19h 1m ago│                                                                                             │
+  ? sub-1 review      19h 11m ago│                                                                                             │
+▾ v Archived (0)                 │                                                                                             │
+VIEWS                            │                                                                                             │
+  1 Overview                     │                                                                                             │
+▸ 2 Tasks                        │                                                                                             │
+  3 Agents                       │                                                                                             │
+  4 Providers                    │                                                                                             │
+  5 Review                       │                                                                                             │
+  6 Activity                     │                                                                                             │
+  7 Setup                        │                                                                                             │
+  8 Settings                     │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+                                 │                                                                                             │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : palette
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 232

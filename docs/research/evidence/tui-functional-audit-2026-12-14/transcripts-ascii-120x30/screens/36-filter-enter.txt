@@ -1,0 +1,22 @@
+DevWeft / Mission Control v0.1.0         ◐ 0 running · ◆ 0 review · ● 0 done · ✖ 0 failed demo ✖ unreachable 04:47:08 PM
+Discovery: 4 agent(s) installed · 2 gateway(s) · 2 local server(s) · Key vault: unavailable · locked · Recipes: 5 recip…
+PROJECT TREE                |Overview — architect session                                |NEXT ACTION
+demo                        |No tasks need you                                           |Nothing needs you
+? Architect · standby       |[tool] execute                                              |PROVIDERS
+▾ > Workers (0)             |[step] done                                                 |--
+▾ ? Waiting (0)             |[agent] All 26 tests pass. Owner note `p]6781` is non-acti… |RESOURCES
+▾ v Archived (0)            |[tool] shell git diff; git status --short                   |cpu   ████████░░ 85%
+VIEWS                       |[step] done                                                 |mem   ██████░░░░ 55%
+▸ 1 Overview                |[tool] shell git add power.js power.test.js && git commit … |workers cap 3↔1
+  2 Tasks                   |[step] done                                                 |disk  ███░░░░░░░ 31%
+  3 Agents                  |[tool] execute                                              |events ▆▆▆▆▆▆▆▄
+  4 Providers               |[step] done                                                 |Temp --
+  5 Review                  |[tool] execute                                              |RUNS
+  6 Activity                |[step] done                                                 |free 0
+  7 Setup                   |[tool] execute                                              |paid 0
+  8 Settings                |[step] done                                                 |agent time —
+                            |[agent] Task `audit-ready-1` completed and queued for revi… |LAST UPDATE
+                            |[step] done                                                 |7s ago
+                            |NEXT ACTION Nothing needs you                               |
+                            |                                                            |
+                            |

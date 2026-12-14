@@ -1,0 +1,30 @@
+DevWeft / Mission Control v0.1.0                           ◐1 ◆8 ●5 ✖0 demo · task/audit-ready-1 ● connected 04:42:21 PM
+Discovery: 4 agent(s) installed · 2 gateway(s) · 2 local server(s) · Key vault: unavailable · locked · Recipes: 5 recip…
+PROJECT TREE                │Overview — architect session
+demo                        │[task audit-ready-1] review the diff, then approve or reject
+? Architect · standby       │[task audit-ready-2] review the diff, then approve or reject
+◆ needs you (8)             │[task audit-ready-3] review the diff, then approve or reject
+▸ ? audit-ready-1 review 1… │[task par-div] review the diff, then approve or reject
+  ↳ attempt 1 · (no events… │[task par-max] review the diff, then approve or reject
+  ? audit-ready-2 review 1… │[task par-pow] review the diff, then approve or reject
+  ? audit-ready-3 review 1… │[task par-rev] review the diff, then approve or reject
+  ? par-div review 19h 18m… │[task sub-1] review the diff, then approve or reject
+  ? par-max review 19h 18m… │[tool] shell git add power.js power.test.js && git commit -m "fix(power): handle negative…
+  ? par-pow review 19h 18m… │[step] done
+  ? par-rev review 19h 18m… │[tool] execute
+  ? sub-1 review 19h 27m ago│[step] done
+▾ > Workers (1)             │[tool] execute
+  > audit-long-aaaaaaaaaaa… │[step] done
+▾ ? Waiting (13)            │[tool] execute
+▸ ? audit-ready-1 review 1… │[step] done
+  ↳ attempt 1 · (no events… │[agent] Task `audit-ready-1` completed and queued for review (`awaiting-review`). **Situa…
+  ? audit-ready-2 review 1… │[step] done
+  ? audit-ready-3 review 1… │conversation
+  v c-div done   19h 12m ago│ctrl   ready -> leased (eligible:omniroute/coding-free-fallback)
+  v c-max done   19h 12m ago│ctrl   leased -> running
+  v c-pow done   19h 12m ago│owner  p]6781
+  v c-rev done   19h 12m ago│worker Fixed power() negative-exponent bug, added 3 tests, npm test 26/26 pass, committed…
+  v mult-1 done  20h 13m ago│ctrl   running -> awaiting-review
+  ? par-div review 19h 18m… │NEXT ACTION Open 8 ready reviews
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f unfocus · 1–8 views · :…
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 1270

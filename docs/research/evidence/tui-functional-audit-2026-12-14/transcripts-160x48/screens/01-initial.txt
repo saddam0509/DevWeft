@@ -1,0 +1,16 @@
+DevWeft / Mission Control v0.1.0                                 ◐ 3 running · ◆ 6 review · ● 5 done · ✖ 0 failed demo · task/audit-long ● connected 04:25:47 PM
+PROJECT TREE                     │Overview — architect session                                                                 │NEXT ACTION
+demo                             │[task audit-ready-1] review the diff, then approve or reject                                 │Open 6 ready reviews
+? Architect · standby            │[task par-div] review the diff, then approve or reject                                       │PROVIDERS
+◆ needs you (6)                  │[task par-max] review the diff, then approve or reject                                       │--
+  ? audit-ready-1 review   2m ago│[task par-pow] review the diff, then approve or reject                                       │RESOURCES
+  ? par-div review     19h 1m ago│[task par-rev] review the diff, then approve or reject                                       │cpu   ████░░░░░░ 42% · load 3.36
+  ? par-max review     19h 1m ago│[task sub-1] review the diff, then approve or reject                                         │mem   ██████░░░░ 61%
+  ? par-pow review     19h 1m ago│✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa attempt refused · socket-… │workers cap ?↔?
+  ? par-rev review     19h 1m ago│✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa attempt refused · socket-… │disk  ███░░░░░░░ 31%
+  ? sub-1 review      19h 11m ago│✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa attempt refused · socket-… │events ▁▁▁▁▁▁▁▁▅█
+▾ > Workers (3)                  │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa attempt refused · socket-… │Temp --
+▸ > audit-long-aaaaaaaaaaaaaaaa… │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa attempt refused · socket-… │RUNS
+  ↳ omniroute/coding-free-fallb… │✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa attempt refused · socket-… │free 0
+  > audit-ready-2 running  2m ago│✖ audit-long-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa attempt refused · socket-… │paid 0
+40

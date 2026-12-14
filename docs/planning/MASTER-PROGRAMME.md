@@ -205,7 +205,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-U06 | Demo workspace seeder (UF-11) | U | P1 | none | Integrated (spec archived) | IMPL b5af5785 |
 | R-U05 | Spec: tui-mission-control-v2 (owner-approved mockup a44d176) | U | P1 | mockup approved 2026-12-15 | Spec merged | IMPL 840171dc |
 | R-U05b | Build: tui-mission-control-v2 (depends on R-U05 IMPL; reviewed with spec) | U | P1 | R-U05 IMPL | Queued (auto-dispatch) | IMPL 945dfbdb |
-| R-U08 | Docs: how tasks, projects and OpenSpec work (UF-12) | U | P2 | none | Queued (auto-dispatch) | IMPL 3072db76 |
+| R-U08 | Docs: how tasks, projects and OpenSpec work (UF-12) | U | P2 | none | Integrated | IMPL 3072db76 |
 
 
 ## 5. Owner-only items (consolidated)

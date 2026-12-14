@@ -76,7 +76,7 @@ Both are presentation settings stored per project. They never change permissions
 
 ### D8. Navigation and platforms
 
-Learn placement is decided by OA-27: a ninth area under an ADR-041 amendment, or a section under Knowledge (the default).
+Learn is its own top-level Web UI area, the ninth (owner decision 2026-12-14, OA-27; ADR-041 amendment 1; DESIGN §06).
 
 Checks shell out to git and the existing test runner, following ADR-023 path rules.
 
@@ -84,5 +84,5 @@ Checks shell out to git and the existing test runner, following ADR-023 path rul
 
 ## Open questions
 
-- OA-27: Learn placement and approval of the flagship text.
+- OA-27: owner approval of the flagship story text before it ships.
 - Whether professional assistance may skip a chapter's lesson content. The default is yes, but its checks still apply.

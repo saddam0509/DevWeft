@@ -16,7 +16,7 @@ DevWeft already has a learning layer (`learning-support`). This change adds the 
 - **Presets.** The Learn, Build and Engineer presets and the guided, collaborative and professional assistance levels change presentation only, never permissions, costs or checks.
 - **Offline and quota resilience.** Bundled chapters, fixtures and progress work with no network and no AI.
 - **Flagship mission `apartment-maintenance-001`, "A Better Place to Live".** It uses synthetic residents and messages, has ten chapters, and treats a local-first PWA as the reference path. Google Drive is used for backup only.
-- **Surfaces.** The Learn area holds missions in the Web UI (placement per OA-27), with a mission view in the TUI.
+- **Surfaces.** The Learn area (its own top-level area, owner decision 2026-12-14) holds missions in the Web UI, with a mission view in the TUI.
 
 ## Capabilities
 

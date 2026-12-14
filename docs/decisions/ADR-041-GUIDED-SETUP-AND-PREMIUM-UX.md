@@ -46,6 +46,16 @@ Release 0.1 works, but the first ten minutes are hard. A user must hand-edit JSO
 7. **Terminal mission control.** The Ink TUI becomes an adaptive multi-pane view: agents, task board, live log of the selected agent, provider health, an events ticker and a command palette, with mouse support and themes. It also gets a setup wizard in the terminal for headless machines. It keeps ADR-020's bounded memory.
 8. **Delivery (decision 6).** Work runs in parallel waves through the ADR-039 queue. Backend contracts are fixed first in [UX-API-CONTRACTS](../architecture/UX-API-CONTRACTS.md), so UI and backend workers proceed at the same time.
 
+## Amendment 1 (2026-12-14): Learn area
+
+The owner decided on 2026-12-14 that Learn is "It's own area" (OA-27). The Web UI navigation in DESIGN §06 therefore gains a ninth top-level area, **Learn**: missions, the mission view, research and portfolio ([learning-paths](../../openspec/changes/learning-paths/proposal.md), [plan](../planning/LEARNING-EXPANSION-PLAN.md)).
+
+- Learn sits after Knowledge.
+- In beginner grouping it can be promoted, but it never hides the other eight areas.
+- The TUI gets a matching mission view, not a new pane layout.
+
+All other decisions in this ADR are unchanged.
+
 ## Consequences
 
 - Three new web dependencies are bundled. The licence gate, third-party notices and SBOM cover them.

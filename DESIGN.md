@@ -106,6 +106,7 @@ Motion: hero woven-path reveal once (500–800ms), tab transition 180–240ms, s
 - Agents: active architect, standby priority, workers, session output, resource use, lifecycle, archived history.
 - Providers: connection checks, models, eligibility, cost policy, quota reset, evidence freshness, no secret display.
 - Knowledge: search, code graph, skills/plugins, approvals and source provenance.
+- Learn: missions, current chapter, research, mentor, evidence checklist and portfolio (ADR-041 amendment 1, owner 2026-12-14).
 - Activity: audit trail, events, logs, filters, evidence export.
 - Settings: setup/doctor, roles, policies, security, appearance, diagnostics and version.
 

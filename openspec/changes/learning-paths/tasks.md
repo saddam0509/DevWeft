@@ -1,6 +1,6 @@
 ## 0. Owner decisions before implementation
 
-- [ ] 0.1 OA-27: Learn area placement (ADR-041 amendment or under Knowledge)
+- [x] 0.1 OA-27: Learn is its own area (owner 2026-12-14; ADR-041 amendment 1)
 - [ ] 0.2 OA-27: owner approves the flagship story text and stakeholder briefs
 
 ## 1. Mission core

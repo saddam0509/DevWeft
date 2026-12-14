@@ -197,7 +197,7 @@ The system SHALL NOT include merit scoring in `eligible()`; DW-008 merit ranking
 - **THEN** `eligible()` reports `denied` regardless of merit
 
 ### Requirement: Reviewed local overlay file is user-level, owner-only and fail-closed
-DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-overlay.json`, never a project; SHALL write it only after explicit UI or CLI confirmation; and SHALL use an entry as owner-reviewed evidence (access, price, limit, tools, listing, trains-on-prompts), which wins over stored catalogue or overlay-row evidence for every field the entry states, with stored rows rebuilt from the file on `serve` start and reload. It SHALL refuse the whole file (no overlay candidates; `doctor` fails) if it is not owner-only or valid, lacks `reviewedBy`/`reviewedAt`/`evidence`, or declares a gateway route. (ADR-021/038/041; DW-006/023)
+DevWeft SHALL read reviewed overlay entries only from the user-level `reviewed-overlay.json`, written only after explicit UI/CLI confirmation. Each stated field (access, price, limit, tools, listing, trains-on-prompts) wins over stored evidence; stored rows are rebuilt from the file at `serve` start and reload. The whole file SHALL be refused (no overlay candidates; `doctor` fails) if not owner-only or valid, missing `reviewedBy`/`reviewedAt`/`evidence`, or naming a gateway route. (ADR-021/041)
 
 #### Scenario: Owner-only reviewed entry makes an allowed runner eligible
 - **WHEN** the owner-only file has a reviewed `local` entry with zero cost for a runner in `allowedRunners`

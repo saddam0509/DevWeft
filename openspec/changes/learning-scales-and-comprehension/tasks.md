@@ -1,0 +1,76 @@
+# Tasks
+
+## 0. Traceability (brief §8 EDU ids + §7 → requirements)
+
+| ID | Requirement in this delta |
+|---|---|
+| EDU-02 (three scales) | Three scales compose over one primitive set |
+| EDU-06 (PRIMM comprehension); AC-22 | Comprehension follows Predict–Run–Investigate–Modify–Make |
+| EDU-06 (contextual exercises from actual project code) | Comprehension works on a copy of the learner's code |
+| EDU-12 (CS fundamentals embedded in projects) | CS fundamentals are embedded in project work |
+| EDU-13 (professional productivity) | Professional skills use scratch workspaces and validated commands |
+| EDU-02/EDU-06 checking; AC-19 | Every scale activity is checked only at the sandbox floor |
+| AC-15, AC-20 (offline/quota); product-evidence cap | Evidence, assistance and assessment rules hold at every scale |
+| AC-42 (evidence-linked trail) | Three scales requirement, one-of-each scenario |
+
+PRD trace: DW-026 (interactive learning paths, extended), DW-025 (host-reviewed operations),
+DW-022 (audit trail), DW-021 (student accessibility), DW-023 (free-only, local-first). ADRs:
+ADR-013, ADR-017, ADR-021, ADR-022, ADR-023, ADR-028, ADR-041 (relies on ADR-026, ADR-035 as
+implemented). Siblings referenced, never restated: `learning-paths`,
+`learning-primitives-and-progress`, `learning-assessment-portfolio`,
+`pack-manifest-and-compatibility` (R-Q01), `pack-trust-boundaries` (R-Q03).
+
+## 1. Specification (this change)
+
+- [x] 1.1 Create the change with proposal, design (incl. the sibling overlap table) and the
+  ADDED-requirements delta on `learning-paths` covering the three scales, PRIMM comprehension
+  (including prediction-before-fixture and copy-based workspaces), project-embedded CS
+  fundamentals, scratch-based professional productivity, sandbox-floor checking and the
+  inherited evidence/assistance/assessment rules; verify
+  `openspec validate learning-scales-and-comprehension --strict` passes
+- [x] 1.2 Verify every requirement cites a PRD/ADR id, is at most 500 characters, and carries
+  at least one deterministic scenario; verify `openspec validate --all --strict` passes
+
+## 2. Scale metadata and PRIMM protocol (implementation, after `learning-primitives-and-progress`)
+
+- [ ] 2.1 Scale declarations (`challenge`/`lab`/`mission`) in the primitive loaders and
+  instance records: advisory estimate stored/displayed, never an input to progress; verify
+  tests cover one-of-each-scale on the shared lifecycle and the estimate-never-moves-progress
+  scenarios
+- [ ] 2.2 PRIMM exercise composition (prediction question → host-reviewed fixture →
+  reflection → modify → make-variation) with per-step evidence records; verify tests cover
+  prediction-before-run (AC-22), explain/modify/make evidence and the missing-step scenario
+- [ ] 2.3 Exercise workspace copies: chosen project code copied into a disposable workspace,
+  explicit learner apply for variations, reset discards workspace only; verify tests cover
+  byte-identical project after modify, source-linked evidence and reset isolation
+
+## 3. Fundamentals, productivity skills and floor checking (implementation)
+
+- [ ] 3.1 Project-linked CS-fundamentals exercises (code/SQL/algorithm) with explanation,
+  host-reviewed test over the exercise copy and optional deeper study; verify tests cover
+  the linked-exercise and detached-theory scenarios
+- [ ] 3.2 Scratch-workspace professional-skills exercises (terminal/Git/editor-debugger)
+  with validated commands and per-platform variants or labelled unavailable steps; verify
+  tests cover the Git-conflict scratch lab, validated-command checks and the platform
+  alternative scenario, with real repositories untouched
+- [ ] 3.3 Sandbox-floor enforcement for every scale activity (runners L1 / validators L2, no
+  L0 fallback, missing interpreter refused without download): verify tests cover AC-19
+  refusal, missing-runtime refusal and pack-code refusal at load (R-Q03 scenarios)
+
+## 4. Validation and handover
+
+- [ ] 4.1 Run `openspec validate learning-scales-and-comprehension --strict` and
+  `openspec validate --all --strict`; verify both pass
+- [ ] 4.2 Run `npm run check` and the runtime tests; verify green before archive
+- [ ] 4.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`, then
+  `learning-assessment-portfolio`, then this change, so the composed living spec validates;
+  the lead architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md after integration
+
+## Workflow follow-up
+
+- Implement after `learning-primitives-and-progress` is implemented and the Web UI/TUI
+  owner-acceptance gate clears (LEARNING-EXPANSION-PLAN §3a sequencing).
+- OA-29..OA-32 and OA-34..OA-36 remain owner decisions (design.md Open questions); none is
+  decided here and none blocks this spec. OA-33 decided 2026-12-14: Group A runtimes are
+  optional packs passing the licence gate (R-N19), Group B is detect-only, Group C is
+  sandbox-only, Group D is refused — see design.md.

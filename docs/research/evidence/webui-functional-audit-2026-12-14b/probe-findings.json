@@ -1,0 +1,839 @@
+{
+  "results": [
+    {
+      "check": "Accounts",
+      "vp": "1440-dark",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\" hasTable=false",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Models",
+      "vp": "1440-dark",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search",
+      "vp": "1440-dark",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search submit \"sql\"",
+      "vp": "1440-dark",
+      "detail": "Skip to main content DevWeft / demo ● Connected Search / commands ⌘K Shortcut: Control or Command plus K Light WORKSPACE Overview Projects Tasks & reviews Agents Providers Knowledge Activity Settings Search Skills Plugins Recipes KNOWLEDGE / SEARCH Knowledge search QUERY KIND All kinds doc spec adr ",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Skill registry",
+      "vp": "1440-dark",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Skill registry confirm open->cancel",
+      "vp": "1440-dark",
+      "detail": "clicked \"Mark verified\"; dialog=\"no-dialog\"",
+      "verdict": "NO-CONFIRM?"
+    },
+    {
+      "check": "Architect leadership",
+      "vp": "1440-dark",
+      "detail": "nav=sidebar; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Leadership editor confirm open->cancel",
+      "vp": "1440-dark",
+      "detail": "no-move-up; save-dialog=\"no-dialog\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "Settings Security",
+      "vp": "1440-dark",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Device",
+      "vp": "1440-dark",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Local models",
+      "vp": "1440-dark",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail open",
+      "vp": "1440-dark",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Git & GitHub",
+      "vp": "1440-dark",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Onboarding",
+      "vp": "1440-dark",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Danger zone",
+      "vp": "1440-dark",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task sheet open",
+      "vp": "1440-dark",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task lifecycle confirm open->cancel",
+      "vp": "1440-dark",
+      "detail": "no lifecycle buttons for this task state",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-05/11 header target sizes",
+      "vp": "1440-dark",
+      "detail": "moreHeader=0x0 themeToggle=67x40 \"Switch to light theme\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-09 provider Test size",
+      "vp": "1440-dark",
+      "detail": "41x40 \"Test OmniRoute\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-16 Manage keys size",
+      "vp": "1440-dark",
+      "detail": "96x40",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-07 history chip size",
+      "vp": "1440-dark",
+      "detail": "40x40 \"6 h\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-17 New task dialog focus return",
+      "vp": "1440-dark",
+      "detail": "dialog=\"New task Pick a template to pre-fill the draft, then create it. Template Blank task Bug fix — Fix a reported defect: rep\" focusAfterCancel=BUTTON \"New task\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "WD-20 metric card",
+      "vp": "1440-dark",
+      "detail": "heading before=\"DevWeft\" after=\"DevWeft\"",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "WD-19 rapid-switch HTTP",
+      "vp": "1440-dark",
+      "detail": "new>=400 during rapid switch: []",
+      "verdict": "PASS"
+    },
+    {
+      "check": "keyboard Tab pass",
+      "vp": "1440-dark",
+      "detail": "24 stops; first: Projects | Tasks & reviews | Agents | Providers | Knowledge | Activity | Settings | Verified: 5/10",
+      "verdict": "PASS"
+    },
+    {
+      "check": "light-pass theme",
+      "vp": "1440-light",
+      "detail": "toggleClicked=true data-theme=light",
+      "verdict": "PASS"
+    },
+    {
+      "check": "Accounts",
+      "vp": "1440-light",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\" hasTable=false",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Models",
+      "vp": "1440-light",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search",
+      "vp": "1440-light",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search submit \"sql\"",
+      "vp": "1440-light",
+      "detail": "Skip to main content DevWeft / demo ● Connected Search / commands ⌘K Shortcut: Control or Command plus K Dark WORKSPACE Overview Projects Tasks & reviews Agents Providers Knowledge Activity Settings Search Skills Plugins Recipes KNOWLEDGE / SEARCH Knowledge search QUERY KIND All kinds doc spec adr t",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Skill registry",
+      "vp": "1440-light",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Skill registry confirm open->cancel",
+      "vp": "1440-light",
+      "detail": "clicked \"Mark verified\"; dialog=\"no-dialog\"",
+      "verdict": "NO-CONFIRM?"
+    },
+    {
+      "check": "Architect leadership",
+      "vp": "1440-light",
+      "detail": "nav=sidebar; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Leadership editor confirm open->cancel",
+      "vp": "1440-light",
+      "detail": "no-move-up; save-dialog=\"no-dialog\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "Settings Security",
+      "vp": "1440-light",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Device",
+      "vp": "1440-light",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Local models",
+      "vp": "1440-light",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail open",
+      "vp": "1440-light",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Git & GitHub",
+      "vp": "1440-light",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Onboarding",
+      "vp": "1440-light",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Danger zone",
+      "vp": "1440-light",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task sheet open",
+      "vp": "1440-light",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task lifecycle confirm open->cancel",
+      "vp": "1440-light",
+      "detail": "no lifecycle buttons for this task state",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-05/11 header target sizes",
+      "vp": "1440-light",
+      "detail": "moreHeader=0x0 themeToggle=65x40 \"Switch to dark theme\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-09 provider Test size",
+      "vp": "1440-light",
+      "detail": "41x40 \"Test OmniRoute\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-16 Manage keys size",
+      "vp": "1440-light",
+      "detail": "96x40",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-07 history chip size",
+      "vp": "1440-light",
+      "detail": "40x40 \"6 h\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-17 New task dialog focus return",
+      "vp": "1440-light",
+      "detail": "dialog=\"New task Pick a template to pre-fill the draft, then create it. Template Blank task Bug fix — Fix a reported defect: rep\" focusAfterCancel=BUTTON \"New task\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "WD-20 metric card",
+      "vp": "1440-light",
+      "detail": "heading before=\"DevWeft\" after=\"DevWeft\"",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "WD-19 rapid-switch HTTP",
+      "vp": "1440-light",
+      "detail": "new>=400 during rapid switch: []",
+      "verdict": "PASS"
+    },
+    {
+      "check": "keyboard Tab pass",
+      "vp": "1440-light",
+      "detail": "24 stops; first: Projects | Tasks & reviews | Agents | Providers | Knowledge | Activity | Settings | Verified: 5/10",
+      "verdict": "PASS"
+    },
+    {
+      "check": "Accounts",
+      "vp": "1024",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\" hasTable=false",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Models",
+      "vp": "1024",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search",
+      "vp": "1024",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search submit \"sql\"",
+      "vp": "1024",
+      "detail": "Skip to main content DevWeft / demo ● Connected Search / commands ⌘K Shortcut: Control or Command plus K Light WORKSPACE Overview Projects Tasks & reviews Agents Providers Knowledge Activity Settings Search Skills Plugins Recipes KNOWLEDGE / SEARCH Knowledge search QUERY KIND All kinds doc spec adr ",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Skill registry",
+      "vp": "1024",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Skill registry confirm open->cancel",
+      "vp": "1024",
+      "detail": "clicked \"Mark verified\"; dialog=\"no-dialog\"",
+      "verdict": "NO-CONFIRM?"
+    },
+    {
+      "check": "Architect leadership",
+      "vp": "1024",
+      "detail": "nav=sidebar; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Leadership editor confirm open->cancel",
+      "vp": "1024",
+      "detail": "no-move-up; save-dialog=\"no-dialog\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "Settings Security",
+      "vp": "1024",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Device",
+      "vp": "1024",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Local models",
+      "vp": "1024",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail open",
+      "vp": "1024",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Git & GitHub",
+      "vp": "1024",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Onboarding",
+      "vp": "1024",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Danger zone",
+      "vp": "1024",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task sheet open",
+      "vp": "1024",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task lifecycle confirm open->cancel",
+      "vp": "1024",
+      "detail": "no lifecycle buttons for this task state",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-05/11 header target sizes",
+      "vp": "1024",
+      "detail": "moreHeader=0x0 themeToggle=67x40 \"Switch to light theme\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-09 provider Test size",
+      "vp": "1024",
+      "detail": "41x40 \"Test OmniRoute\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-16 Manage keys size",
+      "vp": "1024",
+      "detail": "96x40",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-07 history chip size",
+      "vp": "1024",
+      "detail": "40x40 \"6 h\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-17 New task dialog focus return",
+      "vp": "1024",
+      "detail": "dialog=\"New task Pick a template to pre-fill the draft, then create it. Template Blank task Bug fix — Fix a reported defect: rep\" focusAfterCancel=BUTTON \"New task\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "WD-20 metric card",
+      "vp": "1024",
+      "detail": "heading before=\"DevWeft\" after=\"DevWeft\"",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "WD-19 rapid-switch HTTP",
+      "vp": "1024",
+      "detail": "new>=400 during rapid switch: []",
+      "verdict": "PASS"
+    },
+    {
+      "check": "keyboard Tab pass",
+      "vp": "1024",
+      "detail": "24 stops; first: Projects | Tasks & reviews | Agents | Providers | Knowledge | Activity | Settings | Verified: 5/10",
+      "verdict": "PASS"
+    },
+    {
+      "check": "Accounts",
+      "vp": "768",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\" hasTable=false",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Models",
+      "vp": "768",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search",
+      "vp": "768",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search submit \"sql\"",
+      "vp": "768",
+      "detail": "Skip to main content DevWeft / demo ● Connected Search / commands ⌘K Shortcut: Control or Command plus K Light WORKSPACE Overview Projects Tasks & reviews Agents Providers Knowledge Activity Settings Search Skills Plugins Recipes KNOWLEDGE / SEARCH Knowledge search QUERY KIND All kinds doc spec adr ",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Skill registry",
+      "vp": "768",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Skill registry confirm open->cancel",
+      "vp": "768",
+      "detail": "clicked \"Mark verified\"; dialog=\"no-dialog\"",
+      "verdict": "NO-CONFIRM?"
+    },
+    {
+      "check": "Architect leadership",
+      "vp": "768",
+      "detail": "nav=sidebar; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Leadership editor confirm open->cancel",
+      "vp": "768",
+      "detail": "no-move-up; save-dialog=\"no-dialog\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "Settings Security",
+      "vp": "768",
+      "detail": "nav=sidebar; tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Device",
+      "vp": "768",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Local models",
+      "vp": "768",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail open",
+      "vp": "768",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Git & GitHub",
+      "vp": "768",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Onboarding",
+      "vp": "768",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Danger zone",
+      "vp": "768",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task sheet open",
+      "vp": "768",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task lifecycle confirm open->cancel",
+      "vp": "768",
+      "detail": "no lifecycle buttons for this task state",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-05/11 header target sizes",
+      "vp": "768",
+      "detail": "moreHeader=0x0 themeToggle=67x40 \"Switch to light theme\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-09 provider Test size",
+      "vp": "768",
+      "detail": "41x40 \"Test OmniRoute\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-16 Manage keys size",
+      "vp": "768",
+      "detail": "96x40",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-07 history chip size",
+      "vp": "768",
+      "detail": "40x40 \"6 h\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-17 New task dialog focus return",
+      "vp": "768",
+      "detail": "dialog=\"New task Pick a template to pre-fill the draft, then create it. Template Blank task Bug fix — Fix a reported defect: rep\" focusAfterCancel=BUTTON \"New task\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "WD-20 metric card",
+      "vp": "768",
+      "detail": "heading before=\"DevWeft\" after=\"DevWeft\"",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "WD-19 rapid-switch HTTP",
+      "vp": "768",
+      "detail": "new>=400 during rapid switch: []",
+      "verdict": "PASS"
+    },
+    {
+      "check": "keyboard Tab pass",
+      "vp": "768",
+      "detail": "24 stops; first: Projects | Tasks & reviews | Agents | Providers | Knowledge | Activity | Settings | Verified: 5/10",
+      "verdict": "PASS"
+    },
+    {
+      "check": "Accounts",
+      "vp": "390",
+      "detail": "nav=palette(Providers Providers / Connections); tab=tab; heading=\"DevWeft\" hasTable=false",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Models",
+      "vp": "390",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search",
+      "vp": "390",
+      "detail": "nav=palette(Recipes Knowledge / Recipes); tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Knowledge Search submit \"sql\"",
+      "vp": "390",
+      "detail": "Skip to main content DevWeft / demo Search Skills Plugins Recipes KNOWLEDGE / SEARCH Knowledge search QUERY KIND All kinds doc spec adr task code Search No matches for “sql” Try different words, or widen the kind filter. Overview Projects Tasks & reviews Agents More",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "Skill registry",
+      "vp": "390",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Skill registry confirm open->cancel",
+      "vp": "390",
+      "detail": "clicked \"Mark verified\"; dialog=\"no-dialog\"",
+      "verdict": "NO-CONFIRM?"
+    },
+    {
+      "check": "Architect leadership",
+      "vp": "390",
+      "detail": "nav=palette(Agents Agents / Workers); heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Leadership editor confirm open->cancel",
+      "vp": "390",
+      "detail": "no-move-up; save-dialog=\"no-dialog\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "Settings Security",
+      "vp": "390",
+      "detail": "nav=palette(Setup Settings / Setup); tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Device",
+      "vp": "390",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Settings Local models",
+      "vp": "390",
+      "detail": "tab=tab; heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail open",
+      "vp": "390",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Git & GitHub",
+      "vp": "390",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Onboarding",
+      "vp": "390",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Project detail › Danger zone",
+      "vp": "390",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task sheet open",
+      "vp": "390",
+      "detail": "heading=\"DevWeft\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "Task lifecycle confirm open->cancel",
+      "vp": "390",
+      "detail": "no lifecycle buttons for this task state",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-05/11 header target sizes",
+      "vp": "390",
+      "detail": "moreHeader=44x44 themeToggle=0x0 \"Switch to light theme\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-09 provider Test size",
+      "vp": "390",
+      "detail": "44x44 \"Test OmniRoute\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-16 Manage keys size",
+      "vp": "390",
+      "detail": "96x44",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-07 history chip size",
+      "vp": "390",
+      "detail": "44x44 \"6 h\"",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-01 timeline at 390",
+      "vp": "390",
+      "detail": "pageOverflow=false beyondViewport=[history-svg right=976 | history-tick right=581 | history-tick right=786 | history-tick right=968] innerScrollers=[history-scroll sw=960 cw=358]",
+      "verdict": "INFO"
+    },
+    {
+      "check": "WD-17 New task dialog focus return",
+      "vp": "390",
+      "detail": "dialog=\"New task Pick a template to pre-fill the draft, then create it. Template Blank task Bug fix — Fix a reported defect: rep\" focusAfterCancel=BUTTON \"New task\"",
+      "verdict": "PASS"
+    },
+    {
+      "check": "WD-20 metric card",
+      "vp": "390",
+      "detail": "heading before=\"DevWeft\" after=\"DevWeft\"",
+      "verdict": "CHECK"
+    },
+    {
+      "check": "WD-19 rapid-switch HTTP",
+      "vp": "390",
+      "detail": "new>=400 during rapid switch: []",
+      "verdict": "PASS"
+    },
+    {
+      "check": "keyboard Tab pass",
+      "vp": "390",
+      "detail": "24 stops; first: Verified: 5/10 | Running: 0 | Review: 5 | Plan: 0 tasks | Implement: 0 tasks | Review: 5 tasks | Open task c-rev | Open task c-max",
+      "verdict": "PASS"
+    }
+  ],
+  "screenshots": [
+    "probe-101-accounts-1440-dark.png",
+    "probe-102-models-1440-dark.png",
+    "probe-103-knowledge-search-1440-dark.png",
+    "probe-104-skills-1440-dark.png",
+    "probe-105-leadership-1440-dark.png",
+    "probe-106-security-1440-dark.png",
+    "probe-107-device-1440-dark.png",
+    "probe-108-local-models-1440-dark.png",
+    "probe-109-project-detail-overview-1440-dark.png",
+    "probe-110-project-detail-git-github-1440-dark.png",
+    "probe-111-project-detail-onboarding-1440-dark.png",
+    "probe-112-project-detail-danger-zone-1440-dark.png",
+    "probe-113-task-sheet-1440-dark.png",
+    "probe-114-keyboard-1440-dark.png",
+    "probe-115-accounts-1440-light.png",
+    "probe-116-models-1440-light.png",
+    "probe-117-knowledge-search-1440-light.png",
+    "probe-118-skills-1440-light.png",
+    "probe-119-leadership-1440-light.png",
+    "probe-120-security-1440-light.png",
+    "probe-121-device-1440-light.png",
+    "probe-122-local-models-1440-light.png",
+    "probe-123-project-detail-overview-1440-light.png",
+    "probe-124-project-detail-git-github-1440-light.png",
+    "probe-125-project-detail-onboarding-1440-light.png",
+    "probe-126-project-detail-danger-zone-1440-light.png",
+    "probe-127-task-sheet-1440-light.png",
+    "probe-128-keyboard-1440-light.png",
+    "probe-129-accounts-1024.png",
+    "probe-130-models-1024.png",
+    "probe-131-knowledge-search-1024.png",
+    "probe-132-skills-1024.png",
+    "probe-133-leadership-1024.png",
+    "probe-134-security-1024.png",
+    "probe-135-device-1024.png",
+    "probe-136-local-models-1024.png",
+    "probe-137-project-detail-overview-1024.png",
+    "probe-138-project-detail-git-github-1024.png",
+    "probe-139-project-detail-onboarding-1024.png",
+    "probe-140-project-detail-danger-zone-1024.png",
+    "probe-141-task-sheet-1024.png",
+    "probe-142-keyboard-1024.png",
+    "probe-143-accounts-768.png",
+    "probe-144-models-768.png",
+    "probe-145-knowledge-search-768.png",
+    "probe-146-skills-768.png",
+    "probe-147-leadership-768.png",
+    "probe-148-security-768.png",
+    "probe-149-device-768.png",
+    "probe-150-local-models-768.png",
+    "probe-151-project-detail-overview-768.png",
+    "probe-152-project-detail-git-github-768.png",
+    "probe-153-project-detail-onboarding-768.png",
+    "probe-154-project-detail-danger-zone-768.png",
+    "probe-155-task-sheet-768.png",
+    "probe-156-keyboard-768.png",
+    "probe-157-accounts-390.png",
+    "probe-158-models-390.png",
+    "probe-159-knowledge-search-390.png",
+    "probe-160-skills-390.png",
+    "probe-161-leadership-390.png",
+    "probe-162-security-390.png",
+    "probe-163-device-390.png",
+    "probe-164-local-models-390.png",
+    "probe-165-project-detail-overview-390.png",
+    "probe-166-project-detail-git-github-390.png",
+    "probe-167-project-detail-onboarding-390.png",
+    "probe-168-project-detail-danger-zone-390.png",
+    "probe-169-task-sheet-390.png",
+    "probe-170-wd01-workers-390.png",
+    "probe-171-keyboard-390.png"
+  ]
+}

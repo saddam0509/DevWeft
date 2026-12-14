@@ -99,14 +99,14 @@ export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTas
     if (template) setFields((prev) => fillFieldsFromTemplate(template, prev));
   }, [templates]);
 
-  const onSubmit = useCallback(async () => {
+  const submit = useCallback(async (asDraft: boolean) => {
     if (submittingRef.current) return; // one create in flight, never two
     const id = fields.id.trim() !== '' ? fields.id.trim() : generateTaskId(fields.title, String(Date.now()).slice(-6));
     const effective: NewTaskFields = { ...fields, id };
     submittingRef.current = true;
     setSubmitting(true);
     setError(null);
-    const result = await createTask(newTaskBody(projectId, effective));
+    const result = await createTask(newTaskBody(projectId, effective, asDraft ? { draftHeld: true } : undefined));
     submittingRef.current = false;
     setSubmitting(false);
     if (result.ok) {
@@ -128,7 +128,8 @@ export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTas
         error={error}
         onFieldChange={onFieldChange}
         onTemplateChange={onTemplateChange}
-        onSubmit={() => void onSubmit()}
+        onSubmit={() => void submit(false)}
+        onSaveDraft={() => void submit(true)}
         onClose={onClose}
       />
     </div>

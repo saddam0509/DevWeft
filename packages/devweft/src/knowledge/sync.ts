@@ -140,6 +140,10 @@ export function syncIndex(
         counts.removed += 1;
       }
     }
+    // R-K20 F5: durable last-sync marker (additive meta key, no layout
+    // bump) so `synced()`/`documentCount()` can report honestly.
+    db.prepare('INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run('last-sync-at', String(Date.now()));
     db.exec('COMMIT');
   } catch (err) {
     try {

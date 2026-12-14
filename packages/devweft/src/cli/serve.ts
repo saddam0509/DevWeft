@@ -1484,6 +1484,8 @@ export class ServeHandler implements TaskCommandHandler {
   private readonly repositories: Record<string, string>;
   /** M3-02: the controller-owned knowledge index, constructed lazily. */
   private knowledgeIdx: KnowledgeIndex | undefined;
+  /** R-K20 F5 watermark: store event ids already considered for completion syncs. */
+  private knowledgeSyncWatermark = 0;
   /**
    * M3-08 (ADR-024): configured external skill scanners for the owner add
    * surface. Empty until a scanner-install surface exists: the add path
@@ -2559,6 +2561,9 @@ export class ServeHandler implements TaskCommandHandler {
     // leased first); the hold itself lands in the tracked run on finish.
     this.startPendingEgmReviews();
     this.controller.tick();
+    // R-K20 F5 (ADR-025): keep the knowledge index fresh after task
+    // completion. One incremental sync per project per tick, best-effort.
+    this.syncKnowledgeAfterCompletions();
     this.recordRoleBlocking();
     // Tasks that left `ready` (leased/blocked/…) reset their dedupe so
     // a later ready-generation is reviewed again. The reset is
@@ -2873,6 +2878,11 @@ export class ServeHandler implements TaskCommandHandler {
   /** Register a project discovered at startup (seeding) without a task row. */
   registerProject(projectId: string): void {
     this.ensureProject(projectId);
+    // R-K20 F5: a seeded project becomes searchable on serve start
+    // without a manual sync (best-effort; see D2).
+    if (this.repositories[projectId] !== undefined) {
+      this.syncKnowledgeBestEffort(projectId, 'manual');
+    }
   }
 
   /**
@@ -2906,10 +2916,70 @@ export class ServeHandler implements TaskCommandHandler {
    * delegates to the handler's current index on every call, so closing
    * and reopening the index never leaves a consumer holding a dead port.
    */
-  knowledgeSearchSeam(): { search(input: { projectId: string; query: string; limit?: number }): Array<{ path: string; kind: string; snippet: string; score: number }> } {
+  knowledgeSearchSeam(): { search(input: { projectId: string; query: string; limit?: number }): Array<{ path: string; kind: string; snippet: string; score: number }>; synced(projectId: string): boolean; documentCount(projectId: string): number } {
     return {
       search: (input) => this.knowledgeIndex().search(input),
+      // R-K20 F5: honest empty-state signal for the API route/web view.
+      synced: (projectId) => this.knowledgeIndex().synced(projectId),
+      documentCount: (projectId) => this.knowledgeIndex().documentCount(projectId),
     };
+  }
+
+  /**
+   * R-K20 F5 completion freshness (design D4): after each tick, find
+   * projects whose tasks newly reached `awaiting-review` (the
+   * worker-completion state) since the last pass and sync each once.
+   * Best-effort: failures record `knowledge.sync-failed` and the tick
+   * continues.
+   */
+  private syncKnowledgeAfterCompletions(): void {
+    try {
+      const completed = new Set<string>();
+      // One pass over only the events since the watermark; the
+      // watermark advances in the same loop (max id seen), so the
+      // scan stays incremental without a second full walk.
+      for (const projectId of this.projects.keys()) {
+        for (const e of this.store.listEvents({ projectId, afterId: this.knowledgeSyncWatermark })) {
+          if (e.id > this.knowledgeSyncWatermark) this.knowledgeSyncWatermark = e.id;
+          if (e.kind !== 'transition') continue;
+          const p = (e.payload ?? {}) as { to?: unknown };
+          if (p.to === 'awaiting-review') completed.add(projectId);
+        }
+      }
+      for (const projectId of completed) {
+        if (this.repositories[projectId] !== undefined) {
+          this.syncKnowledgeBestEffort(projectId, 'task-completed');
+        }
+      }
+    } catch {
+      // Freshness wiring must never stall the scheduler tick.
+    }
+  }
+
+  /**
+   * Best-effort knowledge sync trigger (R-K20 F5, ADR-025): sync runs
+   * in the controller process; a failure is recorded as
+   * `knowledge.sync-failed` and never breaks registration or a tick.
+   */
+  private syncKnowledgeBestEffort(projectId: string, reason: 'manual' | 'task-completed'): void {
+    try {
+      const counts = this.knowledgeIndex().sync(projectId, { reason });
+      this.store.appendEvent({
+        projectId,
+        kind: 'knowledge.synced',
+        actor: 'serve',
+        payload: { reason, ...counts },
+      });
+    } catch (err) {
+      try {
+        this.store.appendEvent({
+          projectId,
+          kind: 'knowledge.sync-failed',
+          actor: 'serve',
+          payload: { reason, error: err instanceof Error ? err.message : String(err) },
+        });
+      } catch { /* store closing: the caller still proceeds */ }
+    }
   }
 
   /** Close the knowledge index (idempotent; a fresh one is built on demand). */
@@ -3476,6 +3546,12 @@ export class ServeHandler implements TaskCommandHandler {
           branch: typeof body.branch === 'string' ? body.branch : undefined,
           baseRef: typeof body.baseRef === 'string' ? body.baseRef : undefined,
         });
+        // R-K20 F6: "Save as draft" applies the held marker in the same
+        // request, so no tick can promote the task between create and
+        // hold (the Web-UI edit race). Controller createTask is untouched.
+        if (body.draftHeld === true) {
+          this.controller.holdDraft(task.id, this.actor);
+        }
         return { status: 201, body: { task: serializeTask(task) } };
       }
 
@@ -3614,6 +3690,16 @@ export class ServeHandler implements TaskCommandHandler {
           }
           case 'release-hold': {
             const moved = this.controller.releaseHold(taskId, this.actor);
+            return { status: 200, body: { task: serializeTask(moved, this.store) } };
+          }
+          case 'hold-draft': {
+            // R-K20 F6: draft stays draft under the draft-held marker;
+            // the scheduler withholds promotion until mark-ready.
+            const moved = this.controller.holdDraft(taskId, this.actor);
+            return { status: 200, body: { task: serializeTask(moved, this.store) } };
+          }
+          case 'mark-ready': {
+            const moved = this.controller.markReady(taskId, this.actor);
             return { status: 200, body: { task: serializeTask(moved, this.store) } };
           }
           case 'pause': {
@@ -4359,6 +4445,9 @@ export class ServeHandler implements TaskCommandHandler {
     }
     this.repositories[id] = canonical;
     this.ensureProject(id);
+    // R-K20 F5: index on registration so the project is searchable
+    // immediately after the 201 (best-effort; never fails registration).
+    this.syncKnowledgeBestEffort(id, 'manual');
     return { status: 201, body: { project: row } };
   }
 

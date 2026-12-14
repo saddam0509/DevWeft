@@ -57,6 +57,8 @@ function makeFixture(opts: {
     search: (input) => rawIndex.search(input),
     sync: (id, o) => { syncs.push(id); return rawIndex.sync(id, o); },
     rebuild: (id) => rawIndex.rebuild(id),
+    synced: (id) => rawIndex.synced(id),
+    documentCount: (id) => rawIndex.documentCount(id),
     close: () => rawIndex.close(),
   };
   const ghCalls: string[][] = [];

@@ -27,7 +27,7 @@ test('taskActions matrix matches design §6 for every status', async () => {
   const acts = (status: string, opts?: { attempt?: number }) =>
     taskActions(status, ['local'], opts).map((a) => a.action);
 
-  assert.deepEqual(acts('draft'), ['edit', 'cancel', 'delete']);
+  assert.deepEqual(acts('draft'), ['mark-ready', 'edit', 'cancel', 'delete']);
   assert.deepEqual(acts('ready'), ['hold', 'edit', 'cancel']);
   assert.deepEqual(acts('blocked'), ['release-hold', 'edit', 'cancel']);
   assert.deepEqual(acts('checkpointed'), ['cancel', 'resume']);

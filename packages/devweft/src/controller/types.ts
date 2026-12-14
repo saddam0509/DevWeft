@@ -312,6 +312,18 @@ export interface Controller {
   /** blocked -> ready only when the latest blocked reason starts with `owner-hold`. */
   releaseHold(taskId: string, actor: string): TaskRow;
   /**
+   * rk20 F6: draft only. Appends a `task-command` `{command:'hold-draft',
+   * reason:'draft-held'}` marker (no status change) that withholds tick
+   * phase-2 promotion until `markReady` clears it.
+   */
+  holdDraft(taskId: string, actor: string): TaskRow;
+  /**
+   * rk20 F6: draft only. Appends `{command:'mark-ready'}` clearing the
+   * held marker; the next tick promotes via the unchanged draft->ready
+   * edge when complete (incomplete drafts stay draft).
+   */
+  markReady(taskId: string, actor: string): TaskRow;
+  /**
    * running -> checkpointed (owner pause). Serve stops the live attempt
    * first (dispatch seam); `lease` fenceds when a live lease is passed.
    * Without a running state this refuses 409.

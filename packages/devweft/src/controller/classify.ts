@@ -13,6 +13,8 @@ import type { QueueClassification, QueueClassificationKind } from './types.ts';
 const TERMINAL: ReadonlySet<string> = new Set(['approved-merge', 'failed', 'rejected', 'cancelled']);
 
 const OWNER_ACTIONS: Record<string, string> = {
+  // R-K20 F6: a draft saved-as-draft waits for the owner's Mark ready.
+  'draft-held': 'Mark the task ready when it is finished being edited',
   'secret-detected': 'Remove the secret from the branch diff and re-complete the task',
   'human-approval-required': 'A human must approve the protected-branch merge',
   'skill-refused': 'Approve the selected skill (or remove it) so the task can be unblocked',

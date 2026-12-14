@@ -2709,6 +2709,9 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
 .acc-history th:nth-child(4) { width: 22%; }
 .acc-history th:nth-child(5) { width: 14%; }
 .acc-history th:nth-child(6) { width: 24%; }
+/* F4 (R-K20): long holder / From→to / reason cells clip inside their own
+   column (ellipsis + title full text) instead of painting over neighbours. */
+.acc-history th, .acc-history td { overflow: hidden; text-overflow: ellipsis; }
 .acc-edit { margin-bottom: var(--space-3); }
 .acc-editor {
   border: 1px solid var(--border-hairline);

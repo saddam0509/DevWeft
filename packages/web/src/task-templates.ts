@@ -79,7 +79,11 @@ export function fillFieldsFromTemplate(
 }
 
 /** The POST /v1/tasks body: blank fields are omitted, never sent empty. */
-export function newTaskBody(projectId: string, fields: NewTaskFields): Record<string, unknown> {
+export function newTaskBody(
+  projectId: string,
+  fields: NewTaskFields,
+  opts?: { draftHeld?: boolean | undefined },
+): Record<string, unknown> {
   const body: Record<string, unknown> = { projectId };
   const id = fields.id.trim();
   if (id !== '') body.id = id;
@@ -93,5 +97,8 @@ export function newTaskBody(projectId: string, fields: NewTaskFields): Record<st
   if (scopeIn !== '') body.scopeIn = scopeIn;
   const scopeOut = fields.scopeOut.trim();
   if (scopeOut !== '') body.scopeOut = scopeOut;
+  // R-K20 F6: "Save as draft" — serve applies the held marker in the
+  // same request, so no scheduler tick can win the edit race.
+  if (opts?.draftHeld === true) body.draftHeld = true;
   return body;
 }

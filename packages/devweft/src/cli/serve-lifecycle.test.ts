@@ -124,6 +124,40 @@ test('R-N01 API: cancel/hold/release-hold/edit envelopes + audit events', async 
   } finally { f.cleanup(); }
 });
 
+test('rk20 F6 API: draftHeld create survives ticks unleased; mark-ready promotes', async () => {
+  const f = setup();
+  try {
+    // "Save as draft" creates with draftHeld:true in one request.
+    const created = await f.handler.handleCommand({
+      method: 'POST',
+      path: '/v1/tasks',
+      principal: { kind: 'ui', id: 'ui', scopes: ['local'] },
+      scopes: ['local'],
+      body: { id: 'hd-task', projectId: 'p1', objective: 'o', acceptanceCriteria: 'a', draftHeld: true },
+    });
+    assert.equal(created.status, 201);
+    for (let i = 0; i < 4; i += 1) f.handler.tick();
+    const held = f.store.getTask('hd-task');
+    assert.equal(held?.status, 'draft');
+    assert.equal(f.store.currentLease('hd-task'), null);
+    // hold-draft command on a ready task refuses 409; mark-ready releases.
+    const mr = await req(f, 'hd-task', { command: 'mark-ready' });
+    assert.equal(mr.status, 200);
+    assert.equal(taskOf(mr).status, 'draft');
+    f.handler.tick();
+    const promoted = f.store.getTask('hd-task');
+    assert.notEqual(promoted?.status, 'draft');
+    const badHold = await req(f, 'hd-task', { command: 'hold-draft' });
+    assert.equal(badHold.status, 409);
+    assert.match(errorOf(badHold).message, /only a draft task can be held/);
+    const cmds = f.store.listEvents({ taskId: 'hd-task' }).filter((e) => e.kind === 'task-command');
+    assert.deepEqual(
+      cmds.map((e) => (e.payload as Record<string, unknown>).command),
+      ['hold-draft', 'mark-ready'],
+    );
+  } finally { f.cleanup(); }
+});
+
 test('R-N01 API: retry/request-changes/delete envelopes; note-required 400', async () => {
   const f = setup();
   try {

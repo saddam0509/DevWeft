@@ -90,10 +90,15 @@ export function moveSelection(current: number, delta: number, count: number): nu
   return next;
 }
 
-/** What the view renders for one search outcome. */
+/**
+ * What the view renders for one search outcome. R-K20 F5 adds
+ * `nothing-indexed`: the project was registered but its index has
+ * never synced, so "no matches" would be a lie — nothing is indexed.
+ */
 export type KnowledgeOutcome =
   | { kind: 'results'; rows: KnowledgeSearchRow[] }
   | { kind: 'empty' }
+  | { kind: 'nothing-indexed' }
   | { kind: 'no-index' }
   | { kind: 'error'; failure: FailureState };
 
@@ -106,14 +111,19 @@ function isNoIndexFailure(failure: FailureState): boolean {
 
 /** Classify one `searchKnowledge` result into the view's explicit state. */
 export function classifyKnowledgeOutcome(
-  result: { ok: true; rows: KnowledgeSearchRow[] } | { ok: false; failure: FailureState },
+  result:
+    | { ok: true; rows: KnowledgeSearchRow[]; synced?: boolean | undefined }
+    | { ok: false; failure: FailureState },
 ): KnowledgeOutcome {
   if (!result.ok) {
     return isNoIndexFailure(result.failure)
       ? { kind: 'no-index' }
       : { kind: 'error', failure: result.failure };
   }
-  return result.rows.length === 0 ? { kind: 'empty' } : { kind: 'results', rows: result.rows };
+  if (result.rows.length > 0) return { kind: 'results', rows: result.rows };
+  // R-K20 F5: only a synced index may claim "No matches"; a project
+  // whose index has never synced reads honestly as nothing-indexed.
+  return result.synced === false ? { kind: 'nothing-indexed' } : { kind: 'empty' };
 }
 
 /** Title/body copy for the non-results states (contextual, never blank). */
@@ -125,6 +135,11 @@ export function searchStateCopy(outcome: KnowledgeOutcome, query: string): { tit
       return {
         title: `No matches for “${query}”`,
         body: 'Try different words, or widen the kind filter.',
+      };
+    case 'nothing-indexed':
+      return {
+        title: 'Nothing indexed yet',
+        body: 'This project has not been indexed yet — indexing runs when a project is registered or a task completes. (CLI: `devweft knowledge search --project <id> <query>`.)',
       };
     case 'error':
       return { title: 'Search failed', body: outcome.failure.message };

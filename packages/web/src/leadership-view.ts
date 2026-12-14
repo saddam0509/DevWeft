@@ -88,13 +88,19 @@ function historyTable(rows: readonly LeadershipHistoryRow[], now: number): React
         h('th', { scope: 'col' }, 'From → to'),
         h('th', { scope: 'col' }, 'Time'),
         h('th', { scope: 'col' }, 'Reason'))),
-      h('tbody', null, rows.map((r, i) => h('tr', { key: `${r.at}:${i}` },
-        h('td', { 'data-label': 'Event' }, leadershipEventLabel(r.event)),
-        h('td', { 'data-label': 'Epoch' }, r.epoch === null ? '—' : String(r.epoch)),
-        h('td', { 'data-label': 'Holder' }, holderCell(r)),
-        h('td', { 'data-label': 'From → to' }, historyFromTo(r)),
-        h('td', { 'data-label': 'Time' }, when(r.at, now)),
-        h('td', { 'data-label': 'Reason' }, r.reason ?? '—'))))));
+      h('tbody', null, rows.map((r, i) => {
+        // F4 (R-K20): clip long cells inside their column (CSS ellipsis);
+        // the full text stays available as the cell title.
+        const holderText = r.holder ?? r.toHolder ?? (r.event === 'leadership.vacant' ? (r.reason ?? 'No holder') : null);
+        const fromTo = historyFromTo(r);
+        return h('tr', { key: `${r.at}:${i}` },
+          h('td', { 'data-label': 'Event' }, leadershipEventLabel(r.event)),
+          h('td', { 'data-label': 'Epoch' }, r.epoch === null ? '—' : String(r.epoch)),
+          h('td', { 'data-label': 'Holder', title: holderText ?? undefined }, holderCell(r)),
+          h('td', { 'data-label': 'From → to', title: fromTo }, fromTo),
+          h('td', { 'data-label': 'Time' }, when(r.at, now)),
+          h('td', { 'data-label': 'Reason', title: r.reason ?? undefined }, r.reason ?? '—'));
+      }))));
 }
 
 function editor(props: LeadershipViewProps): ReactNode {

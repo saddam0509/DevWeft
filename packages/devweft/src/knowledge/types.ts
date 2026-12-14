@@ -55,6 +55,15 @@ export interface KnowledgeIndex {
   sync(projectId: string, options?: { reason?: SyncReason }): SyncCounts;
   /** Discard the index file and rebuild it from source (sync counts with reason `rebuild`). */
   rebuild(projectId: string): SyncCounts;
+  /**
+   * R-K20 F5: true once any sync has completed for this project (the
+   * durable `meta` `last-sync-at` marker). Unknown projects report
+   * false — never an error — so surfaces can honestly render
+   * "Nothing indexed yet" instead of "No matches".
+   */
+  synced(projectId: string): boolean;
+  /** R-K20 F5: number of indexed documents (`files` rows); 0 for unknown projects. */
+  documentCount(projectId: string): number;
   /** Close every open index file. Idempotent. */
   close(): void;
 }

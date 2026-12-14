@@ -485,6 +485,9 @@ export type TaskCommandBody =
   | { command: 'cancel'; reason?: string }
   | { command: 'hold'; reason?: string }
   | { command: 'release-hold' }
+  // R-K20 F6: held-draft marker commands (draft only, server-authoritative).
+  | { command: 'hold-draft' }
+  | { command: 'mark-ready' }
   | { command: 'pause' }
   | { command: 'resume' }
   | { command: 'retry' }
@@ -942,14 +945,19 @@ export async function getConversation(taskId: string): Promise<ApiResult<Convers
 // catalogue refresh and overlay writes are local scope — the server
 // stays the authority (human-principal gate + refusal text verbatim).
 
-/** `GET /v1/projects/:id/knowledge/search?q=&kind=&limit=` (read scope). */
+/**
+ * `GET /v1/projects/:id/knowledge/search?q=&kind=&limit=` (read scope).
+ * R-K20 F5: also returns the additive `synced` signal (default true for
+ * older servers that omit it) so the view never claims "No matches"
+ * for a never-indexed project.
+ */
 export async function searchKnowledge(
   path: string,
-): Promise<ApiResult<KnowledgeSearchRow[]>> {
+): Promise<ApiResult<{ rows: KnowledgeSearchRow[]; synced: boolean }>> {
   const result = await getJson(path);
   if (!result.ok) return result;
-  const body = result.value as { results?: KnowledgeSearchRow[] };
-  return { ok: true, value: body.results ?? [] };
+  const body = result.value as { results?: KnowledgeSearchRow[]; synced?: boolean };
+  return { ok: true, value: { rows: body.results ?? [], synced: body.synced ?? true } };
 }
 
 /** `GET /v1/skills/registry` (read scope): every pinned registry entry. */

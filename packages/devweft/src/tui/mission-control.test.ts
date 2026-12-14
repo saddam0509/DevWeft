@@ -24,6 +24,7 @@ import {
   statusAscii,
   statusWord,
   toggleFocusMode,
+  toggleTreeOverlay,
   treeRows,
   tuiActionForKey,
   viewText,
@@ -50,7 +51,7 @@ function mcState() {
 }
 
 test('layout selection at each width (scenario: §08 widths)', () => {
-  // Wide (§08: ≥120) — tree + inspector + machine/runs.
+  // Wide (§08: ≥120) — tree + inspector RESOURCES/RUNS.
   assert.equal(layoutForCols(160).mode, 'wide');
   assert.equal(layoutForCols(140).mode, 'wide');
   assert.equal(layoutForCols(120).mode, 'wide');
@@ -69,15 +70,15 @@ test('layout selection at each width (scenario: §08 widths)', () => {
     const frame = frameLines(state, cols, rows, NOW);
     assert.equal(frame.length, rows, `${cols}x${rows}: exact height`);
     for (const line of frame) assert.ok(displayWidth(line) <= cols, `${cols}x${rows}: within width`);
-    assert.match(frame[0] ?? '', /^D E V W E F T/);
+    assert.match(frame[0] ?? '', /^DevWeft/);
     assert.match(frame[frame.length - 1] ?? '', /received/, `${cols}x${rows}: counter protected`);
   }
-  assert.match(viewText(state, 140, NOW, 40), /machine/);
-  assert.match(viewText(state, 140, NOW, 40), /runs/);
-  assert.ok(!viewText(state, 100, NOW, 30).includes('machine'), 'standard hides the inspector/bottom band');
-  assert.match(viewText(state, 100, NOW, 30), /tabs:/);
-  assert.ok(!viewText(state, 70, NOW, 24).includes('machine'), 'narrow hides the machine box');
-  assert.match(viewText(state, 70, NOW, 24), /tabs:.*\[tasks\]/);
+  assert.match(viewText(state, 140, NOW, 40), /RESOURCES/);
+  assert.match(viewText(state, 140, NOW, 40), /RUNS/);
+  assert.ok(!viewText(state, 100, NOW, 30).includes('RESOURCES'), 'standard hides the inspector/bottom band');
+  assert.match(viewText(state, 100, NOW, 30), /1 Ovw/);
+  assert.ok(!viewText(state, 70, NOW, 24).includes('RESOURCES'), 'narrow hides the inspector');
+  assert.match(viewText(state, 70, NOW, 24), /1 Ovw/);
 });
 
 test('focus mode (scenario: f toggles focus mode without breaking bindings)', () => {
@@ -91,18 +92,18 @@ test('focus mode (scenario: f toggles focus mode without breaking bindings)', ()
   state = toggleFocusMode(state);
   assert.equal(state.focusMode, true);
   const wideFocus = viewText(state, 140, NOW, 40);
-  assert.match(wideFocus, /1\/2\/3\/4 panes/, 'wide focus still exposes the pane jumps');
+  assert.match(wideFocus, /1–8 views/, 'wide focus still exposes the pane jumps');
   assert.ok(!wideFocus.includes('tabs:'), 'wide keeps no tab-bar row (matches the wide layout)');
-  assert.ok(!wideFocus.includes('machine'), 'wide focus hides the machine box');
-  assert.ok(!wideFocus.includes('runs'), 'wide focus hides the runs box');
+  assert.ok(!wideFocus.includes('RESOURCES'), 'wide focus hides the inspector');
+  assert.ok(!wideFocus.includes('RUNS'), 'wide focus hides the runs section');
   assert.equal(frameLines(state, 140, 40, NOW).length, 40);
   for (const line of frameLines(state, 140, 40, NOW)) assert.ok(displayWidth(line) <= 140);
   const standardFocus = viewText(state, 100, NOW, 30);
-  assert.match(standardFocus, /tabs:/);
+  assert.match(standardFocus, /1 Ovw/);
   assert.ok(!standardFocus.includes('timeline'), 'standard focus shows the single selected pane only');
   assert.equal(frameLines(state, 100, 30, NOW).length, 30);
   assert.equal(toggleFocusMode(state).focusMode, false);
-  assert.match(viewText(toggleFocusMode(state), 140, NOW, 40), /machine/, 'toggling back restores the inspector');
+  assert.match(viewText(toggleFocusMode(state), 140, NOW, 40), /RESOURCES/, 'toggling back restores the inspector');
 });
 
 test('archived separation (scenario: Archived group renders last, separately)', () => {
@@ -113,7 +114,7 @@ test('archived separation (scenario: Archived group renders last, separately)', 
   assert.match(summary, /Archived 1/);
   assert.ok(summary.indexOf('Running') < summary.indexOf('Archived'), 'Archived renders last in the summary');
   const tree = viewText(state, 140, NOW, 40);
-  assert.match(tree, /^Archived/m);
+  assert.match(tree, /Archived \(1\)/);
   const archIdx = tree.indexOf('Archived');
   assert.ok(tree.indexOf('run1') > 0 && tree.indexOf('run1') < archIdx, 'active above Archived');
   assert.ok(tree.indexOf('rev1') > 0 && tree.indexOf('rev1') < archIdx, 'awaiting-review above Archived');
@@ -132,12 +133,13 @@ test('ASCII fallback + verified states (scenario: Narrow ASCII fallback keeps gl
   assert.equal(statusWord('unknown'), 'unknown');
   assert.equal(statusWord('no-such-state'), 'unknown', 'unrecognised states never read as healthy/idle');
   const state = mcState();
-  const narrow = viewText(state, 70, NOW, 24);
+  const overlay = viewText(toggleTreeOverlay(state), 70, NOW, 24);
+  const narrow = overlay;
   // At 70 cols the tree truncates the meta tail: the ASCII glyph+word still
   // leads the row (`> run1 running`, `? rev1 review`, `v fin1 done`).
-  assert.match(narrow, /> run1 running/);
-  assert.match(narrow, /\? rev1 review/);
-  assert.match(narrow, /v fin1 done/);
+  assert.match(overlay, /> run1 running/);
+  assert.match(overlay, /\? rev1 review/);
+  assert.match(overlay, /v fin1 done/);
   // The header counts keep their Unicode glyphs at every width; the tree rows
   // (the status-glyph surface §03 governs) use ASCII at narrow widths.
   assert.doesNotMatch(narrow, /◐ run1/, 'tree rows use the ASCII running symbol at narrow width');
@@ -154,7 +156,7 @@ test('ASCII fallback + verified states (scenario: Narrow ASCII fallback keeps gl
 test('keymap/help consistency (scenario: Documented bindings are exactly the acted-on bindings)', () => {
   // TUI_KEYS shape: the single documented surface.
   assert.deepEqual([...TUI_KEYS.focus], ['f']);
-  assert.deepEqual([...TUI_KEYS.paneDetail], ['2']);
+  assert.deepEqual([...TUI_KEYS.views], ['1', '2', '3', '4', '5', '6', '7', '8']);
   assert.deepEqual([...TUI_KEYS.ctrlQuit], ['ctrl-c']);
   assert.deepEqual([...TUI_KEYS.ctrlPalette], ['ctrl-k']);
   assert.deepEqual([...TUI_KEYS.shiftTab], ['shift-tab']);
@@ -164,16 +166,16 @@ test('keymap/help consistency (scenario: Documented bindings are exactly the act
   // Footer help line names every TUI_KEYS entry (no drift).
   const footer = helpLine();
   assert.equal(footer, TUI_HELP_LINE);
-  for (const token of ['f focus', 'Ctrl-K', 'Ctrl-C', 'Shift-Tab', 'PageUp/PageDown', '1/2/3/4', 'Tab pane', 'q quit']) {
+  for (const token of ['f focus', 'Ctrl-K', 'Ctrl-C', 'Shift-Tab', 'PageUp/PageDown', '1–8', 'Tab pane', 'q quit']) {
     assert.ok(footer.includes(token), `footer help missing ${token}: ${footer}`);
   }
-  // Help overlay lists the actual bindings and drops the incorrect hjkl claim.
+  // Help overlay lists the actual bindings; h/l are documented tree actions (R-I06).
   const help = helpText(createTuiModel());
-  for (const token of ['Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'focus mode', 'move-or-scroll', 'Detail', 'Log', 'Events']) {
+  for (const token of ['Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'focus mode', 'move-or-scroll', 'detail', 'Log', 'setup']) {
     assert.ok(help.includes(token), `help missing ${token}`);
   }
-  assert.doesNotMatch(help, /hjkl/);
-  assert.doesNotMatch(footer, /hjkl/);
+  assert.match(help, /collapse \/ expand/);
+  assert.match(footer, /h\/l collapse/); // footer carries the tree collapse hint (R-I06)
   // Every documented key maps to a real action; h/l are inert.
   const base = createTuiModel();
   const layout = layoutForCols(120);
@@ -182,18 +184,18 @@ test('keymap/help consistency (scenario: Documented bindings are exactly the act
   assert.equal(tuiActionForKey('f', {}, base.focus, false).type, 'focus-toggle');
   assert.equal(tuiActionForKey('', { tab: true }, 'tasks', false, { layout, mcFocus: 'tasks' }).type, 'tab-jump');
   assert.equal(tuiActionForKey('', { tab: true, shift: true }, 'tasks', false, { layout, mcFocus: 'tasks' }).type, 'tab-jump');
-  assert.equal(tuiActionForKey('1', {}, base.focus, false, { layout }).type, 'tab-jump');
-  assert.equal(tuiActionForKey('2', {}, base.focus, false, { layout }).type, 'tab-jump');
-  assert.equal(tuiActionForKey('3', {}, base.focus, false, { layout }).type, 'tab-jump');
-  assert.equal(tuiActionForKey('4', {}, base.focus, false, { layout }).type, 'tab-jump');
+  assert.deepEqual(tuiActionForKey('1', {}, base.focus, false, { layout }), { type: 'view-switch', view: 'overview' });
+  assert.deepEqual(tuiActionForKey('2', {}, base.focus, false, { layout }), { type: 'view-switch', view: 'tasks' });
+  assert.deepEqual(tuiActionForKey('3', {}, base.focus, false, { layout }), { type: 'view-switch', view: 'agents' });
+  assert.deepEqual(tuiActionForKey('4', {}, base.focus, false, { layout }), { type: 'view-switch', view: 'providers' });
   assert.equal(tuiActionForKey('', { pageUp: true }, base.focus, false).type, 'scroll');
   assert.equal(tuiActionForKey('', { pageDown: true }, base.focus, false).type, 'scroll');
-  assert.equal(tuiActionForKey('h', {}, base.focus, false).type, 'none');
-  assert.equal(tuiActionForKey('l', {}, base.focus, false).type, 'none');
+  assert.equal(tuiActionForKey('h', {}, base.focus, false).type, 'tree-group');
+  assert.equal(tuiActionForKey('l', {}, base.focus, false).type, 'tree-group');
   // Existing bindings unchanged (no removal/rebind by R-I01).
   assert.equal(tuiActionForKey('a', {}, base.focus, false).type, 'approve-request');
   assert.equal(tuiActionForKey('i', {}, base.focus, false).type, 'integrate-request');
-  assert.equal(tuiActionForKey('r', {}, base.focus, false).type, 'review-request');
+  assert.equal(tuiActionForKey('r', {}, base.focus, false, { view: 'review' }).type, 'review-request');
   assert.equal(tuiActionForKey('R', {}, base.focus, false).type, 'retry-request');
   assert.equal(tuiActionForKey('p', {}, base.focus, false).type, 'pause-request');
   assert.equal(tuiActionForKey('t', {}, base.focus, false).type, 'theme-cycle');

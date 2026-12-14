@@ -17,14 +17,14 @@ The system SHALL keep one tasks row per task: id, project_id, source requirement
 - **THEN** the scheduler never moves it to `ready` and writes no events row for it
 
 ### Requirement: Allowed state transitions
-The system SHALL allow only the transitions in this requirement and in "Interruption and recovery transitions", and refuse any other. Progress edges: draft→ready, ready→leased, leased→running, running→awaiting-review, awaiting-review→reviewed, awaiting-review→rejected, reviewed→integrated, integrated→approved-merge. `failed` and `rejected` are terminal and stay readable; no edge skips review or writes to a protected branch. (EXECUTION lifecycle; PRD DW-010; ADR-014)
+The system SHALL allow only the transitions here and in the two transition requirements below, and refuse any other. Progress edges: draft→ready, ready→leased, leased→running, running→awaiting-review, awaiting-review→reviewed, awaiting-review→rejected, reviewed→integrated, integrated→approved-merge. `failed`, `rejected` and `cancelled` are terminal; no edge skips review or writes to a protected branch. (EXECUTION lifecycle; PRD DW-010, DW-024; ADR-014; task-lifecycle-controls)
 
 #### Scenario: Undeclared transition is refused
 - **WHEN** any actor requests a status change not declared by the transition requirements, such as ready→awaiting-review
 - **THEN** the request is refused, the status is unchanged and an events row records the refusal
 
 ### Requirement: Interruption and recovery transitions
-The system SHALL also allow: ready→blocked, running→blocked, blocked→ready, leased→ready (lease expiry before start), running→checkpointed, checkpointed→ready, running→retryable (worker loss or lease expiry), running→ready (limit pause, no retry consumed), leased/running→ready (crash reconciliation, no retry consumed), retryable→leased and retryable→failed. (EXECUTION lifecycle; PRD DW-010; ADR-017)
+The system SHALL also allow: ready→blocked, running→blocked, blocked→ready, leased→ready (lease expiry before start), running→checkpointed, checkpointed→ready, running→retryable (worker loss or lease expiry), running→ready (limit pause, no retry consumed), leased/running→ready (crash reconciliation, no retry consumed), retryable→leased and retryable→failed. (EXECUTION lifecycle; PRD DW-010; ADR-014, ADR-017)
 
 #### Scenario: draft to ready
 - **WHEN** the scheduler evaluates a draft task whose objective and acceptance criteria are complete and whose task_deps rows are all satisfied
@@ -97,6 +97,17 @@ The system SHALL also allow: ready→blocked, running→blocked, blocked→ready
 #### Scenario: Clean exit without completion report is worker loss
 - **WHEN** a worker exits cleanly while `running` under a lease token that never called `task_complete` or saved a checkpoint for this attempt, and the controller is alive
 - **THEN** the tasks row status becomes `retryable` with reason `exited-without-report`, the lease is released at exit, the checkout and checkpoints are kept, exactly one launch exists per attempt, and repeated silent exits exhaust the retry budget into `failed` — never a relaunch under the same token
+
+### Requirement: Owner-command transitions
+The system SHALL allow these owner-command edges (DW-024): draft/ready/blocked/checkpointed/retryable/leased/running→cancelled, ready→blocked with `owner-hold: <reason>` (released only by blocked→ready on release-hold), running→checkpointed on owner pause, and draft→blocked when a dependency is cancelled. (PRD DW-024; ADR-014; task-lifecycle-controls)
+
+#### Scenario: Cancelled is terminal and never satisfies a dependency
+- **WHEN** a task with dependents is cancelled
+- **THEN** the task is `cancelled`, satisfies no dependency, and its `draft`/`ready` dependents become `blocked` with reason `dependency cancelled: <id>`
+
+#### Scenario: Owner pause checkpoints a running task
+- **WHEN** the owner pauses a `running` task
+- **THEN** the live attempt is stopped with reason `owner-pause`, the lease is released, the task is `checkpointed` with its checkout kept, and the next attempt's prompt carries "Resumed after owner pause" plus any owner notes
 
 ### Requirement: Eligibility-gated leasing
 The scheduler SHALL build ctx from the task (role, minContext, requireReasoning) and project settings, and lease a task only to an eligible candidate (`eligible` is true exactly when reasons is empty); when none is eligible, controller-recovery's no-eligible-model behaviour applies (task stays `ready`, reasons recorded as an event). (ADR-021; PRD DW-008, DW-023)

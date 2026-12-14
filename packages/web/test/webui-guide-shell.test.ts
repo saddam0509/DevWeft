@@ -45,7 +45,7 @@ test('every legacy section id resolves to its (area, tab)', () => {
   };
   for (const id of SECTION_IDS) assert.deepEqual([areaOf(id).label, tabLabel(id)], expected[id], id);
   assert.deepEqual(AREAS.find((a) => a.id === 'knowledge')!.sections, ['knowledge', 'skills', 'plugins', 'recipes']);
-  assert.deepEqual(AREAS.find((a) => a.id === 'providers')!.sections, ['providers', 'models', 'vault']);
+  assert.deepEqual(AREAS.find((a) => a.id === 'providers')!.sections, ['providers', 'accounts', 'models', 'vault']);
   // R-H19: no tab repeats its area's name.
   for (const area of AREAS) if (area.sections.length > 1) for (const id of area.sections) assert.notEqual(tabLabel(id), area.label, id);
 });

@@ -19,6 +19,7 @@ import {
   diffSourceLabel,
   filterTasks,
   stateFacets,
+  taskActions,
   taskAgeSource,
   taskAttemptLabel,
   taskModel,
@@ -26,6 +27,7 @@ import {
   taskTimeline,
   taskTitle,
   type StateFilter,
+  type LifecycleActionName,
 } from './tasks-model.ts';
 import { StateChip } from './state-chip.ts';
 import { statusToneOf } from './status-tone.ts';
@@ -46,10 +48,21 @@ export interface TasksViewProps {
   onResetFilters?: () => void;
   /** Opens the New-task dialog (M11-04); absent ⇒ no create control. */
   onNewTask?: () => void;
+  /**
+   * R-N01 (f7d3b67e): row ⋯ menu — session scopes for the disabled
+   * states, the open-menu task id (one open at a time, owned by
+   * main.tsx), and the action callbacks. Absent ⇒ no menu column.
+   */
+  scopes?: readonly string[];
+  openMenuTaskId?: string | null;
+  onToggleMenu?: (task: TaskSummary) => void;
+  onTaskCommand?: (task: TaskSummary, action: LifecycleActionName) => void;
+  onEditTask?: (task: TaskSummary) => void;
 }
 
 export function TasksView({
   tasks, filter, query, now, onFilterChange, onQueryChange, onOpenTask, onResetFilters, onNewTask,
+  scopes, openMenuTaskId, onToggleMenu, onTaskCommand, onEditTask,
 }: TasksViewProps): ReactElement {
   const facets = stateFacets(tasks);
   const visible = filterTasks(tasks, filter, query);
@@ -89,6 +102,71 @@ export function TasksView({
     );
   };
 
+  // R-N01: row ⋯ menu (one open at a time, owned by main.tsx). Esc
+  // closes it and refocuses the button — wired here via onKeyDown on
+  // the menu container; main.tsx restores focus on close.
+  const menuCell = (task: TaskSummary): ReactNode => {
+    const actions = taskActions(task.status, scopes ?? [], task.attempt === undefined ? {} : { attempt: task.attempt });
+    const open = openMenuTaskId === task.id;
+    const items = actions.map((a) =>
+      h(
+        'button',
+        {
+          key: a.action,
+          type: 'button',
+          role: 'menuitem',
+          className: a.destructive ? 'lc-menu-item lc-destructive' : 'lc-menu-item',
+          disabled: a.disabled === true,
+          title: a.disabledReason,
+          onClick: (e: React.MouseEvent) => {
+            e.stopPropagation();
+            if (a.action === 'edit') onEditTask?.(task);
+            else onTaskCommand?.(task, a.action);
+          },
+        },
+        a.disabled ? `${a.label} — ${a.disabledReason}` : a.label,
+      ),
+    );
+    return h(
+      'td',
+      { 'data-label': 'Actions', className: 'lc-menu-cell' },
+      h(
+        'div',
+        { className: 'lc-menu-wrap' },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'lc-menu-button',
+            'aria-haspopup': 'menu',
+            'aria-expanded': open ? 'true' : 'false',
+            'aria-label': `More actions for ${task.id}`,
+            'data-lc-menu-for': task.id,
+            onClick: (e: React.MouseEvent) => { e.stopPropagation(); onToggleMenu?.(task); },
+          },
+          '⋯',
+        ),
+        open
+          ? h(
+              'div',
+              {
+                className: 'lc-menu',
+                role: 'menu',
+                'aria-label': `Actions for ${task.id}`,
+                onKeyDown: (e: React.KeyboardEvent) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    onToggleMenu?.(task);
+                  }
+                },
+              },
+              items,
+            )
+          : null,
+      ),
+    );
+  };
+
   const rows = visible.map((task) =>
     h(
       'tr',
@@ -108,7 +186,7 @@ export function TasksView({
         ),
       ),
       h('td', { 'data-label': 'Title', className: 'task-title', title: taskTitle(task) }, taskTitle(task)),
-      h('td', { 'data-label': 'State' }, h(StateChip, { state: task.status })),
+      h('td', { 'data-label': 'State' }, h(StateChip, { state: task.status, blockedReason: task.blockedReason ?? null })),
       h(
         'td',
         { 'data-label': 'Owner' },
@@ -118,6 +196,7 @@ export function TasksView({
       ),
       h('td', { 'data-label': 'Attempt', className: 'task-attempt' }, taskAttemptLabel(task)),
       h('td', { 'data-label': 'Updated' }, ageCell(task)),
+      scopes !== undefined && onToggleMenu ? menuCell(task) : null,
     ),
   );
 
@@ -188,6 +267,7 @@ export function TasksView({
               h('th', { scope: 'col' }, 'Owner'),
               h('th', { scope: 'col' }, 'Attempt'),
               h('th', { scope: 'col' }, 'Updated'),
+              scopes !== undefined && onToggleMenu ? h('th', { scope: 'col' }, h('span', { className: 'sr-only' }, 'Actions')) : null,
             ),
           ),
           h('tbody', null, rows),

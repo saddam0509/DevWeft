@@ -40,6 +40,7 @@ import type {
   StoredEvidence,
   StoredLimitPause,
   StoredReview,
+  TaskFieldUpdate,
   TaskRow,
   InsertSkillIntakeInput,
   RecordSkillApprovalInput,
@@ -501,6 +502,17 @@ ALTER TABLE tasks ADD COLUMN min_context INTEGER;
 ALTER TABLE tasks ADD COLUMN require_reasoning INTEGER;
 `;
 
+/**
+ * Schema version 16 (R-N01 task-lifecycle-controls, ADR-017): durable
+ * `retry_of` link from a follow-up task to the original it retries or
+ * requests changes from. One justified column: the link must survive a
+ * restart (audit) and be readable by the UI task list; an event-only
+ * link would be invisible there.
+ */
+const MIGRATION_16_SQL = `
+ALTER TABLE tasks ADD COLUMN retry_of TEXT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -524,6 +536,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 14, sql: MIGRATION_14_SQL },
   // ops-continuous-scheduler: durable task eligibility context (migration 15).
   { version: 15, sql: MIGRATION_15_SQL },
+  // R-N01 task-lifecycle-controls: durable retryOf link (migration 16).
+  { version: 16, sql: MIGRATION_16_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -563,6 +577,8 @@ interface TaskDbRow {
   role?: string | null;
   min_context?: number | null;
   require_reasoning?: number | null;
+  /** Migration 16 retryOf link (absent on pre-migration rows read raw). */
+  retry_of?: string | null;
 }
 
 interface CheckpointDbRow {
@@ -808,6 +824,26 @@ export interface Store {
    */
   recordTaskBaseRef(id: string, baseSha: string): boolean;
   addTaskDep(input: { projectId: string; taskId: string; dependsOnTaskId: string }): void;
+  /**
+   * Partial write of `title`/`objective`/`acceptance_criteria`/`role`/
+   * `retry_of` (R-N01 lifecycle edit): only keys present are written.
+   * Runs inside the caller's transaction when one is open.
+   */
+  updateTaskFields(id: string, fields: TaskFieldUpdate): void;
+  /**
+   * Replace a task's dependency set (R-N01): rewrites `task_deps` rows
+   * and `dependencies_json` in one transaction (the row JSON is the
+   * promotion-time source read by `dependencyIdsOf`).
+   */
+  replaceTaskDeps(projectId: string, taskId: string, deps: readonly string[]): void;
+  /**
+   * Delete the task row and its `task_deps` edges on both sides (R-N01).
+   * Events are NOT deleted (the events table has no FK and the audit
+   * trail must survive). Callers guarantee draft/cancelled + no attempts.
+   */
+  deleteTask(id: string): void;
+  /** Attempt-row count for the task (R-N01 delete rule). */
+  taskAttempts(taskId: string): number;
   /** Compare-and-set acquire; `null` when a live lease exists for the task. */
   acquireLease(input: AcquireLeaseInput): Lease | null;
   /** Extend expiry with the current token; `null` when refused. */
@@ -1174,6 +1210,8 @@ function toTask(row: TaskDbRow): TaskRow {
     role: row.role ?? 'worker',
     minContext: row.min_context ?? null,
     requireReasoning: row.require_reasoning === null || row.require_reasoning === undefined ? null : row.require_reasoning !== 0,
+    // Migration 16 retryOf link; pre-16 rows read back as null.
+    retryOf: row.retry_of ?? null,
   };
 }
 
@@ -1699,8 +1737,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       db.prepare(
         `INSERT INTO tasks(id, project_id, title, objective, source_requirement, scope_in, scope_out,
            acceptance_criteria, expected_tests, dependencies_json, selected_skills_json, status, branch,
-           base_ref, cost_ceiling_json, attempt, created_at, updated_at, role, min_context, require_reasoning)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           base_ref, cost_ceiling_json, attempt, created_at, updated_at, role, min_context, require_reasoning, retry_of)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         row.id,
         row.projectId,
@@ -1723,6 +1761,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         row.role ?? 'worker',
         row.minContext ?? null,
         row.requireReasoning === undefined || row.requireReasoning === null ? null : row.requireReasoning ? 1 : 0,
+        row.retryOf ?? null,
       );
     },
 
@@ -1759,6 +1798,54 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         input.taskId,
         input.dependsOnTaskId,
       );
+    },
+
+    updateTaskFields(id: string, fields: TaskFieldUpdate): void {
+      assertOpen();
+      const sets: string[] = ['updated_at = ?'];
+      const params: Array<string | null> = [String(now())];
+      const put = (column: string, value: string | null | undefined): void => {
+        if (value === undefined) return;
+        sets.push(`${column} = ?`);
+        params.push(value);
+      };
+      put('title', fields.title);
+      put('objective', fields.objective);
+      put('acceptance_criteria', fields.acceptanceCriteria);
+      put('role', fields.role);
+      put('retry_of', fields.retryOf);
+      params.push(id);
+      db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+    },
+
+    replaceTaskDeps(projectId: string, taskId: string, deps: readonly string[]): void {
+      assertOpen();
+      if (!projectId) throw new StoreError('replaceTaskDeps: project_id is required (NOT NULL)');
+      const run = (): void => {
+        db.prepare('DELETE FROM task_deps WHERE task_id = ?').run(taskId);
+        const ins = db.prepare('INSERT INTO task_deps(project_id, task_id, depends_on_task_id) VALUES (?, ?, ?)');
+        for (const dep of deps) ins.run(projectId, taskId, dep);
+        db.prepare('UPDATE tasks SET dependencies_json = ?, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify([...deps]), now(), taskId);
+      };
+      if (db.isTransaction) run();
+      else withTransaction(run);
+    },
+
+    deleteTask(id: string): void {
+      assertOpen();
+      const run = (): void => {
+        db.prepare('DELETE FROM task_deps WHERE task_id = ? OR depends_on_task_id = ?').run(id, id);
+        db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+      };
+      if (db.isTransaction) run();
+      else withTransaction(run);
+    },
+
+    taskAttempts(taskId: string): number {
+      assertOpen();
+      const row = db.prepare('SELECT COUNT(*) v FROM attempts WHERE task_id = ?').get(taskId) as { v: number } | undefined;
+      return Number(row?.v ?? 0);
     },
 
     acquireLease(input: AcquireLeaseInput): Lease | null {
@@ -1806,13 +1893,16 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
 
     releaseLease(taskId: string, owner: string, token: number): boolean {
       assertOpen();
-      return withTransaction(() => {
+      const run = (): boolean => {
         const ts = now();
         const info = db
           .prepare('UPDATE leases SET expiry = ? WHERE task_id = ? AND owner = ? AND token = ? AND expiry > ?')
           .run(ts, taskId, owner, token, ts);
         return info.changes > 0;
-      });
+      };
+      // Nested-safe: controller commands release the lease inside their own
+      // transaction (R-N01 cancel/pause); join it instead of nesting.
+      return db.isTransaction ? run() : withTransaction(run);
     },
 
     currentLease(taskId: string): Lease | null {

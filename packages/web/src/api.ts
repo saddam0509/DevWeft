@@ -67,6 +67,12 @@ export interface TaskSummary {
   model?: string | null;
   role?: string | null;
   attempt?: number;
+  /** R-N01: the task this one was retried/requested from, when any. */
+  retryOf?: string | null;
+  /** R-N01: dependency task ids (same project). */
+  dependencies?: string[];
+  /** R-N01: latest blocked-transition reason while blocked, else null. */
+  blockedReason?: string | null;
   /** Current attempt lease owner while leased/running, else null (R-H05). */
   owner?: string | null;
   /** Epoch ms from the store row (`created_at`/`updated_at`). */
@@ -455,7 +461,39 @@ export type TaskReviewVerdict = 'pass' | 'fail';
 
 export type TaskCommandBody =
   | { command: 'review'; verdict: TaskReviewVerdict }
-  | { command: 'integrate' };
+  | { command: 'integrate' }
+  // R-N01 owner lifecycle commands (design.md §5).
+  | { command: 'cancel'; reason?: string }
+  | { command: 'hold'; reason?: string }
+  | { command: 'release-hold' }
+  | { command: 'pause' }
+  | { command: 'resume' }
+  | { command: 'retry' }
+  | { command: 'request-changes'; note: string }
+  | {
+      command: 'edit';
+      title?: string;
+      objective?: string;
+      acceptance?: string;
+      dependsOn?: string[];
+      role?: string;
+      priority?: string;
+    }
+  | { command: 'delete' };
+
+/**
+ * Lifecycle command result (R-N01): the primary task plus, for retry,
+ * the follow-up link, and for request-changes the created follow-up.
+ * Review/integrate callers keep reading `task` as before.
+ */
+export interface LifecycleCommandResult {
+  task?: TaskSummary;
+  followUp?: TaskSummary;
+  /** Top-level retry link (string) or the task's own (`string | null`). */
+  retryOf?: string | null;
+  taskId?: string;
+  deleted?: boolean;
+}
 
 /**
  * POST one local task command (`POST /v1/tasks/:id/commands`, local
@@ -467,10 +505,28 @@ export type TaskCommandBody =
 export async function postTaskCommand(
   taskId: string,
   body: TaskCommandBody,
-): Promise<ApiResult<TaskSummary> & { serverMessage?: string | undefined }> {
+): Promise<ApiResult<TaskSummary & LifecycleCommandResult> & { serverMessage?: string | undefined }> {
   const result = await sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/commands`, 'POST', body);
   if (!result.ok) return result;
-  const task = (result.value as { task?: TaskSummary }).task;
+  const rawPayload = result.value as {
+    task?: TaskSummary;
+    followUp?: TaskSummary;
+    retryOf?: string | null;
+    taskId?: string;
+    deleted?: boolean;
+  };
+  const payload: LifecycleCommandResult = {
+    ...(rawPayload.task !== undefined ? { task: rawPayload.task } : {}),
+    ...(rawPayload.followUp !== undefined ? { followUp: rawPayload.followUp } : {}),
+    ...(typeof rawPayload.retryOf === 'string' ? { retryOf: rawPayload.retryOf } : {}),
+    ...(rawPayload.taskId !== undefined ? { taskId: rawPayload.taskId } : {}),
+    ...(rawPayload.deleted !== undefined ? { deleted: rawPayload.deleted } : {}),
+  };
+  // Delete answers `{ taskId, deleted: true }` with no task row.
+  if (payload.task === undefined && payload.deleted === true && typeof payload.taskId === 'string') {
+    return { ok: true, value: { id: payload.taskId, projectId: '', status: 'deleted', ...payload } };
+  }
+  const task = payload.task;
   if (!task || typeof task.id !== 'string' || typeof task.status !== 'string') {
     return {
       ok: false,
@@ -482,7 +538,7 @@ export async function postTaskCommand(
       }),
     };
   }
-  return { ok: true, value: task };
+  return { ok: true, value: { ...task, ...payload } };
 }
 
 /** `GET /v1/vault/status` (read scope): backend kind + locked state. */

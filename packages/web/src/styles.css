@@ -2112,8 +2112,7 @@ td .state-chip[class] {
 .gp-col-state { width: 150px; }
 .gp-col-time { width: 130px; }
 .gp-col-actions { width: 220px; }
-.gp-actions { text-align: right; }
-.gp-actions > * + * { margin-left: 6px; }
+.gp-actions { text-align: right; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: 6px; row-gap: 6px; }
 
 /* Quiet secondary row action (guide .status geometry, 6 px radius). */
 .gp-action {
@@ -2219,6 +2218,13 @@ td .state-chip[class] {
   .gp-table th, .gp-table td { display: table-cell; padding: 10px 8px; border-bottom: 1px solid var(--border-hairline); }
   .gp-table td::before { content: none; }
   .gp-action, .gp-link, .filter-chip { min-height: 44px; }
+  /* Approvals (R-N01 review): Pass/Fail/Request changes must fit a
+     phone viewport without horizontal scrolling — drop the 720px
+     floor for this table only; the wrapped .gp-actions stack. */
+  .gp-table.gp-approvals { min-width: 0; table-layout: auto; }
+  .gp-table.gp-approvals th, .gp-table.gp-approvals td { white-space: normal; }
+  .gp-table.gp-approvals .gp-col-state { width: 120px; }
+  .gp-table.gp-approvals .gp-col-actions { width: auto; }
 }
 
 /* R-H19 guide pages B */
@@ -2727,4 +2733,67 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
      `.gp-wrap`; only cell content wraps (quota text, actions, since-time). */
   .acc-table td[data-label="Quota"], .acc-table td.gp-actions { white-space: normal; overflow-wrap: anywhere; }
   .acc-since { display: block; }
+
+/* f7d3b67e task-lifecycle-controls */
+.lc-menu-cell { position: relative; }
+.lc-menu-wrap { position: relative; display: inline-block; }
+.lc-menu-button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: var(--space-1, 4px) var(--space-2, 8px);
+}
+/* Rows animate in (.br-row-in) and so form their own stacking contexts; lift the row
+   whose menu is open above the rows painted after it. */
+tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40; }
+.lc-menu {
+  box-shadow: var(--shadow-panel);
+  position: absolute;
+  right: 0;
+  top: calc(100% + 2px);
+  z-index: 30;
+  min-width: 180px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  padding: var(--space-1, 4px);
+}
+.lc-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: var(--space-2, 8px);
+  border-radius: 4px;
+}
+.lc-menu-item:hover:not(:disabled), .lc-menu-item:focus-visible { background: var(--bg-raised); }
+.lc-menu-item:disabled { opacity: 0.55; cursor: not-allowed; }
+.lc-destructive { color: var(--state-failed); }
+.lc-actions { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); margin: var(--space-2, 8px) 0; }
+.lc-confirm {
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  padding: var(--space-3, 12px);
+  margin: var(--space-2, 8px) 0;
+}
+.lc-edit-form { display: grid; gap: var(--space-2, 8px); margin: var(--space-2, 8px) 0; }
+.lc-edit-form input, .lc-edit-form textarea, .lc-edit-form select { width: 100%; }
+.lc-note-input { width: 100%; min-height: 64px; margin: var(--space-1, 4px) 0; }
+.lc-note-hint { color: var(--text-muted); }
+.lc-toast {
+  position: fixed;
+  right: var(--space-3, 12px);
+  bottom: var(--space-3, 12px);
+  z-index: 60;
+  background: var(--bg-raised);
+  color: inherit;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  padding: var(--space-2, 8px) var(--space-3, 12px);
 }

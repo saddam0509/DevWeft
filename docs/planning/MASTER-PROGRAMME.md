@@ -159,7 +159,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-Q06 | Registry discovery, signed updates, offline `.dwpack` bundles, private registries | Q | P2 | R-Q03; OA-29, OA-31, OA-35 | Blocked on owner | brief §5 |
 | R-Q07 | Authoring kit, Community Studio, publishing governance | Q | P2 | R-Q06; OA-36 | Blocked on owner | brief §9 |
 | R-Q08 | Further learning areas (EDU-01..26: playgrounds, debug labs, virtual workplace, team, educator, retention, career, localisation) | Q | P3 | R-Q04, R-P05 pilot; OA-33 | Later | brief §8 |
-| R-Q08a | Spec: challenges/labs/missions scales, PRIMM comprehension, CS fundamentals, productivity (`learning-scales-and-comprehension`) | Q | P2 | R-Q04 | Spec queued | EDU-02/06/12/13; IMPL 0154208b |
+| R-Q08a | Spec: challenges/labs/missions scales, PRIMM comprehension, CS fundamentals, productivity (`learning-scales-and-comprehension`) | Q | P2 | R-Q04 | Spec merged | EDU-02/06/12/13; IMPL 0154208b |
 | R-Q08b | Spec: Debug Lab, Architecture Lab, Failure Academy in disposable sandboxes (`learning-debug-and-failure-labs`) | Q | P2 | R-Q03, R-Q04 | Spec queued | EDU-05/07/08; IMPL 63c138a0 |
 | R-Q08c | Spec: personal knowledge base, spaced practice, multilingual/accessible, milestones (`learning-retention-and-knowledge`) | Q | P2 | R-Q04 | Spec queued | EDU-18/19/22/23; IMPL 4a7d8328 |
 | R-Q08d | Spec: playgrounds with Pyodide/Blockly/JupyterLite as optional packs (`learning-playgrounds`) | Q | P2 | R-Q04, R-N19 | Spec queued | EDU-03/06; OA-33 group A; IMPL 156c6af1 |

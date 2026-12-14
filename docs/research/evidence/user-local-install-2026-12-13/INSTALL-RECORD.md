@@ -410,3 +410,11 @@ Rebuilt from `908568d`, which adds R-M05 (log files created `0600`), R-J02 (phon
 - **Built from:** `c2d6120`. SHA-256 `0db1ded7aabb3da72cd45e8641e635b569e45e0e73671b29b0807862bfc6a958`.
 - **Rollback copy:** `bin/devweft.4f7e626`.
 - **Serve:** restarted detached; it now listens on `http://127.0.0.1:40847`.
+
+## 21. R-K18 reinstall (R-H16 shell, R-H17 Overview to the guide mock)
+
+- **Why:** the owner rejected the Web UI as not matching `brand-guide.html`.
+- **Built from:** the R-H17 merge (pushed as `35019d5`). SHA-256 `ac3dbb1c5aa2b54ab5a39369f395ab5432e96f3fcea069e4f84b61aa3534913b`.
+- **Rollback copy:** `bin/devweft.c2d6120`.
+- **Serve:** restarted detached; it now listens on `http://127.0.0.1:45695`.
+- **Comparison:** a side-by-side with the guide mock was reviewed by the architect.

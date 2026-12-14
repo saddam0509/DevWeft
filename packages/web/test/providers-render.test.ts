@@ -49,8 +49,8 @@ test('hub rows carry health, needs-key and reviewed badges (scenario: Hub rows c
   assert.match(html, /Needs a key/);
   assert.match(html, /Reachable · 1 model/);
   assert.match(html, /Reviewed overlay \(free-tier\)/);
-  assert.match(html, /Manage keys →/);
-  assert.match(html, /Test OmniRoute/);
+  assert.match(html, /btn btn-secondary[^>]*>Manage keys</);
+  assert.match(html, /More actions for OmniRoute/, 'Test lives in the row kebab (3.7)');
 });
 
 test('hub test outcome shows on the row (scenario: Per-provider Test reports the server outcome)', { skip: available ? false : SKIP_MSG }, async () => {

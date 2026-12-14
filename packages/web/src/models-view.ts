@@ -16,6 +16,7 @@ import {
   type OverlayFormIssues,
 } from './models-catalogue.ts';
 import { absoluteTime, relativeTime } from './time.ts';
+import { PageHeader, Field, ModalDialog, EmptyStateView, btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -32,11 +33,15 @@ export interface ModelsViewProps {
   refreshing?: boolean;
   submitting?: boolean;
   notice?: string | null;
+  /** Overlay-entry modal open state (container-owned). */
+  overlayOpen?: boolean;
   onRetry?: (() => void) | undefined;
   onFilterChange?: ((filter: CatalogueFilter) => void) | undefined;
   onRefresh?: (() => void) | undefined;
   onFormChange?: ((form: OverlayFormInput) => void) | undefined;
   onOverlaySubmit?: (() => void) | undefined;
+  onOpenOverlay?: (() => void) | undefined;
+  onCloseOverlay?: (() => void) | undefined;
 }
 
 function failurePanel(failure: FailureState, onRetry?: (() => void) | undefined): ReactElement {
@@ -50,7 +55,7 @@ function failurePanel(failure: FailureState, onRetry?: (() => void) | undefined)
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable && onRetry) {
-    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
   }
   return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
 }
@@ -68,30 +73,28 @@ function eligibilityCell(row: CatalogueRow): ReactNode {
 }
 
 function field(
+  id: string,
   label: string,
   issue: string | undefined,
-  control: ReactNode,
+  inputProps: Record<string, unknown>,
+  multiline = false,
 ): ReactElement {
-  const children: ReactNode[] = [
-    h('span', { className: 'kn-field-label' }, label),
-    control,
-  ];
-  if (issue) children.push(h('span', { key: 'issue', className: 'kn-field-error', role: 'alert' }, issue));
-  return h('label', { className: 'kn-field' }, children);
+  return h(Field, {
+    id, label, error: issue ?? null, multiline,
+    ...inputProps,
+  });
 }
 
 const textInput = (props: {
+  id: string;
   value: string;
   onChange?: ((value: string) => void) | undefined;
   placeholder?: string | undefined;
-}): ReactElement =>
-  h('input', {
-    className: 'kn-input',
-    type: 'text',
-    value: props.value,
-    placeholder: props.placeholder,
-    onChange: (e: { target: { value: string } }) => props.onChange?.(e.target.value),
-  });
+}): Record<string, unknown> => ({
+  value: props.value,
+  placeholder: props.placeholder,
+  onChange: props.onChange,
+});
 
 export function ModelsView(props: ModelsViewProps): ReactElement {
   const {
@@ -105,11 +108,14 @@ export function ModelsView(props: ModelsViewProps): ReactElement {
     refreshing = false,
     submitting = false,
     notice = null,
+    overlayOpen = false,
     onRetry,
     onFilterChange,
     onRefresh,
     onFormChange,
     onOverlaySubmit,
+    onOpenOverlay,
+    onCloseOverlay,
   } = props;
 
   if (failure) {
@@ -126,7 +132,8 @@ export function ModelsView(props: ModelsViewProps): ReactElement {
     onFormChange?.({ ...form, [key]: value });
   };
 
-  // Catalogue header: filters + refresh + snapshot age.
+  // Catalogue footer controls: filters + snapshot age. Refresh is the
+  // header secondary and the overlay entry opens a modal (3.4).
   const headerControls: ReactNode[] = [
     h('label', { key: 'free', className: 'kn-check' },
       h('input', {
@@ -144,13 +151,6 @@ export function ModelsView(props: ModelsViewProps): ReactElement {
           onFilterChange?.({ ...filter, eligibleOnly: e.target.checked }),
       }),
       ' Eligible only'),
-    h('button', {
-      key: 'refresh',
-      className: 'kn-btn-secondary kn-refresh',
-      type: 'button',
-      disabled: refreshing,
-      onClick: () => onRefresh?.(),
-    }, refreshing ? 'Refreshing…' : 'Refresh catalogue'),
   ];
   if (snapshotAt !== null) {
     headerControls.push(h('span', { key: 'age', className: 'ov-muted', title: absoluteTime(snapshotAt) || undefined },
@@ -161,9 +161,11 @@ export function ModelsView(props: ModelsViewProps): ReactElement {
   if (rows === null) {
     body.push(h('p', { key: 'loading', role: 'status' }, 'Loading model catalogue…'));
   } else if (rows.length === 0) {
-    body.push(h('div', { key: 'empty', className: 'gb-empty', role: 'status' },
-      h('p', null, 'No models in the catalogue.'),
-      h('p', { className: 'ov-muted' }, 'Refresh the catalogue, or review an overlay entry below so a model becomes visible.')));
+    body.push(h(EmptyStateView, {
+      key: 'empty',
+      message: 'No models in the catalogue.',
+      hint: 'Refresh the catalogue, or add a reviewed overlay entry so a model becomes visible.',
+    }));
   } else {
     body.push(h('table', { key: 'table', className: 'kn-table' },
       h('thead', null, h('tr', null,
@@ -189,72 +191,60 @@ export function ModelsView(props: ModelsViewProps): ReactElement {
     ));
   }
 
-  // Reviewed overlay entry form (inline validation, explicit confirm).
-  // Heading first, then the description as a muted paragraph UNDER it
-  // (architect review R-N04: it rendered inline beside the h3 because
-  // the form is a flex row); the fields follow in a flex-wrap row.
-  const formChildren: ReactNode[] = [
-    h('h3', { key: 'fh', className: 'kn-subhead kn-form-heading' }, 'Add reviewed overlay entry'),
-    h('p', { key: 'fn', className: 'ov-muted kn-form-note' },
-      'Records reviewed provider facts (access, cost, training) so catalogue entries can be trusted. Evidence is stored with the entry.'),
-    field('Provider', formIssues.provider, textInput({ value: form.provider, onChange: updated('provider'), placeholder: 'e.g. acme' })),
-    field('Model', formIssues.model, textInput({ value: form.model, onChange: updated('model'), placeholder: 'e.g. fast-1' })),
-    field('Access', formIssues.access,
-      h('select', {
-        className: 'kn-select',
+  // Reviewed overlay entry modal (3.4): field-attached errors; the
+  // container validates and keeps values on refusal.
+  const overlayDialog = overlayOpen
+    ? h(ModalDialog, {
+        key: 'overlay-dialog',
+        labelledBy: 'models-overlay-heading',
+        title: 'Add reviewed overlay entry',
+        onClose: () => onCloseOverlay?.(),
+        onSubmit: () => { onOverlaySubmit?.(); },
+      },
+      h('p', { key: 'fn', className: 'ov-muted' },
+        'Records reviewed provider facts (access, cost, training) so catalogue entries can be trusted. Evidence is stored with the entry.'),
+      field('models-overlay-provider', 'Provider', formIssues.provider, textInput({ id: 'models-overlay-provider', value: form.provider, onChange: updated('provider'), placeholder: 'e.g. acme' })),
+      field('models-overlay-model', 'Model', formIssues.model, textInput({ id: 'models-overlay-model', value: form.model, onChange: updated('model'), placeholder: 'e.g. fast-1' })),
+      field('models-overlay-access', 'Access class', formIssues.access, {
         value: form.access,
-        onChange: (e: { target: { value: string } }) => updated('access')(e.target.value),
-      }, OVERLAY_ACCESS_CLASSES.map((a) => h('option', { key: a, value: a }, a)))),
-    field('Cost input ($/Mtok)', formIssues.costInput, textInput({ value: form.costInput, onChange: updated('costInput'), placeholder: 'blank = unstated' })),
-    field('Cost output ($/Mtok)', formIssues.costOutput, textInput({ value: form.costOutput, onChange: updated('costOutput'), placeholder: 'blank = unstated' })),
-    field('Context tokens', formIssues.context, textInput({ value: form.context, onChange: updated('context'), placeholder: 'e.g. 32000' })),
-    h('label', { key: 'tools', className: 'kn-check' },
-      h('input', {
-        type: 'checkbox',
-        checked: form.toolCall,
-        onChange: (e: { target: { checked: boolean } }) => onFormChange?.({ ...form, toolCall: e.target.checked }),
+        onChange: updated('access'),
+        options: OVERLAY_ACCESS_CLASSES,
       }),
-      ' Supports tool calls'),
-    h('label', { key: 'trains', className: 'kn-check' },
-      h('input', {
-        type: 'checkbox',
-        checked: form.trainsOnPrompts,
-        onChange: (e: { target: { checked: boolean } }) => onFormChange?.({ ...form, trainsOnPrompts: e.target.checked }),
-      }),
-      ' Trains on prompts'),
-    field('Evidence', formIssues.evidence,
-      h('textarea', {
-        className: 'kn-input',
-        value: form.evidence,
-        placeholder: 'What did you review (pricing page, terms)?',
-        onChange: (e: { target: { value: string } }) => updated('evidence')(e.target.value),
-      })),
-  ];
-  if (canSubmitOverlay) {
-    formChildren.push(
-      h('button', {
-        key: 'submit',
-        className: 'btn-primary kn-overlay-submit',
-        type: 'button',
-        disabled: submitting,
-        onClick: () => onOverlaySubmit?.(),
-      }, submitting ? 'Recording…' : 'Record reviewed entry'),
-    );
-  } else {
-    formChildren.push(h('p', { key: 'scope-note', className: 'ov-muted' },
-      'Your session cannot record overlay entries (needs local scope).'));
-  }
-  body.push(h('form', {
-    key: 'form',
-    className: 'kn-overlay-form',
-    onSubmit: (e: { preventDefault: () => void }) => {
-      e.preventDefault();
-      onOverlaySubmit?.();
-    },
-  }, formChildren));
+      field('models-overlay-cost-input', 'Cost input ($/Mtok)', formIssues.costInput, textInput({ id: 'models-overlay-cost-input', value: form.costInput, onChange: updated('costInput'), placeholder: 'blank = unstated' })),
+      field('models-overlay-cost-output', 'Cost output ($/Mtok)', formIssues.costOutput, textInput({ id: 'models-overlay-cost-output', value: form.costOutput, onChange: updated('costOutput'), placeholder: 'blank = unstated' })),
+      field('models-overlay-context', 'Context tokens', formIssues.context, textInput({ id: 'models-overlay-context', value: form.context, onChange: updated('context'), placeholder: 'e.g. 32000' })),
+      h('label', { key: 'tools', className: 'kn-check' },
+        h('input', {
+          type: 'checkbox',
+          checked: form.toolCall,
+          onChange: (e: { target: { checked: boolean } }) => onFormChange?.({ ...form, toolCall: e.target.checked }),
+        }),
+        ' Supports tool calls'),
+      h('label', { key: 'trains', className: 'kn-check' },
+        h('input', {
+          type: 'checkbox',
+          checked: form.trainsOnPrompts,
+          onChange: (e: { target: { checked: boolean } }) => onFormChange?.({ ...form, trainsOnPrompts: e.target.checked }),
+        }),
+        ' Trains on prompts'),
+      field('models-overlay-evidence', 'Evidence', formIssues.evidence, textInput({ id: 'models-overlay-evidence', value: form.evidence, onChange: updated('evidence'), placeholder: 'What did you review (pricing page, terms)?' }), true),
+      canSubmitOverlay
+        ? h('div', { key: 'acts', className: 'modal-actions' },
+            h('button', { key: 'submit', type: 'submit', className: btnClass('primary'), disabled: submitting }, submitting ? 'Recording…' : 'Record reviewed entry'),
+            h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: () => onCloseOverlay?.() }, 'Cancel'))
+        : h('p', { key: 'scope-note', className: 'ov-muted' },
+            'Your session cannot record overlay entries (needs local scope).'),
+    )
+    : null;
 
   return h('section', { className: 'panel', 'aria-labelledby': 'models-heading' },
-    h('h2', { id: 'models-heading', className: 'page-title' }, 'Models'),
+    h(PageHeader, {
+      id: 'models-heading',
+      title: 'Models',
+      primary: canSubmitOverlay ? { label: 'Add reviewed overlay entry', onClick: () => onOpenOverlay?.() } : null,
+      secondary: { label: refreshing ? 'Refreshing…' : 'Refresh catalogue', onClick: () => onRefresh?.(), disabled: refreshing },
+    }),
     body,
+    overlayDialog,
   );
 }

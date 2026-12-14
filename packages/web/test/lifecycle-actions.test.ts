@@ -201,7 +201,7 @@ test('main.tsx sheet: confirm for cancel/delete, edit form with cycle surface, i
   const model = src('tasks-model.ts');
   assert.match(main, /lc-actions/);
   assert.match(model, /The worker is stopped; its branch and checkout are kept\./);
-  assert.match(main, /lc-edit-form/);
+  assert.match(main, /ModalDialog/, 'the edit form lives in the shared modal dialog (3.1)');
   assert.match(main, /dependsOn/);
   assert.match(main, /dependency cycle/);
   assert.match(main, /lc-toast/);

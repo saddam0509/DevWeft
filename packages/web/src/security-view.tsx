@@ -159,7 +159,7 @@ export function SecurityView() {
               allowed device, and can be revoked at any time.
             </p>
             {mayMutate ? (
-              <button type="button" className="sec-primary" onClick={() => void onIssue()} disabled={issuing}>
+              <button type="button" className="btn btn-primary" onClick={() => void onIssue()} disabled={issuing}>
                 {issuing ? 'Creating…' : 'Create pairing code'}
               </button>
             ) : null}

@@ -25,13 +25,17 @@ test('TopBar renders the registration form with labelled fields when open (scena
   const shell = src('shell.tsx');
   // `.tsx` imports fail under node --test by design (ui-premium.test.ts);
   // the form markup is pinned at source level instead.
-  assert.match(shell, /htmlFor="project-register-id">Project id</);
-  assert.match(shell, /htmlFor="project-register-path">Repository path</);
-  assert.match(shell, /htmlFor="project-register-branch">Target branch</);
+  assert.match(shell, /id="project-register-id"/);
+  assert.match(shell, /label="Project id"/);
+  assert.match(shell, /id="project-register-path"/);
+  assert.match(shell, /label="Repository path"/);
+  assert.match(shell, /id="project-register-branch"/);
+  assert.match(shell, /label="Target branch"/);
   assert.match(shell, /Register project/);
   assert.match(shell, /value=\{registrationInput\.id\}/);
   assert.match(shell, /value=\{registrationInput\.repositoryPath\}/);
   assert.match(shell, /value=\{registrationInput\.targetBranch\}/);
+  assert.match(shell, /ModalDialog/, 'registration is a modal dialog (3.6)');
 });
 
 test('a refusal keeps entered fields and shows the error; nothing is selected (scenario: Registration is refused)', () => {
@@ -70,10 +74,6 @@ test('registration is single-flight and scope-gated before any POST (m12 task 1.
 
 test('the registration form CSS spans the topbar row without inline styles', () => {
   const styles = src('styles.css');
-  const start = styles.indexOf('.topbar form.project-register-form {');
-  assert.ok(start >= 0, 'registration form rule missing');
-  const rule = styles.slice(start, styles.indexOf('}', start));
-  assert.match(rule, /flex-wrap:\s*wrap/);
-  assert.match(rule, /flex-basis:\s*100%/);
-  assert.match(styles, /\.project-register-error\s*\{[^}]*color:\s*var\(--state-failed\)/);
+  assert.match(styles, /\.modal-dialog-content\s*\{[^}]*max-height:/, 'registration renders in the shared modal (3.6)');
+  assert.doesNotMatch(styles, /project-register-form/, 'the inline topbar form rule is gone');
 });

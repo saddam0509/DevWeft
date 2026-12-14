@@ -248,6 +248,7 @@ test('recipes loading and failure states are explicit (scenario: Failure states 
 
 test('import preview and parse error render before anything is sent (scenario: File is previewed before import sends)', { skip: available ? false : SKIP_MSG }, async () => {
   const previewed = await render('../src/recipes-view.ts', 'RecipesView', recipesProps({
+    importOpen: true, onOpenImport: () => undefined, onCloseImport: () => undefined,
     importPreview: {
       ok: true, id: 'mine', name: 'Mine', tagline: 't', audience: 'learner', costClass: 'mixed',
       evidenceDate: '2026-12-11', requiresCount: 1, configKeys: ['spendPolicy'], rolesAssignments: 6, overlayEntries: 0,
@@ -257,6 +258,7 @@ test('import preview and parse error render before anything is sent (scenario: F
   assert.match(previewed, /Import this recipe/);
   assert.match(previewed, /sets config keys: spendPolicy/);
   const bad = await render('../src/recipes-view.ts', 'RecipesView', recipesProps({
+    importOpen: true, onOpenImport: () => undefined, onCloseImport: () => undefined,
     importPreview: { ok: false, error: 'Not valid JSON: Unexpected token' },
   }));
   assert.match(bad, /Not valid JSON/);

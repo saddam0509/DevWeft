@@ -6,6 +6,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
 import { PROVIDERS_EMPTY_HINT, PROVIDERS_EMPTY_MESSAGE, PROVIDER_QUOTA_UNKNOWN_LABEL, healthLabel, type ProviderRow } from './providers-model.ts';
 import { failureHeading, testOutcome, type ConnectionTestResult } from './setup-model.ts';
+import { RowMenu, EmptyStateView, btnClass } from './primitives-view.ts';
 
 export interface ProvidersHubViewProps {
   rows: ProviderRow[] | null;
@@ -19,6 +20,9 @@ export interface ProvidersHubViewProps {
   onRetry: () => void;
   onTest: (id: string) => void;
   onOpenVault: () => void;
+  /** Per-row kebab open state (container-owned, one open at a time). */
+  openMenuId?: string | null;
+  onToggleMenu?: (id: string | null) => void;
 }
 
 const h = createElement;
@@ -29,7 +33,7 @@ function failurePanel(failure: FailureState, onRetry: () => void): ReactElement 
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable) {
-    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
   }
   return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
 }
@@ -54,15 +58,16 @@ function row(row: ProviderRow, props: ProvidersHubViewProps): ReactElement[] {
         ` ${healthLabel(row)}`)),
     // R-H01 / OP-8: no quota figure exists on this contract — say so plainly.
     h('td', { className: 'gp-muted', 'aria-label': PROVIDER_QUOTA_UNKNOWN_LABEL }, 'unknown'),
-    h('td', { className: 'gp-actions' }, props.canWrite
-      ? h('button', {
-        type: 'button',
-        className: 'gp-action',
-        disabled: testing,
-        onClick: () => props.onTest(row.id),
-        'aria-label': testing ? `Testing ${row.name}…` : `Test ${row.name}`,
-      }, testing ? 'Testing…' : 'Test')
-      : null),
+    h('td', { className: 'row-actions' }, props.canWrite
+      ? h(RowMenu, {
+          label: `More actions for ${row.name}`,
+          open: (props.openMenuId ?? null) === row.id,
+          disabled: testing,
+          items: [{ label: testing ? 'Testing…' : `Test ${row.name}`, onSelect: () => props.onTest(row.id) }],
+          onToggle: () => props.onToggleMenu?.((props.openMenuId ?? null) === row.id ? null : row.id),
+          onClose: () => props.onToggleMenu?.(null),
+        })
+      : h('button', { type: 'button', className: btnClass('secondary'), disabled: true, title: 'Needs local scope.', 'aria-label': `Test ${row.name} — needs local scope` }, 'Test')),
   )];
   if (result || failure) {
     const o = result ? testOutcome(result) : null;
@@ -82,7 +87,7 @@ export function ProvidersHubView(props: ProvidersHubViewProps): ReactElement {
       'p',
       { key: 'intro', className: 'gp-sub' },
       'Gateways and local servers detected on this machine, plus reviewed overlay entries. A test makes one minimal call to that provider only. ',
-      h('button', { type: 'button', className: 'gp-link', onClick: props.onOpenVault }, 'Manage keys →'),
+      h('button', { type: 'button', className: btnClass('secondary'), onClick: props.onOpenVault }, 'Manage keys'),
     ),
   ];
   if (!props.canWrite) {
@@ -104,15 +109,11 @@ export function ProvidersHubView(props: ProvidersHubViewProps): ReactElement {
     return h('section', { className: 'panel providers-hub', 'aria-labelledby': 'providers-heading' }, head);
   }
   if (props.rows.length === 0) {
-    head.push(
-      h(
-        'div',
-        { key: 'empty', className: 'empty-state', role: 'status' },
-        h('p', null, PROVIDERS_EMPTY_MESSAGE),
-        h('p', { className: 'empty-hint' }, h('code', null, PROVIDERS_EMPTY_HINT)),
-        h('p', { className: 'empty-hint' }, h('code', null, 'devweft serve')),
-      ),
-    );
+    head.push(h(EmptyStateView, {
+      key: 'empty',
+      message: PROVIDERS_EMPTY_MESSAGE,
+      hint: PROVIDERS_EMPTY_HINT,
+    }));
     return h('section', { className: 'panel providers-hub', 'aria-labelledby': 'providers-heading' }, head);
   }
   head.push(h('div', { key: 'rows', className: 'gp-wrap' }, h('table', { className: 'gp-table gp-providers' },

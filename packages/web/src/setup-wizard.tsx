@@ -168,6 +168,16 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
 
   useEffect(() => { void loadDiscovery(); }, [loadDiscovery]);
 
+  // Retry clears the cached null so the lazy effect below refetches (3.11).
+  const retryRecipes = useCallback((): void => {
+    setRecipes(null);
+    setRecipesFailure(null);
+  }, []);
+  const retryPlugins = useCallback((): void => {
+    setPlugins(null);
+    setPluginsFailure(null);
+  }, []);
+
   // Lazy per-step loads (recipes/plugins/preview fetch when their step opens).
   useEffect(() => {
     if (step !== 'recipe' || recipes !== null) return;
@@ -476,6 +486,9 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
         onConfirmInstall={() => void doConfirmInstall()}
         onCancelInstall={() => setConfirmingInstall(null)}
         onOpenVault={onOpenVault}
+        onRetryRecipes={retryRecipes}
+        onRetryPlugins={retryPlugins}
+        onRetryPreview={() => void loadPreview()}
       />
     </div>
   );

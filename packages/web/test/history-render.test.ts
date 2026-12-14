@@ -45,5 +45,6 @@ test('R-H19: window buttons are quiet status chips; the table toggle is a text b
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/history-view.ts', import.meta.url), 'utf8');
   assert.match(src, /className: 'history-window ov-chip'/);
-  assert.match(src, /className: 'history-toggle gp-text-button'/);
+  assert.match(src, /history-toggle/);
+  assert.match(src, /btn btn-ghost/, 'the table toggle is the shared ghost button (2.1)');
 });

@@ -27,6 +27,7 @@ import {
 import { initialTheme, nextTheme, storeTheme, type ThemeName } from './theme.ts';
 import { BrandIcon, Wordmark } from './brand.ts';
 import { focusViewHeading } from './focus-return.ts';
+import { ModalDialog, Field } from './primitives-view.ts';
 
 export { Sidebar };
 
@@ -180,56 +181,51 @@ export function TopBar({
         />
       </div>
       {showAddProjectForm ? (
-        <form
-          className="project-register-form"
-          aria-describedby={registerError ? 'project-register-error' : undefined}
-          onSubmit={(e) => {
-            e.preventDefault();
+        <ModalDialog
+          labelledBy="project-register-heading"
+          title="Register project"
+          onClose={onCloseAddProjectForm}
+          onSubmit={() => {
             if (!registrationDisabled) onRegisterProject(registrationInput);
           }}
         >
-          <span className="project-register-field">
-            <label htmlFor="project-register-id">Project id</label>
-            <input
-              id="project-register-id"
-              autoFocus
-              placeholder="project id"
-              value={registrationInput.id}
-              disabled={registering}
-              onChange={(e) => onRegistrationChange({ ...registrationInput, id: e.target.value })}
-            />
-          </span>
-          <span className="project-register-field">
-            <label htmlFor="project-register-path">Repository path</label>
-            <input
-              id="project-register-path"
-              placeholder="/absolute/path/to/repo"
-              value={registrationInput.repositoryPath}
-              disabled={registering}
-              onChange={(e) => onRegistrationChange({ ...registrationInput, repositoryPath: e.target.value })}
-            />
-          </span>
-          <span className="project-register-field">
-            <label htmlFor="project-register-branch">Target branch</label>
-            <input
-              id="project-register-branch"
-              placeholder="main"
-              value={registrationInput.targetBranch}
-              disabled={registering}
-              onChange={(e) => onRegistrationChange({ ...registrationInput, targetBranch: e.target.value })}
-            />
-          </span>
-          <button type="submit" className="btn-primary" disabled={registrationDisabled} aria-busy={registering} aria-describedby={projectRegistrationDisabledReason ? 'project-register-scope-note' : undefined}>
-            {registering ? <><span className="br-spinner" aria-hidden="true" /> Registering…</> : 'Register project'}
-          </button>
-          <button type="button" onClick={onCloseAddProjectForm}>Cancel</button>
+          <Field
+            id="project-register-id"
+            label="Project id"
+            value={registrationInput.id}
+            placeholder="project id"
+            disabled={registering}
+            onChange={(value) => onRegistrationChange({ ...registrationInput, id: value })}
+          />
+          <Field
+            id="project-register-path"
+            label="Repository path"
+            value={registrationInput.repositoryPath}
+            placeholder="/absolute/path/to/repo"
+            disabled={registering}
+            onChange={(value) => onRegistrationChange({ ...registrationInput, repositoryPath: value })}
+          />
+          <Field
+            id="project-register-branch"
+            label="Target branch"
+            value={registrationInput.targetBranch}
+            placeholder="main"
+            disabled={registering}
+            onChange={(value) => onRegistrationChange({ ...registrationInput, targetBranch: value })}
+          />
+          <div className="modal-actions">
+            <button type="submit" className="btn btn-primary" disabled={registrationDisabled} aria-busy={registering} aria-describedby={projectRegistrationDisabledReason ? 'project-register-scope-note' : undefined}>
+              {registering ? <><span className="br-spinner" aria-hidden="true" /> Registering…</> : 'Register project'}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={onCloseAddProjectForm}>Cancel</button>
+          </div>
           {projectRegistrationDisabledReason ? (
-            <p id="project-register-scope-note" className="project-register-note" role="note">{projectRegistrationDisabledReason}</p>
+            <p id="project-register-scope-note" role="note">{projectRegistrationDisabledReason}</p>
           ) : null}
           {registerError ? (
-            <p id="project-register-error" className="project-register-error" role="alert">{registerError}</p>
+            <p id="project-register-error" role="alert">{registerError}</p>
           ) : null}
-        </form>
+        </ModalDialog>
       ) : null}
       <ConnectionPill state={connection} />
       <div className="topbar-actions">

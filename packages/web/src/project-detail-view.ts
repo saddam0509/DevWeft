@@ -29,6 +29,7 @@ import {
 import { githubOutcomeMessage, pushOutcomeMessage } from './project-detail-model.ts';
 import { tildePath } from './settings.ts';
 import { absoluteTime, relativeTime } from './time.ts';
+import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -145,7 +146,7 @@ function timeLabel(epoch: number, now: number): ReactNode {
 }
 
 function field(label: string, id: string, control: ReactNode): ReactNode {
-  return h('div', { key: id, className: 'prj-field' },
+  return h('div', { key: id, className: 'field' },
     h('label', { htmlFor: id, className: 'prj-label' }, label),
     control);
 }
@@ -412,7 +413,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
           }))
         : null,
       h('button', {
-        key: 'go', type: 'submit', id: 'prj-connect', className: 'prj-primary',
+        key: 'go', type: 'submit', id: 'prj-connect', className: btnClass('primary'),
         disabled: !canWrite || busy !== null || form.url.trim() === '',
         title: canWrite ? undefined : 'Needs a session with local scope.',
       }, busy === 'connect' ? 'Connecting…' : 'Connect remote')));
@@ -443,7 +444,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
           h('span', { className: 'prj-scope-code' }, scope),
           h('span', { className: 'prj-scope-desc' }, SCOPE_DESCRIPTIONS[scope])))),
       h('button', {
-        key: 'save', type: 'button', className: 'prj-primary',
+        key: 'save', type: 'button', className: btnClass('primary'),
         disabled: !canWrite || busy !== null,
         title: canWrite ? undefined : 'Needs a session with local scope.',
         onClick: () => props.onSaveScopes?.(),
@@ -480,12 +481,12 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
       gitChildren.push(h('div', { key: 'pc', className: 'prj-confirm', role: 'alertdialog', 'aria-label': 'Confirm push' },
         h('p', null, `Push ${preview.filter((r) => r.refused === null).length} branch(es) to ${remote.url}?`),
         h('div', { className: 'prj-actions' },
-          h('button', { type: 'button', className: 'prj-primary', disabled: busy !== null, onClick: () => props.onPushConfirm?.() }, busy === 'push' ? 'Pushing…' : 'Confirm push'),
+          h('button', { type: 'button', className: btnClass('primary'), disabled: busy !== null, onClick: () => props.onPushConfirm?.() }, busy === 'push' ? 'Pushing…' : 'Confirm push'),
           h('button', { type: 'button', onClick: () => props.onPushCancel?.(), disabled: busy !== null }, 'Cancel')) ));
     } else {
       gitChildren.push(h('button', {
-        key: 'pb', type: 'button', className: 'prj-primary',
-        disabled: !canWrite || busy !== null || preview.length === 0 || preview.every((r) => r.refused !== null),
+        key: 'pb', type: 'button', className: btnClass('primary'),
+        disabled: !canWrite || busy !== null || preview.every((r) => r.refused !== null),
         title: pushScopeReason ?? undefined,
         onClick: () => props.onPushPreview?.(),
       }, 'Preview push'));
@@ -501,7 +502,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
     gitChildren.push(h('p', { key: 'gn', className: 'note prj-note' }, 'GitHub runs through the gh CLI with the approved scopes. No credential is shown here, and merges to protected branches stay human-approved (ADR-028).'));
     gitChildren.push(h('div', { key: 'ga', className: 'prj-actions' },
       h('button', {
-        type: 'button', className: 'prj-primary', disabled: prReason !== null || busy !== null,
+        type: 'button', className: btnClass('primary'), disabled: prReason !== null || busy !== null,
         title: prReason ?? undefined, onClick: () => props.onGithubOpenPr?.(),
       }, busy === 'github' ? 'Working…' : 'Open pull request'),
       h('button', {
@@ -527,11 +528,11 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
       gitChildren.push(h('div', { key: 'dc', className: 'prj-confirm', role: 'alertdialog', 'aria-label': 'Confirm disconnect' },
         h('p', null, 'Disconnect this remote? Local branches and commits are kept; DevWeft just forgets the remote record.'),
         h('div', { className: 'prj-actions' },
-          h('button', { type: 'button', className: 'prj-danger-btn', disabled: busy !== null, onClick: () => props.onDisconnect?.() }, busy === 'disconnect' ? 'Disconnecting…' : 'Confirm disconnect'),
+          h('button', { type: 'button', className: btnClass('destructive'), disabled: busy !== null, onClick: () => props.onDisconnect?.() }, busy === 'disconnect' ? 'Disconnecting…' : 'Confirm disconnect'),
           h('button', { type: 'button', onClick: () => props.onDisconnectCancel?.(), disabled: busy !== null }, 'Cancel')) ));
     } else {
       gitChildren.push(h('button', {
-        key: 'db', type: 'button', className: 'prj-danger-btn',
+        key: 'db', type: 'button', className: btnClass('destructive'),
         disabled: !canWrite || busy !== null,
         title: canWrite ? undefined : 'Needs a session with local scope.',
         onClick: () => props.onDisconnectAsk?.(),
@@ -555,7 +556,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
     h('div', { key, className: 'prj-card' }, h('h3', { className: 'prj-card-title' }, title), body, action);
   obChildren.push(card('scan', 'Scan repository',
     h('p', { className: 'note prj-note' }, 'Re-index this repository’s documents (no tasks, no model calls).'),
-    h('button', { type: 'button', className: 'prj-primary', disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('analyse') }, obBusy ? 'Scanning…' : 'Scan repository')));
+    h('button', { type: 'button', className: btnClass('primary'), disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('analyse') }, obBusy ? 'Scanning…' : 'Scan repository')));
   const source = props.onboardingSource ?? 'openspec';
   obChildren.push(card('import', 'Import existing specs or issues',
     h('div', { className: 'prj-form' },
@@ -576,7 +577,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
             onChange: (e: { target: { value: string } }) => props.onOnboardingPath?.(e.target.value),
           }))
         : null),
-    h('button', { type: 'button', className: 'prj-primary', disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('import') }, obBusy ? 'Importing…' : 'Import')));
+    h('button', { type: 'button', className: btnClass('primary'), disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('import') }, obBusy ? 'Importing…' : 'Import')));
   obChildren.push(card('skip', 'Skip for now',
     h('p', { className: 'note prj-note' }, 'Record the choice and start nothing. You can onboard later any time.'),
     h('button', { type: 'button', disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('skip') }, 'Skip for now')));
@@ -623,7 +624,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
       h('p', { key: 'hint', id: 'prj-remove-hint', className: 'note prj-note' },
         canWrite ? `Removal unlocks when the text above matches “${project.id}” exactly.` : 'Needs a session with local scope. Re-run `devweft ui` to open a fresh session.'),
       h('button', {
-        type: 'button', id: 'prj-remove', className: 'prj-danger-btn',
+        type: 'button', id: 'prj-remove', className: btnClass('destructive'),
         disabled: !canRemove,
         title: canWrite ? undefined : 'Needs a session with local scope.',
         onClick: () => props.onRemove?.(),

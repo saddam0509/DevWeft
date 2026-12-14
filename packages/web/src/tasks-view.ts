@@ -35,6 +35,7 @@ import { relativeTime, absoluteTime } from './time.ts';
 import { LearningPanel } from './learning-view.ts';
 import { failedCheckIdFromEvents, type LearningAidsView, type LearningExplanationView } from './learning.ts';
 import { activityTextFor } from './project-detail-model.ts';
+import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
 
@@ -179,7 +180,7 @@ export function TasksView({
           'button',
           {
             type: 'button',
-            className: 'task-link',
+            className: btnClass('ghost'),
             'aria-label': `Open task ${task.id}`,
             onClick: (e: React.MouseEvent) => { e.stopPropagation(); onOpenTask(task); },
           },
@@ -229,7 +230,7 @@ export function TasksView({
       // M11-04: the New-task entry point lives in the toolbar so it is
       // reachable alongside the filters (and in the empty state below).
       onNewTask
-        ? h('button', { key: 'new-task', type: 'button', className: 'btn-primary', onClick: onNewTask }, 'New task')
+        ? h('button', { key: 'new-task', type: 'button', className: btnClass('primary'), onClick: onNewTask }, 'New task')
         : null,
     ),
   ];
@@ -241,10 +242,7 @@ export function TasksView({
         { key: 'empty', className: 'empty-state', role: 'status' },
         h('p', null, 'No tasks match this filter and search.'),
         onResetFilters
-          ? h('button', { key: 'reset', type: 'button', className: 'btn-primary', onClick: onResetFilters }, 'Clear search')
-          : null,
-        onNewTask
-          ? h('button', { key: 'new-task-empty', type: 'button', className: 'btn-primary', onClick: onNewTask }, 'New task')
+          ? h('button', { key: 'reset', type: 'button', className: btnClass('secondary'), onClick: onResetFilters }, 'Clear search')
           : null,
       ),
     );

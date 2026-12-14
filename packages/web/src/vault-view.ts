@@ -7,7 +7,7 @@
 // are sent once in POST bodies and cleared on settle; nothing here
 // ever renders a secret back.
 import { createElement, useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
-import { Lock, Trash2 } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import type { FailureState } from './failure.ts';
 import { sessionScopes, getVaultStatus, listVaultKeys, postVaultKey, postVaultKeyCommand, deleteVaultKey, postVaultExport, postVaultImport } from './api.ts';
 import {
@@ -17,6 +17,8 @@ import {
 } from './vault.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
+import { PageHeader, Field, ModalDialog, EmptyStateView, RowMenu, btnClass } from './primitives-view.ts';
+import { useState as useViewState } from 'react';
 
 const h = createElement;
 
@@ -31,6 +33,13 @@ export interface VaultViewProps {
   confirmingRemoveId?: string | null;
   sending?: boolean;
   exportBundle?: string | null;
+  /** Which tool modal is open (null = none). Container-owned (D4). */
+  dialog?: 'add' | 'transfer' | null;
+  openMenuId?: string | null;
+  onToggleMenu?: (id: string | null) => void;
+  onOpenAddKey?: () => void;
+  onOpenTransfer?: () => void;
+  onCloseDialog?: () => void;
   form?: {
     provider: string;
     label: string;
@@ -59,7 +68,7 @@ function failurePanel(failure: FailureState, onRetry?: () => void): ReactElement
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable && onRetry) {
-    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
   }
   return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
 }
@@ -90,17 +99,10 @@ function verifiedText(key: VaultKeyView): string {
 function field(
   props: { id: string; label: string; type?: string; value: string; onChange?: (v: string) => void; autoComplete?: string; required?: boolean },
 ): ReactElement {
-  return h('div', { key: `field-${props.id}`, className: 'gp-field' },
-    h('label', { htmlFor: props.id }, props.label),
-    h('input', {
-      id: props.id,
-      type: props.type ?? 'text',
-      value: props.value,
-      required: props.required ?? false,
-      autoComplete: props.autoComplete,
-      onChange: (e: { target: { value: string } }) => props.onChange?.(e.target.value),
-    }),
-  );
+  return h(Field, {
+    id: props.id, label: props.label, type: props.type ?? 'text', value: props.value,
+    required: props.required ?? false, autoComplete: props.autoComplete, onChange: props.onChange,
+  });
 }
 
 export function VaultView(props: VaultViewProps): ReactElement {
@@ -109,6 +111,10 @@ export function VaultView(props: VaultViewProps): ReactElement {
     confirmingRemoveId = null, sending = false, exportBundle = null, form, onRetry,
     onFormChange, onAddKey, onVerify, onRemove, onConfirmRemove, onCancelRemove, onExport, onImport,
   } = props;
+  const dialog = props.dialog ?? null;
+  const [localOpenMenu, setLocalOpenMenu] = useViewState<string | null>(null);
+  const openMenuId = props.openMenuId ?? localOpenMenu;
+  const toggleMenu = props.onToggleMenu ?? setLocalOpenMenu;
   const allowed = scopes.includes('local');
   const set = (name: string) => (value: string): void => { onFormChange?.(name, value); };
 
@@ -127,7 +133,6 @@ export function VaultView(props: VaultViewProps): ReactElement {
   if (!allowed) {
     body.push(h('p', { key: 'scope-note', className: 'gp-sub' }, 'Your session cannot change the vault (needs local scope). Keys are shown for review only.'));
   }
-
   // Status: guide rail-style entries (label over value, hairline rule).
   body.push(h('div', { key: 'status', className: 'gp-entries', role: 'group', 'aria-label': 'Key vault status' },
     h('div', { className: 'gp-entry' },
@@ -146,19 +151,24 @@ export function VaultView(props: VaultViewProps): ReactElement {
   body.push(h('p', { key: 'keys-label', id: 'vault-keys-heading', className: 'gp-label' }, 'Stored keys'));
   if (keys.length === 0) {
     const copy = vaultEmptyCopy();
-    body.push(h('div', { key: 'empty', className: 'gp-empty' },
-      h('p', { role: 'status' }, copy.message),
-      h('p', { className: 'gp-muted' }, h('code', null, copy.hint))));
+    body.push(h(EmptyStateView, { key: 'empty', message: copy.message, hint: copy.hint }));
   } else {
     const rows: ReactNode[] = [];
     for (const key of keys) {
       const actions: ReactNode[] = [];
       if (allowed && confirmingRemoveId !== key.id) {
-        actions.push(h('button', { key: 'verify', type: 'button', className: 'gp-action', disabled: sending, onClick: () => onVerify?.(key.id), 'aria-label': `Verify ${key.label}` },
-          verifyingId === key.id ? 'Verifying…' : 'Verify'));
-        actions.push(h('button', { key: 'remove', type: 'button', className: 'gp-action', disabled: sending, onClick: () => onRemove?.(key.id), 'aria-label': `Remove ${key.label}` },
-          h(Trash2 as never, { size: 13, 'aria-hidden': 'true' }),
-          ' Remove'));
+        actions.push(h(RowMenu, {
+          key: 'menu',
+          label: `More actions for ${key.label}`,
+          open: openMenuId === key.id,
+          disabled: sending,
+          items: [
+            { label: verifyingId === key.id ? 'Verifying…' : 'Verify', onSelect: () => onVerify?.(key.id) },
+            { label: 'Remove', destructive: true, onSelect: () => onRemove?.(key.id) },
+          ],
+          onToggle: () => toggleMenu(openMenuId === key.id ? null : key.id),
+          onClose: () => toggleMenu(null),
+        }));
       }
       rows.push(h('tr', { key: key.id },
         h('td', { className: 'gp-ellipsis' }, key.provider),
@@ -167,15 +177,15 @@ export function VaultView(props: VaultViewProps): ReactElement {
         h('td', { className: 'gp-mono' }, key.fingerprint),
         h('td', { className: 'gp-muted' }, key.expiresAt ? expiresLine(key.expiresAt) : '—'),
         h('td', { className: 'gp-muted' }, addedLine(key), ' · ', verifiedText(key)),
-        h('td', { className: 'gp-actions' }, actions),
+        h('td', { className: 'row-actions' }, actions),
       ));
       if (allowed && confirmingRemoveId === key.id) {
         rows.push(h('tr', { key: `${key.id}-confirm`, className: 'gp-confirm' }, h('td', { colSpan: 7 },
           h('span', { role: 'alertdialog', 'aria-label': `Remove ${key.label}?` },
             `Remove ${key.label} (${key.fingerprint})? This cannot be undone. `,
-            h('button', { type: 'button', className: 'btn-primary', disabled: sending, onClick: () => onConfirmRemove?.(key.id) }, 'Confirm removal'),
+            h('button', { type: 'button', className: btnClass('destructive'), disabled: sending, onClick: () => onConfirmRemove?.(key.id) }, 'Confirm removal'),
             ' ',
-            h('button', { type: 'button', onClick: () => onCancelRemove?.() }, 'Cancel'),
+            h('button', { type: 'button', className: btnClass('secondary'), onClick: () => onCancelRemove?.() }, 'Cancel'),
           ))));
       }
       if (verifyingId === key.id && verifyResult) {
@@ -194,16 +204,20 @@ export function VaultView(props: VaultViewProps): ReactElement {
     )));
   }
 
-  if (allowed) {
+  const dialogs: ReactNode[] = [];
+  if (allowed && dialog !== null) {
     const f = form ?? { provider: '', label: '', account: '', secret: '', expiresAtIso: '', exportPassphrase: '', importFile: '', importPassphrase: '' };
     const addDisabled = sending || f.provider.trim() === '' || f.label.trim() === '' || f.secret === '';
     const exportDisabled = sending || f.exportPassphrase === '';
     const importDisabled = sending || f.importFile === '' || f.importPassphrase === '';
-    body.push(h('div', { key: 'add-panel', className: 'gp-form-block', role: 'group', 'aria-labelledby': 'vault-add-heading' },
-      h('h3', { key: 'h', id: 'vault-add-heading', className: 'gp-label' }, 'Add a key'),
+    if (dialog === 'add') {
+      dialogs.push(h(ModalDialog, {
+        key: 'add-dialog',
+        labelledBy: 'vault-add-heading',
+        title: 'Add a key',
+        onClose: () => props.onCloseDialog?.(),
+      },
       h('form', {
-        key: 'form',
-        className: 'gp-form',
         onSubmit: (e: FormEvent) => { e.preventDefault(); onAddKey?.(); },
       },
         field({ id: 'vault-provider', label: 'Provider', value: f.provider, required: true, onChange: set('provider') }),
@@ -211,42 +225,59 @@ export function VaultView(props: VaultViewProps): ReactElement {
         field({ id: 'vault-account', label: 'Account (optional)', value: f.account, onChange: set('account') }),
         field({ id: 'vault-secret', label: 'Secret', type: 'password', value: f.secret, required: true, autoComplete: 'new-password', onChange: set('secret') }),
         field({ id: 'vault-expires', label: 'Expires (optional)', type: 'date', value: f.expiresAtIso, onChange: set('expiresAtIso') }),
-        h('button', { key: 'submit', type: 'submit', className: 'btn-primary', disabled: addDisabled }, sending ? 'Adding…' : 'Add key'),
-      ),
-      h('p', { key: 'note', className: 'gp-muted gp-form-note' }, 'The secret is sent once to the vault and never shown again — only its last 4 characters are listed.'),
-    ));
-
-    body.push(h('div', { key: 'transfer-panel', className: 'gp-form-block gp-form', role: 'group', 'aria-labelledby': 'vault-transfer-heading' },
-      h('h3', { key: 'h', id: 'vault-transfer-heading', className: 'gp-label' }, 'Export and import'),
-      h('p', { key: 'export-note', className: 'gp-muted' }, 'Export returns an encrypted bundle: anyone with the bundle and the passphrase can read your keys. Save it somewhere safe, or use the CLI instead.'),
-      field({ id: 'vault-export-passphrase', label: 'Export passphrase', type: 'password', value: f.exportPassphrase, autoComplete: 'new-password', onChange: set('exportPassphrase') }),
-      h('button', { key: 'export', type: 'button', className: 'gp-action', disabled: exportDisabled, onClick: () => onExport?.() }, sending ? 'Exporting…' : 'Export bundle'),
-      exportBundle !== null
-        ? h('div', { key: 'bundle', className: 'gp-field' },
-            h('label', { htmlFor: 'vault-export-bundle', key: 'bl' }, 'Encrypted vault bundle — save this to a file'),
-            h('textarea', { id: 'vault-export-bundle', key: 'bt', readOnly: true, rows: 4, value: exportBundle }),
-          )
-        : null,
-      h('p', { key: 'import-note', className: 'gp-muted' },
-        'Paste an exported bundle to import it. Or use ',
-        h('code', null, 'devweft key import <file>'),
-        '.',
-      ),
-      h('div', { key: 'import-file', className: 'gp-field' },
-        h('label', { htmlFor: 'vault-import-file' }, 'Encrypted bundle'),
-        h('textarea', {
-          id: 'vault-import-file', rows: 4, value: f.importFile,
-          onChange: (e: { target: { value: string } }) => set('importFile')(e.target.value),
-        }),
-      ),
-      field({ id: 'vault-import-passphrase', label: 'Import passphrase', type: 'password', value: f.importPassphrase, autoComplete: 'new-password', onChange: set('importPassphrase') }),
-      h('button', { key: 'import', type: 'button', className: 'gp-action', disabled: importDisabled, onClick: () => onImport?.() }, sending ? 'Importing…' : 'Import bundle'),
-    ));
+        h('p', { key: 'note', className: 'gp-muted gp-form-note' }, 'The secret is sent once to the vault and never shown again — only its last 4 characters are listed.'),
+        h('div', { key: 'acts', className: 'modal-actions' },
+          h('button', { key: 'submit', type: 'submit', className: btnClass('primary'), disabled: addDisabled }, sending ? 'Adding…' : 'Add key'),
+          h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: () => props.onCloseDialog?.() }, 'Cancel')),
+      )));
+    } else {
+      dialogs.push(h(ModalDialog, {
+        key: 'transfer-dialog',
+        labelledBy: 'vault-transfer-heading',
+        title: 'Export and import',
+        onClose: () => props.onCloseDialog?.(),
+      },
+      h('div', null,
+        h('p', { key: 'export-note', className: 'gp-muted' }, 'Export returns an encrypted bundle: anyone with the bundle and the passphrase can read your keys. Save it somewhere safe, or use the CLI instead.'),
+        field({ id: 'vault-export-passphrase', label: 'Export passphrase', type: 'password', value: f.exportPassphrase, autoComplete: 'new-password', onChange: set('exportPassphrase') }),
+        h('button', { key: 'export', type: 'button', className: btnClass('secondary'), disabled: exportDisabled, onClick: () => onExport?.() }, sending ? 'Exporting…' : 'Export bundle'),
+        exportBundle !== null
+          ? h('div', { key: 'bundle', className: 'field' },
+              h('label', { htmlFor: 'vault-export-bundle', key: 'bl' }, 'Encrypted vault bundle — save this to a file'),
+              h('textarea', { id: 'vault-export-bundle', key: 'bt', readOnly: true, rows: 4, value: exportBundle }),
+            )
+          : null,
+        h('p', { key: 'import-note', className: 'gp-muted' },
+          'Paste an exported bundle to import it. Or use ',
+          h('code', null, 'devweft key import <file>'),
+          '.',
+        ),
+        h('div', { key: 'import-file', className: 'field' },
+          h('label', { htmlFor: 'vault-import-file' }, 'Encrypted bundle'),
+          h('textarea', {
+            id: 'vault-import-file', rows: 4, value: f.importFile,
+            onChange: (e: { target: { value: string } }) => set('importFile')(e.target.value),
+          }),
+        ),
+        field({ id: 'vault-import-passphrase', label: 'Import passphrase', type: 'password', value: f.importPassphrase, autoComplete: 'new-password', onChange: set('importPassphrase') }),
+        h('div', { key: 'acts', className: 'modal-actions' },
+          h('button', { key: 'import', type: 'button', className: btnClass('secondary'), disabled: importDisabled, onClick: () => onImport?.() }, sending ? 'Importing…' : 'Import bundle'),
+          h('button', { key: 'close', type: 'button', className: btnClass('secondary'), onClick: () => props.onCloseDialog?.() }, 'Close')),
+      )));
+    }
+  } else if (!allowed) {
+    body.push(h('p', { key: 'readonly', className: 'gp-sub' }, 'Read-only session — add, export, import and remove need local scope.'));
   }
 
-  return h('section', { 'aria-labelledby': 'vault-heading' },
-    h('h2', { id: 'vault-heading', className: 'page-title' }, 'Keys'),
+  return h('section', { className: 'panel gp-vault-panel', 'aria-labelledby': 'vault-heading' },
+    h(PageHeader, {
+      id: 'vault-heading',
+      title: 'Keys',
+      primary: allowed ? { label: 'Add a key', onClick: () => props.onOpenAddKey?.() } : null,
+      secondary: allowed ? { label: 'Export / import', onClick: () => props.onOpenTransfer?.() } : null,
+    }),
     body,
+    dialogs,
   );
 }
 
@@ -278,6 +309,8 @@ export function VaultContainer({ onNotice }: { onNotice?: (text: string) => void
   const [confirmingRemoveId, setConfirmingRemoveId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [exportBundle, setExportBundle] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<'add' | 'transfer' | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const inFlightRef = useRef(false);
   // R-N12 (RD-03/WD-17): the removal confirm row replaces the focused
   // Remove button; capture it on open and restore after the
@@ -330,6 +363,7 @@ export function VaultContainer({ onNotice }: { onNotice?: (text: string) => void
       if (!secretWasSet) return;
       if (result.ok) {
         say(`Key added (${result.value.fingerprint}).`);
+        setDialog(null);
         await reload();
       } else {
         say(result.failure.message);
@@ -396,6 +430,10 @@ export function VaultContainer({ onNotice }: { onNotice?: (text: string) => void
   return h(VaultView, {
     status, keys, failure, scopes,
     notice, verifyingId, verifyResult, confirmingRemoveId, sending, exportBundle, form,
+    dialog, openMenuId, onToggleMenu: setOpenMenuId,
+    onOpenAddKey: () => setDialog('add'),
+    onOpenTransfer: () => setDialog('transfer'),
+    onCloseDialog: () => { setDialog(null); clearSecrets(); },
     onRetry: () => void reload(),
     onFormChange,
     onAddKey, onVerify,

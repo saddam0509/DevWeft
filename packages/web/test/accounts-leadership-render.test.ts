@@ -60,8 +60,11 @@ test('accounts: signed-in row shows quota, sign-out and pause actions', SKIP, as
   assert.match(html, /gh-acme/);
   assert.match(html, /Signed in/);
   assert.match(html, /42 requests/);
-  assert.match(html, /Sign out/);
-  assert.match(html, /Pause/);
+  // Row actions live in the kebab (3.2): visible once the menu opens.
+  assert.match(html, /aria-haspopup="menu"/);
+  const open = await render('../src/accounts-view.ts', 'AccountsView', { ...ACCOUNTS_PROPS, rows: [ROW], openMenuId: 'gh-acme', onToggleMenu: noop });
+  assert.match(open, /Sign out/);
+  assert.match(open, /Pause/);
 });
 
 test('accounts: paused row shows local reset with UTC tooltip and clear pause', SKIP, async () => {
@@ -78,7 +81,8 @@ test('accounts: paused row shows local reset with UTC tooltip and clear pause', 
   assert.match(html, /vendor banner/);
   assert.match(html, /Resets /);
   assert.match(html, /UTC/);
-  assert.match(html, /Clear pause/);
+  const open = await render('../src/accounts-view.ts', 'AccountsView', { ...ACCOUNTS_PROPS, rows: [paused], openMenuId: 'gl-acme', onToggleMenu: noop });
+  assert.match(open, /Clear pause/);
 });
 
 test('accounts: add form and pause form render when open; read-only hides writes', SKIP, async () => {
@@ -87,7 +91,7 @@ test('accounts: add form and pause form render when open; read-only hides writes
   assert.match(add, /never takes secrets/i);
   const pause = await render('../src/accounts-view.ts', 'AccountsView', { ...ACCOUNTS_PROPS, rows: [ROW], pauseFor: 'gh-acme' });
   assert.match(pause, /Pause until/);
-  const ro = await render('../src/accounts-view.ts', 'AccountsView', { ...ACCOUNTS_PROPS, rows: [ROW], canWrite: false });
+  const ro = await render('../src/accounts-view.ts', 'AccountsView', { ...ACCOUNTS_PROPS, rows: [ROW], canWrite: false, openMenuId: 'gh-acme', onToggleMenu: noop });
   assert.doesNotMatch(ro, /Sign out/);
   assert.match(ro, /Read-only session/);
 });

@@ -184,7 +184,7 @@ export function DashboardView({
               <strong>No working model setup yet.</strong> Run the guided setup to connect a
               free model on this machine — it takes a couple of minutes and needs no CLI.
             </p>
-            <button type="button" className="btn-primary" onClick={setupBanner.onOpenSetup}>
+            <button type="button" className="btn btn-primary" onClick={setupBanner.onOpenSetup}>
               Start guided setup
             </button>
           </div>

@@ -13,6 +13,7 @@ import {
 } from './leadership-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
 import { statusToneOf } from './status-tone.ts';
+import { btnClass } from './primitives-view.ts';
 
 export interface LeadershipViewProps {
   data: LeadershipWire | null;
@@ -118,17 +119,17 @@ function editor(props: LeadershipViewProps): ReactNode {
         h('span', { className: 'acc-chain-pos' }, `${i + 1}.`),
         h('span', { className: 'acc-chain-model gp-mono' }, model),
         h('button', {
-          key: 'up', type: 'button', className: 'gp-action',
+          key: 'up', type: 'button', className: btnClass('secondary'),
           'aria-label': `Move ${model} up`, disabled: i === 0,
           onClick: () => props.onMove(i, -1),
         }, 'Move up'),
         h('button', {
-          key: 'down', type: 'button', className: 'gp-action',
+          key: 'down', type: 'button', className: btnClass('secondary'),
           'aria-label': `Move ${model} down`, disabled: i === draft.length - 1,
           onClick: () => props.onMove(i, 1),
         }, 'Move down'),
         h('button', {
-          key: 'rm', type: 'button', className: 'gp-action',
+          key: 'rm', type: 'button', className: btnClass('secondary'),
           'aria-label': `Remove ${model}`, onClick: () => props.onRemove(i),
         }, 'Remove')))));
   }
@@ -148,12 +149,12 @@ function editor(props: LeadershipViewProps): ReactNode {
       children.push(h('div', { key: 'confirm', className: 'acc-confirm', role: 'alertdialog', 'aria-label': 'Confirm architect order' },
         h('p', null, 'Save this architect order? It takes effect at the next handover — the current holder keeps the lease until then.'),
         h('p', { className: 'gp-mono' }, draft.length === 0 ? 'Automatic selection' : draft.join(' → ')),
-        h('button', { key: 'yes', type: 'button', className: 'btn-primary', onClick: props.onConfirm }, 'Confirm save'),
-        h('button', { key: 'no', type: 'button', className: 'gp-action', onClick: props.onCancelConfirm }, 'Cancel')));
+        h('button', { key: 'yes', type: 'button', className: btnClass('primary'), onClick: props.onConfirm }, 'Confirm save'),
+        h('button', { key: 'no', type: 'button', className: btnClass('secondary'), onClick: props.onCancelConfirm }, 'Cancel')));
     } else {
       children.push(h('div', { key: 'acts', className: 'acc-editor-actions' },
-        h('button', { key: 'save', type: 'button', className: 'btn-primary', disabled: draft.length === 0 && (props.data?.candidateIds?.length ?? 0) === 0, onClick: props.onSave }, 'Save order'),
-        h('button', { key: 'cancel', type: 'button', className: 'gp-action', onClick: props.onCancelEdit }, 'Cancel')));
+        h('button', { key: 'save', type: 'button', className: btnClass('primary'), disabled: draft.length === 0 && (props.data?.candidateIds?.length ?? 0) === 0, onClick: props.onSave }, 'Save order'),
+        h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: props.onCancelEdit }, 'Cancel')));
     }
   }
   if (props.saveFailure) {
@@ -184,7 +185,7 @@ export function LeadershipView(props: LeadershipViewProps): ReactElement {
     return leadershipSection([
       h('p', { key: 'm', role: 'status' },
         denied ? 'Needs local access — this session cannot read leadership. Re-run `devweft ui` for a fresh local session.' : props.failure.message),
-      props.failure.retryable ? h('button', { key: 'r', type: 'button', className: 'gp-action', onClick: props.onRetry }, 'Retry') : null,
+      props.failure.retryable ? h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: props.onRetry }, 'Retry') : null,
     ]);
   }
   if (props.data === null) {
@@ -214,7 +215,7 @@ export function LeadershipView(props: LeadershipViewProps): ReactElement {
   if (props.savedNotice) head.push(h('p', { key: 'saved', role: 'status' }, props.savedNotice));
   if (!props.editing && props.canWrite) {
     head.push(h('button', {
-      key: 'edit', type: 'button', className: 'gp-action acc-edit',
+      key: 'edit', type: 'button', className: btnClass('secondary'),
       onClick: props.onEdit,
     }, 'Choose architects'));
   }

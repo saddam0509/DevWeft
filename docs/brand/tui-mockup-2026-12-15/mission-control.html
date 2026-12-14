@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+:root{--canvas:#090E1C;--surface:#111A2C;--raised:#18243B;--border:#2A3852;--text:#F1F5FF;--muted:#8597B5;--sec:#A9B7D0;
+--run:#60A5FA;--rev:#C4B5FD;--ready:#67E8F9;--wait:#FBBF24;--ok:#34D399;--fail:#FDA4AF;--cyan:#22D3EE;--violet:#8B5CF6;--focus:#67E8F9}
+*{box-sizing:border-box}body{margin:0;background:#05080f;padding:24px;font:13px/1.55 "JetBrains Mono","DejaVu Sans Mono",monospace;color:var(--text)}
+.term{width:1400px;background:var(--canvas);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.row{display:flex;align-items:center;padding:0 14px;height:30px}
+.hdr{background:var(--surface);border-bottom:1px solid var(--border);justify-content:space-between}
+.hdr b{color:var(--text)}.mut{color:var(--muted)}.sec{color:var(--sec)}
+.tabs{background:var(--canvas);border-bottom:1px solid var(--border);gap:4px}
+.tab{padding:2px 10px;color:var(--sec)}.tab.on{background:var(--raised);color:var(--ready);border-bottom:2px solid var(--ready)}
+.tab i{font-style:normal;color:var(--muted);margin-right:6px}
+.search{margin-left:auto;border:1px solid var(--border);padding:0 10px;color:var(--muted);height:22px;line-height:20px;width:360px}
+.kpis{display:flex;border-bottom:1px solid var(--border);background:var(--surface)}
+.kpi{flex:1;padding:6px 14px;border-right:1px solid var(--border)}.kpi:last-child{border-right:0}
+.kpi .n{font-size:18px;font-weight:700;line-height:1.2}.kpi .l{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.kpi .d{font-size:11px}
+.main{display:grid;grid-template-columns:300px 1fr 330px;height:620px}
+.pane{border-right:1px solid var(--border);padding:10px 14px;overflow:hidden}.pane:last-child{border-right:0}
+.pane.focus{box-shadow:inset 0 0 0 1px var(--focus)}
+h4{margin:6px 0 6px;font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;display:flex;justify-content:space-between}
+h4 span{color:var(--muted);font-weight:400;letter-spacing:0;text-transform:none}
+.sel{background:var(--raised);border-left:2px solid var(--ready);margin:0 -14px;padding:0 12px}
+.ln{white-space:pre;height:20.15px}
+.sep{border-top:1px solid var(--border);margin:10px -14px}
+.run{color:var(--run)}.rev{color:var(--rev)}.ready{color:var(--ready)}.wait{color:var(--wait)}.ok{color:var(--ok)}.fail{color:var(--fail)}.cy{color:var(--cyan)}.vi{color:var(--violet)}
+.msg{border:1px solid var(--border);background:var(--surface);border-radius:4px;padding:6px 10px;margin:6px 0}
+.msg .who{font-size:12px;font-weight:600}
+.tl{display:grid;grid-template-columns:110px 1fr 96px;align-items:center;height:22px}
+.bar{height:10px;display:flex;border-radius:2px;overflow:hidden;background:#0f1729}
+.bar>div{height:100%}
+.axis{display:grid;grid-template-columns:110px 1fr 96px;color:var(--muted);font-size:11px}
+.axis div:nth-child(2){display:flex;justify-content:space-between}
+.legend span{display:inline-block;border:1px solid var(--border);padding:0 8px;margin-right:6px;font-size:11px}
+.meter{display:inline-block;width:120px;height:8px;background:#0f1729;vertical-align:middle;margin:0 8px}
+
+.cmd{border-top:1px solid var(--border);height:32px;background:var(--canvas)}
+.cmd .p{color:var(--ready);margin-right:8px}
+.foot{background:var(--surface);border-top:1px solid var(--border);gap:22px;color:var(--sec)}
+.foot k{color:var(--ready)}
+</style></head><body>
+<div class="term">
+ <div class="row hdr"><span><b class="cy">◆</b> <b>DevWeft</b> <span class="mut">/ Mission Control</span></span>
+  <span class="sec">Project <b>Atlas</b> · docs/foundation · <span class="mut">ai/integration</span> <span class="ok">a26e5d4</span></span>
+  <span><span class="ok">● Connected</span> <span class="mut">· epoch 14 · leader · 22:41:07</span></span></div>
+ <div class="row tabs">
+  <span class="tab on"><i>1</i>Overview</span><span class="tab"><i>2</i>Tasks <span class="mut">24</span></span><span class="tab"><i>3</i>Agents <span class="mut">5</span></span><span class="tab"><i>4</i>Providers <span class="mut">4</span></span><span class="tab"><i>5</i>Review <span class="rev">2</span></span><span class="tab"><i>6</i>Specs <span class="mut">7</span></span><span class="tab"><i>7</i>Files</span>
+  <span class="search">/  search tasks, specs, files, agents…</span></div>
+ <div class="kpis">
+  <div class="kpi"><div class="l">Running</div><div class="n run">3</div><div class="d mut">of 4 worker slots</div></div>
+  <div class="kpi"><div class="l">In review</div><div class="n rev">2</div><div class="d mut">oldest 18m</div></div>
+  <div class="kpi"><div class="l">Waiting</div><div class="n wait">1</div><div class="d mut">SEC-009 dependency</div></div>
+  <div class="kpi"><div class="l">Failed</div><div class="n fail">1</div><div class="d mut">retry 1/2 queued</div></div>
+  <div class="kpi"><div class="l">Integrated today</div><div class="n ok">14</div><div class="d ok">▲ 4 vs yesterday</div></div>
+  <div class="kpi"><div class="l">First-pass rate</div><div class="n">92%</div><div class="d mut">last 25 reviews</div></div>
+  <div class="kpi"><div class="l">Free quota</div><div class="n ready">71%</div><div class="d mut">resets 15:00</div></div>
+ </div>
+ <div class="main">
+  <div class="pane">
+   <h4>Project tree <span>Atlas</span></h4>
+   <div class="ln">▾ Atlas  <span class="mut">~/code/atlas</span></div>
+   <div class="ln sel">  <span class="ready">▸</span> Architect · <span class="run">running</span></div>
+   <div class="ln">  ▾ Workers <span class="mut">(3)</span></div>
+   <div class="ln">    <span class="run">●</span> ui-setup      <span class="mut">4m</span></div>
+   <div class="ln">    <span class="rev">◆</span> api-review    <span class="mut">12m</span></div>
+   <div class="ln">    <span class="wait">!</span> sandbox-check <span class="mut">wait</span></div>
+   <div class="ln">  ▸ Archived <span class="mut">(18)</span></div>
+   <div class="sep"></div>
+   <h4>OpenSpec changes <span>7 open</span></h4>
+   <div class="ln"><span class="run">▰▰▰▱▱</span> ui-setup-wizard   <span class="mut">3/5</span></div>
+   <div class="ln"><span class="rev">▰▰▰▰▱</span> api-rate-limits   <span class="mut">4/5</span></div>
+   <div class="ln"><span class="wait">▰▱▱▱▱</span> sandbox-l2-net    <span class="mut">1/5</span></div>
+   <div class="ln"><span class="ok">▰▰▰▰▰</span> auth-session-ttl  <span class="ok">✓ archive</span></div>
+   <div class="ln mut">  + 3 more · <span class="ready">6</span> Specs</div>
+   <div class="sep"></div>
+   <h4>Views</h4>
+   <div class="ln"><span class="ready">1</span> Overview  <span class="ready">2</span> Tasks  <span class="ready">3</span> Agents</div>
+   <div class="ln"><span class="ready">4</span> Providers <span class="ready">5</span> Review <span class="ready">6</span> Specs</div>
+   <div class="ln"><span class="ready">7</span> Files</div>
+  </div>
+  <div class="pane focus">
+   <h4>Architect session · task UI-042 <span>attached · steer with Enter</span></h4>
+   <div class="msg"><div class="who cy">Architect · 22:38</div>[task UI-042] Implementation delegated → Worker 01 (opencode · free route)</div>
+   <div class="msg"><div class="who run">Worker 01 · evidence · 22:40</div>Unit tests passed <span class="ok">48/48</span>. Integration evidence pending. Files: <span class="sec">src/setup/wizard.ts</span> <span class="mut">+2</span></div>
+   <div class="ln"><span class="ok">[review]</span> API-018 checks passed · evidence attached · <span class="rev">review required</span></div>
+   <div class="ln"><span class="wait">[dependency]</span> SEC-009 waiting on sandbox-l2-net · independent tasks continue</div>
+   <div class="ln"><span class="ok">[integrated]</span> AUTH-007 merged into ai/integration <span class="ok">a26e5d4</span></div>
+   <div class="sep"></div>
+   <h4>Worker state history <span>09:00 — 22:41 · live</span></h4>
+   <div class="tl"><span>Worker 01</span><div class="bar"><div style="width:44%;background:var(--run)"></div><div style="width:20%;background:var(--rev)"></div><div style="width:36%;background:var(--ok)"></div></div><span class="ok" style="text-align:right">verified</span></div>
+   <div class="tl"><span>Worker 02</span><div class="bar"><div style="width:20%;background:var(--run)"></div><div style="width:30%;background:var(--wait)"></div><div style="width:50%;background:var(--run)"></div></div><span class="run" style="text-align:right">running</span></div>
+   <div class="tl"><span>Worker 03</span><div class="bar"><div style="width:22%;background:#0f1729"></div><div style="width:48%;background:var(--run)"></div><div style="width:12%;background:var(--fail)"></div><div style="width:18%;background:var(--run)"></div></div><span class="run" style="text-align:right">retry 1/2</span></div>
+   <div class="tl"><span>Architect</span><div class="bar"><div style="width:100%;background:var(--ready)"></div></div><span class="ready" style="text-align:right">leader</span></div>
+   <div class="axis"><span></span><div><span>09:00</span><span>12:00</span><span>15:00</span><span>18:00</span><span>21:00</span></div><span></span></div>
+   <div class="legend" style="margin-top:8px"><span class="run">■ Running</span><span class="rev">■ Review</span><span class="wait">■ Waiting</span><span class="ok">■ Verified</span><span class="fail">■ Failed</span><span class="mut">░ Idle / unknown</span></div>
+   <div class="sep"></div>
+   <h4>Next action</h4>
+   <div class="ln"><span class="ready">▸</span> Open 2 ready reviews  <span class="mut">(r)</span>     <span class="ready">▸</span> Retry SEC-009 when unblocked  <span class="mut">(auto)</span></div>
+   <div class="sep"></div>
+   <h4>Needs attention <span>3</span></h4>
+   <div class="ln"><span class="rev">◆ review</span>   API-018  Rate-limit headers on /v1/*        <span class="mut">api-rate-limits · 18m</span></div>
+   <div class="ln"><span class="fail">✖ failed</span>   UI-039   Wizard step 3 a11y labels          <span class="mut">ui-setup-wizard · retry 1/2</span></div>
+   <div class="ln"><span class="wait">! waiting</span>  SEC-009  L2 egress allowlist                <span class="mut">sandbox-l2-net · dep</span></div>
+  </div>
+  <div class="pane">
+   <h4>Providers <span>free-only</span></h4>
+   <div class="ln"><span class="ok">●</span> OmniRoute free     <span class="ok">active</span></div>
+   <div class="ln">  <span class="meter"><span style="display:block;height:100%;width:71%;background:var(--ready)"></span></span><span class="mut">71%</span></div>
+   <div class="ln"><span class="wait">●</span> Codex              <span class="wait">quota</span></div>
+   <div class="ln">  <span class="mut">resets 15:00 · excluded</span></div>
+   <div class="ln"><span class="sec">○</span> Grok               <span class="sec">standby</span></div>
+   <div class="ln"><span class="mut">⊘ Local Ollama       disabled</span></div>
+   <div class="sep"></div>
+   <h4>Resources</h4>
+   <div class="ln">CPU  <span class="meter"><span style="display:block;height:100%;width:24%;background:var(--run)"></span></span>24%</div>
+   <div class="ln">RAM  <span class="meter"><span style="display:block;height:100%;width:27%;background:var(--run)"></span></span>8.2/30G</div>
+   <div class="ln">Disk <span class="meter"><span style="display:block;height:100%;width:58%;background:var(--wait)"></span></span>58%</div>
+   <div class="ln">Temp 53°C   <span class="mut">launch policy: ok</span></div>
+   <div class="sep"></div>
+   <h4>Sandbox · lease</h4>
+   <div class="ln">Level <span class="ready">L1</span> · network <span class="mut">off</span></div>
+   <div class="ln">Lease <span class="ok">held</span> · token 1 · renew 30s</div>
+   <div class="sep"></div>
+   <h4>Last update</h4>
+   <div class="ln">2 seconds ago <span class="mut">· event #4812</span></div>
+  </div>
+ </div>
+ <div class="row cmd"><span class="p">›</span><span class="mut" style="margin-right:28px">Enter a command, or focus a session…</span><span class="sec" style="word-spacing:10px">:new-task  :approve UI-042  :spec ui-setup-wizard</span></div>
+ <div class="row foot"><span><k>Tab</k> panes</span><span><k>1–7</k> views</span><span><k>/</k> search</span><span><k>:</k> commands</span><span><k>n</k> new task</span><span><k>r</k> review</span><span><k>Enter</k> focus/steer</span><span><k>?</k> help</span><span><k>q</k> exit</span><span style="margin-left:auto" class="mut">truecolor · reduced-motion off · 160×44</span></div>
+</div>
+</body></html>

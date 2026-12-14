@@ -125,7 +125,10 @@ test('styles.css carries one trailing .prj- block and redefines nothing else', (
   const marker = '/* 3afd77be web-project-git-onboarding */';
   const at = css.indexOf(marker);
   assert.ok(at > 0, 'prj block marker missing');
-  const block = css.slice(at);
+  // Up to the next appended feature block (`/* <8-hex task id> ...`), or the end of the file.
+  const rest = css.slice(at + marker.length);
+  const next = rest.search(/\/\* [0-9a-f]{8} /);
+  const block = next < 0 ? css.slice(at) : css.slice(at, at + marker.length + next);
   assert.match(block, /\.prj-tab/);
   assert.match(block, /\.prj-danger/);
   assert.doesNotMatch(block, /\.(gb-|ov-|task-|page-title)\b/);

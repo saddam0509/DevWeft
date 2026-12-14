@@ -175,7 +175,12 @@ test('keymap/help consistency (scenario: Documented bindings are exactly the act
     assert.ok(help.includes(token), `help missing ${token}`);
   }
   assert.match(help, /collapse \/ expand/);
-  assert.match(footer, /h\/l collapse/); // footer carries the tree collapse hint (R-I06)
+  // R-N08: the footer documents the lifecycle bindings; `h` is hold on the
+  // tasks board (tree collapse elsewhere), `l` still expands.
+  assert.match(footer, /h hold/);
+  assert.match(footer, /l expand/);
+  assert.match(footer, /c cancel/);
+  assert.match(footer, /x request changes/);
   // Every documented key maps to a real action; h/l are inert.
   const base = createTuiModel();
   const layout = layoutForCols(120);

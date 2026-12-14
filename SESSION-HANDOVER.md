@@ -1,5 +1,48 @@
 # DevWeft — session handover
 
+### 2026-12-15 (01:55) — Phase U unattended run: review queue for whoever holds the lease
+
+The owner is away and asked for continuous development. If Claude's quota ends, the watchdog fails over to Codex after 180 s. Whoever holds the lease continues from here.
+
+- **Source:**
+  - [owner feedback and decisions](docs/requirements/OWNER-UI-FEEDBACK-2026-12-15.md), which are binding;
+  - the [approved TUI mockup](docs/brand/tui-mockup-2026-12-15/mission-control-160x44.png);
+  - the MASTER-PROGRAMME "Phase U" table.
+- **Watchdog:** `max_workers` is 6 and `dispatch_spacing_s` is 120 (local config; the backup is `config.json.pre-6workers-20261215`). The repo `opencode.json` allowlists only omniroute. The live watchdog still runs the pre-R-N17 code (the owner must restart it), so check every new worker's model with `agent-manager read <sid> | grep -oE '(Build|Plan) · [^┃]*'`; it must show "Coding Free Fallback OmniRoute". Kill and archive anything else.
+- **Merged specs:** R-U01 web-ui-consistency, R-U02 provider-and-agent-management, R-U03 task-openspec-sync, R-U04 project-files-and-overview.
+- **Review gates.** Reject unless the gate's tests exist and pass. Run typecheck, web tests and `npm run check` after each merge. Before pushing, scan the cached diff for home paths and secrets.
+  - **R-U01b** (pagination and search): the `{rows,total}` envelope is updated in EVERY client listed in the spec, in the same merge. Default 25 and max 100, clamped. Past the end returns empty rows with the true total. Search defaults to 20 per kind, max 50.
+  - **R-U01c** (visual and controls): every audit-table row is wired or removed. Each create is a modal. Logo-centred empty states. No row chevrons. Brand tokens only. Screenshots in the evidence folder.
+  - **R-U02b** (providers and agents; security-high, so an opus or Sol-high review):
+    - outbound probe: https only, post-DNS private/metadata refusal with IP pinning, no redirects;
+    - keys bound to their origin; a baseUrl change unbinds; keys never reassigned;
+    - owner attestation through appendOverlayEntry, human only;
+    - the human gate (disable needs only local scope);
+    - custom CLI: absolute path, owner-owned, not writable by others, shell:false, sandbox environment allowlist;
+    - disable rechecked in the lease transaction.
+  - **R-U03b** (task and OpenSpec sync; security-high):
+    - changeName required;
+    - the name regex plus realpath inside the root;
+    - writes only as commits on the integration branch, under a lock, refused on a dirty tree;
+    - tick only on integrated or approved-merge; failed is annotated;
+    - a hand tick becomes an audited task-complete, and conflicts are surfaced, never reverted.
+    - Archive the change only after the TUI picker (R-U05b) lands.
+  - **R-U04b** (files and overview; security-high):
+    - local scope on list, preview and open;
+    - ls-files membership; open-once fstat with dev/inode matching; 256 KiB cap;
+    - name and content secret refusal, failing closed;
+    - editor.command argv only, shell:false;
+    - hardenedGitArgs.
+  - **R-U05 spec and R-U05b build:** the R-U05b build started from the unreviewed R-U05 spec, so review both together against the mockup and check the PTY screenshots side by side.
+  - **R-U06** (demo seeder): a separate home only, real API paths, deterministic.
+  - **R-U08** (docs): plain English, and nothing unbuilt is claimed as working.
+- **After all of the above integrate:**
+  1. Rebuild the review install (`npm run web:build && npm run sea`; back up `~/.local/opt/devweft-review/bin/devweft`).
+  2. Seed a demo home with `node scripts/demo/seed.ts --home ~/.local/opt/devweft-review/devweft-home-demo`.
+  3. Serve it on port 45031 with `DEVWEFT_HOME` set to the demo home.
+  4. Open the Web UI and TUI for the owner, and send ONE consolidated acceptance checklist.
+- **Do not start** Phase P/Q learning builds, or R-Q06, R-Q07 or R-Q09 (owner-gated).
+
 ### 2026-12-14 evening checkpoint
 
 - **Integrated on `docs/foundation`:**

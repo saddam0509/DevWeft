@@ -109,7 +109,7 @@ import type { RankContext } from '../ranking/index.ts';
 import { StoreError } from '../store/index.ts';
 import type { LeadershipConfig, LeadershipLease } from '../store/index.ts';
 import type { AccountStatus } from '../accounts/index.ts';
-import { DEFAULT_REFRESH_DESTINATION, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
+import { DEFAULT_REFRESH_DESTINATION, overlayRowsFromReviewed, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
 import { SkillsError, SkillRegistry, approveSkill, decideIntake, inspectIntake, landSkill, markSkillPathVerified, overrideSkill, promoteSkill, rejectSkill, revokeSkill, rollbackSkill, runScanners, verdictFor, verifySkill } from '../skills/index.ts';
@@ -2351,6 +2351,8 @@ export class ServeHandler implements TaskCommandHandler {
     if (path === undefined) return;
     const loaded = loadReviewedOverlay(path);
     this.reviewOverlayEntries = loaded.refused ? [] : [...loaded.entries];
+    // GET /v1/overlay reads store rows; keep them in step with the file so a new entry shows at once.
+    this.store.replaceOverlayRows(overlayRowsFromReviewed(this.reviewOverlayEntries));
     void this.rebuildCandidates();
     this.controller = this.buildController();
   }

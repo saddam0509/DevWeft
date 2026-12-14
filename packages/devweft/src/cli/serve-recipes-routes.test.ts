@@ -180,6 +180,10 @@ test('confirmed overlay write is owner-only, stamps review fields, and reloads i
 
     // The running handler picked the entry up (reload without restart).
     assert.deepEqual(f.handler.reviewOverlayKeys(), ['acme/coder-x']);
+    // ...and GET /v1/overlay (what the Models table reads) lists it without a catalogue refresh.
+    const listed = await request(f.port, 'GET', '/v1/overlay', { token: f.token });
+    assert.equal(listed.status, 200, listed.body);
+    assert.match(listed.body, /coder-x/);
   } finally {
     await teardown(f);
   }

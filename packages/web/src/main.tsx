@@ -12,7 +12,7 @@
 // non-executing source views. Strict CSP unchanged: no inline
 // script/style (motion animates transform and opacity only), cookie
 // bootstrap unchanged, SSE retained.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { motion, useReducedMotion } from 'motion/react';
 import {
@@ -78,6 +78,44 @@ import {
 import { RecipesView } from './recipes-view.ts';
 import { pluginCommandBody, sendPluginDecisionOnce, type PluginCommand } from './plugins.ts';
 import { PluginsView } from './plugins-view.ts';
+import {
+  getCatalogueStatus,
+  listSkillIntakes,
+  listCatalogueModels,
+  listOverlayRowsCatalogue,
+  listSkillPaths,
+  listSkillRegistry,
+  postOverlayEntry,
+  postSkillRegistryCommand,
+  refreshCatalogue,
+  searchKnowledge,
+} from './api.ts';
+import {
+  buildKnowledgeSearchPath,
+  classifyKnowledgeOutcome,
+  moveSelection,
+  type KnowledgeOutcome,
+} from './knowledge-search.ts';
+import { KnowledgeSearchView } from './knowledge-search-view.ts';
+import {
+  registryCommandBody,
+  sendRegistryCommandOnce,
+  type RegistryEntryView,
+  type SkillPathView,
+} from './skill-registry.ts';
+import { SkillRegistrySection, type RegistryConfirm } from './skill-registry-view.ts';
+import { canDecidePlugins } from './plugin-scope.ts';
+import {
+  catalogueRows,
+  filterCatalogueRows,
+  overlayEntryBody,
+  validateOverlayForm,
+  withOverlayAccess,
+  type CatalogueFilter,
+  type OverlayFormInput,
+  type OverlayFormIssues,
+} from './models-catalogue.ts';
+import { ModelsView } from './models-view.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
 import { type FailureState } from './failure.ts';
 import { nextScrollTopAfterAppend, visibleRange } from './logwindow.ts';
@@ -559,6 +597,7 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
         </ul>
       )}
       <p className="ov-note">Plugin approvals live in the Plugins view.</p>
+      <SkillRegistryContainer onNotice={onNotice} />
     </section>
   );
 }
@@ -646,6 +685,278 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
       onConfirm={(id, command) => void onConfirm(id, command)}
       onCancel={() => { setConfirming(null); setAcknowledged(false); }}
       onAcknowledge={setAcknowledged}
+    />
+  );
+}
+
+/**
+ * Knowledge search container (R-N04, DW-013; ADR-025): owns the query,
+ * kind filter, result selection and the search fetch. Enter (form
+ * submit) searches; ArrowUp/Down move the selection through results
+ * (pure `moveSelection`). Results are inert data (ADR-023).
+ */
+function KnowledgeSearchContainer({ projectId }: { projectId: string }) {
+  const [query, setQuery] = useState('');
+  const [kindFilter, setKindFilter] = useState('all');
+  const [outcome, setOutcome] = useState<KnowledgeOutcome | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState(-1);
+
+  const runSearch = useCallback(async () => {
+    const q = query.trim();
+    if (q === '') {
+      setOutcome(null);
+      setSelectedIndex(-1);
+      return;
+    }
+    setSearching(true);
+    const result = await searchKnowledge(
+      buildKnowledgeSearchPath(projectId, { query: q, kind: kindFilter === 'all' ? undefined : kindFilter }),
+    );
+    setSearching(false);
+    const next = classifyKnowledgeOutcome(
+      result.ok ? { ok: true, rows: result.value } : { ok: false, failure: result.failure },
+    );
+    setOutcome(next);
+    setSelectedIndex(next.kind === 'results' && next.rows.length > 0 ? 0 : -1);
+  }, [projectId, query, kindFilter]);
+
+  const onKeyDown = useCallback((e: { key: string; preventDefault: () => void }) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const count = outcome?.kind === 'results' ? outcome.rows.length : 0;
+    setSelectedIndex((cur) => moveSelection(cur, e.key === 'ArrowDown' ? 1 : -1, count));
+  }, [outcome]);
+
+  return (
+    <KnowledgeSearchView
+      query={query}
+      kindFilter={kindFilter}
+      outcome={outcome}
+      searching={searching}
+      selectedIndex={selectedIndex}
+      onQueryChange={setQuery}
+      onKindChange={setKindFilter}
+      onSearch={() => void runSearch()}
+      onKeyDown={onKeyDown}
+      onSelect={setSelectedIndex}
+      onRetry={() => void runSearch()}
+    />
+  );
+}
+
+/**
+ * Skill registry container (R-N04, DW-012; ADR-024): registry rows,
+ * per-agent paths and the promote-capable intakes; every command goes
+ * through an inline confirm and the single-flight guard; server
+ * refusals show verbatim. The intake approve/reject list stays in
+ * SkillsView above.
+ */
+function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void }) {
+  const [entries, setEntries] = useState<RegistryEntryView[] | null>(null);
+  const [paths, setPaths] = useState<SkillPathView[] | null>(null);
+  const [intakes, setIntakes] = useState<{ id: string; sourceName: string; status: string; licence: string | null; treeDigest: string | null }[]>([]);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [confirming, setConfirming] = useState<RegistryConfirm | null>(null);
+  const [activateInputs, setActivateInputs] = useState<{ taskId: string; checkoutPath: string }>({ taskId: '', checkoutPath: '' });
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const inFlightRef = useRef<Set<string>>(new Set());
+
+  const reload = useCallback(async () => {
+    const [registry, pathsResult, all] = await Promise.all([
+      listSkillRegistry(),
+      listSkillPaths(),
+      listSkillIntakes(),
+    ]);
+    if (registry.ok) { setEntries(registry.value); setFailure(null); }
+    else { setEntries([]); setFailure(registry.failure); }
+    setPaths(pathsResult.ok ? pathsResult.value : []);
+    const intakesAll = all.ok ? all.value : [];
+    setIntakes(intakesAll.map((s) => ({
+      id: s.id,
+      sourceName: s.sourceName,
+      status: s.status,
+      licence: s.licence ?? null,
+      treeDigest: null,
+    })));
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+
+  const say = useCallback((text: string) => {
+    setNotice(text);
+    onNotice(text);
+  }, [onNotice]);
+
+  const confirmCommand = useCallback(async (confirm: RegistryConfirm) => {
+    const { command, entry } = confirm;
+    // Single-flight per row + command (plugins precedent): rapid
+    // repeats while the POST pends must not send a second request.
+    await sendRegistryCommandOnce(inFlightRef.current, confirm.rowKey, command, async () => {
+      setSending(true);
+      try {
+        // mark-path-verified ignores the name segment (handler reads
+        // agentId/platform); every other command scopes to the
+        // entry's own skill name (promote binds the intake id).
+        const name = command === 'mark-path-verified' ? 'opencode' : entry.name;
+        const body = registryCommandBody(command, entry, {
+          intakeId: confirm.intakeId,
+          toDigest: confirm.toDigest,
+          taskId: command === 'activate' ? activateInputs.taskId : undefined,
+          checkoutPath: command === 'activate' ? activateInputs.checkoutPath : undefined,
+          skillIds: command === 'activate' ? [entry.name] : undefined,
+          agentId: confirm.agentId,
+          platform: confirm.platform,
+        });
+        const result = await postSkillRegistryCommand(name, body);
+        setConfirming(null);
+        say(result.ok ? `Skill registry: ${command} recorded for ${entry.name}.` : result.failure.message);
+        if (result.ok) void reload();
+      } finally {
+        setSending(false);
+      }
+    });
+  }, [activateInputs, reload, say]);
+
+  const onMarkPathVerified = useCallback((p: SkillPathView) => {
+    setConfirming({
+      rowKey: `path:${p.agentId}/${p.platform}`,
+      command: 'mark-path-verified',
+      entry: { name: p.agentId, digest: '', origin: null, licence: null, status: 'active', active: false, approver: '', approvedAt: 0, intakeId: '', pinnedPath: p.path, createdAt: 0, updatedAt: 0 },
+      agentId: p.agentId,
+      platform: p.platform,
+    });
+  }, []);
+
+  const onBeginConfirm = useCallback((confirm: RegistryConfirm) => {
+    if (confirm.command === 'activate') {
+      // Activate needs a task + checkout; fall back to entry-free
+      // defaults the user sees in the confirm text. The inputs are
+      // collected below before Confirm is enabled.
+      setActivateInputs((prev) => prev);
+    }
+    setConfirming(confirm);
+  }, []);
+
+  return (
+    <>
+      <SkillRegistrySection
+        entries={entries}
+        paths={paths}
+        intakes={intakes}
+        failure={failure}
+        scopes={scopes}
+        confirming={confirming}
+        notice={notice}
+        sending={sending}
+        onRetry={() => void reload()}
+        onCommand={onBeginConfirm}
+        onConfirm={(confirm) => void confirmCommand(confirm)}
+        onCancel={() => setConfirming(null)}
+        onMarkPathVerified={onMarkPathVerified}
+      />
+      {confirming?.command === 'activate' ? (
+        <section className="panel" aria-label="Activation inputs">
+          <label className="kn-field">
+            <span>Task id</span>
+            <input className="kn-input" type="text" value={activateInputs.taskId} onChange={(e) => setActivateInputs((p) => ({ ...p, taskId: e.target.value }))} />
+          </label>
+          <label className="kn-field">
+            <span>Checkout path</span>
+            <input className="kn-input" type="text" value={activateInputs.checkoutPath} onChange={(e) => setActivateInputs((p) => ({ ...p, checkoutPath: e.target.value }))} />
+          </label>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Model catalogue container (R-N04, DW-005/DW-021; ADR-021): catalogue
+ * rows joined with reviewed-overlay facts, free/eligible filters, the
+ * refresh action and the overlay-entry form. Unknown price = paid.
+ */
+function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
+  const [models, setModels] = useState<{ provider: string; model: string; entry: Record<string, unknown> }[] | null>(null);
+  const [overlay, setOverlay] = useState<{ provider: string; model: string | null; access: string; trainsOnPrompts?: boolean | undefined; verifiedBy?: string | undefined; source: string }[]>([]);
+  const [snapshotAt, setSnapshotAt] = useState<number | null>(null);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [filter, setFilter] = useState<CatalogueFilter>({ freeOnly: false, eligibleOnly: false });
+  const [form, setForm] = useState<OverlayFormInput>({
+    provider: '', model: '', access: 'api-key', toolCall: true, trainsOnPrompts: false,
+    costInput: '', costOutput: '', context: '', evidence: '',
+  });
+  const [formIssues, setFormIssues] = useState<OverlayFormIssues>({});
+  const [refreshing, setRefreshing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    const [modelsResult, overlayResult, statusResult] = await Promise.all([
+      listCatalogueModels(),
+      listOverlayRowsCatalogue(),
+      getCatalogueStatus(),
+    ]);
+    if (modelsResult.ok) { setModels(modelsResult.value); setFailure(null); }
+    else { setModels([]); setFailure(modelsResult.failure); }
+    setOverlay(overlayResult.ok ? overlayResult.value : []);
+    setSnapshotAt(statusResult.ok ? statusResult.value.snapshotAt : null);
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+
+  const say = useCallback((text: string) => {
+    setNotice(text);
+    onNotice(text);
+  }, [onNotice]);
+
+  const rows = useMemo(
+    () => (models === null ? null : filterCatalogueRows(catalogueRows(withOverlayAccess(models, overlay)), filter)),
+    [models, overlay, filter],
+  );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    const result = await refreshCatalogue();
+    setRefreshing(false);
+    say(result.ok ? 'Catalogue refreshed.' : result.failure.message);
+    if (result.ok) void reload();
+  }, [reload, say]);
+
+  const onOverlaySubmit = useCallback(async () => {
+    const issues = validateOverlayForm(form);
+    setFormIssues(issues);
+    if (Object.keys(issues).length > 0) return;
+    setSubmitting(true);
+    const result = await postOverlayEntry(overlayEntryBody(form));
+    setSubmitting(false);
+    say(result.ok ? 'Reviewed overlay entry recorded.' : result.failure.message);
+    if (result.ok) {
+      setForm({ provider: '', model: '', access: 'api-key', toolCall: true, trainsOnPrompts: false, costInput: '', costOutput: '', context: '', evidence: '' });
+      void reload();
+    }
+  }, [form, reload, say]);
+
+  return (
+    <ModelsView
+      rows={rows}
+      failure={failure}
+      snapshotAt={snapshotAt}
+      filter={filter}
+      form={form}
+      formIssues={formIssues}
+      canSubmitOverlay={canDecidePlugins(scopes)}
+      refreshing={refreshing}
+      submitting={submitting}
+      notice={notice}
+      onRetry={() => void reload()}
+      onFilterChange={setFilter}
+      onRefresh={() => void onRefresh()}
+      onFormChange={(next) => { setForm(next); setFormIssues({}); }}
+      onOverlaySubmit={() => void onOverlaySubmit()}
     />
   );
 }
@@ -2030,7 +2341,9 @@ function App() {
     if (section === 'logs') return <LogsView onSummary={stableSummary} />;
     if (section === 'approvals') return <ApprovalsView projectId={projectId} onNotice={stableNotice} />;
     if (section === 'settings') return <SettingsView projectId={projectId} />;
+    if (section === 'knowledge') return <KnowledgeSearchContainer projectId={projectId} />;
     if (section === 'skills') return <SkillsView onNotice={stableNotice} />;
+    if (section === 'models') return <ModelsContainer onNotice={stableNotice} />;
     if (section === 'plugins') return <PluginsContainer onNotice={stableNotice} />;
     if (section === 'roles') {
       return (

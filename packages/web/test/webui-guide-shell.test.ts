@@ -32,7 +32,9 @@ test('every legacy section id resolves to its (area, tab)', () => {
     roles: ['Agents', 'Roles'],
     providers: ['Providers', 'Connections'],
     accounts: ['Providers', 'Accounts'],
+    models: ['Providers', 'Models'],
     vault: ['Providers', 'Keys'],
+    knowledge: ['Knowledge', 'Search'],
     skills: ['Knowledge', 'Skills'],
     plugins: ['Knowledge', 'Plugins'],
     recipes: ['Knowledge', 'Recipes'],
@@ -42,7 +44,8 @@ test('every legacy section id resolves to its (area, tab)', () => {
     about: ['Settings', 'About'],
   };
   for (const id of SECTION_IDS) assert.deepEqual([areaOf(id).label, tabLabel(id)], expected[id], id);
-  assert.deepEqual(AREAS.find((a) => a.id === 'knowledge')!.sections, ['skills', 'plugins', 'recipes']);
+  assert.deepEqual(AREAS.find((a) => a.id === 'knowledge')!.sections, ['knowledge', 'skills', 'plugins', 'recipes']);
+  assert.deepEqual(AREAS.find((a) => a.id === 'providers')!.sections, ['providers', 'models', 'vault']);
   // R-H19: no tab repeats its area's name.
   for (const area of AREAS) if (area.sections.length > 1) for (const id of area.sections) assert.notEqual(tabLabel(id), area.label, id);
 });
@@ -83,7 +86,7 @@ test('tab strip renders only for multi-section areas', { skip: SKIP }, async () 
   const tabs = (current: SectionId) => render(React.createElement(AreaTabs, { current, onSelect: () => undefined }));
   for (const single of ['dashboard', 'projects', 'logs'] as const) assert.equal(await tabs(single), '');
   const html = await tabs('vault');
-  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Connections', 'Accounts', 'Keys']);
+  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Connections', 'Accounts', 'Models', 'Keys']);
   assert.match(html, /aria-current="page">Keys</);
   const settings = await tabs('about');
   assert.deepEqual([...settings.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Setup', 'General', 'About']);

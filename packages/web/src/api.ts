@@ -4,6 +4,13 @@
 import { classifyFailure, type FailureState } from './failure.ts';
 import type { LearningAidsView, LearningExplanationView } from './learning.ts';
 import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
+import type { KnowledgeSearchRow } from './knowledge-search.ts';
+import type { RegistryEntryView, SkillPathView } from './skill-registry.ts';
+import type { OverlayRowView } from './models-catalogue.ts';
+
+export type { KnowledgeSearchRow } from './knowledge-search.ts';
+export type { RegistryEntryView, RegistryIntakeView, SkillPathView } from './skill-registry.ts';
+export type { CatalogueModelView, CatalogueRow, CatalogueFilter, OverlayFormInput, OverlayFormIssues, OverlayRowView } from './models-catalogue.ts';
 
 export type { LearningAidsView, LearningExplanationView, LearningChecklistView, LearningGitAidView } from './learning.ts';
 
@@ -258,6 +265,14 @@ export interface SkillIntakeView {
   origin: string;
   licence: string;
   status: string;
+}
+
+/** Every skill intake (R-N04): the read route without a status filter. */
+export async function listSkillIntakes(): Promise<ApiResult<SkillIntakeView[]>> {
+  const result = await getJson('/v1/skills');
+  if (!result.ok) return result;
+  const body = result.value as { skills?: SkillIntakeView[] };
+  return { ok: true, value: body.skills ?? [] };
 }
 
 /** Skill intakes awaiting review (M5-02): existing read route, ?status=review. */
@@ -915,6 +930,99 @@ export async function getConversation(taskId: string): Promise<ApiResult<Convers
   const result = await getJson(`/v1/tasks/${encodeURIComponent(taskId)}/conversation`);
   if (!result.ok) return result;
   return { ok: true, value: (result.value as { entries?: ConversationEntry[] }).entries ?? [] };
+}
+
+// --- Knowledge search + skill registry + model catalogue (R-N04,
+// DW-013/DW-012/DW-005; ADR-025/024/021): same-origin calls to the
+// existing /v1 contract. Search is read scope; registry commands,
+// catalogue refresh and overlay writes are local scope — the server
+// stays the authority (human-principal gate + refusal text verbatim).
+
+/** `GET /v1/projects/:id/knowledge/search?q=&kind=&limit=` (read scope). */
+export async function searchKnowledge(
+  path: string,
+): Promise<ApiResult<KnowledgeSearchRow[]>> {
+  const result = await getJson(path);
+  if (!result.ok) return result;
+  const body = result.value as { results?: KnowledgeSearchRow[] };
+  return { ok: true, value: body.results ?? [] };
+}
+
+/** `GET /v1/skills/registry` (read scope): every pinned registry entry. */
+export async function listSkillRegistry(): Promise<ApiResult<RegistryEntryView[]>> {
+  const result = await getJson('/v1/skills/registry');
+  if (!result.ok) return result;
+  const body = result.value as { skills?: RegistryEntryView[] };
+  return { ok: true, value: body.skills ?? [] };
+}
+
+/**
+ * `POST /v1/skills/registry/:name/commands` (local scope). For
+ * `mark-path-verified` the name segment is ignored by the server and
+ * the caller passes 'opencode'; any other command scopes to the
+ * entry's own skill name. Refusals ride along verbatim.
+ */
+export async function postSkillRegistryCommand(
+  name: string,
+  body: Record<string, unknown>,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson(`/v1/skills/registry/${encodeURIComponent(name)}/commands`, 'POST', body);
+}
+
+/** `GET /v1/skills/paths` (read scope): per-agent skill paths + verification. */
+export async function listSkillPaths(): Promise<ApiResult<SkillPathView[]>> {
+  const result = await getJson('/v1/skills/paths');
+  if (!result.ok) return result;
+  const body = result.value as { paths?: SkillPathView[] };
+  return { ok: true, value: body.paths ?? [] };
+}
+
+export interface CatalogueStatusView {
+  status: string;
+  snapshotAt: number | null;
+  providers: string[];
+  models: number;
+}
+
+/** `GET /v1/catalogue` (read scope): snapshot status + evidence age. */
+export async function getCatalogueStatus(): Promise<ApiResult<CatalogueStatusView>> {
+  const result = await getJson('/v1/catalogue');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as CatalogueStatusView };
+}
+
+export interface CatalogueModelEntryView {
+  provider: string;
+  model: string;
+  entry: Record<string, unknown>;
+}
+
+/** `GET /v1/models` (read scope): `{ models: [{ provider, model, entry }] }`. */
+export async function listCatalogueModels(): Promise<ApiResult<CatalogueModelEntryView[]>> {
+  const result = await getJson('/v1/models');
+  if (!result.ok) return result;
+  const body = result.value as { models?: CatalogueModelEntryView[] };
+  return { ok: true, value: body.models ?? [] };
+}
+
+/** Reviewed overlay rows narrowed for the catalogue join (R-N04). */
+export async function listOverlayRowsCatalogue(): Promise<ApiResult<OverlayRowView[]>> {
+  const result = await getJson('/v1/overlay');
+  if (!result.ok) return result;
+  const body = result.value as { overlay?: OverlayRowView[] };
+  return { ok: true, value: body.overlay ?? [] };
+}
+
+/** `POST /v1/catalogue/refresh` (local scope): re-pull the snapshot. */
+export async function refreshCatalogue(): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson('/v1/catalogue/refresh', 'POST', {});
+}
+
+/** `POST /v1/overlay/entries` (local scope): record one reviewed entry. */
+export async function postOverlayEntry(
+  body: unknown,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson('/v1/overlay/entries', 'POST', body);
 }
 
 /** `POST /v1/tasks/:id/notes` (local scope); the server's refusal text rides along. */

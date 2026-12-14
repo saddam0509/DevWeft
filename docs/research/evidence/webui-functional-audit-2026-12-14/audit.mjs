@@ -1,0 +1,459 @@
+// R-N06 functional audit: clicks every safe control in the DevWeft Web UI and
+// records no-ops, errors, focus loss, overflow, clipping, target size and contrast.
+//
+// The audit serves a COPY of the review test home (never the owner's running
+// controller). A fresh one-time UI link is minted per browser context and never
+// written to disk. Destructive/consequential controls are opened then cancelled;
+// vault secret fields are never filled with real secrets.
+//
+// Usage:
+//   node audit.mjs --selftest   (parse check only)
+//   node audit.mjs              (full run; spawns `dist/devweft serve` on a scratch home)
+//
+// Env: AUDIT_BIN, AUDIT_HOME_SRC, AUDIT_REPO, AUDIT_MAX_SHOTS, AUDIT_FULL_VPS
+// Output: findings.json (raw) — analyst writes defects.md/README.md from it.
+
+// Run from the repository root so `playwright` resolves from node_modules.
+import { chromium } from 'playwright';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, cpSync, existsSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const SELFTEST = process.argv.includes('--selftest');
+const REPO = process.env.AUDIT_REPO || process.cwd();
+const OUT = process.env.AUDIT_OUT || join(REPO, 'docs/research/evidence/webui-functional-audit-2026-12-14');
+const BIN = process.env.AUDIT_BIN || join(REPO, 'dist/devweft');
+const HOME_SRC = process.env.AUDIT_HOME_SRC || join(process.env.HOME ?? '', '.local/opt/devweft-review/devweft-home-real2');
+const MAX_SHOTS = Number(process.env.AUDIT_MAX_SHOTS || 60);
+const FULL_VPS = (process.env.AUDIT_FULL_VPS || '1440-dark,390').split(',').map((s) => s.trim());
+
+if (SELFTEST) {
+  console.log('SELFTEST ok REPO exists:', existsSync(REPO), 'BIN:', existsSync(BIN), 'HOME_SRC:', existsSync(HOME_SRC), 'FULL_VPS:', FULL_VPS.join(','));
+  process.exit(0);
+}
+
+const findings = [];
+const exercised = [];
+const skipped = [];
+let shotCount = 0;
+const shotPaths = [];
+
+const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'x';
+const clean = (s) => String(s || '').trim().replace(/\s+/g, ' ').slice(0, 90);
+
+async function maybeShot(page, name) {
+  if (shotCount >= MAX_SHOTS) return null;
+  const p = join(OUT, `shot-${String(shotCount + 1).padStart(2, '0')}-${slug(name)}.png`);
+  try { await page.screenshot({ path: p, timeout: 5000 }); shotCount++; shotPaths.push(p); return p; } catch { return null; }
+}
+
+// ---------- server lifecycle ----------
+const scratch = mkdtempSync(join(tmpdir(), 'dw-audit-'));
+const home = join(scratch, 'home');
+mkdirSync(home, { recursive: true });
+if (existsSync(HOME_SRC)) cpSync(HOME_SRC, home, { recursive: true });
+console.log('scratch home:', home);
+
+const srv = spawn(BIN, ['serve'], { cwd: REPO, env: { ...process.env, DEVWEFT_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
+let base = '';
+await new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(new Error('serve start timeout')), 60000);
+  srv.stdout.on('data', (d) => { const m = String(d).match(/http:\/\/127\.0\.0\.1:\d+/); if (m) { base = m[0]; clearTimeout(t); resolve(); } });
+  srv.stderr.on('data', () => {});
+  srv.on('exit', (c) => reject(new Error(`serve exited ${c}`)));
+});
+console.log('serve base:', base, 'pid', srv.pid);
+
+function uiUrl() {
+  const out = execFileSync(BIN, ['ui'], { cwd: REPO, env: { ...process.env, DEVWEFT_HOME: home }, encoding: 'utf8' });
+  return out.trim().split(/\s+/).filter(Boolean).pop();
+}
+
+// ---------- in-page helpers ----------
+const SNAPSHOT_FN = `() => {
+  const elInfo = (el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    let role = el.getAttribute('role') || '';
+    if (!role) role = el.tagName.toLowerCase() === 'button' ? 'button' : el.tagName.toLowerCase() === 'a' ? 'link' : el.tagName.toLowerCase();
+    const name = (el.getAttribute('aria-label') || el.getAttribute('title') || (el.innerText || el.value || el.textContent || '')).trim().replace(/\\s+/g, ' ').slice(0, 80);
+    return {
+      tag: el.tagName.toLowerCase(), role, name,
+      w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right),
+      disabled: el.disabled === true || el.getAttribute('aria-disabled') === 'true',
+      visible: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden',
+    };
+  };
+  const els = [...document.querySelectorAll('button, a[href], input, select, textarea, summary, [role="button"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="tab"]')];
+  const interactive = els.map(elInfo).filter((e) => e.visible);
+  const ae = document.activeElement;
+  const active = ae ? (ae.getAttribute('aria-label') || ae.innerText || ae.tagName || '').trim().replace(/\\s+/g, ' ').slice(0, 60) : '';
+  const doc = document.documentElement;
+  return {
+    url: location.href, title: document.title,
+    activeTag: ae ? ae.tagName.toLowerCase() : '', active,
+    bodyTextLen: (document.body.innerText || '').length,
+    horizOverflow: Math.max(doc.scrollWidth, document.body.scrollWidth) > doc.clientWidth + 1,
+    scrollW: Math.max(doc.scrollWidth, document.body.scrollWidth), clientW: doc.clientWidth,
+    interactive,
+  };
+}`;
+
+async function snapshot(page) { return page.evaluate('(' + SNAPSHOT_FN + ')()'); }
+
+// Selector used to re-locate the nth interactive element reliably.
+const INTERACTIVE_SEL = 'button, a[href], input, select, textarea, summary, [role="button"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="tab"]';
+async function nthVisible(page, idx) {
+  // Count visible interactives in-page each time (fresh index), then click that nth via locator filter.
+  const count = await page.evaluate(({ sel }) => {
+    let n = 0;
+    document.querySelectorAll(sel).forEach((el) => {
+      const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+      if (r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden') n++;
+    });
+    return n;
+  }, { sel: INTERACTIVE_SEL });
+  if (idx >= count) return false;
+  // Use locator nth over the full NodeList then verify by bounding box index among visible ones.
+  const loc = page.locator(INTERACTIVE_SEL);
+  // Walk: find the loc index whose visible-rank == idx.
+  const visIdx = await page.evaluate(({ sel, want }) => {
+    const els = [...document.querySelectorAll(sel)];
+    let rank = -1;
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i]; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+      if (r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden') {
+        rank++; if (rank === want) return i;
+      }
+    }
+    return -1;
+  }, { sel: INTERACTIVE_SEL, want: idx });
+  if (visIdx < 0) return false;
+  try { await loc.nth(visIdx).click({ timeout: 3500 }); return true; } catch { return false; }
+}
+
+async function contrastScan(page, ctxLabel, widthLabel) {
+  const bad = await page.evaluate(() => {
+    const parseRgb = (s) => { const m = s.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const p = m[1].split(',').map((x) => parseFloat(x)); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+    const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const bgOf = (el) => { let n = el; while (n) { const c = parseRgb(getComputedStyle(n).backgroundColor); if (c && c.a > 0.05) return c; n = n.parentElement; } return { r: 9, g: 14, b: 28, a: 1 }; };
+    const out = []; const seen = new Set();
+    document.querySelectorAll('button, a, span, p, h1, h2, h3, h4, td, th, label, li').forEach((el) => {
+      if (el.children.length > 2) return;
+      const txt = (el.innerText || '').trim(); if (!txt || txt.length > 120) return;
+      const cs = getComputedStyle(el); const fg = parseRgb(cs.color); if (!fg) return;
+      const r = ratio(fg, bgOf(el));
+      const size = parseFloat(cs.fontSize || '16'); const bold = parseInt(cs.fontWeight || '400', 10) >= 700;
+      const thr = size >= 24 || (size >= 18.66 && bold) ? 3.0 : 4.5;
+      if (r < thr) { const k = txt.slice(0, 40) + '|' + Math.round(r * 10); if (!seen.has(k)) { seen.add(k); out.push({ text: txt.slice(0, 50), ratio: Math.round(r * 100) / 100, thr, size }); } }
+    });
+    return out.slice(0, 10);
+  });
+  for (const b of bad) findings.push({ id: '', page: ctxLabel, width: widthLabel, theme: 'current', control: `text "${b.text}" contrast ${b.ratio}:1`, expected: `contrast >= ${b.thr}:1`, actual: `computed ${b.ratio}:1 at ${b.size}px`, severity: 'minor', kind: 'contrast', evidence: '' });
+  return bad;
+}
+
+async function staticScan(page, ctxLabel) {
+  const snap = await snapshot(page);
+  const wpx = snap.clientW;
+  for (const e of snap.interactive) {
+    if (!e.name) findings.push({ id: '', page: ctxLabel, width: String(wpx), theme: 'current', control: `${e.role} (no name) ${e.w}x${e.h}`, expected: 'accessible name', actual: 'no aria-label/text', severity: 'major', kind: 'no-name', evidence: '' });
+    const min = wpx <= 430 ? 44 : 40;
+    if (!e.disabled && e.w > 0 && (e.w < min || e.h < min)) findings.push({ id: '', page: ctxLabel, width: String(wpx), theme: 'current', control: `${e.role} "${e.name}" ${e.w}x${e.h}`, expected: `>= ${min}x${min} target`, actual: `${e.w}x${e.h}px`, severity: 'minor', kind: 'small-target', evidence: '' });
+  }
+  if (snap.horizOverflow) findings.push({ id: '', page: ctxLabel, width: String(wpx), theme: 'current', control: '(page)', expected: 'no horizontal overflow', actual: `scrollWidth ${snap.scrollW} > clientWidth ${snap.clientW}`, severity: 'major', kind: 'overflow', evidence: '' });
+  const clipped = await page.evaluate(() => {
+    const out = [];
+    document.querySelectorAll('*').forEach((el) => {
+      const cs = getComputedStyle(el);
+      if (parseFloat(cs.borderTopWidth || '0') < 0.5) return;
+      const pl = parseFloat(cs.paddingLeft || '0'), pr = parseFloat(cs.paddingRight || '0');
+      if (pl < 8 || pr < 8) { const txt = (el.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 50); if (txt) out.push({ txt, pl: Math.round(pl), pr: Math.round(pr), cls: String(el.className || '').slice(0, 40) }); }
+    });
+    return out.slice(0, 6);
+  });
+  for (const c of clipped) findings.push({ id: '', page: ctxLabel, width: String(wpx), theme: 'current', control: `container "${c.txt}"`, expected: 'padding >= 8px', actual: `pl=${c.pl}px pr=${c.pr}px cls=${c.cls}`, severity: 'minor', kind: 'padding', evidence: '' });
+  return snap;
+}
+
+async function closeOverlays(page) {
+  for (let i = 0; i < 3; i++) {
+    const has = await page.evaluate(() => !!document.querySelector('[class*="palette-overlay"], [class*="overlay"]')).catch(() => false);
+    if (!has) return;
+    try { await page.keyboard.press('Escape'); } catch {}
+    await page.waitForTimeout(200);
+  }
+}
+
+async function dismissDialog(page) {
+  for (const label of ['Cancel', 'Close', 'Back', 'Dismiss']) {
+    const loc = page.getByRole('button', { name: label, exact: false }).first();
+    if ((await loc.count().catch(() => 0)) && (await loc.isVisible().catch(() => false))) {
+      try { await loc.click({ timeout: 2000 }); return label; } catch {}
+    }
+  }
+  try { await page.keyboard.press('Escape'); } catch {}
+  await page.waitForTimeout(250);
+  return 'escape';
+}
+
+// A fresh index-based click around one control index from a snapshot.
+async function clickByIndex(page, log, ctxLabel, idx, displayName) {
+  const before = await snapshot(page).catch(() => null);
+  const netB = log.net.length, conB = log.console.length, errB = log.pageerr.length;
+  const ok = await nthVisible(page, idx);
+  await page.waitForTimeout(700);
+  const after = await snapshot(page).catch(() => null);
+  const net = log.net.slice(netB), con = log.console.slice(conB), perr = log.pageerr.slice(errB);
+  const domChanged = !!(before && after && (before.bodyTextLen !== after.bodyTextLen || before.url !== after.url || JSON.stringify(before.interactive.map((i) => i.name)) !== JSON.stringify(after.interactive.map((i) => i.name))));
+  const focusMoved = !!(before && after && (before.activeTag !== after.activeTag || before.active !== after.active));
+  const focusLost = !!(after && before && after.activeTag === 'body' && before.activeTag !== 'body');
+  exercised.push({ page: ctxLabel, control: displayName, outcome: ok ? 'activated' : 'click-failed', domChanged, focusMoved, focusLost, netErrors: net.length, consoleErrors: con.length, pageErrors: perr.length });
+  if (!ok) { findings.push({ id: '', page: ctxLabel, width: '', theme: '', control: displayName, expected: 'control activates', actual: 'index click failed (timeout/intercepted)', severity: 'major', kind: 'click-failed', evidence: '' }); return; }
+  if (!domChanged && net.length === 0 && !focusMoved) findings.push({ id: '', page: ctxLabel, width: '', theme: '', control: displayName, expected: 'visible reaction (DOM/network/focus)', actual: 'no-op: no DOM change, focus unchanged', severity: 'major', kind: 'noop', evidence: '' });
+  if (focusLost) findings.push({ id: '', page: ctxLabel, width: '', theme: '', control: displayName, expected: 'focus retained/moved to new content', actual: 'focus lost to <body>', severity: 'minor', kind: 'focus-lost', evidence: '' });
+  for (const n of net) findings.push({ id: '', page: ctxLabel, width: '', theme: '', control: displayName, expected: '2xx', actual: `HTTP ${n.status} ${n.url}`, severity: n.status >= 500 ? 'blocker' : 'major', kind: 'http', evidence: '' });
+  for (const c of con) findings.push({ id: '', page: ctxLabel, width: '', theme: '', control: displayName, expected: 'no console errors', actual: c, severity: 'minor', kind: 'console', evidence: '' });
+  for (const c of perr) findings.push({ id: '', page: ctxLabel, width: '', theme: '', control: displayName, expected: 'no page errors', actual: c, severity: 'major', kind: 'pageerror', evidence: '' });
+}
+
+const DESTRUCTIVE = ['delete', 'remove', 'revoke', 'destroy', 'wipe', 'erase', 'uninstall', 'discard', 'sign out', 'log out'];
+const CONFIRMISH = ['approve', 'merge', 'apply', 'install', 'publish', 'confirm', 'run task', 'restart', 'stop', 'cancel task', 'pause', 'archive', 'export', 'import', 'create', 'add key', 'save', 'accept', 'reject'];
+const isDest = (n) => DESTRUCTIVE.some((d) => n.toLowerCase().includes(d));
+const isConf = (n) => CONFIRMISH.some((d) => n.toLowerCase().includes(d));
+const NAV_NAMES = ['Overview', 'Projects', 'Tasks & reviews', 'Agents', 'Providers', 'Knowledge', 'Activity', 'Settings'];
+
+async function auditView(page, log, vpLabel, areaName, tabName, full) {
+  const label = tabName ? `${areaName} › ${tabName}` : areaName;
+  const ctxLabel = `${label} [${vpLabel}]`;
+  const snap = await staticScan(page, ctxLabel);
+  await contrastScan(page, ctxLabel, vpLabel);
+  if (!full) {
+    skipped.push({ page: label, control: '(activations)', reason: `static-only pass at ${vpLabel}` });
+    return;
+  }
+  // Dedupe by visible index ordering: iterate snapshot interactives in order; index shifts after overlays but we recompute rank each click via nthVisible.
+  const targets = snap.interactive.map((e, i) => ({ ...e, idx: i })).filter((e) => !e.disabled);
+  let activated = 0;
+  for (const t of targets) {
+    const name = `${t.role} "${t.name}"`;
+    if (t.role === 'button' && NAV_NAMES.includes(t.name)) continue;
+    if (t.role === 'tab') continue;
+    if (isDest(t.name)) {
+      await clickByIndex(page, log, ctxLabel, t.idx, name + ' (open-only)');
+      await dismissDialog(page); await closeOverlays(page);
+      activated++;
+      continue;
+    }
+    if (isConf(t.name) && t.role === 'button') {
+      await clickByIndex(page, log, ctxLabel, t.idx, name + ' (open->cancel)');
+      await dismissDialog(page); await closeOverlays(page);
+      activated++;
+      continue;
+    }
+    if (t.tag === 'input' || t.tag === 'select' || t.tag === 'textarea') {
+      const ln = t.name.toLowerCase();
+      if (/secret|key|token|password/i.test(ln)) { skipped.push({ page: label, control: name, reason: 'secret field — not filled' }); continue; }
+      if (/search|filter|query|name|title/i.test(ln)) {
+        const ok = await nthVisible(page, t.idx).catch(() => false);
+        if (ok) { try { await page.keyboard.type('test', { delay: 20 }); } catch {} await page.waitForTimeout(400); exercised.push({ page: ctxLabel, control: name, outcome: 'typed filter text', domChanged: true, focusMoved: false, netErrors: 0, consoleErrors: 0, pageErrors: 0 }); activated++; }
+        else skipped.push({ page: label, control: name, reason: 'could not focus field' });
+        await closeOverlays(page);
+        continue;
+      }
+      skipped.push({ page: label, control: name, reason: 'form field — left untouched (no submit)' });
+      continue;
+    }
+    if (t.role === 'checkbox' || t.role === 'switch') {
+      await clickByIndex(page, log, ctxLabel, t.idx, name + ' (toggle)');
+      await dismissDialog(page); await closeOverlays(page);
+      activated++;
+      continue;
+    }
+    await clickByIndex(page, log, ctxLabel, t.idx, name);
+    await closeOverlays(page);
+    activated++;
+  }
+  console.log(`  [${vpLabel}] ${label}: ${snap.interactive.length} interactives, activated ${activated}`);
+}
+
+async function keyboardPass(page, vpLabel, areaName) {
+  await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+  const order = [];
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(90);
+    const info = await page.evaluate(() => {
+      const ae = document.activeElement;
+      if (!ae || ae.tagName === 'BODY') return null;
+      const cs = getComputedStyle(ae);
+      let fv = false; try { fv = ae.matches(':focus-visible'); } catch {}
+      return { name: (ae.getAttribute('aria-label') || ae.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 50), fv, outline: cs.outlineStyle + '/' + cs.outlineWidth, shadow: cs.boxShadow !== 'none' };
+    });
+    if (info) order.push(info);
+  }
+  const noVis = order.filter((o) => !o.fv && o.outline.startsWith('none') && !o.shadow);
+  exercised.push({ page: `${areaName} [${vpLabel}] keyboard`, control: `Tab order (${order.length} stops)`, outcome: `first: ${order.slice(0, 6).map((o) => o.name).join(' | ')}`, domChanged: true, focusMoved: true, netErrors: 0, consoleErrors: 0, pageErrors: 0 });
+  if (noVis.length && order.length > 3) findings.push({ id: '', page: `${areaName} [${vpLabel}]`, width: vpLabel, theme: '', control: `keyboard focus (${noVis.length}/${order.length} stops w/o visible focus)`, expected: 'visible focus on every stop', actual: `e.g. ${noVis.slice(0, 3).map((o) => `"${o.name}"`).join('; ')}`, severity: 'major', kind: 'focus-visible', evidence: '' });
+  return order;
+}
+
+const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+const VIEWPORTS = [
+  { name: '1440-dark', width: 1440, height: 900, dark: true },
+  { name: '1440-light', width: 1440, height: 900, dark: false },
+  { name: '1024', width: 1024, height: 768, dark: true },
+  { name: '768', width: 768, height: 1024, dark: true },
+  { name: '390', width: 390, height: 844, dark: true, mobile: true },
+];
+const AREA_TABS = {
+  'Tasks & reviews': ['Tasks', 'Approvals'],
+  'Agents': ['Workers', 'Roles'],
+  'Providers': ['Connections', 'Keys'],
+  'Knowledge': ['Skills', 'Plugins', 'Recipes'],
+  'Settings': ['Setup', 'General', 'About'],
+};
+
+async function newPage(vp) {
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: vp.dark ? 'dark' : 'light', isMobile: !!vp.mobile, hasTouch: !!vp.mobile });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(30000);
+  const log = { net: [], console: [], pageerr: [] };
+  page.on('console', (m) => { if (m.type() === 'error') log.console.push(m.text().slice(0, 220)); });
+  page.on('pageerror', (e) => log.pageerr.push(String(e.message).slice(0, 220)));
+  page.on('response', (r) => { if (r.status() >= 400) log.net.push({ status: r.status(), url: r.url().replace(/^.*?(?=\/v1\/|\/ui)/, '').slice(0, 120) }); });
+  return { ctx, page, log };
+}
+
+async function navTo(page, area) {
+  await closeOverlays(page);
+  const btn = page.locator('nav').getByRole('button', { name: area, exact: true }).first();
+  if (!(await btn.count().catch(() => 0))) return false;
+  try { await btn.click({ timeout: 6000 }); } catch { return false; }
+  await page.waitForTimeout(1300);
+  return true;
+}
+async function tabTo(page, tab) {
+  await closeOverlays(page);
+  const t = page.getByRole('tab', { name: tab, exact: true }).first();
+  if (!(await t.count().catch(() => 0))) return false;
+  try { await t.click({ timeout: 5000 }); } catch { return false; }
+  await page.waitForTimeout(1100);
+  return true;
+}
+
+for (const vp of VIEWPORTS) {
+  const full = FULL_VPS.includes(vp.name);
+  console.log(`=== ${vp.name} (full=${full}) ===`);
+  let ctx, page, log;
+  try {
+    ({ ctx, page, log } = await newPage(vp));
+    await page.goto(uiUrl(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForTimeout(2200);
+
+    // Light theme: click the app's own Light/Dark toggle when present in shell.
+    if (!vp.dark) {
+      const tb = page.getByRole('button', { name: /switch to light|switch to dark|light mode|dark mode|theme/i }).first();
+      if (await tb.count().catch(() => 0)) {
+        try { await tb.click({ timeout: 4000 }); await page.waitForTimeout(700); exercised.push({ page: 'shell', control: 'theme toggle', outcome: 'clicked for light pass', domChanged: true, focusMoved: true, netErrors: 0, consoleErrors: 0, pageErrors: 0 }); } catch {}
+      } else {
+        skipped.push({ page: 'shell', control: 'theme toggle', reason: 'no Light/Dark button found for light pass (color-scheme only)' });
+      }
+    }
+
+    if (vp.name === '1440-dark' || vp.name === '390') await maybeShot(page, `overview-${vp.name}`);
+    await auditView(page, log, vp.name, 'Overview', null, full);
+
+    for (const area of Object.keys(AREA_TABS)) {
+      if (!(await navTo(page, area))) { console.log('missing area', area); continue; }
+      await auditView(page, log, vp.name, area, AREA_TABS[area][0], full);
+      if (vp.name === '1440-dark' || vp.name === '390') await maybeShot(page, `${slug(area)}-${slug(AREA_TABS[area][0])}-${vp.name}`);
+      for (const tabName of AREA_TABS[area].slice(1)) {
+        if (!(await tabTo(page, tabName))) continue;
+        await auditView(page, log, vp.name, area, tabName, full);
+        if (vp.name === '1440-dark' || vp.name === '390') await maybeShot(page, `${slug(area)}-${slug(tabName)}-${vp.name}`);
+      }
+    }
+    if (await navTo(page, 'Activity')) { await auditView(page, log, vp.name, 'Activity', null, full); if (vp.name === '1440-dark' || vp.name === '390') await maybeShot(page, `activity-${vp.name}`); }
+    if (await navTo(page, 'Projects')) { await auditView(page, log, vp.name, 'Projects', null, full); if (vp.name === '1440-dark' || vp.name === '390') await maybeShot(page, `projects-${vp.name}`); }
+
+    // Command palette
+    await closeOverlays(page);
+    try {
+      const before = await snapshot(page).catch(() => null);
+      await page.keyboard.press('Control+K');
+      await page.waitForTimeout(700);
+      const palOpen = await page.evaluate(() => !!document.querySelector('[class*="palette"], [role="dialog"] input, input[placeholder*="command" i]')).catch(() => false);
+      if (palOpen) {
+        await page.keyboard.type('rev');
+        await page.waitForTimeout(500);
+        if (vp.name === '1440-dark') await maybeShot(page, 'palette-open');
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(400);
+        exercised.push({ page: 'command palette', control: 'Ctrl+K, type, Escape', outcome: 'opened & closed', domChanged: true, focusMoved: true, netErrors: 0, consoleErrors: 0, pageErrors: 0 });
+      } else {
+        findings.push({ id: '', page: 'command palette', width: vp.name, theme: '', control: 'Ctrl+K', expected: 'palette opens', actual: 'no palette/dialog found after Ctrl+K (before had palette=' + (before ? 'n/a' : 'n/a') + ')', severity: 'major', kind: 'palette', evidence: '' });
+      }
+    } catch (e) { skipped.push({ page: 'command palette', control: 'Ctrl+K', reason: 'exception: ' + String(e.message || e).slice(0, 100) }); }
+
+    // Project switcher (top-left "DevWeft / demo" button or similar)
+    const switcher = page.locator('nav').getByRole('button', { name: /demo|switch project|change project/i }).first();
+    if (await switcher.count().catch(() => 0)) {
+      try { await switcher.click({ timeout: 4000 }); await page.waitForTimeout(700); await dismissDialog(page); await closeOverlays(page); exercised.push({ page: 'project switcher', control: 'open switcher', outcome: 'opened, dismissed', domChanged: true, focusMoved: true, netErrors: 0, consoleErrors: 0, pageErrors: 0 }); } catch {}
+    }
+
+    // Task sheet: go to Tasks tab, click first row
+    if (await navTo(page, 'Tasks & reviews')) {
+      const row = page.locator('table tbody tr').first();
+      if (await row.count().catch(() => 0)) {
+        try {
+          await row.click({ timeout: 4000 });
+          await page.waitForTimeout(1000);
+          await auditView(page, log, vp.name, 'Task sheet', null, full);
+          if (vp.name === '1440-dark' || vp.name === '390') await maybeShot(page, `task-sheet-${vp.name}`);
+          await dismissDialog(page); await closeOverlays(page);
+        } catch {}
+      }
+    }
+
+    // Phone More sheet
+    if (vp.name === '390') {
+      const more = page.getByRole('button', { name: /^More$/i }).first();
+      if (await more.count().catch(() => 0)) {
+        try { await more.click({ timeout: 4000 }); await page.waitForTimeout(800); await maybeShot(page, 'phone-more-sheet'); await auditView(page, log, vp.name, 'Phone More sheet', null, full); await dismissDialog(page); await closeOverlays(page); } catch {}
+      } else skipped.push({ page: 'Phone More sheet', control: 'More button', reason: 'not found at 390' });
+    }
+
+    await keyboardPass(page, vp.name, 'Overview');
+    await ctx.close();
+    console.log(`[${vp.name}] done findings=${findings.length} exercised=${exercised.length} skipped=${skipped.length} shots=${shotCount}`);
+  } catch (e) {
+    console.log(`[${vp.name}] FAILED (isolated):`, String(e.message || e).split('\n')[0].slice(0, 160));
+    findings.push({ id: '', page: `viewport ${vp.name}`, width: vp.name, theme: '', control: '(viewport run)', expected: 'viewport audit completes', actual: String(e.message || e).slice(0, 200), severity: 'major', kind: 'run-abort', evidence: '' });
+    try { if (ctx) await ctx.close(); } catch {}
+  }
+}
+
+await browser.close();
+const sevRank = { blocker: 0, major: 1, minor: 2 };
+findings.sort((a, b) => (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9) || a.kind.localeCompare(b.kind) || a.page.localeCompare(b.page) || a.control.localeCompare(b.control));
+findings.forEach((f, i) => { f.id = `WD-${String(i + 1).padStart(3, '0')}`; });
+const summary = {
+  totalFindings: findings.length,
+  bySeverity: findings.reduce((m, f) => { m[f.severity] = (m[f.severity] || 0) + 1; return m; }, {}),
+  byKind: findings.reduce((m, f) => { m[f.kind] = (m[f.kind] || 0) + 1; return m; }, {}),
+  exercised: exercised.length,
+  skipped: skipped.length,
+  screenshots: shotPaths.map((p) => p.split('/').pop()),
+};
+writeFileSync(join(OUT, 'findings.json'), JSON.stringify({ summary, findings, exercised, skipped }, null, 2));
+console.log('WROTE findings.json');
+console.log(JSON.stringify(summary, null, 2));
+srv.kill('SIGTERM');
+await new Promise((r) => srv.on('exit', r));
+console.log('server stopped pid', srv.pid);
+try { rmSync(scratch, { recursive: true, force: true }); } catch {}
+process.exit(0);

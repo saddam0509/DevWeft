@@ -138,7 +138,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-P03 | Project research artefacts: imports with source/date/verification (`project-research-artifacts`) | P | P1 | R-P02 | Spec merged | brief LX-04, DX-05; IMPL 226f9ebf |
 | R-P04 | Free resource catalogue and cost preflight (`free-resource-catalogue`) | P | P1 | spec: none; build: UI accepted | Spec merged | brief §7 FR-01..FR-06; IMPL 051be5f4 |
 | R-P05 | Flagship vertical slice: reference solution, AM-01..AM-10, restore test (`apartment-maintenance-mission`) | P | P1 | R-P02 | Spec merged | brief §4.5; IMPL 3a020065 |
-| R-P06 | Assessment rubric and redacted portfolio export (`learning-assessment-portfolio`) | P | P2 | R-P02, R-P05 | To specify | brief LX-14, §8.3 |
+| R-P06 | Assessment rubric and redacted portfolio export (`learning-assessment-portfolio`) | P | P2 | R-P02, R-P05 | Spec merged | brief LX-14, §8.3; IMPL 5e92c6e0 |
 | R-P07 | Website Learn/Missions chapter and browser-only apartment demo (amend `website-v2-story`) | P | P1 | R-J05 gate | Spec amended (M9 in `website-v2-story`) | brief §10 WEB-01..WEB-08 |
 | R-P08 | README redesign on `docs/foundation` (docs only) | P | P1 | R-N10, R-N11 reviews | Ready after R-N11 review | brief §11 |
 | R-P09 | Bring-your-own-problem, simulations, then tracks: MCP + AI, hosting + networking, testing + CI, security | P | P2 | R-P05 pilot | Later | brief §5, LX-12/13/16/18 |

@@ -62,6 +62,15 @@ Deterministic supervision outside any model and usage limit: `scripts/ops/devwef
   - Orphans without attribution are never killed. The 2026-12-09 orphans could not be inspected for attribution before they were cleared, so whether the watchdog would have cleaned them is unproven. If they recur, the process-accumulation alert fires.
   - Evidence: [validation](../research/evidence/agent-manager-architect-failover.md#watchdog-validation-2026-12-10).
 
+### Dispatch (watchdog auto-dispatch, R-B08)
+
+- **List:** the machine-local `$DEVWEFT_WATCHDOG_HOME/dispatch.json` (mode 0600, not in Git) names existing IMPL tasks with slug, branch and worktree under `worktrees_root`. Only listed tasks are ever launched; the tool/model are fixed constants (`opencode`, `omniroute/coding-free-fallback`), never read from config, entries or task text.
+- **Commands** (`python3 $S dispatch …`): `add <impl> --review <id> --slug <s> [--branch] [--worktree]` (validates task exists and is not done, slug `^[a-z0-9][a-z0-9-]{1,60}$`, branch `^task/[a-z0-9-]+$`, worktree under the root; refusals exit non-zero and leave the list unchanged), `list`, `remove <impl>`, `pause`/`resume` (gates auto-launch only).
+- **Launch:** each active-mode check launches at most one worker for the oldest eligible entry (IMPL `pending`, dependencies done) when all gates hold: mode `active`, not paused, dispatch not paused, valid lease, memory `normal` and free memory minus `worker_reserve_gib` (2.0) at or above `mem_reduce_gib`, 1-minute load below the CPU count, live OpenCode workers below `max_workers` (4), and `dispatch_spacing_s` (180) since the last launch. It creates the worktree from `docs/foundation` when missing (never `--force`) and spawns with the standard worker prompt. `check --dry-run` prints the decision and performs no action.
+- **Continuation:** a task that returned to `pending` after a release is relaunched with the continuation prompt; a session that ended while holding its claim is revived after `stall_grace_s` (600) with a continue message (the claim stays with that session). At most 2 relaunches/revives per task, then the entry is `escalated` and the holder is notified once. The watchdog never claims, finishes or releases tasks.
+- **Idle release:** a dispatched `impl-*` worker whose IMPL task is `done`, or a no-claim `impl-*` OpenCode worker, is stopped with `am_kill` (never archived) after `idle_release_s` (300) idle; architect sessions, terminals and unfinished claim holders are never stopped. Archive stays an architect action after integration.
+- **Status:** `status` reports `dispatch` (entries, the last decision and deferral reasons, live worker count, `max_workers`).
+
 ## Current state (update at each checkpoint)
 
 - Leader (2026-12-13): Claude primary `architect` session `92f67aac`, lease epoch **14** (owner handover from Grok, acked). Codex `4a0d0f77` and Grok `f1c1843a` on standby.

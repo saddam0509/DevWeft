@@ -55,6 +55,11 @@ function valueIssue(file: string, spec: KeySpec, value: unknown): ConfigIssue | 
     if (spec.key === 'stallMinutes' && !Number.isInteger(value)) {
       return bad(spec.key, 'must be a positive integer number of minutes');
     }
+    // R-U03b: untrackedFilesThreshold is a whole-file count, so
+    // fractional values are rejected alongside negative ones.
+    if (spec.key === 'untrackedFilesThreshold' && !Number.isInteger(value)) {
+      return bad(spec.key, 'must be a non-negative integer file count');
+    }
     // M9-03: discovery probe ports are whole TCP ports in 1-65535.
     if (
       (spec.key === 'discoveryOmniroutePort' || spec.key === 'discoveryMagpiePort' || spec.key === 'discoveryOllamaPort' || spec.key === 'discoveryLmstudioPort') &&

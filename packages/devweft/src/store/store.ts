@@ -513,6 +513,19 @@ const MIGRATION_16_SQL = `
 ALTER TABLE tasks ADD COLUMN retry_of TEXT;
 `;
 
+/**
+ * Schema version 17 (R-U03b task-openspec-sync, ADR-017/036): the OpenSpec
+ * change link — `change_name` (the change folder under the project's
+ * `openspec/changes/`, or its archived suffix) and `spec_item_id` (the
+ * stable id of the task's line in that change's `tasks.md`). Both nullable:
+ * pre-migration rows read as standalone tasks until `devweft spec link`
+ * assigns a change.
+ */
+const MIGRATION_17_SQL = `
+ALTER TABLE tasks ADD COLUMN change_name TEXT;
+ALTER TABLE tasks ADD COLUMN spec_item_id TEXT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -538,6 +551,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 15, sql: MIGRATION_15_SQL },
   // R-N01 task-lifecycle-controls: durable retryOf link (migration 16).
   { version: 16, sql: MIGRATION_16_SQL },
+  // R-U03b task-openspec-sync: OpenSpec change link columns (migration 17).
+  { version: 17, sql: MIGRATION_17_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -579,6 +594,9 @@ interface TaskDbRow {
   require_reasoning?: number | null;
   /** Migration 16 retryOf link (absent on pre-migration rows read raw). */
   retry_of?: string | null;
+  /** Migration 17 OpenSpec change link (absent on pre-migration rows read raw). */
+  change_name?: string | null;
+  spec_item_id?: string | null;
 }
 
 interface CheckpointDbRow {
@@ -1212,6 +1230,9 @@ function toTask(row: TaskDbRow): TaskRow {
     requireReasoning: row.require_reasoning === null || row.require_reasoning === undefined ? null : row.require_reasoning !== 0,
     // Migration 16 retryOf link; pre-16 rows read back as null.
     retryOf: row.retry_of ?? null,
+    // Migration 17 OpenSpec change link; pre-17 rows read back as standalone.
+    changeName: row.change_name ?? null,
+    specItemId: row.spec_item_id ?? null,
   };
 }
 
@@ -1737,8 +1758,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       db.prepare(
         `INSERT INTO tasks(id, project_id, title, objective, source_requirement, scope_in, scope_out,
            acceptance_criteria, expected_tests, dependencies_json, selected_skills_json, status, branch,
-           base_ref, cost_ceiling_json, attempt, created_at, updated_at, role, min_context, require_reasoning, retry_of)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           base_ref, cost_ceiling_json, attempt, created_at, updated_at, role, min_context, require_reasoning, retry_of, change_name, spec_item_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         row.id,
         row.projectId,
@@ -1762,6 +1783,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         row.minContext ?? null,
         row.requireReasoning === undefined || row.requireReasoning === null ? null : row.requireReasoning ? 1 : 0,
         row.retryOf ?? null,
+        row.changeName ?? null,
+        row.specItemId ?? null,
       );
     },
 
@@ -1814,6 +1837,8 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       put('acceptance_criteria', fields.acceptanceCriteria);
       put('role', fields.role);
       put('retry_of', fields.retryOf);
+      put('change_name', fields.changeName);
+      put('spec_item_id', fields.specItemId);
       params.push(id);
       db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).run(...params);
     },

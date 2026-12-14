@@ -107,6 +107,15 @@ export interface TaskRow {
    * survives a restart; `null` on ordinary tasks.
    */
   retryOf?: string | null;
+  /**
+   * OpenSpec change link (R-U03b task-openspec-sync, migration 17): the
+   * change folder name under the project's `openspec/changes/` (or its
+   * archived suffix). `null` means a migration-era standalone task until
+   * `devweft spec link` assigns one; manual creates always carry a name.
+   */
+  changeName?: string | null;
+  /** Stable id of this task's line in that change's `tasks.md` (e.g. `1.1`). */
+  specItemId?: string | null;
 }
 
 /** Partial field write for `updateTaskFields` (R-N01): only present keys written. */
@@ -116,6 +125,9 @@ export interface TaskFieldUpdate {
   acceptanceCriteria?: string | null;
   role?: string | null;
   retryOf?: string | null;
+  /** OpenSpec change link (migration 17); only present keys are written. */
+  changeName?: string | null;
+  specItemId?: string | null;
 }
 
 /** Input for `acquireLease`. */

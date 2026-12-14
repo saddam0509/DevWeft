@@ -10,6 +10,16 @@
 import { eligible, recoveryCandidates } from '../models/index.ts';
 import type { Candidate, EligibilityContext, SpendPolicy } from '../models/index.ts';
 import type { Lease, Store, TaskRow } from '../store/index.ts';
+import {
+  appendTaskLineAndCommit,
+  isArchivedChange,
+  listChanges,
+  SPEC_ITEM_ID_RE,
+  syncAll,
+  syncChange,
+  validateChangeName,
+} from '../specsync/index.ts';
+import type { SpecsyncError } from '../specsync/index.ts';
 import { classifyEmptyQueue, dependencyIdsOf, missingFieldsOf, ownerActionFor } from './classify.ts';
 import { cleanNoteText } from './notes.ts';
 import type { QueueClassification } from './types.ts';
@@ -364,6 +374,25 @@ export function createController(store: Store, options: ControllerOptions = {}):
     reason: string | undefined,
     from: string,
   ): TaskRow {
+    // Archived-linked advance refusal (R-U03b; design "Advancing an
+    // archived-linked task"): a task linked to an archived change keeps
+    // its link and one-line record, but no transition may move it while
+    // the change is archived. Checked here — the single status
+    // chokepoint — so every caller (tick, owner commands, review
+    // recording) is gated identically. The store is the record of truth:
+    // refused before any write, noted for audit.
+    const beforeRow = store.getTask(taskId);
+    if (beforeRow && beforeRow.changeName) {
+      const root = resolveProjectRoot(beforeRow.projectId);
+      if (root && isArchivedChange(root, beforeRow.changeName)) {
+        // Refusal audit: appended by the caller AFTER this throw unwinds
+        // its transaction (an in-transaction append would roll back with
+        // it) — see the queued-refusal drain in `transition()`.
+        throw new IllegalTransitionError(
+          `task ${taskId} is linked to archived change "${beforeRow.changeName}"; un-archive the change (git move) to advance it`,
+        );
+      }
+    }
     store.updateTaskStatus(taskId, to);
     const row = store.getTask(taskId);
     if (!row) throw new ValidationError(`task ${taskId} not found`);
@@ -407,7 +436,44 @@ export function createController(store: Store, options: ControllerOptions = {}):
       });
       throw new IllegalTransitionError(`transition ${from} -> ${to} is not declared for task ${taskId}`);
     }
-    return store.withTransaction(() => applyTransition(taskId, to, actor, opts.reason, from));
+    try {
+      return store.withTransaction(() => applyTransition(taskId, to, actor, opts.reason, from));
+    } catch (err) {
+      // `applyTransition` refusals (e.g. archived-linked) throw inside the
+      // transaction; their audit event must land AFTER the rollback,
+      // matching this method's own refusal pattern.
+      if (err instanceof IllegalTransitionError && row.changeName && isArchivedRefusal(err)) {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId,
+          kind: 'transition-refused',
+          actor,
+          payload: { from, to, reason: 'archived-change', detail: err.message },
+        });
+      }
+      throw err;
+    }
+  }
+
+  /** True when an IllegalTransitionError came from the archived-link guard. */
+  function isArchivedRefusal(err: unknown): boolean {
+    return err instanceof Error && /linked to archived change/.test(err.message);
+  }
+
+  /**
+   * Project root resolver (R-U03b): the registered git tree the specsync
+   * module reads/writes. `options.projectRoots` wins; else the store's
+   * project row. Unwired/absent ⇒ link persistence degrades to the same
+   * posture as the leak guard's: validated, recorded, and surfaced via
+   * audit events — never a silent partial write.
+   */
+  const projectRoots: Map<string, string> = new Map(options.projectRoots ?? []);
+  function resolveProjectRoot(projectId: string): string | undefined {
+    const direct = projectRoots.get(projectId);
+    if (direct) return direct;
+    const stored = store.getProject(projectId)?.repositoryPath;
+    if (stored) return stored;
+    return undefined;
   }
 
   function createTask(input: TaskInput): TaskRow {
@@ -419,41 +485,131 @@ export function createController(store: Store, options: ControllerOptions = {}):
     for (const dep of deps) {
       if (!store.getTask(dep)) throw new ValidationError(`dependency ${dep} not found`);
     }
-    store.withTransaction(() => {
-      store.insertTask({
-        id: input.id,
-        projectId: input.projectId,
-        title: input.title ?? null,
-        objective: input.objective ?? null,
-        sourceRequirement: input.sourceRequirement ?? null,
-        scopeIn: input.scopeIn ?? null,
-        scopeOut: input.scopeOut ?? null,
-        acceptanceCriteria: input.acceptanceCriteria ?? null,
-        expectedTests: input.expectedTests ?? null,
-        dependencies: deps.length > 0 ? deps : null,
-        selectedSkills: input.selectedSkills ?? null,
-        status: 'draft',
-        branch,
-        baseRef: input.baseRef ?? null,
-        costCeiling: input.costCeiling ?? null,
-        attempt: 0,
-        // Persisted eligibility context (D3, migration 15): written here so
-        // a restarted controller leases with the stored role/context.
-        role: input.role ?? 'worker',
-        minContext: input.minContext ?? null,
-        requireReasoning: input.requireReasoning ?? null,
-      });
-      for (const dep of deps) {
-        store.addTaskDep({ projectId: input.projectId, taskId: input.id, dependsOnTaskId: dep });
+    // Link validation (R-U03b): the name shape is checked before any
+    // store write; the folder confinement (realpath inside the project
+    // root) is enforced by specsync itself. A bad name refuses the
+    // whole create — no row, no file.
+    const changeName = input.changeName?.trim() ?? undefined;
+    if (changeName) {
+      try {
+        validateChangeName(changeName);
+      } catch (err) {
+        throw new ValidationError((err as Error).message);
       }
-    });
-    taskCtx.set(input.id, {
+    }
+    const specItemId = input.specItemId?.trim() ?? undefined;
+    if (specItemId !== undefined && specItemId === '') {
+      throw new ValidationError('specItemId must not be empty when provided');
+    }
+    // No line injection through the id (R-U03b review #5): a user-supplied
+    // id must be a dotted decimal (`1`, `1.2`, `2.10.3`) so a newline can
+    // never smuggle a second, pre-ticked line into tasks.md. Specsync's
+    // own allocation (`M<N>` for the Manual section) bypasses this check
+    // by design — allocation never passes through the input boundary.
+    if (specItemId !== undefined && !SPEC_ITEM_ID_RE.test(specItemId)) {
+      throw new ValidationError(`specItemId ${JSON.stringify(specItemId)} must match ^[0-9]+(\\.[0-9]+)*$`);
+    }
+    // Linked creates are atomic from the caller's side (R-U03b review
+    // #4): the specsync line lands (or refuses) BEFORE the row exists,
+    // and a create with no resolvable project root is a refusal — never
+    // a silently unlinked row. A refused create leaves no row behind.
+    let linkedSpecItemId: string | null = specItemId ?? null;
+    let appended: { specItemId: string; appended: boolean; tasksPath: string } | null = null;
+    if (changeName) {
+      const root = resolveProjectRoot(input.projectId);
+      if (!root) {
+        throw new ValidationError(`cannot link task ${input.id} to change "${changeName}": no repository path registered for project ${input.projectId}`);
+      }
+      try {
+        appended = appendTaskLineAndCommit(root, {
+          changeName,
+          specItemId,
+          title: input.title ?? input.id,
+          objective: input.objective ?? '',
+          taskId: input.id,
+          status: 'draft',
+        });
+      } catch (err) {
+        const e = err as SpecsyncError & Error;
+        if (e.code === 'bad-request') throw err;
+        throw new ValidationError(err instanceof Error ? err.message : String(err));
+      }
+      linkedSpecItemId = appended.specItemId;
+    }
+    try {
+      store.withTransaction(() => {
+        store.insertTask({
+          id: input.id,
+          projectId: input.projectId,
+          title: input.title ?? null,
+          objective: input.objective ?? null,
+          sourceRequirement: input.sourceRequirement ?? null,
+          scopeIn: input.scopeIn ?? null,
+          scopeOut: input.scopeOut ?? null,
+          acceptanceCriteria: input.acceptanceCriteria ?? null,
+          expectedTests: input.expectedTests ?? null,
+          dependencies: deps.length > 0 ? deps : null,
+          selectedSkills: input.selectedSkills ?? null,
+          status: 'draft',
+          branch,
+          baseRef: input.baseRef ?? null,
+          costCeiling: input.costCeiling ?? null,
+          attempt: 0,
+          // Persisted eligibility context (D3, migration 15): written here so
+          // a restarted controller leases with the stored role/context.
+          role: input.role ?? 'worker',
+          minContext: input.minContext ?? null,
+          requireReasoning: input.requireReasoning ?? null,
+          // OpenSpec link (R-U03b, migration 17): nullable — absent means a
+          // legacy/standalone row (warning shown in every view; `devweft
+          // spec link` migrates them).
+          changeName: changeName ?? null,
+          specItemId: linkedSpecItemId,
+        });
+        for (const dep of deps) {
+          store.addTaskDep({ projectId: input.projectId, taskId: input.id, dependsOnTaskId: dep });
+        }
+      });
+    } catch (err) {
+    // The specsync line already committed but the row did not land
+    // (R-U03b re-review #4): the line is an orphan on ai/integration —
+    // never invisible. Audit it AFTER the rolled-back transaction
+    // (an in-transaction append would roll back with the throw), then
+    // rethrow so the caller still sees the refusal.
+    if (appended !== null && changeName) {
+      store.appendEvent({
+        projectId: input.projectId,
+        taskId: input.id,
+        kind: 'spec-link-orphan',
+        actor: 'controller',
+        payload: {
+          changeName,
+          specItemId: appended.specItemId,
+          tasksPath: appended.tasksPath,
+          detail: err instanceof Error ? err.message : String(err),
+        },
+      });
+    }
+    throw err;
+  }
+  taskCtx.set(input.id, {
       role: input.role ?? 'worker',
       minContext: input.minContext,
       requireReasoning: input.requireReasoning,
     });
     const row = store.getTask(input.id);
     if (!row) throw new ValidationError(`task ${input.id} not found`);
+    // Unified link write (R-U03b / UF-14): the line landed above, before
+    // the row (the same path every surface uses); record the audit here.
+    if (appended !== null && changeName) {
+      store.appendEvent({
+        projectId: input.projectId,
+        taskId: input.id,
+        kind: 'spec-linked',
+        actor: 'controller',
+        payload: { changeName, specItemId: appended.specItemId, appended: appended.appended, tasksPath: appended.tasksPath },
+      });
+    }
     return row;
   }
 
@@ -769,13 +925,16 @@ export function createController(store: Store, options: ControllerOptions = {}):
     // response (and the Web UI notices) can show it without re-reading
     // the audit event; null when no merge ran (legacy path).
     if (!options.integration) {
-      return { task: transition(taskId, 'integrated', { actor }), mergeSha: null };
+      const task = transition(taskId, 'integrated', { actor });
+      tickSpecLineIfLinked(task, actor);
+      return { task, mergeSha: null };
     }
     const before = store.getTask(taskId);
     if (!before) throw new ValidationError(`task ${taskId} not found`);
     const from = before.status as TaskStatus;
     if (!(ALLOWED[from] ?? []).includes('integrated')) {
-      return { task: transition(taskId, 'integrated', { actor }), mergeSha: null }; // records the refusal + throws
+      const task = transition(taskId, 'integrated', { actor }); // records the refusal + throws — never returns here
+      return { task, mergeSha: null };
     }
     const branch = before.branch ?? null;
     let result: ReturnType<NonNullable<ControllerOptions['integration']>>;
@@ -825,10 +984,10 @@ export function createController(store: Store, options: ControllerOptions = {}):
         `integration unavailable: ${message}; task ${taskId} stays reviewed`,
       );
     }
-    return store.withTransaction(() => {
-      const moved = applyTransition(taskId, 'integrated', actor, undefined, from);
+    const moved = store.withTransaction(() => {
+      const row = applyTransition(taskId, 'integrated', actor, undefined, from);
       store.appendEvent({
-        projectId: moved.projectId,
+        projectId: row.projectId,
         taskId,
         kind: 'integration-recorded',
         actor,
@@ -839,8 +998,10 @@ export function createController(store: Store, options: ControllerOptions = {}):
           created: result.created === true,
         },
       });
-      return { task: moved, mergeSha: result.mergeSha };
+      return row;
     });
+    tickSpecLineIfLinked(moved, actor);
+    return { task: moved, mergeSha: result.mergeSha };
   }
 
   function approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow {
@@ -858,7 +1019,62 @@ export function createController(store: Store, options: ControllerOptions = {}):
       }
       throw new IllegalTransitionError(`approveMerge requires a human actor, task ${taskId} unchanged`);
     }
-    return transition(taskId, 'approved-merge', { actor });
+    const moved = transition(taskId, 'approved-merge', { actor });
+    tickSpecLineIfLinked(moved, actor);
+    return moved;
+  }
+
+  /**
+   * Tick the linked `tasks.md` line after a completion transition
+   * (R-U03b §3.1 "transitions that complete a task tick its line").
+   * Best-effort leaf: specsync refusals (dirty tree, conflict) land as
+   * `spec-sync-conflict` audit events and never roll back the completed
+   * transition — explicit `syncSpecs`/`spec sync` reconciles later.
+   *
+   * Lock contention OUTSIDE a hand-tick sync lands as
+   * `spec-tick-deferred` so the tick can never vanish silently
+   * (R-U03b re-review #2). Inside a hand-tick sync the outer sync ticks
+   * the line in its own commit under the lock it already holds
+   * (`handTickSyncDepth > 0`), so the nested refusal stays silent.
+   */
+  let handTickSyncDepth = 0;
+  function tickSpecLineIfLinked(row: TaskRow, actor: string): void {
+    if (!row.changeName || !row.specItemId) return;
+    const root = resolveProjectRoot(row.projectId);
+    if (!root) return;
+    try {
+      const result = syncChange(root, row.changeName, [
+        { taskId: row.id, changeName: row.changeName, specItemId: row.specItemId, status: row.status },
+      ]);
+      if (result.status === 'refused') {
+        const reason = result.message ?? 'refused';
+        const contention = reason.includes('lock contention');
+        if (contention && handTickSyncDepth > 0) return; // outer sync ticks it
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId: row.id,
+          kind: contention ? 'spec-tick-deferred' : 'spec-sync-conflict',
+          actor,
+          payload: { changeName: row.changeName, specItemId: row.specItemId, reason },
+        });
+      } else if (result.status === 'committed') {
+        store.appendEvent({
+          projectId: row.projectId,
+          taskId: row.id,
+          kind: 'spec-synced',
+          actor,
+          payload: { changeName: row.changeName, specItemId: row.specItemId, status: 'committed' },
+        });
+      }
+    } catch (err) {
+      store.appendEvent({
+        projectId: row.projectId,
+        taskId: row.id,
+        kind: 'spec-sync-conflict',
+        actor,
+        payload: { changeName: row.changeName, specItemId: row.specItemId, reason: err instanceof Error ? err.message : String(err) },
+      });
+    }
   }
 
   // --- R-N01 owner lifecycle commands (f7d3b67e; design.md §3) -----------
@@ -1688,6 +1904,212 @@ export function createController(store: Store, options: ControllerOptions = {}):
     return result;
   }
 
+  // --- OpenSpec sync (R-U03b task-openspec-sync; DW-004) ------------------
+  // Thin controller seams over the shared specsync module (UF-14): the
+  // API/CLI/Web surfaces call these; the store remains the status record
+  // and the project tree the text record. Explicit only — no watcher.
+
+  function listChangesFor(projectId: string): Array<{ name: string; archived: boolean; ticked: number; total: number }> {
+    const root = resolveProjectRoot(projectId);
+    if (!root) return [];
+    return listChanges(root);
+  }
+
+  function completeFromHandTick(taskId: string, actor: string): TaskRow {
+    // Owner-confirmed completion (R-U03b review #1): a hand tick is only
+    // ever accepted from `reviewed`, through the real `integrate()`
+    // seam (the same gate the API/CLI integrate command runs — with a
+    // wiring to `ai/integration` the merge itself must pass) or, when no
+    // seam is wired, the bare `reviewed -> integrated` transition. A
+    // tick on a `running`/`awaiting-review`/any-early-state task is NOT
+    // completion: the status does not move, the owner's line stays, and
+    // sync surfaces it as a conflict. Already-ticking statuses
+    // (`integrated`, `approved-merge`) only audit the confirmation.
+    const before = requireTask(taskId);
+    const beforeStatus = before.status as TaskStatus;
+    if (beforeStatus === 'integrated' || beforeStatus === 'approved-merge') {
+      store.appendEvent({
+        projectId: before.projectId,
+        taskId,
+        kind: 'task-complete',
+        actor,
+        payload: { from: beforeStatus, to: beforeStatus, reason: 'hand-tick-confirmed', changeName: before.changeName ?? null, specItemId: before.specItemId ?? null },
+      });
+      return before;
+    }
+    if (beforeStatus !== 'reviewed') {
+      // Refusal audit lands AFTER (not inside) the would-be transaction:
+      // an in-transaction append rolls back with the throw.
+      store.appendEvent({
+        projectId: before.projectId,
+        taskId,
+        kind: 'transition-refused',
+        actor,
+        payload: { from: beforeStatus, to: 'integrated', reason: 'hand-tick-unacceptable', detail: `hand tick for task ${taskId} cannot be accepted while its status is ${beforeStatus}` },
+      });
+      throw new IllegalTransitionError(
+        `owner-confirmed completion refused: task ${taskId} is ${beforeStatus}; hand tick cannot be accepted`,
+      );
+    }
+    // Reviewed: complete through the real integrate path. `integrate()`
+    // moves the task (merge seam first when wired) and ticks the line
+    // via `tickSpecLineIfLinked`; a nested sync inside that tick cannot
+    // re-enter the outer sync's lock, so the depth flag marks this
+    // integrate as nested — `tickSpecLineIfLinked` stays silent only
+    // because the outer sync ticks the line in its own commit
+    // (R-U03b re-review #2). Audit the confirmation afterwards.
+    handTickSyncDepth += 1;
+    let integrated: ReturnType<typeof integrate>;
+    try {
+      integrated = integrate(taskId, actor);
+    } finally {
+      handTickSyncDepth -= 1;
+    }
+    const { task } = integrated;
+    store.appendEvent({
+      projectId: task.projectId,
+      taskId,
+      kind: 'task-complete',
+      actor,
+      payload: { from: beforeStatus, to: 'integrated', reason: 'hand-tick-confirmed', changeName: task.changeName ?? null, specItemId: task.specItemId ?? null },
+    });
+    return task;
+  }
+
+  function applySpecSync(
+    result: import('../specsync/index.ts').SyncResult,
+    projectId: string,
+    actor: string,
+  ): void {
+    // Audit record of the sync itself (counts + refusals). Hand-tick
+    // completions are applied by `completeFromHandTick` inside the
+    // sync's onHandTick callback; conflicts land here as
+    // `spec-sync-conflict` events so nothing disagrees silently.
+    for (const change of result.changes) {
+      store.appendEvent({
+        projectId,
+        kind: 'spec-synced',
+        actor,
+        payload: { change: change.name, archived: change.archived, ticked: change.ticked, total: change.total, status: result.status },
+      });
+    }
+    for (const conflict of result.conflicts) {
+      store.appendEvent({
+        projectId,
+        taskId: conflict.taskId,
+        kind: 'spec-sync-conflict',
+        actor,
+        payload: { changeName: conflict.changeName, specItemId: conflict.specItemId, reason: conflict.reason },
+      });
+    }
+  }
+
+  function syncSpecs(projectId: string, changeName?: string, actor = 'controller'): import('../specsync/index.ts').SyncResult {
+    const root = resolveProjectRoot(projectId);
+    if (!root) {
+      const result: import('../specsync/index.ts').SyncResult = {
+        status: 'refused',
+        message: `no repository path registered for project ${projectId}`,
+        changes: [],
+        conflicts: [],
+        orphaned: [],
+      };
+      applySpecSync(result, projectId, actor);
+      return result;
+    }
+    const linked = store
+      .listTasks(projectId)
+      .filter((t) => t.changeName && t.specItemId)
+      .map((t) => ({ taskId: t.id, changeName: t.changeName as string, specItemId: t.specItemId as string, status: t.status }));
+    const onHandTick = (ref: { taskId: string }): boolean => {
+      try {
+        completeFromHandTick(ref.taskId, actor);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const result = changeName
+      ? syncChange(root, changeName, linked, { onHandTick })
+      : syncAll(root, linked, { onHandTick });
+    applySpecSync(result, projectId, actor);
+    return result;
+  }
+
+  function linkStandaloneTasks(projectId: string, changeName: string): { linked: string[]; legacy: string[] } {
+    const root = resolveProjectRoot(projectId);
+    // Empty/blank routes to the generated `legacy-tasks` change (design:
+    // either assigns the change the owner picks OR the generated legacy
+    // change until zero standalone remain). Validation runs on the
+    // RESOLVED target, after routing — validating an empty string first
+    // would throw before the legacy route ever fires.
+    const ownerTarget = changeName && changeName.trim() !== '' ? changeName.trim() : undefined;
+    const targetFor = (primary: string | undefined): string => primary ?? 'legacy-tasks';
+    const primary = targetFor(ownerTarget);
+    try {
+      validateChangeName(primary);
+    } catch (err) {
+      throw new ValidationError((err as Error).message);
+    }
+    const standalone = store.listTasks(projectId).filter((t) => !t.changeName || !t.specItemId);
+    const legacy: string[] = [];
+    const linked: string[] = [];
+    for (const task of standalone) {
+      if (!root) {
+        legacy.push(task.id);
+        continue;
+      }
+      // Try the owner's change first; on failure fall back to the
+      // generated `legacy-tasks` change so a refused primary never
+      // strands rows standalone while a fallback exists. Only when
+      // both refuse (or no root) does the row stay in `legacy` (and
+      // the `spec link` CLI reports it as unmigrated).
+      const attempts = ownerTarget && ownerTarget !== 'legacy-tasks' ? [ownerTarget, 'legacy-tasks'] : [primary];
+      let done = false;
+      for (const target of attempts) {
+        try {
+          const appended = appendTaskLineAndCommit(root, {
+            changeName: target,
+            specItemId: task.specItemId ?? undefined,
+            title: task.title ?? task.id,
+            objective: task.objective ?? '',
+            taskId: task.id,
+            status: task.status,
+          });
+          store.updateTaskFields(task.id, { changeName: target, specItemId: appended.specItemId });
+          store.appendEvent({
+            projectId,
+            taskId: task.id,
+            kind: 'spec-linked',
+            actor: 'controller',
+            payload: {
+              changeName: target,
+              specItemId: appended.specItemId,
+              migrated: true,
+              ...(target === 'legacy-tasks' && ownerTarget !== undefined && ownerTarget !== 'legacy-tasks'
+                ? { fallbackToLegacy: true }
+                : {}),
+            },
+          });
+          linked.push(task.id);
+          done = true;
+          break;
+        } catch (err) {
+          const e = err as SpecsyncError & Error;
+          store.appendEvent({
+            projectId,
+            taskId: task.id,
+            kind: 'spec-link-failed',
+            actor: 'controller',
+            payload: { changeName: target, code: e.code ?? 'specsync-error', detail: err instanceof Error ? err.message : String(err) },
+          });
+        }
+      }
+      if (!done) legacy.push(task.id);
+    }
+    return { linked, legacy };
+  }
+
   return {
     createTask,
     transition,
@@ -1712,6 +2134,11 @@ export function createController(store: Store, options: ControllerOptions = {}):
     integrate,
     approveMerge,
     tick,
+    listChanges: listChangesFor,
+    completeFromHandTick,
+    syncSpecs,
+    linkStandaloneTasks,
+    applySpecSync,
     getTask: (taskId: string) => store.getTask(taskId),
     listTasks: (projectId: string) => store.listTasks(projectId),
   };

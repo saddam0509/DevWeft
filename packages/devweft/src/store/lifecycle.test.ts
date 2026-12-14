@@ -45,8 +45,24 @@ function seed(store: Store, id: string, over: Partial<import('./index.ts').TaskR
 
 test('R-N01 store: migration 16 present and schemaVersion advances', () => {
   tmpStore((store) => {
-    assert.equal(LATEST_SCHEMA_VERSION, 16);
-    assert.equal(store.schemaVersion(), 16);
+    assert.ok(LATEST_SCHEMA_VERSION >= 16);
+    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
+  });
+});
+
+test('R-U03b store: migration 17 carries the OpenSpec change link columns', () => {
+  assert.equal(LATEST_SCHEMA_VERSION, 17);
+  tmpStore((store) => {
+    seed(store, 't1', { changeName: 'task-openspec-sync', specItemId: '1.1' });
+    const row = store.getTask('t1');
+    assert.equal(row?.changeName, 'task-openspec-sync');
+    assert.equal(row?.specItemId, '1.1');
+    seed(store, 't2');
+    assert.equal(store.getTask('t2')?.changeName, null, 'unlinked rows stay standalone');
+    assert.equal(store.getTask('t2')?.specItemId, null);
+    store.updateTaskFields('t2', { changeName: 'legacy-tasks', specItemId: 'M1' });
+    assert.equal(store.getTask('t2')?.changeName, 'legacy-tasks');
+    assert.equal(store.getTask('t2')?.specItemId, 'M1');
   });
 });
 

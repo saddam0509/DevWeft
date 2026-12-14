@@ -9,6 +9,7 @@ import {
   BLANK_FIELDS,
   fillFieldsFromTemplate,
   generateTaskId,
+  isValidChangeName,
   newTaskBody,
   type TaskTemplateView,
 } from '../src/task-templates.ts';
@@ -73,10 +74,32 @@ test('body: blank fields are omitted, never sent empty', () => {
   assert.deepEqual(body, { projectId: 'p1', title: 'T', objective: 'O' });
   const full = newTaskBody('p1', {
     title: ' T ', objective: ' O ', acceptanceCriteria: ' A ', scopeIn: ' in ', scopeOut: ' out ', id: ' t-1 ',
+    changeName: ' task-openspec-sync ', specItemId: ' 1.2 ',
   });
   assert.deepEqual(full, {
     projectId: 'p1', id: 't-1', title: 'T', objective: 'O', acceptanceCriteria: 'A', scopeIn: 'in', scopeOut: 'out',
+    changeName: 'task-openspec-sync', specItemId: '1.2',
   });
+});
+
+// R-U03b: the change name rides the create body (required on manual
+// create); blank is omitted client-side and refused by dialog + server.
+test('body: openSpec link fields are trimmed in, blanks omitted (R-U03b)', () => {
+  assert.deepEqual(
+    newTaskBody('p1', { ...BLANK_FIELDS, changeName: 'alpha' }),
+    { projectId: 'p1', changeName: 'alpha' },
+  );
+  assert.deepEqual(
+    newTaskBody('p1', { ...BLANK_FIELDS, changeName: '  ', specItemId: ' ' }),
+    { projectId: 'p1' },
+  );
+  assert.equal(isValidChangeName('task-openspec-sync'), true);
+  assert.equal(isValidChangeName('a'), true);
+  assert.equal(isValidChangeName(''), false);
+  assert.equal(isValidChangeName('../escape'), false);
+  assert.equal(isValidChangeName('Bad Name'), false);
+  assert.equal(isValidChangeName('-leading-dash'), false);
+  assert.equal(isValidChangeName('under_score'), false);
 });
 
 // ---- API client over a stubbed fetch ----
@@ -202,6 +225,31 @@ test('dialog disables every control while submitting (no second create can be se
   assert.ok(disabledCount >= 8, `expected all controls disabled, saw ${disabledCount}`);
 });
 
+// R-U03b: the change picker lists existing changes (archived labelled
+// and disabled), offers "New change", and always carries the optional
+// tasks.md line id field.
+test('dialog renders the OpenSpec change picker with archived disabled (R-U03b)', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderDialog({
+    ...dialogProps,
+    fields: { ...dialogProps.fields, changeName: 'task-openspec-sync' },
+    changes: [
+      { name: 'task-openspec-sync', archived: false, ticked: 2, total: 5 },
+      { name: 'old-change', archived: true, ticked: 5, total: 5 },
+    ],
+  });
+  assert.match(html, /<label[^>]*>OpenSpec change/);
+  assert.match(html, /<option value="task-openspec-sync"[^>]*>task-openspec-sync — 2\/5 ticked/);
+  assert.match(html, /<option value="old-change"[^>]*disabled[^>]*>old-change \(archived\)/);
+  assert.match(html, /<option value="__new__"[^>]*>New change…/);
+  assert.match(html, /aria-label="New change name"/);
+  assert.match(html, /<label[^>]*>tasks\.md line id \(optional\)/);
+  // The container fetches the list and refuses a blank/invalid change
+  // before any create goes out (the server refuses it too).
+  const container = readFileSync(new URL('../src/task-dialog.tsx', import.meta.url), 'utf8');
+  assert.match(container, /listSpecChanges/);
+  assert.match(container, /isValidChangeName\(fields\.changeName\)/);
+});
+
 test('a11y sources: container traps focus, Escape closes without creating, focus restored (scenario: Escape closes without creating)', () => {
   const container = readFileSync(new URL('../src/task-dialog.tsx', import.meta.url), 'utf8');
   assert.match(container, /FOCUSABLE/);
@@ -213,9 +261,15 @@ test('a11y sources: container traps focus, Escape closes without creating, focus
   assert.doesNotMatch(escapeBlock, /createTask|onSubmit/);
   // One create in flight: a second submit while submitting is a no-op.
   assert.match(container, /submittingRef\.current\) return/);
+  // R-U01c extracted the modal shell + field pattern into the shared
+  // primitives (`ModalDialog`/`Field` in primitives-view.ts); the view
+  // renders through them, so the source pins live there now. The
+  // rendered-HTML assertions above still verify the contract.
+  const primitives = readFileSync(new URL('../src/primitives-view.ts', import.meta.url), 'utf8');
+  assert.match(primitives, /'aria-modal': 'true'/);
+  assert.match(primitives, /htmlFor: id/);
   const view = readFileSync(new URL('../src/task-dialog-view.ts', import.meta.url), 'utf8');
-  assert.match(view, /'aria-modal': 'true'/);
-  assert.match(view, /htmlFor: controlId/);
+  assert.match(view, /ModalDialog/);
 });
 
 test('palette discovers the New task action (task 2.2)', async () => {

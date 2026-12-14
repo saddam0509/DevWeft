@@ -171,6 +171,20 @@ export interface TaskTemplatesSeam {
 }
 
 /**
+ * Injected spec-sync seam (R-U03b task-openspec-sync; DW-003/DW-004/DW-024;
+ * ADR-018/036): serve passes the controller-backed change list + explicit
+ * sync over `createApiServer` options. The api module never imports the
+ * specsync or controller modules — metadata is read from the project tree
+ * by the seam, never here. Absent ⇒ the spec routes answer 501 like other
+ * unwired seams. Shapes are declared structurally here.
+ */
+export interface SpecSyncSeam {
+  listChanges(projectId: string): Array<{ name: string; archived: boolean; ticked: number; total: number }>;
+  sync(projectId: string, changeName: string | undefined, actor: string): import('../specsync/index.ts').SyncResult;
+  linkStandaloneTasks(projectId: string, changeName: string): { linked: string[]; legacy: string[] };
+}
+
+/**
  * Injected licences view (M5-02, DW-001; ADR-028): serve passes a reader
  * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
  * `devweft about --licences`) through `createApiServer` options. Absent
@@ -394,7 +408,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'project-files' | 'project-files-preview' | 'project-files-open';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link';
 }
 
 const ROUTES: readonly Route[] = [
@@ -598,6 +612,14 @@ const ROUTES: readonly Route[] = [
   // the bundled list regardless).
   { method: 'GET', segments: ['v1', 'task-templates'], scope: 'read', kind: 'task-templates-list' },
   { method: 'GET', segments: ['v1', 'task-templates', ':id'], scope: 'read', kind: 'task-templates-get' },
+  // OpenSpec change metadata + explicit sync (R-U03b, DW-003/DW-004/DW-024;
+  // ADR-018/036): the list is read scope and served from the injected
+  // spec-sync seam (metadata read from the project tree); the sync is a
+  // write, so `local` scope, behind the same admission. No watcher is
+  // started by either route — sync is explicit only.
+  { method: 'GET', segments: ['v1', 'spec', 'changes'], scope: 'read', kind: 'spec-changes-list' },
+  { method: 'POST', segments: ['v1', 'spec', 'sync'], scope: 'local', kind: 'spec-sync' },
+  { method: 'POST', segments: ['v1', 'spec', 'link'], scope: 'local', kind: 'spec-link' },
   { method: 'POST', segments: ['v1', 'recipes', 'import'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'recipes', ':id', 'plan'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'recipes', ':id', 'apply'], scope: 'local', kind: 'command' },
@@ -828,6 +850,8 @@ interface ApiInternals {
   recipes?: RecipesSeam | undefined;
   /** Injected task-templates seam (M11-04); absent ⇒ template routes answer 501. */
   taskTemplates?: TaskTemplatesSeam | undefined;
+  /** Injected spec-sync seam (R-U03b); absent ⇒ spec routes answer 501. */
+  specSync?: SpecSyncSeam | undefined;
   /** Injected doctor seam (m12-tui-setup-web-settings-doctor, DW-002/DW-023/DW-024; ADR-018/032/035); absent ⇒ route answers 501. */
   doctor?: DoctorSeam | undefined;
   /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
@@ -1121,7 +1145,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; projectFiles?: ProjectFilesSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; projectFiles?: ProjectFilesSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1150,6 +1174,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     roles: options.roles,
     recipes: options.recipes,
     taskTemplates: options.taskTemplates,
+    specSync: options.specSync,
     doctor: options.doctor,
     taskDiff: options.taskDiff,
     projectFiles: options.projectFiles,
@@ -1198,6 +1223,31 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
         body = JSON.parse(raw) as unknown;
       } catch {
         writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+        return;
+      }
+    }
+    // Manual-create link requirement (R-U03b client-api; ADR-018/036):
+    // a manual create MUST name its OpenSpec change — standalone exists
+    // only for legacy rows. Checked at this boundary (before delegation)
+    // so the controller's internal/legacy creators stay unconstrained.
+    // Runs only after the unwired-handler 501 above, so the shared
+    // envelope keeps precedence for servers without a handler.
+    if (method === 'POST' && path === '/v1/tasks') {
+      const b = body !== null && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+      const cn = typeof b.changeName === 'string' ? b.changeName.trim() : '';
+      if (cn === '') {
+        writeEnvelope(res, 400, 'bad-request', 'changeName is required on manual task creation (name the OpenSpec change this task belongs to)', redactor);
+        return;
+      }
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(cn)) {
+        writeEnvelope(res, 400, 'bad-request', 'changeName must match ^[a-z0-9][a-z0-9-]*$', redactor);
+        return;
+      }
+      // specItemId grammar (R-U03b review #5): a user-supplied id must
+      // be a dotted decimal — no newline can smuggle a second line into
+      // tasks.md, and the refusal happens before any delegation.
+      if (b.specItemId !== undefined && b.specItemId !== null && !(typeof b.specItemId === 'string' && /^[0-9]+(\.[0-9]+)*$/.test(b.specItemId))) {
+        writeEnvelope(res, 400, 'bad-request', 'specItemId must match ^[0-9]+(\\.[0-9]+)*$', redactor);
         return;
       }
     }
@@ -2712,6 +2762,107 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, { template }, redactor);
             } catch {
               writeEnvelope(res, 503, 'task-templates-unavailable', 'task template view unavailable', redactor);
+            }
+            return;
+          }
+          case 'spec-changes-list': {
+            // Change metadata from the project tree (R-U03b; DW-003/
+            // DW-024; ADR-018/036): read scope, served from the injected
+            // spec-sync seam. `?project=` is required (metadata is
+            // per-project). Unwired ⇒ 501, never a fabricated list.
+            if (!internals.specSync) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const projectId = url.searchParams.get('project') ?? '';
+            if (projectId.trim() === '') {
+              writeEnvelope(res, 400, 'bad-request', 'project query parameter is required', redactor);
+              return;
+            }
+            try {
+              writeJson(res, 200, { changes: internals.specSync.listChanges(projectId) }, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'spec-changes-unavailable', 'change list unavailable', redactor);
+            }
+            return;
+          }
+          case 'spec-sync': {
+            // Explicit spec sync (R-U03b; DW-003/DW-004; ADR-018/036):
+            // local scope, behind the same admission. Reconciles
+            // checkboxes from the store and reports per-change counts;
+            // refuses dirty trees / merge conflicts (nothing written).
+            // No watcher is started. Body: `{ projectId, changeName? }`.
+            if (!internals.specSync) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const raw = await readBody(req);
+            let body: unknown = null;
+            if (raw.trim() !== '') {
+              try {
+                body = JSON.parse(raw) as unknown;
+              } catch {
+                writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                return;
+              }
+            }
+            const b = body !== null && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+            const projectId = typeof b.projectId === 'string' ? b.projectId : '';
+            const changeName = typeof b.changeName === 'string' && b.changeName.trim() !== '' ? b.changeName.trim() : undefined;
+            if (projectId.trim() === '') {
+              writeEnvelope(res, 400, 'bad-request', 'projectId is required', redactor);
+              return;
+            }
+            if (changeName !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(changeName)) {
+              writeEnvelope(res, 400, 'bad-request', 'changeName must match ^[a-z0-9][a-z0-9-]*$', redactor);
+              return;
+            }
+            try {
+              const result = internals.specSync.sync(projectId, changeName, principal.id);
+              writeJson(res, result.status === 'refused' ? 409 : 200, { sync: result }, redactor);
+            } catch (err) {
+              const message = err instanceof Error ? err.message : 'spec sync unavailable';
+              writeEnvelope(res, 503, 'spec-sync-unavailable', message, redactor);
+            }
+            return;
+          }
+          case 'spec-link': {
+            // One-time legacy link migration (R-U03b; DW-003; ADR-036):
+            // local scope, behind the same admission. Assigns every
+            // standalone task the owner's change — or the generated
+            // `legacy-tasks` change when no change is named — with one
+            // tasks.md line per task. Body: `{ projectId, changeName? }`.
+            if (!internals.specSync) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const raw = await readBody(req);
+            let body: unknown = null;
+            if (raw.trim() !== '') {
+              try {
+                body = JSON.parse(raw) as unknown;
+              } catch {
+                writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                return;
+              }
+            }
+            const b = body !== null && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+            const projectId = typeof b.projectId === 'string' ? b.projectId : '';
+            const changeName = typeof b.changeName === 'string' ? b.changeName : '';
+            if (projectId.trim() === '') {
+              writeEnvelope(res, 400, 'bad-request', 'projectId is required', redactor);
+              return;
+            }
+            if (changeName.trim() !== '' && !/^[a-z0-9][a-z0-9-]*$/.test(changeName.trim())) {
+              writeEnvelope(res, 400, 'bad-request', 'changeName must match ^[a-z0-9][a-z0-9-]*$', redactor);
+              return;
+            }
+            try {
+              const result = internals.specSync.linkStandaloneTasks(projectId, changeName);
+              writeJson(res, 200, { linked: result.linked, legacy: result.legacy }, redactor);
+            } catch (err) {
+              const message = err instanceof Error ? err.message : 'spec link unavailable';
+              writeEnvelope(res, 503, 'spec-link-unavailable', message, redactor);
             }
             return;
           }

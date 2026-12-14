@@ -159,7 +159,7 @@ test('runbook owner path (config set JSON spelling + reviewed overlay, no snapsh
     const add = run(['project', 'add', 'alpha', repo], REPO_ROOT, env);
     assert.equal(add.status, 0, `project add failed: ${add.out}`);
 
-    const plan = run(['task', 'plan', '--project', 'alpha', '--id', 't1', '--objective', 'Do the thing', '--acceptance', 'It works'], REPO_ROOT, env);
+    const plan = run(['task', 'plan', '--project', 'alpha', '--id', 't1', '--change', 'openspec-sync', '--objective', 'Do the thing', '--acceptance', 'It works'], REPO_ROOT, env);
     assert.equal(plan.status, 0, `task plan failed: ${plan.out}`);
     const taskBranch = /task\/t1-\S+/.exec(plan.out)?.[0];
     assert.ok(taskBranch, `plan output names the task branch: ${plan.out}`);
@@ -345,7 +345,7 @@ test('real serve dispatches a planned task to the fake opencode on the task bran
 
     // `task plan` has no --model option: the scheduler leases to the sole
     // eligible candidate (local/opencode from config + overlay).
-    const plan = run(['task', 'plan', '--project', 'alpha', '--id', 't1', '--objective', 'Do the thing', '--acceptance', 'It works'], REPO_ROOT, env);
+    const plan = run(['task', 'plan', '--project', 'alpha', '--id', 't1', '--change', 'openspec-sync', '--objective', 'Do the thing', '--acceptance', 'It works'], REPO_ROOT, env);
     // The plan output names the task branch: task/<id>-<slug>.
     assert.equal(plan.status, 0, `task plan failed: ${plan.out}`);
     const planBranch = /task\/t1-\S+/.exec(plan.out)?.[0];

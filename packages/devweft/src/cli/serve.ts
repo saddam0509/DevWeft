@@ -56,7 +56,7 @@ export function tokenEconomizerPathIsSymlink(p: string): boolean {
 import { createApiServer, createSeaUiAssetSource } from '../api/index.ts';
 import { createProjectFiles } from '../projectfiles/index.ts';
 import { parseNoticesEntries, readNoticesText } from './about.ts';
-import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, TaskTemplatesSeam } from '../api/index.ts';
+import type { ApiServer, DeviceSeam, RecipesSeam, RolesSeam, SpecSyncSeam, TaskTemplatesSeam } from '../api/index.ts';
 import { getTemplate as getBundledTemplate, listTemplates as listBundledTemplates } from '../task-templates/index.ts';
 import { bundledRecipes, buildOverlayEntry, planRecipe, summarizeRecipe, validateRecipe } from '../recipes/index.ts';
 import type { Recipe, RecipePlan } from '../recipes/index.ts';
@@ -1762,6 +1762,13 @@ export class ServeHandler implements TaskCommandHandler {
     return createController(this.store, {
       policy,
       candidates: this.schedulerCandidates(candidates),
+      // R-U03b: project roots for specsync (change metadata + checkbox
+      // sync read/write the registered repository tree). The store row
+      // is the controller's fallback; this map is a startup snapshot of
+      // the registry — the controller is rebuilt on project add/remove
+      // (ensureProject/removeProject), so later registry changes are
+      // picked up by the rebuild, not by this map staying live.
+      projectRoots: Object.entries(this.repositories),
       // M9-02 leak guard (ADR-041 decision 2; R-M04 #115): scan the task
       // branch diff against the vault's stored secrets before
       // `awaiting-review`. Findings name file and line only — never the
@@ -2490,6 +2497,18 @@ export class ServeHandler implements TaskCommandHandler {
     return {
       list: () => listBundledTemplates(),
       get: (id: string) => getBundledTemplate(id),
+    };
+  }
+
+  /** Stable spec-sync seam for the API routes (R-U03b): controller-backed
+   * change metadata (read from the project tree) + explicit sync. */
+  specSyncSeam(): SpecSyncSeam {
+    return {
+      listChanges: (projectId: string) => this.controller.listChanges(projectId),
+      sync: (projectId: string, changeName: string | undefined, actor: string) =>
+        this.controller.syncSpecs(projectId, changeName, actor),
+      linkStandaloneTasks: (projectId: string, changeName: string) =>
+        this.controller.linkStandaloneTasks(projectId, changeName),
     };
   }
 
@@ -3755,6 +3774,11 @@ export class ServeHandler implements TaskCommandHandler {
           dependencies: Array.isArray(body.dependencies) ? (body.dependencies as string[]) : undefined,
           branch: typeof body.branch === 'string' ? body.branch : undefined,
           baseRef: typeof body.baseRef === 'string' ? body.baseRef : undefined,
+          // OpenSpec link (R-U03b): required by the API boundary on
+          // manual create; passed through to the controller, which
+          // validates and writes the line via specsync.
+          changeName: typeof body.changeName === 'string' ? body.changeName : undefined,
+          specItemId: typeof body.specItemId === 'string' ? body.specItemId : undefined,
         });
         // R-K20 F6: "Save as draft" applies the held marker in the same
         // request, so no tick can promote the task between create and
@@ -4872,6 +4896,7 @@ function serializeTask(
     id: string; projectId: string; status: string; branch?: string | null; attempt?: number;
     title?: string | null; retryOf?: string | null; dependencies?: unknown;
     acceptanceCriteria?: string | null; objective?: string | null;
+    changeName?: string | null; specItemId?: string | null;
   },
   store?: Store,
 ): Record<string, unknown> {
@@ -4902,6 +4927,10 @@ function serializeTask(
     ...(task.acceptanceCriteria !== undefined && task.acceptanceCriteria !== null
       ? { acceptanceCriteria: task.acceptanceCriteria }
       : {}),
+    // OpenSpec link (R-U03b): nullable on the wire — absent/`null` means
+    // a legacy standalone row (the views show the warning).
+    changeName: task.changeName ?? null,
+    specItemId: task.specItemId ?? null,
   };
 }
 
@@ -5244,6 +5273,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // M11-04: read-scope bundled task-template catalogue (fill-only;
       // never writes the store).
       taskTemplates: activeHandler.taskTemplatesSeam(),
+      // R-U03b: OpenSpec change metadata (read from the project tree)
+      // + explicit sync, controller-backed behind admission.
+      specSync: activeHandler.specSyncSeam(),
       // m12-tui-setup-web-settings-doctor (DW-002/DW-023/DW-024;
       // ADR-018/032/035): read-scope doctor report over this serve
       // process's live roots. The platform port stays the single

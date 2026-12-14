@@ -67,6 +67,16 @@ export interface TaskInput {
   role?: ('worker' | 'architect' | 'reviewer') | undefined;
   minContext?: number | undefined;
   requireReasoning?: boolean | undefined;
+  /**
+   * OpenSpec change link (R-U03b task-openspec-sync; DW-004/DW-009;
+   * ADR-036): the change's folder name under `openspec/changes/`.
+   * REQUIRED on every manual create at the API boundary (api.ts
+   * handleCommand); the controller accepts absent for legacy/internal
+   * paths. Validated `^[a-z0-9][a-z0-9-]*$` before any write.
+   */
+  changeName?: string | undefined;
+  /** Stable id of this task's line in the change's `tasks.md` (`tasks.md#<id>`). */
+  specItemId?: string | undefined;
 }
 
 /** Per-project settings the scheduler builds eligibility contexts from. */
@@ -143,6 +153,13 @@ export interface ControllerOptions {
     branch: string | null;
     checkoutPath: string | null;
   }) => IntegrationMergeResult) | undefined;
+  /**
+   * Registered project roots for specsync (R-U03b): projectId → absolute
+   * repository path. Serve passes its `repositories` map; the store's
+   * project row is the fallback. Absent ⇒ specsync writes degrade to
+   * audited refusals (no root to resolve against).
+   */
+  projectRoots?: ReadonlyArray<readonly [string, string]> | undefined;
 }
 
 /**
@@ -368,6 +385,40 @@ export interface Controller {
   recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string): TaskRow;
   integrate(taskId: string, actor: string): { task: TaskRow; mergeSha: string | null };
   approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow;
+  /**
+   * Change metadata (R-U03b; design "Change metadata" row): the project's
+   * OpenSpec changes with per-change checkbox counts read from the tree.
+   * Empty when no repository is registered for the project.
+   */
+  listChanges(projectId: string): Array<{ name: string; archived: boolean; ticked: number; total: number }>;
+  /**
+   * Owner-confirmed hand-tick completion (R-U03b; design "Hand ticks"):
+   * records an audited `task-complete` for a task the owner ticked in
+   * `tasks.md`. Moves terminal-eligible review-flow tasks
+   * (`reviewed`/`integrated`/`awaiting-review`/`running`) through
+   * legal edges; refuses with IllegalTransitionError otherwise (the
+   * sync surfaces a conflict — no forced transition, no untick).
+   */
+  completeFromHandTick(taskId: string, actor: string): TaskRow;
+  /**
+   * Explicit spec sync (R-U03b): reconcile checkboxes from the store
+   * (optionally for one change), returning per-change counts and any
+   * conflicts (merge conflicts, hand ticks the store cannot accept).
+   */
+  syncSpecs(projectId: string, changeName?: string, actor?: string): import('../specsync/index.ts').SyncResult;
+  /**
+   * One-time legacy link migration (R-U03b; scenario "devweft spec link
+   * migrates legacy tasks"): assigns every standalone task its chosen
+   * change — or the generated `legacy-tasks` change for the rest —
+   * leaving zero standalone tasks.
+   */
+  linkStandaloneTasks(projectId: string, changeName: string): { linked: string[]; legacy: string[] };
+  /**
+   * Apply one sync result back into the store record (R-U03b): appends
+   * `spec-synced` audit events per moved task; hand ticks accepted by
+   * the owner path are completed here. Internal — `syncSpecs` calls it.
+   */
+  applySpecSync(result: import('../specsync/index.ts').SyncResult, projectId: string, actor: string): void;
   tick(): TickResult;
   getTask(taskId: string): TaskRow | null;
   listTasks(projectId: string): TaskRow[];

@@ -85,6 +85,13 @@ export interface TaskSummary {
   blockedReason?: string | null;
   /** Current attempt lease owner while leased/running, else null (R-H05). */
   owner?: string | null;
+  /**
+   * OpenSpec link (R-U03b; migration 17): the change this task belongs
+   * to and its `tasks.md` line id. Absent/null ⇒ a legacy standalone
+   * row — views show the "belongs to no OpenSpec change" warning.
+   */
+  changeName?: string | null;
+  specItemId?: string | null;
   /** Epoch ms from the store row (`created_at`/`updated_at`). */
   createdAt?: number;
   updatedAt?: number;
@@ -185,6 +192,17 @@ export async function createTask(
   const result = await sendJson('/v1/tasks', 'POST', body);
   if (!result.ok) return result;
   return { ok: true, value: (result.value as { task: TaskSummary }).task };
+}
+
+/** `GET /v1/spec/changes` (read scope): change metadata from the tree. */
+export async function listSpecChanges(
+  projectId: string,
+): Promise<ApiResult<Array<{ name: string; archived: boolean; ticked: number; total: number }>>> {
+  if (projectId === '') return { ok: true, value: [] };
+  const result = await getJson(`/v1/spec/changes?project=${encodeURIComponent(projectId)}`);
+  if (!result.ok) return result;
+  const body = result.value as { changes?: Array<{ name: string; archived: boolean; ticked: number; total: number }> };
+  return { ok: true, value: body.changes ?? [] };
 }
 
 /** The session's granted scopes. Cookie sessions are local today (admit.ts). */

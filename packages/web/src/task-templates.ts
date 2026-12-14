@@ -26,6 +26,15 @@ export interface NewTaskFields {
   scopeOut: string;
   /** Task id; generated from the title when left blank (design D3). */
   id: string;
+  /**
+   * OpenSpec change (R-U03b; DW-003/DW-004; UF-14): required on every
+   * manual create — the picker offers existing changes plus "New
+   * change" (a fresh name, created as a stub server-side). Blank is
+   * refused client-side; standalone exists only for legacy rows.
+   */
+  changeName: string;
+  /** Optional tasks.md line id within the change (R-U03b). */
+  specItemId: string;
 }
 
 export const BLANK_FIELDS: NewTaskFields = {
@@ -35,7 +44,25 @@ export const BLANK_FIELDS: NewTaskFields = {
   scopeIn: '',
   scopeOut: '',
   id: '',
+  changeName: '',
+  specItemId: '',
 };
+
+/** One OpenSpec change as the API serves it (`GET /v1/spec/changes`). */
+export interface ChangeSummaryView {
+  name: string;
+  archived: boolean;
+  ticked: number;
+  total: number;
+}
+
+/** Change-name shape (R-U03b): `^[a-z0-9][a-z0-9-]*$`, no separators. */
+export const CHANGE_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
+
+/** True when a change name passes the R-U03b shape rule. */
+export function isValidChangeName(name: string): boolean {
+  return CHANGE_NAME_RE.test(name.trim());
+}
 
 /**
  * Kebab task id from a title plus a short suffix (design D3): slug
@@ -100,5 +127,12 @@ export function newTaskBody(
   // R-K20 F6: "Save as draft" — serve applies the held marker in the
   // same request, so no scheduler tick can win the edit race.
   if (opts?.draftHeld === true) body.draftHeld = true;
+  // OpenSpec link (R-U03b): required on manual create; blank fields are
+  // omitted (the dialog refuses a blank change before submit, and the
+  // server refuses it too — the wire keeps the same omission rule).
+  const changeName = fields.changeName.trim();
+  if (changeName !== '') body.changeName = changeName;
+  const specItemId = fields.specItemId.trim();
+  if (specItemId !== '') body.specItemId = specItemId;
   return body;
 }

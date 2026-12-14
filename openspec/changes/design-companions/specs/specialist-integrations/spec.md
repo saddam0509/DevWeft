@@ -2,7 +2,7 @@
 
 ### Requirement: Design companion catalogue with honest labels
 
-The system SHALL list the design companions OpenDesign, Excalidraw, Penpot, Open CoDesign and Pencil.dev, each with its licence, cost class and role. Free and open companions SHALL be ordered first with OpenDesign as default; a companion with proprietary terms or unknown price SHALL be labelled "may be paid" and never be the default. (DW-025, DW-023; ADR-021, ADR-028)
+The system SHALL list the design companions OpenDesign, Excalidraw, Penpot, Open CoDesign, Pencil.dev and the built-in Mermaid, plus approved candidates, each with its licence, cost class and role. Free and open companions SHALL be ordered first with OpenDesign as default; a companion with proprietary terms or unknown price SHALL be labelled "may be paid" and never be the default. (DW-025, DW-023; ADR-021, ADR-028)
 
 #### Scenario: Ordering and labels
 
@@ -41,3 +41,21 @@ Opening a companion SHALL require an explicit user action. Connecting a companio
 
 - **WHEN** the user saves exported screens under the task checkout's design folder
 - **THEN** the task detail lists them as evidence files
+
+### Requirement: Companion model use is eligible or refused
+
+Before dispatching work to a companion that calls a model, the system SHALL confirm the companion's model route is eligible under the spend policy. An unknown, paid or unverifiable route SHALL be refused before dispatch, with the reason and the eligible alternatives shown. (DW-025, DW-023; ADR-021)
+
+#### Scenario: Unknown provider is refused
+
+- **WHEN** a companion is configured to use a provider with no verified free entry
+- **THEN** the dispatch is refused before any request is sent, and the panel names the reason and the eligible alternatives
+
+### Requirement: A manual design route always works
+
+When no companion is found, the system SHALL still offer a manual route: importing exported design files into the task checkout and Mermaid diagrams. It SHALL never trigger an installer. (DW-025, DW-003)
+
+#### Scenario: No companion installed
+
+- **WHEN** a task needs a design and no companion is detected
+- **THEN** the panel offers file import and Mermaid, the status says "no companion found", and no install starts

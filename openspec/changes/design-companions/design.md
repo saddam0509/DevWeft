@@ -13,6 +13,12 @@ DevWeft already has a specialist-integration framework (capability `specialist-i
 | Penpot | MPL-2.0 (self-host free; official MCP server) | free | design systems, components, handoff | 3 |
 | Open CoDesign | MIT | free, bring-your-own model | desktop alternative generator | 4 |
 | Pencil.dev / pen.dev | proprietary | possibly paid (unknown = paid, ADR-021) | design canvas beside code, local MCP | 5, labelled |
+| Mermaid | MIT (already used by the Web UI) | free, built in | diagrams as code in docs and git | always available |
+| OpenPencil (`open-pencil/open-pencil`) | verify | verify | scriptable editor, CLI/MCP handoff | candidate (P1) |
+| Pencil Project (`evolus/pencil`) | verify | free | accessible wireframes | candidate (P1) |
+| Doop (`doop-design/doop`) | verify | verify (server, auth) | human/AI canvas | candidate (P2) |
+
+Candidates are listed only after their register entry is `approved`. Inkscape and Blender stay manual workflows for now (brief §6.2).
 
 Forks and mirrors of OpenDesign exist; detection accepts only the canonical project's release artefacts or a user-confirmed path.
 
@@ -28,7 +34,11 @@ Launch opens the companion's local URL or desktop app with an explicit user acti
 
 Files the user saves from a companion into the task's checkout (for example `design/` screens or `.pen`/`.penpot` exports) are linked as task evidence through the existing "File outputs linked as evidence" requirement.
 
-### D5. MCP
+### D5. Companion inference and manual route
+
+Upstream agent and MCP claims are treated as unproven until a pinned local smoke test passes. Before dispatching to a companion that calls a model, DevWeft checks that its route is eligible (ADR-021). An unknown or paid route is refused before dispatch, and the panel shows the eligible alternatives (brief QA-07). With no companion found, the panel offers import of exported files (PNG, SVG, `.excalidraw`, `.penpot`) and Mermaid (QA-06).
+
+### D6. MCP
 
 Connecting a companion's MCP server is a specialist activation and uses the existing approval and digest gate per task. No standing connection.
 

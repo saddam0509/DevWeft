@@ -7,7 +7,7 @@
 // server-supplied text stays inert data. State, fetches and event
 // wiring live in the container (main.tsx); draft edit logic lives in
 // roles.ts.
-import { createElement, type DragEvent, type ReactElement, type ReactNode } from 'react';
+import { createElement, useState, type DragEvent, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
 import {
   ROLES_EMPTY_HINT,
@@ -55,6 +55,8 @@ export interface RolesViewProps {
   onDragStart?: (role: RoleId, index: number) => void;
   onDragOver?: (e: DragEvent) => void;
   onDrop?: (role: RoleId, index: number) => void;
+  /** Test seam: the role whose inline editor starts open (R-H19). */
+  editing?: RoleId | null;
 }
 
 const h = createElement;
@@ -107,7 +109,8 @@ function chainRow(
   );
 }
 
-function roleSection(
+/** The inline editor row content for one role (R-H19): the same controls the cards had. */
+export function roleEditor(
   assignment: RoleAssignment,
   editable: boolean,
   candidates: readonly RoleModelCandidate[],
@@ -127,7 +130,7 @@ function roleSection(
 
   const chainChildren: ReactNode[] = [];
   if (assignment.chain.length === 0) {
-    chainChildren.push(h('p', { key: 'empty-chain', className: 'note' }, 'No explicit chain — resolves from ranked eligible candidates.'));
+    chainChildren.push(h('p', { key: 'empty-chain', className: 'ov-muted' }, 'No explicit chain — resolves from ranked eligible candidates.'));
   } else {
     chainChildren.push(
       h('ol', { key: 'list', className: 'chain-list' }, assignment.chain.map((model, i) => chainRow(role, assignment, i, model, editable, handlers))),
@@ -180,27 +183,69 @@ function roleSection(
     }),
   ];
 
-  const previewChildren: ReactNode[] = [];
-  if (previewRow) {
-    previewChildren.push(
-      h('p', { key: 'active' }, previewRow.active
-        ? `Active: ${previewRow.active} — ${previewRow.reason}`
-        : `Blocked: no eligible model — ${previewRow.reason}`),
-    );
-    if (previewRow.fallbacks.length > 0) {
-      previewChildren.push(
-        h('ul', { key: 'fallbacks', className: 'preview-fallbacks' }, previewRow.fallbacks.map((f, i) =>
-          h('li', { key: i }, `${f.model}: ${f.eligible ? 'eligible' : f.reasons.join('; ') || 'ineligible'}`))),
-      );
-    }
-  }
+  const fallbacks = previewRow && previewRow.fallbacks.length > 0
+    ? h('ul', { className: 'preview-fallbacks' }, previewRow.fallbacks.map((f, i) =>
+        h('li', { key: i }, `${f.model}: ${f.eligible ? 'eligible' : f.reasons.join('; ') || 'ineligible'}`)))
+    : null;
 
-  return h('section', { className: 'panel role-card', 'aria-labelledby': `roles-${role}-heading` },
-    h('h3', { id: `roles-${role}-heading` }, roleHeading(role)),
+  return h('div', { className: 'role-editor', role: 'group', 'aria-label': `Edit ${role}` },
+    h('p', { className: 'ov-label ov-caps' }, 'Chain'),
     chainChildren,
     h('div', { className: 'role-rules' }, rulesChildren),
-    previewRow ? h('div', { className: 'role-preview' }, previewChildren) : null,
+    fallbacks ? h('p', { className: 'ov-label ov-caps' }, 'Fallbacks') : null,
+    fallbacks,
   );
+}
+
+function resolution(a: RoleAssignment): string {
+  if (!a.enabled) return 'Disabled';
+  const base = a.chain.length === 0 ? 'Ranked eligible' : a.chain.join(' → ');
+  const rules = [a.rules.freeOnly ? 'free only' : '', a.rules.requireToolCalls ? 'tool calls' : ''].filter(Boolean);
+  return rules.length > 0 ? `${base} · ${rules.join(' · ')}` : base;
+}
+
+function rolesTable(
+  assignments: readonly RoleAssignment[],
+  editing: RoleId | null,
+  setEditing: (role: RoleId | null) => void,
+  editable: boolean,
+  props: RolesViewProps,
+): ReactElement {
+  const rows: ReactNode[] = [];
+  for (const a of assignments) {
+    const p = props.preview?.roles.find((r) => r.role === a.role);
+    const open = editing === a.role;
+    const editorId = `roles-editor-${a.role}`;
+    rows.push(h('tr', { key: a.role, className: 'role-row' },
+      h('td', { 'data-label': 'Role', className: 'role-name' }, roleHeading(a.role)),
+      h('td', { 'data-label': 'Resolution', className: a.chain.length > 0 ? 'role-resolution role-chain' : 'role-resolution ov-muted' }, resolution(a)),
+      h('td', { 'data-label': 'Active model' },
+        p === undefined
+          ? h('span', { className: 'ov-muted' }, '—')
+          : p.active
+            ? [h('span', { key: 'm', className: 'role-chain' }, p.active), h('span', { key: 'r', className: 'ov-muted' }, ` · ${p.reason}`)]
+            : [h('span', { key: 'b', className: 'fail' }, 'Blocked'), h('span', { key: 'r', className: 'ov-muted' }, ` · ${p.reason}`)]),
+      h('td', { 'data-label': 'Budget', className: a.rules.budgetCeiling === null ? 'ov-muted' : 'task-attempt' },
+        a.rules.budgetCeiling === null ? 'No ceiling' : String(a.rules.budgetCeiling)),
+      h('td', { className: 'role-action' },
+        h('button', {
+          type: 'button',
+          className: 'gp-text-button',
+          'aria-expanded': open,
+          'aria-controls': editorId,
+          'aria-label': open ? `Close the ${a.role} editor` : `${editable ? 'Edit' : 'Show'} ${a.role}`,
+          onClick: () => setEditing(open ? null : a.role),
+        }, open ? 'Close' : editable ? 'Edit' : 'Details')),
+    ));
+    if (open) {
+      rows.push(h('tr', { key: `${a.role}-editor`, className: 'role-editor-row', id: editorId },
+        h('td', { colSpan: 5 }, roleEditor(a, editable, props.candidates, props.chainInputs, p, props))));
+    }
+  }
+  return h('div', { className: 'tasks-table-wrap' },
+    h('table', { className: 'gp-table roles-table', 'aria-label': 'Roles' },
+      h('thead', null, h('tr', null, ['Role', 'Resolution', 'Active model', 'Budget', ''].map((c, i) => h('th', { key: i, scope: 'col' }, c)))),
+      h('tbody', null, rows)));
 }
 
 export function RolesView(props: RolesViewProps): ReactElement {
@@ -209,8 +254,9 @@ export function RolesView(props: RolesViewProps): ReactElement {
     scopes, candidates, preview, previewFailure, previewLoading = false, notice = null,
     chainInputs, onRetry, onRetryPreview,
   } = props;
+  const [editing, setEditing] = useState<RoleId | null>(props.editing ?? null);
   const editable = scopes.includes('local');
-  const heading = h('h2', { id: 'roles-heading' }, 'Roles');
+  const heading = h('h2', { id: 'roles-heading', className: 'page-title' }, 'Roles');
 
   if (failure) {
     return h('div', null, heading, failurePanel(failure, onRetry, 'roles-state-heading'));
@@ -249,18 +295,7 @@ export function RolesView(props: RolesViewProps): ReactElement {
       ),
     );
   } else {
-    body.push(
-      h('div', { key: 'grid', className: 'roles-grid' },
-        effective.assignments.map((a) => roleSection(
-          a,
-          editable,
-          candidates,
-          chainInputs,
-          preview?.roles.find((r) => r.role === a.role),
-          props,
-        )),
-      ),
-    );
+    body.push(h('div', { key: 'table' }, rolesTable(effective.assignments, editing, setEditing, editable, props)));
   }
 
   const saveBarChildren: ReactNode[] = [
@@ -274,29 +309,20 @@ export function RolesView(props: RolesViewProps): ReactElement {
   }
   body.push(h('div', { key: 'savebar', className: 'save-bar' }, saveBarChildren));
 
-  const previewRegionChildren: ReactNode[] = [
-    h('h3', { key: 'h', id: 'roles-preview-heading' }, 'Preview'),
-    h('p', { key: 'note', className: 'note' }, 'Preview of the saved roles — save to apply edits, then the preview updates.'),
+  // The table's Active model column is the preview; only its state lines remain here.
+  const previewNotes: ReactNode[] = [
+    h('p', { key: 'note', className: 'ov-note' }, 'Active model previews the saved roles — save to apply edits, then the preview updates.'),
   ];
-  if (previewLoading) previewRegionChildren.push(h('p', { key: 'loading', role: 'status' }, 'Updating preview…'));
+  if (previewLoading) previewNotes.push(h('p', { key: 'loading', role: 'status', className: 'ov-note' }, 'Updating preview…'));
   if (previewFailure) {
-    previewRegionChildren.push(
+    previewNotes.push(
       h('p', { key: 'failure', role: 'status' }, `${previewFailure.message} `),
       previewFailure.retryable && onRetryPreview
         ? h('button', { key: 'retry', type: 'button', onClick: onRetryPreview }, 'Retry preview')
         : null,
     );
-  } else if (preview) {
-    previewRegionChildren.push(
-      h('ul', { key: 'list', className: 'preview-list' }, preview.roles.map((r) =>
-        h('li', { key: r.role }, r.active
-          ? `${r.role}: ${r.active} — ${r.reason}`
-          : `${r.role}: blocked — ${r.reason} (${r.fallbacks.map((f) => `${f.model}: ${f.reasons.join('; ') || 'ineligible'}`).join('; ') || 'no candidates'})`))),
-    );
   }
-  body.push(h('section', { key: 'preview', className: 'panel', 'aria-labelledby': 'roles-preview-heading' },
-    previewRegionChildren,
-  ));
+  body.push(h('div', { key: 'preview', role: 'region', 'aria-label': 'Preview' }, previewNotes));
 
   return h('section', { className: 'panel', 'aria-labelledby': 'roles-heading' },
     heading,

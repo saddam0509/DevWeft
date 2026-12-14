@@ -5,6 +5,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import type { FailureState } from './failure.ts';
 import type { ProjectRow } from './projects-model.ts';
 import { absoluteTime, relativeTime } from './time.ts';
+import { tildePath } from './settings.ts';
 
 const h = createElement;
 
@@ -40,21 +41,22 @@ export function ProjectsView({ rows, failure, onRetry, onSwitch }: ProjectsViewP
       h('p', null, 'No projects yet'),
       h('p', { className: 'note' }, 'Register one with “Add project…” in the project switcher, or ', h('code', null, 'devweft project add <name> <path>'), '.')));
   } else {
-    const body = rows.map((r) => h('tr', { key: r.id, className: 'project-row' },
-      h('td', { 'data-label': 'Project', className: 'task-id' }, r.id,
-        r.active ? h('span', { className: 'project-active state-chip state-done' }, 'Active') : null),
-      h('td', { 'data-label': 'Repository', className: 'project-path' }, r.repositoryPath),
+    // Row click selects the project too (the Switch button stays the keyboard path).
+    const body = rows.map((r) => h('tr', { key: r.id, className: r.active ? 'project-row project-row-active' : 'project-row', onClick: r.active ? undefined : () => onSwitch?.(r.id) },
+      h('td', { 'data-label': 'Project', className: 'task-id' }, r.id),
+      h('td', { 'data-label': 'Status', className: r.active ? 'ok' : 'ov-muted' }, r.active ? 'Active' : '—'),
+      h('td', { 'data-label': 'Repository', className: 'project-path gp-path', title: r.repositoryPath }, tildePath(r.repositoryPath)),
       h('td', { 'data-label': 'Target branch' }, r.targetBranch),
       h('td', { 'data-label': 'Tasks' },
-        r.tasks === null ? '—' : [String(r.tasks.total), r.tasks.summary ? ` (${r.tasks.summary})` : '']),
+        r.tasks === null ? '—' : [String(r.tasks.total), r.tasks.summary ? h('span', { key: 's', className: 'ov-muted' }, ` · ${r.tasks.summary}`) : '']),
       h('td', { 'data-label': 'Registered' }, registered(r.createdAt)),
       h('td', { 'data-label': 'Action' },
         r.active
-          ? h('span', { className: 'note' }, 'Selected')
-          : h('button', { type: 'button', onClick: () => onSwitch?.(r.id), 'aria-label': `Switch to project ${r.id}` }, 'Switch'))));
+          ? h('span', { className: 'ov-muted' }, 'Selected')
+          : h('button', { type: 'button', className: 'gp-text-button', onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onSwitch?.(r.id); }, 'aria-label': `Switch to project ${r.id}` }, 'Switch'))));
     children.push(h('div', { key: 'tw', className: 'tasks-table-wrap' },
-      h('table', { className: 'tasks-table projects-table' },
-        h('thead', null, h('tr', null, ['Project id', 'Repository path', 'Target branch', 'Tasks', 'Registered', ''].map((c, i) => h('th', { key: i, scope: 'col' }, c)))),
+      h('table', { className: 'gp-table projects-table' },
+        h('thead', null, h('tr', null, ['Project', 'Status', 'Repository path', 'Target branch', 'Tasks', 'Registered', ''].map((c, i) => h('th', { key: i, scope: 'col' }, c)))),
         h('tbody', null, body))));
   }
   return h('section', { className: 'projects-page', 'aria-labelledby': 'projects-heading' }, children);

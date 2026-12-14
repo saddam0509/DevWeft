@@ -119,6 +119,19 @@ test('detect step renders agent, gateway and local cards with needs-key badge (s
   assert.match(html, /Rescan/);
 });
 
+// R-H19: detection results are guide tables; model lists collapse to "N models" + a Show models disclosure.
+test('detect results are tables and model lists collapse', { skip: available ? false : SKIP_MSG }, async () => {
+  const many = { ...REPORT, agents: [{ ...REPORT.agents[0]!, models: Array.from({ length: 40 }, (_, i) => `p/m${i}`) }, REPORT.agents[1]!] };
+  const html = await renderWizard({ discovery: many });
+  const heads = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(heads.slice(0, 5), ['Agent', 'Version', 'Path', 'Status', 'Models']);
+  assert.ok(heads.includes('Gateway') && heads.includes('Server'));
+  assert.match(html, />40 models</);
+  assert.match(html, /<details[^>]*><summary[^>]*>Show models<\/summary>/);
+  assert.doesNotMatch(html, /Models: /, 'never a wall of model ids');
+  assert.doesNotMatch(html, /setup-card/);
+});
+
 test('detect loading keeps a status summary (scenario: Loading keeps a screen-reader summary)', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await renderWizard({ discovery: null, discoveryLoading: true });
   assert.match(html, /Loading detection results/);

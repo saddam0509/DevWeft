@@ -481,10 +481,15 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
 
   return (
     <section className="panel" aria-labelledby="skills-heading">
-      <h2 id="skills-heading">Skills awaiting review</h2>
+      <h2 id="skills-heading" className="page-title">Skills awaiting review</h2>
       {notice ? <p role="status">{notice}</p> : null}
       {!allowed ? <p>Your session cannot decide skills (needs local or approve scope). Items are shown for review only.</p> : null}
-      {skills.length === 0 ? <p>No skill intakes awaiting review.</p> : (
+      {skills.length === 0 ? (
+        <div className="gp-empty" role="status">
+          <p>No skill intakes awaiting review.</p>
+          <p className="ov-muted">Skills a worker or you propose land here first; none is loaded until it is approved.</p>
+        </div>
+      ) : (
         <ul className="tasks">
           {skills.map((s) => (
             <li key={s.id}>
@@ -517,7 +522,7 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
           ))}
         </ul>
       )}
-      <p className="note">Plugin approvals live in the Plugins view.</p>
+      <p className="ov-note">Plugin approvals live in the Plugins view.</p>
     </section>
   );
 }
@@ -1040,9 +1045,11 @@ function AboutView() {
   }
   return (
     <section className="panel" aria-labelledby="about-heading">
-      <h2 id="about-heading">About — third-party licences</h2>
-      {entries.length === 0 ? <p>No third-party components are bundled.</p> : (
-        <table>
+      <h2 id="about-heading" className="page-title">About — third-party licences</h2>
+      {entries.length === 0 ? <p className="ov-muted">No third-party components are bundled.</p> : (
+        <>
+        <p className="ov-meta">{entries.length} package{entries.length === 1 ? '' : 's'} bundled, with their licences.</p>
+        <table className="gp-table licences-table">
           <thead>
             <tr><th scope="col">Name</th><th scope="col">Version</th><th scope="col">Licence</th></tr>
           </thead>
@@ -1054,6 +1061,7 @@ function AboutView() {
             ))}
           </tbody>
         </table>
+        </>
       )}
     </section>
   );

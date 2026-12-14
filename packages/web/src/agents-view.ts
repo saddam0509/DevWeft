@@ -2,15 +2,17 @@
 // architect lease, running workers and recent stalls/crashes/
 // escalations. JSX-free for node --test; all values are inert text.
 import { createElement, type ReactElement, type ReactNode } from 'react';
-import { architectCopy, type DashboardArchitect } from './dashboard.ts';
+import { architectCopy, type DashboardAgent, type DashboardArchitect } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
-import { idleLabel, incidentLabel, incidentsOf, type Supervision } from './agents-model.ts';
-import { absoluteTime, relativeTime } from './time.ts';
+import { idleLabel, incidentLabel, incidentsOf, workerRows, type Supervision } from './agents-model.ts';
+import { absoluteTime, elapsedLabel, relativeTime } from './time.ts';
 
 const h = createElement;
 
 export interface AgentsViewProps {
   architects: readonly DashboardArchitect[] | null;
+  /** Live dashboard agents: role, model and start time for the workers table (R-H19). */
+  agents?: readonly DashboardAgent[];
   /** null = not loaded yet. */
   supervision: Supervision | null;
   /** The supervision seam answered 501/404. */
@@ -39,65 +41,70 @@ const text = (v: string | null | undefined): string => (v ? v : '—');
 
 function table(label: string, cols: string[], rows: ReactNode[]): ReactElement {
   return h('div', { className: 'tasks-table-wrap' },
-    h('table', { className: 'tasks-table agents-table', 'aria-label': label },
+    h('table', { className: 'tasks-table agents-table gp-table', 'aria-label': label },
       h('thead', null, h('tr', null, cols.map((c) => h('th', { key: c, scope: 'col' }, c)))),
       h('tbody', null, rows)));
 }
 
+const capital = (v: string | null): string => (v ? `${v[0]!.toUpperCase()}${v.slice(1)}` : '—');
+
+/** Guide rail entry (R-H19): a mono .label heading over plain content, hairline above. */
+function entry(key: string, id: string, label: string, body: ReactNode): ReactElement {
+  return h('section', { key, className: 'ov-entry agents-entry', 'aria-labelledby': id },
+    h('h3', { id, className: 'ov-label ov-caps' }, label), body);
+}
+
 export function AgentsView(p: AgentsViewProps): ReactElement {
   const out: ReactNode[] = [
-    h('h2', { key: 't', id: 'agents-heading', className: 'page-title' }, 'Agents'),
+    h('h2', { key: 't', id: 'agents-heading', className: 'page-title' }, 'Workers'),
   ];
 
-  out.push(h('section', { key: 'arch', className: 'panel', 'aria-labelledby': 'agents-architect' },
-    h('h3', { id: 'agents-architect', className: 'section-label' }, 'Architect'),
+  out.push(entry('arch', 'agents-architect', 'Architect',
     p.architects === null
-      ? h('p', { className: 'note' }, p.failure ? 'Architect lease unavailable.' : 'Loading…')
+      ? h('p', { className: 'ov-muted' }, p.failure ? 'Architect lease unavailable.' : 'Loading…')
       : p.architects.length === 0
-        ? h('p', null, 'No architect lease reported.')
+        ? h('p', { className: 'ov-muted' }, 'No architect lease reported.')
         : p.architects.map((a) => {
             const c = architectCopy(a, p.now);
             return h('div', { key: a.projectId, className: 'architect-row' },
-              h('strong', null, a.projectId),
-              h('span', null, c.holder),
-              h('span', { className: 'architect-epoch' }, c.epochLabel),
-              h('span', { className: `architect-status ${c.className}` }, c.status));
+              h('strong', null, `${c.holder} · ${c.epochLabel}`),
+              h('span', { className: 'ov-muted' }, a.projectId),
+              h('span', { className: c.className === 'state-done' ? 'ok' : c.className === 'state-waiting' ? 'wait' : 'ov-muted' }, c.status));
           })));
 
   const sup = p.supervision;
   let workers: ReactNode;
   let incidents: ReactNode;
   if (p.supervisionUnavailable) {
-    workers = incidents = h('p', { className: 'note' }, 'Worker supervision is not available on this controller.');
+    workers = incidents = h('p', { className: 'ov-muted' }, 'Worker supervision is not available on this controller.');
   } else if (sup === null) {
     workers = incidents = p.failure
       ? h('div', { role: 'status' }, h('p', null, p.failure.message),
           p.failure.retryable && p.onRetry ? h('button', { type: 'button', onClick: p.onRetry }, 'Retry') : null)
-      : h('p', { className: 'note', role: 'status' }, 'Loading…');
+      : h('p', { className: 'ov-muted', role: 'status' }, 'Loading…');
   } else {
     workers = sup.running.length === 0
-      ? h('p', null, 'No workers running.')
-      : table('Running workers', ['Task', 'Attempt', 'Owner', 'Project', 'Last activity'],
-          sup.running.map((r) => h('tr', { key: `${r.taskId}:${r.attempt}` },
-            h('td', { 'data-label': 'Task', className: 'task-id' }, taskLink(r.taskId, p.onOpenTask)),
-            h('td', { 'data-label': 'Attempt', className: 'task-attempt' }, r.attempt === undefined || r.attempt === null ? '—' : String(r.attempt)),
-            h('td', { 'data-label': 'Owner' }, text(r.owner)),
-            h('td', { 'data-label': 'Project' }, text(r.projectId)),
-            h('td', { 'data-label': 'Last activity' }, when(r.lastActivityAt, p.now), ` · ${idleLabel(r.idleMs)}`))));
+      ? h('p', { className: 'ov-muted' }, 'No workers running.')
+      : table('Running workers', ['Task', 'Role', 'Model', 'Elapsed', 'Last activity'],
+          workerRows(sup.running, p.agents ?? []).map((r) => h('tr', { key: `${r.taskId}:${r.attempt}` },
+            h('td', { 'data-label': 'Task', className: 'task-id' }, taskLink(r.taskId, p.onOpenTask),
+              r.attempt > 1 ? h('span', { className: 'ov-muted' }, ` · attempt ${r.attempt}`) : null),
+            h('td', { 'data-label': 'Role' }, capital(r.role)),
+            h('td', { 'data-label': 'Model', className: 'agents-model' }, text(r.model)),
+            h('td', { 'data-label': 'Elapsed', className: 'task-attempt' }, elapsedLabel(r.startedAt, p.now)),
+            h('td', { 'data-label': 'Last activity' }, when(r.lastActivityAt, p.now), h('span', { className: 'ov-muted' }, ` · ${idleLabel(r.idleMs)}`)))));
     const shown = incidentsOf(sup.recent);
     incidents = shown.length === 0
-      ? h('p', null, 'No recent stalls, crashes or escalations.')
+      ? h('p', { className: 'ov-muted' }, 'No recent stalls, crashes or escalations.')
       : table('Recent incidents', ['Kind', 'Task', 'Time', 'Reason'],
           shown.map((r) => h('tr', { key: r.id },
-            h('td', { 'data-label': 'Kind' }, incidentLabel(r.kind)),
+            h('td', { 'data-label': 'Kind', className: r.kind === 'attempt-stalled' ? 'wait' : 'fail' }, incidentLabel(r.kind)),
             h('td', { 'data-label': 'Task', className: 'task-id' }, taskLink(r.taskId, p.onOpenTask)),
             h('td', { 'data-label': 'Time' }, when(r.at, p.now)),
             h('td', { 'data-label': 'Reason', className: 'agents-reason' }, text(r.reason)))));
   }
-  out.push(h('section', { key: 'run', className: 'panel', 'aria-labelledby': 'agents-running' },
-    h('h3', { id: 'agents-running', className: 'section-label' }, 'Running workers'), workers));
+  out.push(entry('run', 'agents-running', 'Running workers', workers));
   if (p.history) out.push(h('div', { key: 'hist' }, p.history));
-  out.push(h('section', { key: 'inc', className: 'panel', 'aria-labelledby': 'agents-incidents' },
-    h('h3', { id: 'agents-incidents', className: 'section-label' }, 'Recent stalls, crashes and escalations'), incidents));
+  out.push(entry('inc', 'agents-incidents', 'Recent stalls, crashes and escalations', incidents));
   return h('section', { className: 'agents-page', 'aria-labelledby': 'agents-heading' }, out);
 }

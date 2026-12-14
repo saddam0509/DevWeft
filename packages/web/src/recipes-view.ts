@@ -172,7 +172,8 @@ function detailBlock(detail: Recipe, props: RecipesViewProps): ReactElement {
 function importBlock(props: RecipesViewProps): ReactElement {
   const preview = props.importPreview;
   const children: ReactNode[] = [
-    h('h3', { key: 'h' }, 'Import a recipe from a file'),
+    h('h3', { key: 'h', className: 'ov-label ov-caps' }, 'Import a recipe from a file'),
+    h('div', { key: 'row', className: 'gp-form-row' },
     h('label', { key: 'label', htmlFor: 'recipe-import-file' }, 'Recipe JSON file'),
     h('input', {
       key: 'file',
@@ -185,8 +186,8 @@ function importBlock(props: RecipesViewProps): ReactElement {
         if (!file) return;
         void file.text().then((text) => props.onFile?.({ name: file.name, text }));
       },
-    }),
-    h('p', { key: 'note', id: 'recipe-import-note', className: 'note' }, 'The file is previewed here first; nothing is sent until you confirm the import. The server validates the full schema on import.'),
+    })),
+    h('p', { key: 'note', id: 'recipe-import-note', className: 'ov-note' }, 'The file is previewed here first; nothing is sent until you confirm the import. The server validates the full schema on import.'),
   ];
   if (props.importFileName) {
     children.push(h('p', { key: 'file-name' }, `File: ${props.importFileName}`));
@@ -208,7 +209,7 @@ function importBlock(props: RecipesViewProps): ReactElement {
   if (props.importFailure) {
     children.push(h('p', { key: 'import-failure', role: 'alert', className: 'save-refusal' }, props.importFailure));
   }
-  return h('section', { className: 'panel', 'aria-labelledby': 'recipes-import-heading' },
+  return h('section', { className: 'ov-entry recipe-import', 'aria-labelledby': 'recipes-import-heading' },
     h('span', { className: 'sr-only', id: 'recipes-import-heading' }, 'Import a recipe'),
     children,
   );
@@ -216,7 +217,7 @@ function importBlock(props: RecipesViewProps): ReactElement {
 
 export function RecipesView(props: RecipesViewProps): ReactElement {
   const { recipes, failure, notice = null, detail, detailFailure, detailLoading = false, openedId } = props;
-  const heading = h('h2', { id: 'recipes-heading' }, 'Recipes');
+  const heading = h('h2', { id: 'recipes-heading', className: 'page-title' }, 'Recipes');
 
   if (failure) {
     return h('div', null, heading, failurePanel(failure, props.onRetry));
@@ -244,12 +245,12 @@ export function RecipesView(props: RecipesViewProps): ReactElement {
           const lines = recipeCardLines(r);
           const requiresLabel = props.requiresById?.[r.id] ?? 'see details';
           const cardChildren: ReactNode[] = [
-            h('h3', { key: 'name' }, lines[0]),
-            h('p', { key: 'meta' }, lines[1]),
-            h('p', { key: 'req' }, `Requires: ${requiresLabel}`),
-            h('button', { key: 'open', type: 'button', 'aria-label': `Details for ${r.id}`, 'aria-expanded': openedId === r.id, onClick: () => props.onOpen?.(r.id) }, openedId === r.id ? 'Close details' : 'Details'),
+            h('h3', { key: 'name', className: 'recipe-title' }, lines[0]),
+            h('p', { key: 'meta', className: 'recipe-meta' }, lines[1]),
+            h('p', { key: 'req', className: 'recipe-meta' }, `Requires: ${requiresLabel}`),
+            h('button', { key: 'open', type: 'button', className: 'gp-text-button', 'aria-label': `Details for ${r.id}`, 'aria-expanded': openedId === r.id, onClick: () => props.onOpen?.(r.id) }, openedId === r.id ? 'Close details' : 'Details'),
           ];
-          return h('article', { key: r.id, className: 'recipe-card panel' }, cardChildren);
+          return h('article', { key: r.id, className: 'recipe-card' }, cardChildren);
         }),
       ),
     );

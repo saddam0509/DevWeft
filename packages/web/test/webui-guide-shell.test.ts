@@ -28,20 +28,22 @@ test('every legacy section id resolves to its (area, tab)', () => {
     projects: ['Projects', 'Projects'],
     tasks: ['Tasks & reviews', 'Tasks'],
     approvals: ['Tasks & reviews', 'Approvals'],
-    agents: ['Agents', 'Agents'],
+    agents: ['Agents', 'Workers'],
     roles: ['Agents', 'Roles'],
-    providers: ['Providers', 'Providers'],
+    providers: ['Providers', 'Connections'],
     vault: ['Providers', 'Keys'],
     skills: ['Knowledge', 'Skills'],
     plugins: ['Knowledge', 'Plugins'],
     recipes: ['Knowledge', 'Recipes'],
     logs: ['Activity', 'Logs'],
     setup: ['Settings', 'Setup'],
-    settings: ['Settings', 'Settings'],
+    settings: ['Settings', 'General'],
     about: ['Settings', 'About'],
   };
   for (const id of SECTION_IDS) assert.deepEqual([areaOf(id).label, tabLabel(id)], expected[id], id);
   assert.deepEqual(AREAS.find((a) => a.id === 'knowledge')!.sections, ['skills', 'plugins', 'recipes']);
+  // R-H19: no tab repeats its area's name.
+  for (const area of AREAS) if (area.sections.length > 1) for (const id of area.sections) assert.notEqual(tabLabel(id), area.label, id);
 });
 
 test('palette lists every legacy section and names its area / tab', () => {
@@ -50,6 +52,11 @@ test('palette lists every legacy section and names its area / tab', () => {
   const vault = items.find((i) => i.id === 'vault')!;
   assert.equal(vault.label, 'Vault');
   assert.equal(vault.detail, 'Providers / Keys');
+  // R-H19: old searchable names still find the renamed tabs.
+  for (const [q, id, detail] of [['settings', 'settings', 'Settings / General'], ['agents', 'agents', 'Agents / Workers'], ['providers', 'providers', 'Providers / Connections']] as const) {
+    const hit = buildPaletteResults({ query: q, tasks: null }).find((i) => i.id === id);
+    assert.equal(hit?.detail, detail, q);
+  }
   // Typing the tab name finds the legacy entry.
   assert.ok(buildPaletteResults({ query: 'keys', tasks: null }).some((i) => i.id === 'vault'));
   // Selecting a palette section hands its SectionId to the shell, which
@@ -75,10 +82,12 @@ test('tab strip renders only for multi-section areas', { skip: SKIP }, async () 
   const tabs = (current: SectionId) => render(React.createElement(AreaTabs, { current, onSelect: () => undefined }));
   for (const single of ['dashboard', 'projects', 'logs'] as const) assert.equal(await tabs(single), '');
   const html = await tabs('vault');
-  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Providers', 'Keys']);
+  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Connections', 'Keys']);
   assert.match(html, /aria-current="page">Keys</);
   const settings = await tabs('about');
-  assert.deepEqual([...settings.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Setup', 'Settings', 'About']);
+  assert.deepEqual([...settings.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Setup', 'General', 'About']);
+  const agents = await tabs('roles');
+  assert.deepEqual([...agents.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Workers', 'Roles']);
 });
 
 test('guide shell CSS: 56px bar, 224px nav, 24px workspace, quiet table heads', () => {

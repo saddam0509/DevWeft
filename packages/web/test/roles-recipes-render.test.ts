@@ -51,12 +51,13 @@ function rolesProps(over: Record<string, unknown> = {}): Record<string, unknown>
 }
 
 test('roles view renders chains, rules and the preview (scenario: Roles load with chains and rules)', { skip: available ? false : SKIP_MSG }, async () => {
-  const html = await render('../src/roles-view.ts', 'RolesView', rolesProps());
+  const html = await render('../src/roles-view.ts', 'RolesView', rolesProps({ editing: 'architect' }));
   assert.match(html, /Coder/);
   assert.match(html, /omniroute\/coding-free-fallback/);
   assert.match(html, /Free only/);
-  assert.match(html, /Active: omniroute\/coding-free-fallback — chain-primary/);
-  assert.match(html, /Blocked: no eligible model — chain-blocked/);
+  assert.match(html, /chain-primary/);
+  assert.match(html, /Blocked/);
+  assert.match(html, /chain-blocked/);
   assert.match(html, /price-unknown/);
   assert.match(html, /Saved roles shown/);
 });
@@ -116,10 +117,57 @@ test('malicious role text renders inert (scenario: Malicious server text stays i
 });
 
 test('chain controls are labelled and keyboard reachable (scenario: Keyboard reorder without drag)', { skip: available ? false : SKIP_MSG }, async () => {
-  const html = await render('../src/roles-view.ts', 'RolesView', rolesProps());
+  const html = await render('../src/roles-view.ts', 'RolesView', rolesProps({ editing: 'coder' }));
   assert.match(html, /aria-label="Move omniroute\/coding-free-fallback down in the coder chain"/);
   assert.match(html, /aria-label="Remove omniroute\/coding-free-fallback from the coder chain"/);
   assert.match(html, /aria-label="Model to add to the coder chain"/);
+});
+
+// R-H19: the six role cards became one guide table with a quiet Edit
+// action that expands an inline editor row holding the same controls.
+test('roles: a Role | Resolution | Active model | Budget table, editors collapsed', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await render('../src/roles-view.ts', 'RolesView', rolesProps());
+  const heads = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(heads, ['Role', 'Resolution', 'Active model', 'Budget', '']);
+  assert.equal((html.match(/class="role-row"/g) ?? []).length, 2);
+  assert.match(html, /aria-expanded="false"[^>]*>Edit</);
+  assert.doesNotMatch(html, /Model to add to the coder chain/, 'editor collapsed until Edit');
+  assert.doesNotMatch(html, /role-card|roles-grid/);
+  assert.match(html, /Ranked eligible/);
+  assert.match(html, /No ceiling/);
+});
+
+test('roles: the expanded editor wires the same handlers', { skip: available ? false : SKIP_MSG }, async () => {
+  const React = (await import('react')).default;
+  const { RolesView } = await import('../src/roles-view.ts');
+  const calls: string[] = [];
+  const props = rolesProps({
+    editing: 'coder',
+    onAdd: (r: string, m: string) => calls.push(`add:${r}:${m}`),
+    onEnabled: (r: string, v: boolean) => calls.push(`enabled:${r}:${v}`),
+    onBudgetCeiling: (r: string, v: string) => calls.push(`budget:${r}:${v}`),
+  });
+  // Walk the element tree (no DOM): find controls by id and fire their handlers.
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const html = renderToStaticMarkup(React.createElement(RolesView as never, props as never));
+  assert.match(html, /id="roles-add-coder"/);
+  assert.match(html, /id="roles-budget-coder"/);
+  assert.match(html, /id="roles-enabled-coder"/);
+  assert.match(html, /aria-expanded="true"[^>]*>Close</);
+  assert.match(html, /class="role-editor-row"/);
+  const { roleEditor } = await import('../src/roles-view.ts');
+  const tree = roleEditor(CONFIG.assignments[0] as never, true, props.candidates as never, {}, undefined, props as never);
+  const find = (node: unknown, id: string): { props: Record<string, (e: unknown) => void> } | null => {
+    if (node === null || typeof node !== 'object') return null;
+    if (Array.isArray(node)) { for (const n of node) { const f = find(n, id); if (f) return f; } return null; }
+    const el = node as { props?: Record<string, unknown> };
+    if (el.props?.id === id) return el as never;
+    return find(el.props?.children, id);
+  };
+  find(tree, 'roles-add-coder')!.props.onChange!({ target: { value: 'ollama/llama3.1' } });
+  find(tree, 'roles-enabled-coder')!.props.onChange!({ target: { checked: false } });
+  find(tree, 'roles-budget-coder')!.props.onChange!({ target: { value: '5' } });
+  assert.deepEqual(calls, ['add:coder:ollama/llama3.1', 'enabled:coder:false', 'budget:coder:5']);
 });
 
 const RECIPE_SUMMARY = { id: 'free-student', name: 'Free student', tagline: 'Free models first', audience: 'student', costClass: 'free', evidenceDate: '2026-12-11' };

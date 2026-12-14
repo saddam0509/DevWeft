@@ -40,3 +40,10 @@ test('data table lists transitions when shown; empty window says so', SKIP, asyn
   const empty = await render({ ...base, transitions: [] });
   assert.match(empty, /No state changes recorded in this window\./);
 });
+
+test('R-H19: window buttons are quiet status chips; the table toggle is a text button', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/history-view.ts', import.meta.url), 'utf8');
+  assert.match(src, /className: 'history-window ov-chip'/);
+  assert.match(src, /className: 'history-toggle gp-text-button'/);
+});

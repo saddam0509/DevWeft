@@ -27,6 +27,15 @@ test('projects table lists rows, marks active, Switch only on others', SKIP, asy
   assert.match(html, /3 running · 2 awaiting review/);
   assert.equal((html.match(/Switch to project/g) ?? []).length, 1);
   assert.match(html, /Switch to project beta/);
+  // R-H19: Active is coloured text, not a pill; the path is shown home-relative.
+  assert.match(html, /<td data-label="Status" class="ok">Active<\/td>/);
+  assert.doesNotMatch(html, /state-chip/);
+  assert.match(html, /class="ov-muted">Selected</);
+});
+
+test('projects: paths under the home read ~/ with the full path as a tooltip', SKIP, async () => {
+  const html = await render('../src/projects-view.ts', 'ProjectsView', { rows: [{ ...row('a', true), repositoryPath: '/home/u/src/a' }], failure: null });
+  assert.match(html, /title="\/home\/u\/src\/a">~\/src\/a</);
 });
 
 test('projects empty, loading and failure states', SKIP, async () => {
@@ -86,4 +95,40 @@ test('agents: real controller shape with epoch-ms times renders times, not "unkn
   assert.match(html, /<time dateTime="2026-12-13T09:58:00.000Z"/);
   assert.match(html, /<time dateTime="2026-12-13T09:50:00.000Z"/);
   assert.match(html, /Escalated/);
+});
+
+// R-H19: the guide rail language — .label headings over plain content, no boxed panels;
+// running workers as a plain Task | Role | Model | Elapsed | Last activity table.
+test('agents: workers table joins role, model and elapsed from the dashboard agents', SKIP, async () => {
+  const html = await render('../src/agents-view.ts', 'AgentsView', {
+    ...base,
+    agents: [{ taskId: 't1', title: 'x', model: 'omniroute/coding-free-fallback', role: 'coder', state: 'running', startedAt: '2026-12-13T09:45:00Z', attempt: 2 }],
+    supervision: {
+      generatedAt: '',
+      running: [
+        { taskId: 't1', attempt: 2, owner: 'w1', projectId: 'p', lastActivityAt: '2026-12-13T09:58:00Z', idleMs: 120000 },
+        { taskId: 't2', attempt: 1, owner: 'w2', projectId: 'p', lastActivityAt: null, idleMs: null },
+      ],
+      recent: [],
+    },
+  });
+  const heads = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(heads, ['Task', 'Role', 'Model', 'Elapsed', 'Last activity']);
+  assert.match(html, /Coder/);
+  assert.match(html, /omniroute\/coding-free-fallback/);
+  assert.match(html, />15:00</);
+  assert.match(html, /class="ov-label ov-caps"[^>]*>Architect</);
+  assert.match(html, /class="ov-label ov-caps"[^>]*>Running workers</);
+  assert.doesNotMatch(html, /class="panel/, 'no boxed panels on the Workers page');
+});
+
+test('agents: workerRows joins by task id and leaves unknowns null', async () => {
+  const { workerRows } = await import('../src/agents-model.ts');
+  const rows = workerRows(
+    [{ taskId: 'a', attempt: 1, owner: null, projectId: 'p', lastActivityAt: null, idleMs: null }],
+    [{ taskId: 'b', title: '', model: 'm', role: 'coder', state: 'running', startedAt: null, attempt: 1 }],
+  );
+  assert.equal(rows[0]!.role, null);
+  assert.equal(rows[0]!.model, null);
+  assert.equal(rows[0]!.startedAt, null);
 });

@@ -8,7 +8,7 @@ import { projectRowsModel } from './projects-model.ts';
 import { ProjectsView } from './projects-view.ts';
 import { loadSupervision, type Supervision } from './agents-model.ts';
 import { AgentsView } from './agents-view.ts';
-import { DASHBOARD_POLL_MS, isTaskEventRefresh, loadDashboard, type DashboardArchitect } from './dashboard.ts';
+import { DASHBOARD_POLL_MS, isTaskEventRefresh, loadDashboard, type DashboardAgent, type DashboardArchitect } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
 import { loadHistory, type HistoryTransition } from './history-model.ts';
 import { HistoryPanel } from './history-view.ts';
@@ -43,6 +43,7 @@ export function ProjectsPage({ projectId, onSelectProject }: { projectId: string
 
 export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId: string) => void; projectId?: string }) {
   const [architects, setArchitects] = useState<DashboardArchitect[] | null>(null);
+  const [agents, setAgents] = useState<DashboardAgent[]>([]);
   const [supervision, setSupervision] = useState<Supervision | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [failure, setFailure] = useState<FailureState | null>(null);
@@ -64,7 +65,10 @@ export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId
         if (hist.ok) { setHistory(hist.transitions); setHistoryFailure(null); } else setHistoryFailure(hist.failure);
       }
       // Fixture dashboards carry no real lease: never present them as one.
-      if (dash.ok) setArchitects(dash.source === 'live' ? (dash.data.architects ?? []) : []);
+      if (dash.ok) {
+        setArchitects(dash.source === 'live' ? (dash.data.architects ?? []) : []);
+        setAgents(dash.source === 'live' ? dash.data.agents : []);
+      }
       if (sup.ok) {
         setFailure(null);
         setUnavailable(!sup.available);
@@ -97,6 +101,7 @@ export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId
   return (
     <AgentsView
       architects={architects}
+      agents={agents}
       supervision={supervision}
       supervisionUnavailable={unavailable}
       failure={failure}

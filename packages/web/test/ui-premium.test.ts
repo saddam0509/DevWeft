@@ -16,7 +16,7 @@ async function render(element: unknown): Promise<string> {
   return renderToStaticMarkup(element as never);
 }
 
-test('bottom bar shows five primary items plus a More affordance', { skip: available ? false : SKIP_MSG }, async () => {
+test('bottom bar shows four primary areas plus a More affordance (R-H16)', { skip: available ? false : SKIP_MSG }, async () => {
   const React = (await import('react')).default;
   // `.tsx` imports fail under node --test by design; the JSX-free
   // bottom-bar module is the renderable surface instead.
@@ -28,8 +28,8 @@ test('bottom bar shows five primary items plus a More affordance', { skip: avail
   }));
   assert.match(html, /bottom-bar/);
   assert.match(html, /More/);
-  // Five primary buttons + the More button = six nav buttons.
-  assert.equal((html.match(/<button/g) ?? []).length, 6);
+  // Four primary areas + the More button = five nav buttons.
+  assert.equal((html.match(/<button/g) ?? []).length, 5);
 });
 
 test('bottom-bar CSS pins it fixed to the viewport bottom with safe-area padding', () => {
@@ -139,11 +139,10 @@ test('no horizontal page overflow: border-box everywhere, shrinkable main track,
   // at 1440/1024/390; this pins the three CSS rules that guarantee it.
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(styles, /\*,\s*\*::before,\s*\*::after\s*\{\s*box-sizing:\s*border-box/);
-  assert.match(styles, /grid-template-columns:\s*auto minmax\(0,\s*1fr\)/);
-  // First REAL rule: a leading comment quotes an old `.shell-main {`
-  // snippet, so search past the `box-sizing` block.
-  const afterReset = styles.indexOf('box-sizing: border-box;');
-  const mainStart = styles.indexOf('.shell-main {', afterReset);
+  assert.match(styles, /grid-template-columns:\s*224px minmax\(0,\s*1fr\)/);
+  // The base page-column rule (R-H16 block): the one that places it.
+  const mainStart = styles.indexOf('.shell-main {\n  grid-area: main;');
+  assert.ok(mainStart >= 0);
   const mainRule = styles.slice(mainStart, styles.indexOf('}', mainStart));
   assert.match(mainRule, /min-width:\s*0/);
   // No viewport-width sizing on the page column itself.

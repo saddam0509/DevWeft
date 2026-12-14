@@ -86,7 +86,8 @@ test('SkeletonRows loading label sits outside the aria-hidden decoration (M11-02
 test('shell landmarks: header, labelled navs, main (M11-02)', () => {
   const shell = src('shell.tsx');
   assert.match(shell, /<header className="topbar">/);
-  assert.match(shell, /<nav className="sidebar"[^>]*aria-label="Primary"/);
+  // R-H16: the sidebar moved to the JSX-free nav.ts.
+  assert.match(src('nav.ts'), /'nav',\s*\{ className: 'sidebar', 'aria-label': 'Primary' \}/);
   // M12-01: <main> now carries the skip-link target id + tabindex.
   assert.match(shell, /<main id="main-content" className="shell-main"[^>]*>/);
   const bottom = src('bottom-bar.ts');

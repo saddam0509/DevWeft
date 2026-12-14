@@ -1,42 +1,27 @@
-// Section icon table (M9-01 correction 1): JSX-free so the
-// bottom-bar render test can import it under node --test (`.tsx`
-// imports fail there with ERR_UNKNOWN_FILE_EXTENSION — the same
-// constraint plugins-view.ts documents). The shell imports and
-// re-exports this table; the bottom bar uses it directly.
+// Area icon table (M9-01 correction 1; R-H16): JSX-free so the
+// bottom-bar render test can import it under node --test. Only the
+// phone bottom bar and More sheet use icons — the desktop sidebar is
+// text-only per the brand guide's Web UI mock.
 import {
-  Blocks,
-  Bot,
   BookOpen,
-  ClipboardCheck,
+  Bot,
   FolderOpen,
-  Info,
-  KeyRound,
   LayoutDashboard,
   ListTodo,
-  Rocket,
   ScrollText,
   Server,
   Settings,
-  Sparkles,
-  Users,
   type LucideIcon,
 } from 'lucide-react';
-import type { SectionId } from './sections.ts';
+import type { AreaId } from './sections.ts';
 
-export const SECTION_ICONS: Record<SectionId, LucideIcon> = {
-  dashboard: LayoutDashboard,
+export const AREA_ICONS: Record<AreaId, LucideIcon> = {
+  overview: LayoutDashboard,
   projects: FolderOpen,
+  'tasks-reviews': ListTodo,
   agents: Bot,
-  tasks: ListTodo,
   providers: Server,
-  setup: Rocket,
-  roles: Users,
-  vault: KeyRound,
-  recipes: BookOpen,
-  logs: ScrollText,
-  approvals: ClipboardCheck,
-  skills: Sparkles,
-  plugins: Blocks,
+  knowledge: BookOpen,
+  activity: ScrollText,
   settings: Settings,
-  about: Info,
 };

@@ -19,26 +19,27 @@ body {
   font-family: var(--font-sans);
   background: var(--bg-base);
   color: var(--text-primary);
-  line-height: 1.5;
+  /* DESIGN §04 / brand guide app body: 14/22. */
+  font-size: 14px;
+  line-height: 22px;
 }
 
 h1, h2, h3 {
   line-height: 1.25;
 }
 
-/* Page titles (correction 1): 28/600. */
+/* Page titles at the guide mock's scale (.workspace h3, ~24px), directly under the eyebrow. */
 .page-title, .panel > h2, .tasks-panel > h2 {
-  font-size: var(--text-page);
+  font-size: 24px;
+  line-height: 32px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.03em;
   margin: 0 0 var(--space-2);
 }
 
-/* Section labels (correction 1): small uppercase, letterspaced, dim. */
+/* Section labels (guide .label): mono 12/18, uppercase, muted. */
 .section-label {
-  font-size: var(--text-section);
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font: 12px/18px var(--font-mono);
   text-transform: uppercase;
   color: var(--text-muted);
   margin: 0 0 var(--space-1);
@@ -100,35 +101,21 @@ input, select {
    layer, no backdrop frost. Gradients stay in marketing artwork and
    selected brand details, never the product surface. */
 
-/* Glass panels (correction 1 history): flat --bg-surface fill with a
-   1 px hairline, 16 px radius, soft shadow and top-edge highlight. */
-.panel {
-  position: relative;
-  z-index: 1;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-panel), inset 0 1px 0 var(--edge-highlight);
-  padding: var(--space-2);
-  margin: var(--space-2) 0;
-  transition: transform var(--dur-med) var(--ease-out);
-}
-
-.panel:hover {
-  transform: translateY(-2px);
-}
-
+/* .panel, table, th/td: see the R-H16 guide shell block at the end. */
 .tasks, .events {
   list-style: none;
   padding: 0;
 }
 
+/* List rows as guide table rows (R-H16): 10 px rows, hairline rule. */
 .tasks li {
-  margin: 0.4rem 0;
   display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
   flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .log-viewport {
@@ -226,16 +213,6 @@ table {
   margin: 0.5rem 0;
 }
 
-th, td {
-  border: 1px solid var(--border-hairline);
-  padding: 0.35rem 0.7rem;
-  text-align: left;
-}
-
-tbody tr:nth-child(even) {
-  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
-}
-
 /* Plugin approvals (M8-03): detail text and warnings are inert data;
    the warning is labelled in words, never colour alone. */
 .plugin-detail {
@@ -325,38 +302,14 @@ tbody tr:nth-child(even) {
   /* minmax(0, 1fr): the main track may shrink below its content's
      min-content width, so wide children (tables, stat rows) scroll
      inside their own containers instead of widening the page. */
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
+  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-rows: 56px 1fr;
   grid-template-areas:
     "topbar topbar"
     "sidebar main";
   min-height: 100vh;
   position: relative;
   z-index: 1;
-}
-
-.app-shell[data-sidebar="collapsed"] {
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
-.topbar {
-  grid-area: topbar;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-hairline);
-  position: sticky;
-  top: 0;
-  z-index: 30;
-}
-
-.topbar h1 {
-  font-size: 1.25rem;
-  margin: 0;
-  letter-spacing: 0.01em;
 }
 
 /* Project registration form (m12 task 1.1): wraps within the
@@ -387,94 +340,6 @@ tbody tr:nth-child(even) {
   flex-basis: 100%;
   margin: 0;
   color: var(--state-failed);
-}
-
-.connection-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.2rem 0.6rem;
-  border: 1px solid var(--border-hairline);
-  border-radius: 999px;
-  background: var(--bg-surface);
-  font-size: 0.85rem;
-}
-
-.connection-pill[data-state="online"] {
-  color: var(--state-done);
-  border-color: var(--state-done);
-}
-
-.connection-pill[data-state="unreachable"] {
-  color: var(--state-failed);
-  border-color: var(--state-failed);
-}
-
-.connection-pill[data-state="checking"] {
-  color: var(--text-muted);
-}
-
-.sidebar {
-  grid-area: sidebar;
-  width: 248px;
-  border-right: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
-  padding: var(--space-2) var(--space-1);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  position: sticky;
-  top: 49px;
-  height: calc(100vh - 49px);
-  overflow-y: auto;
-  /* Correction 1: the collapse animates width. */
-  transition: width var(--dur-med) var(--ease-out);
-}
-
-.sidebar[data-collapsed="true"] {
-  width: 64px;
-}
-
-.sidebar .nav-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  width: 100%;
-  text-align: left;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  padding: 0.45rem 0.6rem;
-  color: var(--text-primary);
-}
-
-.sidebar .nav-item:hover {
-  background: var(--bg-surface);
-  border-color: var(--border-hairline);
-}
-
-.sidebar .nav-item[aria-current="page"] {
-  background: var(--bg-surface);
-  border-color: var(--border-hairline);
-  font-weight: 700;
-  box-shadow: inset 3px 0 0 var(--accent-2);
-}
-
-.sidebar[data-collapsed="true"] .nav-label {
-  display: none;
-}
-
-.sidebar .collapse-toggle {
-  margin-top: auto;
-}
-
-.shell-main {
-  grid-area: main;
-  padding: var(--space-2);
-  max-width: 1440px;
-  width: 100%;
-  min-width: 0;
-  margin: 0 auto;
 }
 
 .bottom-bar {
@@ -932,15 +797,16 @@ tbody tr:nth-child(even) {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.25rem 0.7rem;
-  border-radius: 999px;
-  font-size: 0.85rem;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
 }
 
+/* Selected like the guide's nav item: raised fill, link colour. */
 .filter-chip[aria-pressed="true"] {
-  background: var(--accent-1);
-  border-color: transparent;
-  color: #ffffff;
+  background: var(--bg-raised);
+  border-color: var(--link);
+  color: var(--link);
   font-weight: 600;
 }
 
@@ -970,15 +836,6 @@ tbody tr:nth-child(even) {
 .tasks-table {
   width: 100%;
   border-collapse: collapse;
-}
-
-.tasks-table th {
-  font-size: var(--text-section);
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  border-bottom: 1px solid var(--border-hairline);
 }
 
 .task-row {
@@ -1192,13 +1049,6 @@ tbody tr:nth-child(even) {
   position: relative;
 }
 
-.project-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-weight: 600;
-}
-
 .project-trigger-label {
   max-width: 12rem;
   overflow: hidden;
@@ -1260,12 +1110,6 @@ tbody tr:nth-child(even) {
 
 .item-check-empty {
   opacity: 0;
-}
-
-.palette-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
 }
 
 .palette-kbd {
@@ -1390,7 +1234,7 @@ tbody tr:nth-child(even) {
      safe-area inset; five primary items + More. */
   .bottom-bar {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     position: fixed;
     left: 0;
     right: 0;
@@ -1471,14 +1315,6 @@ tbody tr:nth-child(even) {
      (connection pill, theme toggle) inside `.header-overflow`, and a
      descendant selector would hide them there too. */
   .topbar > .connection-pill {
-    display: none;
-  }
-
-  .topbar > .palette-trigger {
-    display: none;
-  }
-
-  .topbar > .theme-toggle {
     display: none;
   }
 
@@ -1981,27 +1817,6 @@ tbody tr:nth-child(even) {
    existing tokens.css tokens — no new hex, no second palette. The
    reduced-motion block above already freezes every transition here. */
 
-.nav-group {
-  display: contents;
-}
-
-.nav-group-heading {
-  margin: var(--space-2) 0 var(--space-1);
-  padding: 0 var(--space-1);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  border-top: 1px solid var(--border-hairline);
-  padding-top: var(--space-2);
-}
-
-.sidebar .nav-group-heading:first-of-type {
-  border-top: none;
-  padding-top: 0;
-}
-
 .overview-refresh {
   color: var(--text-muted);
   margin: 0 0 var(--space-2);
@@ -2158,7 +1973,7 @@ button.stat-tile-button {
 .architect-status.state-waiting { color: var(--state-waiting); }
 
 /* R-H05 tasks table */
-.tasks-table td { padding: 0.35rem 0.5rem; white-space: nowrap; }
+.tasks-table td { white-space: nowrap; }
 .tasks-table .task-id { font-family: var(--font-mono, ui-monospace, monospace); }
 .tasks-table .task-title {
   width: 100%;
@@ -2229,7 +2044,6 @@ button.stat-tile-button {
 
 /* R-H12 polish */
 .events .event-sep { color: var(--text-muted); margin: 0 0.25rem; }
-.shell-main > .overview-eyebrow { margin-bottom: var(--space-1); }
 
 /* R-H13 conversation */
 .conversation-log { list-style: none; margin: 0 0 var(--space-3, 12px); padding: 0; max-height: 18rem; overflow-y: auto; }
@@ -2248,3 +2062,231 @@ button.stat-tile-button {
 .conversation-count { font-size: 0.8125rem; color: var(--text-muted); }
 .conversation-actions button { min-height: 32px; padding: 4px 16px; border: 1px solid var(--state-running); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .conversation-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* R-H16 guide shell: the brand guide §03 Web UI mock (guide.css
+   .mockbar .nav .workspace .eyebrow .label .panel table th td) mapped
+   onto the app tokens. DESIGN §04: 56 px top bar, 224 px nav, 24 px
+   workspace padding, 6 px controls / 10 px panels, 13 px tables. */
+.topbar {
+  grid-area: topbar;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: 0 var(--space-4);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: 13px;
+  color: var(--text-secondary);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+/* Crumb and actions share the slack so the status sits centred. */
+.topbar-crumb, .topbar-actions {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.topbar-actions { justify-content: flex-end; gap: var(--space-1); }
+
+.topbar h1 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.crumb-sep { color: var(--text-muted); }
+
+/* Quiet text buttons: no border row, as in the mockbar. */
+.project-trigger, .palette-trigger, .theme-toggle, .header-overflow > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.project-trigger { padding-left: 2px; font-weight: 500; }
+
+.project-trigger:hover, .palette-trigger:hover, .theme-toggle:hover, .header-overflow > button:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.palette-kbd { border-bottom-width: 1px; background: transparent; }
+
+.topbar form.project-register-form { order: 10; padding-bottom: var(--space-3); }
+
+.connection-pill {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.connection-pill[data-state="online"] { color: var(--state-done); }
+.connection-pill[data-state="unreachable"] { color: var(--state-failed); }
+
+.sidebar {
+  grid-area: sidebar;
+  width: 224px;
+  padding: var(--space-4) var(--space-3);
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-hairline);
+  position: sticky;
+  top: 56px;
+  height: calc(100vh - 56px);
+  overflow-y: auto;
+}
+
+.sidebar .nav-label {
+  margin: 0 0 var(--space-3);
+  padding: 0 10px;
+  font: 12px/1.5 var(--font-mono);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sidebar .nav-item {
+  display: block;
+  width: 100%;
+  margin-bottom: 3px;
+  padding: 9px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.sidebar .nav-item:hover { color: var(--text-primary); }
+
+.sidebar .nav-item.selected {
+  background: var(--bg-raised);
+  color: var(--link);
+  border-left-color: var(--link);
+}
+
+.shell-main {
+  grid-area: main;
+  padding: var(--space-6);
+  width: 100%;
+  min-width: 0;
+}
+
+.page-eyebrow {
+  margin: 0 0 var(--space-1);
+  font: 600 12px/1.6 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  /* Inside the app the guide mock's "PROJECT / OVERVIEW" is a quiet muted label, not the marketing cyan. */
+  color: var(--text-muted);
+}
+
+.area-tabs {
+  display: flex;
+  gap: var(--space-5);
+  margin: 0 0 var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+  overflow-x: auto;
+}
+
+.area-tab {
+  flex: none;
+  margin-bottom: -1px;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.area-tab:hover { color: var(--text-primary); }
+
+.area-tab[aria-current="page"] {
+  color: var(--link);
+  border-bottom-color: var(--link);
+}
+
+.panel {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  padding: var(--space-5);
+  margin: var(--space-4) 0;
+}
+
+/* A page's outer panel is the workspace itself (guide .workspace):
+   title and content sit on the canvas; nested panels keep the frame. */
+.shell-main > .panel, .shell-main > div > .panel {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin-top: 0;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+
+th, td {
+  padding: 10px;
+  border-bottom: 1px solid var(--border-hairline);
+  text-align: left;
+}
+
+th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* Status as the guide's .status: neutral hairline, coloured mono
+   text; inside tables the plain coloured word (.run .rev .wait .ok). */
+.state-chip[class] {
+  border-color: var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 3px 8px;
+  font: 500 12px/1.5 var(--font-mono);
+}
+
+td .state-chip[class] {
+  border: 0;
+  padding: 0;
+  font: inherit;
+}
+
+.run { color: var(--state-running); }
+.rev { color: var(--state-review); }
+.wait { color: var(--state-waiting); }
+.ok { color: var(--state-done); }
+
+@media (max-width: 720px) {
+  .app-shell { grid-template-columns: 1fr; grid-template-rows: 56px 1fr; }
+  .topbar { flex-wrap: nowrap; padding: 0 var(--space-3); }
+  .topbar-actions { display: none; }
+  .bottom-bar .nav-item span { line-height: 1.15; text-align: center; }
+  .topbar > .connection-pill { display: none; }
+  .shell-main { padding-top: var(--space-4); }
+  th, td { border-bottom: 0; padding: 0.15rem 0; }
+}
+

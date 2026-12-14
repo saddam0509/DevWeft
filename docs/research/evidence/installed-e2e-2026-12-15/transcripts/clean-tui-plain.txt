@@ -1,0 +1,120 @@
+queue-reconciled 1 {"classification":"complete","taskIds":[],"reasons":[],"groups":{}}
+leadership.configured 2 {"candidateIds":null,"minHoldMs":300000,"leaseTtlMs":60000}
+leadership.vacant 3 {"formerHolder":null,"formerToken":null,"reasons":{"omniroute/coding-free-fallback":["training-consent-missing"]}}
+transition 4 {"from":"draft","to":"ready","reason":"draft-complete"}
+no-eligible-candidate 5 {"reasons":["training-consent-missing"],"candidateCount":1}
+queue-reconciled 6 {"classification":"quota","taskIds":["t1"],"reasons":["t1: training-consent-missing"],"groups":{"quota":{"taskIds":["t1"],"reasons":["t1: training-consent-missing"]}}}
+onboarding-choice 7 {"choice":"skip","outcome":"skipped"}
+no-eligible-candidate 8 {"reasons":["training-consent-missing"],"candidateCount":1,"role":"coder"}
+no-eligible-candidate 9 {"reasons":["training-consent-missing"],"candidateCount":1,"role":"coder"}
+no-eligible-candidate 10 {"reasons":["training-consent-missing"],"candidateCount":1,"role":"coder"}
+leadership.acquired 11 {"holder":"omniroute/coding-free-fallback","token":1,"reason":"acquired"}
+transition 12 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+queue-reconciled 13 {"classification":"inactivity","taskIds":["t1"],"reasons":["task t1 is leased"],"groups":{"inactivity":{"taskIds":["t1"],"reasons":["task t1 is leased"]}}}
+transition 14 {"from":"leased","to":"running"}
+attempt-launched 15 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":567211}
+queue-reconciled 16 {"classification":"inactivity","taskIds":["t1"],"reasons":["task t1 is running"],"groups":{"inactivity":{"taskIds":["t1"],"reasons":["task t1 is running"]}}}
+leadership.transferred 17 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":1,"toToken":2,"reason":"lease-expired"}
+attempt-exited 18 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+transition 19 {"from":"running","to":"retryable","reason":"exited-without-report"}
+queue-reconciled 20 {"classification":"recoverable-failure","taskIds":["t1"],"reasons":["task t1 is retryable with attempts remaining"],"groups":{"recoverable-failure":{"taskIds":["t1"],"reasons":["task t1 is retryable with attempts remaining"]}}}
+transition 21 {"from":"retryable","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":2}
+transition 22 {"from":"leased","to":"running"}
+attempt-launched 23 {"token":2,"attempt":2,"owner":"omniroute/coding-free-fallback","pid":568740}
+queue-reconciled 24 {"classification":"inactivity","taskIds":["t1"],"reasons":["task t1 is running"],"groups":{"inactivity":{"taskIds":["t1"],"reasons":["task t1 is running"]}}}
+leadership.transferred 25 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":2,"toToken":3,"reason":"lease-expired"}
+attempt-exited 26 {"token":2,"attempt":2,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+transition 27 {"from":"running","to":"retryable","reason":"exited-without-report"}
+queue-reconciled 28 {"classification":"recoverable-failure","taskIds":["t1"],"reasons":["task t1 is retryable with attempts remaining"],"groups":{"recoverable-failure":{"taskIds":["t1"],"reasons":["task t1 is retryable with attempts remaining"]}}}
+transition 29 {"from":"retryable","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":3}
+transition 30 {"from":"leased","to":"running"}
+attempt-launched 31 {"token":3,"attempt":3,"owner":"omniroute/coding-free-fallback","pid":569795}
+queue-reconciled 32 {"classification":"inactivity","taskIds":["t1"],"reasons":["task t1 is running"],"groups":{"inactivity":{"taskIds":["t1"],"reasons":["task t1 is running"]}}}
+leadership.transferred 33 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":3,"toToken":4,"reason":"lease-expired"}
+leadership.transferred 34 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":4,"toToken":5,"reason":"lease-expired"}
+leadership.transferred 35 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":5,"toToken":6,"reason":"lease-expired"}
+transition 36 {"from":"running","to":"awaiting-review"}
+review-queued 37 {"branch":"task/t1-t1"}
+queue-reconciled 38 {"classification":"awaiting-review","taskIds":["t1"],"reasons":["task t1 awaits review"],"groups":{"awaiting-review":{"taskIds":["t1"],"reasons":["task t1 awaits review"]}}}
+attempt-exited 39 {"token":3,"attempt":3,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+queue-blocker 40 {"classification":"unresolved-dependencies","dependencies":[{"id":"t1","status":"awaiting-review"}]}
+transition 41 {"from":"draft","to":"ready","reason":"draft-complete"}
+transition 42 {"from":"draft","to":"ready","reason":"draft-complete"}
+transition 43 {"from":"draft","to":"ready","reason":"draft-complete"}
+transition 44 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 45 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 46 {"from":"leased","to":"running"}
+attempt-launched 47 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":572794}
+transition 48 {"from":"leased","to":"running"}
+attempt-launched 49 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":572834}
+queue-reconciled 50 {"classification":"inactivity","taskIds":["t1","t2","t3","t4","t5"],"reasons":["task t3 is running","task t4 is running"],"groups":{"awaiting-review":{"taskIds":["t1"],"reasons":["task t1 awaits review"]},"unresolved-dependencies":{"taskIds":["t2"],"reasons":["t2 depends on t1 (awaiting-review)"]},"inactivity":{"taskIds":["t3","t4"],"reasons":["task t3 is running","task t4 is running"]}}}
+leadership.transferred 51 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":6,"toToken":7,"reason":"lease-expired"}
+leadership.transferred 52 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":7,"toToken":8,"reason":"lease-expired"}
+transition 53 {"from":"running","to":"awaiting-review"}
+review-queued 54 {"branch":"task/t3-t3"}
+transition 55 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 56 {"from":"leased","to":"running"}
+attempt-launched 57 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":575107}
+queue-reconciled 58 {"classification":"inactivity","taskIds":["t1","t2","t3","t4","t5"],"reasons":["task t4 is running","task t5 is running"],"groups":{"awaiting-review":{"taskIds":["t1","t3"],"reasons":["task t1 awaits review","task t3 awaits review"]},"unresolved-dependencies":{"taskIds":["t2"],"reasons":["t2 depends on t1 (awaiting-review)"]},"inactivity":{"taskIds":["t4","t5"],"reasons":["task t4 is running","task t5 is running"]}}}
+attempt-exited 59 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+leadership.transferred 60 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":8,"toToken":9,"reason":"lease-expired"}
+transition 61 {"from":"running","to":"awaiting-review"}
+review-queued 62 {"branch":"task/t4-t4"}
+queue-reconciled 63 {"classification":"inactivity","taskIds":["t1","t2","t3","t4","t5"],"reasons":["task t5 is running"],"groups":{"awaiting-review":{"taskIds":["t1","t3","t4"],"reasons":["task t1 awaits review","task t3 awaits review","task t4 awaits review"]},"unresolved-dependencies":{"taskIds":["t2"],"reasons":["t2 depends on t1 (awaiting-review)"]},"inactivity":{"taskIds":["t5"],"reasons":["task t5 is running"]}}}
+attempt-exited 64 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+leadership.transferred 65 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":9,"toToken":10,"reason":"lease-expired"}
+leadership.transferred 66 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":10,"toToken":11,"reason":"lease-expired"}
+transition 67 {"from":"running","to":"awaiting-review"}
+review-queued 68 {"branch":"task/t5-t5"}
+queue-reconciled 69 {"classification":"awaiting-review","taskIds":["t1","t2","t3","t4","t5"],"reasons":["task t1 awaits review","task t3 awaits review","task t4 awaits review","task t5 awaits review"],"groups":{"awaiting-review":{"taskIds":["t1","t3","t4","t5"],"reasons":["task t1 awaits review","task t3 awaits review","task t4 awaits review","task t5 awaits review"]},"unresolved-dependencies":{"taskIds":["t2"],"reasons":["t2 depends on t1 (awaiting-review)"]}}}
+attempt-exited 70 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+transition 71 {"from":"draft","to":"ready","reason":"retry-follow-up"}
+transition 72 {"from":"awaiting-review","to":"rejected","reason":"request-changes"}
+task-command 73 {"command":"request-changes","from":"awaiting-review","to":"rejected","reason":"R-K20: please expand the README API examples with a multiply example.","followUpId":"t3-r1"}
+transition 74 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 75 {"from":"leased","to":"running"}
+attempt-launched 76 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":578379}
+queue-reconciled 77 {"classification":"inactivity","taskIds":["t1","t2","t3-r1","t4","t5"],"reasons":["task t3-r1 is running"],"groups":{"awaiting-review":{"taskIds":["t1","t4","t5"],"reasons":["task t1 awaits review","task t4 awaits review","task t5 awaits review"]},"unresolved-dependencies":{"taskIds":["t2"],"reasons":["t2 depends on t1 (awaiting-review)"]},"inactivity":{"taskIds":["t3-r1"],"reasons":["task t3-r1 is running"]}}}
+leadership.transferred 78 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":11,"toToken":12,"reason":"lease-expired"}
+transition 79 {"from":"awaiting-review","to":"reviewed"}
+review-recorded 80 {"verdict":"pass","reviewer":"cli","notes":null}
+transition 81 {"from":"draft","to":"ready","reason":"draft-complete"}
+transition 82 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 83 {"from":"leased","to":"running"}
+attempt-launched 84 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":578908}
+queue-reconciled 85 {"classification":"inactivity","taskIds":["t1","t2","t3-r1","t4","t5"],"reasons":["task t2 is running","task t3-r1 is running"],"groups":{"awaiting-review":{"taskIds":["t1","t4","t5"],"reasons":["task t1 awaits review","task t4 awaits review","task t5 awaits review"]},"inactivity":{"taskIds":["t2","t3-r1"],"reasons":["task t2 is running","task t3-r1 is running"]}}}
+leadership.transferred 86 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":12,"toToken":13,"reason":"lease-expired"}
+transition 87 {"from":"reviewed","to":"integrated"}
+queue-reconciled 88 {"classification":"inactivity","taskIds":["t1","t2","t3-r1","t4","t5"],"reasons":["task t2 is running","task t3-r1 is running"],"groups":{"inactivity":{"taskIds":["t2","t3-r1"],"reasons":["task t2 is running","task t3-r1 is running"]},"awaiting-review":{"taskIds":["t4","t5"],"reasons":["task t4 awaits review","task t5 awaits review"]}}}
+transition 89 {"from":"running","to":"awaiting-review"}
+review-queued 90 {"branch":"task/t3-r1-t3-r1"}
+queue-reconciled 91 {"classification":"inactivity","taskIds":["t1","t2","t3-r1","t4","t5"],"reasons":["task t2 is running"],"groups":{"inactivity":{"taskIds":["t2"],"reasons":["task t2 is running"]},"awaiting-review":{"taskIds":["t3-r1","t4","t5"],"reasons":["task t3-r1 awaits review","task t4 awaits review","task t5 awaits review"]}}}
+attempt-exited 92 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+leadership.transferred 93 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":13,"toToken":14,"reason":"lease-expired"}
+transition 94 {"from":"draft","to":"ready","reason":"draft-complete"}
+transition 95 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 96 {"from":"leased","to":"running"}
+attempt-launched 97 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":580723}
+queue-reconciled 98 {"classification":"inactivity","taskIds":["t1","t2","t3-r1","t4","t5","t6"],"reasons":["task t2 is running","task t6 is running"],"groups":{"inactivity":{"taskIds":["t2","t6"],"reasons":["task t2 is running","task t6 is running"]},"awaiting-review":{"taskIds":["t3-r1","t4","t5"],"reasons":["task t3-r1 awaits review","task t4 awaits review","task t5 awaits review"]}}}
+leadership.transferred 99 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":14,"toToken":15,"reason":"lease-expired"}
+attempt-exited 100 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":null,"reason":"killed"}
+transition 101 {"from":"running","to":"cancelled","reason":"owner-cancel"}
+task-command 102 {"command":"cancel","from":"running","to":"cancelled"}
+queue-reconciled 103 {"classification":"inactivity","taskIds":["t1","t2","t3-r1","t4","t5"],"reasons":["task t2 is running"],"groups":{"inactivity":{"taskIds":["t2"],"reasons":["task t2 is running"]},"awaiting-review":{"taskIds":["t3-r1","t4","t5"],"reasons":["task t3-r1 awaits review","task t4 awaits review","task t5 awaits review"]}}}
+transition 104 {"from":"running","to":"awaiting-review"}
+review-queued 105 {"branch":"task/t2-t2"}
+queue-reconciled 106 {"classification":"awaiting-review","taskIds":["t1","t2","t3-r1","t4","t5"],"reasons":["task t2 awaits review","task t3-r1 awaits review","task t4 awaits review","task t5 awaits review"],"groups":{"awaiting-review":{"taskIds":["t2","t3-r1","t4","t5"],"reasons":["task t2 awaits review","task t3-r1 awaits review","task t4 awaits review","task t5 awaits review"]}}}
+attempt-exited 107 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","code":0,"reason":"completed"}
+leadership.transferred 108 {"fromHolder":"omniroute/coding-free-fallback","toHolder":"omniroute/coding-free-fallback","fromToken":15,"toToken":16,"reason":"lease-expired"}
+transition 109 {"from":"draft","to":"ready","reason":"retry-follow-up"}
+task-command 110 {"command":"retry","from":"cancelled","to":"ready","followUpId":"t6-r1"}
+transition 111 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 112 {"from":"leased","to":"running"}
+attempt-launched 113 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":583463}
+queue-reconciled 114 {"classification":"inactivity","taskIds":["t1","t2","t3-r1","t4","t5","t6-r1"],"reasons":["task t6-r1 is running"],"groups":{"awaiting-review":{"taskIds":["t2","t3-r1","t4","t5"],"reasons":["task t2 awaits review","task t3-r1 awaits review","task t4 awaits review","task t5 awaits review"]},"inactivity":{"taskIds":["t6-r1"],"reasons":["task t6-r1 is running"]}}}
+transition 115 {"from":"draft","to":"ready","reason":"draft-complete"}
+transition 116 {"from":"ready","to":"leased","reason":"eligible:omniroute/coding-free-fallback","attempt":1}
+transition 117 {"from":"leased","to":"running"}
+attempt-launched 118 {"token":1,"attempt":1,"owner":"omniroute/coding-free-fallback","pid":583629}
+queue-reconciled 119 {"classification":"inactivity","taskIds":["t1","t2","t3-r1","t4","t5","t6-r1","t7"],"reasons":["task t6-r1 is running","task t7 is running"],"groups":{"awaiting-review":{"taskIds":["t2","t3-r1","t4","t5"],"reasons":["task t2 awaits review","task t3-r1 awaits review","task t4 awaits review","task t5 awaits review"]},"inactivity":{"taskIds":["t6-r1","t7"],"reasons":["task t6-r1 is running","task t7 is running"]}}}
+transition-refused 120 {"from":"running","to":"running","reason":"edit refused: task t7 is running; only draft, ready or blocked tasks can be edited"}

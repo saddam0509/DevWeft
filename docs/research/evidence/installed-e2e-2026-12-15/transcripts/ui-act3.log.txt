@@ -1,0 +1,20 @@
+t3 request-changes confirmed
+t1 pass done
+t1: no integrate button; buttons=demo | Search / commands
+⌘K
+Shortcut: Control or Command plus K | Light | Overview | Projects | Tasks & reviews | Agents | Providers | Knowledge | Activity | Settings | All
+6 | ?
+Awaiting review
+2 | -
+Draft
+1 | x
+Rejected
+1 | v
+Reviewed
+1 | >
+Running
+1 | New task | t1 | ⋯ | t2 | ⋯ | t3 | ⋯ | t3-r1 | ⋯ | t4 | ⋯ | t5 | ⋯ | ×
+06-providers: ok
+07-agents: ok
+08-activity: ok
+knowledge multiply results section: edge search QUERY KIND All kinds doc spec adr task code Search  No matches for “multiply”  Try different words, or widen the kind filter.  85 new events

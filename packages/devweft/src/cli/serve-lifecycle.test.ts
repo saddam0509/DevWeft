@@ -88,7 +88,7 @@ function taskOf(result: { body: unknown }): Record<string, unknown> {
 }
 
 function errorOf(result: { body: unknown }): { code: string; message: string } {
-  return ((bodyOf(result).error ?? {}) as { code?: string; message?: string });
+  return ((bodyOf(result).error ?? {}) as { code: string; message: string });
 }
 
 test('R-N01 API: cancel/hold/release-hold/edit envelopes + audit events', async () => {

@@ -18,7 +18,7 @@ Roles: Claude is lead architect, planner, coordinator and reviewer. Agent Manage
 
 ## Continuous development (standing owner mandate)
 
-The owner authorises continuous autonomous development across all approved milestones while the active lease holder leads. This is a standing instruction for every eligible architect (Claude primary; Codex backup; native Grok tertiary). Cursor is retired from the active roster.
+The owner authorises continuous autonomous development across all approved milestones while the active lease holder leads. This is a standing instruction for every eligible architect (Claude primary; Codex backup; native Grok tertiary; Gemini CLI fourth, then back to Claude. Codex and Grok have no usage limit, per the owner on 2026-12-15). Cursor is retired from the active roster.
 
 - **Cycle without pause:** plan → specify (OpenSpec) → delegate → implement → test → review → correct → approve → integrate → commit → push (never force) → update documentation → select next eligible task. Start the next cycle immediately. Do not stop after a task, milestone, worker report, green tests, docs update, infrastructure fix, context compaction, or an unrelated owner-action blocker.
 - **Do not ask** for routine approval to commit, push, continue, open the next milestone, or implement an already approved requirement. Those operations are authorised on the integration branch (`docs/foundation`) within existing Git/security policy.

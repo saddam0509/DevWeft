@@ -2,7 +2,7 @@
 
 ### 2026-12-15 (01:55) — Phase U unattended run: review queue for whoever holds the lease
 
-The owner is away and asked for continuous development. If Claude's quota ends, the watchdog fails over after 180 s. Codex is quota-limited until 2026-12-19 11:40, so native Grok (`architect-backup-grok`) is the next eligible architect. Whoever holds the lease continues from here.
+The owner is away and asked for continuous development. If Claude's quota ends, the watchdog fails over after 180 s. Failover order (owner, 2026-12-15): Codex → Grok → Gemini CLI → back to Claude. The owner says Codex and Grok have no usage limit, so the stale Codex 'quota' classification (reset 2026-12-19) is wrong; R-N21 makes them quota-exempt. Gemini needs OA-37. Whoever holds the lease continues from here.
 
 - **Source:**
   - [owner feedback and decisions](docs/requirements/OWNER-UI-FEEDBACK-2026-12-15.md), which are binding;

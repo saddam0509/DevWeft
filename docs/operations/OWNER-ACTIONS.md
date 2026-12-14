@@ -39,6 +39,8 @@ Items only the owner can decide ([ADR-039](../decisions/ADR-039-DEVELOPMENT-OPER
 | OA-34 | Set disk-space budgets per install profile (Essential, Student, Professional, Educator). | Product limit | R-Q05 | Open (ecosystem brief §15, 2026-12-14) |
 | OA-35 | Choose free hosting for the registry and accept the provider terms (brief suggests GitHub Releases). | External service, terms | R-Q06 | Open (ecosystem brief §15, 2026-12-14) |
 | OA-36 | Approve content licences: brief suggests Apache-2.0 core, CC BY 4.0 lessons, MIT/Apache-2.0 sample code, CC0 data. | Licensing | R-Q07 | Open (ecosystem brief §15, 2026-12-14) |
+| OA-37 | Install Gemini CLI and sign in: `npm install -g @google/gemini-cli`, then run `gemini` once and complete the Google sign-in. Then, in Agent Manager, create the `architect-backup-gemini` session (tool gemini, cwd the repo). | Install plus a credential sign-in (owner only) | Gemini as the 4th backup architect (R-N21) | Open |
+| OA-38 | Restart the DevWeft watchdog so it loads R-N17 (fail-closed wrong-model checks) and, after it merges, R-N21: Ctrl-C in the `devweft-watchdog` terminal, then `python3 scripts/ops/devweft_watchdog.py run`. The architect's restart attempt was blocked by the permission classifier. | Stopping a long-running owner process | Automatic wrong-model protection; Gemini failover | Open |
 
 Core rule, 2026-12-10: the owner pre-approved the open owner actions so that development never stops. The rule excludes paid spend, history rewrite (OA-5), `main` or ruleset changes (OA-4), paid code signing (part of OA-9), and running acceptance with the owner's real accounts (OA-11, OA-15, OA-17). New dependencies are pinned exactly and their licences recorded in the technology register.
 

@@ -1,4 +1,4 @@
-// Settings › Local models view (R-N05, DW-018; ADR-021/023/019): the
+// Settings area › Local models section (R-N05, DW-018; ADR-021/023/019): the
 // recommendations table from `GET /v1/local-models` (model, fit,
 // quantisation, context, tool support, why) plus text-only install
 // guidance. A row is marked recommended only when it fits this device
@@ -12,6 +12,7 @@ import {
   isRecommended,
   parseLocalModels,
   whyLine,
+  LOCAL_MODELS_NONE_FOUND,
   LOCAL_MODELS_INSTALL_HOW,
   LOCAL_MODELS_INSTALL_NOTE,
   type LocalModelRowView,
@@ -48,7 +49,8 @@ export function LocalModelsView() {
   const refresh = () => setNonce((n) => n + 1);
 
   return (
-    <div className="sec-view">
+    <section className="settings-page sec-view" aria-labelledby="local-models-heading" aria-label="Local models">
+      <h2 id="local-models-heading" className="page-title">Local models</h2>
       <div className="ov-entry" role="region" aria-label="Local model recommendations">
         <h3 className="ov-label ov-caps">Recommendations</h3>
         {state.kind === 'loading' ? (
@@ -64,7 +66,7 @@ export function LocalModelsView() {
             <button type="button" onClick={refresh}>Retry</button>
           </>
         ) : state.rows.length === 0 ? (
-          <p className="ov-muted">No local models to show.</p>
+          <p className="ov-muted">{LOCAL_MODELS_NONE_FOUND}</p>
         ) : (
           <>
             {state.rows.some((row) => isRecommended(row)) ? null : (
@@ -100,6 +102,6 @@ export function LocalModelsView() {
         <p>{LOCAL_MODELS_INSTALL_NOTE}</p>
         <p className="ov-muted">{LOCAL_MODELS_INSTALL_HOW}</p>
       </div>
-    </div>
+    </section>
   );
 }

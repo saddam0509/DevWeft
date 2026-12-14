@@ -4,7 +4,7 @@
 
 ### Requirement: Settings Security shows remote-access state and policy
 
-Settings SHALL open a Security tab showing the remote-access state from `GET /v1/remote/access` (off by default, never public) and a read-only policy summary — spend policy, sandbox level, approval default — from existing config/doctor/device data, with explicit loading, failure and not-admitted states. (DW-019, DW-023; ADR-027, ADR-018, ADR-019)
+Settings SHALL open a Security section (a real Settings-area tab, eyebrow `SETTINGS / SECURITY`, no in-section strip) showing remote-access state from `GET /v1/remote/access` (off by default, never public) and a read-only policy summary (spend, sandbox, approval), with explicit loading/failure/not-admitted states. (DW-019, DW-023; ADR-027, ADR-018, ADR-019)
 
 #### Scenario: Remote state off by default
 - **WHEN** an admitted user opens Settings › Security
@@ -12,7 +12,7 @@ Settings SHALL open a Security tab showing the remote-access state from `GET /v1
 
 #### Scenario: Unadmitted or remote session is refused
 - **WHEN** the access route answers 403 (`insufficient-scope` / not-admitted)
-- **THEN** the Security tab shows the not-admitted state directing to `devweft ui`, renders no pairing or revoke control, and sends no mutation
+- **THEN** the Security section shows the not-admitted state directing to `devweft ui`, renders no pairing or revoke control, and sends no mutation
 
 ### Requirement: Pairing code has a one-time lifecycle in the UI
 
@@ -32,7 +32,7 @@ Settings SHALL open a Security tab showing the remote-access state from `GET /v1
 
 ### Requirement: Paired devices revoke with confirmation
 
-The Security tab SHALL list paired sessions by hash prefix and expiry and SHALL send exactly one `POST /v1/remote/revoke` only after a confirmation naming the session; success refetches the list, failure shows the server message verbatim. (DW-019; ADR-027, ADR-018)
+The Security section SHALL list paired sessions by hash prefix and expiry and SHALL send exactly one `POST /v1/remote/revoke` only after a confirmation naming the session; success refetches the list, failure shows the server message verbatim. (DW-019; ADR-027, ADR-018)
 
 #### Scenario: Revoke confirms then sends one request
 - **WHEN** a scoped user activates Revoke on a session row and confirms
@@ -44,7 +44,7 @@ The Security tab SHALL list paired sessions by hash prefix and expiry and SHALL 
 
 ### Requirement: Settings Device shows sourced readings and worker recommendation
 
-The Device tab SHALL render `GET /v1/device` readings — CPU, RAM, GPU/VRAM, disk — with sample age, the recommended worker count and its reasons; a reading with no value SHALL render `--`, never a guess. (DW-016; ADR-023, ADR-019)
+The Device section — a real tab of the Settings area in the shell's single area tab strip, eyebrow `SETTINGS / DEVICE` — SHALL render `GET /v1/device` readings — CPU, RAM, GPU/VRAM, disk — with sample age, the recommended worker count and its reasons; a reading with no value SHALL render `--`, never a guess. The Refresh/Retry control SHALL be content-width and left-aligned, never full-width. (DW-016; ADR-023, ADR-019)
 
 #### Scenario: Readings render with unknowns as --
 - **WHEN** an admitted user opens Settings › Device and the snapshot returns null-valued readings
@@ -52,11 +52,11 @@ The Device tab SHALL render `GET /v1/device` readings — CPU, RAM, GPU/VRAM, di
 
 #### Scenario: Device failure is explicit, not blank
 - **WHEN** `GET /v1/device` fails at the network level or with an error envelope
-- **THEN** the Device tab shows the classified failure with a retry control, never a blank panel
+- **THEN** the Device section shows the classified failure with a retry control, never a blank panel
 
 ### Requirement: Settings Local models recommends only fitting eligible models
 
-The Local models tab SHALL render the read-scope `GET /v1/local-models` recommendations table (model, fit, quantisation, context, tool support, why) where a model is recommended only when it fits this device and is eligible for the worker role; nothing SHALL auto-install, and install guidance SHALL be text-only stating owner approval is required. (DW-018, DW-016; ADR-021, ADR-023, ADR-019)
+The Local models section (a real Settings-area tab, eyebrow `SETTINGS / LOCAL MODELS`) SHALL render the `GET /v1/local-models` table (model, fit, quantisation, context, tools, why); recommended only when it fits and is worker-eligible; no auto-install; text-only guidance requiring owner approval. (DW-018, DW-016; ADR-021, ADR-023, ADR-019)
 
 #### Scenario: Recommended row requires fit and eligibility
 - **WHEN** the route returns a fitting eligible model and a does-not-fit model
@@ -66,9 +66,13 @@ The Local models tab SHALL render the read-scope `GET /v1/local-models` recommen
 - **WHEN** no candidate states params/quantisation numbers wide enough to estimate
 - **THEN** the table shows the explicit no-recommendation state with the text-only install guidance and no invented fit
 
+#### Scenario: No local-access model remains
+- **WHEN** the route returns no rows because no candidate has local access (gateway routes and non-local candidates excluded server-side)
+- **THEN** the section shows "No local models found. Install one with your local server (for example Ollama or LM Studio), then it appears here." instead of an empty table, with the text-only install guidance below
+
 ### Requirement: Local-models route is read-only behind admission
 
-The API SHALL expose `GET /v1/local-models` at read scope through the injected seam, answering 501 when unwired and 503 when the seam fails, performing no store write and no download. (DW-018; ADR-018, ADR-021)
+The API SHALL expose `GET /v1/local-models` at read scope through the injected seam (501 unwired, 503 failing, no write/download). The serve seam SHALL list only locally runnable models: gateway-route candidates excluded, included only on overlay `access: 'local'` evidence — by marker, never provider name. (DW-018; ADR-018, ADR-021)
 
 #### Scenario: Unwired seam answers 501
 - **WHEN** an admitted read-scope client requests the route with no seam wired
@@ -77,3 +81,7 @@ The API SHALL expose `GET /v1/local-models` at read scope through the injected s
 #### Scenario: Unadmitted request is refused before the seam
 - **WHEN** a request without a valid session hits the route
 - **THEN** admission refuses with the error envelope and the seam is never called
+
+#### Scenario: Gateway routes and non-local candidates are excluded
+- **WHEN** the handler's candidates include a gateway-route alias, an api-key-access candidate and a local-access candidate
+- **THEN** the route lists only the local-access candidate and no other row

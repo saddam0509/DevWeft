@@ -3377,31 +3377,7 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
 /* Settings › Security / Device / Local models (R-N05, DW-016/018/019/023;
    ADR-019/027/023/021). Single .sec- block appended at end of file per
    task brief; base look from tokens + .gb-table/.ov-* primitives. */
-.sec-tabs {
-  display: flex;
-  gap: var(--space-5);
-  margin: 0 0 var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
-  overflow-x: auto;
-}
-.sec-tab {
-  flex: none;
-  margin-bottom: -1px;
-  padding: var(--space-2) 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  font-size: 13px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.sec-tab:hover { color: var(--text-primary); }
-.sec-tab[aria-current="page"] {
-  color: var(--link);
-  border-bottom-color: var(--link);
-}
-.sec-tab:focus-visible, .sec-view button:focus-visible {
+.sec-view button:focus-visible {
   outline: 2px solid var(--focus-ring, var(--link));
   outline-offset: 2px;
 }
@@ -3411,7 +3387,13 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
 .sec-mode { font-weight: 600; margin-bottom: var(--space-2); }
 .sec-primary { margin-top: var(--space-3); }
 .sec-danger { color: var(--danger); }
-.sec-code-panel { border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: var(--space-4); }
+/* R-N05 review correction 2: the bordered pairing panel keeps inner
+   padding so text never touches the hairline — this rule must stay
+   after the .sec-view .ov-entry reset above (padding is space-token). */
+/* Two classes so it outranks `.settings-page .ov-entry { padding: 16px 0 }`. */
+.ov-entry.sec-code-panel { border: 1px solid var(--border-hairline); border-radius: var(--radius-md); padding: var(--space-4); }
+/* R-N05 review correction 3: Refresh/Retry is content-width, left-aligned. */
+.sec-refresh { align-self: flex-start; }
 .sec-code {
   font: 20px/1.4 var(--font-mono);
   letter-spacing: 0.08em;

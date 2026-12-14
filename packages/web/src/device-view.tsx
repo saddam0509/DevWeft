@@ -1,4 +1,4 @@
-// Settings › Device view (R-N05, DW-016; ADR-023/019): sourced readings
+// Settings area › Device section (R-N05, DW-016; ADR-023/019): sourced readings
 // from `GET /v1/device` — CPU, RAM, GPU/VRAM, disk — with the sample age
 // from the fetch timestamp, the recommended worker count + reasons, and
 // a refresh/retry control. Unknown values render `--`, never a guess
@@ -52,7 +52,8 @@ export function DeviceView() {
   };
 
   return (
-    <div className="sec-view">
+    <section className="settings-page sec-view" aria-labelledby="device-heading" aria-label="Device">
+      <h2 id="device-heading" className="page-title">Device</h2>
       <div className="ov-entry" role="region" aria-label="Device profile">
         <h3 className="ov-label ov-caps">Device profile</h3>
         {state.kind === 'loading' ? (
@@ -111,9 +112,9 @@ export function DeviceView() {
         </div>
       ) : null}
 
-      <button type="button" onClick={refresh} disabled={state.kind === 'loading'}>
+      <button type="button" className="sec-refresh" onClick={refresh} disabled={state.kind === 'loading'}>
         {state.kind === 'ready' ? 'Refresh' : 'Retry'}
       </button>
-    </div>
+    </section>
   );
 }

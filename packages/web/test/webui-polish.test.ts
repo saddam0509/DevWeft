@@ -17,6 +17,10 @@ test('F2: every section has an AREA / PAGE eyebrow from its area (R-H16)', () =>
   assert.equal(sectionEyebrow('vault'), 'Providers / Keys');
   assert.equal(sectionEyebrow('plugins'), 'Knowledge / Plugins');
   assert.equal(sectionEyebrow('settings'), 'Settings / General');
+  // R-N05: one tab strip — the new Settings sections eyebrow from the area.
+  assert.equal(sectionEyebrow('security'), 'Settings / Security');
+  assert.equal(sectionEyebrow('device'), 'Settings / Device');
+  assert.equal(sectionEyebrow('local'), 'Settings / Local models');
   assert.equal(sectionEyebrow('agents'), 'Agents / Workers');
   assert.equal(sectionEyebrow('providers'), 'Providers / Connections');
   assert.equal(sectionEyebrow('projects'), 'Workspace / Projects');

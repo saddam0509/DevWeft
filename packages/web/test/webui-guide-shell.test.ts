@@ -41,6 +41,9 @@ test('every legacy section id resolves to its (area, tab)', () => {
     logs: ['Activity', 'Logs'],
     setup: ['Settings', 'Setup'],
     settings: ['Settings', 'General'],
+    security: ['Settings', 'Security'],
+    device: ['Settings', 'Device'],
+    local: ['Settings', 'Local models'],
     about: ['Settings', 'About'],
   };
   for (const id of SECTION_IDS) assert.deepEqual([areaOf(id).label, tabLabel(id)], expected[id], id);
@@ -89,7 +92,7 @@ test('tab strip renders only for multi-section areas', { skip: SKIP }, async () 
   assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Connections', 'Accounts', 'Models', 'Keys']);
   assert.match(html, /aria-current="page">Keys</);
   const settings = await tabs('about');
-  assert.deepEqual([...settings.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Setup', 'General', 'About']);
+  assert.deepEqual([...settings.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Setup', 'General', 'Security', 'Device', 'Local models', 'About']);
   const agents = await tabs('roles');
   assert.deepEqual([...agents.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), ['Workers', 'Roles']);
 });

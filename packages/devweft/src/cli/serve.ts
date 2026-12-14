@@ -2714,11 +2714,22 @@ export class ServeHandler implements TaskCommandHandler {
           const v = entry[key];
           return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
         };
+        // R-N05 review correction 4: only models that can run on this
+        // device are listed. A candidate is local only when its overlay
+        // evidence establishes `access: 'local'` (the existing marker,
+        // ADR-021) and it is not a gateway route — gateway aliases carry
+        // a `gatewayRoute` verdict / `gateway` listing source (candidates.ts)
+        // and resolve elsewhere, so they are excluded whatever the
+        // provider is named. Catalogue-only rows carry no candidate, so
+        // they have no local-access evidence and the empty state shows.
+        const isLocalCandidate = (cand: Candidate): boolean => {
+          const built = cand as BuiltCandidate;
+          if (built.gatewayRoute !== undefined || built.listingSource === 'gateway') return false;
+          return cand.overlay?.access === 'local';
+        };
         const byKey = new Map<string, { entry: Record<string, unknown>; candidate?: Candidate }>();
-        for (const snap of this.store.listCatalogueSnapshot()) {
-          byKey.set(`${snap.provider}/${snap.model}`, { entry: snap.entry });
-        }
         for (const cand of this.currentCandidates()) {
+          if (!isLocalCandidate(cand)) continue;
           const key = `${cand.provider}/${cand.model}`;
           const prior = byKey.get(key);
           byKey.set(key, { entry: (prior?.entry ?? cand.entry) as Record<string, unknown>, candidate: cand });

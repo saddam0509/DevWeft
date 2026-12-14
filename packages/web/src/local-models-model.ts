@@ -92,6 +92,10 @@ export function fitWord(row: LocalModelRowView): string {
   }
 }
 
+/** R-N05 review correction 4: shown when no local-access model remains. */
+export const LOCAL_MODELS_NONE_FOUND =
+  'No local models found. Install one with your local server (for example Ollama or LM Studio), then it appears here.';
+
 export const LOCAL_MODELS_INSTALL_NOTE =
   'DevWeft never installs automatically. Downloading a model needs your explicit owner approval first.';
 

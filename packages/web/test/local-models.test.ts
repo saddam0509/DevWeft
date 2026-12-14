@@ -92,6 +92,14 @@ test('why line names fit, required memory and ineligibility reasons', async () =
   assert.match(mod.whyLine(rows[2]!), /unknown/);
 });
 
+test('empty list copy names the local-server install path (R-N05 correction 4)', async () => {
+  const mod = await import('../src/local-models-model.ts');
+  assert.equal(
+    mod.LOCAL_MODELS_NONE_FOUND,
+    'No local models found. Install one with your local server (for example Ollama or LM Studio), then it appears here.',
+  );
+});
+
 test('install guidance is text-only and requires owner approval', async () => {
   const mod = await import('../src/local-models-model.ts');
   assert.match(mod.LOCAL_MODELS_INSTALL_NOTE, /never installs automatically/);

@@ -1,4 +1,4 @@
-// Settings › Security view (R-N05, DW-019/DW-023; ADR-027/018/019):
+// Settings area › Security section (R-N05, DW-019/DW-023; ADR-027/018/019):
 // remote-access state from `GET /v1/remote/access` (off by default,
 // never public), pairing-code issuance with a hard lifecycle — the code
 // shows only while unexpired, leaves the DOM at expiry/close/unmount,
@@ -141,7 +141,8 @@ export function SecurityView() {
   const codeVisible = issued !== null && pairingCodeVisible(issued, nowMs);
 
   return (
-    <div className="sec-view">
+    <section className="settings-page sec-view" aria-labelledby="security-heading" aria-label="Security">
+      <h2 id="security-heading" className="page-title">Security</h2>
       <div className="ov-entry" role="region" aria-label="Remote access">
         <h3 className="ov-label ov-caps">Remote access</h3>
         {access.kind === 'loading' ? (
@@ -242,6 +243,6 @@ export function SecurityView() {
         </dl>
         <p className="ov-muted">Read-only. Change spend, sandbox and approval settings from the terminal.</p>
       </div>
-    </div>
+    </section>
   );
 }

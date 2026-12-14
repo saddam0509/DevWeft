@@ -2733,6 +2733,7 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
      `.gp-wrap`; only cell content wraps (quota text, actions, since-time). */
   .acc-table td[data-label="Quota"], .acc-table td.gp-actions { white-space: normal; overflow-wrap: anywhere; }
   .acc-since { display: block; }
+}
 
 /* f7d3b67e task-lifecycle-controls */
 .lc-menu-cell { position: relative; }

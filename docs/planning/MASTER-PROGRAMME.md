@@ -128,10 +128,11 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-B08 | Watchdog auto-dispatch: resource-gated OpenCode launch, continuation, idle release (owner 2026-12-14) | A | P0 | — | Integrated and deployed (475ad71; watchdog restarted) | IMPL 9c326d1a / REVIEW f4b0c42b closed; dispatch list seeded with R-N05, R-N08..R-N10, R-K20 and the running R-N01/R-N03/R-N04/R-N07 |
 | R-N08 | TUI lifecycle keys (cancel, hold, pause, retry, request changes) | I | P1 | R-N01, R-I06 | Integrated | IMPL 75fd715f / REVIEW 4d96c3ed |
 | R-N09 | TUI functional audit, report only | I | P1 | R-I06 | Integrated | IMPL 75c59053 / REVIEW 6462c441 |
-| R-N10 | Web UI re-audit after wave 2 + API coverage, report only | H | P1 | R-N01..R-N05, R-N07 | Queued (auto-dispatch) | IMPL ff0ce1b4 / REVIEW 4b78802f |
-| R-K20 | Clean Ubuntu install + E2E with new Web UI and TUI (evidence) | K | P0 | R-N09, R-N10, R-N11 | Held (after R-N11 review) | IMPL 809b1be7 / REVIEW b8a20310 |
+| R-N10 | Web UI re-audit after wave 2 + API coverage, report only | H | P1 | R-N01..R-N05, R-N07 | Integrated (`ad945cd`) | IMPL ff0ce1b4; 17 of 20 earlier defects fixed, RD-01..RD-07 → R-N12 |
+| R-K20 | Clean Ubuntu install + E2E with new Web UI and TUI (evidence) | K | P0 | R-N09, R-N10, R-N11, R-N12 | Held (after R-N11 review) | IMPL 809b1be7 / REVIEW b8a20310 |
 | R-J05 | Website v2 story-first spec (`website-v2-story`), implementation gated on Web UI + TUI acceptance | J | P0 | R-H20..R-I06 accepted | Spec merged | owner decisions 2026-12-14: unnamed maintainer story, tool names in text, real UI/TUI recordings + labelled animations |
 | R-N11 | Fix TUI functional-audit defects (`tui-audit-fixes`, D-1..D-14) | I | P0 | R-N09 | Queued (auto-dispatch) | IMPL 69b40a8d / REVIEW 2b576c16; R-K20 held until this review closes |
+| R-N12 | Fix Web UI re-audit findings (`webui-reaudit-fixes`, RD-01..RD-07, WD-01, WD-17/18, WD-19) | H | P1 | R-N10 | Queued (auto-dispatch) | IMPL b342cbb7 / REVIEW 999ee1fc |
 | R-P01 | Design companions: OpenDesign (default), Excalidraw, Penpot, Open CoDesign, Pencil.dev (may be paid), Mermaid built in; OpenPencil/Pencil Project/Doop candidates (`design-companions`) | P | P1 | Web UI + TUI accepted; OA-28 for the OpenDesign PoC | Spec merged (revised to owner brief) | [plan](LEARNING-EXPANSION-PLAN.md) |
 | R-P02 | Mission core: packs, chapter evidence, local completion, research, mentor, presets, offline; flagship `apartment-maintenance-001` (`learning-paths`) | P | P1 | Web UI + TUI accepted; OA-27 | Spec merged (revised to owner brief) | [plan](LEARNING-EXPANSION-PLAN.md) |
 | R-P03 | Project research artefacts: imports with source/date/verification (`project-research-artifacts`) | P | P1 | R-P02 | To specify | brief LX-04, DX-05 |

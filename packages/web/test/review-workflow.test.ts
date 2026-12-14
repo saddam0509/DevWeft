@@ -39,6 +39,30 @@ function src(name: string): string {
   return readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
 }
 
+// R-N20 (R-K21 F3): the integrate response carries the merge SHA at the
+// top level; the client threads it to the callers that render the
+// Approvals banner and the global notice.
+test('postTaskCommand threads the integrate mergeSha to the caller (R-N20, R-K21 F3)', async () => {
+  const mod = await import('../src/api.ts');
+  const FULL = 'a26e5d426ed3a70e8d294f21457f268f67717519';
+  await withFetch(() => ({ status: 200, body: { task: { id: 't1', status: 'integrated' }, mergeSha: FULL } }), async () => {
+    const result = await mod.postTaskCommand('t1', { command: 'integrate' });
+    assert.equal(result.ok, true);
+    if (result.ok) assert.equal(result.value.mergeSha, FULL);
+  });
+});
+
+// R-N20 (R-K21 F3): both integration notices include the short merge SHA
+// when the response carries one, and keep the old wording when it does not.
+test('integration notices include the merge SHA in both callers (R-N20, R-K21 F3)', () => {
+  const main = src('main.tsx');
+  const api = src('api.ts');
+  assert.match(api, /mergeSha\?: string/);
+  assert.match(main, /Local integration recorded for \$\{taskId\}: \$\{result\.value\.status\}/);
+  assert.match(main, /mergeSha/);
+  assert.match(main, /Local integration recorded for \$\{task\.id\}: \$\{result\.value\.status\}/);
+});
+
 test('postTaskCommand records a pass review via the local command route (scenario: Human submits a local review)', async () => {
   const mod = await import('../src/api.ts');
   await withFetch(() => ({ status: 200, body: { task: { id: 't1', status: 'reviewed' } } }), async (calls) => {

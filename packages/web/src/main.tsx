@@ -425,6 +425,11 @@ function ApprovalsView({
     onNotice(text);
   }, [onNotice]);
 
+  // R-N20: short merge SHA for the integration notices (full SHA stays
+  // in the event payload shown in the task sheet EVIDENCE list).
+  const shortMergeSha = (sha: string | undefined): string =>
+    typeof sha === 'string' && sha !== '' ? sha.slice(0, 7) : '';
+
   // WD-17: capture the invoking control so cancelling the inline
   // confirm can return focus to it instead of losing focus to <body>.
   const confirmReturnRef = useRef<Element | null>(null);
@@ -472,7 +477,8 @@ function ApprovalsView({
     setConfirming(null);
     if (result.ok) {
       setRefusal(null);
-      say(`Local integration recorded for ${taskId}: ${result.value.status}.`);
+      const short = shortMergeSha(result.value.mergeSha);
+      say(`Local integration recorded for ${taskId}: ${result.value.status}${short !== '' ? ` · ${short}` : ''}.`);
       void reload();
     } else {
       setRefusal(result.serverMessage ?? result.failure.message);
@@ -1886,7 +1892,8 @@ function TaskSheetActions({
     setConfirming(null);
     if (result.ok) {
       setRefusal(null);
-      onNotice(`Local integration recorded for ${task.id}: ${result.value.status}.`);
+      const short = typeof result.value.mergeSha === 'string' && result.value.mergeSha !== '' ? result.value.mergeSha.slice(0, 7) : '';
+      onNotice(`Local integration recorded for ${task.id}: ${result.value.status}${short !== '' ? ` · ${short}` : ''}.`);
       onDone();
     } else {
       setRefusal(result.serverMessage ?? result.failure.message);

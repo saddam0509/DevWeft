@@ -69,7 +69,7 @@ test('clean integration: status integrated, integration-recorded names the merge
   });
   try {
     reviewed(h, 't1');
-    const row = h.controller.integrate('t1', 'architect-1');
+    const { task: row } = h.controller.integrate('t1', 'architect-1');
     assert.equal(row.status, 'integrated');
     assert.deepEqual(seams, [{ taskId: 't1', projectId: 'p1', branch: 'task/t1-t1', checkoutPath: '/checkouts/p1/t1' }]);
     const events = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'integration-recorded');
@@ -135,7 +135,7 @@ test('real git: integrate merges the task branch into ai/integration and leaves 
   });
   try {
     reviewed(h, 't1');
-    const row = h.controller.integrate('t1', 'architect-1');
+    const { task: row } = h.controller.integrate('t1', 'architect-1');
     assert.equal(row.status, 'integrated');
     const events = h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'integration-recorded');
     assert.equal(events.length, 1);
@@ -175,7 +175,7 @@ test('real git B1: checkout-only work merges even when the source task ref is at
     commitFile(fx.checkout, 'g.txt', 'fresh work\n', 'fresh task work');
     const freshCommit = git(fx.checkout, 'rev-parse', 'HEAD');
     reviewed(h, 't1');
-    const row = h.controller.integrate('t1', 'architect-1');
+    const { task: row } = h.controller.integrate('t1', 'architect-1');
     assert.equal(row.status, 'integrated');
     const parents = git(fx.repo, 'show', '-s', '--format=%P', 'ai/integration').split(' ');
     assert.equal(parents[1], freshCommit, 'merge second parent is the checkout-only work commit');
@@ -220,7 +220,7 @@ test('no integration seam: legacy bare transition (existing suite behaviour)', (
   const h = harness();
   try {
     reviewed(h, 't1');
-    const row = h.controller.integrate('t1', 'architect-1');
+    const { task: row } = h.controller.integrate('t1', 'architect-1');
     assert.equal(row.status, 'integrated');
     assert.equal(
       h.store.listEvents({ projectId: 'p1' }).filter((e) => e.kind === 'integration-recorded').length,

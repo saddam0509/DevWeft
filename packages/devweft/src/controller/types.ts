@@ -366,7 +366,7 @@ export interface Controller {
   /** draft/cancelled with attempt 0 and no attempts rows; audit event survives. */
   deleteTask(taskId: string, actor: string): { deleted: true };
   recordReview(taskId: string, verdict: 'pass' | 'fail', reviewer: string, notes?: string): TaskRow;
-  integrate(taskId: string, actor: string): TaskRow;
+  integrate(taskId: string, actor: string): { task: TaskRow; mergeSha: string | null };
   approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow;
   tick(): TickResult;
   getTask(taskId: string): TaskRow | null;

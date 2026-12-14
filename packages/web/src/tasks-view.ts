@@ -34,6 +34,7 @@ import { statusToneOf } from './status-tone.ts';
 import { relativeTime, absoluteTime } from './time.ts';
 import { LearningPanel } from './learning-view.ts';
 import { failedCheckIdFromEvents, type LearningAidsView, type LearningExplanationView } from './learning.ts';
+import { activityTextFor } from './project-detail-model.ts';
 
 const h = createElement;
 
@@ -279,6 +280,13 @@ export function TasksView({
   return h('section', { className: 'panel tasks-panel', 'aria-labelledby': 'tasks-heading' }, children);
 }
 
+/** R-N20 (R-K21 F3): full merge SHA string from an event payload, or null. */
+function eventMergeSha(event: StoredEventView): string | null {
+  if (typeof event.payload !== 'object' || event.payload === null) return null;
+  const sha = (event.payload as Record<string, unknown>).mergeSha;
+  return typeof sha === 'string' && sha !== '' ? sha : null;
+}
+
 export interface TaskSheetProps {
   task: TaskDetail;
   /** Recorded diff text ('' or null while loading/unknown). */
@@ -448,11 +456,33 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
           : h(
               'ul',
               { className: 'events' },
-              events.map((e) =>
-                h(
+              events.map((e) => {
+                // R-N20 (R-K21 F3): surface the human label/detail for known
+                // kinds (the integration-recorded detail names the short
+                // merge SHA); unknown kinds keep the raw-kind fallback.
+                const human = activityTextFor(e);
+                const label = human.mono ? `${e.kind} — ${e.actor}` : `${human.label} — ${e.actor}`;
+                const sha = eventMergeSha(e);
+                return h(
                   'li',
-                  { key: e.id },
-                  h('span', null, `${e.kind} — ${e.actor}`),
+                  {
+                    key: e.id,
+                    ...(sha !== null || human.detail !== ''
+                      ? { 'aria-label': [label, human.detail, sha ?? ''].filter((s) => s !== '').join(' ') }
+                      : {}),
+                  },
+                  h('span', null, label),
+                  human.detail !== ''
+                    ? h(
+                        'span',
+                        sha !== null && human.detail.split(' ').some((tok) => sha.startsWith(tok) && tok === sha.slice(0, 7))
+                          ? { className: 'event-sha', title: sha, 'aria-label': `Merge SHA ${sha}` }
+                          : { className: 'event-detail' },
+                        ` · ${human.detail}`,
+                      )
+                    : sha !== null
+                      ? h('span', { className: 'event-sha', title: sha, 'aria-label': `Merge SHA ${sha}` }, ` · ${sha.slice(0, 7)}`)
+                      : null,
                   h('span', { className: 'event-sep', 'aria-hidden': 'true' }, ' · '),
                   h(
                     'time',
@@ -463,8 +493,8 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
                     },
                     relativeTime(e.createdAt, stamp),
                   ),
-                ),
-              ),
+                );
+              }),
             ),
       ),
       h(LearningPanel, {

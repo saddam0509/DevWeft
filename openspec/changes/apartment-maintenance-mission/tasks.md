@@ -1,0 +1,49 @@
+# Tasks
+
+## 0. Traceability (AM-01..AM-10 and QA ids → requirements)
+
+| ID | Requirement in this delta |
+|---|---|
+| AM-01 | Complaint lifecycle has explicit transitions (scenario "Valid submission is recorded"; unique reference/timestamp are lifecycle fields in design D3) |
+| AM-02 | Flagship roles are enforced on the server; Every change leaves an audit record |
+| AM-03 | Deadlines stay separate from status |
+| AM-04 | Complaint lifecycle has explicit transitions (reopen scenario); Every change leaves an audit record |
+| AM-05 | Money is stored as integer minor units; Flagship roles are enforced on the server |
+| AM-06 | Fault simulations run only in disposable fixtures (duplicate scenario) |
+| AM-07 | Backup and restore are proven, not copied |
+| AM-08 | Changed criteria re-verify their evidence |
+| AM-09 | Complaint lifecycle has explicit transitions (illegal-transition scenario); Safety notice and MVP exclusions are explicit (invalid-upload scenario) |
+| AM-10 | Safety notice and MVP exclusions are explicit (service-outage scenario) |
+| QA-09 | Optional external actions stay approval-gated (decline scenario) |
+| QA-10 | Optional external actions stay approval-gated (approved-push scenario) |
+| QA-13 | Acceptance suite AM-01..AM-10 runs deterministically (failed-check scenario) |
+| QA-17 | Fault simulations run only in disposable fixtures |
+
+## 1. Specification (this change)
+
+- [x] 1.1 Create the change with proposal, design and the ADDED-requirements delta for `learning-paths` covering roles, lifecycle, deadlines, audit, money, fixtures, reference path, backup/restore, acceptance suite, simulations and safety; verify `openspec validate apartment-maintenance-mission --strict` passes
+- [x] 1.2 Verify every requirement names a PRD/ADR id, is at most 500 characters, and carries at least one deterministic scenario; verify `openspec validate --all --strict` passes
+
+## 2. Reference solution and fixtures (implementation, after `learning-paths`)
+
+- [ ] 2.1 Ship the synthetic fixtures (4B water pump, 7A lift, no-show technician, unfinished work, committee cost report) in the mission pack under the `learning-paths` pack loader; verify the discovery chapter shows all five events offline with fictional names only
+- [ ] 2.2 Build the reference solution: local-first PWA plus local server with SQLite, server-side role checks for resident/manager/committee, manager-recorded technician, lifecycle transitions, separate deadlines and append-only audit; verify AM-01, AM-02, AM-04 and AM-09 (transition) scenarios pass against fixtures with a synthetic clock
+- [ ] 2.3 Implement integer-minor-unit expenses and the committee month summary (Sheets export optional and one-way only); verify AM-05 totals agree exactly and unauthorised residents are denied
+- [ ] 2.4 Implement the encrypted, checksummed export and restore into a fresh isolated store; verify AM-07 passes (integrity, record counts, key workflows) and a corrupt export is refused without touching the live store
+
+## 3. Acceptance suite and simulations (implementation)
+
+- [ ] 3.1 Wire AM-01..AM-10 as deterministic offline checks backed by the chapter gates; verify the full suite runs with the network disabled and a forced failure shows true results with a retest path (QA-13)
+- [ ] 3.2 Implement the four fault simulations (no-show, duplicate submission, accidental deletion with restore, role-bypass attempt) in disposable fixtures with reset; verify each simulation leaves the live project untouched (QA-17) and duplicates create no duplicate complaint or expense (AM-06)
+- [ ] 3.3 Verify external-action gating in the flagship flow: declining GitHub/hosting keeps the local route usable (QA-09) and an approved push touches only the authorised branch with no secrets committed (QA-10)
+
+## 4. Validation and handover
+
+- [ ] 4.1 Run `openspec validate apartment-maintenance-mission --strict` and `openspec validate --all --strict`; verify both pass
+- [ ] 4.2 Run `npm run check` and the chapter-8/10 evidence checks on the reference solution; verify green before archive
+- [ ] 4.3 Archive `learning-paths` before this change so the composed living spec validates; update PROJECT-STATUS.md and SESSION-HANDOVER.md after integration
+
+## Workflow follow-up
+
+- Implement after `learning-paths` is implemented and the Web UI/TUI owner acceptance gate clears (Phase P sequencing).
+- Archive this change only after the lead architect reviews the implementation evidence against these requirements.

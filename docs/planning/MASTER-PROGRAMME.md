@@ -148,7 +148,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-P07 | Website Learn/Missions chapter and browser-only apartment demo (amend `website-v2-story`) | P | P1 | R-J05 gate | Spec amended (M9 in `website-v2-story`) | brief §10 WEB-01..WEB-08 |
 | R-P08 | README redesign on `docs/foundation` (docs only) | P | P1 | R-N10, R-N11 reviews | Integrated | brief §11; IMPL c98eec25 |
 | R-P09 | Bring-your-own-problem, simulations, then tracks: MCP + AI, hosting + networking, testing + CI, security | P | P2 | R-P05 pilot | Later | brief §5, LX-12/13/16/18 |
-| R-Q01 | Pack manifest (`pack.json`), compatibility and lock record (`pack-manifest-and-compatibility`) | Q | P1 | none (spec); OA-32 to freeze | Spec queued | brief §3 |
+| R-Q01 | Pack manifest (`pack.json`), compatibility and lock record (`pack-manifest-and-compatibility`) | Q | P1 | none (spec); OA-32 to freeze | Spec merged | brief §3; IMPL 776a06aa |
 | R-Q02 | Pack storage lifecycle: install/remove/clean, reference-aware cleanup, local import, storage view (`pack-storage-lifecycle`) | Q | P1 | R-Q01 | Spec merged | brief §4; IMPL 4e49d89a |
 | R-Q03 | Pack trust boundaries: trust tiers, safe archive extraction, permission prompts, negative tests (`pack-trust-boundaries`) | Q | P0 | R-Q01 | Spec queued | brief §6 |
 | R-Q04 | Learning primitives, instance lifecycle and assistance levels; amends `learning-paths` (`learning-primitives-and-progress`) | Q | P1 | R-P02 spec | Spec queued | brief §7 |

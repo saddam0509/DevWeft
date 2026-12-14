@@ -27,10 +27,12 @@ Every bundled component appears exactly once with its name, version, licence, so
 | code-excerpt | 4.0.0 | MIT | https://registry.npmjs.org/code-excerpt/-/code-excerpt-4.0.0.tgz | true |
 | convert-to-spaces | 2.0.1 | MIT | https://registry.npmjs.org/convert-to-spaces/-/convert-to-spaces-2.0.1.tgz | true |
 | cose-base | 1.0.3 | MIT | https://registry.npmjs.org/cose-base/-/cose-base-1.0.3.tgz | true |
+| cose-base | 2.2.0 | MIT | https://registry.npmjs.org/cose-base/-/cose-base-2.2.0.tgz | true |
 | cytoscape-cose-bilkent | 4.1.0 | MIT | https://registry.npmjs.org/cytoscape-cose-bilkent/-/cytoscape-cose-bilkent-4.1.0.tgz | true |
 | cytoscape-fcose | 2.2.0 | MIT | https://registry.npmjs.org/cytoscape-fcose/-/cytoscape-fcose-2.2.0.tgz | true |
 | cytoscape | 3.35.1 | MIT | https://registry.npmjs.org/cytoscape/-/cytoscape-3.35.1.tgz | true |
 | d3-array | 2.12.1 | BSD-3-Clause | https://registry.npmjs.org/d3-array/-/d3-array-2.12.1.tgz | true |
+| d3-array | 3.2.5 | ISC | https://registry.npmjs.org/d3-array/-/d3-array-3.2.5.tgz | true |
 | d3-axis | 3.0.1 | ISC | https://registry.npmjs.org/d3-axis/-/d3-axis-3.0.1.tgz | true |
 | d3-brush | 3.0.1 | ISC | https://registry.npmjs.org/d3-brush/-/d3-brush-3.0.1.tgz | true |
 | d3-chord | 3.0.2 | ISC | https://registry.npmjs.org/d3-chord/-/d3-chord-3.0.2.tgz | true |
@@ -48,6 +50,7 @@ Every bundled component appears exactly once with its name, version, licence, so
 | d3-hierarchy | 3.1.3 | ISC | https://registry.npmjs.org/d3-hierarchy/-/d3-hierarchy-3.1.3.tgz | true |
 | d3-interpolate | 3.0.2 | ISC | https://registry.npmjs.org/d3-interpolate/-/d3-interpolate-3.0.2.tgz | true |
 | d3-path | 1.0.9 | BSD-3-Clause | https://registry.npmjs.org/d3-path/-/d3-path-1.0.9.tgz | true |
+| d3-path | 3.1.1 | ISC | https://registry.npmjs.org/d3-path/-/d3-path-3.1.1.tgz | true |
 | d3-polygon | 3.0.2 | ISC | https://registry.npmjs.org/d3-polygon/-/d3-polygon-3.0.2.tgz | true |
 | d3-quadtree | 3.0.2 | ISC | https://registry.npmjs.org/d3-quadtree/-/d3-quadtree-3.0.2.tgz | true |
 | d3-random | 3.0.2 | ISC | https://registry.npmjs.org/d3-random/-/d3-random-3.0.2.tgz | true |
@@ -56,6 +59,7 @@ Every bundled component appears exactly once with its name, version, licence, so
 | d3-scale | 4.0.3 | ISC | https://registry.npmjs.org/d3-scale/-/d3-scale-4.0.3.tgz | true |
 | d3-selection | 3.0.1 | ISC | https://registry.npmjs.org/d3-selection/-/d3-selection-3.0.1.tgz | true |
 | d3-shape | 1.3.7 | BSD-3-Clause | https://registry.npmjs.org/d3-shape/-/d3-shape-1.3.7.tgz | true |
+| d3-shape | 3.2.1 | ISC | https://registry.npmjs.org/d3-shape/-/d3-shape-3.2.1.tgz | true |
 | d3-time-format | 4.1.1 | ISC | https://registry.npmjs.org/d3-time-format/-/d3-time-format-4.1.1.tgz | true |
 | d3-time | 3.1.1 | ISC | https://registry.npmjs.org/d3-time/-/d3-time-3.1.1.tgz | true |
 | d3-timer | 3.0.2 | ISC | https://registry.npmjs.org/d3-timer/-/d3-timer-3.0.2.tgz | true |
@@ -80,6 +84,7 @@ Every bundled component appears exactly once with its name, version, licence, so
 | katex | 0.18.10 | MIT | https://registry.npmjs.org/katex/-/katex-0.18.10.tgz | true |
 | khroma | 2.1.0 | NOASSERTION | https://registry.npmjs.org/khroma/-/khroma-2.1.0.tgz | true |
 | layout-base | 1.0.2 | MIT | https://registry.npmjs.org/layout-base/-/layout-base-1.0.2.tgz | true |
+| layout-base | 2.0.1 | MIT | https://registry.npmjs.org/layout-base/-/layout-base-2.0.1.tgz | true |
 | linkify-it | 6.1.0 | MIT | https://registry.npmjs.org/linkify-it/-/linkify-it-6.1.0.tgz | true |
 | lodash-es | 4.18.1 | MIT | https://registry.npmjs.org/lodash-es/-/lodash-es-4.18.1.tgz | true |
 | lucide-react | 1.89.0 | ISC | https://registry.npmjs.org/lucide-react/-/lucide-react-1.89.0.tgz | true |

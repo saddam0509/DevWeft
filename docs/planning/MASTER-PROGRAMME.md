@@ -199,7 +199,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-U02 | Spec: provider-and-agent-management | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 4cb27c53 |
 | R-U02b | Build: provider-and-agent-management (API, CLI, Web) | U | P1 | R-U02 | Queued (auto-dispatch) | IMPL 7354acd8 |
 | R-U03 | Spec: task-openspec-sync | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 01a1ac4e |
-| R-U03b | Build: task-openspec-sync (backend, CLI, Web; TUI part with R-U05) | U | P1 | R-U03 | Queued (auto-dispatch) | IMPL 41bc83b2 |
+| R-U03b | Build: task-openspec-sync (backend, CLI, Web; TUI part with R-U05) | U | P1 | R-U03 | Integrated (TUI picker 4.2 with R-U05b; archive after) | IMPL 41bc83b2 |
 | R-U04 | Spec: project-files-and-overview | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 2219b30b |
 | R-U04b | Build: project-files-and-overview (API, Web, shared model) | U | P1 | R-U04 | Integrated (TUI files pane with R-U05b; archive after) | IMPL c80093f1 |
 | R-U06 | Demo workspace seeder (UF-11) | U | P1 | none | Integrated (spec archived) | IMPL b5af5785 |

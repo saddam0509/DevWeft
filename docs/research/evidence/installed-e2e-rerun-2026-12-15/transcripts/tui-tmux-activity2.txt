@@ -1,0 +1,40 @@
+DevWeft / Mission Control       ◐0 ◆2 ●2 ✖0 · demo · task/t1-t1 Architect · epoch 1 · omniroute/coding-free-fallback ● connected 10:18:02 PM
+PROJECT TREE                 │Activity                                                                       │NEXT ACTION
+demo                         │[agent] Core implementation passes — now documenting it for users and doing a… │Open 2 ready reviews
+> Architect · epoch 1        │[tool] write README.md                                                         │PROVIDERS
+◆ needs you (2)              │[step] done                                                                    │-- no reading yet
+  ? f6-held-draft-original-… │[tool] execute                                                                 │RESOURCES
+  ? original-draft-title-fo… │[step] done                                                                    │cpu   ████░░░░░░ 36%
+▾ > Workers (0)              │[tool] shell npm test 2>&1; git diff --stat; git diff                          │mem   █████░░░░░ 53%
+▾ ? Waiting (3)              │[step] done                                                                    │workers cap ?↔?
+  ? f6-held-draft-original-… │[tool] execute                                                                 │disk  ████░░░░░░ 38%
+  ? original-draft-title-fo… │[step] done                                                                    │events ▁▂▂█▇▁▁▁
+  v t2 done           10m ago│[tool] execute                                                                 │Temp --
+▾ v Archived (1)             │[step] done                                                                    │RUNS
+▸ v t1 done  Feature  12m ago│[tool] shell git add math.js math.test.js README.md && git commit -m "feat: a… │free 0
+  ↳ attempt 1 · queue-recon… │[step] done                                                                    │paid 0
+VIEWS                        │[tool] shell npm test 2>&1; git status; git log --oneline -3                   │agent time —
+  1 Overview                 │[step] done                                                                    │LAST UPDATE
+  2 Tasks                    │[tool] execute                                                                 │3s ago
+  3 Agents                   │[step] done                                                                    │
+  4 Providers                │[tool] execute                                                                 │
+  5 Review                   │[step] done                                                                    │
+▸ 6 Activity                 │[agent] Task complete — queued for review (`awaiting-review`). **What was don… │
+  7 Setup                    │[step] done                                                                    │
+  8 Settings                 │conversation                                                                   │
+                             │ctrl   draft -> ready (draft-complete)                                         │
+                             │ctrl   ready -> leased (eligible:omniroute/coding-free-fallback)               │
+                             │ctrl   leased -> running                                                       │
+                             │worker All tests pass (3/3) including existing add test. Committed d87b3d7 on… │
+                             │ctrl   running -> awaiting-review                                              │
+                             │ctrl   awaiting-review -> reviewed                                             │
+                             │ctrl   reviewed -> integrated                                                  │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+ Mission  · Enter detail · a approve · i integrate · r review · R retry · p pause · n note · f focus · 1–8 views · : palette
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 69

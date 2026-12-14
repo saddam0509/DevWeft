@@ -1,0 +1,40 @@
+DevWeft / Mission Control     ◐0 ◆2 ●2 ✖0 · demo · task/f6-held-draft-original-826884-f6-held-draft-original-826884  ● connected 10:17:23 PM
+PROJECT TREE                 │Overview — architect session                                                   │NEXT ACTION
+demo                         │[task f6-held-draft-original-826884] review the diff, then approve or reject   │Open 2 ready reviews
+> Architect · epoch 1        │[task original-draft-title-for-f6-777659] review the diff, then approve or re… │PROVIDERS
+◆ needs you (2)              │[tool] execute                                                                 │-- no reading yet
+▸ ? f6-held-draft-original-… │[step] done                                                                    │RESOURCES
+  ↳ omniroute/coding-free-f… │[tool] execute                                                                 │cpu   █████░░░░░ 53%
+  ? original-draft-title-fo… │[step] done                                                                    │mem   █████░░░░░ 52%
+▾ > Workers (0)              │[tool] execute                                                                 │workers cap ?↔?
+▾ ? Waiting (3)              │[step] done                                                                    │disk  ████░░░░░░ 38%
+▸ ? f6-held-draft-original-… │[tool] edit README.md                                                          │events ▁▁▂▄█▄▁▁
+  ↳ omniroute/coding-free-f… │[step] done                                                                    │Temp --
+  ? original-draft-title-fo… │[tool] execute                                                                 │RUNS
+  v t2 done            9m ago│[step] done                                                                    │free 0
+▾ v Archived (1)             │[tool] shell git status --short && git branch --show-current && git diff       │paid 0
+  v t1 done  Feature  11m ago│[step] done                                                                    │agent time —
+VIEWS                        │[tool] shell git add README.md && git commit -m "Append evidence line to READ… │LAST UPDATE
+▸ 1 Overview                 │[step] done                                                                    │0s ago
+  2 Tasks                    │[tool] execute                                                                 │
+  3 Agents                   │[step] done                                                                    │
+  4 Providers                │[tool] execute                                                                 │
+  5 Review                   │[step] done                                                                    │
+  6 Activity                 │[agent] Appended a line to `README.md` and committed it on branch `task/f6-he… │
+  7 Setup                    │[step] done                                                                    │
+  8 Settings                 │conversation                                                                   │
+                             │ctrl   draft -> ready (draft-complete)                                         │
+                             │ctrl   ready -> leased (eligible:omniroute/coding-free-fallback)               │
+                             │ctrl   leased -> running                                                       │
+                             │ctrl   running -> awaiting-review                                              │
+                             │NEXT ACTION Open 2 ready reviews                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+                             │                                                                               │
+ Mission  · Enter detail · a approve · i integrate · r review · x request changes · n note · f focus · 1–8 views · : palette
+↑/k ↓/j move · Tab pane · 1–8 views · / search · t theme · ? keys · q quit · received 69

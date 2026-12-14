@@ -2364,6 +2364,14 @@ td .state-chip[class] {
     radial-gradient(ellipse 55% 42% at 96% 104%, rgb(139 92 246 / 0.16), transparent 72%),
     radial-gradient(ellipse 68% 48% at 58% 116%, rgb(34 211 238 / 0.14), transparent 74%);
 }
+/* Dark theme: a stronger glow so the frosted chrome reads as glass
+   (owner 2026-12-14). Same brand hues; light theme unchanged. */
+[data-theme="dark"] .br-ambient {
+  background:
+    radial-gradient(ellipse 64% 50% at 4% -6%, rgb(37 99 235 / 0.32), transparent 72%),
+    radial-gradient(ellipse 58% 46% at 98% 106%, rgb(139 92 246 / 0.28), transparent 72%),
+    radial-gradient(ellipse 70% 50% at 56% 118%, rgb(34 211 238 / 0.22), transparent 74%);
+}
 .br-glass {
   background: var(--glass);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
@@ -2546,10 +2554,9 @@ button.br-state-unknown, .br-chip.br-state-unknown { border-color: color-mix(in 
 
 /* Solid fallbacks: no backdrop-filter support, reduced transparency,
    forced colours — chrome goes solid, text stays legible. */
-@supports not (backdrop-filter: blur(1px)) {
-  .br-glass, .br-glass-bar { background: var(--bg-surface); }
-}
-@supports not (-webkit-backdrop-filter: blur(1px)) {
+/* Solid only when NEITHER form is supported: Chromium has only the
+   unprefixed property, older Safari only the prefixed one. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .br-glass, .br-glass-bar { background: var(--bg-surface); }
 }
 @media (prefers-reduced-transparency: reduce) {

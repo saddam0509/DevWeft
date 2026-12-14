@@ -116,7 +116,7 @@ test('review controls require local scope and render refusals (scenario: Protect
   const main = src('main.tsx');
   const view = src('approvals-view.ts');
   assert.match(main, /scopes\.includes\('local'\)/);
-  assert.match(view, /cannot review or integrate locally \(needs local scope\)/);
+  assert.match(view, /cannot review or integrate into ai\/integration \(needs local scope\)/);
   assert.match(view, /role: 'alert'/);
   // Protected merge stays fenced and is never labelled as approval of
   // the local workflow.
@@ -125,8 +125,9 @@ test('review controls require local scope and render refusals (scenario: Protect
   assert.doesNotMatch(main + view, /Approval recorded for/);
 });
 
-test('local integration is labelled local, never as protected approval (scenario: Eligible local integration)', () => {
+test('local integration is labelled ai/integration, never as protected approval (scenario: Eligible local integration)', () => {
   const main = src('main.tsx') + src('approvals-view.ts');
-  assert.match(main, /Integrate locally/);
-  assert.match(main, /Local integration/);
+  assert.match(main, /Integrate into ai\/integration/);
+  assert.doesNotMatch(main, /Integrate locally/);
+  assert.match(main, /not a protected-branch merge approval/);
 });

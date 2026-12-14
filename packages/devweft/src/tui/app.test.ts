@@ -372,7 +372,7 @@ test('integrate key confirms before sending one local integrate (m12-review-work
     await tick(200);
     h.write('i');
     await tick(200);
-    assert.match(h.output(), /Integrate t2 locally/);
+    assert.match(h.output(), /Integrate t2 into ai\/integration/);
     assert.equal(integrations.length, 0, 'nothing sent before confirmation');
     h.write('y');
     await tick(250);

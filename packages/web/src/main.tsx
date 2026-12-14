@@ -2053,7 +2053,7 @@ function TaskSheetActions({
 
   if (confirming) {
     const label = confirming === 'integrate'
-      ? `Integrate ${task.id} (${taskTitle(task)}) locally? Local integration is not a protected-branch merge approval.`
+      ? `Integrate ${task.id} (${taskTitle(task)}) into ai/integration? This merges the reviewed task branch into ai/integration; it is not a protected-branch merge approval.`
       : `${confirming === 'pass' ? 'Pass' : 'Fail'} review ${task.id} (${taskTitle(task)})? This records a local review verdict; it is not a protected-branch merge approval.`;
     return (
       <>
@@ -2081,7 +2081,7 @@ function TaskSheetActions({
             <button type="button" onClick={() => beginConfirm('fail')}>Fail review {task.id}</button>
           </>
         ) : (
-          <button type="button" className="btn-primary" onClick={() => beginConfirm('integrate')}>Integrate locally {task.id}</button>
+          <button type="button" className="btn-primary" onClick={() => beginConfirm('integrate')}>Integrate into ai/integration {task.id}</button>
         )
       ) : null}
       {refusal && !showEdit ? <p role="alert" className="review-refusal">{refusal}</p> : null}

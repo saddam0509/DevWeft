@@ -168,7 +168,7 @@ export interface TuiTaskCommands {
   review(taskId: string, verdict: 'pass' | 'fail'): Promise<{ ok: boolean; message?: string }>;
   retry(taskId: string): Promise<{ ok: boolean; message?: string }>;
   pause(taskId: string): Promise<{ ok: boolean; message?: string }>;
-  /** Local integrate (reviewed -> integrated); absent on old seams ⇒ no-op. */
+  /** Integrate into ai/integration (reviewed -> integrated); absent on old seams ⇒ no-op. */
   integrate?(taskId: string): Promise<{ ok: boolean; message?: string }>;
   /** Review diff (view 5; R-I06): absent ⇒ the view shows "diff unavailable". */
   getDiff?(taskId: string): Promise<{ files: readonly { path: string; hunks: readonly (readonly string[])[] }[] } | null>;

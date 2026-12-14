@@ -28,7 +28,7 @@ import { buildCandidates } from './candidates.ts';
 import type { BuiltCandidate } from './candidates.ts';
 import { buildSupervisionView, createController, createLinuxProcessIdentityProbe, markNotesDelivered, promptNotes, reconcileStartup } from '../controller/index.ts';
 import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity } from '../controller/index.ts';
-import { createCheckoutProvider } from '../checkout/index.ts';
+import { createCheckoutProvider, integrateTaskBranch } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
 import { agentManagerDefinition, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, mcpLaunchCommand, opencodeDefinition } from '../execution/index.ts';
@@ -1780,6 +1780,42 @@ export class ServeHandler implements TaskCommandHandler {
           : { status: 'unavailable' as const, cause: scan.reason, detail: scan.detail };
       },
       checkoutPathFor: (projectId, taskId) => join(this.dataRootPath, 'checkouts', projectId, taskId),
+      // R-N15 (integrate-merges-ai-integration): real plumbing merge of
+      // the task branch into ai/integration in the project's source
+      // repository, resolved from the store project row — the same
+      // lookup the leak guard uses. No repository row (or no branch)
+      // refuses fail-closed as unavailable; a checked-out
+      // ai/integration refuses from the plumbing itself. The task tip
+      // comes from the per-task checkout (R-N15 B1) — the source repo's
+      // own task ref is stale by design.
+      integration: ({ projectId, branch, checkoutPath }) => {
+        if (branch === null) {
+          return { status: 'unavailable' as const, message: `task has no branch recorded` };
+        }
+        if (checkoutPath === null) {
+          return { status: 'unavailable' as const, message: `task checkout path unavailable for integration` };
+        }
+        const project = this.store.getProject(projectId);
+        if (!project) {
+          return {
+            status: 'unavailable' as const,
+            message: `no repository registered for project ${projectId}`,
+          };
+        }
+        const r = integrateTaskBranch({
+          repositoryPath: project.repositoryPath,
+          taskBranch: branch,
+          checkoutPath,
+          targetBranch: project.targetBranch,
+        });
+        if (r.status === 'merged') {
+          return { status: 'merged' as const, mergeSha: r.mergeSha, created: r.created };
+        }
+        if (r.status === 'conflict') {
+          return { status: 'conflict' as const, paths: r.paths };
+        }
+        return { status: 'unavailable' as const, message: r.message };
+      },
       projects: [...this.projects.values()],
       capacity,
       leadership: {

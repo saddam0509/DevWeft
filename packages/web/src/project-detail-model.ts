@@ -320,6 +320,13 @@ export function activityTextFor(event: StoredEventLike): ActivityText {
       const detail = [eventTaskId(event, p), strField(p, 'verdict') ?? ''].filter((s) => s !== '').join(' ');
       return { label: 'Review recorded', detail, mono: false };
     }
+    case 'integration-recorded': {
+      const sha = strField(p, 'mergeSha') ?? '';
+      const short = sha !== '' ? sha.slice(0, 7) : '';
+      const detail = [eventTaskId(event, p), short, strField(p, 'targetBranch') ?? 'ai/integration', strField(p, 'taskBranch') ?? '']
+        .filter((s) => s !== '').join(' ');
+      return { label: 'Integrated', detail, mono: false };
+    }
     default:
       return { label: event.kind, detail: eventDetail(event), mono: true };
   }

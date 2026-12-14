@@ -758,7 +758,87 @@ export function createController(store: Store, options: ControllerOptions = {}):
   }
 
   function integrate(taskId: string, actor: string): TaskRow {
-    return transition(taskId, 'integrated', { actor });
+    // R-N15 (integrate-merges-ai-integration): with an integration seam
+    // wired (serve), the merge runs FIRST and only a clean merge may
+    // move reviewed -> integrated, in the same transaction as the
+    // `integration-recorded` audit event naming the merge SHA.
+    // Conflict/unavailable refuse before any status write, recording
+    // a `transition-refused` event like the other chokepoint refusals.
+    // Without a seam (direct controller use) this stays the legacy
+    // bare transition.
+    if (!options.integration) {
+      return transition(taskId, 'integrated', { actor });
+    }
+    const before = store.getTask(taskId);
+    if (!before) throw new ValidationError(`task ${taskId} not found`);
+    const from = before.status as TaskStatus;
+    if (!(ALLOWED[from] ?? []).includes('integrated')) {
+      return transition(taskId, 'integrated', { actor }); // records the refusal + throws
+    }
+    const branch = before.branch ?? null;
+    let result: ReturnType<NonNullable<ControllerOptions['integration']>>;
+    try {
+      result = options.integration({
+        taskId,
+        projectId: before.projectId,
+        branch,
+        checkoutPath: options.checkoutPathFor?.(before.projectId, taskId) ?? null,
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      result = { status: 'unavailable', message: detail };
+    }
+    if (result.status === 'conflict') {
+      const paths = Array.isArray(result.paths) ? result.paths : [];
+      store.appendEvent({
+        projectId: before.projectId,
+        taskId,
+        kind: 'transition-refused',
+        actor,
+        payload: {
+          from,
+          to: 'integrated',
+          reason: 'integration-conflict',
+          paths,
+          detail: `merge conflict integrating ${branch ?? taskId} into ai/integration: ${paths.join(', ')}`,
+        },
+      });
+      throw new IllegalTransitionError(
+        `integration conflict: ${branch ?? taskId} conflicts with ai/integration at ${paths.join(', ')}; task ${taskId} stays reviewed`,
+      );
+    }
+    if (result.status !== 'merged' || typeof result.mergeSha !== 'string' || result.mergeSha === '') {
+      const message =
+        result.status === 'unavailable' && typeof result.message === 'string' && result.message !== ''
+          ? result.message
+          : 'integration merge unavailable';
+      store.appendEvent({
+        projectId: before.projectId,
+        taskId,
+        kind: 'transition-refused',
+        actor,
+        payload: { from, to: 'integrated', reason: 'integration-unavailable', detail: message },
+      });
+      throw new IllegalTransitionError(
+        `integration unavailable: ${message}; task ${taskId} stays reviewed`,
+      );
+    }
+    return store.withTransaction(() => {
+      const moved = applyTransition(taskId, 'integrated', actor, undefined, from);
+      store.appendEvent({
+        projectId: moved.projectId,
+        taskId,
+        kind: 'integration-recorded',
+        actor,
+        payload: {
+          mergeSha: result.mergeSha,
+          targetBranch: 'ai/integration',
+          taskBranch: branch,
+          created: result.created === true,
+        },
+      });
+      return moved;
+    });
   }
 
   function approveMerge(taskId: string, actor: string, isHuman: boolean): TaskRow {

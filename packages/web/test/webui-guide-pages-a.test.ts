@@ -70,7 +70,7 @@ test('approvals row actions are quiet buttons calling the same openers; nothing 
   const html = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps());
   assert.match(html, /aria-label="Pass review par-div"[^>]*>Pass review</);
   assert.match(html, /aria-label="Fail review par-div"[^>]*>Fail review</);
-  assert.match(html, /aria-label="Integrate locally c-div"[^>]*>Integrate locally</);
+  assert.match(html, /aria-label="Integrate into ai\/integration c-div"[^>]*>Integrate into ai\/integration</);
 });
 
 test('approvals confirmation names the item and diff summary; without local scope no controls render', { skip: SKIP }, async () => {
@@ -81,8 +81,8 @@ test('approvals confirmation names the item and diff summary; without local scop
   assert.match(confirming, /Confirm pass review/);
   assert.match(confirming, /not a protected-branch merge approval/);
   const readOnly = await render('../src/approvals-view.ts', 'ApprovalsTable', approvalsProps({ canReviewLocally: false }));
-  assert.match(readOnly, /cannot review or integrate locally \(needs local scope\)/);
-  assert.doesNotMatch(readOnly, /Pass review|Fail review|Integrate locally c-div/);
+  assert.match(readOnly, /cannot review or integrate into ai\/integration \(needs local scope\)/);
+  assert.doesNotMatch(readOnly, /Pass review|Fail review|Integrate into ai\/integration c-div/);
 });
 
 const REPORT: DiscoveryReport = {

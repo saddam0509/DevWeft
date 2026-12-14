@@ -20,6 +20,7 @@ export type {
   Controller,
   ControllerLeadershipOptions,
   ControllerOptions,
+  IntegrationMergeResult,
   LeakGuardResult,
   InterruptedAttempt,
   LeadershipReconcileEntry,

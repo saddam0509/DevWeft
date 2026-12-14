@@ -139,11 +139,11 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
   const reviewedRows: ReactElement[] = [];
   for (const t of reviewed) {
     const idle = canReviewLocally && confirming?.taskId !== t.id;
-    reviewedRows.push(row(t, idle ? action('Integrate locally', `Integrate locally ${t.id}`, () => props.onOpenIntegrate(t.id)) : null));
+    reviewedRows.push(row(t, idle ? action('Integrate into ai/integration', `Integrate into ai/integration ${t.id}`, () => props.onOpenIntegrate(t.id)) : null));
     if (canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'integrate') {
       reviewedRows.push(confirmRow(`${t.id}-confirm`,
-        `Integrate ${t.id} locally? Local integration moves this reviewed task to integrated on this machine; it is not a protected-branch merge approval.`,
-        inFlight ? 'Integrating…' : 'Confirm local integration',
+        `Integrate ${t.id} into ai/integration? This merges the reviewed task branch into ai/integration; it is not a protected-branch merge approval.`,
+        inFlight ? 'Integrating…' : 'Confirm integration',
         () => props.onConfirmIntegrate(t.id)));
     }
   }
@@ -153,10 +153,10 @@ export function ApprovalsTable(props: ApprovalsTableProps): ReactElement {
 
   return h('section', { className: 'panel gp-page', 'aria-labelledby': 'approvals-heading' },
     h('h2', { id: 'approvals-heading' }, 'Approvals'),
-    h('p', { className: 'gp-sub' }, 'Protected-branch merge is not available here — protected merges are approved and performed by the owner with git (ADR-028). Local review and local integration are separate local actions.'),
+    h('p', { className: 'gp-sub' }, 'Protected-branch merge is not available here — protected merges are approved and performed by the owner with git (ADR-028). Local review and integration into ai/integration are separate local actions.'),
     props.notice ? h('p', { role: 'status' }, props.notice) : null,
     props.refusal ? h('p', { role: 'alert', className: 'review-refusal' }, props.refusal) : null,
-    canReviewLocally ? null : h('p', { className: 'gp-sub' }, 'Your session cannot review or integrate locally (needs local scope). Items are shown for review only.'),
+    canReviewLocally ? null : h('p', { className: 'gp-sub' }, 'Your session cannot review or integrate into ai/integration (needs local scope). Items are shown for review only.'),
     pending.length === 0 ? h('p', { className: 'gp-empty' }, 'Nothing awaiting review.') : table('pending', pendingRows),
     reviewed.length > 0 ? h('p', { className: 'gp-label' }, 'Reviewed') : null,
     reviewed.length > 0 ? table('reviewed', reviewedRows) : null,

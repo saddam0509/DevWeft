@@ -40,6 +40,12 @@ Files the user saves from a companion into the task's checkout (for example `des
 
 Upstream agent and MCP claims are treated as unproven until a pinned local smoke test passes. Before dispatching to a companion that calls a model, DevWeft checks that its route is eligible (ADR-021). An unknown or paid route is refused before dispatch, and the panel shows the eligible alternatives (brief QA-07). With no companion found, the panel offers import of exported files (PNG, SVG, `.excalidraw`, `.penpot`) and Mermaid (QA-06).
 
+PoC finding (2026-12-14, [evidence](../../../docs/research/evidence/opendesign-poc-2026-12-14/README.md)):
+- OpenDesign 0.27.4's OpenCode adapter fails on OpenCode v2.4.4, and its UI cannot pin a free model.
+- Its "Local AI" step preselects Claude Code and tests it immediately.
+
+Detection therefore includes a version and a smoke-test result, and launch guidance names the free path and warns about the paid default.
+
 ### D6. MCP
 
 Connecting a companion's MCP server is a specialist activation and uses the existing approval and digest gate per task. No standing connection.

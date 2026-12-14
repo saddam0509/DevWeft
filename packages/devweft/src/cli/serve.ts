@@ -112,7 +112,7 @@ import type { RankContext } from '../ranking/index.ts';
 import { StoreError } from '../store/index.ts';
 import type { LeadershipConfig, LeadershipLease } from '../store/index.ts';
 import type { AccountStatus } from '../accounts/index.ts';
-import { DEFAULT_REFRESH_DESTINATION, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
+import { DEFAULT_REFRESH_DESTINATION, overlayRowsFromReviewed, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
 import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
 import { SkillsError, SkillRegistry, approveSkill, decideIntake, inspectIntake, landSkill, markSkillPathVerified, overrideSkill, promoteSkill, rejectSkill, revokeSkill, rollbackSkill, runScanners, verdictFor, verifySkill } from '../skills/index.ts';
@@ -338,6 +338,13 @@ export interface ServeDispatcher {
   supervisionView(): ReturnType<typeof buildSupervisionView>;
   /** Record activity for a running attempt (output/checkpoint/MCP call). */
   noteActivity(taskId: string, token: number): void;
+  /**
+   * R-N01 owner stop (f7d3b67e): stop the newest live attempt for the task
+   * through the backend and await its exit. Marks the live record
+   * `ownerStopped` first so the exit handler skips `applyAttemptExit` (the
+   * command owns the transition). `{ stopped: false }` when no live attempt.
+   */
+  stopAttempt(taskId: string, reason: StopReason): Promise<{ stopped: boolean }>;
 }
 
 /**
@@ -396,6 +403,11 @@ interface LiveAttempt {
   lastActivityAt: number;
   /** True once a stall stop has been issued for this attempt (test seam). */
   stalled?: boolean;
+  /**
+   * R-N01: an owner cancel/pause stop is in flight — the exit handler skips
+   * `applyAttemptExit` because the command owns the transition (exactly one).
+   */
+  ownerStopped?: boolean;
 }
 
 function slugFor(taskId: string, branch: string | null | undefined): string {
@@ -896,6 +908,20 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
 
     // R-H13: undelivered owner notes go into this attempt's prompt; marked delivered only once it starts.
     const ownerNotes = promptNotes(store, taskId);
+    // R-N01: a task resuming after an owner pause gets the synthetic note
+    // prepended through the same pipeline (latest `task-command pause`
+    // newer than the latest checkpoint transition).
+    {
+      let lastPauseId = -1;
+      let lastCheckpointId = -1;
+      for (const e of store.listEvents({ taskId })) {
+        if (e.kind === 'task-command' && (e.payload as { command?: unknown } | null)?.command === 'pause') lastPauseId = e.id;
+        if (e.kind === 'transition' && (e.payload as { to?: unknown } | null)?.to === 'checkpointed') lastCheckpointId = e.id;
+      }
+      if (lastPauseId > lastCheckpointId) {
+        ownerNotes.notes.unshift({ text: 'Resumed after owner pause.', earlier: false });
+      }
+    }
     let handle: ExecutionHandle;
     try {
       handle = await backend.start({
@@ -1000,8 +1026,13 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
       // dispatchOne's `running` admission only ever sees a live attempt,
       // and a re-dispatch after a failed START stays safe because a task
       // that never reached `running` re-leases under a new token first.
+      // R-N01: an owner stop (cancel/pause) owns the transition; the exit
+      // handler must not apply a second one for this attempt.
+      if (rec.ownerStopped) return;
       try {
         const reported = await handle.taskComplete.catch(() => false);
+        // The stop may have landed while awaiting the report; re-check.
+        if (rec.ownerStopped) return;
         controller.applyAttemptExit({
           taskId,
           owner: lease.owner,
@@ -1054,6 +1085,24 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     noteActivity(taskId: string, token: number): void {
       const rec = live.get(`${taskId}:${token}`);
       if (rec) rec.lastActivityAt = now();
+    },
+
+    async stopAttempt(taskId: string, reason: StopReason): Promise<{ stopped: boolean }> {
+      // Newest live attempt for the task (any token): highest attempt wins.
+      let newest: LiveAttempt | undefined;
+      for (const rec of live.values()) {
+        if (rec.taskId !== taskId) continue;
+        if (!newest || rec.attempt > newest.attempt || (rec.attempt === newest.attempt && rec.token > newest.token)) {
+          newest = rec;
+        }
+      }
+      if (!newest) return { stopped: false };
+      newest.ownerStopped = true;
+      try {
+        await backend.stop(newest.handle, reason);
+      } catch { /* exit may still settle below; the command owns the state */ }
+      await newest.handle.exit.catch(() => undefined);
+      return { stopped: true };
     },
 
     dispatchLeased(): Promise<DispatchResult[]> {
@@ -2305,6 +2354,8 @@ export class ServeHandler implements TaskCommandHandler {
     if (path === undefined) return;
     const loaded = loadReviewedOverlay(path);
     this.reviewOverlayEntries = loaded.refused ? [] : [...loaded.entries];
+    // GET /v1/overlay reads store rows; keep them in step with the file so a new entry shows at once.
+    this.store.replaceOverlayRows(overlayRowsFromReviewed(this.reviewOverlayEntries));
     void this.rebuildCandidates();
     this.controller = this.buildController();
   }
@@ -2764,6 +2815,24 @@ export class ServeHandler implements TaskCommandHandler {
    */
   controllerForDispatch(): Controller {
     return this.dispatchController;
+  }
+
+  /**
+   * R-N01 owner-stop seam (f7d3b67e): set by `runServe` to the dispatcher's
+   * `stopAttempt` so cancel/pause stop the live worker before the
+   * controller transitions. Absent (no dispatcher, tests) ⇒ the controller
+   * command releases the lease directly (the no-live-attempt path).
+   */
+  private stopAttemptSeam: ((taskId: string, reason: StopReason) => Promise<boolean>) | undefined;
+
+  attachStopAttempt(fn: (taskId: string, reason: StopReason) => Promise<boolean>): void {
+    this.stopAttemptSeam = fn;
+  }
+
+  /** Run the attached stop seam, if any; resolves whether a live attempt stopped. */
+  async stopLiveAttempt(taskId: string, reason: StopReason): Promise<boolean> {
+    if (!this.stopAttemptSeam) return false;
+    return this.stopAttemptSeam(taskId, reason);
   }
 
   /**
@@ -3515,6 +3584,63 @@ export class ServeHandler implements TaskCommandHandler {
           case 'integrate': {
             const moved = this.controller.integrate(taskId, this.actor);
             return { status: 200, body: { task: serializeTask(moved) } };
+          }
+          // --- R-N01 owner lifecycle commands (f7d3b67e; design.md §5) ---
+          // Route scope is `local` (admission 403s read-only/remote-viewer
+          // principals before this handler runs).
+          case 'cancel': {
+            if (task.status === 'leased' || task.status === 'running') {
+              await this.stopLiveAttempt(taskId, 'operator-stop');
+            }
+            const reason = typeof body.reason === 'string' ? body.reason : undefined;
+            const moved = this.controller.cancelTask(taskId, this.actor, reason);
+            return { status: 200, body: { task: serializeTask(moved, this.store) } };
+          }
+          case 'hold': {
+            const reason = typeof body.reason === 'string' ? body.reason : undefined;
+            const moved = this.controller.holdTask(taskId, this.actor, reason);
+            return { status: 200, body: { task: serializeTask(moved, this.store) } };
+          }
+          case 'release-hold': {
+            const moved = this.controller.releaseHold(taskId, this.actor);
+            return { status: 200, body: { task: serializeTask(moved, this.store) } };
+          }
+          case 'pause': {
+            await this.stopLiveAttempt(taskId, 'owner-pause');
+            const moved = this.controller.pauseTask(taskId, this.actor);
+            return { status: 200, body: { task: serializeTask(moved, this.store) } };
+          }
+          case 'retry': {
+            const { task: followUp } = this.controller.retryTask(taskId, this.actor);
+            return { status: 200, body: { task: serializeTask(followUp, this.store), retryOf: taskId } };
+          }
+          case 'request-changes': {
+            const note = typeof body.note === 'string' ? body.note : '';
+            const { task: rejected, followUp } = this.controller.requestChanges(taskId, this.actor, note);
+            return {
+              status: 200,
+              body: { task: serializeTask(rejected, this.store), followUp: serializeTask(followUp, this.store) },
+            };
+          }
+          case 'edit': {
+            const patch = {
+              ...(typeof body.title === 'string' ? { title: body.title } : {}),
+              ...(typeof body.objective === 'string' ? { objective: body.objective } : {}),
+              ...(typeof body.acceptance === 'string' ? { acceptance: body.acceptance } : {}),
+              ...(Array.isArray(body.dependsOn)
+                ? { dependsOn: (body.dependsOn as unknown[]).filter((v): v is string => typeof v === 'string') }
+                : body.dependsOn !== undefined
+                  ? { dependsOn: body.dependsOn as never }
+                  : {}),
+              ...(typeof body.role === 'string' ? { role: body.role } : body.role !== undefined ? { role: body.role as never } : {}),
+              // `priority` is accepted and ignored (no such column; design §2).
+            };
+            const moved = this.controller.editTask(taskId, this.actor, patch);
+            return { status: 200, body: { task: serializeTask(moved, this.store) } };
+          }
+          case 'delete': {
+            this.controller.deleteTask(taskId, this.actor);
+            return { status: 200, body: { taskId, deleted: true } };
           }
           default:
             return envelope(400, 'bad-request', `unknown task command "${command}"`);
@@ -4429,14 +4555,41 @@ function skillsErrorCode(message: string): string {
   return /WRONG_INTAKE_KIND/.test(message) ? 'WRONG_INTAKE_KIND' : 'bad-request';
 }
 
-function serializeTask(task: { id: string; projectId: string; status: string; branch?: string | null; attempt?: number; title?: string | null }): Record<string, unknown> {
+function serializeTask(
+  task: {
+    id: string; projectId: string; status: string; branch?: string | null; attempt?: number;
+    title?: string | null; retryOf?: string | null; dependencies?: unknown;
+    acceptanceCriteria?: string | null; objective?: string | null;
+  },
+  store?: Store,
+): Record<string, unknown> {
+  const dependencies = Array.isArray(task.dependencies) ? (task.dependencies as string[]) : [];
+  // Latest blocked-transition reason (R-N01): derived from the store like
+  // the controller's `blockedReasonsFor` (same derivation, per request).
+  let blockedReason: string | null = null;
+  if (store) {
+    for (const e of store.listEvents({ projectId: task.projectId })) {
+      if (e.kind !== 'transition' || e.taskId !== task.id) continue;
+      const p = (e.payload ?? {}) as { to?: unknown; reason?: unknown };
+      if (p.to === 'blocked') blockedReason = typeof p.reason === 'string' ? p.reason : null;
+      else if (p.to !== undefined) blockedReason = null;
+    }
+    if (task.status !== 'blocked') blockedReason = null;
+  }
   return {
     id: task.id,
     projectId: task.projectId,
     status: task.status,
     branch: task.branch ?? null,
     attempt: task.attempt ?? 0,
+    retryOf: task.retryOf ?? null,
+    dependencies,
+    blockedReason,
     ...(task.title ? { title: task.title } : {}),
+    ...(task.objective !== undefined && task.objective !== null ? { objective: task.objective } : {}),
+    ...(task.acceptanceCriteria !== undefined && task.acceptanceCriteria !== null
+      ? { acceptanceCriteria: task.acceptanceCriteria }
+      : {}),
   };
 }
 
@@ -4444,7 +4597,7 @@ function serializeTask(task: { id: string; projectId: string; status: string; br
 const PROJECT_SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** Terminal task statuses (controller ALLOWED map, no outgoing edges). */
-const TERMINAL_TASK_STATUSES = new Set(['approved-merge', 'rejected', 'failed']);
+const TERMINAL_TASK_STATUSES = new Set(['approved-merge', 'rejected', 'failed', 'cancelled']);
 
 /**
  * Is `absPath` a git work tree? Argv-array `git rev-parse`, never a shell
@@ -4666,6 +4819,10 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       stallMinutes: config.get('stallMinutes') as number,
       toolchainPaths: config.get('sandboxToolchainPaths') as string[],
     });
+    // R-N01: wire the owner-stop seam so cancel/pause stop the live worker
+    // before the controller transitions (exactly one transition).
+    const activeDispatcher = dispatcher;
+    activeHandler.attachStopAttempt(async (taskId, reason) => (await activeDispatcher.stopAttempt(taskId, reason)).stopped);
     await dispatcher.reconcileAndTick();
   } else {
     await reconcileStartup(store, activeHandler.controllerForDispatch(), {});

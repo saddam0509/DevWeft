@@ -65,7 +65,7 @@ test('areas partition SECTION_IDS exactly once (R-H16)', async () => {
   assert.equal(new Set(all).size, SECTION_IDS.length);
   assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['overview', 'projects', 'tasks-reviews', 'agents']);
   assert.deepEqual([...s.BOTTOM_BAR_REST], ['providers', 'knowledge', 'activity', 'settings']);
-  assert.equal(SECTION_IDS.length, 16);
+  assert.equal(SECTION_IDS.length, 18);
 });
 
 test('the section-fixture module is deleted, not emptied', () => {

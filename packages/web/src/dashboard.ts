@@ -397,6 +397,15 @@ export function architectCopy(entry: DashboardArchitect, nowMs: number): Archite
 }
 
 /**
+ * Blocked-state label (R-N01, design §6): an owner hold reads
+ * "! On hold", any other block reads plain "Blocked". The chip
+ * still renders the status-tone symbol; this only swaps the words.
+ */
+export function blockedLabel(reason: string | null | undefined): string {
+  return typeof reason === 'string' && reason.startsWith('owner-hold') ? '! On hold' : 'Blocked';
+}
+
+/**
  * CSS class + label for a lifecycle state (symbol is added by the
  * view from status-tone). Delegates to the authority (R-H20);
  * class names are byte-identical to the pre-R-H20 mapping.

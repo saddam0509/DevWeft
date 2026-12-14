@@ -99,6 +99,21 @@ export interface TaskRow {
   role?: 'worker' | 'architect' | 'reviewer' | string | null;
   minContext?: number | null;
   requireReasoning?: boolean | null;
+  /**
+   * The original task this one retries/requests changes from (R-N01
+   * task-lifecycle-controls, migration 16). Durable so the audit/UI link
+   * survives a restart; `null` on ordinary tasks.
+   */
+  retryOf?: string | null;
+}
+
+/** Partial field write for `updateTaskFields` (R-N01): only present keys written. */
+export interface TaskFieldUpdate {
+  title?: string | null;
+  objective?: string | null;
+  acceptanceCriteria?: string | null;
+  role?: string | null;
+  retryOf?: string | null;
 }
 
 /** Input for `acquireLease`. */

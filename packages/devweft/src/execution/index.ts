@@ -25,7 +25,7 @@ import { Platform } from '../platform/index.ts';
 
 export type ExecutionExitReason = 'completed' | 'crashed' | 'killed' | 'limit' | 'sandbox-unavailable';
 
-export type StopReason = 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown';
+export type StopReason = 'lease-expired' | 'operator-stop' | 'limit-pause' | 'controller-shutdown' | 'owner-pause';
 
 export interface ExecutionExit {
   code: number | null;

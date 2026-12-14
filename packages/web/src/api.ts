@@ -4,6 +4,13 @@
 import { classifyFailure, type FailureState } from './failure.ts';
 import type { LearningAidsView, LearningExplanationView } from './learning.ts';
 import type { PluginCommandBody, PluginDetailView, PluginIntakeView } from './plugins.ts';
+import type { KnowledgeSearchRow } from './knowledge-search.ts';
+import type { RegistryEntryView, SkillPathView } from './skill-registry.ts';
+import type { OverlayRowView } from './models-catalogue.ts';
+
+export type { KnowledgeSearchRow } from './knowledge-search.ts';
+export type { RegistryEntryView, RegistryIntakeView, SkillPathView } from './skill-registry.ts';
+export type { CatalogueModelView, CatalogueRow, CatalogueFilter, OverlayFormInput, OverlayFormIssues, OverlayRowView } from './models-catalogue.ts';
 
 export type { LearningAidsView, LearningExplanationView, LearningChecklistView, LearningGitAidView } from './learning.ts';
 
@@ -67,6 +74,12 @@ export interface TaskSummary {
   model?: string | null;
   role?: string | null;
   attempt?: number;
+  /** R-N01: the task this one was retried/requested from, when any. */
+  retryOf?: string | null;
+  /** R-N01: dependency task ids (same project). */
+  dependencies?: string[];
+  /** R-N01: latest blocked-transition reason while blocked, else null. */
+  blockedReason?: string | null;
   /** Current attempt lease owner while leased/running, else null (R-H05). */
   owner?: string | null;
   /** Epoch ms from the store row (`created_at`/`updated_at`). */
@@ -254,6 +267,14 @@ export interface SkillIntakeView {
   status: string;
 }
 
+/** Every skill intake (R-N04): the read route without a status filter. */
+export async function listSkillIntakes(): Promise<ApiResult<SkillIntakeView[]>> {
+  const result = await getJson('/v1/skills');
+  if (!result.ok) return result;
+  const body = result.value as { skills?: SkillIntakeView[] };
+  return { ok: true, value: body.skills ?? [] };
+}
+
 /** Skill intakes awaiting review (M5-02): existing read route, ?status=review. */
 export async function listReviewSkills(): Promise<ApiResult<SkillIntakeView[]>> {
   const result = await getJson('/v1/skills?status=review');
@@ -393,7 +414,7 @@ export interface VaultCommandOutcomeView {
  * roles PUT, recipes POST): envelope failures ride along with the
  * verbatim server message so refusals reach the user unrewritten.
  */
-async function sendJson(
+export async function sendJson(
   path: string,
   method: string,
   body?: unknown,
@@ -455,7 +476,39 @@ export type TaskReviewVerdict = 'pass' | 'fail';
 
 export type TaskCommandBody =
   | { command: 'review'; verdict: TaskReviewVerdict }
-  | { command: 'integrate' };
+  | { command: 'integrate' }
+  // R-N01 owner lifecycle commands (design.md §5).
+  | { command: 'cancel'; reason?: string }
+  | { command: 'hold'; reason?: string }
+  | { command: 'release-hold' }
+  | { command: 'pause' }
+  | { command: 'resume' }
+  | { command: 'retry' }
+  | { command: 'request-changes'; note: string }
+  | {
+      command: 'edit';
+      title?: string;
+      objective?: string;
+      acceptance?: string;
+      dependsOn?: string[];
+      role?: string;
+      priority?: string;
+    }
+  | { command: 'delete' };
+
+/**
+ * Lifecycle command result (R-N01): the primary task plus, for retry,
+ * the follow-up link, and for request-changes the created follow-up.
+ * Review/integrate callers keep reading `task` as before.
+ */
+export interface LifecycleCommandResult {
+  task?: TaskSummary;
+  followUp?: TaskSummary;
+  /** Top-level retry link (string) or the task's own (`string | null`). */
+  retryOf?: string | null;
+  taskId?: string;
+  deleted?: boolean;
+}
 
 /**
  * POST one local task command (`POST /v1/tasks/:id/commands`, local
@@ -467,10 +520,28 @@ export type TaskCommandBody =
 export async function postTaskCommand(
   taskId: string,
   body: TaskCommandBody,
-): Promise<ApiResult<TaskSummary> & { serverMessage?: string | undefined }> {
+): Promise<ApiResult<TaskSummary & LifecycleCommandResult> & { serverMessage?: string | undefined }> {
   const result = await sendJson(`/v1/tasks/${encodeURIComponent(taskId)}/commands`, 'POST', body);
   if (!result.ok) return result;
-  const task = (result.value as { task?: TaskSummary }).task;
+  const rawPayload = result.value as {
+    task?: TaskSummary;
+    followUp?: TaskSummary;
+    retryOf?: string | null;
+    taskId?: string;
+    deleted?: boolean;
+  };
+  const payload: LifecycleCommandResult = {
+    ...(rawPayload.task !== undefined ? { task: rawPayload.task } : {}),
+    ...(rawPayload.followUp !== undefined ? { followUp: rawPayload.followUp } : {}),
+    ...(typeof rawPayload.retryOf === 'string' ? { retryOf: rawPayload.retryOf } : {}),
+    ...(rawPayload.taskId !== undefined ? { taskId: rawPayload.taskId } : {}),
+    ...(rawPayload.deleted !== undefined ? { deleted: rawPayload.deleted } : {}),
+  };
+  // Delete answers `{ taskId, deleted: true }` with no task row.
+  if (payload.task === undefined && payload.deleted === true && typeof payload.taskId === 'string') {
+    return { ok: true, value: { id: payload.taskId, projectId: '', status: 'deleted', ...payload } };
+  }
+  const task = payload.task;
   if (!task || typeof task.id !== 'string' || typeof task.status !== 'string') {
     return {
       ok: false,
@@ -482,7 +553,7 @@ export async function postTaskCommand(
       }),
     };
   }
-  return { ok: true, value: task };
+  return { ok: true, value: { ...task, ...payload } };
 }
 
 /** `GET /v1/vault/status` (read scope): backend kind + locked state. */
@@ -859,6 +930,99 @@ export async function getConversation(taskId: string): Promise<ApiResult<Convers
   const result = await getJson(`/v1/tasks/${encodeURIComponent(taskId)}/conversation`);
   if (!result.ok) return result;
   return { ok: true, value: (result.value as { entries?: ConversationEntry[] }).entries ?? [] };
+}
+
+// --- Knowledge search + skill registry + model catalogue (R-N04,
+// DW-013/DW-012/DW-005; ADR-025/024/021): same-origin calls to the
+// existing /v1 contract. Search is read scope; registry commands,
+// catalogue refresh and overlay writes are local scope — the server
+// stays the authority (human-principal gate + refusal text verbatim).
+
+/** `GET /v1/projects/:id/knowledge/search?q=&kind=&limit=` (read scope). */
+export async function searchKnowledge(
+  path: string,
+): Promise<ApiResult<KnowledgeSearchRow[]>> {
+  const result = await getJson(path);
+  if (!result.ok) return result;
+  const body = result.value as { results?: KnowledgeSearchRow[] };
+  return { ok: true, value: body.results ?? [] };
+}
+
+/** `GET /v1/skills/registry` (read scope): every pinned registry entry. */
+export async function listSkillRegistry(): Promise<ApiResult<RegistryEntryView[]>> {
+  const result = await getJson('/v1/skills/registry');
+  if (!result.ok) return result;
+  const body = result.value as { skills?: RegistryEntryView[] };
+  return { ok: true, value: body.skills ?? [] };
+}
+
+/**
+ * `POST /v1/skills/registry/:name/commands` (local scope). For
+ * `mark-path-verified` the name segment is ignored by the server and
+ * the caller passes 'opencode'; any other command scopes to the
+ * entry's own skill name. Refusals ride along verbatim.
+ */
+export async function postSkillRegistryCommand(
+  name: string,
+  body: Record<string, unknown>,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson(`/v1/skills/registry/${encodeURIComponent(name)}/commands`, 'POST', body);
+}
+
+/** `GET /v1/skills/paths` (read scope): per-agent skill paths + verification. */
+export async function listSkillPaths(): Promise<ApiResult<SkillPathView[]>> {
+  const result = await getJson('/v1/skills/paths');
+  if (!result.ok) return result;
+  const body = result.value as { paths?: SkillPathView[] };
+  return { ok: true, value: body.paths ?? [] };
+}
+
+export interface CatalogueStatusView {
+  status: string;
+  snapshotAt: number | null;
+  providers: string[];
+  models: number;
+}
+
+/** `GET /v1/catalogue` (read scope): snapshot status + evidence age. */
+export async function getCatalogueStatus(): Promise<ApiResult<CatalogueStatusView>> {
+  const result = await getJson('/v1/catalogue');
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as CatalogueStatusView };
+}
+
+export interface CatalogueModelEntryView {
+  provider: string;
+  model: string;
+  entry: Record<string, unknown>;
+}
+
+/** `GET /v1/models` (read scope): `{ models: [{ provider, model, entry }] }`. */
+export async function listCatalogueModels(): Promise<ApiResult<CatalogueModelEntryView[]>> {
+  const result = await getJson('/v1/models');
+  if (!result.ok) return result;
+  const body = result.value as { models?: CatalogueModelEntryView[] };
+  return { ok: true, value: body.models ?? [] };
+}
+
+/** Reviewed overlay rows narrowed for the catalogue join (R-N04). */
+export async function listOverlayRowsCatalogue(): Promise<ApiResult<OverlayRowView[]>> {
+  const result = await getJson('/v1/overlay');
+  if (!result.ok) return result;
+  const body = result.value as { overlay?: OverlayRowView[] };
+  return { ok: true, value: body.overlay ?? [] };
+}
+
+/** `POST /v1/catalogue/refresh` (local scope): re-pull the snapshot. */
+export async function refreshCatalogue(): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson('/v1/catalogue/refresh', 'POST', {});
+}
+
+/** `POST /v1/overlay/entries` (local scope): record one reviewed entry. */
+export async function postOverlayEntry(
+  body: unknown,
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+  return sendJson('/v1/overlay/entries', 'POST', body);
 }
 
 /** `GET /v1/remote/access` (local scope): mode, hosts, hashed sessions (R-N05). */

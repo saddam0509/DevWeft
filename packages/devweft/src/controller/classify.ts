@@ -10,7 +10,7 @@
 import type { TaskRow } from '../store/index.ts';
 import type { QueueClassification, QueueClassificationKind } from './types.ts';
 
-const TERMINAL: ReadonlySet<string> = new Set(['approved-merge', 'failed', 'rejected']);
+const TERMINAL: ReadonlySet<string> = new Set(['approved-merge', 'failed', 'rejected', 'cancelled']);
 
 const OWNER_ACTIONS: Record<string, string> = {
   'secret-detected': 'Remove the secret from the branch diff and re-complete the task',

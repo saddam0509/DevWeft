@@ -155,3 +155,14 @@ test('shell source carries the ambient layer and glass bar utilities', () => {
   assert.match(shellTsx, /br-glass-bar/, 'top bar is glass');
   assert.match(shellTsx, /TOAST_DWELL_MS|5000/, 'toast dwell is 5s');
 });
+
+test('styles.css braces balance (catches lost closers when appended blocks merge)', () => {
+  const noComments = stylesCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 0;
+  for (const ch of noComments) {
+    if (ch === '{') depth += 1;
+    else if (ch === '}') depth -= 1;
+    assert.ok(depth >= 0, 'closing brace without an opener');
+  }
+  assert.equal(depth, 0, 'every block in styles.css is closed');
+});

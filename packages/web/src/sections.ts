@@ -1,5 +1,6 @@
-// Shell sections (M9-01, ADR-041): the sixteen section ids, shown
-// through the eight areas below (R-H16). Every section now has a live backend (m12-tui-setup-web-
+// Shell sections (M9-01, ADR-041): the eighteen section ids, shown
+// through the eight areas below (R-H16; accounts by R-N02;
+// knowledge + models by R-N04, web-knowledge-catalogue). Every section now has a live backend (m12-tui-setup-web-
 // settings-doctor promoted Settings); settings renders the live
 // doctor-backed view. The wave-9 placeholder path is retired
 // (M12 #104 removed the section fixtures). Pure data — the palette
@@ -12,12 +13,14 @@ export type SectionId =
   | 'agents'
   | 'providers'
   | 'accounts'
+  | 'models'
   | 'setup'
   | 'roles'
   | 'vault'
   | 'recipes'
   | 'logs'
   | 'approvals'
+  | 'knowledge'
   | 'skills'
   | 'plugins'
   | 'settings'
@@ -30,12 +33,14 @@ export const SECTION_IDS: readonly SectionId[] = [
   'agents',
   'providers',
   'accounts',
+  'models',
   'setup',
   'roles',
   'vault',
   'recipes',
   'logs',
   'approvals',
+  'knowledge',
   'skills',
   'plugins',
   'settings',
@@ -71,8 +76,8 @@ export const AREAS: readonly Area[] = [
   { id: 'projects', label: 'Projects', sections: ['projects'] },
   { id: 'tasks-reviews', label: 'Tasks & reviews', sections: ['tasks', 'approvals'] },
   { id: 'agents', label: 'Agents', sections: ['agents', 'roles'] },
-  { id: 'providers', label: 'Providers', sections: ['providers', 'accounts', 'vault'] },
-  { id: 'knowledge', label: 'Knowledge', sections: ['skills', 'plugins', 'recipes'] },
+  { id: 'providers', label: 'Providers', sections: ['providers', 'accounts', 'models', 'vault'] },
+  { id: 'knowledge', label: 'Knowledge', sections: ['knowledge', 'skills', 'plugins', 'recipes'] },
   { id: 'activity', label: 'Activity', sections: ['logs'] },
   { id: 'settings', label: 'Settings', sections: ['setup', 'settings', 'about'] },
 ];
@@ -103,6 +108,8 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'recipes',
   'logs',
   'approvals',
+  'knowledge',
+  'models',
   'skills',
   'plugins',
   'about',

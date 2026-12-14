@@ -1,0 +1,488 @@
+// Project detail view (R-N03; DW-004, DW-014, DW-015; ADR-019/028):
+// JSX-free so node --test can server-render it like projects-view.ts;
+// every value is inert React text. Tabs are real buttons with tab
+// semantics; forms are controlled by the container (projects-agents-
+// pages.tsx). CSS prefix is `.prj-` only — existing tokens/classes are
+// reused, never redefined. The view never renders a credential: the
+// remote form carries URL, scope checkboxes, the auth method name and
+// an optional keychain reference only (ADR-021/028).
+import { createElement, type ReactElement, type ReactNode } from 'react';
+import type { ProjectSummary } from './projects.ts';
+import type { TaskSummaryLine } from './projects-model.ts';
+import {
+  AUTH_METHOD_LABELS,
+  REMOTE_AUTH_METHODS,
+  REMOTE_SCOPES,
+  SCOPE_DESCRIPTIONS,
+  SCOPE_LABELS,
+  actionDisabledReason,
+  manualOnboardingNote,
+  removeConfirmMatches,
+  type ActivityRow,
+  type GithubOutcomeView,
+  type OnboardingChoiceView,
+  type ImportSourceView,
+  type PushOutcomeView,
+  type PushPreviewRow,
+  type RemoteView,
+} from './project-detail-model.ts';
+import { githubOutcomeMessage, pushOutcomeMessage } from './project-detail-model.ts';
+import { tildePath } from './settings.ts';
+import { absoluteTime, relativeTime } from './time.ts';
+
+const h = createElement;
+
+export type DetailTab = 'overview' | 'git' | 'onboarding' | 'danger';
+export type BusyAction = 'connect' | 'scopes' | 'disconnect' | 'push' | 'github' | 'onboarding' | 'remove' | null;
+
+export interface ConnectFormState {
+  url: string;
+  scopes: string[];
+  authMethod: string;
+  keychainRef: string;
+}
+
+export interface ProjectDetailViewProps {
+  project: ProjectSummary;
+  active: boolean;
+  branch: string | null;
+  taskSummary: TaskSummaryLine | null;
+  remote: RemoteView | null;
+  remoteLoading: boolean;
+  activity: readonly ActivityRow[];
+  scopes: readonly string[];
+  tab: DetailTab;
+  busy: BusyAction;
+  error: string | null;
+  notice: string | null;
+  connectForm?: ConnectFormState;
+  selectedScopes?: readonly string[];
+  pushPreview?: readonly PushPreviewRow[];
+  /** Push preview expanded past the first five rows ('Show all N'). */
+  pushShowAll?: boolean;
+  pushOutcomes?: Readonly<Record<string, PushOutcomeView>>;
+  pushConfirm?: boolean;
+  githubOutcome?: GithubOutcomeView | null;
+  issues?: readonly { number?: unknown; title?: unknown; state?: unknown; url?: unknown }[];
+  onboardingResult?: {
+    choice: string;
+    sync?: { added: number; updated: number; removed: number; skipped: number };
+    imported: readonly { source: string; sourceRef: string; taskId: string; created: boolean }[];
+    tasks: readonly string[];
+  } | null;
+  onboardingSource?: ImportSourceView;
+  onboardingPath?: string;
+  confirmText?: string;
+  disconnectConfirm?: boolean;
+  now?: number;
+  onTab?: (tab: DetailTab) => void;
+  onBack?: () => void;
+  onConnectChange?: (form: ConnectFormState) => void;
+  onConnect?: () => void;
+  onScopesChange?: (scopes: string[]) => void;
+  onSaveScopes?: () => void;
+  onDisconnectAsk?: () => void;
+  onDisconnectCancel?: () => void;
+  onDisconnect?: () => void;
+  onPushPreview?: () => void;
+  onTogglePushList?: (showAll: boolean) => void;
+  onPushConfirm?: () => void;
+  onPushCancel?: () => void;
+  onGithubOpenPr?: () => void;
+  onGithubReadIssues?: () => void;
+  onOnboarding?: (choice: OnboardingChoiceView) => void;
+  onOnboardingSource?: (source: ImportSourceView) => void;
+  onOnboardingPath?: (path: string) => void;
+  onConfirmText?: (text: string) => void;
+  onRemove?: () => void;
+}
+
+const TABS: { id: DetailTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'git', label: 'Git & GitHub' },
+  { id: 'onboarding', label: 'Onboarding' },
+  { id: 'danger', label: 'Danger zone' },
+];
+
+function timeLabel(epoch: number, now: number): ReactNode {
+  const iso = new Date(epoch).toISOString();
+  return h('time', { dateTime: iso, title: absoluteTime(iso) }, relativeTime(iso, now));
+}
+
+function field(label: string, id: string, control: ReactNode): ReactNode {
+  return h('div', { key: id, className: 'prj-field' },
+    h('label', { htmlFor: id, className: 'prj-label' }, label),
+    control);
+}
+
+export function ProjectDetailView(props: ProjectDetailViewProps): ReactElement {
+  const { project, tab, busy, error, notice } = props;
+  const now = props.now ?? Date.now();
+  const sessionScopes = props.scopes;
+  const canWrite = sessionScopes.includes('local');
+
+  const children: ReactNode[] = [];
+  children.push(h('p', { key: 'back' },
+    h('button', { type: 'button', className: 'prj-back', onClick: props.onBack, 'aria-label': 'Back to projects' }, '← Projects')));
+  children.push(h('h2', { key: 't', id: 'project-detail-heading', className: 'page-title' }, project.id));
+  // Same underline tab strip as the app's area tabs (nav.ts AreaTabs:
+  // `area-tabs`/`area-tab br-tab`), kept here as real tab semantics:
+  // selection follows focus, arrow keys move between tabs.
+  const tabKeyDown = (e: { key: string; preventDefault: () => void }): void => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+    const ids = TABS.map((t) => t.id);
+    const at = ids.indexOf(tab);
+    let next: DetailTab;
+    if (e.key === 'Home') next = ids[0]!;
+    else if (e.key === 'End') next = ids[ids.length - 1]!;
+    else next = ids[(at + (e.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length]!;
+    e.preventDefault();
+    props.onTab?.(next);
+    document.getElementById(`prj-tab-${next}`)?.focus();
+  };
+  children.push(h('div', { key: 'tabs', className: 'area-tabs prj-tabs', role: 'tablist', 'aria-label': 'Project sections', onKeyDown: tabKeyDown },
+    TABS.map((t) => h('button', {
+      key: t.id,
+      type: 'button',
+      role: 'tab',
+      id: `prj-tab-${t.id}`,
+      tabIndex: tab === t.id ? 0 : -1,
+      'aria-selected': tab === t.id,
+      'aria-controls': `prj-panel-${t.id}`,
+      className: 'area-tab br-tab prj-tab',
+      onClick: () => props.onTab?.(t.id),
+    }, t.label))));
+
+  if (error !== null) {
+    children.push(h('div', { key: 'e', className: 'prj-alert prj-alert-error', role: 'alert' }, error));
+  }
+  if (notice !== null) {
+    children.push(h('div', { key: 'n', className: 'prj-alert prj-alert-notice', role: 'status' }, notice));
+  }
+
+  const panel = (id: DetailTab, content: ReactNode): ReactNode =>
+    h('div', {
+      key: `panel-${id}`,
+      className: 'prj-panel',
+      role: 'tabpanel',
+      id: `prj-panel-${id}`,
+      'aria-labelledby': `prj-tab-${id}`,
+      hidden: tab !== id,
+      'aria-busy': busy !== null || undefined,
+    }, tab === id ? content : null);
+
+  // ---- Overview -----------------------------------------------------
+  const overviewRows: ReactNode[] = [];
+  const row = (key: string, label: string, value: ReactNode): void => {
+    overviewRows.push(h('div', { key, className: 'prj-kv' },
+      h('dt', { className: 'prj-k' }, label),
+      h('dd', { className: 'prj-v' }, value)));
+  };
+  row('path', 'Repository path', project.repositoryPath
+    ? h('span', { title: project.repositoryPath, className: 'prj-path' }, tildePath(project.repositoryPath))
+    : '—');
+  row('status', 'Status', props.active ? h('span', { className: 'ok' }, 'Active') : 'Registered');
+  row('target', 'Target branch', project.targetBranch ?? '—');
+  row('branch', 'Last task branch', props.branch ?? '—');
+  row('tasks', 'Tasks', props.taskSummary === null
+    ? '—'
+    : [String(props.taskSummary.total), props.taskSummary.summary !== '' ? h('span', { key: 's', className: 'ov-muted' }, ` · ${props.taskSummary.summary}`) : '']);
+  row('registered', 'Registered', project.createdAt ? timeLabel(Date.parse(project.createdAt), now) : '—');
+
+  const activityBody: ReactNode = props.activity.length === 0
+    ? h('p', { className: 'note prj-note', role: 'status' }, 'No recent activity recorded yet.')
+    : h('ul', { className: 'prj-activity' }, props.activity.map((a, i) => {
+        const label = a.label ?? a.kind;
+        const mono = a.mono ?? true;
+        return h('li', { key: `${a.createdAt}-${a.kind}-${i}`, className: 'prj-activity-row' },
+          h('span', { className: mono ? 'prj-activity-kind' : 'prj-activity-label' }, label),
+          a.detail !== '' ? h('span', { className: 'prj-activity-detail', title: a.detail }, a.detail) : null,
+          h('span', { className: 'prj-activity-time' }, timeLabel(a.createdAt, now)));
+      }));
+
+  children.push(panel('overview', [
+    h('dl', { key: 'kv', className: 'prj-kv-list' }, overviewRows),
+    h('h3', { key: 'ah', className: 'prj-h' }, 'Recent activity'),
+    h('div', { key: 'ab' }, activityBody),
+  ]));
+
+  // ---- Git & GitHub ---------------------------------------------------
+  const gitChildren: ReactNode[] = [];
+  if (props.remoteLoading) {
+    gitChildren.push(h('p', { key: 'rl', className: 'note prj-note', role: 'status' }, 'Loading remote status…'));
+  } else if (props.remote === null) {
+    const form = props.connectForm ?? { url: '', scopes: [] as string[], authMethod: 'ssh-agent', keychainRef: '' };
+    const toggle = (scope: string, on: boolean): void => {
+      const next = on ? [...new Set([...form.scopes, scope])] : form.scopes.filter((s) => s !== scope);
+      props.onConnectChange?.({ ...form, scopes: next });
+    };
+    gitChildren.push(h('p', { key: 'none', className: 'note prj-note' }, 'No remote connected. Connecting stores only the URL, the approved scopes and the auth method name — never a credential.'));
+    gitChildren.push(h('form', {
+      key: 'cf',
+      className: 'prj-form',
+      onSubmit: (e: { preventDefault: () => void }) => { e.preventDefault(); props.onConnect?.(); },
+    },
+      field('Remote URL', 'prj-remote-url', h('input', {
+        id: 'prj-remote-url',
+        // Text, not type=url: local bare-repo paths (/srv/git/repo.git) are
+        // valid remotes here, and the controller validates the value.
+        type: 'text',
+        inputMode: 'url',
+        spellCheck: false,
+        autoComplete: 'off',
+        value: form.url,
+        placeholder: 'https://github.com/you/repo.git or /path/to/bare.git',
+        disabled: !canWrite || busy !== null,
+        onChange: (e: { target: { value: string } }) => props.onConnectChange?.({ ...form, url: e.target.value }),
+      })),
+      h('fieldset', { key: 'sc', className: 'prj-fieldset' },
+        h('legend', { className: 'prj-label' }, 'Approved scopes'),
+        REMOTE_SCOPES.map((scope) => h('label', { key: scope, className: 'prj-scope' },
+          h('input', {
+            type: 'checkbox',
+            value: scope,
+            checked: form.scopes.includes(scope),
+            disabled: !canWrite || busy !== null,
+            onChange: (e: { target: { checked: boolean } }) => toggle(scope, e.target.checked),
+          }),
+          h('span', { className: 'prj-scope-text' },
+            h('span', { className: 'prj-scope-name' }, SCOPE_LABELS[scope]),
+            h('span', { className: 'prj-scope-code' }, scope),
+            h('span', { className: 'prj-scope-desc' }, SCOPE_DESCRIPTIONS[scope]))))),
+      field('Authentication', 'prj-auth', h('select', {
+        id: 'prj-auth',
+        value: form.authMethod,
+        disabled: !canWrite || busy !== null,
+        onChange: (e: { target: { value: string } }) => props.onConnectChange?.({ ...form, authMethod: e.target.value }),
+      }, REMOTE_AUTH_METHODS.map((m) => h('option', { key: m, value: m }, AUTH_METHOD_LABELS[m])))),
+      form.authMethod === 'keychain-token'
+        ? field('Keychain reference (name only)', 'prj-keychain', h('input', {
+            id: 'prj-keychain',
+            type: 'text',
+            value: form.keychainRef,
+            placeholder: 'e.g. devweft-github',
+            disabled: !canWrite || busy !== null,
+            onChange: (e: { target: { value: string } }) => props.onConnectChange?.({ ...form, keychainRef: e.target.value }),
+          }))
+        : null,
+      h('button', {
+        key: 'go', type: 'submit', id: 'prj-connect', className: 'prj-primary',
+        disabled: !canWrite || busy !== null || form.url.trim() === '',
+        title: canWrite ? undefined : 'Needs a session with local scope.',
+      }, busy === 'connect' ? 'Connecting…' : 'Connect remote')));
+  } else {
+    const remote = props.remote;
+    gitChildren.push(h('div', { key: 'st', className: 'prj-remote-status' },
+      h('p', null, h('span', { className: 'ok' }, 'Connected'),
+        h('span', { className: 'prj-path gp-path', title: remote.url }, ` ${remote.url}`)),
+      h('p', { className: 'note prj-note' }, `Authentication: ${remote.auth}${remote.keychainRef ? ` (keychain: ${remote.keychainRef})` : ''} — method name only; no credential is stored or shown.`),
+      h('p', { className: 'note prj-note' }, 'Merges to protected branches stay human-approved (ADR-028): DevWeft never pushes protected branches and never changes repository settings.')));
+    const selected = props.selectedScopes ?? remote.scopes;
+    const toggleScope = (scope: string, on: boolean): void => {
+      const next = on ? [...new Set([...selected, scope])] : selected.filter((s) => s !== scope);
+      props.onScopesChange?.(next);
+    };
+    gitChildren.push(h('fieldset', { key: 'sc', className: 'prj-fieldset' },
+      h('legend', { className: 'prj-label' }, 'Approved scopes'),
+      REMOTE_SCOPES.map((scope) => h('label', { key: scope, className: 'prj-scope' },
+        h('input', {
+          type: 'checkbox',
+          value: scope,
+          checked: selected.includes(scope),
+          disabled: !canWrite || busy !== null,
+          onChange: (e: { target: { checked: boolean } }) => toggleScope(scope, e.target.checked),
+        }),
+        h('span', { className: 'prj-scope-text' },
+          h('span', { className: 'prj-scope-name' }, SCOPE_LABELS[scope]),
+          h('span', { className: 'prj-scope-code' }, scope),
+          h('span', { className: 'prj-scope-desc' }, SCOPE_DESCRIPTIONS[scope])))),
+      h('button', {
+        key: 'save', type: 'button', className: 'prj-primary',
+        disabled: !canWrite || busy !== null,
+        title: canWrite ? undefined : 'Needs a session with local scope.',
+        onClick: () => props.onSaveScopes?.(),
+      }, busy === 'scopes' ? 'Saving…' : 'Change scopes')));
+
+    // Push preview + confirm. The remote URL appears once in the header
+    // line, never per row; only the first five rows show until expanded.
+    const preview = props.pushPreview ?? [];
+    const pushScopeReason = actionDisabledReason({ sessionScopes, action: 'push', remote });
+    const showAll = props.pushShowAll === true;
+    const visiblePreview = showAll ? preview : preview.slice(0, 5);
+    gitChildren.push(h('h3', { key: 'ph', className: 'prj-h' }, `Push task branches → ${remote.url}`));
+    gitChildren.push(h('p', { key: 'pn', className: 'note prj-note' }, 'Preview first: exactly these branches go to the connected remote, one push each. Nothing is forced.'));
+    if (preview.length === 0) {
+      gitChildren.push(h('p', { key: 'pe', className: 'note prj-note' }, 'No task branches recorded yet — branches appear here once tasks run.'));
+    } else {
+      gitChildren.push(h('ul', { key: 'pl', className: 'prj-push-list' }, visiblePreview.map((r) => {
+        const outcome = props.pushOutcomes?.[r.branch];
+        return h('li', { key: r.branch, className: 'prj-push-row' },
+          h('code', { className: 'prj-push-branch' }, r.branch),
+          r.refused !== null
+            ? h('span', { className: 'prj-refused' }, r.refused)
+            : outcome ? h('span', { className: outcome.ok ? 'ok' : 'prj-refused', role: 'status' }, pushOutcomeMessage(outcome)) : null);
+      })));
+      if (preview.length > 5) {
+        gitChildren.push(h('button', {
+          key: 'pt', type: 'button', className: 'prj-toggle',
+          'aria-expanded': showAll,
+          onClick: () => props.onTogglePushList?.(!showAll),
+        }, showAll ? 'Show fewer' : `Show all ${preview.length}`));
+      }
+    }
+    if (props.pushConfirm) {
+      gitChildren.push(h('div', { key: 'pc', className: 'prj-confirm', role: 'alertdialog', 'aria-label': 'Confirm push' },
+        h('p', null, `Push ${preview.filter((r) => r.refused === null).length} branch(es) to ${remote.url}?`),
+        h('div', { className: 'prj-actions' },
+          h('button', { type: 'button', className: 'prj-primary', disabled: busy !== null, onClick: () => props.onPushConfirm?.() }, busy === 'push' ? 'Pushing…' : 'Confirm push'),
+          h('button', { type: 'button', onClick: () => props.onPushCancel?.(), disabled: busy !== null }, 'Cancel')) ));
+    } else {
+      gitChildren.push(h('button', {
+        key: 'pb', type: 'button', className: 'prj-primary',
+        disabled: !canWrite || busy !== null || preview.length === 0 || preview.every((r) => r.refused !== null),
+        title: pushScopeReason ?? undefined,
+        onClick: () => props.onPushPreview?.(),
+      }, 'Preview push'));
+      if (pushScopeReason !== null && sessionScopes.includes('local')) {
+        gitChildren.push(h('p', { key: 'pr', className: 'note prj-note', role: 'note' }, pushScopeReason));
+      }
+    }
+
+    // GitHub.
+    const prReason = actionDisabledReason({ sessionScopes, action: 'open-pr', remote });
+    const issuesReason = actionDisabledReason({ sessionScopes, action: 'read-issues', remote });
+    gitChildren.push(h('h3', { key: 'gh', className: 'prj-h' }, 'GitHub'));
+    gitChildren.push(h('p', { key: 'gn', className: 'note prj-note' }, 'GitHub runs through the gh CLI with the approved scopes. No credential is shown here, and merges to protected branches stay human-approved (ADR-028).'));
+    gitChildren.push(h('div', { key: 'ga', className: 'prj-actions' },
+      h('button', {
+        type: 'button', className: 'prj-primary', disabled: prReason !== null || busy !== null,
+        title: prReason ?? undefined, onClick: () => props.onGithubOpenPr?.(),
+      }, busy === 'github' ? 'Working…' : 'Open pull request'),
+      h('button', {
+        type: 'button', disabled: issuesReason !== null || busy !== null,
+        title: issuesReason ?? undefined, onClick: () => props.onGithubReadIssues?.(),
+      }, 'Read issues')));
+    if (prReason !== null) gitChildren.push(h('p', { key: 'gpr', className: 'note prj-note' }, prReason));
+    if (issuesReason !== null && issuesReason !== prReason) gitChildren.push(h('p', { key: 'gir', className: 'note prj-note' }, issuesReason));
+    if (props.githubOutcome) {
+      const msg = githubOutcomeMessage(props.githubOutcome);
+      gitChildren.push(h('p', { key: 'go2', className: props.githubOutcome.ok ? 'ok' : 'prj-refused', role: 'status' }, msg));
+    }
+    if (props.issues && props.issues.length > 0) {
+      gitChildren.push(h('ul', { key: 'il', className: 'prj-activity' }, props.issues.slice(0, 10).map((issue, i) =>
+        h('li', { key: i, className: 'prj-activity-row' },
+          h('span', { className: 'prj-activity-kind' }, `#${String(issue.number ?? '—')}`),
+          typeof issue.title === 'string' ? h('span', null, issue.title) : null,
+          typeof issue.state === 'string' ? h('span', { className: 'ov-muted' }, issue.state) : null))));
+    }
+
+    // Disconnect.
+    if (props.disconnectConfirm) {
+      gitChildren.push(h('div', { key: 'dc', className: 'prj-confirm', role: 'alertdialog', 'aria-label': 'Confirm disconnect' },
+        h('p', null, 'Disconnect this remote? Local branches and commits are kept; DevWeft just forgets the remote record.'),
+        h('div', { className: 'prj-actions' },
+          h('button', { type: 'button', className: 'prj-danger-btn', disabled: busy !== null, onClick: () => props.onDisconnect?.() }, busy === 'disconnect' ? 'Disconnecting…' : 'Confirm disconnect'),
+          h('button', { type: 'button', onClick: () => props.onDisconnectCancel?.(), disabled: busy !== null }, 'Cancel')) ));
+    } else {
+      gitChildren.push(h('button', {
+        key: 'db', type: 'button', className: 'prj-danger-btn',
+        disabled: !canWrite || busy !== null,
+        title: canWrite ? undefined : 'Needs a session with local scope.',
+        onClick: () => props.onDisconnectAsk?.(),
+      }, 'Disconnect remote'));
+    }
+  }
+
+  if (!canWrite && tab === 'git') {
+    gitChildren.push(h('p', { key: 'sr', className: 'note prj-note', role: 'note' },
+      'Mutations need a session with local scope. Re-run `devweft ui` to open a fresh session.'));
+  }
+  children.push(panel('git', gitChildren));
+
+  // ---- Onboarding -----------------------------------------------------
+  const obReason = actionDisabledReason({ sessionScopes, action: 'onboarding' });
+  const obBusy = busy === 'onboarding';
+  const obChildren: ReactNode[] = [
+    h('p', { key: 'in', className: 'note prj-note' }, 'Nothing runs until you choose (DW-015). Scan indexes the repository; import creates draft tasks from existing specs or issues; skip records the choice and starts nothing.'),
+  ];
+  const card = (key: string, title: string, body: ReactNode, action: ReactNode): ReactNode =>
+    h('div', { key, className: 'prj-card' }, h('h3', { className: 'prj-card-title' }, title), body, action);
+  obChildren.push(card('scan', 'Scan repository',
+    h('p', { className: 'note prj-note' }, 'Re-index this repository’s documents (no tasks, no model calls).'),
+    h('button', { type: 'button', className: 'prj-primary', disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('analyse') }, obBusy ? 'Scanning…' : 'Scan repository')));
+  const source = props.onboardingSource ?? 'openspec';
+  obChildren.push(card('import', 'Import existing specs or issues',
+    h('div', { className: 'prj-form' },
+      field('Source', 'prj-ob-source', h('select', {
+        id: 'prj-ob-source',
+        value: source,
+        disabled: obReason !== null || obBusy,
+        onChange: (e: { target: { value: string } }) => props.onOnboardingSource?.(e.target.value as ImportSourceView),
+      },
+        h('option', { value: 'openspec' }, 'OpenSpec changes'),
+        h('option', { value: 'markdown' }, 'Markdown files'),
+        h('option', { value: 'issues' }, 'GitHub issues (needs read-issues scope)'))),
+      source === 'markdown'
+        ? field('Path (project-relative, optional)', 'prj-ob-path', h('input', {
+            id: 'prj-ob-path', type: 'text', value: props.onboardingPath ?? '',
+            placeholder: 'docs/specs',
+            disabled: obReason !== null || obBusy,
+            onChange: (e: { target: { value: string } }) => props.onOnboardingPath?.(e.target.value),
+          }))
+        : null),
+    h('button', { type: 'button', className: 'prj-primary', disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('import') }, obBusy ? 'Importing…' : 'Import')));
+  obChildren.push(card('skip', 'Skip for now',
+    h('p', { className: 'note prj-note' }, 'Record the choice and start nothing. You can onboard later any time.'),
+    h('button', { type: 'button', disabled: obReason !== null || obBusy, title: obReason ?? undefined, onClick: () => props.onOnboarding?.('skip') }, 'Skip for now')));
+  obChildren.push(h('p', { key: 'mn', className: 'note prj-note' }, manualOnboardingNote()));
+  const result = props.onboardingResult;
+  if (result) {
+    const lines: ReactNode[] = [h('p', { key: 'rc', className: 'ok', role: 'status' }, `Onboarding choice “${result.choice}” completed.`)];
+    if (result.sync) {
+      lines.push(h('p', { key: 'sy', className: 'note prj-note' },
+        `Index: ${result.sync.added} added · ${result.sync.updated} updated · ${result.sync.removed} removed · ${result.sync.skipped} skipped.`));
+    }
+    if (result.imported.length > 0) {
+      lines.push(h('ul', { key: 'im', className: 'prj-activity' }, result.imported.map((i) =>
+        h('li', { key: i.taskId, className: 'prj-activity-row' },
+          h('span', { className: 'prj-activity-kind' }, `${i.source}: ${i.sourceRef}`),
+          h('span', null, i.taskId),
+          h('span', { className: 'ov-muted' }, i.created ? 'created' : 'already imported')))));
+    } else if (result.tasks.length > 0) {
+      lines.push(h('p', { key: 'tk', className: 'note prj-note' }, `Tasks: ${result.tasks.join(', ')}`));
+    }
+    obChildren.push(h('div', { key: 'res', className: 'prj-result', role: 'status', 'aria-busy': obBusy || undefined }, lines));
+  } else if (obBusy) {
+    obChildren.push(h('p', { key: 'busy', className: 'note prj-note', role: 'status', 'aria-busy': 'true' }, 'Onboarding is running…'));
+  }
+  if (obReason !== null) obChildren.push(h('p', { key: 'reason', className: 'note prj-note' }, obReason));
+  children.push(panel('onboarding', obChildren));
+
+  // ---- Danger zone ------------------------------------------------------
+  const confirmText = props.confirmText ?? '';
+  const canRemove = canWrite && removeConfirmMatches(project.id, confirmText) && busy === null;
+  children.push(panel('danger', [
+    h('div', { key: 'dz', className: 'prj-danger' },
+      h('h3', { className: 'prj-h' }, 'Remove project'),
+      h('p', { className: 'note prj-note' }, 'This removes the project from DevWeft’s registry. Checkouts and branches on disk are not deleted — they stay exactly where they are. A project with non-terminal tasks cannot be removed.'),
+      field(`Type ${project.id} to confirm`, 'prj-remove-confirm', h('input', {
+        id: 'prj-remove-confirm',
+        type: 'text',
+        value: confirmText,
+        placeholder: project.id,
+        disabled: !canWrite || busy !== null,
+        'aria-describedby': 'prj-remove-hint',
+        onChange: (e: { target: { value: string } }) => props.onConfirmText?.(e.target.value),
+      })),
+      h('p', { key: 'hint', id: 'prj-remove-hint', className: 'note prj-note' },
+        canWrite ? `Removal unlocks when the text above matches “${project.id}” exactly.` : 'Needs a session with local scope. Re-run `devweft ui` to open a fresh session.'),
+      h('button', {
+        type: 'button', id: 'prj-remove', className: 'prj-danger-btn',
+        disabled: !canRemove,
+        title: canWrite ? undefined : 'Needs a session with local scope.',
+        onClick: () => props.onRemove?.(),
+      }, busy === 'remove' ? 'Removing…' : 'Remove project')),
+  ]));
+
+  return h('section', { className: 'prj-page', 'aria-labelledby': 'project-detail-heading' }, children);
+}

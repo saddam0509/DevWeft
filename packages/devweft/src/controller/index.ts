@@ -34,6 +34,7 @@ export type {
   SupervisionRecentEvent,
   SupervisionRunningAttempt,
   SupervisionView,
+  TaskEditPatch,
   TaskInput,
   TaskStatus,
   TickResult,

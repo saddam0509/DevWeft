@@ -116,12 +116,12 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-H18 | Approvals, Tasks, Providers, Keys, Logs in the guide language | H | P0 | R-H16 | Integrated | Approvals/Providers/Keys tables, legend removed, logs follow-scroll bug fixed |
 | R-H19 | Agents, Roles, Projects, Knowledge, Settings in the guide language; consistent eyebrows/tabs | H | P0 | R-H16 | Integrated | AREA / TAB eyebrows, roles table + inline editor, setup tables, ~/ paths; architect fixed gp-/gb- class collision after merge |
 | R-H20 | Web UI brand polish: logo icon + wordmark, glass back (owner 2026-12-14), DESIGN §03 status colours, spacing, motion | H | P0 | — | Integrated (6936337, d649e80) | IMPL aa61b7c2 / REVIEW 3cd46561 closed; owner install rebuilt |
-| R-N01 | Task lifecycle controls: cancel, hold, pause, retry, request changes, edit, delete (controller + API + Web) | H | P0 | — | In progress (OpenCode) | IMPL f7d3b67e / REVIEW a1570e64; new terminal status `cancelled` |
-| R-I06 | TUI Mission Control to the terminal design guide (tree, views 1–8, inspector, wordmark) | I | P0 | — | In progress (OpenCode) | IMPL 5707ae25 / REVIEW 8e17d6f3 |
+| R-N01 | Task lifecycle controls: cancel, hold, pause, retry, request changes, edit, delete (controller + API + Web) | H | P0 | — | Integrated | IMPL f7d3b67e / REVIEW a1570e64; new terminal status `cancelled` |
+| R-I06 | TUI Mission Control to the terminal design guide (tree, views 1–8, inspector, wordmark) | I | P0 | — | Integrated | IMPL 5707ae25 / REVIEW 8e17d6f3 |
 | R-N06 | Functional audit of every Web UI control (report only) | H | P0 | — | Integrated (c58f5c6) | defects feed R-N07 |
 | R-N02 | Web accounts + architect leadership (unused /v1/accounts, /v1/quota, leadership APIs) | H | P1 | R-H20 | Integrated | IMPL d779820e / REVIEW 77fbf167 |
-| R-N03 | Web project detail: Git remote/GitHub, push, onboarding, remove (unused APIs) | H | P1 | R-H20 | In progress (OpenCode) | IMPL 3afd77be / REVIEW 2a7d4812 |
-| R-N04 | Web knowledge search, skill registry lifecycle, model catalogue/overlay (unused APIs) | H | P1 | R-H20 | In progress (OpenCode) | IMPL cb7cb84c / REVIEW 9cf3d62b |
+| R-N03 | Web project detail: Git remote/GitHub, push, onboarding, remove (unused APIs) | H | P1 | R-H20 | Integrated | IMPL 3afd77be / REVIEW 2a7d4812 |
+| R-N04 | Web knowledge search, skill registry lifecycle, model catalogue/overlay (unused APIs) | H | P1 | R-H20 | Integrated | IMPL cb7cb84c / REVIEW 9cf3d62b |
 | R-N05 | Web Settings › Security (remote pairing), Device, local model recommendations (unused APIs) | H | P1 | R-H20 | Queued | IMPL be123e55 / REVIEW 8f79d299 |
 | R-N07 | Fix R-N06 audit defects: target sizes, focus return, tablist, 390 clipping, bottom bar, stale fetches | H | P0 | R-H20 | In progress (OpenCode) | IMPL 48d49907 / REVIEW d5ac8b54 |
 | R-B08 | Watchdog auto-dispatch: resource-gated OpenCode launch, continuation, idle release (owner 2026-12-14) | A | P0 | — | Integrated and deployed (475ad71; watchdog restarted) | IMPL 9c326d1a / REVIEW f4b0c42b closed; dispatch list seeded with R-N05, R-N08..R-N10, R-K20 and the running R-N01/R-N03/R-N04/R-N07 |

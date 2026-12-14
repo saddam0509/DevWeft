@@ -68,6 +68,7 @@ export type {
   StoredSkillAgentPath,
   StoredSkillRegistryEntry,
   UpsertSkillRegistryEntryInput,
+  TaskFieldUpdate,
   TaskRow,
   TransferLeadershipInput,
   UpdateSkillInspectionInput,

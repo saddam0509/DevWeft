@@ -88,13 +88,13 @@ import { DashboardView } from './dashboard-view.tsx';
 import { AgentsPage, ProjectsPage } from './projects-agents-pages.tsx';
 import { SettingsView } from './settings-view.tsx';
 import { VaultContainer } from './vault-view.ts';
+import { ApprovalsTable, type ReviewConfirmation } from './approvals-view.ts';
 import { TasksView as TasksTable } from './tasks-view.ts';
 import { TaskSheetContainer } from './tasks-sheet.tsx';
 import { NewTaskDialogContainer } from './task-dialog.tsx';
 import { NewTaskButton } from './task-dialog-view.ts';
 import type { StateFilter } from './tasks-model.ts';
-import { loadTasks, normalizeStateFilter, taskAgeSource, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
-import { relativeTime, absoluteTime } from './time.ts';
+import { loadTasks, normalizeStateFilter, taskTitle, tasksEmptyCopy } from './tasks-model.ts';
 import { type SectionId } from './sections.ts';
 import { getDiscovery } from './api.ts';
 import { firstRunBannerVisible, type DiscoveryReport, type SetupStepId } from './setup-model.ts';
@@ -170,7 +170,8 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
       if (batch.length === 0) return;
       const events = batch;
       batch = [];
-      const formatted = events.map((e) => `${e.kind} ${e.actor} ${e.id}`);
+      // Fixed 8-char clock prefix, rendered muted below.
+      const formatted = events.map((e) => `${Number.isFinite(e.createdAt) ? new Date(e.createdAt).toTimeString().slice(0, 8) : '--:--:--'}  ${e.kind} ${e.actor} ${e.id}`);
       const prevTotal = linesRef.current.length;
       const nextLines = [...linesRef.current, ...formatted].slice(-100_000);
       linesRef.current = nextLines;
@@ -204,6 +205,14 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
     return () => { source.close(); if (timer !== null) clearTimeout(timer); };
   }, [onSummary]);
 
+  // A follow-scroll set during append is clamped by the browser while the
+  // spacers are still short; re-apply it once the taller content renders,
+  // or the window is computed for an offset the viewport never reached.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (el && el.scrollTop !== scrollTopRef.current) el.scrollTop = scrollTopRef.current;
+  }, [lines]);
+
   const range = visibleRange({
     total: lines.length,
     scrollTop,
@@ -229,10 +238,11 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
   return (
     <section className="panel" aria-labelledby="logs-heading">
       <h2 id="logs-heading">Live logs</h2>
-      {unseen > 0 ? <p role="status">{unseen} new line{unseen === 1 ? '' : 's'} — scroll to the bottom to follow</p> : null}
+      <p className="gp-sub">Controller events from this session, newest at the bottom.</p>
+      {unseen > 0 ? <p role="status" className="gp-sub">{unseen} new line{unseen === 1 ? '' : 's'} — scroll to the bottom to follow</p> : null}
       <div
         ref={containerRef}
-        className="log-viewport"
+        className="log-viewport gp-log"
         tabIndex={0}
         aria-label="Log lines"
         onScroll={(e) => {
@@ -244,11 +254,11 @@ function LogsView({ onSummary }: { onSummary: (text: string) => void }) {
       >
         {spacer(range.start, 'top')}
         {visible.map((line, i) => (
-          <div key={range.start + i} className="log-line">{line}</div>
+          <div key={range.start + i} className="log-line"><span className="gp-muted">{line.slice(0, 8)}</span>{line.slice(8)}</div>
         ))}
         {spacer(lines.length - range.end, 'bot')}
+        {lines.length === 0 ? <p className="gp-log-empty" role="status">No log lines yet. Logs appear here while agents run.</p> : null}
       </div>
-      {lines.length === 0 ? <p>No log lines yet.</p> : null}
     </section>
   );
 }
@@ -324,9 +334,6 @@ export function MarkdownWithDiagrams({ source }: { source: string }) {
  * sends that command and never labels local integration as protected
  * approval.
  */
-type ReviewConfirmation =
-  | { taskId: string; kind: 'review'; verdict: 'pass' | 'fail' }
-  | { taskId: string; kind: 'integrate' };
 
 function ApprovalsView({
   projectId, onNotice,
@@ -422,84 +429,22 @@ function ApprovalsView({
   }
 
   return (
-    <section className="panel" aria-labelledby="approvals-heading">
-      <h2 id="approvals-heading">Approvals</h2>
-      {notice ? <p role="status">{notice}</p> : null}
-      {refusal ? <p role="alert" className="review-refusal">{refusal}</p> : null}
-      {!canReviewLocally ? <p>Your session cannot review or integrate locally (needs local scope). Items are shown for review only.</p> : null}
-      <p className="note">Protected-branch merge is not available here — protected merges are approved and performed by the owner with git (ADR-028). Local review and local integration below are separate local actions.</p>
-      {pending.length === 0 ? <p>Nothing awaiting review.</p> : (
-        <ul className="tasks">
-          {pending.map((t) => (
-            <li key={t.id}>
-              <span>{t.id} — {t.status}</span>
-              {t.objective ? <span> — {t.objective}</span> : null}
-              <time
-                dateTime={absoluteTime(taskAgeSource(t)) === '' ? undefined : new Date(taskAgeSource(t) as string | number).toISOString()}
-                title={absoluteTime(taskAgeSource(t)) || undefined}
-                className="task-age"
-              >
-                {relativeTime(taskAgeSource(t))}
-              </time>
-              {canReviewLocally && confirming?.taskId !== t.id ? (
-                <>
-                  <button type="button" onClick={() => openReview(t.id, 'pass')}>Pass review {t.id}</button>
-                  <button type="button" onClick={() => openReview(t.id, 'fail')}>Fail review {t.id}</button>
-                </>
-              ) : null}
-              {canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'review' ? (
-                <span>
-                  <span>
-                    {confirming.verdict === 'pass' ? 'Pass' : 'Fail'} review {t.id}?
-                    {summaries[t.id] ? ` ${summaries[t.id]}.` : ''} This records a local review verdict; it is not a protected-branch merge approval.{' '}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    disabled={inFlight}
-                    onClick={() => void confirmReview(confirming.verdict, t.id)}
-                  >
-                    {inFlight ? 'Recording…' : `Confirm ${confirming.verdict === 'pass' ? 'pass' : 'fail'} review`}
-                  </button>
-                  <button type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {reviewed.length > 0 ? (
-        <>
-          <h3>Reviewed tasks</h3>
-          <ul className="tasks">
-            {reviewed.map((t) => (
-              <li key={t.id}>
-                <span>{t.id} — {t.status}</span>
-                {t.objective ? <span> — {t.objective}</span> : null}
-                {canReviewLocally && confirming?.taskId !== t.id ? (
-                  <button type="button" onClick={() => openIntegrate(t.id)}>Integrate locally {t.id}</button>
-                ) : null}
-                {canReviewLocally && confirming?.taskId === t.id && confirming.kind === 'integrate' ? (
-                  <span>
-                    <span>Integrate {t.id} locally? Local integration moves this reviewed task to integrated on this machine; it is not a protected-branch merge approval. </span>
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      disabled={inFlight}
-                      onClick={() => void confirmIntegrate(t.id)}
-                    >
-                      {inFlight ? 'Integrating…' : 'Confirm local integration'}
-                    </button>
-                    <button type="button" disabled={inFlight} onClick={cancelConfirm}>Cancel</button>
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {pending.map((t) => (confirming?.taskId === t.id ? <DiffViewer key={`diff-${t.id}`} taskId={t.id} /> : null))}
-    </section>
+    <ApprovalsTable
+      pending={pending}
+      reviewed={reviewed}
+      canReviewLocally={canReviewLocally}
+      confirming={confirming}
+      inFlight={inFlight}
+      summaries={summaries}
+      notice={notice}
+      refusal={refusal}
+      onOpenReview={openReview}
+      onOpenIntegrate={openIntegrate}
+      onCancel={cancelConfirm}
+      onConfirmReview={(verdict, taskId) => void confirmReview(verdict, taskId)}
+      onConfirmIntegrate={(taskId) => void confirmIntegrate(taskId)}
+      diff={pending.map((t) => (confirming?.taskId === t.id ? <DiffViewer key={`diff-${t.id}`} taskId={t.id} /> : null))}
+    />
   );
 }
 

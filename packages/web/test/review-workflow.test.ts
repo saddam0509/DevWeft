@@ -102,25 +102,31 @@ test('review controls send nothing before explicit confirmation (scenario: Human
   assert.match(main, /postTaskCommand\(task\.id, \{ command: 'review', verdict \}\)/);
   assert.match(main, /postTaskCommand\(taskId, \{ command: 'integrate' \}\)/);
   assert.match(main, /postTaskCommand\(task\.id, \{ command: 'integrate' \}\)/);
-  const openers = main.match(/onClick=\{\(\) => (?:openReview|openIntegrate)\([^)]*\)\}/g) ?? [];
-  assert.ok(openers.length >= 2, 'verdict/integrate openers only arm confirmation');
-  for (const opener of openers) assert.doesNotMatch(opener, /postTaskCommand/);
+  // R-H18: the Approvals rows live in approvals-view.ts; row openers
+  // only arm the confirmation and the view never sends commands.
+  assert.match(main, /onOpenReview=\{openReview\}/);
+  assert.match(main, /onOpenIntegrate=\{openIntegrate\}/);
+  const view = src('approvals-view.ts');
+  const openers = view.match(/\(\) => props\.(?:onOpenReview|onOpenIntegrate)\([^)]*\)/g) ?? [];
+  assert.ok(openers.length >= 3, 'verdict/integrate openers only arm confirmation');
+  assert.doesNotMatch(view, /postTaskCommand/);
 });
 
 test('review controls require local scope and render refusals (scenario: Protected merge is unavailable)', () => {
   const main = src('main.tsx');
+  const view = src('approvals-view.ts');
   assert.match(main, /scopes\.includes\('local'\)/);
-  assert.match(main, /cannot review or integrate locally \(needs local scope\)/);
-  assert.match(main, /role="alert"/);
+  assert.match(view, /cannot review or integrate locally \(needs local scope\)/);
+  assert.match(view, /role: 'alert'/);
   // Protected merge stays fenced and is never labelled as approval of
   // the local workflow.
-  assert.match(main, /Protected-branch merge is not available here/);
-  assert.match(main, /owner with git/);
-  assert.doesNotMatch(main, /Approval recorded for/);
+  assert.match(view, /Protected-branch merge is not available here/);
+  assert.match(view, /owner with git/);
+  assert.doesNotMatch(main + view, /Approval recorded for/);
 });
 
 test('local integration is labelled local, never as protected approval (scenario: Eligible local integration)', () => {
-  const main = src('main.tsx');
+  const main = src('main.tsx') + src('approvals-view.ts');
   assert.match(main, /Integrate locally/);
   assert.match(main, /Local integration/);
 });

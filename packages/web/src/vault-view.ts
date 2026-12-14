@@ -1,4 +1,4 @@
-// Vault view (M10-05, DW-006/DW-003; ADR-041/018/033): status panel,
+// Keys (Vault) view (M10-05; R-H18 guide tables, DW-006/DW-003; ADR-041/018/033): status panel,
 // metadata-only key list (provider, label, last-4 fingerprint, added),
 // add/verify/remove/export/import controls. JSX-free like
 // plugins-view.ts so node --test can server-render it; the container
@@ -7,7 +7,7 @@
 // are sent once in POST bodies and cleared on settle; nothing here
 // ever renders a secret back.
 import { createElement, useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
-import { KeyRound, Lock, Trash2 } from 'lucide-react';
+import { Lock, Trash2 } from 'lucide-react';
 import type { FailureState } from './failure.ts';
 import { sessionScopes, getVaultStatus, listVaultKeys, postVaultKey, postVaultKeyCommand, deleteVaultKey, postVaultExport, postVaultImport } from './api.ts';
 import {
@@ -54,7 +54,7 @@ export interface VaultViewProps {
 
 function failurePanel(failure: FailureState, onRetry?: () => void): ReactElement {
   const children: ReactNode[] = [
-    h('h2', { key: 'h', id: 'vault-heading' }, 'Vault'),
+    h('h2', { key: 'h', id: 'vault-heading' }, 'Keys'),
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable && onRetry) {
@@ -75,18 +75,22 @@ function addedLine(key: VaultKeyView): ReactNode {
   }, relativeTime(key.createdAt));
 }
 
+function expiresLine(iso: string): ReactNode {
+  const absolute = absoluteTime(iso);
+  return h('time', { dateTime: absolute === '' ? undefined : iso, title: absolute || undefined }, absolute === '' ? iso : absolute);
+}
+
 function verifiedText(key: VaultKeyView): string {
   if (key.lastVerifiedOk === true) return 'verified ok';
   if (key.lastVerifiedOk === false) return 'verify failed';
-  return '—';
+  return 'not verified';
 }
 
 function field(
   props: { id: string; label: string; type?: string; value: string; onChange?: (v: string) => void; autoComplete?: string; required?: boolean },
 ): ReactElement {
-  return h('div', { key: `field-${props.id}` },
+  return h('div', { key: `field-${props.id}`, className: 'gp-field' },
     h('label', { htmlFor: props.id }, props.label),
-    ' ',
     h('input', {
       id: props.id,
       type: props.type ?? 'text',
@@ -112,7 +116,7 @@ export function VaultView(props: VaultViewProps): ReactElement {
   }
   if (status === null || keys === null) {
     return h('section', { className: 'panel', 'aria-labelledby': 'vault-heading' },
-      h('h2', { id: 'vault-heading' }, 'Vault'),
+      h('h2', { id: 'vault-heading' }, 'Keys'),
       h('p', { role: 'status' }, 'Loading vault…'),
     );
   }
@@ -120,78 +124,85 @@ export function VaultView(props: VaultViewProps): ReactElement {
   const body: ReactNode[] = [];
   if (notice) body.push(h('p', { key: 'notice', role: 'status' }, notice));
   if (!allowed) {
-    body.push(h('p', { key: 'scope-note' }, 'Your session cannot change the vault (needs local scope). Keys are shown for review only.'));
+    body.push(h('p', { key: 'scope-note', className: 'gp-sub' }, 'Your session cannot change the vault (needs local scope). Keys are shown for review only.'));
   }
 
-  // Status panel.
-  const statusChildren: ReactNode[] = [
-    h('h3', { key: 'h', id: 'vault-status-heading', className: 'section-label' },
-      h(KeyRound as never, { size: 16, 'aria-hidden': 'true' }),
-      ' Key vault',
-    ),
-    h('p', { key: 'backend' }, `Backend: ${backendLabel(status.backend)}`),
-    h('p', { key: 'detail', className: 'note' }, status.detail),
-  ];
-  if (status.locked) {
-    statusChildren.push(
-      h('p', { key: 'locked', role: 'status' },
-        h(Lock as never, { size: 14, 'aria-hidden': 'true' }),
-        ` Locked. ${lockedCopy()}`,
-      ),
-    );
-  }
-  body.push(h('div', { key: 'status-panel', className: 'panel', role: 'group', 'aria-labelledby': 'vault-status-heading' }, statusChildren));
+  // Status: guide rail-style entries (label over value, hairline rule).
+  body.push(h('div', { key: 'status', className: 'gp-entries', role: 'group', 'aria-label': 'Key vault status' },
+    h('div', { className: 'gp-entry' },
+      h('p', { className: 'gp-label' }, 'Backend'),
+      h('p', { className: 'ov-strong' }, backendLabel(status.backend)),
+      h('p', { className: 'gp-muted' }, status.detail)),
+    h('div', { className: 'gp-entry' },
+      h('p', { className: 'gp-label' }, 'Lock state'),
+      status.locked
+        ? [h('p', { key: 's', className: 'ov-tone-wait' }, h(Lock as never, { size: 13, 'aria-hidden': 'true' }), ' Locked'),
+          h('p', { key: 'c', className: 'gp-muted' }, lockedCopy())]
+        : h('p', { className: 'ov-tone-ok' }, 'Unlocked')),
+  ));
 
-  // Keys list.
-  const keysChildren: ReactNode[] = [h('h3', { key: 'h', id: 'vault-keys-heading', className: 'section-label' }, 'Keys')];
+  // Keys: guide table, metadata only (last 4, never the secret).
+  body.push(h('p', { key: 'keys-label', id: 'vault-keys-heading', className: 'gp-label' }, 'Stored keys'));
   if (keys.length === 0) {
     const copy = vaultEmptyCopy();
-    keysChildren.push(
-      h('p', { key: 'empty', role: 'status' }, copy.message),
-      h('p', { key: 'hint', className: 'note' }, h('code', null, copy.hint)),
-    );
+    body.push(h('div', { key: 'empty', className: 'gp-empty' },
+      h('p', { role: 'status' }, copy.message),
+      h('p', { className: 'gp-muted' }, h('code', null, copy.hint))));
   } else {
-    keysChildren.push(h('ul', { key: 'list', className: 'tasks' }, keys.map((key) => {
-      const row: ReactNode[] = [
-        h('span', { key: 'id' }, `${key.provider} — ${key.label}`),
-        h('span', { key: 'fp' }, key.fingerprint),
-        h('span', { key: 'added' }, 'added ', addedLine(key)),
-        h('span', { key: 'account' }, `account: ${dash(key.account)}`),
-        h('span', { key: 'verified' }, `last verified: ${verifiedText(key)}`),
-      ];
+    const rows: ReactNode[] = [];
+    for (const key of keys) {
+      const actions: ReactNode[] = [];
       if (allowed && confirmingRemoveId !== key.id) {
-        row.push(h('button', { key: 'verify', type: 'button', disabled: sending, onClick: () => onVerify?.(key.id), 'aria-label': `Verify ${key.label}` },
+        actions.push(h('button', { key: 'verify', type: 'button', className: 'gp-action', disabled: sending, onClick: () => onVerify?.(key.id), 'aria-label': `Verify ${key.label}` },
           verifyingId === key.id ? 'Verifying…' : 'Verify'));
-        row.push(h('button', { key: 'remove', type: 'button', disabled: sending, onClick: () => onRemove?.(key.id), 'aria-label': `Remove ${key.label}` },
-          h(Trash2 as never, { size: 14, 'aria-hidden': 'true' }),
+        actions.push(h('button', { key: 'remove', type: 'button', className: 'gp-action', disabled: sending, onClick: () => onRemove?.(key.id), 'aria-label': `Remove ${key.label}` },
+          h(Trash2 as never, { size: 13, 'aria-hidden': 'true' }),
           ' Remove'));
       }
+      rows.push(h('tr', { key: key.id },
+        h('td', { className: 'gp-ellipsis' }, key.provider),
+        h('td', { className: 'gp-ellipsis' }, key.label),
+        h('td', { className: 'gp-ellipsis' }, dash(key.account)),
+        h('td', { className: 'gp-mono' }, key.fingerprint),
+        h('td', { className: 'gp-muted' }, key.expiresAt ? expiresLine(key.expiresAt) : '—'),
+        h('td', { className: 'gp-muted' }, addedLine(key), ' · ', verifiedText(key)),
+        h('td', { className: 'gp-actions' }, actions),
+      ));
       if (allowed && confirmingRemoveId === key.id) {
-        row.push(h('span', { key: 'confirm', role: 'alertdialog', 'aria-label': `Remove ${key.label}?` },
-          `Remove ${key.label} (${key.fingerprint})? This cannot be undone. `,
-          h('button', { type: 'button', disabled: sending, onClick: () => onConfirmRemove?.(key.id) }, 'Confirm removal'),
-          ' ',
-          h('button', { type: 'button', onClick: () => onCancelRemove?.() }, 'Cancel'),
-        ));
+        rows.push(h('tr', { key: `${key.id}-confirm`, className: 'gp-confirm' }, h('td', { colSpan: 7 },
+          h('span', { role: 'alertdialog', 'aria-label': `Remove ${key.label}?` },
+            `Remove ${key.label} (${key.fingerprint})? This cannot be undone. `,
+            h('button', { type: 'button', className: 'btn-primary', disabled: sending, onClick: () => onConfirmRemove?.(key.id) }, 'Confirm removal'),
+            ' ',
+            h('button', { type: 'button', onClick: () => onCancelRemove?.() }, 'Cancel'),
+          ))));
       }
       if (verifyingId === key.id && verifyResult) {
-        row.push(h('p', { key: 'result', role: 'status' },
-          `Verify: ${verifyResult.ok === null ? 'unknown' : verifyResult.ok ? 'ok' : 'failed'} — ${verifyResult.detail}`));
+        rows.push(h('tr', { key: `${key.id}-result`, className: 'gp-confirm' }, h('td', { colSpan: 7 },
+          h('p', { role: 'status' },
+            `Verify: ${verifyResult.ok === null ? 'unknown' : verifyResult.ok ? 'ok' : 'failed'} — ${verifyResult.detail}`))));
       }
-      return h('li', { key: key.id }, row);
-    })));
+    }
+    body.push(h('div', { key: 'keys', className: 'gp-wrap', role: 'group', 'aria-labelledby': 'vault-keys-heading' }, h('table', { className: 'gp-table gp-keys' },
+      h('thead', null, h('tr', null,
+        h('th', null, 'Provider'), h('th', null, 'Label'), h('th', null, 'Account'),
+        h('th', null, 'Last 4'), h('th', null, 'Expires'), h('th', null, 'Added · verified'),
+        h('th', null, h('span', { className: 'sr-only' }, 'Actions')),
+      )),
+      h('tbody', null, rows),
+    )));
   }
-  body.push(h('div', { key: 'keys-panel', className: 'panel', role: 'group', 'aria-labelledby': 'vault-keys-heading' }, keysChildren));
 
   if (allowed) {
     const f = form ?? { provider: '', label: '', account: '', secret: '', expiresAtIso: '', exportPassphrase: '', importFile: '', importPassphrase: '' };
     const addDisabled = sending || f.provider.trim() === '' || f.label.trim() === '' || f.secret === '';
     const exportDisabled = sending || f.exportPassphrase === '';
     const importDisabled = sending || f.importFile === '' || f.importPassphrase === '';
-    body.push(h('div', { key: 'add-panel', className: 'panel', role: 'group', 'aria-labelledby': 'vault-add-heading' },
-      h('h3', { key: 'h', id: 'vault-add-heading', className: 'section-label' }, 'Add a key'),
+    body.push(h('div', { key: 'add-panel', className: 'gp-form-block', role: 'group', 'aria-labelledby': 'vault-add-heading' },
+      h('h3', { key: 'h', id: 'vault-add-heading', className: 'gp-label' }, 'Add a key'),
       h('form', {
         key: 'form',
+        className: 'gp-form',
         onSubmit: (e: FormEvent) => { e.preventDefault(); onAddKey?.(); },
       },
         field({ id: 'vault-provider', label: 'Provider', value: f.provider, required: true, onChange: set('provider') }),
@@ -201,26 +212,26 @@ export function VaultView(props: VaultViewProps): ReactElement {
         field({ id: 'vault-expires', label: 'Expires (optional)', type: 'date', value: f.expiresAtIso, onChange: set('expiresAtIso') }),
         h('button', { key: 'submit', type: 'submit', className: 'btn-primary', disabled: addDisabled }, sending ? 'Adding…' : 'Add key'),
       ),
-      h('p', { key: 'note', className: 'note' }, 'The secret is sent once to the vault and never shown again — only its last 4 characters are listed.'),
+      h('p', { key: 'note', className: 'gp-muted gp-form-note' }, 'The secret is sent once to the vault and never shown again — only its last 4 characters are listed.'),
     ));
 
-    body.push(h('div', { key: 'transfer-panel', className: 'panel', role: 'group', 'aria-labelledby': 'vault-transfer-heading' },
-      h('h3', { key: 'h', id: 'vault-transfer-heading', className: 'section-label' }, 'Export and import'),
-      h('p', { key: 'export-note', className: 'note' }, 'Export returns an encrypted bundle: anyone with the bundle and the passphrase can read your keys. Save it somewhere safe, or use the CLI instead.'),
+    body.push(h('div', { key: 'transfer-panel', className: 'gp-form-block gp-form', role: 'group', 'aria-labelledby': 'vault-transfer-heading' },
+      h('h3', { key: 'h', id: 'vault-transfer-heading', className: 'gp-label' }, 'Export and import'),
+      h('p', { key: 'export-note', className: 'gp-muted' }, 'Export returns an encrypted bundle: anyone with the bundle and the passphrase can read your keys. Save it somewhere safe, or use the CLI instead.'),
       field({ id: 'vault-export-passphrase', label: 'Export passphrase', type: 'password', value: f.exportPassphrase, autoComplete: 'new-password', onChange: set('exportPassphrase') }),
-      h('button', { key: 'export', type: 'button', disabled: exportDisabled, onClick: () => onExport?.() }, sending ? 'Exporting…' : 'Export bundle'),
+      h('button', { key: 'export', type: 'button', className: 'gp-action', disabled: exportDisabled, onClick: () => onExport?.() }, sending ? 'Exporting…' : 'Export bundle'),
       exportBundle !== null
-        ? h('div', { key: 'bundle' },
+        ? h('div', { key: 'bundle', className: 'gp-field' },
             h('label', { htmlFor: 'vault-export-bundle', key: 'bl' }, 'Encrypted vault bundle — save this to a file'),
             h('textarea', { id: 'vault-export-bundle', key: 'bt', readOnly: true, rows: 4, value: exportBundle }),
           )
         : null,
-      h('p', { key: 'import-note', className: 'note' },
+      h('p', { key: 'import-note', className: 'gp-muted' },
         'Paste an exported bundle to import it. Or use ',
         h('code', null, 'devweft key import <file>'),
         '.',
       ),
-      h('div', { key: 'import-file' },
+      h('div', { key: 'import-file', className: 'gp-field' },
         h('label', { htmlFor: 'vault-import-file' }, 'Encrypted bundle'),
         h('textarea', {
           id: 'vault-import-file', rows: 4, value: f.importFile,
@@ -228,12 +239,12 @@ export function VaultView(props: VaultViewProps): ReactElement {
         }),
       ),
       field({ id: 'vault-import-passphrase', label: 'Import passphrase', type: 'password', value: f.importPassphrase, autoComplete: 'new-password', onChange: set('importPassphrase') }),
-      h('button', { key: 'import', type: 'button', disabled: importDisabled, onClick: () => onImport?.() }, sending ? 'Importing…' : 'Import bundle'),
+      h('button', { key: 'import', type: 'button', className: 'gp-action', disabled: importDisabled, onClick: () => onImport?.() }, sending ? 'Importing…' : 'Import bundle'),
     ));
   }
 
   return h('section', { 'aria-labelledby': 'vault-heading' },
-    h('h2', { id: 'vault-heading', className: 'page-title' }, 'Vault'),
+    h('h2', { id: 'vault-heading', className: 'page-title' }, 'Keys'),
     body,
   );
 }

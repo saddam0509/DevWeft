@@ -49,7 +49,7 @@ test('hub rows carry health, needs-key and reviewed badges (scenario: Hub rows c
   assert.match(html, /Needs a key/);
   assert.match(html, /Reachable · 1 model/);
   assert.match(html, /Reviewed overlay \(free-tier\)/);
-  assert.match(html, /Open the Vault/);
+  assert.match(html, /Manage keys →/);
   assert.match(html, /Test OmniRoute/);
 });
 
@@ -84,6 +84,6 @@ test('hub read-only session hides Test and explains (scenario: Per-provider Test
 // row states it plainly instead of implying a health figure.
 test('every hub row shows "quota — unknown", never a percentage (scenario: Unknown quota is labelled, not percentaged)', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await renderHub();
-  assert.match(html, /quota — unknown/);
+  assert.match(html, /aria-label="quota — unknown"[^>]*>unknown</);
   assert.doesNotMatch(html, /quota used \d+%|quota: \d+%/);
 });

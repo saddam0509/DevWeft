@@ -132,7 +132,7 @@ test('providers view renders its live container, never coming-next copy', { skip
     onOpenVault: () => undefined,
   });
   assert.match(html, /Providers/);
-  assert.match(html, /Open the Vault/);
+  assert.match(html, /Manage keys →/);
   assert.doesNotMatch(html, /Coming next|coming-next/i);
 });
 

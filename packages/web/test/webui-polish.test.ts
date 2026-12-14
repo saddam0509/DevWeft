@@ -68,7 +68,7 @@ test('F4: evidence separates actor and time', { skip: SKIP }, async () => {
   assert.doesNotMatch(html, /timeline-detail[^>]*>t1</);
 });
 
-test('status guide lists Ready alongside the table label, plus Unknown', { skip: SKIP }, async () => {
+test('state column shows Ready with its icon; no separate status guide (R-H18)', { skip: SKIP }, async () => {
   const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');
   const mod = await import('../src/tasks-view.ts');
@@ -76,8 +76,6 @@ test('status guide lists Ready alongside the table label, plus Unknown', { skip:
     tasks: [{ id: 't1', projectId: 'p', status: 'ready', title: 'x' }],
     filter: 'all', query: '', now: 0, onOpenTask: () => undefined,
   }));
-  const guide = html.slice(html.indexOf('Status guide'), html.indexOf('</ul>', html.indexOf('Status guide')));
-  assert.match(guide, /Ready/);
-  assert.match(guide, /Unknown/);
+  assert.doesNotMatch(html, /Status guide/);
   assert.match(html, /state-chip[^>]*>(?:<svg.*?<\/svg>)?<span>Ready<\/span>/);
 });

@@ -118,24 +118,6 @@ input, select {
   border-bottom: 1px solid var(--border-hairline);
 }
 
-.log-viewport {
-  height: 24rem;
-  overflow-y: auto;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-}
-
-.log-line {
-  height: 20px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0 0.5rem;
-}
-
 /* Virtualised-log spacers (M5-01): binary-decomposed heights so any scroll
    offset costs ≤18 divs and zero inline style under the strict CSP. */
 .chunk-0 { height: 20px; }
@@ -791,28 +773,6 @@ table {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-}
-
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-}
-
-/* Selected like the guide's nav item: raised fill, link colour. */
-.filter-chip[aria-pressed="true"] {
-  background: var(--bg-raised);
-  border-color: var(--link);
-  color: var(--link);
-  font-weight: 600;
-}
-
-.filter-count {
-  font-weight: 600;
-  opacity: 0.85;
 }
 
 .tasks-search {
@@ -1618,7 +1578,6 @@ table {
   box-shadow: var(--shadow-panel);
 }
 
-.providers-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; }
 .setup-test-outcome { margin: 0; font-weight: 600; }
 .setup-test-ok { color: var(--state-done); }
 .setup-test-rejected { color: var(--state-failed); }
@@ -1817,18 +1776,6 @@ button.stat-tile-button {
   color: var(--state-failed);
 }
 
-.status-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: center;
-  list-style: none;
-  margin: 0 0 var(--space-2);
-  padding: 0;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
 .review-note {
   border-left: 3px solid var(--state-review);
   background: var(--state-review-tint);
@@ -1836,10 +1783,6 @@ button.stat-tile-button {
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   margin: var(--space-2) 0;
-}
-
-.provider-quota-note {
-  color: var(--text-muted);
 }
 
 /* Phone target size (WCAG 2.2 AA): the drill-down tiles and alert
@@ -2323,4 +2266,135 @@ td .state-chip[class] {
   .ov-table tr { display: table-row; width: auto; border: 0; border-radius: 0; margin: 0; padding: 0; background: none; }
   .ov-table th, .ov-table td { display: table-cell; width: auto; padding: 10px 6px; }
   .ov-table td::before { content: none; }
+}
+
+/* R-H18 guide pages A */
+/* Approvals, Tasks toolbar, Providers, Keys and Live logs in the brand
+   guide §03 table language (guide.css .label .status table th td
+   .entry), DESIGN §04 (6 px controls, 10 px panels, 13 px tables) and
+   §06. Tables stay tables on phones and scroll inside .gp-wrap. */
+.gp-sub { margin: 0 0 var(--space-4); font-size: 13px; line-height: 1.6; color: var(--text-muted); font-style: normal; }
+.gp-label { margin: var(--space-6) 0 var(--space-2); font: 400 12px/1.5 var(--font-mono); text-transform: uppercase; letter-spacing: 0; color: var(--text-muted); }
+.gp-muted { color: var(--text-muted); }
+.gp-mono { font-family: var(--font-mono); font-size: 12px; }
+.gp-empty { margin: 0; padding: 10px 0; font-size: 13px; color: var(--text-muted); border-bottom: 1px solid var(--border-hairline); }
+.gp-empty p { margin: 0 0 4px; }
+
+.gp-wrap { position: relative; overflow-x: auto; }
+.gp-table { width: 100%; margin: 0; table-layout: fixed; border-collapse: collapse; font-size: 13px; text-align: left; }
+.gp-table th, .gp-table td { padding: 10px; border: 0; border-bottom: 1px solid var(--border-hairline); white-space: nowrap; vertical-align: middle; }
+.gp-table th { color: var(--text-muted); font-weight: 500; }
+.gp-table td { color: var(--text-primary); }
+.gp-table td.gp-muted { color: var(--text-muted); }
+.gp-ellipsis { overflow: hidden; text-overflow: ellipsis; }
+.gp-col-state { width: 150px; }
+.gp-col-time { width: 130px; }
+.gp-col-actions { width: 220px; }
+.gp-actions { text-align: right; }
+.gp-actions > * + * { margin-left: 6px; }
+
+/* Quiet secondary row action (guide .status geometry, 6 px radius). */
+.gp-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.gp-action:hover:not(:disabled) { color: var(--text-primary); border-color: var(--border-strong); }
+.gp-confirm td { white-space: normal; background: var(--bg-surface); font-size: 13px; color: var(--text-secondary); }
+.gp-confirm button { margin-left: 6px; padding: 3px 10px; font-size: 12px; }
+.gp-confirm p { margin: 0; }
+
+.gp-link { padding: 0; border: 0; background: none; font: inherit; color: var(--link); cursor: pointer; white-space: nowrap; }
+.gp-link:hover { text-decoration: underline; }
+
+/* Tasks filters as the guide's quiet .status chips. */
+.filter-chips { gap: 6px; }
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: 12px/1.5 var(--font-mono);
+  color: var(--text-secondary);
+}
+.filter-chip:hover { color: var(--text-primary); }
+.filter-chip[aria-pressed="true"] { color: var(--link); border-color: var(--link); }
+.filter-count { color: inherit; opacity: 0.75; }
+
+/* Providers: Provider | Kind | Endpoint | Status | Quota | Test. */
+.gp-providers th:nth-child(1) { width: 26%; }
+.gp-providers th:nth-child(2) { width: 12%; }
+.gp-providers th:nth-child(3) { width: 24%; }
+.gp-providers th:nth-child(4) { width: 20%; }
+.gp-providers th:nth-child(5) { width: 9%; }
+.gp-providers th:nth-child(6) { width: 90px; }
+
+/* Keys: status entries (guide .inspector .entry), table, form. */
+.gp-entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-6); max-width: 880px; margin-top: var(--space-4); }
+.gp-entry { padding: 12px 0; border-top: 1px solid var(--border-hairline); font-size: 13px; line-height: 1.6; }
+.gp-entry p { margin: 0; }
+.gp-entry .gp-label { margin: 0 0 2px; }
+.gp-keys th:nth-child(1) { width: 14%; }
+.gp-keys th:nth-child(2) { width: 15%; }
+.gp-keys th:nth-child(3) { width: 17%; }
+.gp-keys th:nth-child(4) { width: 9%; }
+.gp-keys th:nth-child(5) { width: 15%; }
+.gp-keys th:nth-child(7) { width: 170px; }
+
+.gp-form-block { max-width: 420px; margin-top: var(--space-6); }
+.gp-form-block > .gp-label { margin-top: 0; }
+.gp-form { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.gp-form > p { margin: 0; font-size: 13px; }
+.gp-field { display: flex; flex-direction: column; gap: 4px; }
+.gp-field label { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+.gp-field input, .gp-field textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+.gp-field textarea { padding: 8px 10px; font: 12px/1.5 var(--font-mono); resize: vertical; }
+.gp-form > button, .gp-form-block > .gp-form > button { align-self: flex-start; min-height: 36px; padding: 0 16px; }
+.gp-form-note { margin: 8px 0 0; font-size: 13px; }
+
+/* Live logs: mono 12 px lines, muted clock, real empty state. */
+.gp-log {
+  position: relative;
+  height: 24rem;
+  overflow-y: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  font: 12px/20px var(--font-mono);
+  color: var(--text-primary);
+}
+.gp-log .log-line { height: 20px; padding: 0 14px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.gp-log-empty { margin: 0; padding: 8px 14px; font: 13px/1.6 var(--font-sans); color: var(--text-muted); }
+
+@media (max-width: 720px) {
+  .gp-entries { grid-template-columns: minmax(0, 1fr); }
+  .gp-form-block { max-width: none; }
+  /* Keep guide tables (the global phone rule turns tables into cards); scroll inside .gp-wrap. */
+  .gp-table { display: table; min-width: 720px; }
+  .gp-table thead { display: table-header-group; position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .gp-table tbody { display: table-row-group; width: auto; }
+  .gp-table tr { display: table-row; width: auto; border: 0; border-radius: 0; margin: 0; padding: 0; background: none; }
+  .gp-table th, .gp-table td { display: table-cell; padding: 10px 8px; border-bottom: 1px solid var(--border-hairline); }
+  .gp-table td::before { content: none; }
+  .gp-action, .gp-link, .filter-chip { min-height: 44px; }
 }

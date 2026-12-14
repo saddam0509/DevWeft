@@ -132,19 +132,13 @@ test('malicious task text renders inert (escaped, never raw HTML)', { skip: avai
   assert.match(html, /&lt;script&gt;/);
 });
 
-// R-H01 (DESIGN §06, web-ui delta "Tasks legend and review-versus-
-// verified honesty"): the legend names each state symbol+label above
-// the table, and the sheet distinguishes implemented from verified.
-test('status legend precedes the table: Running, Awaiting review, Failed, Done (scenario: Legend precedes the table)', { skip: available ? false : SKIP_MSG }, async () => {
+// R-H18 (web-ui "Tasks state column and review-versus-verified honesty"): no separate
+// status legend; the State column labels every row (icon + label).
+test('no status legend above the table; the state column labels each row (scenario: State column labels every row)', { skip: available ? false : SKIP_MSG }, async () => {
   const html = await render({ tasks, filter: 'all', query: '', now: NOW, onOpenTask: () => undefined });
-  assert.match(html, /class="status-legend"/);
-  assert.match(html, /Status guide/);
+  assert.doesNotMatch(html, /status-legend|Status guide/);
+  assert.match(html, /<td[^>]*data-label="State"[^>]*><span class="state-chip[^"]*"><svg/);
   assert.match(html, /Awaiting review/);
-  assert.match(html, /✓ Done/);
-  assert.match(html, /✕ Failed/);
-  const legendAt = html.indexOf('status-legend');
-  const tableAt = html.indexOf('<table');
-  assert.ok(legendAt >= 0 && tableAt > legendAt, 'legend must render before the table');
 });
 
 test('awaiting-review sheet says implemented, needs review to be verified (scenario: Awaiting-review sheet distinguishes implemented from verified)', { skip: available ? false : SKIP_MSG }, async () => {

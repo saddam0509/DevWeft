@@ -18,11 +18,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dependencyAvailable } from './deps.ts';
 import {
+  AREAS,
   LIVE_SECTION_IDS,
-  SECTION_GROUPS,
   SECTION_IDS,
-  SECTION_PINNED_FIRST,
-  SECTION_PINNED_LAST,
   isLiveSection,
 } from '../src/sections.ts';
 
@@ -57,26 +55,16 @@ test('every SectionId is in LIVE_SECTION_IDS (no placeholder ids remain)', () =>
   }
 });
 
-// R-H01 / MM-14 (DESIGN §06 groups): grouping is presentation only —
-// the union of pinned + grouped sections must be exactly SECTION_IDS
-// with no duplicates and no losses (every route stays reachable).
-test('section groups partition SECTION_IDS exactly once (R-H01)', () => {
-  const grouped = SECTION_GROUPS.flatMap((g) => [...g.sections]);
-  const all = [...SECTION_PINNED_FIRST, ...grouped, ...SECTION_PINNED_LAST];
+// R-H16 (DESIGN §06 areas, supersedes the R-H01 groups): the eight
+// areas partition SECTION_IDS exactly once, so every route stays
+// reachable; the phone bar shows the first four areas.
+test('areas partition SECTION_IDS exactly once (R-H16)', async () => {
+  const s = await import('../src/sections.ts');
+  const all = AREAS.flatMap((a) => [...a.sections]);
   assert.deepEqual([...all].sort(), [...SECTION_IDS].sort());
   assert.equal(new Set(all).size, SECTION_IDS.length);
-  assert.deepEqual(SECTION_GROUPS.map((g) => g.label),
-    ['Work', 'Agents & providers', 'Knowledge', 'Activity', 'Settings']);
-});
-
-// R-H06: Projects first in Work, Agents first in Agents & providers;
-// the phone bar's five primary items are unchanged (More reaches them).
-test('Projects and Agents lead their groups and stay out of the bottom bar (R-H06)', async () => {
-  const s = await import('../src/sections.ts');
-  assert.equal(SECTION_GROUPS.find((g) => g.id === 'work')!.sections[0], 'projects');
-  assert.equal(SECTION_GROUPS.find((g) => g.id === 'agents-providers')!.sections[0], 'agents');
-  assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['dashboard', 'tasks', 'logs', 'approvals', 'skills']);
-  assert.ok(s.BOTTOM_BAR_REST.includes('projects') && s.BOTTOM_BAR_REST.includes('agents'));
+  assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['overview', 'projects', 'tasks-reviews', 'agents']);
+  assert.deepEqual([...s.BOTTOM_BAR_REST], ['providers', 'knowledge', 'activity', 'settings']);
   assert.equal(SECTION_IDS.length, 15);
 });
 

@@ -8,7 +8,7 @@
 // Selecting a project re-points the task views at its id; the Add
 // form keeps the existing free-id behaviour (no new write route).
 import { createElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { Check, ChevronDown, FolderOpen, Plus } from 'lucide-react';
+import { Check, ChevronDown, Plus } from 'lucide-react';
 import { NO_PROJECT_LABEL, type ProjectSummary } from './projects.ts';
 
 const h = createElement;
@@ -142,9 +142,8 @@ export function ProjectSwitcher({
         'aria-label': `Project: ${current || NO_PROJECT_LABEL}${loading ? ' (loading)' : ''}`,
         onClick: () => { setOpen((v) => !v); setHighlight(Math.max(0, projects.findIndex((p) => p.id === current))); },
       },
-      h(FolderOpen, { size: 15, 'aria-hidden': 'true' }),
       h('span', { className: 'project-trigger-label' }, current || NO_PROJECT_LABEL),
-      h(ChevronDown, { size: 14, 'aria-hidden': 'true' }),
+      h(ChevronDown, { size: 13, 'aria-hidden': 'true' }),
     ),
     open
       ? h(

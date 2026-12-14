@@ -5,7 +5,7 @@
 // section table.
 
 import type { TaskSummary } from './api.ts';
-import { SECTION_GROUPS, SECTION_IDS, type SectionId } from './sections.ts';
+import { SECTION_IDS, areaOf, type SectionId } from './sections.ts';
 
 export { SECTION_IDS, type SectionId };
 
@@ -46,11 +46,21 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   about: 'About',
 };
 
-/** Brand-guide "AREA / PAGE" eyebrow from the sidebar group (R-H12). */
+/** Tab label inside an area (R-H16): the section label, except Vault reads "Keys". */
+export function tabLabel(id: SectionId): string {
+  return id === 'vault' ? 'Keys' : SECTION_LABELS[id];
+}
+
+/**
+ * Brand-guide "AREA / PAGE" eyebrow (R-H12, R-H16): the section's area
+ * and tab label. When the page repeats its area's name ("Agents /
+ * Agents") the area reads "Workspace" instead, as in the guide's nav.
+ */
 export function sectionEyebrow(id: SectionId): string {
-  if (id === 'dashboard') return 'Control center / Overview';
-  const group = SECTION_GROUPS.find((g) => g.sections.includes(id));
-  return `${group?.label ?? 'Settings'} / ${SECTION_LABELS[id]}`;
+  if (id === 'dashboard') return 'Project / Overview';
+  const area = areaOf(id).label;
+  const page = tabLabel(id);
+  return `${area === page ? 'Workspace' : area} / ${page}`;
 }
 
 function sectionItems(): PaletteItem[] {
@@ -58,7 +68,8 @@ function sectionItems(): PaletteItem[] {
     id,
     kind: 'section' as const,
     label: SECTION_LABELS[id],
-    detail: 'Section',
+    // Area / tab, so "keys" finds Vault and the user sees where it opens.
+    detail: `${areaOf(id).label} / ${tabLabel(id)}`,
   }));
 }
 

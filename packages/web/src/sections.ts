@@ -1,5 +1,5 @@
-// Shell sections (M9-01, ADR-041): the fifteen sidebar entries in
-// order. Every section now has a live backend (m12-tui-setup-web-
+// Shell sections (M9-01, ADR-041): the fifteen section ids, shown
+// through the eight areas below (R-H16). Every section now has a live backend (m12-tui-setup-web-
 // settings-doctor promoted Settings); settings renders the live
 // doctor-backed view. The wave-9 placeholder path is retired
 // (M12 #104 removed the section fixtures). Pure data — the palette
@@ -41,58 +41,50 @@ export const SECTION_IDS: readonly SectionId[] = [
 ];
 
 /**
- * Sidebar groups (R-H01 / MM-14, DESIGN §06): progressive grouping of
- * the SAME thirteen sections — no id, route or order changes, and
- * groups never hide content (every section stays keyboard reachable
- * in the expanded sidebar, the phone More sheet and the palette).
- * `dashboard` (Overview) is pinned first and `about` last, ungrouped.
+ * The eight navigation areas (R-H16, DESIGN §06; brand guide §03 Web
+ * UI mock): the sidebar lists exactly these, in this order. Every
+ * SectionId belongs to exactly one area; an area with several
+ * sections shows them as tabs (first section = the area's landing
+ * tab). No SectionId, route or endpoint changes — areas are the
+ * presentation of the same fifteen sections.
  */
-export interface SectionGroup {
-  id: string;
+export type AreaId =
+  | 'overview'
+  | 'projects'
+  | 'tasks-reviews'
+  | 'agents'
+  | 'providers'
+  | 'knowledge'
+  | 'activity'
+  | 'settings';
+
+export interface Area {
+  id: AreaId;
   label: string;
   sections: readonly SectionId[];
 }
 
-export const SECTION_GROUPS: readonly SectionGroup[] = [
-  { id: 'work', label: 'Work', sections: ['projects', 'tasks', 'approvals'] },
-  { id: 'agents-providers', label: 'Agents & providers', sections: ['agents', 'providers', 'roles'] },
-  { id: 'knowledge', label: 'Knowledge', sections: ['vault', 'recipes', 'skills', 'plugins'] },
+export const AREAS: readonly Area[] = [
+  { id: 'overview', label: 'Overview', sections: ['dashboard'] },
+  { id: 'projects', label: 'Projects', sections: ['projects'] },
+  { id: 'tasks-reviews', label: 'Tasks & reviews', sections: ['tasks', 'approvals'] },
+  { id: 'agents', label: 'Agents', sections: ['agents', 'roles'] },
+  { id: 'providers', label: 'Providers', sections: ['providers', 'vault'] },
+  { id: 'knowledge', label: 'Knowledge', sections: ['skills', 'plugins', 'recipes'] },
   { id: 'activity', label: 'Activity', sections: ['logs'] },
-  { id: 'settings', label: 'Settings', sections: ['setup', 'settings'] },
+  { id: 'settings', label: 'Settings', sections: ['setup', 'settings', 'about'] },
 ];
 
-/** Sections pinned outside the groups (first/last in the sidebar). */
-export const SECTION_PINNED_FIRST: readonly SectionId[] = ['dashboard'];
-export const SECTION_PINNED_LAST: readonly SectionId[] = ['about'];
+/** The area a section lives in (every SectionId has exactly one). */
+export function areaOf(id: SectionId): Area {
+  return AREAS.find((a) => a.sections.includes(id)) ?? AREAS[0]!;
+}
 
-/** Sections shown in the phone bottom bar (the six primary views). */
-export const BOTTOM_BAR_SECTION_IDS: readonly SectionId[] = [
-  'dashboard',
-  'tasks',
-  'logs',
-  'approvals',
-  'skills',
-  'plugins',
-];
+/** Phone bottom bar: the first four areas; More lists the rest. */
+export const BOTTOM_BAR_PRIMARY: readonly AreaId[] = AREAS.slice(0, 4).map((a) => a.id);
 
-/**
- * Five primary items in the phone bottom bar (M9-01 correction 1);
- * the sixth slot is the "More" button, whose sheet lists every other
- * section. Kept in sync with BOTTOM_BAR_SECTION_IDS by the shell:
- * primary = the first five, More opens the rest.
- */
-export const BOTTOM_BAR_PRIMARY: readonly SectionId[] = [
-  'dashboard',
-  'tasks',
-  'logs',
-  'approvals',
-  'skills',
-];
-
-/** Sections reachable only through the More sheet / palette on phones. */
-export const BOTTOM_BAR_REST: readonly SectionId[] = SECTION_IDS.filter(
-  (id) => !(BOTTOM_BAR_PRIMARY as readonly SectionId[]).includes(id),
-);
+/** Areas reachable through the More sheet / palette on phones. */
+export const BOTTOM_BAR_REST: readonly AreaId[] = AREAS.slice(4).map((a) => a.id);
 
 /**
  * Every shipped SectionId is live (M12 #104): a future section added

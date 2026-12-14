@@ -1,34 +1,20 @@
-// App shell (M9-01, DW-003/DW-021; ADR-041/019/018; premium
-// correction 1): collapsible sidebar, phone bottom bar (five primary
-// items + a More sheet), topbar with a project dropdown switcher,
-// connection pill, theme toggle and a palette trigger showing the
-// ⌘K/Ctrl-K hint, skeleton loaders and the toast stack. On phones
+// App shell (M9-01, DW-003/DW-021; ADR-041/019/018; R-H16 brand-guide
+// mock): eight-area text sidebar, area tabs, phone bottom bar (four
+// areas + a More sheet), a 56 px top bar in the guide's mockbar
+// language — "DevWeft / <project>" breadcrumb (the project is the
+// switcher), connection status as text, quiet search (⌘K) and theme
+// buttons — skeleton loaders and the toast stack. On phones
 // the header is compact — logo, project switcher and an overflow
 // menu carrying the connection pill, search and theme toggle.
 // Same-origin, inert content only; the strict CSP is untouched (no
 // inline style/script — motion animates transform and opacity only).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Command,
-  MoreHorizontal,
-  Moon,
-  Sun,
-  Wifi,
-  WifiOff,
-  X,
-} from 'lucide-react';
-import {
-  SECTION_GROUPS,
-  SECTION_PINNED_FIRST,
-  SECTION_PINNED_LAST,
-  BOTTOM_BAR_REST,
-  type SectionId,
-} from './sections.ts';
-import { SECTION_LABELS, sectionEyebrow } from './palette.ts';
-import { SECTION_ICONS } from './section-icons.ts';
+import { Command, MoreHorizontal, Moon, Sun, X } from 'lucide-react';
+import { AREAS, BOTTOM_BAR_REST, areaOf, type SectionId } from './sections.ts';
+import { sectionEyebrow } from './palette.ts';
+import { AREA_ICONS } from './section-icons.ts';
 import { BottomBar } from './bottom-bar.ts';
+import { AreaTabs, Sidebar } from './nav.ts';
 import { ProjectSwitcher } from './project-switcher.ts';
 import { registerProject } from './api.ts';
 import {
@@ -40,9 +26,7 @@ import {
 } from './projects.ts';
 import { initialTheme, nextTheme, storeTheme, type ThemeName } from './theme.ts';
 
-export { SECTION_ICONS };
-
-const SIDEBAR_KEY = 'devweft-sidebar-collapsed';
+export { Sidebar };
 
 export type ConnectionState = 'online' | 'unreachable' | 'checking';
 
@@ -53,84 +37,12 @@ export interface ToastItem {
 
 let toastSeq = 0;
 
-function readCollapsed(): boolean {
-  try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(SIDEBAR_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-function NavItem({
-  id, current, collapsed, onSelect,
-}: {
-  id: SectionId;
-  current: boolean;
-  collapsed?: boolean;
-  onSelect: (id: SectionId) => void;
-}) {
-  const Icon = SECTION_ICONS[id];
-  const label = SECTION_LABELS[id];
-  return (
-    <button
-      type="button"
-      className="nav-item"
-      aria-current={current ? 'page' : undefined}
-      aria-label={collapsed ? label : undefined}
-      title={collapsed ? label : undefined}
-      onClick={() => onSelect(id)}
-    >
-      <Icon size={18} aria-hidden="true" />
-      {collapsed ? null : <span className="nav-label">{label}</span>}
-    </button>
-  );
-}
-
-export function Sidebar({
-  current, collapsed, onToggleCollapse, onSelect,
-}: {
-  current: SectionId;
-  collapsed: boolean;
-  onToggleCollapse: () => void;
-  onSelect: (id: SectionId) => void;
-}) {
-  // R-H01 / MM-14: DESIGN §06 groups. Headings are landmarks only —
-  // they never hide a section; collapsed mode drops the headings and
-  // keeps the aria labels on the icon buttons.
-  const item = (id: SectionId) => (
-    <NavItem key={id} id={id} current={current === id} collapsed={collapsed} onSelect={onSelect} />
-  );
-  return (
-    <nav className="sidebar" data-collapsed={collapsed ? 'true' : 'false'} aria-label="Primary">
-      {SECTION_PINNED_FIRST.map(item)}
-      {SECTION_GROUPS.map((group) => (
-        <div key={group.id} role="group" aria-label={group.label} className="nav-group">
-          {collapsed ? null : <p className="nav-group-heading" aria-hidden="true">{group.label}</p>}
-          {group.sections.map(item)}
-        </div>
-      ))}
-      {SECTION_PINNED_LAST.map(item)}
-      <button
-        type="button"
-        className="nav-item collapse-toggle"
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        onClick={onToggleCollapse}
-      >
-        {collapsed ? <ChevronRight size={18} aria-hidden="true" /> : <ChevronLeft size={18} aria-hidden="true" />}
-        {collapsed ? null : <span className="nav-label">Collapse</span>}
-      </button>
-    </nav>
-  );
-}
-
 export function ConnectionPill({ state }: { state: ConnectionState }) {
-  const Icon = state === 'unreachable' ? WifiOff : Wifi;
+  // R-H16: plain coloured text ("● Connected"), as in the guide's mockbar.
   const label = state === 'online' ? 'Connected' : state === 'unreachable' ? 'Controller unreachable' : 'Checking connection';
   return (
     <span className="connection-pill" data-state={state} role="status" aria-label={`Connection: ${label}`}>
-      <Icon size={14} aria-hidden="true" />
-      <span>{label}</span>
+      <span aria-hidden="true">●</span> {label}
     </span>
   );
 }
@@ -150,7 +62,7 @@ export function ThemeToggle({
       aria-pressed={theme === 'dark'}
       onClick={onToggle}
     >
-      <Icon size={16} aria-hidden="true" /> {theme === 'dark' ? 'Light' : 'Dark'}
+      <Icon size={14} aria-hidden="true" /> {theme === 'dark' ? 'Light' : 'Dark'}
     </button>
   );
 }
@@ -254,14 +166,17 @@ export function TopBar({
   const registrationDisabled = projectRegistrationDisabledReason !== null || registering;
   return (
     <header className="topbar">
-      <h1>DevWeft</h1>
-      <ProjectSwitcher
-        projects={projects}
-        current={currentProject}
-        loading={projectsLoading}
-        onSelect={onSelectProject}
-        onAddProject={onAddProject}
-      />
+      <div className="topbar-crumb">
+        <h1>DevWeft</h1>
+        <span className="crumb-sep" aria-hidden="true">/</span>
+        <ProjectSwitcher
+          projects={projects}
+          current={currentProject}
+          loading={projectsLoading}
+          onSelect={onSelectProject}
+          onAddProject={onAddProject}
+        />
+      </div>
       {showAddProjectForm ? (
         <form
           className="project-register-form"
@@ -315,12 +230,14 @@ export function TopBar({
         </form>
       ) : null}
       <ConnectionPill state={connection} />
-      <button type="button" className="palette-trigger" onClick={onOpenPalette} aria-label="Open command palette (Control K)">
-        <Command size={14} aria-hidden="true" /> Search{' '}
-        <span className="palette-kbd" aria-hidden="true">⌘K</span>
-        <span className="sr-only">Shortcut: Control or Command plus K</span>
-      </button>
-      <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      <div className="topbar-actions">
+        <button type="button" className="palette-trigger" onClick={onOpenPalette} aria-label="Open command palette (Control K)">
+          Search / commands{' '}
+          <span className="palette-kbd" aria-hidden="true">⌘K</span>
+          <span className="sr-only">Shortcut: Control or Command plus K</span>
+        </button>
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      </div>
       <HeaderOverflow
         connection={connection}
         theme={theme}
@@ -379,20 +296,6 @@ export function useToasts() {
   return { toasts, push };
 }
 
-export function useSidebarCollapsed() {
-  const [collapsed, setCollapsed] = useState<boolean>(readCollapsed);
-  const toggle = useCallback(() => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        if (typeof localStorage !== 'undefined') localStorage.setItem(SIDEBAR_KEY, String(next));
-      } catch { /* private mode: state still applies for the session */ }
-      return next;
-    });
-  }, []);
-  return { collapsed, toggle };
-}
-
 export function useTheme() {
   const [theme, setTheme] = useState<ThemeName>(() => initialTheme());
   const toggle = useCallback(() => {
@@ -427,7 +330,7 @@ export interface AppShellProps {
 
 const SHEET_FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-/** Right-side sheet listing the sections the bottom bar does not show. */
+/** Right-side sheet listing the areas the bottom bar does not show. */
 export function MoreSheet({
   current, onSelect, onClose, onOpenPalette,
 }: {
@@ -486,29 +389,21 @@ export function MoreSheet({
           </button>
         </div>
         <ul className="more-sheet-list">
-          {/* R-H01: the More sheet follows the sidebar groups (pinned
-              Overview first, groups, pinned About last). BOTTOM_BAR_REST
-              membership is unchanged — only the presentation groups. */}
-          {[
-            ...SECTION_PINNED_FIRST,
-            ...SECTION_GROUPS.flatMap((g) => g.sections),
-            ...SECTION_PINNED_LAST,
-          ]
-            .filter((id) => (BOTTOM_BAR_REST as readonly SectionId[]).includes(id))
-            .map((id) => {
-              const Icon = SECTION_ICONS[id];
-              return (
-                <li key={id}>
-                  <button
-                    type="button"
-                    aria-current={current === id ? 'page' : undefined}
-                    onClick={() => { onSelect(id); onClose(); }}
-                  >
-                    <Icon size={18} aria-hidden="true" /> {SECTION_LABELS[id]}
-                  </button>
-                </li>
-              );
-            })}
+          {/* R-H16: the areas the bottom bar does not show, in order. */}
+          {AREAS.filter((a) => BOTTOM_BAR_REST.includes(a.id)).map((area) => {
+            const Icon = AREA_ICONS[area.id];
+            return (
+              <li key={area.id}>
+                <button
+                  type="button"
+                  aria-current={areaOf(current).id === area.id ? 'page' : undefined}
+                  onClick={() => { onSelect(area.sections[0]!); onClose(); }}
+                >
+                  <Icon size={18} aria-hidden="true" /> {area.label}
+                </button>
+              </li>
+            );
+          })}
           <li>
             <button type="button" onClick={() => { onClose(); onOpenPalette(); }}>
               <Command size={18} aria-hidden="true" /> Search <span className="palette-kbd">⌘K</span>
@@ -525,7 +420,6 @@ export function AppShell({
   connection, onOpenPalette, theme: themeProp, onToggleTheme: onToggleThemeProp,
   children,
 }: AppShellProps) {
-  const { collapsed, toggle: toggleCollapsed } = useSidebarCollapsed();
   const internal = useTheme();
   const theme = themeProp ?? internal.theme;
   const toggleTheme = onToggleThemeProp ?? internal.toggle;
@@ -620,7 +514,7 @@ export function AppShell({
   }, [onSelectProject]);
 
   return (
-    <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
+    <div className="app-shell">
       {/* M12-01 skip link (WCAG 2.2 Bypass Blocks): first tab stop,
           visually hidden until focused, moves focus to <main>. */}
       <a className="skip-link" href="#main-content">Skip to main content</a>
@@ -643,15 +537,13 @@ export function AppShell({
         onToggleTheme={toggleTheme}
         onOpenPalette={onOpenPalette}
       />
-      <Sidebar
-        current={section}
-        collapsed={collapsed}
-        onToggleCollapse={toggleCollapsed}
-        onSelect={onSelectSection}
-      />
+      <Sidebar current={section} onSelect={onSelectSection} />
       <main id="main-content" className="shell-main" tabIndex={-1}>
-        {/* R-H12: one shared eyebrow; Overview renders its own richer one. */}
-        {section === 'dashboard' ? null : <p className="overview-eyebrow">{sectionEyebrow(section)}</p>}
+        {/* R-H12/R-H16: one shared AREA / PAGE eyebrow and the area's
+            tabs; Overview renders its own heading. */}
+        {/* Tabs first, so the eyebrow sits directly above the page title as in the guide. */}
+        <AreaTabs current={section} onSelect={onSelectSection} />
+        {section === 'dashboard' ? null : <p className="page-eyebrow">{sectionEyebrow(section)}</p>}
         {children}
       </main>
       <BottomBar current={section} onSelect={onSelectSection} onMore={() => setMoreOpen(true)} moreOpen={moreOpen} />

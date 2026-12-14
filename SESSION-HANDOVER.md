@@ -38,7 +38,7 @@ The owner is away and asked for continuous development. If Claude's quota ends, 
   - **R-U08** (docs): plain English, and nothing unbuilt is claimed as working.
 - **After all of the above integrate:**
   1. Rebuild the review install (`npm run web:build && npm run sea`; back up `~/.local/opt/devweft-review/bin/devweft`).
-  2. Seed a demo home with `node scripts/demo/seed.ts --home ~/.local/opt/devweft-review/devweft-home-demo`.
+  2. Seed a demo home with `node scripts/demo/seed.ts --home ~/.local/opt/devweft-review/devweft-home-demo --epoch now-16h` (natural ages).
   3. Serve it on port 45031 with `DEVWEFT_HOME` set to the demo home.
   4. Open the Web UI and TUI for the owner, and send ONE consolidated acceptance checklist.
 - **Release check (fixed 2026-12-15):** the web bundled-packages manifest is now keyed by name@version (`packages/web/vite.config.ts`). Nested duplicates, such as layout-base 1.0.2 and 2.0.1, are all recorded, and the notices file was regenerated (118 components). It is stable across rebuilds. Still run `npm run web:build` before `node scripts/release.ts check`.

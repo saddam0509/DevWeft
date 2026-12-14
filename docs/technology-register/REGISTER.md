@@ -113,6 +113,26 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [React](https://react.dev/) + [Vite](https://vite.dev/) | UI | Chosen for the local web UI ([ADR-019](../decisions/ADR-019-WEB-UI-FRAMEWORK.md)); Preact documented fallback |
 | [TypeScript](https://www.typescriptlang.org/) on [Node.js](https://nodejs.org/) 24 LTS+ | Core language/runtime | Chosen ([ADR-016](../decisions/ADR-016-CORE-LANGUAGE-RUNTIME.md)); SEA embeds Node 26 LTS ([ADR-020](../decisions/ADR-020-TUI-AND-CLI.md)); Go only for the optional Magpie gateway process; Rust not used |
 
+## OA-33 learning tools (verified 2026-12-15)
+
+Licences verified from primary LICENSE files; versions are the current stable tags then seen. Evidence: [oa33-learning-tools-2026-12-15](../research/evidence/oa33-learning-tools-2026-12-15/README.md). Group A packs are fetched only when a profile needs them and still pass the [ADR-028](../decisions/ADR-028-RELEASES-GATES-BRANCH-POLICY.md) licence gate at pack-build time; nothing here is installed or bundled by this registration.
+
+| Resource | Category | Priority | Licence indicator | Proposed evaluation/use |
+|---|---|---|---|---|
+| [Pyodide](https://github.com/pyodide/pyodide) 314.0.8 | OA-33 learning runtime | **approved (OA-33), optional pack** | MPL-2.0 (LICENSE verified) | Browser/Node Python (WebAssembly) for offline lessons; self-host the release, no runtime network needed by default; full WASM package licence inventory gated at pack build |
+| [Blockly](https://github.com/google/blockly) 13.5.1 | OA-33 learning runtime | **approved (OA-33), optional pack** | Apache-2.0 (LICENSE verified) | Visual block programming editor component; bundling vs CDN is the integrator's choice |
+| [JupyterLite](https://github.com/jupyterlite/jupyterlite) 0.8.8 | OA-33 learning runtime | **approved (OA-33), optional pack** | BSD-3-Clause (LICENSE verified) | Browser-only JupyterLab distribution (static site, in-browser kernels); PyPI extras and the full tree are gated at pack build |
+| [QEMU](https://www.qemu.org/) 11.1.4 | OA-33 lab tool | **detect-only (OA-33)** | GPL-2.0 (COPYING text; mixed tree, GitHub NOASSERTION) | Detect a user-installed QEMU to unlock emulation labs; never installed or bundled by DevWeft |
+| [containerlab](https://github.com/srl-labs/containerlab) v0.83.0 | OA-33 lab tool | **detect-only (OA-33)** | BSD-3-Clause (LICENSE verified) | Detect a user-installed containerlab to unlock networking labs ("install X to unlock"); pulls images at lab runtime by design |
+| [Mininet](https://github.com/mininet/mininet) 2.3.0 | OA-33 lab tool | **detect-only (OA-33)** | BSD-3-Clause (LICENSE verified) | Detect a user-installed Mininet to unlock emulated-network labs; latest stable since 2021 (mainline reads 2.3.1b4) |
+| [Renode](https://github.com/renode/renode) v1.17.1 | OA-33 lab tool | **detect-only (OA-33)** | MIT (LICENSE body; per-library licences, GitHub NOASSERTION) | Detect a user-installed Renode to unlock embedded-simulation labs; component review needed before any bundling |
+| [Godot](https://github.com/godotengine/godot) 4.8-stable | OA-33 lab tool | **detect-only (OA-33)** | MIT (LICENSE.txt verified) | Detect a user-installed Godot to unlock game-engine labs |
+| [OpenTofu](https://github.com/opentofu/opentofu) v1.13.11 | OA-33 lab tool | **detect-only (OA-33)** | MPL-2.0 (LICENSE verified) | Detect a user-installed `tofu` to unlock infrastructure labs; tracing off by default, downloads only per user-run commands |
+| [OWASP Juice Shop](https://github.com/juice-shop/juice-shop) v20.5.0 | OA-33 security lab | **sandbox-only (OA-33)** | MIT (LICENSE verified) | Intentionally vulnerable training app; local server inside the sandbox floor, security labs only |
+| Sandpack hosted bundler | OA-33 hosted service | **rejected (OA-33)** | Not verified; no claim made | Refused for now: hosted bundling would send learner code to a third party |
+| Killercoda | OA-33 hosted service | **rejected (OA-33)** | Not verified; no claim made | Refused for now: hosted service, learner code would leave the machine |
+| Wokwi | OA-33 hosted service | **rejected (OA-33)** | Not verified; no claim made | Refused for now: hosted service, learner code would leave the machine |
+
 ## Provider catalogue seed categories
 
 Hosted free/paid: Google Gemini API, OpenRouter, Cloudflare Workers AI, DSH community integration and other eligible providers; subscriptions/API: OpenAI, Anthropic, Cursor, Google, xAI, DeepSeek, Mistral and others. Local: Ollama, LM Studio, llama.cpp and compatible engines. Distinguish model, provider, gateway, harness, account and shared quota group. This is not a current free-tier guarantee; discover current official terms, pricing, regional availability, student programmes and supported authentication.

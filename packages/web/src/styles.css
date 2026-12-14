@@ -1446,19 +1446,6 @@ tbody tr:nth-child(even) {
     scroll-padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px) + var(--space-3));
   }
 
-  /* Overview metric tiles on phones (R-H01 correction round 4):
-     a 2×2 grid, never a single tall column. Tiles may shrink
-     (min-width: 0) and the icon stays fixed-size. */
-  .kpi-row {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .kpi-row .stat-tile {
-    min-width: 0;
-    flex: none;
-  }
-
   /* Compact phone header (correction 1): logo, project switcher and
      the overflow menu; the connection pill, search button and theme
      toggle move into the overflow menu. */
@@ -2002,26 +1989,6 @@ tbody tr:nth-child(even) {
   padding-top: 0;
 }
 
-.overview-refresh {
-  color: var(--text-muted);
-  margin: 0 0 var(--space-2);
-  font-size: 0.9rem;
-}
-
-.attention-panel {
-  margin-bottom: var(--space-2);
-}
-
-.attention-list {
-  margin: 0;
-  padding-left: var(--space-3);
-}
-
-.attention-empty {
-  margin: 0;
-  color: var(--text-muted);
-}
-
 button.stat-tile-button {
   cursor: pointer;
   font: inherit;
@@ -2065,12 +2032,6 @@ button.stat-tile-button {
   button.stat-tile-button {
     min-height: 44px;
   }
-
-  .attention-panel .task-link {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-  }
 }
 
 /* R-H03 (brand guide §03 Web UI): Overview as main column + right
@@ -2083,72 +2044,6 @@ button.stat-tile-button {
   color: var(--text-muted);
   margin: 0 0 var(--space-1);
 }
-
-.overview-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: var(--space-2);
-  align-items: start;
-}
-
-.overview-main { min-width: 0; }
-
-.overview-inspector {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  position: sticky;
-  top: var(--space-2);
-}
-
-.overview-inspector .panel { margin: 0; }
-
-@media (max-width: 1100px) {
-  .overview-grid { grid-template-columns: minmax(0, 1fr); }
-  /* Needs attention stays above the fold on narrow screens. */
-  .overview-inspector { position: static; order: -1; }
-}
-
-.flow-panel { margin-bottom: var(--space-2); }
-
-.flow {
-  list-style: none;
-  margin: 0;
-  padding: var(--space-1) 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-}
-
-.flow-node { display: flex; align-items: center; gap: var(--space-2); }
-
-.flow-node + .flow-node::before {
-  content: "→";
-  color: var(--text-muted);
-}
-
-.flow-node button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 112px;
-  padding: 12px 20px;
-  border: 1px solid var(--border-hairline);
-  border-radius: 10px;
-  background: var(--bg-raised);
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-.flow-node button:disabled { cursor: default; }
-.flow-node button:hover:not(:disabled) { border-color: var(--border-strong); }
-.flow-implement button { color: var(--state-running); }
-.flow-review button { color: var(--state-review); }
-.flow-verified button { color: var(--state-done); }
-.flow-label { font-size: 0.9rem; }
-.flow-count { font-size: 1.25rem; font-weight: 700; }
 
 /* R-H04 architect panel */
 .architect-row { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
@@ -2180,22 +2075,6 @@ button.stat-tile-button {
 .agents-page .panel { margin-block: var(--space-2, 1rem); }
 @media (max-width: 720px) {
   .projects-table .project-active { margin-left: 0; }
-}
-
-/* R-H08 overview workstream */
-.workstream-table .task-title { max-width: 0; }
-.workstream-table .task-title .task-link {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
-}
-.workstream-table .task-id { font-family: var(--font-mono, ui-monospace, monospace); }
-.workstream-more { margin: var(--space-1, 0.5rem) 0 0; }
-@media (max-width: 720px) {
-  .workstream-table .task-title { max-width: none; }
-  .workstream-table .task-title .task-link { white-space: normal; overflow: visible; text-overflow: clip; }
 }
 
 /* R-H10 review workspace */
@@ -2248,3 +2127,157 @@ button.stat-tile-button {
 .conversation-count { font-size: 0.8125rem; color: var(--text-muted); }
 .conversation-actions button { min-height: 32px; padding: 4px 16px; border: 1px solid var(--state-running); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .conversation-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* R-H17 guide overview */
+/* Brand guide §03 "Development overview" mock (.workspace .stats .stat .panel .flow .node .edge table .inspector
+   .entry .status .label), DESIGN §06. Guide --dw-* tokens map 1:1 to
+   tokens.css (same hex in both themes). */
+.ov {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: stretch;
+  font-size: 15px;
+}
+/* The rail is one continuous full-height column (guide .inspector):
+   it bleeds through the main area's padding to the top bar and edge. */
+@media (min-width: 1101px) {
+  .ov { min-height: calc(100dvh - 56px - 2 * var(--space-6)); }
+  .ov-rail { margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) 0; }
+}
+.ov-workspace { padding: 4px 20px 20px 4px; min-width: 0; }
+.ov-label,
+.ov-eyebrow { font: 12px/1.5 var(--font-mono); color: var(--text-muted); margin: 0; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.ov-caps { text-transform: uppercase; }
+.ov-title { font-size: 23px; line-height: 1.35; letter-spacing: -0.03em; font-weight: 700; margin: 0 0 4px; color: var(--text-primary); }
+.ov-meta { font-size: 13px; color: var(--text-muted); margin: 0 0 4px; }
+.ov-muted { color: var(--text-muted); }
+.ov-strong { color: var(--text-primary); }
+
+.ov-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 16px; }
+.ov-stat {
+  min-width: 0;
+  display: block;
+  text-align: left;
+  font: inherit;
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  border-radius: 8px;
+  padding: 12px;
+  cursor: pointer;
+}
+.ov-stat:disabled { cursor: default; }
+.ov-stat:hover:not(:disabled) { border-color: var(--border-strong); }
+.ov-stat strong { display: block; margin-top: 5px; font-size: 26px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ov-stat-running strong { color: var(--state-running); }
+.ov-stat-review strong { color: var(--state-review); }
+
+.ov-panel { border: 1px solid var(--border-hairline); border-radius: 10px; background: var(--bg-surface); padding: 12px; margin: 0 0 14px; }
+.ov-flow { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; padding: 14px 0; }
+.ov-node {
+  min-width: 96px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  cursor: pointer;
+}
+.ov-node:disabled { cursor: default; }
+.ov-node-active { color: var(--link); border-color: var(--link); }
+.ov-edge { color: var(--state-ready); font-size: 22px; line-height: 1; }
+
+.ov-table { width: 100%; margin: 0; border-collapse: collapse; font-size: 13px; text-align: left; table-layout: fixed; }
+.ov-table tbody tr { background: none; }
+.ov-table th, .ov-table td { padding: 10px; border: 0; border-bottom: 1px solid var(--border-hairline); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-table th { color: var(--text-muted); font-weight: 500; font-size: 13px; letter-spacing: 0; text-transform: none; }
+.ov-table th:nth-child(1) { width: 52%; }
+.ov-table th:nth-child(2) { width: 18%; }
+.ov-table td { color: var(--text-primary); }
+.ov-task-link {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ov-task-link:hover { color: var(--link); }
+.ov-task-id { font-family: var(--font-mono); font-size: 12px; }
+.ov-more { margin-top: 10px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--link); cursor: pointer; }
+.ov-more:hover { text-decoration: underline; }
+.ov-inline { margin: 0 0 0 6px; }
+.ov-note { font-size: 13px; color: var(--text-muted); margin: 10px 0; }
+
+.ov-tone-running { color: var(--state-running); }
+.ov-tone-review, .ov-tone-rev { color: var(--state-review); }
+.ov-tone-waiting, .ov-tone-wait { color: var(--state-waiting); }
+.ov-tone-ok { color: var(--state-done); }
+.ov-tone-ready { color: var(--state-ready); }
+.ov-tone-failed, .ov-tone-fail { color: var(--state-failed); }
+.ov-tone-idle { color: var(--text-muted); }
+
+.ov-activity { margin-top: 18px; }
+.ov-activity ul { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; color: var(--text-muted); }
+.ov-activity li { padding: 6px 0; border-bottom: 1px solid var(--border-hairline); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-activity time { font-variant-numeric: tabular-nums; }
+.ov-activity .ov-task-link { display: inline; color: var(--text-primary); }
+
+.ov-rail { padding: 16px; border-left: 1px solid var(--border-hairline); background: var(--bg-surface); font-size: 13px; line-height: 1.6; color: var(--text-primary); min-width: 0; }
+.ov-rail-title { font-size: 18px; line-height: 1.35; font-weight: 700; margin: 0 0 10px; color: var(--text-primary); }
+.ov-entry { padding: 12px 0; border-top: 1px solid var(--border-hairline); }
+.ov-entry p { margin: 0; }
+.ov-entry strong { display: block; }
+.ov-entry .ov-label { margin-bottom: 2px; }
+.ov-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: none;
+  font: 12px/1.5 var(--font-mono);
+  white-space: nowrap;
+  cursor: pointer;
+  margin-bottom: 4px;
+}
+.ov-chip:disabled { cursor: default; }
+.ov-chip:hover:not(:disabled) { border-color: currentColor; }
+.ov-providers { list-style: none; margin: 0; padding: 0; }
+.ov-providers li { overflow-wrap: anywhere; }
+
+@media (max-width: 1100px) {
+  .ov { grid-template-columns: minmax(0, 1fr); }
+  .ov-workspace { padding-right: 4px; }
+  .ov-rail { border-left: 0; border-top: 1px solid var(--border-hairline); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
+  .ov-rail-title { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .ov-workspace { padding: 0 0 14px; }
+  .ov-stats { gap: 6px; }
+  .ov-stat { padding: 8px; }
+  .ov-stat strong { font-size: 21px; }
+  .ov-node { min-width: 70px; padding: 8px; }
+  .ov-edge { font-size: 16px; }
+  .ov-rail { grid-template-columns: minmax(0, 1fr); }
+  .ov-table th:nth-child(1) { width: 44%; }
+  .ov-table th:nth-child(2) { width: 34%; }
+  .ov-stat, .ov-node, .ov-more { min-height: 44px; }
+  /* Keep the guide's 3-column table on phones (the global rule turns tables into cards). */
+  .ov-table { display: table; }
+  .ov-table thead { display: table-header-group; position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .ov-table tbody { display: table-row-group; width: auto; }
+  .ov-table tr { display: table-row; width: auto; border: 0; border-radius: 0; margin: 0; padding: 0; background: none; }
+  .ov-table th, .ov-table td { display: table-cell; width: auto; padding: 10px 6px; }
+  .ov-table td::before { content: none; }
+}

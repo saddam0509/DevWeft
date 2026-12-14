@@ -29,44 +29,114 @@ test('workstreamRows: empty and does not mutate input', () => {
   assert.equal((input[0] as { id: string }).id, 'a');
 });
 
-async function render(props: Record<string, unknown>): Promise<string> {
+async function renderEl(name: string, props: Record<string, unknown>): Promise<string> {
   const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');
-  const mod = await import('../src/workstream-view.ts');
-  return renderToStaticMarkup(React.createElement(mod.WorkstreamPanel, { now: NOW, onOpenTask: () => undefined, ...props } as never));
+  const mod = (await import('../src/workstream-view.ts')) as unknown as Record<string, never>;
+  return renderToStaticMarkup(React.createElement(mod[name], props as never));
 }
+const render = (props: Record<string, unknown>) => renderEl('WorkstreamTable', { onOpenTask: () => undefined, ...props });
 
-test('workstream panel: rows, owner dash, view-all with total, inert text', SKIP, async () => {
+test('workstream table: Task | State | Owner, coloured-text state (no pill), owner dash, view-all, inert text (R-H17)', SKIP, async () => {
   const html = await render({
     projectId: 'p',
     failure: null,
     tasks: [
       t('UI-042', { title: 'Setup <b>flow</b>', owner: 'omniroute/x', updatedAt: '2026-12-13T09:55:00Z' }),
-      t('UI-043', { title: 'Second', owner: null, status: 'done', updatedAt: '2026-12-13T09:00:00Z' }),
+      t('UI-043', { title: 'Second', owner: null, status: 'blocked', updatedAt: '2026-12-13T09:00:00Z' }),
     ],
     onViewAll: () => undefined,
   });
-  assert.match(html, /Workstream/);
+  assert.deepEqual([...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]), ['Task', 'State', 'Owner']);
+  assert.doesNotMatch(html, /panel|Workstream|state-chip|<svg/);
   assert.match(html, /UI-042/);
   assert.match(html, /Setup &lt;b&gt;flow&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>flow/);
+  assert.match(html, /class="ov-state ov-tone-running">Running</);
+  assert.match(html, /class="ov-state ov-tone-waiting">Blocked</);
   assert.match(html, /omniroute\/x/);
   assert.match(html, /aria-label="no owner"/);
-  assert.match(html, /5 mins ago/);
   assert.match(html, /View all 2 tasks/);
 });
 
-test('workstream panel: no project, loading, failure and empty states', SKIP, async () => {
+test('workstream table: no project, loading, failure and empty states', SKIP, async () => {
   assert.match(await render({ projectId: '', tasks: [], failure: null }), /Select or register a project to see its tasks\./);
   assert.match(await render({ projectId: 'p', tasks: null, failure: null }), /Loading tasks/);
   assert.match(await render({ projectId: 'p', tasks: null, failure: { kind: 'error', message: 'boom', retryable: false } }), /boom/);
   assert.match(await render({ projectId: 'p', tasks: [], failure: null }), /No tasks in this project yet\./);
 });
 
-test('workstream heading names the selected project (tiles above count all projects) (R-H08)', async () => {
-  const { renderToStaticMarkup } = await import('react-dom/server');
-  const { createElement } = await import('react');
-  const { WorkstreamPanel } = await import('../src/workstream-view.ts');
-  const html = renderToStaticMarkup(createElement(WorkstreamPanel, { projectId: 'demo', tasks: [], failure: null, onOpenTask: () => undefined }));
-  assert.match(html, /Workstream · demo/);
+test('overview stats: exactly three tiles, label over value, no icons (R-H17)', SKIP, async () => {
+  const { overviewMetrics } = await import('../src/dashboard.ts');
+  const metrics = overviewMetrics({ agents: [], taskCounts: { done: 18, running: 3, 'awaiting-review': 2, blocked: 9 }, providers: [], recentEscalations: [], freeRuns: 0, paidRuns: 0 });
+  const html = await renderEl('OverviewStats', { metrics, onDrill: () => undefined });
+  assert.equal((html.match(/class="ov-stat /g) ?? []).length, 3);
+  assert.match(html, /<span class="ov-label">Verified<\/span><strong[^>]*>18\/32<\/strong>/);
+  assert.match(html, />Running<\/span><strong[^>]*>3</);
+  assert.match(html, />Review<\/span><strong[^>]*>2</);
+  assert.doesNotMatch(html, /Blocked|<svg/);
+});
+
+test('dependency flow: Plan, Implement, Review; only the active stage carries the highlight; no counts (R-H17)', SKIP, async () => {
+  const { flowStages } = await import('../src/dashboard.ts');
+  const stages = flowStages({ agents: [], taskCounts: { running: 3, 'awaiting-review': 2 }, providers: [], recentEscalations: [], freeRuns: 0, paidRuns: 0 });
+  const html = await renderEl('DependencyFlow', { stages });
+  assert.match(html, /DEPENDENCY FLOW|Dependency flow/);
+  assert.equal((html.match(/ov-node-active/g) ?? []).length, 1);
+  assert.match(html, /ov-node-active[^>]*>Implement</);
+  assert.equal((html.match(/class="ov-edge"/g) ?? []).length, 2);
+  assert.doesNotMatch(html, />\s*3\s*</);
+});
+
+const NOW_MS = Date.parse('2026-12-14T12:00:00Z');
+const railBase = { attention: [], architect: null, recovery: null, providers: [], tokenEconomizer: undefined, now: NOW_MS };
+
+test('rail: Needs attention chips, architect, next recovery, providers in order (R-H17)', SKIP, async () => {
+  const { attentionItems } = await import('../src/dashboard.ts');
+  const html = await renderEl('OverviewRail', {
+    ...railBase,
+    attention: attentionItems({ agents: [], taskCounts: { 'awaiting-review': 5, blocked: 2 }, providers: [], recentEscalations: [], freeRuns: 0, paidRuns: 0 }),
+    architect: { projectId: 'p', holder: 'Claude', epoch: 9, expiresAt: '2026-12-14T13:00:00Z', renewedAt: '2026-12-14T11:00:00Z', live: true },
+    recovery: { provider: 'codex', at: NOW_MS + 3_600_000 },
+    providers: [{ id: 'omniroute', healthy: true, quotaUsedPct: null }, { id: 'codex', healthy: false, quotaUsedPct: null }],
+  });
+  const order = ['Needs attention', 'Current architect', 'Next recovery', 'Providers'].map((w) => html.indexOf(w));
+  assert.ok(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1]!)), `rail order ${order.join(',')}`);
+  assert.match(html, /<h3[^>]*>Needs attention<\/h3>/);
+  assert.match(html, /class="ov-chip[^"]*"[^>]*>5 reviews ready</);
+  assert.match(html, /Inspect evidence and changes before integration\./);
+  assert.match(html, /2 blocked/);
+  assert.match(html, /<strong>Claude · epoch 9<\/strong>/);
+  assert.match(html, /ov-tone-ok">Live lease</);
+  assert.match(html, /codex · /);
+  assert.match(html, /ov-tone-wait">Quota waiting</);
+  assert.match(html, /omniroute[^<]*<\/span>.*signed in/);
+  assert.match(html, /paused/);
+  assert.doesNotMatch(html, /class="panel/);
+});
+
+test('rail empty states (R-H17)', SKIP, async () => {
+  const html = await renderEl('OverviewRail', railBase);
+  assert.match(html, /Nothing needs you right now\./);
+  assert.match(html, /No architect lease/);
+  assert.match(html, /Leadership is not configured for this project\./);
+  assert.match(html, /No recovery pending/);
+  assert.match(html, /No providers reported/);
+});
+
+test('recent activity: at most five lines, time · task · reason, inert (R-H17)', SKIP, async () => {
+  const events = Array.from({ length: 7 }, (_, i) => ({ taskId: `t-${i}`, at: '2026-12-14T09:0' + i + ':00Z', reason: i === 0 ? '<i>x</i>' : 'quota' }));
+  const html = await renderEl('RecentActivity', { events, onOpenTask: () => undefined });
+  assert.equal((html.match(/<li/g) ?? []).length, 5);
+  assert.match(html, /Recent activity/);
+  assert.match(html, /&lt;i&gt;x/);
+  assert.equal(await renderEl('RecentActivity', { events: [], onOpenTask: () => undefined }), '');
+});
+
+test('overview source drops tiles with icons, Live agents and the TokenEconomizer panel (R-H17)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/dashboard-view.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /Live agents|TokenEconomizerPanel|StatTile|kpi-row|free-model runs|Provider health/);
+  assert.match(src, /OverviewStats/);
+  assert.match(src, /OverviewRail/);
 });

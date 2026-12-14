@@ -186,46 +186,72 @@ test('state labels pair every state with a word, never colour alone', async () =
   assert.equal(mod.stateMeta('something-else').className, 'state-neutral');
 });
 
-// R-H01 / MM-14 (DESIGN §06, web-ui delta "Overview metrics come only
-// from real counts"): the four tiles read taskCounts; an absent state
-// is unknown, never a guessed zero; tiles drill into Tasks.
-test('overviewMetrics: absent state renders unknown, never a guessed zero (scenario: Absent state renders unknown)', async () => {
+// R-H17 (brand guide §03 mock, DESIGN §06): exactly three tiles —
+// Verified (verified/total), Running, Review — from taskCounts; an
+// absent state is unknown, never a guessed zero; tiles drill into Tasks.
+// Blocked is not a tile: it is a Needs attention entry.
+test('overviewMetrics: three tiles, verified/total, unknown never a guessed zero (scenario: Absent state renders unknown)', async () => {
   const mod = await import('../src/dashboard.ts');
-  const metrics = mod.overviewMetrics(makeDashboard({ taskCounts: { running: 2, done: 7 } }));
+  const metrics = mod.overviewMetrics(makeDashboard({ taskCounts: { running: 2, done: 7, blocked: 1 } }));
+  assert.deepEqual(metrics.map((m) => [m.key, m.label]), [['verified', 'Verified'], ['running', 'Running'], ['review', 'Review']]);
   const byKey = Object.fromEntries(metrics.map((m) => [m.key, m]));
   assert.equal(byKey.verified?.value, 7);
-  assert.equal(byKey.running?.value, 2);
+  assert.equal(byKey.verified?.total, 10);
+  assert.equal(byKey.verified?.display, '7/10');
+  assert.equal(byKey.running?.display, '2');
   // taskCounts groups real rows: a missing state beside real counts is a true 0.
   assert.equal(byKey.review?.value, 0);
-  assert.equal(byKey.blocked?.value, 0);
   // No task data at all: unknown, never a guessed zero.
-  const empty = Object.fromEntries(mod.overviewMetrics(makeDashboard({ taskCounts: {} })).map((m) => [m.key, m]));
-  assert.equal(empty.verified?.value, null);
-  assert.equal(empty.blocked?.value, null);
+  const empty = mod.overviewMetrics(makeDashboard({ taskCounts: {} }));
+  assert.ok(empty.every((m) => m.value === null && m.display === '—'));
 });
 
-test('overviewMetrics: ready reviews drills into awaiting-review; blocked drills into blocked (scenario: Metric drills into Tasks)', async () => {
+test('overviewMetrics: Review drills into awaiting-review, Verified into done (scenario: Metric drills into Tasks)', async () => {
   const mod = await import('../src/dashboard.ts');
-  const metrics = mod.overviewMetrics(makeDashboard({ taskCounts: { 'awaiting-review': 3, blocked: 1, completed: 4 } }));
-  const byKey = Object.fromEntries(metrics.map((m) => [m.key, m]));
+  const byKey = Object.fromEntries(mod.overviewMetrics(makeDashboard({ taskCounts: { 'awaiting-review': 3, completed: 4 } })).map((m) => [m.key, m]));
   assert.equal(byKey.review?.value, 3);
   assert.equal(byKey.review?.drillState, 'awaiting-review');
-  assert.equal(byKey.blocked?.value, 1);
-  assert.equal(byKey.blocked?.drillState, 'blocked');
-  assert.equal(byKey.verified?.value, 4);
+  assert.equal(byKey.verified?.drillState, 'done');
+  assert.equal(byKey.blocked, undefined, 'blocked is never a tile');
 });
 
-test('attentionItems: review + blocked + latest escalation, honest empty (scenario: Escalation appears once with its reason)', async () => {
+test('attentionItems: review, blocked, failed chips with one sentence each; honest empty (R-H17)', async () => {
   const mod = await import('../src/dashboard.ts');
   assert.deepEqual(mod.attentionItems(makeDashboard({})), []);
-  const items = mod.attentionItems(makeDashboard({
-    taskCounts: { 'awaiting-review': 2, blocked: 1 },
-    recentEscalations: [{ taskId: 't-9', at: '2026-12-11T09:00:00Z', reason: 'quota exhausted' }],
-  }));
-  assert.deepEqual(items.map((i) => i.key), ['review', 'blocked', 'escalation']);
-  assert.match(items[2]?.text ?? '', /t-9/);
-  assert.match(items[2]?.text ?? '', /quota exhausted/);
-  assert.equal(items[2]?.taskId, 't-9');
+  const items = mod.attentionItems(makeDashboard({ taskCounts: { 'awaiting-review': 5, blocked: 2, failed: 1 } }));
+  assert.deepEqual(items.map((i) => [i.key, i.chip, i.drillState]), [
+    ['review', '5 reviews ready', 'awaiting-review'], ['blocked', '2 blocked', 'blocked'], ['failed', '1 failed', 'failed'],
+  ]);
+  assert.match(items[0]?.text ?? '', /^Inspect evidence and changes before integration\.$/);
+  assert.equal(mod.attentionItems(makeDashboard({ taskCounts: { 'awaiting-review': 1 } }))[0]?.chip, '1 review ready');
+});
+
+test('stateTone maps states to the guide status colours (R-H17)', async () => {
+  const { stateTone } = await import('../src/dashboard.ts');
+  assert.deepEqual(['running', 'awaiting-review', 'blocked', 'integrated', 'done', 'ready', 'failed', 'draft'].map(stateTone),
+    ['running', 'review', 'waiting', 'ok', 'ok', 'ready', 'failed', 'idle']);
+});
+
+test('nextRecovery: earliest future limit pause from /v1/quota rows, else null (R-H17)', async () => {
+  const { nextRecovery } = await import('../src/dashboard.ts');
+  const now = Date.parse('2026-12-14T12:00:00Z');
+  const rows = [
+    { id: 'a1', provider: 'codex', availability: { state: 'limit-paused', pausedUntil: now + 3_600_000, resetSource: 'x' } },
+    { id: 'a2', provider: 'claude', availability: { state: 'limit-paused', pausedUntil: now + 600_000, resetSource: 'x' } },
+    { id: 'a3', provider: 'old', availability: { state: 'limit-paused', pausedUntil: now - 1, resetSource: 'x' } },
+    { id: 'a4', provider: 'ok', availability: { state: 'available' } },
+  ];
+  assert.deepEqual(nextRecovery(rows, now), { provider: 'claude', at: now + 600_000 });
+  assert.equal(nextRecovery([rows[3]], now), null);
+  assert.equal(nextRecovery(null, now), null);
+  assert.equal(nextRecovery([{ junk: true }], now), null);
+});
+
+test('providerStatus: short honest per-provider line (R-H17)', async () => {
+  const { providerStatus } = await import('../src/dashboard.ts');
+  assert.deepEqual(providerStatus({ id: 'p', healthy: true, quotaUsedPct: null }), { label: 'signed in', tone: 'ok' });
+  assert.deepEqual(providerStatus({ id: 'p', healthy: false, quotaUsedPct: null }), { label: 'paused', tone: 'wait' });
+  assert.deepEqual(providerStatus({ id: 'p', healthy: null, quotaUsedPct: null }), { label: 'unknown', tone: 'idle' });
 });
 
 test('providerHealthCopy: healthy=true is "signed in", never optimistic Healthy (scenario: Quota never claims healthy without telemetry)', async () => {
@@ -259,14 +285,18 @@ test('unknown metric renders a short dash plus a visible "unknown" sublabel, wit
   assert.match(styles, /\.stat-unknown-word\s*\{[^}]*color:\s*var\(--text-muted\)/);
 });
 
-test('flowStages: Plan -> Implement -> Review -> Verified from real counts; unknown stays unknown (R-H03)', async () => {
+test('flowStages: Plan -> Implement -> Review; only the in-flight stage is active (R-H17)', async () => {
   const mod = await import('../src/dashboard.ts');
-  const stages = mod.flowStages(makeDashboard({ taskCounts: { draft: 1, ready: 2, running: 3, 'awaiting-review': 4, reviewed: 5, 'approved-merge': 1 } }));
-  assert.deepEqual(stages.map((s) => [s.key, s.label, s.value]), [
-    ['plan', 'Plan', 3], ['implement', 'Implement', 3], ['review', 'Review', 4], ['verified', 'Verified', 6],
+  const stages = mod.flowStages(makeDashboard({ taskCounts: { draft: 1, ready: 2, running: 3, 'awaiting-review': 4, reviewed: 5 } }));
+  assert.deepEqual(stages.map((s) => [s.key, s.label, s.value, s.active]), [
+    ['plan', 'Plan', 3, false], ['implement', 'Implement', 3, true], ['review', 'Review', 4, false],
   ]);
-  assert.deepEqual(stages.map((s) => s.drillState), ['ready', 'running', 'awaiting-review', 'done']);
-  assert.ok(mod.flowStages(makeDashboard({ taskCounts: {} })).every((s) => s.value === null), 'no counts means unknown');
+  assert.deepEqual(stages.map((s) => s.drillState), ['ready', 'running', 'awaiting-review']);
+  const reviewOnly = mod.flowStages(makeDashboard({ taskCounts: { 'awaiting-review': 2, ready: 1 } }));
+  assert.deepEqual(reviewOnly.map((s) => s.active), [false, false, true]);
+  const idle = mod.flowStages(makeDashboard({ taskCounts: { ready: 4, done: 2 } }));
+  assert.ok(idle.every((s) => !s.active), 'nothing in flight: no highlight');
+  assert.ok(mod.flowStages(makeDashboard({ taskCounts: {} })).every((s) => s.value === null && !s.active), 'no counts means unknown');
 });
 
 test('architectCopy reports holder, epoch and honest lease status (R-H04)', async () => {

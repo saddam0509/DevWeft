@@ -84,6 +84,7 @@ DEFAULTS = {
     "dispatch_spacing_s": 180,    # minimum gap between automatic launches
     "stall_grace_s": 600,         # ended claim holder must be gone this long before revive
     "idle_release_s": 300,        # idle grace before a finished/no-claim worker is stopped
+    "model_verify_timeout_s": 60,  # bounded wait for a spawned worker's model label (R-N17)
     "worktrees_root": "~/Projects/DevWeft-worktrees",
     "limit_patterns": [r"hit your .*limit", r"usage limit", r"rate limit", r"limit reached",
                        r"quota (exceeded|exhausted)", r"hit your .*limit"],
@@ -123,6 +124,12 @@ DISPATCH_FILE = "dispatch.json"
 DISPATCH_TOOL = "opencode"
 DISPATCH_MODEL = "omniroute/coding-free-fallback"
 DISPATCH_MAX_RECOVERIES = 2  # relaunches or revives per task, then escalate
+# Post-spawn model verification (R-N17): agent-manager sessions/read JSON carry
+# no model field (checked 2026-12-14), so the watchdog matches the exact label
+# OpenCode shows in its footer, anchored there - never bare screen text, which
+# echoes the worker prompt's own "omniroute/coding-free-fallback" string.
+DISPATCH_MODEL_LABEL = "Coding Free Fallback"
+MODEL_VERIFY_POLL_S = 2.0  # poll interval for the label; tests patch it to 0
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,60}$")
 _BRANCH_RE = re.compile(r"^task/[a-z0-9][a-z0-9-]*$", re.IGNORECASE)
 
@@ -1643,6 +1650,91 @@ def am_kill(session_id: str) -> None:
         raise AmError(f"kill exit {out.returncode}: {out.stderr.strip()[:300]}")
 
 
+def am_archive(session_id: str) -> None:
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        with open(Path(fixture) / "archived.jsonl", "a") as f:
+            f.write(json.dumps({"id": session_id}) + "\n")
+        return
+    out = subprocess.run(["agent-manager", "archive", session_id, "--json"],
+                         capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        raise AmError(f"archive exit {out.returncode}: {out.stderr.strip()[:300]}")
+
+
+def am_read_screen(session_id: str) -> str | None:
+    """Raw screen text for a session (fixture: screen-<id>.txt), or None."""
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        p = Path(fixture) / f"screen-{session_id}.txt"
+        return p.read_text() if p.exists() else None
+    try:
+        out = subprocess.run(["agent-manager", "read", session_id],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+# Footer/composer label: "Build · <model> · ..." (composer line) or
+# "Build · <model> <provider>" (header line); the Plan-mode prefix is accepted
+# as well (review correction). Anchored so echoed prompt text (which contains
+# the requested model string) can never satisfy verification.
+_FOOTER_SEP_RE = re.compile(r"(?:Build|Plan)\s*[·|]\s*(.+?)\s*[·|]")
+_FOOTER_END_RE = re.compile(r"(?:Build|Plan)\s*[·|]\s*(.+?)\s*$")
+
+
+def extract_footer_model_label(screen_text: str | None) -> str | None:
+    """Model label from the OpenCode footer lines only, else None.
+
+    With a separator the model is the segment before it; without one the last
+    token is the provider (e.g. "Coding Free Fallback OmniRoute") and is dropped.
+    """
+    if not screen_text:
+        return None
+    candidates = []
+    for line in screen_text.splitlines():
+        stripped = line.strip().lstrip("┃| ").strip()
+        m = _FOOTER_SEP_RE.match(stripped)
+        if m:
+            candidates.append(m.group(1).strip())
+            continue
+        m = _FOOTER_END_RE.match(stripped)
+        if m:
+            text = m.group(1).strip()
+            if " " in text:
+                text = text.rsplit(None, 1)[0]
+            candidates.append(text)
+    return candidates[-1] if candidates else None
+
+
+def verify_worker_model(session_id: str, cfg: dict) -> tuple[bool, str]:
+    """Bounded wait for the spawned worker's footer model label (R-N17).
+
+    Returns (ok, observed_label): ok only on an exact match with
+    DISPATCH_MODEL_LABEL. A wrong label fails at once; no label within the
+    configured timeout fails closed as "unobservable". In fixture mode an
+    absent screen file defaults to the correct label (backwards compatibility
+    with pre-R-N17 fixture tests); a present file is matched strictly.
+    """
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture and (Path(fixture) / f"screen-{session_id}.txt").exists() is False:
+        return True, DISPATCH_MODEL_LABEL
+    try:
+        timeout = float(cfg.get("model_verify_timeout_s", DEFAULTS["model_verify_timeout_s"]))
+    except (TypeError, ValueError):
+        timeout = float(DEFAULTS["model_verify_timeout_s"])
+    deadline = time.monotonic() + max(timeout, 0.0)
+    while True:
+        observed = extract_footer_model_label(am_read_screen(session_id))
+        if observed is not None:
+            return observed == DISPATCH_MODEL_LABEL, observed
+        if time.monotonic() >= deadline:
+            return False, "unobservable"
+        if MODEL_VERIFY_POLL_S > 0:
+            time.sleep(MODEL_VERIFY_POLL_S)
+
+
 def am_screen_digest(session_id: str) -> str | None:
     """Screen text minus spinners and digits (timers, token counters), hashed."""
     fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
@@ -2286,7 +2378,7 @@ def dispatch_decision(snapshot: dict, tasks: list[dict], entries: list[dict], st
             continue
         tstate = task.get("state")
         recoveries = (int(entry.get("launches") or 0) - 1 if est == "launched" else 0) \
-            + int(entry.get("revives") or 0)
+            + int(entry.get("revives") or 0) + int(entry.get("model_mismatches") or 0)
 
         # -- done entries: mark done once the task is finished (no launch).
         if tstate == "done":
@@ -2324,7 +2416,8 @@ def dispatch_decision(snapshot: dict, tasks: list[dict], entries: list[dict], st
             if not prev_ended:
                 defer(impl, "previous worker session is still running")
                 continue
-            if recoveries >= DISPATCH_MAX_RECOVERIES or int(entry.get("launches") or 0) > DISPATCH_MAX_RECOVERIES:
+            if recoveries >= DISPATCH_MAX_RECOVERIES or int(entry.get("launches") or 0) > DISPATCH_MAX_RECOVERIES \
+                    or int(entry.get("model_mismatches") or 0) >= DISPATCH_MAX_RECOVERIES:
                 actions.append({"kind": "escalate", "impl": impl,
                                 "reason": "recovery limit reached (2 relaunches/revives)"})
                 continue
@@ -2466,9 +2559,108 @@ def _dispatch_ensure_worktree(entry: dict, cfg: dict) -> None:
         raise AmError(f"worktree add exit {out.returncode}: {out.stderr.strip()[:300]}")
 
 
+def _kill_stale_entry_sessions(entry: dict, sessions: list[dict] | None,
+                               keep: str | None = None) -> list[str]:
+    """Kill earlier sessions recorded for this entry that are still live (R-N17).
+
+    Guarantees at most one live session per IMPL task across relaunch/revive:
+    a session the watchdog believed ended (the 3c2ae347 incident) may still be
+    running. Logs dispatch-stale-session-killed per session; returns the ids.
+    """
+    live = {s.get("id") for s in sessions or []
+            if isinstance(s, dict) and s.get("running") and not s.get("archived")}
+    killed: list[str] = []
+    for sid in list(entry.get("sessions") or []):
+        if not isinstance(sid, str) or sid == keep or sid not in live:
+            continue
+        try:
+            am_kill(sid)
+        except AmError as exc:
+            log("dispatch-stale-session-kill-failed", impl=entry.get("impl"),
+                session=sid, error=str(exc))
+            continue
+        killed.append(sid)
+        log("dispatch-stale-session-killed", impl=entry.get("impl"), session=sid)
+    return killed
+
+
+def _handle_model_mismatch(entry: dict, state: dict, sid: str, observed: str,
+                           holder, now: float, holder_tool: str | None = None,
+                           phase: str = "spawn") -> None:
+    """Fail closed on a wrong-model worker (R-N17): kill+archive, log, spend a
+    recovery, escalate the entry, and notify the lease holder once per
+    mismatched session. Never relaunches automatically."""
+    impl = entry.get("impl")
+    try:
+        am_kill(sid)
+    except AmError as exc:
+        log("dispatch-model-mismatch", impl=impl, session=sid, expected=DISPATCH_MODEL,
+            observed=observed, phase=phase, error=f"kill failed: {exc}")
+    try:
+        am_archive(sid)
+    except AmError as exc:
+        log("dispatch-model-mismatch-archive-failed", impl=impl, session=sid,
+            phase=phase, error=str(exc))
+    log("dispatch-model-mismatch", impl=impl, session=sid, expected=DISPATCH_MODEL,
+        observed=observed, phase=phase)
+    entry["model_mismatches"] = int(entry.get("model_mismatches") or 0) + 1
+    # Any mismatch stops automatic relaunching until the architect intervenes:
+    # the entry leaves autostart here, and the counter spends recovery budget so
+    # the architect's restart still escalates once the limit is reached.
+    entry["state"] = "escalated"
+    notified = state.setdefault("dispatch_model_mismatch_notified", {})
+    if sid not in notified:
+        notified[sid] = now
+        text = (f"[devweft-watchdog] dispatch-model-mismatch: task {impl} worker "
+                f"{sid} ran model {observed!r}, not {DISPATCH_MODEL!r}; session "
+                f"killed and archived, not relaunched automatically. "
+                f"Investigate the model route before relaunching.")
+        if holder:
+            try:
+                am_deliver(holder, text, tool=holder_tool)
+            except AmError as exc:
+                log("dispatch-model-mismatch-notify-failed", impl=impl, session=sid,
+                    error=str(exc))
+
+
+def verify_runtime_worker_models(entries: list[dict], sessions: list[dict] | None,
+                                 state: dict, lease: dict | None, now: float,
+                                 holder_tool: str | None = None) -> list[tuple]:
+    """Continuous model verification (R-N17 review correction).
+
+    On every check, each live session recorded on a launched dispatch entry
+    has its footer label read. An observed wrong label (e.g. a mid-session
+    switch to a local model at compaction/failover) fails closed exactly like
+    the spawn check, with phase=runtime. An unobservable label on a periodic
+    check is NOT killed: screens scroll, and only the spawn check treats
+    'unobservable' as a mismatch. Returns (event, impl, session) rows.
+    """
+    holder = (lease or {}).get("holder")
+    handled: list[tuple] = []
+    by_id = {s.get("id"): s for s in sessions or [] if isinstance(s, dict)}
+    for entry in entries or []:
+        if not isinstance(entry, dict) or entry.get("state") != "launched":
+            continue
+        for sid in list(entry.get("sessions") or []):
+            if not isinstance(sid, str):
+                continue
+            session = by_id.get(sid)
+            if not session or not session.get("running") or session.get("archived"):
+                continue
+            observed = extract_footer_model_label(am_read_screen(sid))
+            if observed is None or observed == DISPATCH_MODEL_LABEL:
+                continue
+            _handle_model_mismatch(entry, state, sid, observed, holder, now,
+                                   holder_tool=holder_tool, phase="runtime")
+            handled.append(("dispatch-model-mismatch", entry.get("impl"), sid))
+            break  # entry escalated; further sessions are not auto-started anyway
+    return handled
+
+
 def _apply_dispatch_decision(decision: dict, entries: list[dict], state: dict, cfg: dict,
                              lease: dict | None, now: float, *, dry_run: bool = False,
-                             holder_tool: str | None = None) -> list[tuple]:
+                             holder_tool: str | None = None,
+                             sessions: list[dict] | None = None) -> list[tuple]:
     """Execute a dispatch_decision() (active mode only; check() enforces that).
 
     Launch/relaunch create the worktree when missing and spawn OpenCode on the
@@ -2493,6 +2685,7 @@ def _apply_dispatch_decision(decision: dict, entries: list[dict], state: dict, c
             if kind in ("launch", "relaunch"):
                 if entry is None:
                     continue
+                _kill_stale_entry_sessions(entry, sessions)
                 _dispatch_ensure_worktree(entry, cfg)
                 name = _dispatch_launch_name(entry)
                 if kind == "relaunch":
@@ -2507,10 +2700,18 @@ def _apply_dispatch_decision(decision: dict, entries: list[dict], state: dict, c
                 done.append((f"dispatch-{kind}", impl, sid or "spawned"))
                 log(f"dispatch-{kind}", impl=impl, session=sid, name=name,
                     worktree=entry.get("worktree"), branch=entry.get("branch"))
+                if sid:
+                    ok, observed = verify_worker_model(sid, cfg)
+                    if not ok:
+                        _handle_model_mismatch(entry, state, sid, observed, holder,
+                                               now, holder_tool=holder_tool)
+                        done.append(("dispatch-model-mismatch", impl, sid))
             elif kind == "revive":
                 sid = action.get("session")
                 if not sid:
                     continue
+                if entry is not None:
+                    _kill_stale_entry_sessions(entry, sessions, keep=sid)
                 # Count the attempt first so a failing revive still reaches the
                 # recovery limit instead of retrying every check.
                 if entry is not None:
@@ -3783,9 +3984,16 @@ def check(dry_run: bool = False) -> dict:
     if active and not paused:
         holder_tool = session_tool((lease or {}).get("holder"), roster_view,
                                    snapshot.get("sessions") or [])
+        # Continuous model verification (R-N17 review): a mid-session switch
+        # (compaction/failover) on a live dispatched worker fails closed.
+        runtime_mismatches = verify_runtime_worker_models(
+            dispatch_entries, snapshot.get("sessions") or [], state, lease, now,
+            holder_tool=holder_tool)
+        if runtime_mismatches:
+            actions.extend(runtime_mismatches)
         dispatch_done = _apply_dispatch_decision(
             dispatch_decision_result, dispatch_entries, state, cfg, lease, now,
-            holder_tool=holder_tool)
+            holder_tool=holder_tool, sessions=snapshot.get("sessions") or [])
         if dispatch_done:
             actions.extend(dispatch_done)
     if lease is None:

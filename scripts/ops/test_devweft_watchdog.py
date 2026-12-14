@@ -5068,10 +5068,11 @@ class DispatchExecutor(unittest.TestCase):
         e.update(over)
         return e
 
-    def _cfg(self):
+    def _cfg(self, **over):
         c = dict(w.DEFAULTS)
         c["roots"] = [self.tmp.name]
         c["mode"] = "active"
+        c.update(over)
         return c
 
     def _fixture_lines(self, name):
@@ -5086,15 +5087,19 @@ class DispatchExecutor(unittest.TestCase):
 
         def fake_run(cmd, **kw):
             captured.append(list(cmd))
+            if cmd[:2] == ["agent-manager", "read"]:  # R-N17 verify: correct footer
+                return subprocess.CompletedProcess(
+                    cmd, 0, stdout="┃  Build · Coding Free Fallback OmniRoute\n", stderr="")
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"id": "ses99"}), stderr="")
 
         orig = w.subprocess.run
-        os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+        os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)  # exercise the live argv path
         w.subprocess.run = fake_run
         try:
             entry = self._entry()
             w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
-                                       [entry], {}, self._cfg(), self.lease, 2000.0)
+                                       [entry], {}, self._cfg(model_verify_timeout_s=0.05),
+                                       self.lease, 2000.0)
         finally:
             w.subprocess.run = orig
             os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
@@ -5119,15 +5124,19 @@ class DispatchExecutor(unittest.TestCase):
                 wt.mkdir(parents=True, exist_ok=True)
                 (wt / ".git").write_text("gitdir: /tmp/x\n")
                 return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["agent-manager", "read"]:  # R-N17 verify: correct footer
+                return subprocess.CompletedProcess(
+                    cmd, 0, stdout="┃  Build · Coding Free Fallback OmniRoute\n", stderr="")
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"id": "ses1"}), stderr="")
 
         orig = w.subprocess.run
-        os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)
+        os.environ.pop("DEVWEFT_WATCHDOG_FIXTURE", None)  # exercise the live argv path
         w.subprocess.run = fake_run
         try:
             entry = self._entry()
             w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
-                                       [entry], {}, self._cfg(), self.lease, 2000.0)
+                                       [entry], {}, self._cfg(model_verify_timeout_s=0.05),
+                                       self.lease, 2000.0)
         finally:
             w.subprocess.run = orig
             os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
@@ -5291,6 +5300,277 @@ class DispatchCheckIntegration(unittest.TestCase):
         self.assertEqual(len(launches), 1)
         entry = w.load_dispatch()["entries"][0]
         self.assertEqual((entry["state"], entry["launches"]), ("queued", 0))
+
+
+CORRECT_FOOTER_SCREEN = (
+    "┃  Build · Coding Free Fallback OmniRoute\n"
+    "╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\n"
+    "~/Projects/DevWeft-worktrees/x:task/t  88K (44%)  ctrl+p\n")
+COMPOSER_FOOTER_SCREEN = "Build · Coding Free Fallback · 5m 3s · 374.3 tok/s\n"
+WRONG_MODEL_SCREEN = (
+    "You are an OpenCode worker. Free route only (omniroute/coding-free-fallback).\n"
+    "┃  Build · Qwen3 4B Instruct (local) Ollama\n"
+    "~/Projects/DevWeft-worktrees/x:task/t  1K (1%)  ctrl+p\n")
+
+
+class DispatchModelVerify(unittest.TestCase):
+    """Post-spawn model verification (R-N17): correct stands, wrong fails closed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = {k: os.environ.get(k) for k in (
+            "DEVWEFT_WATCHDOG_HOME", "AGENT_MANAGER_SESSION_ID", "DEVWEFT_WATCHDOG_FIXTURE")}
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(Path(self.tmp.name) / "home")
+        os.environ.pop("AGENT_MANAGER_SESSION_ID", None)
+        self.fixture = Path(self.tmp.name) / "fixture"
+        self.fixture.mkdir()
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
+        w.ensure_home()
+        self.lease = {"holder": "arch1", "holder_name": "architect", "epoch": 1, "state": "active"}
+        self._old_poll = w.MODEL_VERIFY_POLL_S
+        self._old_timeout = w.DEFAULTS.get("model_verify_timeout_s")
+        w.MODEL_VERIFY_POLL_S = 0
+        w.DEFAULTS["model_verify_timeout_s"] = 0.05  # keep unmocked launches fast
+
+    def tearDown(self):
+        w.MODEL_VERIFY_POLL_S = self._old_poll
+        w.DEFAULTS["model_verify_timeout_s"] = self._old_timeout
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def _entry(self, **over):
+        e = {"impl": "T1", "review": "R1", "slug": "my-task", "branch": "task/T1-my-task",
+             "worktree": str(Path(self.tmp.name) / "worktrees" / "my-task"),
+             "added_at": "2026-01-01T00:00:00+0000", "launches": 0, "revives": 0,
+             "sessions": [], "state": "queued"}
+        e.update(over)
+        return e
+
+    def _cfg(self, **over):
+        c = dict(w.DEFAULTS)
+        c["roots"] = [self.tmp.name]
+        c["mode"] = "active"
+        c.update(over)
+        return c
+
+    def _lines(self, name):
+        p = self.fixture / name
+        return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+    def _log_text(self):
+        p = w.home() / "watchdog.log"
+        return p.read_text() if p.exists() else ""
+
+    def _screen(self, sid, text):
+        (self.fixture / f"screen-{sid}.txt").write_text(text)
+
+    def test_footer_label_extraction(self):
+        self.assertEqual(w.extract_footer_model_label(CORRECT_FOOTER_SCREEN),
+                         w.DISPATCH_MODEL_LABEL)
+        self.assertEqual(w.extract_footer_model_label(COMPOSER_FOOTER_SCREEN),
+                         w.DISPATCH_MODEL_LABEL)
+        observed = w.extract_footer_model_label(WRONG_MODEL_SCREEN)
+        self.assertIsNotNone(observed)
+        self.assertIn("Qwen3 4B Instruct", observed)
+        self.assertNotEqual(observed, w.DISPATCH_MODEL_LABEL)
+        self.assertIsNone(w.extract_footer_model_label("no footer here\n"
+                                                       "Free route only (omniroute/coding-free-fallback).\n"))
+
+    def test_correct_model_launch_stands(self):
+        wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)
+        (wt / ".git").write_text("gitdir: /tmp/x\n")
+        self._screen("fixture-session", CORRECT_FOOTER_SCREEN)
+        entry = self._entry()
+        w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
+                                    [entry], {}, self._cfg(), self.lease, 2000.0)
+        self.assertEqual(len(self._lines("spawned.jsonl")), 1)
+        self.assertEqual(self._lines("killed.jsonl"), [])
+        self.assertEqual(self._lines("archived.jsonl"), [])
+        self.assertEqual(entry["state"], "launched")
+        self.assertNotIn("dispatch-model-mismatch", self._log_text())
+
+    def test_wrong_model_escalates_immediately_regardless_of_count(self):
+        # R-N17 spec: a mismatch never relaunches automatically. Even the first
+        # mismatch parks the entry as escalated; the counter still spends budget.
+        wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)
+        (wt / ".git").write_text("gitdir: /tmp/x\n")
+        self._screen("fixture-session", WRONG_MODEL_SCREEN)
+        entry = self._entry()
+        w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
+                                    [entry], {}, self._cfg(), self.lease, 2000.0)
+        self.assertEqual(entry.get("model_mismatches"), 1)
+        self.assertEqual(entry["state"], "escalated")
+
+    def test_wrong_model_killed_archived_logged_no_relaunch(self):
+        wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)
+        (wt / ".git").write_text("gitdir: /tmp/x\n")
+        self._screen("fixture-session", WRONG_MODEL_SCREEN)
+        entry = self._entry()
+        state = {}
+        done = w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
+                                           [entry], state, self._cfg(), self.lease, 2000.0)
+        self.assertEqual([r["id"] for r in self._lines("killed.jsonl")], ["fixture-session"])
+        self.assertEqual([r["id"] for r in self._lines("archived.jsonl")], ["fixture-session"])
+        self.assertEqual(len(self._lines("spawned.jsonl")), 1)  # no relaunch spawn
+        self.assertIn("dispatch-model-mismatch", self._log_text())
+        self.assertIn("Qwen3 4B Instruct", self._log_text())
+        self.assertEqual(entry.get("model_mismatches"), 1)
+        self.assertEqual(entry["state"], "escalated")
+        sent = self._lines("sent.jsonl")
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["to"], "arch1")
+        self.assertIn("model-mismatch", sent[0]["text"].lower())
+
+    def test_unobservable_model_fails_closed(self):
+        wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)
+        (wt / ".git").write_text("gitdir: /tmp/x\n")
+        self._screen("fixture-session", "starting up...\n")
+        entry = self._entry()
+        w._apply_dispatch_decision({"actions": [{"kind": "launch", "impl": "T1"}]},
+                                    [entry], {}, self._cfg(model_verify_timeout_s=0.05),
+                                    self.lease, 2000.0)
+        self.assertEqual([r["id"] for r in self._lines("killed.jsonl")], ["fixture-session"])
+        self.assertEqual([r["id"] for r in self._lines("archived.jsonl")], ["fixture-session"])
+        self.assertIn("unobservable", self._log_text())
+        self.assertEqual(entry["state"], "escalated")
+
+    def test_stale_session_killed_before_relaunch(self):
+        wt = Path(self._entry()["worktree"]); wt.mkdir(parents=True)
+        (wt / ".git").write_text("gitdir: /tmp/x\n")
+        entry = self._entry(state="launched", launches=1, sessions=["old1"])
+        snapshot_sessions = [sess("old1", "working", running=True, name="impl-my-task")]
+        w._apply_dispatch_decision({"actions": [{"kind": "relaunch", "impl": "T1", "session": "old1"}]},
+                                    [entry], {}, self._cfg(), self.lease, 2000.0,
+                                    sessions=snapshot_sessions)
+        self.assertIn("old1", [r["id"] for r in self._lines("killed.jsonl")])
+        self.assertEqual(len(self._lines("spawned.jsonl")), 1)
+        self.assertIn("dispatch-stale-session-killed", self._log_text())
+
+    def test_stale_session_killed_before_revive(self):
+        entry = self._entry(state="launched", launches=1, sessions=["old1", "old2"])
+        snapshot_sessions = [sess("old2", "working", running=True, name="impl-my-task-2"),
+                             sess("old1", "finished", running=False, name="impl-my-task")]
+        w._apply_dispatch_decision({"actions": [{"kind": "revive", "impl": "T1", "session": "old1"}]},
+                                    [entry], {}, self._cfg(), self.lease, 2000.0,
+                                    sessions=snapshot_sessions)
+        self.assertIn("old2", [r["id"] for r in self._lines("killed.jsonl")])
+        self.assertEqual(self._lines("revived.jsonl")[0]["id"], "old1")
+        self.assertIn("dispatch-stale-session-killed", self._log_text())
+
+    def test_model_mismatches_count_toward_recovery_limit(self):
+        cfg = dict(w.DEFAULTS); cfg["mode"] = "active"
+        lease = {"holder": "arch1", "state": "active"}
+        entry = {"impl": "T1", "slug": "x", "state": "launched", "launches": 1,
+                 "revives": 0, "model_mismatches": 2, "sessions": ["old1"],
+                 "added_at": "2026-01-01T00:00:00+0000"}
+        d = w.dispatch_decision(
+            {"sessions": [sess("old1", "finished", running=False, name="impl-x")]},
+            [{"id": "T1", "state": "pending", "owner": None, "blocked": False}],
+            [entry], {}, cfg, 2000.0, 20.0, 0.5, 8, lease=lease)
+        kinds = [a["kind"] for a in d["actions"]]
+        self.assertIn("escalate", kinds)
+        self.assertNotIn("relaunch", kinds)
+
+
+class DispatchRuntimeModelVerify(unittest.TestCase):
+    """Continuous (runtime) model verification (R-N17 review correction)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = {k: os.environ.get(k) for k in (
+            "DEVWEFT_WATCHDOG_HOME", "AGENT_MANAGER_SESSION_ID", "DEVWEFT_WATCHDOG_FIXTURE")}
+        os.environ["DEVWEFT_WATCHDOG_HOME"] = str(Path(self.tmp.name) / "home")
+        os.environ.pop("AGENT_MANAGER_SESSION_ID", None)
+        self.fixture = Path(self.tmp.name) / "fixture"
+        self.fixture.mkdir()
+        os.environ["DEVWEFT_WATCHDOG_FIXTURE"] = str(self.fixture)
+        w.ensure_home()
+        self.lease = {"holder": "arch1", "holder_name": "architect", "epoch": 1, "state": "active"}
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def _entry(self, **over):
+        e = {"impl": "T1", "review": "R1", "slug": "my-task", "branch": "task/T1-my-task",
+             "worktree": str(Path(self.tmp.name) / "worktrees" / "my-task"),
+             "added_at": "2026-01-01T00:00:00+0000", "launches": 1, "revives": 0,
+             "sessions": ["w1"], "state": "launched"}
+        e.update(over)
+        return e
+
+    def _lines(self, name):
+        p = self.fixture / name
+        return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+    def _mismatch_records(self):
+        p = w.home() / "watchdog.log"
+        if not p.exists():
+            return []
+        return [json.loads(x) for x in p.read_text().splitlines()
+                if '"dispatch-model-mismatch"' in x]
+
+    def _live(self):
+        return [sess("w1", "working", running=True, name="impl-my-task")]
+
+    def test_plan_prefix_accepted(self):
+        self.assertEqual(w.extract_footer_model_label(
+            "Plan · Coding Free Fallback OmniRoute\n"), w.DISPATCH_MODEL_LABEL)
+        self.assertEqual(w.extract_footer_model_label(COMPOSER_FOOTER_SCREEN),
+                         w.DISPATCH_MODEL_LABEL)
+        observed = w.extract_footer_model_label(WRONG_MODEL_SCREEN)
+        self.assertIsNotNone(observed)
+        self.assertIn("Qwen3 4B Instruct", observed)
+
+    def test_runtime_switch_to_ollama_is_killed(self):
+        (self.fixture / "screen-w1.txt").write_text(WRONG_MODEL_SCREEN)
+        entry = self._entry()
+        handled = w.verify_runtime_worker_models([entry], self._live(), {},
+                                                  self.lease, 2000.0)
+        self.assertEqual(handled, [("dispatch-model-mismatch", "T1", "w1")])
+        self.assertEqual([r["id"] for r in self._lines("killed.jsonl")], ["w1"])
+        self.assertEqual([r["id"] for r in self._lines("archived.jsonl")], ["w1"])
+        self.assertEqual(self._lines("spawned.jsonl"), [])  # no relaunch
+        records = self._mismatch_records()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0].get("phase"), "runtime")
+        self.assertIn("Qwen3 4B Instruct", records[0].get("observed", ""))
+        self.assertEqual(entry["state"], "escalated")
+        self.assertEqual(entry.get("model_mismatches"), 1)
+        sent = self._lines("sent.jsonl")
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["to"], "arch1")
+        self.assertIn("model-mismatch", sent[0]["text"].lower())
+
+    def test_runtime_unobservable_is_not_killed(self):
+        # Scrolled screen: no footer label observable on a periodic check.
+        (self.fixture / "screen-w1.txt").write_text("┃ working on it, scrolled past footer\n")
+        entry = self._entry()
+        handled = w.verify_runtime_worker_models([entry], self._live(), {},
+                                                  self.lease, 2000.0)
+        self.assertEqual(handled, [])
+        self.assertEqual(self._lines("killed.jsonl"), [])
+        self.assertEqual(self._lines("archived.jsonl"), [])
+        self.assertEqual(self._mismatch_records(), [])
+        self.assertEqual(entry["state"], "launched")
+        self.assertEqual(self._lines("sent.jsonl"), [])
+
+    def test_runtime_correct_label_left_alone(self):
+        (self.fixture / "screen-w1.txt").write_text(CORRECT_FOOTER_SCREEN)
+        entry = self._entry()
+        handled = w.verify_runtime_worker_models([entry], self._live(), {},
+                                                  self.lease, 2000.0)
+        self.assertEqual(handled, [])
+        self.assertEqual(self._lines("killed.jsonl"), [])
+        self.assertEqual(entry["state"], "launched")
 
 
 if __name__ == "__main__":

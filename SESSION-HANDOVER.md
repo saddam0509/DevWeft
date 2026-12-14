@@ -1,5 +1,23 @@
 # DevWeft — session handover
 
+### 2026-12-14 (afternoon) — owner review wave 2
+
+- **Owner asked for:**
+  - the missing business logic;
+  - the brand guide's colours, padding, the glass effect back, animation and the logo;
+  - the terminal design guide;
+  - cleanup of Agent Manager;
+  - the website spec.
+- **Delegation:** corrected to OpenCode workers on `omniroute/coding-free-fallback` through the Agent Manager CLI queue (`agent-manager task create/claim/finish`; the MCP server was disconnected). Claude subagents are not used for implementation (memory `delegation-opencode-not-claude`).
+- **Wave 1 running:** R-H20, R-N01, R-I06 and R-N06. **Wave 2 queued** behind REVIEW R-H20 (3cd46561): R-N02 to R-N05. Worktrees for wave 2 are created at launch from `docs/foundation` after R-H20 merges.
+- **Business-logic gap evidence:** API route table (`api/api.ts` ~348) compared with Web UI calls. Unused APIs: accounts, quota/leadership editing, remotes/push/GitHub, onboarding, knowledge search, skill registry, catalogue/models/overlay, remote pairing, device. Task commands are limited to review/resume/egm-review/checkout/integrate.
+- **Owner decisions:**
+  - logo: the icon cropped from `DevWeft Logo.png` with no text, plus a live two-tone wordmark (theme-tuned gradient);
+  - glass: back, with the current colours unchanged;
+  - website: an unnamed maintainer story, tool names in text with no logos, real UI/TUI recordings, and labelled animations for flows.
+- **Agent Manager terminals:** closed the 3 under the architect. Seven remain (4 under Grok, 3 standalone); the owner closes them, because closing from outside the parent session was blocked.
+- **Watchdog:** alive (`run` loop checking every 120s) but idle, because the queue was empty while work bypassed Agent Manager. Now it has tasks to watch.
+
 Updated: 2026-12-11. This is the continuity document for a new ChatGPT conversation or a future coding agent. Read it together with PROJECT-STATUS.md and the linked canonical documents. It supersedes any stale chat recollection about current project state.
 
 ## 1. Project identity and authority

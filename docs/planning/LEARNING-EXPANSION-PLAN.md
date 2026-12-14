@@ -30,7 +30,7 @@ Nothing in the brief replaces an existing capability. The brief's DW-025 and DW-
    - This is recorded for the owner in OA-27.
 2. **Naming.** The working label is "Learn", with "Missions" as the learning projects and "A Better Place to Live" as the flagship (`apartment-maintenance-001`). OA-27 covers placement in the navigation.
 3. **Change names.** The brief allows existing changes to be reused. `learning-paths` covers workstream C: the brief's `interactive-mission-workflow` and `guided-ai-mentor`. `design-companions` covers the design half of workstream B: `optional-design-integration`.
-4. **Mission manifest format.** JSON, not YAML, so that no dependency is added.
+4. **Mission manifest format.** JSON, not YAML, so that no dependency is added. The owner confirmed this on 2026-12-14. It also covers pack manifests in the [ecosystem brief](../requirements/MODULAR-LEARNING-COMMUNITY-ECOSYSTEM.md): that brief's §3.2 `pack.yaml` example is superseded by `pack.json`.
 5. **FreeLLMAPI.** Evaluation only. Upstream positions it for personal experimentation. It is never added to free-only routing until its per-request eligibility and no-paid-fallback are proven (brief §6.3). The owner's OmniRoute, DSH and OpenCode configuration is not touched.
 6. **OpenDesign.**
    - Optional adapter or export handoff only.

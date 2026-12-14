@@ -536,6 +536,30 @@ test('a recorded owner exception passes for exactly that package and version (sc
   };
   const dep = component({ name: 'pkg-x', version: '1.0.0', license: 'GPL-3.0-only' });
   assert.deepEqual(checkLicences([dep], [good]), []);
+  // An exception recorded for an undetectable licence (khroma's
+  // NOASSERTION under OA-19) passes before the undetectable check.
+  const noAssertion: LicenceException = {
+    package: 'pkg-noassertion',
+    version: '2.1.0',
+    licence: 'NOASSERTION',
+    reason: 'Owner-reviewed fixture: ships an MIT licence file, no license field',
+    date: '2026-12-14',
+  };
+  assert.deepEqual(
+    checkLicences([component({ name: 'pkg-noassertion', version: '2.1.0', license: 'NOASSERTION' })], [noAssertion]),
+    [],
+  );
+  // ...but only at the exact version and licence recorded.
+  assert.equal(
+    checkLicences([component({ name: 'pkg-noassertion', version: '2.1.1', license: 'NOASSERTION' })], [noAssertion]).length,
+    1,
+  );
+  // A trailing space does not defeat the exception: the licence is trimmed
+  // before matching, so ' NOASSERTION ' records match 'NOASSERTION'.
+  assert.deepEqual(
+    checkLicences([component({ name: 'pkg-noassertion', version: '2.1.0', license: ' NOASSERTION ' })], [noAssertion]),
+    [],
+  );
   // A different licence than the recorded one does not pass on it.
   assert.equal(
     checkLicences([component({ name: 'pkg-x', version: '1.0.0', license: 'LGPL-3.0-only' })], [good]).length,

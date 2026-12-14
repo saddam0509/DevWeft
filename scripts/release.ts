@@ -512,8 +512,9 @@ export function loadExceptions(root: string): LicenceException[] {
 }
 
 function exceptionMatches(exceptions: readonly LicenceException[], c: Component): boolean {
+  const license = (c.license ?? '').trim();
   return exceptions.some(
-    (e) => e.package === c.name && e.version === c.version && e.licence === c.license,
+    (e) => e.package === c.name && e.version === c.version && e.licence === license,
   );
 }
 
@@ -568,11 +569,15 @@ export function checkLicences(components: Component[], exceptions: readonly Lice
   for (const c of components) {
     const key = `${c.name}@${c.version}`;
     const license = (c.license ?? '').trim();
+    // A recorded owner exception passes before the undetectable check: the
+    // khroma exception (OA-19) records licence `NOASSERTION` because the
+    // package ships an MIT licence file but no `license` field — refusing
+    // it despite the exception would make the exception unpassable.
+    if (exceptionMatches(exceptions, c)) continue;
     if (UNDetectable.has(license)) {
       problems.push(`${key}: licence is undetectable ("${license || 'missing'}") — the ADR-028 licence check refuses it`);
       continue;
     }
-    if (exceptionMatches(exceptions, c)) continue;
     const verdict = evaluateSpdx(license);
     if (verdict === 'allowed') continue;
     if (verdict === 'undetectable') {

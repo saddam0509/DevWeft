@@ -308,6 +308,8 @@ export interface TaskSheetProps {
   diffSource?: DiffSource | null;
   /** R-H13: the Conversation section (rendered after Task contract). */
   conversation?: ReactNode;
+  /** R-N16: rendered contract Markdown with diagrams, when one is present. */
+  diagramContent?: ReactNode;
 }
 
 /**
@@ -316,7 +318,7 @@ export interface TaskSheetProps {
  * lifecycle timeline, diff, evidence, and the caller's actions.
  * All task text is inert.
  */
-export function TaskSheet({ task, diff, diffContent, events, now, onClose, children, learningAids, learningExplanations, gitAction, failedCheckId, diffSource, conversation }: TaskSheetProps): ReactElement {
+export function TaskSheet({ task, diff, diffContent, events, now, onClose, children, learningAids, learningExplanations, gitAction, failedCheckId, diffSource, conversation, diagramContent }: TaskSheetProps): ReactElement {
   const stamp = now ?? Date.now();
   const timeline = taskTimeline(task);
   const age = taskAgeSource(task);
@@ -436,6 +438,14 @@ export function TaskSheet({ task, diff, diffContent, events, now, onClose, child
                     : h('ul', null, c.lines.map((l, i) => h('li', { key: i }, l))))),
           ),
       conversation ?? null,
+      diagramContent
+        ? h(
+            'section',
+            { className: 'sheet-section', 'aria-labelledby': 'task-sheet-diagram' },
+            h('h3', { id: 'task-sheet-diagram' }, 'Diagram'),
+            diagramContent,
+          )
+        : null,
       h(
         'section',
         { className: 'sheet-section', 'aria-labelledby': 'task-sheet-diff' },

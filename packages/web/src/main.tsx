@@ -8,8 +8,8 @@
 // providers, roles, recipes, vault, settings and setup — every shell
 // section is live; there is no placeholder path (M12 #104). All
 // untrusted content renders as text; Markdown is the single
-// escaped-rendering exception, and Mermaid diagrams render as
-// non-executing source views. Strict CSP unchanged: no inline
+// escaped-rendering exception, and Mermaid diagrams render lazily as
+// sanitised SVG (R-N16) with the inert source view as fallback. Strict CSP unchanged: no inline
 // script/style (motion animates transform and opacity only), cookie
 // bootstrap unchanged, SSE retained.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -119,8 +119,7 @@ import { ModelsView } from './models-view.ts';
 import { classifyDiff, diffSummary } from './diff.ts';
 import { type FailureState } from './failure.ts';
 import { nextScrollTopAfterAppend, visibleRange } from './logwindow.ts';
-import { renderMarkdown, splitMermaidBlocks } from './markdown.ts';
-import { diagramSourceView } from './mermaid.ts';
+import { MarkdownWithDiagrams } from './markdown-view.ts';
 import { canApprove } from './scope.ts';
 import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
 import { AppShell, SkeletonRows, ToastStack, useTheme, useToasts, type ConnectionState } from './shell.tsx';
@@ -342,33 +341,9 @@ function DiffViewer({ taskId }: { taskId: string }) {
   );
 }
 
-/** One Mermaid diagram block (M5-02 correction): rendering is
- * unavailable (ADR-028 licence gate refuses mermaid's bundled deps), so
- * the source shows as inert code with a visible note. */
-function MermaidDiagram({ source }: { source: string }) {
-  const view = diagramSourceView(source);
-  return (
-    <div className="diagram-source">
-      <p>{view.message}</p>
-      <pre>{view.source}</pre>
-    </div>
-  );
-}
-
-/** Markdown with Mermaid blocks routed to the sandboxed renderer (M5-02).
- * Retained for real evidence content: no production view currently
- * renders Markdown (the hardcoded demo panel that was its only caller
- * was removed in M8-03); keep it exported-ready rather than deleted so
- * evidence surfaces can reuse the inert pipeline. */
-export function MarkdownWithDiagrams({ source }: { source: string }) {
-  return (
-    <>
-      {splitMermaidBlocks(source).map((part, i) => part.kind === 'mermaid'
-        ? <MermaidDiagram key={i} source={part.source} />
-        : <div key={i} dangerouslySetInnerHTML={{ __html: renderMarkdown(part.source) }} />)}
-    </>
-  );
-}
+/** Markdown with Mermaid blocks (R-N16): routed to the lazy sanitised
+ *  renderer in markdown-view.ts; re-exported here for evidence surfaces. */
+export { MarkdownWithDiagrams };
 
 /**
  * Local review workflow (m12-review-workflow task 1.1; DW-003/DW-021/

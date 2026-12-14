@@ -593,7 +593,10 @@ test('palette opens on colon and lists actions (scenario: Palette approve calls 
     const out = h.output();
     assert.match(out, /palette:/);
     assert.match(out, /Approve task \(approve\)/);
-    assert.match(out, /Switch project/);
+    // R-N11 (D-9): no projects seam here ⇒ switch-project is not listed
+    // (it can never switch); the picker test below covers the two-
+    // project case where it IS listed and works.
+    assert.doesNotMatch(out, /Switch project/);
     assert.match(out, /Filter tasks/);
     // Typing filters the list; Enter on approve asks for confirmation.
     h.write('app');
@@ -816,5 +819,125 @@ test('dashboard seam: live providers and runs render; 404 keeps fixtures (R-I03)
     } finally {
       inst.unmount();
     }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// R-N11: functional-audit defect fixes through the real Ink shell.
+// ---------------------------------------------------------------------------
+
+test('D-2: q inside Help closes Help and never exits (scenario: q inside Help closes Help, never the app)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 40);
+  let exits = 0;
+  const inst = renderTui({
+    events: fakeSource(),
+    tasks: { listTasks: async () => MC_TASKS },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+    onExit: () => { exits += 1; },
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(300);
+    h.write('?');
+    await waitForOutput(() => stripAnsi(h.output()), /Help — DevWeft/, 'help overlay');
+    h.write('q');
+    await tick(250);
+    assert.equal(exits, 0, 'q inside Help must not exit the app');
+    const out = stripAnsi(h.output());
+    const lastHeader = out.lastIndexOf('DevWeft');
+    const frame = lastHeader >= 0 ? out.slice(lastHeader) : out;
+    assert.doesNotMatch(frame, /Help — DevWeft/, 'help overlay closed by q');
+    // A second q in navigation mode still quits.
+    h.write('q');
+    await tick(250);
+    assert.equal(exits, 1, 'q in navigation mode exits');
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('D-1/D-3: review view n/p move hunks; unrelated key while confirming shows the hint (scenarios: Review n/p never steer or pause; Other keys during confirmation explain themselves)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 48);
+  const source = fakeSource();
+  let steers = 0;
+  let pauses = 0;
+  const inst = renderTui({
+    events: source,
+    project: 'p1',
+    tasks: { listTasks: async () => [{ id: 't2', status: 'awaiting-review', projectId: 'p1', branch: 'feat/b', attempt: 1 }] },
+    approver: { approve: async () => ({ ok: true }) },
+    conversation: { getConversation: async () => [], sendNote: async () => { steers += 1; return { ok: true }; } },
+    commands: {
+      review: async () => ({ ok: true }),
+      retry: async () => ({ ok: true }),
+      pause: async () => { pauses += 1; return { ok: true }; },
+      getDiff: async () => ({ files: [{ path: 'src/a.ts', hunks: [['@@ -1 +1 @@', '-old', '+new'], ['@@ -5 +5 @@', '-left', '+right']] }, { path: 'src/b.ts', hunks: [['@@ -2 +2 @@', '-x', '+y']] }] }),
+    },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(350);
+    h.write('5');
+    await tick(300);
+    let out = stripAnsi(h.output());
+    assert.match(out, /src\/a\.ts/, 'review diff fetched');
+    const hunkAt = (): number => stripAnsi(h.output()).lastIndexOf('hunk 1/');
+    const first = hunkAt();
+    assert.ok(first > 0, 'hunk cursor shown');
+    h.write('n');
+    await waitForOutput(() => stripAnsi(h.output()), /hunk 2\//, 'hunk 2 after n');
+    assert.equal(steers, 0, 'n in Review never steers');
+    assert.equal(pauses, 0, 'p in Review never pauses');
+    h.write(']');
+    await waitForOutput(() => stripAnsi(h.output()), /src\/b\.ts/, 'file 2 after ]');
+    // Arm a review confirmation (r), then press R: one hint line, no send.
+    h.write('r');
+    await tick(300);
+    out = stripAnsi(h.output());
+    assert.match(out, /p pass · f fail/, 'verdicts offered in armed footer');
+    h.write('R');
+    await waitForOutput(() => stripAnsi(h.output()), /finish or cancel the confirmation first/, 'D-3 hint');
+    h.write('\x1b'); // Esc cancels the confirmation
+    await tick(200);
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('D-6/D-9: T at 160 cols explains itself; palette switch-project opens the picker and switches (scenarios: T at wide width explains itself; Picker switches the board)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(160, 48);
+  const source = fakeSource();
+  const inst = renderTui({
+    events: source,
+    projects: { listProjects: async () => [{ id: 'alpha' }, { id: 'beta' }] },
+    tasks: { listTasks: async (pid) => TWO_PROJECT_TASKS[pid ?? ''] ?? [] },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await tick(400);
+    h.write('T');
+    await waitForOutput(() => stripAnsi(h.output()), /tree already visible/, 'D-6 status');
+    // Palette switch-project lists two projects and the picker switches.
+    h.write(':');
+    await tick(200);
+    h.write('switch');
+    await tick(200);
+    h.write('\r');
+    await waitForOutput(() => stripAnsi(h.output()), /switch project:/, 'picker overlay');
+    h.write('\x1b[B'); // down arrow
+    await tick(200);
+    h.write('\r');
+    await tick(350);
+    const out = stripAnsi(h.output());
+    const lastHeader = out.lastIndexOf('DevWeft');
+    const frame = lastHeader >= 0 ? out.slice(lastHeader) : out;
+    assert.match(frame, /beta/, 'board switched to beta');
+    assert.doesNotMatch(frame, /switch project:/, 'picker closed after choosing');
+  } finally {
+    inst.unmount();
   }
 });

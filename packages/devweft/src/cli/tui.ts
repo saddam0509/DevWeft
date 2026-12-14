@@ -27,7 +27,7 @@ import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import { VERSION } from '../index.ts';
 import type { TuiApprovalItem, TuiMachineReading, TuiSetupStep, TuiTaskRow } from '../tui/pure.ts';
-import { wizardLine, wizardStepsToTuiState } from '../tui/pure.ts';
+import { parseReviewDiff, wizardLine, wizardStepsToTuiState } from '../tui/pure.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -184,6 +184,41 @@ export async function runTuiCommandBody(
   }
   const res = await client.request('POST', path, { command: 'integrate' });
   return res.ok ? { ok: true } : { ok: false, message: res.message };
+}
+
+/**
+ * R-N11 (D-7): the Review view's diff seam over the existing
+ * `GET /v1/tasks/:id/diff` read route (checkpoint first, then git;
+ * `api.ts` `task-diff`). The plain unified text is split into
+ * files/hunks here; an empty/`none` answer yields no files and the
+ * Review pane says no diff is recorded — never a silent placeholder.
+ */
+export async function runTaskDiff(
+  client: TuiApiClient,
+  taskId: string,
+): Promise<{ files: readonly { path: string; hunks: readonly (readonly string[])[] }[] } | null> {
+  const res = await client.request<{ taskId?: string; diff?: string; source?: string }>('GET', `/v1/tasks/${encodeURIComponent(taskId)}/diff`);
+  if (!res.ok) return null;
+  const diffText = typeof res.value.diff === 'string' ? res.value.diff : '';
+  const source = typeof res.value.source === 'string' ? res.value.source : 'none';
+  return { files: parseReviewDiff(diffText, source) };
+}
+
+/**
+ * R-N11 (D-8): the Settings view's facts seam over the existing
+ * `GET /v1/doctor` read route. Projects the doctor report's
+ * `paths.config`/`paths.data`; anything else yields null and the
+ * pane keeps its `--` placeholders.
+ */
+export async function runTuiSettings(
+  client: TuiApiClient,
+): Promise<{ configPath: string; dataPath: string } | null> {
+  const res = await client.request<{ paths?: { config?: unknown; data?: unknown } }>('GET', '/v1/doctor');
+  if (!res.ok) return null;
+  const configPath = res.value.paths?.config;
+  const dataPath = res.value.paths?.data;
+  if (typeof configPath !== 'string' || configPath === '' || typeof dataPath !== 'string' || dataPath === '') return null;
+  return { configPath, dataPath };
 }
 
 export interface TuiCommandOptions {
@@ -656,6 +691,13 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         releaseHold: async (taskId) => runLifecycleCommand(client, taskId, 'release-hold'),
         resume: async (taskId) => runLifecycleCommand(client, taskId, 'resume'),
         requestChanges: async (taskId, note) => runLifecycleCommand(client, taskId, 'request-changes', note),
+        // R-N11 (D-7): Review diff over the existing task-diff read route.
+        getDiff: async (taskId) => runTaskDiff(client, taskId),
+      },
+      // R-N11 (D-8): Settings facts over the existing doctor read route
+      // (real config/data paths instead of permanent `--`).
+      settings: {
+        getSettings: async () => runTuiSettings(client),
       },
       // R-I05: GET /v1/tasks/<id>/conversation and POST .../notes through the
       // same client seam as the commands above.

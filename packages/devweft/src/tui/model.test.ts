@@ -113,6 +113,17 @@ import {
   setSettings,
   setReviewDiff,
   reviewDiffNav,
+  parseReviewDiff,
+  headerCountSegsShort,
+  footerRows,
+  mainViewRows,
+  setProjectChoices,
+  setProjectPickerOpen,
+  moveProjectPicker,
+  projectPickerSelection,
+  chooseProjectPicker,
+  cancelProjectPicker,
+  TREE_OVERLAY_WIDE_HINT,
   type TuiViewId,
 } from './model.ts';
 import type { TuiTaskRow } from './model.ts';
@@ -185,7 +196,9 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('y', {}, 'events', true), { type: 'approve-confirm' });
   assert.deepEqual(tuiActionForKey('', { return: true }, 'events', true), { type: 'approve-confirm' });
   assert.deepEqual(tuiActionForKey('', { escape: true }, 'events', true), { type: 'approve-cancel' });
-  assert.deepEqual(tuiActionForKey('q', {}, 'events', true), { type: 'none' });
+  // R-N11 (D-3): any other key mid-confirmation asks for one visible
+  // "finish or cancel" hint instead of vanishing silently.
+  assert.deepEqual(tuiActionForKey('q', {}, 'events', true), { type: 'confirm-hint' });
   // M9-06 vim keys: j/k scroll in a scrollable pane (legacy events here),
   // t cycles the theme (no collision with the legacy bindings above;
   // '2' pane-switch and Tab cycling are unchanged).
@@ -256,8 +269,9 @@ test('board-focused move keys move the selection, scrollable panes scroll (tui-b
   assert.deepEqual(tuiActionForKey('', { downArrow: true }, 'tasks', false, { mcFocus: 'tasks', detailOpen: true }), { type: 'none' });
   assert.deepEqual(tuiActionForKey('j', {}, 'tasks', false, { paletteOpen: true }), { type: 'palette-query', text: 'j' });
   assert.deepEqual(tuiActionForKey(':', {}, 'tasks', false, { paletteOpen: false }), { type: 'palette', open: true });
-  assert.deepEqual(tuiActionForKey('j', {}, 'tasks', true), { type: 'none' }, 'confirming swallows j');
-  assert.deepEqual(tuiActionForKey('', { escape: true }, 'tasks', false, { mcFocus: 'tasks', helpOpen: true }), { type: 'none' });
+  assert.deepEqual(tuiActionForKey('j', {}, 'tasks', true), { type: 'confirm-hint' }, 'confirming answers j with a hint instead of a silent swallow');
+  // R-N11 (D-2): Esc inside Help is an explicit close, not a silent swallow.
+  assert.deepEqual(tuiActionForKey('', { escape: true }, 'tasks', false, { mcFocus: 'tasks', helpOpen: true }), { type: 'help-close' });
   assert.deepEqual(tuiActionForKey('', { pageDown: true }, 'tasks', false, { mcFocus: 'tasks' }), { type: 'scroll', delta: 10 }, 'PageDown still scrolls on the board');
   assert.deepEqual(tuiActionForKey('', { pageUp: true }, 'tasks', false, { mcFocus: 'tasks' }), { type: 'scroll', delta: -10 });
   // Tab and pane jumps are preserved alongside the new branch.
@@ -1370,3 +1384,187 @@ test('view bar fits 80 cols whole and hides the tree VIEWS list (R-I06 review co
   // When the view bar is shown, the tree does not duplicate the VIEWS list.
   assert.ok(!frame.join('\n').includes('\nVIEWS'), 'tree VIEWS list hidden when the view bar shows');
 });
+
+// ---------------------------------------------------------------------------
+// R-N11: TUI functional-audit defect fixes (D-1 to D-9, D-11 to D-14).
+// Audit evidence: docs/research/evidence/tui-functional-audit-2026-12-14/.
+// ---------------------------------------------------------------------------
+
+test('D-1: review view n/p move hunks and ]/[ move files; never steer/pause (scenario: Review n/p never steer or pause)', () => {
+  const base = mcState();
+  const review = setActiveView(base, 'review');
+  assert.deepEqual(tuiActionForKey('n', {}, review.focus, false, { view: 'review', mcFocus: 'detail' }), { type: 'review-diff-nav', nav: 'next-hunk' });
+  assert.deepEqual(tuiActionForKey('p', {}, review.focus, false, { view: 'review', mcFocus: 'detail' }), { type: 'review-diff-nav', nav: 'prev-hunk' });
+  assert.deepEqual(tuiActionForKey(']', {}, review.focus, false, { view: 'review', mcFocus: 'detail' }), { type: 'review-diff-nav', nav: 'next-file' });
+  assert.deepEqual(tuiActionForKey('[', {}, review.focus, false, { view: 'review', mcFocus: 'detail' }), { type: 'review-diff-nav', nav: 'prev-file' });
+  // Every other view keeps the legacy meanings (one meaning per key per view).
+  for (const view of TUI_VIEW_ORDER) {
+    if (view === 'review') continue;
+    assert.equal(tuiActionForKey('n', {}, base.focus, false, { view, mcFocus: 'detail' }).type, 'steer-request', `n in ${view} stays steer`);
+    assert.notEqual(tuiActionForKey('p', {}, base.focus, false, { view, mcFocus: 'detail' }).type, 'review-diff-nav', `p in ${view} is not review nav`);
+    assert.notEqual(tuiActionForKey(']', {}, base.focus, false, { view, mcFocus: 'detail' }).type, 'review-diff-nav', `] in ${view} is not review nav`);
+  }
+  // The selector the audit found dead now moves the selection.
+  const withDiff = setReviewDiff(review, { taskId: 't2', files: [{ path: 'a.ts', hunks: [['h1'], ['h2']] }, { path: 'b.ts', hunks: [['h3']] }] });
+  const moved = reviewDiffNav(withDiff, 'next-hunk');
+  assert.equal(moved.reviewHunkIndex, 1);
+  const file = reviewDiffNav(moved, 'next-file');
+  assert.deepEqual([file.reviewFileIndex, file.reviewHunkIndex], [1, 0]);
+});
+
+test('D-1: review nav is inert while helpOpen (scenario: ]/[ move files only in Review)', () => {
+  const base = mcState();
+  assert.notEqual(tuiActionForKey('n', {}, base.focus, false, { view: 'review', helpOpen: true }).type, 'review-diff-nav');
+  assert.notEqual(tuiActionForKey(']', {}, base.focus, false, { view: 'review', filtering: true }).type, 'review-diff-nav');
+});
+
+test('D-2: q and Esc close Help, never quit (scenario: q inside Help closes Help, never the app)', () => {
+  const base = mcState();
+  assert.deepEqual(tuiActionForKey('q', {}, base.focus, false, { helpOpen: true }), { type: 'help-close' });
+  assert.deepEqual(tuiActionForKey('', { escape: true }, base.focus, false, { helpOpen: true }), { type: 'help-close' });
+  assert.deepEqual(tuiActionForKey('', { escape: true }, base.focus, false, { detailOpen: true }), { type: 'detail-close' });
+  assert.deepEqual(tuiActionForKey('q', {}, base.focus, false, { detailOpen: true }), { type: 'detail-close' });
+  // Palette/filter keep q as ordinary text.
+  assert.deepEqual(tuiActionForKey('q', {}, base.focus, false, { paletteOpen: true }), { type: 'palette-query', text: 'q' });
+  const footer = footerRows({ ...base, helpOpen: true }, 'wide', 160).map(rowText).join(' ');
+  assert.match(footer, /q close help/);
+  assert.doesNotMatch(footer, /q quit/, 'help footer must not advertise quit');
+});
+
+test('D-3: armed confirmation footer shows only confirmation keys; other keys ask a hint (scenario: Armed confirmation lists only its keys)', () => {
+  let s = mcState();
+  const review = beginConfirmation(s, 't2', ['local'], { command: 'review', verdict: 'pass' });
+  assert.equal(review.confirming?.command, 'review');
+  const footer = footerRows(review, 'wide', 120).map(rowText).join(' ');
+  assert.match(footer, /y confirm/);
+  assert.match(footer, /p pass/);
+  assert.match(footer, /f fail/);
+  assert.match(footer, /Esc cancel/);
+  assert.doesNotMatch(footer, /q quit/);
+  assert.doesNotMatch(footer, /1–8 views/);
+  assert.deepEqual(tuiActionForKey('R', {}, s.focus, true), { type: 'confirm-hint' });
+  assert.deepEqual(tuiActionForKey('n', {}, s.focus, true), { type: 'confirm-hint' });
+  // Non-review arms (approval pass on the awaiting-review task) keep
+  // the same restricted footer without the p/f verdicts.
+  const life = beginApproval(s, 't2', ['local']);
+  const lifeFooter = footerRows(life, 'wide', 120).map(rowText).join(' ');
+  assert.doesNotMatch(lifeFooter, /p pass/);
+  assert.match(lifeFooter, /y confirm/);
+  void s;
+});
+
+test('D-4: focus mode at 80x24 visibly removes the tree column (scenario: f visibly changes the frame at 80 cols)', () => {
+  const base = mcState();
+  const normal = frameLines(base, 80, 24, NOW).join('\n');
+  const focused = frameLines({ ...base, focusMode: true }, 80, 24, NOW).join('\n');
+  assert.doesNotMatch(focused, /PROJECT TREE/);
+  assert.doesNotMatch(focused, /RESOURCES/, 'inspector column leaves the frame');
+  assert.doesNotMatch(focused, /RUNS/);
+  assert.notEqual(focused, normal);
+  // Focus mode returns to the size-aware layout on toggle off.
+  assert.equal(frameLines(toggleFocusMode({ ...base, focusMode: true }), 80, 24, NOW).join('\n'), normal);
+});
+
+test('D-5: focused pane title reads chosen, unfocused does not (tone mark, text-level)', () => {
+  const base = mcState();
+  const treeFocused = treeGroupRows({ ...base, mcFocus: 'tasks' }, 40, NOW);
+  const treeTitle = treeFocused.find((r) => rowText(r).includes('PROJECT TREE'));
+  assert.equal(treeTitle?.segs[0]?.tone, 'accent', 'tree title accent when tree focused');
+  const treeMain = treeGroupRows({ ...base, mcFocus: 'detail' }, 40, NOW);
+  assert.equal(treeMain.find((r) => rowText(r).includes('PROJECT TREE'))?.segs[0]?.tone, 'label', 'tree title plain when main focused');
+  const main = mainViewRows({ ...base, mcFocus: 'detail' }, 80, 20, NOW);
+  assert.equal(main[0]?.segs[0]?.tone, 'accent', 'main title accent when main focused');
+  const mainTree = mainViewRows({ ...base, mcFocus: 'tasks' }, 80, 20, NOW);
+  assert.equal(mainTree[0]?.segs[0]?.tone, 'label', 'main title plain when tree focused');
+  const insp = inspectorRows({ ...base, mcFocus: 'detail' }, 40, NOW);
+  assert.equal(insp[0]?.segs[0]?.tone, 'accent', 'inspector title accent when inspector focused');
+  const inspOther = inspectorRows({ ...base, mcFocus: 'tasks' }, 40, NOW);
+  assert.equal(inspOther[0]?.segs[0]?.tone, 'label', 'inspector title plain when tree focused');
+});
+
+test('D-6: TREE_OVERLAY_WIDE_HINT is stated plainly (scenario: T at wide width explains itself)', () => {
+  assert.match(TREE_OVERLAY_WIDE_HINT, /tree already visible/);
+  assert.match(TREE_OVERLAY_WIDE_HINT, /below 80 cols/);
+});
+
+test('D-7: parseReviewDiff splits files/hunks; none/empty yields no files (scenario: No recorded diff says why)', () => {
+  const files = parseReviewDiff('diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/y.ts b/y.ts\n@@ -1 +1 @@\n-a\n+b', 'git');
+  assert.equal(files.length, 2);
+  assert.equal(files[0]?.path, 'x.ts');
+  assert.deepEqual(files[0]?.hunks[0], ['@@ -1 +1 @@', '-old', '+new']);
+  assert.equal(files[1]?.path, 'y.ts');
+  assert.deepEqual(parseReviewDiff('', 'none'), []);
+  assert.deepEqual(parseReviewDiff('   ', 'git'), []);
+  const unmarked = parseReviewDiff('line one\nline two', 'checkpoint');
+  assert.equal(unmarked.length, 1);
+  assert.equal(unmarked[0]?.path, 'diff');
+  assert.ok((unmarked[0]?.hunks.length ?? 0) > 0);
+  // The Review pane labels the empty case instead of a bare placeholder.
+  const review = setActiveView(mcState(), 'review');
+  const empty = mainViewRows(setReviewDiff(review, { taskId: 't2', files: [] }), 80, 20, NOW).map(rowText).join('\n');
+  assert.match(empty, /no diff recorded for this task/);
+});
+
+test('D-9: palette switch-project listed only with >=2 projects; picker switches and cancels (scenarios: Switch project picks a project; One project hides switch-project)', () => {
+  let s = mcState();
+  assert.ok(!paletteCandidates(s).includes('switch-project'), 'unseeded: hidden');
+  s = setProjectChoices(s, ['p1']);
+  assert.ok(!paletteCandidates(s).includes('switch-project'), 'one project: hidden');
+  s = setProjectChoices(s, ['p1', 'p2']);
+  assert.ok(paletteCandidates(s).includes('switch-project'), 'two projects: listed');
+  const opened = setProjectPickerOpen(s, true);
+  assert.equal(opened.projectPickerOpen, true);
+  assert.equal(projectPickerSelection(opened), 'p1', 'picker opens on the current project');
+  const moved = moveProjectPicker(opened, 1);
+  assert.equal(projectPickerSelection(moved), 'p2');
+  const chosen = chooseProjectPicker(moved);
+  assert.equal(chosen.projectId, 'p2');
+  assert.equal(chosen.projectPickerOpen, false);
+  const cancelled = cancelProjectPicker(moved);
+  assert.equal(cancelled.projectId, 'p1');
+  assert.equal(cancelled.projectPickerOpen, false);
+  // Picker keys are explicit model actions.
+  assert.deepEqual(tuiActionForKey('j', {}, s.focus, false, { projectPickerOpen: true }), { type: 'none' }, 'letters inert in picker');
+  assert.deepEqual(tuiActionForKey('', { downArrow: true }, s.focus, false, { projectPickerOpen: true }), { type: 'project-pick-move', delta: 1 });
+  assert.deepEqual(tuiActionForKey('', { escape: true }, s.focus, false, { projectPickerOpen: true }), { type: 'project-pick-cancel' });
+});
+
+test('D-11: long id stays whole; title truncates first (scenario: Long id stays whole)', () => {
+  const longId = 't-7f3a9c2e1b4d6a8f0e2c5b7a9d3e6f01';
+  const task = { id: longId, status: 'running', projectId: 'p1', branch: 'b', attempt: 1, title: 'A very long descriptive title that cannot fit in a narrow pane at all' };
+  const row = taskBoardRow(task, true, NOW, 80);
+  assert.ok(row.includes(longId), 'id whole');
+  assert.ok(displayWidth(row) <= 80, `row fits: ${row.length}`);
+  assert.ok(!row.includes('cannot fit in a narrow pane at all'), 'title truncated');
+});
+
+test('D-12: footer at 120 keeps whole hints and q quit (scenario: 120-col footer drops whole hints)', () => {
+  const s = mcState();
+  const rows = footerRows(s, 'wide', 120).map(rowText);
+  for (const row of rows) {
+    assert.ok(!row.endsWith('…'), `no clipped hint: ${row}`);
+    assert.ok(displayWidth(row) <= 120, `row fits: ${row}`);
+  }
+  const joined = rows.join(' ');
+  assert.match(joined, /q quit/);
+  assert.match(joined, /received \d+/);
+  // Any visible hint is a complete `key word` pair.
+  assert.ok(!/· [^ ]…/.test(joined), 'no mid-word clip marker');
+});
+
+test('D-13/D-14: provider placeholder carries its reason; header keeps short labels at 120 (scenarios: No reading yet is labelled; 120 columns keep short labels)', () => {
+  const s = mcState();
+  const emptyProviders = { ...s, providers: [] };
+  const provView = mainViewRows(setActiveView(emptyProviders, 'providers'), 80, 20, NOW).map(rowText).join('\n');
+  assert.match(provView, /-- no reading yet/);
+  const insp = inspectorRows({ ...s, providers: [] }, 40, NOW).map(rowText).join('\n');
+  assert.match(insp, /-- no reading yet/);
+  const short = headerCountSegsShort(s).map((seg) => seg.text).join('');
+  assert.match(short, /run/);
+  assert.match(short, /rev/);
+  assert.match(short, /done/);
+  assert.match(short, /fail/);
+  const head = rowText(headerRow(s, 120, NOW));
+  assert.match(head, /◐|run/);
+});
+

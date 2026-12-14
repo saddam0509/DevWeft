@@ -79,6 +79,13 @@ import {
   setSettings,
   setReviewDiff,
   reviewDiffNav,
+  setProjectChoices,
+  setProjectPickerOpen,
+  moveProjectPicker,
+  projectPickerSelection,
+  chooseProjectPicker,
+  cancelProjectPicker,
+  TREE_OVERLAY_WIDE_HINT,
   setLastPaint,
   shouldRepaint,
   tuiActionForKey,
@@ -568,8 +575,54 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     setState((s) => insertPaste(s, text));
   });
 
+  // R-N11 (D-9): seed the palette project-picker choices from the
+  // projects seam (the same list the all-projects board loads), so
+  // `switch-project` is listed only when it can actually switch.
+  useEffect(() => {
+    if (!props.projects) {
+      setState((s) => setProjectChoices(s, []));
+      return;
+    }
+    let live = true;
+    void props.projects.listProjects().then(
+      (projects) => { if (live) setState((s) => setProjectChoices(s, projects.map((p) => p.id))); },
+      () => { if (live) setState((s) => setProjectChoices(s, [])); },
+    );
+    return () => { live = false; };
+  }, [props.projects]);
+
   useInput((input, key) => {
     const current = stateRef.current;
+    // R-N11 (D-9): the project picker owns the keyboard while open.
+    if (current.projectPickerOpen) {
+      if (key.escape === true) {
+        setState((s) => cancelProjectPicker(s));
+      } else if (key.upArrow === true || input === 'k') {
+        setState((s) => moveProjectPicker(s, -1));
+      } else if (key.downArrow === true || input === 'j') {
+        setState((s) => moveProjectPicker(s, 1));
+      } else if (key.return === true) {
+        const target = projectPickerSelection(current);
+        setState((s) => chooseProjectPicker(s));
+        if (target !== null && target !== current.projectId) {
+          refreshProject.current(target);
+        }
+      }
+      return;
+    }
+    // R-N11 (D-3): while a confirmation is armed, keys that do not
+    // act get one visible hint instead of vanishing silently.
+    if (current.lifecycleConfirm !== null || current.confirming !== null) {
+      const isReview = current.confirming !== null && current.confirming.command === 'review';
+      const acts = key.escape === true
+        || input === 'y'
+        || key.return === true
+        || (isReview && (input === 'p' || input === 'f'));
+      if (!acts) {
+        setState((s) => recordApprovalOutcome(s, 'finish or cancel the confirmation first'));
+        return;
+      }
+    }
     // Palette mode: arrows walk the candidate list, printable input filters.
     if (current.paletteOpen) {
       if (key.escape === true) {
@@ -628,7 +681,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             );
           }
         } else if (name === 'switch-project') {
-          setState((s) => setPaletteOpen(s, false));
+          // R-N11 (D-9): open the project picker (listed only when ≥2
+          // projects are known); never a silent close.
+          setState((s) => setProjectPickerOpen(setPaletteOpen(s, false), true));
         } else {
           setState((s) => setPaletteOpen(s, false));
         }
@@ -720,6 +775,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       selectedStatus: selectedTask(current)?.status,
       // r arms a review when any task awaits review (navigation mode, §08).
       reviewEligible: current.tasks.some((t) => t.status === 'awaiting-review'),
+      confirmingReview: current.confirming !== null && current.confirming.command === 'review',
+      projectPickerOpen: current.projectPickerOpen,
       // CORRECTION 1 item 7: resolve against the LIVE terminal size, not
       // the stored snapshot (which lags a resize by one effect tick).
       layout: layoutForCols(columns),
@@ -758,7 +815,39 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         });
         break;
       case 'tree-toggle':
-        setState((s) => toggleTreeOverlay(s));
+        // R-N11 (D-6): at wide widths the tree is always visible, so
+        // `T` explains itself instead of toggling nothing silently.
+        if (columns >= 120 && !current.treeOverlayOpen) {
+          setState((s) => recordApprovalOutcome(s, TREE_OVERLAY_WIDE_HINT));
+        } else {
+          setState((s) => toggleTreeOverlay(s));
+        }
+        break;
+      case 'review-diff-nav':
+        // R-N11 (D-1): Review-view `n`/`p`/`]`/`[` — the existing
+        // selector the audit found dead; never steer/pause here.
+        setState((s) => reviewDiffNav(s, action.nav));
+        break;
+      case 'help-close':
+        setState((s) => setHelpOpen(s, false));
+        break;
+      case 'confirm-hint':
+        setState((s) => recordApprovalOutcome(s, 'finish or cancel the confirmation first'));
+        break;
+      case 'project-pick-open':
+        setState((s) => setProjectPickerOpen(s, true));
+        break;
+      case 'project-pick-move':
+        setState((s) => moveProjectPicker(s, action.delta));
+        break;
+      case 'project-pick-choose': {
+        const target = projectPickerSelection(current);
+        setState((s) => chooseProjectPicker(s));
+        if (target !== null && target !== current.projectId) refreshProject.current(target);
+        break;
+      }
+      case 'project-pick-cancel':
+        setState((s) => cancelProjectPicker(s));
         break;
       case 'tree-group':
         setState((s) => setTreeOpen(s, action.group, !action.collapsed));
@@ -902,8 +991,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         setState((s) => setConfirmationVerdict(s, 'fail'));
         break;
       case 'none':
-        if (current.detailOpen && key.escape === true) setState((s) => closeDetail(s));
-        if (current.helpOpen && (key.escape === true || input === '?')) setState((s) => setHelpOpen(s, false));
+        // R-N11 (D-2): overlay closes are explicit model actions now
+        // (`help-close`/`detail-close`); nothing is guessed here.
         break;
     }
     // Selection movement (tui-board-selection-keys): the model maps

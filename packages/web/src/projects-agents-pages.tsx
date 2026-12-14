@@ -44,6 +44,7 @@ import {
 } from './leadership-model.ts';
 import { LeadershipView } from './leadership-view.ts';
 import { canApprove } from './scope.ts';
+import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
 
 export interface ProjectsPageProps {
   projectId: string;
@@ -447,6 +448,15 @@ function LeadershipSection({ projectId, now }: { projectId: string; now: number 
   const [saveFailure, setSaveFailure] = useState<{ message: string } | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const saveInFlightRef = useRef(false);
+  // R-N12 (RD-03/WD-17): the editor and its save-confirm replace the
+  // focused opener (Edit / Save order); capture it on open and
+  // restore after the cancelling render, like main.tsx's confirms.
+  const returnRef = useRef<unknown>(null);
+  const restoreFocus = useCallback((): void => {
+    const target = returnRef.current as HTMLElement | null;
+    returnRef.current = null;
+    if (target) deferredRestoreReturnFocus(target, null, document);
+  }, []);
 
   useEffect(() => {
     void sessionScopes().then((scopes) => setCanWrite(canApprove(scopes) && scopes.includes('local')));
@@ -508,6 +518,7 @@ function LeadershipSection({ projectId, now }: { projectId: string; now: number 
       projectId={projectId}
       onRetry={() => void reload()}
       onEdit={() => {
+        returnRef.current = captureReturnFocus(document as never);
         setDraft(data?.candidateIds ? [...data.candidateIds] : []);
         setSaveFailure(null);
         setConfirming(false);
@@ -516,10 +527,10 @@ function LeadershipSection({ projectId, now }: { projectId: string; now: number 
       onMove={(index, delta) => setDraft((prev) => (prev ? moveCandidate(prev, index, delta) : prev))}
       onRemove={(index) => setDraft((prev) => (prev ? removeCandidate(prev, index) : prev))}
       onAddCandidate={(id) => setDraft((prev) => addCandidate(prev ?? [], id))}
-      onSave={() => { setSaveFailure(null); setConfirming(true); }}
+      onSave={() => { returnRef.current = captureReturnFocus(document as never); setSaveFailure(null); setConfirming(true); }}
       onConfirm={() => void doConfirm()}
-      onCancelEdit={() => { setEditing(false); setConfirming(false); setDraft(null); setSaveFailure(null); }}
-      onCancelConfirm={() => setConfirming(false)}
+      onCancelEdit={() => { setEditing(false); setConfirming(false); setDraft(null); setSaveFailure(null); restoreFocus(); }}
+      onCancelConfirm={() => { setConfirming(false); restoreFocus(); }}
     />
   );
 }

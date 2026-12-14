@@ -28,7 +28,7 @@ const STROKE: Record<Band, string> = {
 const PATTERN: Partial<Record<Band, string>> = { review: 'url(#hist-hatch)', waiting: 'url(#hist-dots)', unknown: 'url(#hist-hatch-grey)' };
 
 const labelOf = (s: string | null): string => (s === null ? 'unknown' : (STATE_LABELS[s] ?? s));
-const W = 960, LABEL_W = 130, ROW_H = 30, AXIS_H = 26;
+const W = 960, LABEL_W = 130, ROW_H = 40, AXIS_H = 26;
 
 export interface HistoryPanelProps {
   projectId: string;
@@ -74,6 +74,7 @@ function Timeline(p: HistoryPanelProps & { transitions: readonly HistoryTransiti
       // pointer hit area and the getBBox() box without touching the 960px
       // intrinsic layout. fill="none" + pointer-events="all" so the rect
       // itself receives hits even where no paint covers it.
+      // R-N12 (RD-04): ROW_H is 40, so the band itself meets the floor.
       p.onOpenTask ? h('rect', { x: 0, y, width: LABEL_W, height: ROW_H, fill: 'none', pointerEvents: 'all' }) : null,
       h('text', { x: 0, y: y + 19, className: 'history-label' }, r.taskId.length > 18 ? `${r.taskId.slice(0, 17)}…` : r.taskId)),
       r.segments.map((s, j) => {
@@ -94,8 +95,31 @@ function Timeline(p: HistoryPanelProps & { transitions: readonly HistoryTransiti
       h('line', { x1: x(t), x2: x(t), y1: 0, y2: axisY + 4, className: 'history-grid' }),
       h('text', { x: x(t), y: axisY + 18, textAnchor: i === 0 ? 'start' : i === 4 ? 'end' : 'middle', className: 'history-tick' }, tick(t, p.windowMs))));
   }
+  // R-N12 (WD-01): the stacked list renders alongside the wide SVG;
+  // the ≤430px media block hides the SVG and shows this list, so at
+  // phone widths every label reads without sideways scrolling the
+  // 960px chart inside a 358px box. Wide screens keep the SVG. The
+  // list is a plain rendering of the same rows/segments.
+  const stack = h('div', { className: 'history-stack', 'aria-label': 'Worker state history (stacked)' },
+    rows.map((r) => h(
+      'button',
+      {
+        key: `stack-${r.taskId}`,
+        type: 'button',
+        className: 'history-stack-row',
+        'aria-label': p.onOpenTask ? `Open task ${r.taskId}` : undefined,
+        onClick: p.onOpenTask ? () => p.onOpenTask?.(r.taskId) : undefined,
+      },
+      h('span', { className: 'history-stack-label' }, r.taskId),
+      r.segments.map((s, j) => {
+        const band = bandOf(s.state);
+        const text = `${BAND_LABELS[band]}${band === 'unknown' ? '' : ` (${labelOf(s.state)})`}`;
+        return h('span', { key: j, className: 'history-stack-seg' }, `${text}: ${absoluteTime(s.start)} – ${s.open ? 'now' : absoluteTime(s.end)}`);
+      }),
+    )));
   return h('div', { className: 'history-scroll', role: 'region', 'aria-label': 'Worker state history chart', tabIndex: 0 },
-    h('svg', { className: 'history-svg', viewBox: `0 0 ${W} ${height}`, width: W, height, role: 'img', 'aria-label': `State history for ${rows.length} task${rows.length === 1 ? '' : 's'}; the data table lists every transition.` }, kids));
+    h('svg', { className: 'history-svg', viewBox: `0 0 ${W} ${height}`, width: W, height, role: 'img', 'aria-label': `State history for ${rows.length} task${rows.length === 1 ? '' : 's'}; the data table lists every transition.` }, kids),
+    stack);
 }
 
 export function HistoryPanel(p: HistoryPanelProps): ReactElement {

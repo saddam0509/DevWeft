@@ -82,9 +82,10 @@ export interface ProjectRegistrationInput {
  * The `POST /v1/projects` body (m12 task 1.1): trimmed id/path sent
  * as entered; an empty target branch means "server default" and is
  * omitted — the controller defaults it to `main` and returns the
- * canonical row. No client-side validation beyond trimming: the
- * server is authoritative (slug, existing absolute git work tree,
- * duplicate refusal), and its refusals must reach the user verbatim.
+ * canonical row. No client-side validation beyond trimming (callers
+ * guard the empty id/path case locally — WD-19/RD-07): the server is
+ * authoritative (slug, existing absolute git work tree, duplicate
+ * refusal), and its refusals must reach the user verbatim.
  */
 export function registrationBody(input: ProjectRegistrationInput): Record<string, string> {
   const targetBranch = input.targetBranch.trim();

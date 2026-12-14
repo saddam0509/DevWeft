@@ -16,6 +16,7 @@ import {
   type ConnectionTestResultView, type VaultKeyView, type VaultStatusView,
 } from './vault.ts';
 import { absoluteTime, relativeTime } from './time.ts';
+import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
 
 const h = createElement;
 
@@ -278,6 +279,10 @@ export function VaultContainer({ onNotice }: { onNotice?: (text: string) => void
   const [sending, setSending] = useState(false);
   const [exportBundle, setExportBundle] = useState<string | null>(null);
   const inFlightRef = useRef(false);
+  // R-N12 (RD-03/WD-17): the removal confirm row replaces the focused
+  // Remove button; capture it on open and restore after the
+  // cancelling render, like main.tsx's confirms.
+  const returnRef = useRef<unknown>(null);
 
   const say = useCallback((text: string) => {
     setNotice(text);
@@ -394,8 +399,13 @@ export function VaultContainer({ onNotice }: { onNotice?: (text: string) => void
     onRetry: () => void reload(),
     onFormChange,
     onAddKey, onVerify,
-    onRemove: (id: string) => setConfirmingRemoveId(id),
-    onConfirmRemove, onCancelRemove: () => setConfirmingRemoveId(null),
+    onRemove: (id: string) => { returnRef.current = captureReturnFocus(document as never); setConfirmingRemoveId(id); },
+    onConfirmRemove, onCancelRemove: () => {
+      setConfirmingRemoveId(null);
+      const target = returnRef.current as HTMLElement | null;
+      returnRef.current = null;
+      if (target) deferredRestoreReturnFocus(target, null, document);
+    },
     onExport, onImport,
   });
 }

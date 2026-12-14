@@ -34,6 +34,7 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   agents: 'Agents',
   tasks: 'Tasks',
   providers: 'Providers',
+  accounts: 'Accounts',
   setup: 'Setup',
   roles: 'Roles',
   vault: 'Vault',

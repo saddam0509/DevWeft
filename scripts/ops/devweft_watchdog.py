@@ -36,6 +36,7 @@ import os
 import re
 import secrets
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -64,8 +65,17 @@ DEFAULTS = {
     "roots": ["~/Projects/DevWeft", "~/Projects/DevWeft-worktrees"],
     # Architect failover (ADR-040). Defaults:
     "failover": True,
-    "architects": {"primary": "architect", "backups": ["architect-backup", "architect-backup-cursor"]},
-    "backup_tools": {"architect-backup": "codex", "architect-backup-cursor": "cursor"},
+    # R-N21 (owner 2026-12-15): Claude (primary) -> Codex -> native Grok -> Gemini
+    # -> back to Claude once Claude is available again. The retired Cursor slot is
+    # gone from the default roster; a live config that still lists it keeps working.
+    "architects": {"primary": "architect",
+                   "backups": ["architect-backup", "architect-backup-grok", "architect-backup-gemini"]},
+    "backup_tools": {"architect-backup": "codex", "architect-backup-grok": "grok",
+                     "architect-backup-gemini": "gemini"},
+    # R-N21: roster names that carry no usage limit. For these, quota banners are
+    # never classified "quota" (only dead/context/errored-sustained fail over) and
+    # any stored quota evidence is cleared at startup. Names, not tools.
+    "quota_exempt": ["architect-backup", "architect-backup-grok"],
     "failover_confirm_s": {"dead": 180, "quota": 180, "context": 180, "errored-sustained": 900},
     "handback_stable_s": 600,
     "quota_timezone": None,      # CLI local zone; configurable IANA name
@@ -413,8 +423,7 @@ def _mutate_lease(fn):
 def _lease_names(cfg: dict) -> tuple[str, list[str]]:
     arch = dict(DEFAULTS["architects"])
     arch.update(cfg.get("architects") or {})
-    return arch.get("primary") or "architect", list(arch.get("backups")
-                                                    or ["architect-backup", "architect-backup-cursor"])
+    return arch.get("primary") or "architect", list(arch.get("backups") or DEFAULTS["architects"]["backups"])
 
 
 def _roster_names(cfg: dict) -> list[str]:
@@ -430,10 +439,33 @@ def _roster_names(cfg: dict) -> list[str]:
     return out
 
 
+def _quota_exempt_names(cfg: dict) -> set[str]:
+    """Roster names that carry no usage limit (R-N21): their quota banners are never
+    classified `quota`, and any stored quota evidence for them is stale by definition."""
+    raw = (cfg or {}).get("quota_exempt")
+    if raw is None:
+        raw = DEFAULTS["quota_exempt"]
+    return {str(n) for n in (raw or []) if n}
+
+
+def _is_quota_exempt(session: dict | None, cfg: dict) -> bool:
+    """True when this roster member is quota-exempt (exact roster-name match).
+
+    classify() is also called with session dicts that carry no roster name at all
+    (unit fixtures, non-roster panes): those keep the name-less history — an
+    unconfigured quota_exempt list therefore yields no exemptions at all."""
+    name = (session or {}).get("name")
+    return bool(name) and name in _quota_exempt_names(cfg)
+
+
 def classify(session, pane_text: str, agent_alive, cfg: dict) -> str:
     """Unavailable class of one session: dead|quota|context|errored-sustained-candidate|available|unknown.
 
     Working is always available; idleness is never unavailability. Pane patterns are case-insensitive.
+    R-N21 quota exemption: a roster member named in `quota_exempt` (by default the
+    Codex and native-Grok backups, which carry no usage limit) is never classified
+    "quota" from a banner; only dead/context/errored-sustained still fail it over.
+    The exemption is name-keyed (exact roster name), never tool-keyed.
     """
     if session is None:
         return "dead"
@@ -454,15 +486,16 @@ def classify(session, pane_text: str, agent_alive, cfg: dict) -> str:
         if re.search(
             r"(?im)^\s*[^\w\s]*\s*you['’]ve hit your usage limit\.\s+upgrade to pro\b",
             text
-        ):
+        ) and not _is_quota_exempt(session, cfg):
             return "quota"
     if status == "errored":
         for pat in cfg.get("context_patterns") or DEFAULTS["context_patterns"]:
             if re.search(pat, text, re.I):
                 return "context"
-        for pat in cfg.get("limit_patterns") or DEFAULTS["limit_patterns"]:
-            if re.search(pat, text, re.I):
-                return "quota"
+        if not _is_quota_exempt(session, cfg):
+            for pat in cfg.get("limit_patterns") or DEFAULTS["limit_patterns"]:
+                if re.search(pat, text, re.I):
+                    return "quota"
     if status == "errored":
         return "errored-sustained-candidate"
     if status in ("idle", "finished", "waiting", "starting"):
@@ -846,6 +879,78 @@ def _quota_evidence_for_name(state: dict, name: str | None,
     return None
 
 
+_QUOTA_EVIDENCE_KEYS = ("last_ts", "reset_ts", "banner_hash", "first_ts", "verified_ts")
+
+
+def _clear_stale_quota_exempt_evidence(state: dict, cfg: dict) -> bool:
+    """R-N21 startup scrub: drop stored quota evidence for quota-exempt roster names.
+
+    Codex/native Grok carry no usage limit, so any banner-derived deadline stored
+    for them (e.g. Codex session 4a0d0f77 "quota until 2026-12-19") is stale by
+    definition: it must never gate recovery, overlay a live session, or show up in
+    `status`. Identity fields (`session_id`, `last_refusal`) and non-exempt members
+    are untouched; the legacy per-session map is scrubbed through the roster cache.
+    Returns True when anything changed. Safe to call every pass: cheap, idempotent.
+
+    R-N21 review: the same scrub also drops 'quota' entries from
+    `lease_class_history` for exempt names (other classes and kinds kept):
+    a stale quota entry there otherwise survives as `_had_quota_history`-style
+    recovery gating even after the evidence fields are gone."""
+    exempt = _quota_exempt_names(cfg)
+    if not exempt:
+        return False
+    changed = False
+    by_name = state.get("quota_evidence_by_name") or {}
+    for name in exempt:
+        rec = by_name.get(name)
+        if isinstance(rec, dict):
+            for key in _QUOTA_EVIDENCE_KEYS:
+                if rec.pop(key, None) is not None:
+                    changed = True
+    roster = state.get("roster") or {}
+    for sid, ev in (state.get("quota_evidence") or {}).items():
+        if not isinstance(ev, dict):
+            continue
+        owner = _quota_session_owner(state, sid)
+        if owner is None and isinstance(roster, dict):
+            entry = roster.get(sid)
+            owner = entry.get("name") if isinstance(entry, dict) else None
+        if owner in exempt:
+            for key in _QUOTA_EVIDENCE_KEYS:
+                if ev.pop(key, None) is not None:
+                    changed = True
+    hist = state.get("lease_class_history") or {}
+    if isinstance(hist, dict):
+        for name in exempt:
+            series = hist.get(name)
+            if not isinstance(series, list) or not series:
+                continue
+            kept = [e for e in series
+                    if not (isinstance(e, (list, tuple)) and len(e) >= 2 and e[1] == "quota")]
+            if len(kept) != len(series):
+                hist[name] = kept
+                changed = True
+    return changed
+
+
+def _quota_resets_filtered(state: dict, cfg: dict) -> dict:
+    """Planner deadline view ({session_id: reset_ts}) with exempt members' stale
+    deadlines suppressed regardless of any scrub that has not run yet (R-N21)."""
+    exempt = _quota_exempt_names(cfg)
+    if not exempt:
+        return _quota_resets(state)
+    return {sid: ts for sid, ts in _quota_resets(state).items()
+            if _quota_session_owner(state, sid) not in exempt}
+
+
+def _quota_resets_by_name_filtered(state: dict, cfg: dict) -> dict:
+    """Planner deadline view ({roster_name: reset_ts}) suppressing exempt names (R-N21)."""
+    exempt = _quota_exempt_names(cfg)
+    if not exempt:
+        return _quota_resets_by_name(state)
+    return {n: ts for n, ts in _quota_resets_by_name(state).items() if n not in exempt}
+
+
 def _last_fail_of(state: dict, sid: str | None) -> float:
     if not sid:
         return 0.0
@@ -875,7 +980,7 @@ def _record_quota_refusal(state: dict, name: str | None, sid: str | None,
 
 
 def _candidates_above(holder_name, cfg: dict) -> list[str]:
-    """Roster members strictly above the holder in configured priority (Claude > Codex > Cursor).
+    """Roster members strictly above the holder in configured priority (Claude > Codex > Grok > Gemini).
     A holder at the top (Claude primary) has none; a holder with no roster name falls back to all."""
     roster = _roster_names(cfg)
     out: list[str] = []
@@ -891,7 +996,7 @@ def _highest_priority_verified(holder_name, roster_view: dict, classifications: 
                                exclude: set | None = None, lease: dict | None = None,
                                above_only: bool = True, include_holder: bool = False,
                                evidence_by_name: dict | None = None) -> dict | None:
-    """The first roster member (Claude, Codex, Cursor in configured order) that is verified
+    """The first roster member (Claude, Codex, Grok, Gemini in configured order) that is verified
     available for recovery. By default strictly above the current holder's priority (never a
     downgrade to a lower-priority backup while that backup holds); with above_only=False the
     holder alone is excluded (all-unavailable recovery). include_holder=True (no-architect)
@@ -3216,6 +3321,58 @@ def _am_spawn_cursor(name: str, directory: str) -> None:
         raise AmError(f"spawn exit {out.returncode}: {out.stderr.strip()[:300]}")
 
 
+def gemini_available() -> bool:
+    """True when the Gemini CLI binary is on PATH (R-N21). `agent-manager spawn
+    --tool gemini` is nominally supported, but without the binary on PATH the
+    spawn would have nothing to launch: treat Gemini as unavailable (not
+    installed) and skip it in failover with a clear log reason — never crash."""
+    return shutil.which("gemini") is not None
+
+
+def _backup_spawn_tool(name: str, backup_tools: dict) -> str | None:
+    """The tool to auto-spawn for a missing roster backup, or None to never spawn it.
+
+    Previous behaviour (pre-R-N21): ONLY Cursor auto-spawned (legacy spawn);
+    Grok was logged-and-skipped; Codex was never auto-spawned. R-N21 review
+    restores that exactly — Codex and native Grok are NEVER auto-spawned (a
+    fresh spawn would silently replace verified conversation history) — and
+    the only NEW auto-spawn is Gemini, gated on the `gemini` binary being on
+    PATH (absent => not installed: skipped with a clear log reason)."""
+    tool = (backup_tools or {}).get(name)
+    if tool == "cursor":
+        return tool
+    if tool == "codex":
+        return None  # never auto-spawned before R-N21; restored by review
+    if tool == "gemini":
+        if gemini_available():
+            return "gemini"
+        log("lease-spawn-refused", name=name, tool="gemini",
+            reason="gemini-not-installed")
+        return None
+    if tool == "grok":
+        log("lease-spawn-refused", name=name, tool="grok",
+            reason="native-grok-never-auto-spawned")
+        return None
+    return None
+
+
+def _am_spawn_backup_tool(name: str, directory: str, tool: str) -> None:
+    """Spawn one missing roster backup with `agent-manager spawn --tool <tool>`
+    (R-N21 review: only Gemini is new here; Cursor keeps its legacy spawn path
+    via _am_spawn_cursor; Codex/Grok are never auto-spawned). Raises AmError on
+    failure; in fixture mode the spawn is only recorded."""
+    fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
+    if fixture:
+        with open(Path(fixture) / "spawned.jsonl", "a") as f:
+            f.write(json.dumps({"name": name, "tool": tool, "directory": directory}) + "\n")
+        return
+    out = subprocess.run(["agent-manager", "spawn", "--name", name, "--tool", tool,
+                          "--directory", directory, "--json"],
+                         capture_output=True, text=True, timeout=120)
+    if out.returncode != 0:
+        raise AmError(f"spawn exit {out.returncode}: {out.stderr.strip()[:300]}")
+
+
 def _cursor_ready(roster_view: dict, name: str) -> bool:
     """Cursor backup may be spawned only when configured, `cursor-agent status` exits 0,
     and no session with that name exists. In fixture runs nothing is spawned."""
@@ -3316,6 +3473,29 @@ def _record_classifications(state: dict, roster_view: dict, classifications: dic
         # session_id always tracks the live session resolving to this roster name
         if name in (state.get("quota_evidence_by_name") or {}):
             state["quota_evidence_by_name"][name]["session_id"] = sid
+        # R-N21: an exempt member never records quota evidence from a banner,
+        # even when a caller supplies a legacy "quota" classification for it.
+        if cls_name == "quota" and name in _quota_exempt_names(cfg or {}):
+            cls_name = "available"
+        # R-N21 review: visibility without failover. An exempt member showing a
+        # usage-limit banner does not fail over (classify() never returns
+        # "quota" for it), but the banner must be visible to the owner: log
+        # `exempt-quota-banner-ignored` once per banner hash. The seen-hash set
+        # lives in durable state so repeated passes never re-log the same
+        # banner; a different banner is a new event. Banner identity hashes
+        # only the last quota-banner line, never the whole pane.
+        if name in _quota_exempt_names(cfg or {}):
+            _pane = (pane_texts or {}).get(sid, "")
+            _banner = _quota_banner(_pane)
+            if _banner:
+                _sig = hashlib.sha256(_banner.encode()).hexdigest()[:12]
+                _seen = state.setdefault("exempt_quota_banner_seen", {})
+                _seen_names = _seen.setdefault(name, [])
+                if _sig not in _seen_names:
+                    _seen_names.append(_sig)
+                    del _seen_names[:-50]
+                    log("exempt-quota-banner-ignored", name=name, session_id=sid,
+                        banner_hash=_sig)
         if cls_name == "quota":
             ev = state.setdefault("quota_evidence", {}).setdefault(sid, {})
             # mirror the by-name record into the legacy entry so both stay consistent
@@ -3765,23 +3945,25 @@ def _apply_lease_plan(actions: list[dict], lease: dict | None, state: dict, rost
                         and not _find_by_name(roster_view, action["to_name"]):
                     pass  # covered below by the spawn attempt
                 if not _find_by_name(roster_view, action["to_name"]) and not dry_run:
-                    # A configured Cursor backup that does not exist yet: spawn it once.
-                    # A native Grok (or any other) backup is NEVER auto-spawned: its
-                    # value is the verified local conversation history, and a fresh
-                    # spawn would silently replace that history with a new one. A
-                    # missing Grok target is logged and left for the planner/operator
-                    # (rollback restores the former slot instead).
+                    # A configured backup that does not exist yet: spawn it once.
+                    # Previous behaviour restored by R-N21 review: ONLY Cursor
+                    # auto-spawns (legacy path); Codex and native Grok are NEVER
+                    # auto-spawned — their value is the verified local conversation
+                    # history, and a fresh spawn would silently replace that
+                    # history. A missing Codex/Grok target is logged by
+                    # _backup_spawn_tool and left for the planner/operator
+                    # (rollback restores the former slot instead); Gemini (R-N21)
+                    # is the only NEW auto-spawn, gated on its binary being on
+                    # PATH (absent => not installed, logged and skipped).
                     tools = cfg.get("backup_tools") or DEFAULTS["backup_tools"]
-                    if tools.get(action["to_name"]) == "cursor":
+                    spawn_tool = _backup_spawn_tool(action["to_name"], tools)
+                    if spawn_tool:
                         directory = (roster_view.get(lease.get("holder")) or {}).get("directory") or os.getcwd()
                         try:
-                            _am_spawn_cursor(action["to_name"], directory)
-                            done.append(("spawned-cursor", action["to_name"]))
+                            _am_spawn_backup_tool(action["to_name"], directory, spawn_tool)
+                            done.append((f"spawned-{spawn_tool}", action["to_name"]))
                         except AmError as exc:
                             log("lease-spawn-failed", name=action["to_name"], error=str(exc))
-                    elif tools.get(action["to_name"]) == "grok":
-                        log("lease-spawn-refused", name=action["to_name"],
-                            reason="native-grok-never-auto-spawned")
             if kind == "handback" and not dry_run:
                 # locked revalidation: explicit readiness + holder must still match before
                 # the transition writer moves the lease (stale epoch/target preserves it)
@@ -4032,6 +4214,14 @@ def check(dry_run: bool = False) -> dict:
         # Seed the roster cache so legacy per-session evidence migrates by name (D3).
         state["roster"] = {s: {"name": e.get("name"), "tool": e.get("tool")}
                            for s, e in roster_view.items()}
+        # R-N21 startup scrub: quota-exempt members never carry a durable quota
+        # deadline. Clearing here (every pass, idempotent) means a pre-exemption
+        # Codex/Grok banner stops blocking recovery the moment this code runs.
+        _scrubbed = _clear_stale_quota_exempt_evidence(state, cfg)
+        if _scrubbed:
+            log("quota-exempt-evidence-cleared",
+                names=sorted(_quota_exempt_names(cfg)),
+                targets=[n for n in _roster_names(cfg) if n in _quota_exempt_names(cfg)])
         evidence_by_name = _quota_evidence_by_name(state)
         # persist the lazy migration view so respawned sessions inherit anchors
         if evidence_by_name:
@@ -4055,6 +4245,8 @@ def check(dry_run: bool = False) -> dict:
             # Correlated recovery verification (D5): probe-this-epoch ack (session+nonce+epoch
             # via _probe_acked) at/after reset, unchanged banner hash, no later last_fail.
             # Bare working never verifies. Pre-reset acks record a structured refusal.
+            # R-N21: exempt members carry no quota episode at all; reset was scrubbed
+            # above, so none of the deadline machinery below ever engages for them.
             ack_t = parse_ts(pr.get("ack_t")) if _probe_acked(lease, name) and pr.get("session_id") == sid else None
             if ack_t is None:
                 ack_t = _holder_epoch_ack_t(lease, name, sid)
@@ -4142,8 +4334,8 @@ def check(dry_run: bool = False) -> dict:
         review_claims = _review_claims(tasks)
         git_state = _git_state_for_integration(cfg)
         planned = plan_lease(lease, roster_view, classifications, hist_classes, bool(paused), now,
-                             git_state, review_claims, cfg, quota_resets=_quota_resets(state),
-                             quota_resets_by_name=_quota_resets_by_name(state),
+                             git_state, review_claims, cfg, quota_resets=_quota_resets_filtered(state, cfg),
+                             quota_resets_by_name=_quota_resets_by_name_filtered(state, cfg),
                              evidence_by_name=evidence_by_name)
         # structured refusal records for planner probe gates (D9)
         for _a in planned:
@@ -5006,6 +5198,7 @@ def cmd_status(_args) -> int:
             _sid = lease.get("holder")
         _pr = _probe_entry(lease, _name) if lease else {}
         _arch_quota[_name] = {
+            "quota_exempt": _name in _quota_exempt_names(cfg),
             "classification": _class_by_sid.get(_sid) if _sid else None,
             "session_id": _sid,
             "reset_ts": _rec.get("reset_ts"),

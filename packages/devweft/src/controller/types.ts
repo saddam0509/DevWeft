@@ -128,7 +128,35 @@ export interface ControllerOptions {
   }) => LeakGuardResult) | undefined;
   /** Task checkout locator for the leak guard (M9-02): `<data>/checkouts/<project>/<task>` by default in serve. */
   checkoutPathFor?: ((projectId: string, taskId: string) => string | null) | undefined;
+  /**
+   * Integration merge seam (R-N15, integrate-merges-ai-integration):
+   * merges the task branch into `ai/integration` in the project's
+   * source repository. Serve wires the checkout plumbing
+   * (`integrateTaskBranch`); absent means the legacy bare transition
+   * (direct controller use in state-machine tests). The result is a
+   * discriminated union so refusals record honest audit events
+   * instead of throwing past the transition chokepoint.
+   */
+  integration?: ((input: {
+    taskId: string;
+    projectId: string;
+    branch: string | null;
+    checkoutPath: string | null;
+  }) => IntegrationMergeResult) | undefined;
 }
+
+/**
+ * Result of the integration merge seam (R-N15): `merged` carries the
+ * merge commit SHA and whether `ai/integration` was created by this
+ * call; `conflict` names the conflicting paths; `unavailable` means
+ * the merge could not run at all (no repository, git failure, ...).
+ * Mirrors the checkout module's `IntegrateBranchResult` so the
+ * controller depends only on this shared shape.
+ */
+export type IntegrationMergeResult =
+  | { status: 'merged'; mergeSha: string; created: boolean }
+  | { status: 'conflict'; paths: string[] }
+  | { status: 'unavailable'; message: string };
 
 /**
  * Result of the leak guard (R-M04, #115): `scanned` means the branch diff

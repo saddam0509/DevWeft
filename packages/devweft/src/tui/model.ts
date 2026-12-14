@@ -695,7 +695,7 @@ export function tuiActionForKey(input: string, key: {
 export function paletteActionToIntent(name: PaletteActionName): { kind: 'mutating'; route: string; label: string } | { kind: 'local'; label: string } | { kind: 'unknown' } {
   switch (name) {
     case 'approve': return { kind: 'mutating', route: 'commands', label: 'Approve task' };
-    case 'integrate': return { kind: 'mutating', route: 'commands', label: 'Integrate locally' };
+    case 'integrate': return { kind: 'mutating', route: 'commands', label: 'Integrate into ai/integration' };
     case 'review': return { kind: 'mutating', route: 'commands', label: 'Review task' };
     case 'retry': return { kind: 'mutating', route: 'commands', label: 'Retry task' };
     case 'pause': return { kind: 'mutating', route: 'commands', label: 'Pause task' };
@@ -764,6 +764,13 @@ export function humanEventText(event: Record<string, unknown>): string {
     case 'review-queue': {
       const verdict = str('verdict');
       return `${verdict === 'pass' ? '✓' : '◐'}${who} reviewed (${verdict || 'queued'})`;
+    }
+    case 'integration-recorded': {
+      const sha = str('mergeSha');
+      const short = sha !== '' ? sha.slice(0, 7) : '';
+      const target = str('targetBranch') || 'ai/integration';
+      const taskBranch = str('taskBranch');
+      return `✓${who} integrated into ${target}${short ? ` · ${short}` : ''}${taskBranch ? ` · ${taskBranch}` : ''}`;
     }
     case 'transition-refused': {
       // A refusal may legitimately omit from/to (e.g. the protected-merge
@@ -3708,7 +3715,7 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
   if (state.confirming) {
     const item = state.confirming;
     const action = item.command === 'integrate'
-      ? `Integrate ${item.taskId} locally`
+      ? `Integrate ${item.taskId} into ai/integration`
       : item.command === 'review'
         ? `Review ${item.taskId}: ${item.verdict ?? 'pass'}`
         : `Approve ${item.taskId}`;
@@ -3913,7 +3920,7 @@ export function helpText(state: TuiModelState): string {
     't  cycle theme (dark · light · high-contrast)',
     'f  toggle focus mode (inside a review confirmation: verdict fail)',
     'a  approve (scoped, two-step confirm)',
-    'i  integrate locally (two-step confirm)',
+    'i  integrate into ai/integration (two-step confirm)',
     'r  review (two-step confirm)',
     'R  retry · p  pause/resume',
     'c cancel (two-step confirm) · h hold/release hold · x request changes (note required)',

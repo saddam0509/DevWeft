@@ -36,6 +36,8 @@ export function harness(options: {
   leakGuard?: ControllerOptions['leakGuard'];
   /** M9-02: checkout locator seam for the leak guard. */
   checkoutPathFor?: ControllerOptions['checkoutPathFor'];
+  /** R-N15: integration merge seam for integrate() tests. */
+  integration?: ControllerOptions['integration'];
 } = {}): Harness {
   let now = options.now ?? NOW0;
   const dir = mkdtempSync(join(tmpdir(), 'devweft-m106-'));
@@ -52,6 +54,7 @@ export function harness(options: {
     leaseTtlMs: options.leaseTtlMs,
     leakGuard: options.leakGuard,
     checkoutPathFor: options.checkoutPathFor,
+    integration: options.integration,
   });
   return {
     store,

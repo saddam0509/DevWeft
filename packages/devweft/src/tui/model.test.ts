@@ -413,7 +413,7 @@ test('review and integrate confirmations show the item first and require local s
     command: 'integrate', verdict: undefined,
   });
   const integrateText = viewText(integrate, 160, NOW);
-  assert.match(integrateText, /Integrate t2 locally/);
+  assert.match(integrateText, /Integrate t2 into ai\/integration/);
   assert.doesNotMatch(integrateText, /approve-merge/);
   // Unsupported status: no confirmation is armed, so no invalid command can be sent.
   const unsupported = beginConfirmation(state, 't2', ['local'], { command: 'review', verdict: 'pass' });
@@ -615,7 +615,7 @@ test('inspector resources and runs: gauges, cap line, providers (scenario: Inspe
 
 test('palette actions map to API intents and are scopeless-checked (scenario: Palette approve calls the approve route)', () => {
   assert.deepEqual(paletteActionToIntent('approve'), { kind: 'mutating', route: 'commands', label: 'Approve task' });
-  assert.deepEqual(paletteActionToIntent('integrate'), { kind: 'mutating', route: 'commands', label: 'Integrate locally' });
+  assert.deepEqual(paletteActionToIntent('integrate'), { kind: 'mutating', route: 'commands', label: 'Integrate into ai/integration' });
   assert.equal((paletteActionToIntent('retry') as { route: string }).route, 'commands');
   assert.equal((paletteActionToIntent('filter') as { kind: string }).kind, 'local');
   let state = setPaletteOpen(mcState(), true);
@@ -852,6 +852,11 @@ test('human-readable event sentences and folded scheduler noise (scenarios: Even
   assert.equal(
     humanEventText({ id: 6, kind: 'transition-refused', taskId: 'fin1', payload: { reason: 'protected-approval-unavailable' } }),
     '✖ fin1 transition refused (protected-approval-unavailable)',
+  );
+  // R-N15: integration events show the short merge SHA and branches.
+  assert.equal(
+    humanEventText({ id: 7, kind: 'integration-recorded', taskId: 't1', payload: { mergeSha: 'abcdef1234567890', targetBranch: 'ai/integration', taskBranch: 'task/t1-x' } }),
+    '✓ t1 integrated into ai/integration · abcdef1 · task/t1-x',
   );
   // Item 3: repeated capacity changes fold into one dimmed counter line;
   // the received total still counts every event.

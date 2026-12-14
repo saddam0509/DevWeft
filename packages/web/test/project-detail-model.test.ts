@@ -176,6 +176,10 @@ test('activityTextFor maps known kinds to human labels (R-N03 review)', () => {
     { label: 't1 ready → running', detail: '', mono: false });
   assert.deepEqual(activityTextFor(ev('review-recorded', { verdict: 'approve' }, 't1')),
     { label: 'Review recorded', detail: 't1 approve', mono: false });
+  // R-N15: integration events show the short merge SHA and branches.
+  assert.deepEqual(activityTextFor(ev('integration-recorded',
+    { mergeSha: 'abcdef1234567890', targetBranch: 'ai/integration', taskBranch: 'task/t1-x' }, 't1')),
+    { label: 'Integrated', detail: 't1 abcdef1 ai/integration task/t1-x', mono: false });
   // Unknown kinds fall back to the raw kind, rendered mono by the view.
   assert.deepEqual(activityTextFor(ev('task.created', { ref: 'task/t1-x' })),
     { label: 'task.created', detail: 'task/t1-x', mono: true });

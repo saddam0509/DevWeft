@@ -188,6 +188,18 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-C02 | Agents never received their task contract (prompt was only 'Work on task <id>'); they guessed from branch names | C | P0 | — | Integrated | `buildTaskPrompt` passed by serve (objective, acceptance, scope, tests, task_complete step; 64 KiB cap); dispatch test failed before the fix; check 2130/0; archived `worker-task-prompt`; concurrent real re-run: 4/4 agents followed their contracts, merged cleanly, 23/23 |
 | R-B07 | Flaky TUI test "renders bounded events"; refused transition shown as `? → ?` | I | P2 | R-I01 | Integrated | bounded output wait (20/20, 5/5); serve.ts refusal now carries from/to; archived `transition-refused-states` |
 
+### Phase U — UI completion from owner review 2026-12-15 ([feedback](../requirements/OWNER-UI-FEEDBACK-2026-12-15.md))
+
+| Id | Item | Phase | Pri | Depends | Status | Task |
+|----|------|-------|-----|---------|--------|------|
+| R-U01 | Spec: web-ui-consistency | U | P1 | owner feedback 2026-12-15 | Spec queued | IMPL 628bdcc6 |
+| R-U02 | Spec: provider-and-agent-management | U | P1 | owner feedback 2026-12-15 | Spec queued | IMPL 4cb27c53 |
+| R-U03 | Spec: task-openspec-sync | U | P1 | owner feedback 2026-12-15 | Spec queued | IMPL 01a1ac4e |
+| R-U04 | Spec: project-files-and-overview | U | P1 | owner feedback 2026-12-15 | Spec queued | IMPL 2219b30b |
+| R-U06 | Demo workspace seeder (UF-11) | U | P1 | none | Queued (auto-dispatch) | IMPL b5af5785 |
+| R-U05 | TUI rebuild per approved mockup (TF-01..04) | U | P1 | owner mockup approval | Waiting on owner mockup review | — |
+
+
 ## 5. Owner-only items (consolidated)
 
 Publication of the website, public tags/releases, changes to `main`, spending or paid fallback, provider authentication changes, OmniRoute/DSH changes, personal acceptance (#29, OA-11, OA-15, OA-17); architect commit-confirmation policy (OA-23); brand emblem (OA-24); macOS/Windows on-platform evidence (OA-25); deleting the superseded remote M17 branch (OA-26). Tracked in [OWNER-ACTIONS](../operations/OWNER-ACTIONS.md). They block only their own dependants.

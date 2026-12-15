@@ -384,8 +384,8 @@ test('without --project every project loads and groups (CORRECTION 2 item 1)', a
   let state = createTuiModel();
   state = setTasks(state, rows);
   const text = viewText(state, 160, Date.parse('2026-12-11T10:00:00Z'), 45);
-  assert.match(text, /^alpha/m);
-  assert.match(text, /^beta/m);
+  assert.match(text, /│\s*alpha/, 'framed project header (review B)');
+  assert.match(text, /│\s*beta/, 'framed project header (review B)');
   assert.match(text, /◆ needs you \(2\)/);
   assert.match(text, /all projects/);
 });

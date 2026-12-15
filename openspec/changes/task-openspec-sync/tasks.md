@@ -53,7 +53,7 @@ check that proves it. Nothing here is ticked yet.
   changes + "New change"), link shown in task list/detail, standalone
   warning. Proved by: `packages/web/test/task-dialog-*.test.ts` and the
   existing web test suite.
-- [ ] 4.2 `packages/devweft/src/tui/` — `:new-task` picker (existing
+- [x] 4.2 `packages/devweft/src/tui/` — `:new-task` picker (existing
   changes + "New change", identical behaviour to the Web dialog, UF-14).
   Proved by: the TUI model tests.
 - [x] 4.3 `packages/devweft/src/cli/` — `devweft task create --change …`

@@ -27,7 +27,7 @@ import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import { VERSION } from '../index.ts';
 import type { TuiApprovalItem, TuiMachineReading, TuiSetupStep, TuiTaskRow } from '../tui/pure.ts';
-import { parseReviewDiff, wizardLine, wizardStepsToTuiState } from '../tui/pure.ts';
+import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState } from '../tui/pure.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -652,6 +652,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         project: { type: 'string' },
         json: { type: 'boolean' },
         setup: { type: 'boolean' },
+        'no-color': { type: 'boolean' },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
       },
@@ -724,9 +725,13 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
     const instance = ink.renderTui({
       ...(project ? { project } : {}),
       version: VERSION,
-      // CORRECTION 1: honoured NO_COLOR / reduced-motion from the environment.
-      ...(process.env.NO_COLOR !== undefined ? { noColor: true } : {}),
-      ...(process.env.DEVWEFT_TUI_REDUCED_MOTION !== undefined || process.env.TERM === 'dumb' ? { reducedMotion: true } : {}),
+      // CORRECTION 1 + tui-mission-control-v2 (D3/D4): colour depth and
+      // reduced motion from the environment (the model also consults the
+      // config `tui.reducedMotion` flag via the doctor route — see the
+      // settings seam). `--no-color` and NO_COLOR both force plain text.
+      ...(values['no-color'] === true || process.env.NO_COLOR !== undefined ? { noColor: true } : {}),
+      ...(reducedMotionFromEnv(process.env) ? { reducedMotion: true } : {}),
+      colorDepth: values['no-color'] === true ? 'none' : colorDepthFromEnv(process.env),
       events: {
         follow: (handlers) => {
           handlers.onStatus('connecting');
@@ -775,7 +780,17 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         sample: () => sampleMachine(options.roots.data),
       },
       dashboard: ink.dashboardSourceFrom((method, path) => client.request<unknown>(method, path)),
+      // tui-mission-control-v2 (D7) + R-U01b: global search now rides the
+      // real `GET /v1/search` above (404/no-project still reads the honest
+      // unavailable line — never fabricated rows); changes (R-U03) stays.
+      changes: ink.changesSourceFrom((method, path) => client.request<unknown>(method, path)),
+      // R-U04b project-files seam (tab 7): list / preview / open over the
+      // LOCAL-scope files routes; refusals render their notice verbatim.
+      files: ink.filesSourceFrom((method, path, body) => client.request<unknown>(method, path, body)),
       commands: {
+        // R-U03b task 4.2 (UF-14): the `n` new-task dialog creates through
+        // `POST /v1/tasks` with the same body the Web dialog sends.
+        createTask: ink.createTaskFrom((method, path, body) => client.request<unknown>(method, path, body)).createTask,
         review: async (taskId, verdict) => {
           const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, { command: 'review', verdict });
           return res.ok ? { ok: true } : { ok: false, message: res.message };

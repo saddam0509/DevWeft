@@ -1,0 +1,30 @@
+◆ DevWeft            Project all projects ◐ 4 run ◆ 5 rev ● 10 done ✖ 8 fail ● connected 12:15:43 PM
+ 1 Overview   2 Tasks 42  3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4  7 Files
+Run 4 · Review 5 · Wait 6 · Fail 2 · Today 7 · Pass 10/12 · Quota —
+pane: tree · [session] · inspector  Tab cycles · Enter focuses
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ARCHITECT SESSION · TASK ALPHA-01                                      attached · steer with Enter│
+│conversation unavailable                                                                          │
+│[dependency] ✖ gamma-13 attempt refused · no-candidate · 12:15 ×4                                 │
+│├────────────────────────────────────────────────────────────────────────────────────────────────┤│
+│WORKER STATE HISTORY                                                          00:00 — 12:15 · live│
+│Worker · gamma-13 ████████████████████████████████████████████████████████████████████ running    │
+│Worker · beta-07  ████████████████████████████████████████████████████████████████████ running    │
+│Worker · beta-08  ████████████████████████████████████████████████████████████████████ running    │
+│Worker · gamma-14 ████████████████████████████████████████████████████████████████████ running    │
+│                  00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00                   │
+│▢█ Running▢ ▢█ Review▢ ▢█ Waiting▢ ▢█ Verified▢ ▢█ Failed▢ ▢░ Idle / unknown▢                     │
+│├────────────────────────────────────────────────────────────────────────────────────────────────┤│
+│NEXT ACTION                                                                                       │
+│▸ Open 5 ready reviews                                                                            │
+│├────────────────────────────────────────────────────────────────────────────────────────────────┤│
+│NEEDS ATTENTION                                                                                  5│
+│◆ review  alpha-05  Search relevance tuning  15h                                                  │
+│◆ review  beta-04   Ledger reconciliation  14h                                                    │
+│◆ review  beta-05   Credit note flow  14h                                                         │
+│◆ review  gamma-04  Theme token bridge  13h                                                       │
+│◆ review  gamma-05  Vector export  13h                                                            │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+› Enter a command, or focus a session…                                    :new-task  :approve  :spec
+Tab panes · ? help · q quit                 · received 381 · truecolor · reduced-motion off · 100×30

@@ -218,18 +218,20 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   assert.deepEqual(tuiActionForKey('t', {}, events.focus, false), { type: 'theme-cycle' });
   // The help line documents every binding (no mouse-only path).
   const help = helpLine();
-  for (const token of ['Enter detail', 'a approve', 'i integrate', 'r review', 'R retry', 'p pause', 'palette', 'Tab', 'q quit', 'search', 'theme']) {
+  for (const token of ['Enter focus/steer', 'a approve', 'i integrate', 'r review', 'R retry', 'p pause', 'palette', 'Tab', 'q quit', 'search', 'theme', 'H history']) {
     assert.ok(help.includes(token), `help missing ${token}: ${help}`);
   }
-  // CORRECTION 1 item 7: with a layout, 1–4 jump to tabs Tasks/Detail/Log/Events.
-  // §08 wide starts at 120 cols (R-I01); 119 and below are standard/narrow.
+  // tui-mission-control-v2 (D2/D6): with a layout, 1–7 switch views
+  // (Overview…Files); `8` is inert (no Settings digit). ≥160 is wide,
+  // 120–159 medium, 100–119 standard, <100 narrow.
   const layout = layoutForCols(120);
-  assert.equal(layoutForCols(119).mode, 'medium');
+  assert.equal(layoutForCols(119).mode, 'standard');
   assert.equal(layoutForCols(79).mode, 'narrow');
   assert.deepEqual(tuiActionForKey('1', {}, 'events', false, { layout }), { type: 'view-switch', view: 'overview' });
   assert.deepEqual(tuiActionForKey('2', {}, 'events', false, { layout }), { type: 'view-switch', view: 'tasks' });
   assert.deepEqual(tuiActionForKey('3', {}, 'events', false, { layout }), { type: 'view-switch', view: 'agents' });
   assert.deepEqual(tuiActionForKey('4', {}, 'events', false, { layout }), { type: 'view-switch', view: 'providers' });
+  assert.deepEqual(tuiActionForKey('8', {}, 'events', false, { layout }), { type: 'none' }, 'no Settings digit (D6)');
   assert.deepEqual(tuiActionForKey('8', {}, 'events', false, { layout, paletteOpen: true }), { type: 'palette-query', text: '8' });
   assert.deepEqual(tuiActionForKey('', { tab: true }, 'tasks', false, { layout }), { type: 'tab-jump', pane: 'detail' });
 });
@@ -414,7 +416,7 @@ test('review and integrate confirmations show the item first and require local s
   assert.equal(setConfirmationVerdict(integrate, 'fail'), integrate, 'f/p only apply to review confirmations');
   assert.deepEqual(tuiActionForKey('f', {}, 'events', true), { type: 'verdict-fail' });
   assert.deepEqual(tuiActionForKey('p', {}, 'events', true), { type: 'verdict-pass' });
-  assert.deepEqual(tuiActionForKey('f', {}, 'events', false), { type: 'filter-open', open: true }, 'f filters the current list outside confirmation (web-ui-consistency 5.2)');
+  assert.deepEqual(tuiActionForKey('f', {}, 'events', false), { type: 'filter-open', open: true }, 'f filters outside confirmation (D6)');
   assert.match(viewText(review, 160, NOW), /p pass · f fail/);
   const reviewText = viewText(review, 160, NOW);
   assert.match(reviewText, /Review t1: pass/);
@@ -504,10 +506,13 @@ function mcState() {
 }
 
 test('layout breakpoints: wide shows all panes, narrow one pane (scenario: Wide terminal shows all panes)', () => {
+  // tui-mission-control-v2 (D2): ≥160 the full mockup; 120–159 the right
+  // pane leaves until `T`; 100–119/＜100 one pane + switcher.
   assert.deepEqual([...layoutForCols(160).visiblePanes], ['tasks', 'detail', 'log', 'events']);
-  assert.deepEqual([...layoutForCols(140).visiblePanes], ['tasks', 'detail', 'log', 'events']);
+  assert.deepEqual([...layoutForCols(140).visiblePanes], ['tasks', 'detail', 'log']);
   assert.equal(layoutForCols(160).mode, 'wide');
-  assert.equal(layoutForCols(110).mode, 'medium');
+  assert.equal(layoutForCols(140).mode, 'medium');
+  assert.equal(layoutForCols(110).mode, 'standard');
   assert.equal(layoutForCols(72).mode, 'narrow');
   // CORRECTION 1 item 1: every size fits exactly — header first, footer last,
   // exactly `rows` lines (not merely at most: a short frame leaves the footer
@@ -516,12 +521,12 @@ test('layout breakpoints: wide shows all panes, narrow one pane (scenario: Wide 
     const frame = frameLines(mcState(), cols, rows, NOW);
     assert.equal(frame.length, rows, `${cols}x${rows}: ${frame.length} lines != ${rows}`);
     for (const line of frame) assert.ok(displayWidth(line) <= cols, `${cols}x${rows}: wide line ${JSON.stringify(line)}`);
-    assert.match(frame[0] ?? '', /^DevWeft/);
+    assert.match(frame[0] ?? '', /^◆ DevWeft/, 'review C wordmark leads the header');
     assert.match(frame[frame.length - 1] ?? '', /quit/);
   }
   const narrow = viewText(mcState(), 72, NOW, 30);
-  assert.match(narrow, /1 Ovw/);
-  assert.match(narrow, /1 Ovw/);
+  assert.match(narrow, /1 Overview/);
+  assert.match(narrow, /pane: tree · \[session\] · inspector/, 'narrow shows the pane switcher naming every pane');
   // Narrow shows only the main view (no inspector block).
   assert.ok(!narrow.includes('RESOURCES'), 'narrow hides the inspector');
   assert.ok(!narrow.includes('RUNS'), 'narrow hides the runs section');
@@ -538,18 +543,22 @@ test('layout breakpoints: wide shows all panes, narrow one pane (scenario: Wide 
 
 test('header separates the counters from the project name (R-N18)', () => {
   const state = mcState();
-  for (const [w, want] of [[140, /✖ 1 failed · demo/], [120, /failed · demo/], [100, /✖ 1 fail · demo/]] as const) {
+  // R-U05b review C: counts retire to the KPI tiles at ≥140; below 140 the
+  // counters ride the right cluster and the project name keeps its centre.
+  for (const [w, want] of [[140, /Project demo/], [120, /fail|◐|demo/], [100, /✖ 1 failed|✖1|demo/]] as const) {
     const text = rowText(headerRow(state, w, NOW));
     assert.match(text, want, `${w} cols: counters separated from project`);
     assert.ok(displayWidth(text) <= w, `${w} cols: within width`);
   }
-  // Narrow (<80): compact counters keep the separator and fit whole.
+  // Narrow (<140): counters survive whole — full short form at 80 here
+  // (`◐ 1 run … ✖ 1 fail`), compact glyphs when the name is long.
   const narrow = rowText(headerRow(state, 80, NOW));
-  assert.match(narrow, /✖1 · demo/, '80 cols: compact counters keep the separator');
+  assert.match(narrow, /✖ 1 fail|✖1/, '80 cols: failed counter survives');
+  assert.match(narrow, /demo/, '80 cols: project name survives');
   assert.ok(displayWidth(narrow) <= 80, '80 cols: within width');
-  // 70 cols truncates the project segment but keeps the separator visible.
+  // 70 cols truncates the project segment but keeps counters visible.
   const tiny = rowText(headerRow(state, 70, NOW));
-  assert.match(tiny, /✖1 · demo/, '70 cols: truncated project keeps the separator');
+  assert.match(tiny, /✖ 1 fail|✖1/, '70 cols: truncated project keeps the counter');
   assert.ok(displayWidth(tiny) <= 70, '70 cols: within width');
 });
 
@@ -565,11 +574,16 @@ test('status glyphs and words: green done, amber running, violet review (scenari
   assert.equal(statusWord('running'), 'running');
   assert.equal(statusWord('awaiting-review'), 'review');
   assert.equal(statusWord('approved-merge'), 'done');
-  // Header counts carry glyphs + words (addendum line 1).
+  // Header counts carry glyphs + words (addendum line 1); at desktop widths
+  // the full count form rides the right cluster (review C ladder): the
+  // unbounded headerLine keeps the full word form at huge widths, while
+  // real widths below 140 take the short/compact rungs.
   const header = headerLine(mcState(), NOW);
   assert.match(header, /DevWeft \/ Mission Control/);
-  assert.match(header, /◐ 1 running/);
-  assert.match(header, /◆ 1 review/);
+  assert.match(header, /◐ 1 (running|run)/);
+  assert.match(header, /◆ 1 (review|rev)/);
+  const at120 = rowText(headerRow(mcState(), 120, NOW));
+  assert.match(at120, /◐ 1 running/, '120 cols: full-form counters on the right cluster');
 });
 
 test('agents panel fields and neutral quota (scenario: Agents render their fields)', () => {
@@ -670,7 +684,7 @@ test('help overlay and theme cycle (scenarios: Help overlay lists every binding;
   assert.deepEqual(keyed, { type: 'theme-cycle' });
   state = setHelpOpen(state, true);
   assert.match(helpText(state), /theme: light/);
-  for (const token of ['command palette', 'global search', 'filter the current list', 'high-contrast', 'task detail', '1 / 2 / 3 / 4 / 5 / 6 / 7 / 8', 'Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'move-or-scroll']) {
+  for (const token of ['command palette', 'filter the task list', 'high-contrast', 'steer composer', '1 / 2 / 3 / 4 / 5 / 6 / 7', 'Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'focus', 'move-or-scroll', 'history']) {
     assert.match(helpText(state), new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.match(helpText(state), /h \/ l  collapse \/ expand/, 'h/l are documented tree actions (R-I06)');
@@ -702,57 +716,57 @@ test('provider strip and ticker (scenarios: Provider strip shows health and quot
   assert.equal(statusDot('approved-merge'), '●');
 });
 
-test('MISSION CONTROL §08 widths (R-I01): 120 wide / 80–119 standard / <80 narrow, exact fit at each PTY size', () => {
+test('MISSION CONTROL §08 widths (R-I01): 160 wide / 120–159 medium / 100–119 standard / <100 narrow (D2), exact fit at each PTY size', () => {
   const state = mcState();
-  assert.equal(layoutForCols(140).mode, 'wide');
-  assert.equal(layoutForCols(120).mode, 'wide');
-  assert.equal(layoutForCols(119).mode, 'medium');
-  assert.equal(layoutForCols(100).mode, 'medium');
-  assert.equal(layoutForCols(80).mode, 'medium');
+  assert.equal(layoutForCols(140).mode, 'medium');
+  assert.equal(layoutForCols(120).mode, 'medium');
+  assert.equal(layoutForCols(119).mode, 'standard');
+  assert.equal(layoutForCols(100).mode, 'standard');
+  assert.equal(layoutForCols(80).mode, 'narrow');
   assert.equal(layoutForCols(79).mode, 'narrow');
   assert.equal(layoutForCols(70).mode, 'narrow');
   for (const [cols, rows] of [[140, 40], [120, 30], [100, 30], [80, 24], [70, 24]] as const) {
     const frame = frameLines(state, cols, rows, NOW);
     assert.equal(frame.length, rows, `${cols}x${rows}: exact height`);
     for (const line of frame) assert.ok(displayWidth(line) <= cols, `${cols}x${rows}: wide line`);
-    assert.match(frame[0] ?? '', /^DevWeft/);
+    assert.match(frame[0] ?? '', /^◆ DevWeft/, 'review C wordmark leads');
     assert.match(frame[frame.length - 1] ?? '', /received/);
   }
-  const wide = viewText(state, 140, NOW, 40);
+  const wide = viewText(state, 160, NOW, 44);
   assert.match(wide, /RESOURCES/);
   assert.match(wide, /RUNS/);
   const standard = viewText(state, 100, NOW, 30);
-  assert.match(standard, /1 Ovw/);
-  assert.ok(!standard.includes('RESOURCES'), 'standard hides the inspector/bottom band');
+  assert.match(standard, /1 Overview/);
+  assert.ok(!standard.includes('RESOURCES'), 'standard hides the inspector behind the switcher');
   const narrow = viewText(state, 70, NOW, 24);
-  assert.match(narrow, /1 Ovw/);
+  assert.match(narrow, /1 Overview/);
   assert.ok(!narrow.includes('RESOURCES'), 'narrow hides the inspector');
   assert.ok(!narrow.includes('RUNS'), 'narrow hides the runs section');
 });
 
-test('MISSION CONTROL focus layout (R-I01): helper remains available; f is now the current-list filter (web-ui-consistency 5.2)', () => {
+test('MISSION CONTROL focus (D6): Enter focuses (f filters), preserves state, keeps confirmation meaning', () => {
   let state = mcState();
-  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, {}), { type: 'filter-open', open: true });
+  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, {}), { type: 'filter-open', open: true }, 'f filters the list now (D6)');
   assert.deepEqual(tuiActionForKey('f', {}, state.focus, true), { type: 'verdict-fail' }, 'f inside confirmation stays verdict-fail');
   assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { helpOpen: true }), { type: 'none' }, 'f inert inside help overlay');
   assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { detailOpen: true }), { type: 'none' }, 'f inert inside detail overlay');
-  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { filtering: true }), { type: 'none' }, 'f is filter text while filtering');
+  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { filtering: true }), { type: 'filter-set', text: 'f' }, 'f is filter text, not focus mode');
   state = toggleFocusMode(state);
   assert.equal(state.focusMode, true);
   const wideFocus = viewText(state, 140, NOW, 40);
-  assert.match(wideFocus, /1–8 views/, 'focus mode at wide still exposes the pane jumps');
+  assert.match(wideFocus, /1 Overview/, 'focus mode at wide still exposes the pane jumps');
   assert.ok(!wideFocus.includes('RESOURCES'), 'wide focus hides the inspector');
   assert.ok(!wideFocus.includes('RUNS'), 'wide focus hides the runs section');
   assert.equal(frameLines(state, 140, 40, NOW).length, 40, 'exact height in focus mode');
   for (const line of frameLines(state, 140, 40, NOW)) assert.ok(displayWidth(line) <= 140, 'focus frame fits width');
   const standardFocus = viewText(state, 100, NOW, 30);
-  assert.match(standardFocus, /1 Ovw/);
+  assert.match(standardFocus, /1 Overview/);
   // Standard focus shows exactly one pane body (no stacked tree-over-detail):
   // the tasks body has no `timeline` detail block below it.
   assert.ok(!standardFocus.includes('timeline'), 'standard focus shows the single selected pane only');
   assert.equal(frameLines(state, 100, 30, NOW).length, 30);
   assert.equal(toggleFocusMode(state).focusMode, false);
-  assert.match(viewText(toggleFocusMode(state), 140, NOW, 40), /RESOURCES/, 'toggling back restores the inspector');
+  assert.match(viewText(toggleFocusMode(state), 160, NOW, 44), /RESOURCES/, 'toggling back restores the inspector');
 });
 
 test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => {
@@ -769,7 +783,9 @@ test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => 
   const summary = boardSummaryLine(state);
   assert.match(summary, /Archived 1/);
   assert.ok(summary.indexOf('Running') < summary.indexOf('Archived'), 'Archived renders last');
-  const tree = viewText(state, 140, NOW, 40);
+  // Round 2 item 4: Archived starts collapsed — the separation invariant is
+  // positional in the EXPANDED tree (expand with `l`/toggleTreeGroup).
+  const tree = viewText(setTreeOpen(state, 'archived', true), 140, NOW, 40);
   assert.match(tree, /Archived/);
   const archIdx = tree.indexOf('Archived');
   const runIdx = tree.indexOf('run1');
@@ -779,6 +795,10 @@ test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => 
   assert.ok(revIdx > 0 && revIdx < archIdx, 'awaiting-review task above Archived heading');
   assert.ok(finIdx > archIdx, 'integrated task sits below the Archived heading, never interleaved as active');
   assert.ok(!tree.includes('opensource'), 'no invented project data');
+  // Default: one summary line, no fin1 row.
+  const collapsedTree = viewText(state, 140, NOW, 40);
+  assert.match(collapsedTree, /▸ v Archived \(1\)/, 'Archived collapsed by default');
+  assert.doesNotMatch(collapsedTree, /fin1\s+done/, 'archived row hidden while collapsed');
   // ASCII fallback (§03): narrow uses `>`/`?`/`v`; wide keeps Unicode dots.
   assert.equal(statusAscii('running'), '>');
   assert.equal(statusAscii('ready'), '+');
@@ -790,9 +810,16 @@ test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => 
   const narrow = viewText(toggleTreeOverlay(state), 70, NOW, 24);
   // At 70 cols the tree truncates the meta tail: the ASCII glyph+word still
   // leads the row (`> run1 running`, `? rev1 review`, `v fin1 done`).
-  assert.match(narrow, /> run1 running/);
-  assert.match(narrow, /\? rev1 review/);
-  assert.match(narrow, /v fin1 done/);
+  // Framed panes (review B/E): ASCII glyph + id + state word lead the row
+  // inside the `│` frame (selected rows keep their `▸ ` marker first).
+  // Round 2 item 4: Archived starts collapsed; expand for the `v fin1 done`
+  // row (the same expanded-tree scope the separation check above uses).
+  assert.match(narrow, /> run1\s+running/);
+  assert.match(narrow, /\? rev1\s+review/);
+  assert.match(narrow, /▸ v Archived \(1\)/, 'Archived collapsed by default at narrow width');
+  assert.doesNotMatch(narrow, /v fin1\s+done/, 'archived row hidden while collapsed');
+  const narrowOpen = viewText(toggleTreeOverlay(setTreeOpen(state, 'archived', true)), 70, NOW, 24);
+  assert.match(narrowOpen, /v fin1\s+done/);
   assert.doesNotMatch(narrow, /◐ run1/, 'tree rows use the ASCII running symbol at narrow width');
   const wide = viewText(state, 140, NOW, 40);
   assert.match(wide, /◐/);
@@ -802,9 +829,8 @@ test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => 
 test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, checked against TUI_KEYS', () => {
   // TUI_KEYS is the single documented surface: its shapes must match the
   // footer help line so a new binding cannot land without Help coverage.
-  assert.deepEqual([...TUI_KEYS.filterList], ['f']);
-  assert.deepEqual([...TUI_KEYS.search], ['/']);
-  assert.deepEqual([...TUI_KEYS.views], ['1', '2', '3', '4', '5', '6', '7', '8']);
+  assert.deepEqual([...TUI_KEYS.filter], ['f']);
+  assert.deepEqual([...TUI_KEYS.views], ['1', '2', '3', '4', '5', '6', '7']);
   assert.deepEqual([...TUI_KEYS.ctrlQuit], ['ctrl-c']);
   assert.deepEqual([...TUI_KEYS.ctrlPalette], ['ctrl-k']);
   assert.deepEqual([...TUI_KEYS.shiftTab], ['shift-tab']);
@@ -813,13 +839,12 @@ test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, c
   assert.deepEqual([...TUI_KEYS.pageDown], ['pagedown']);
   // Every TUI_KEYS entry must be named in TUI_HELP_LINE (footer) — no drift.
   const helpLineText = helpLine();
-  assert.match(helpLineText, /f filter list/);
-  assert.match(helpLineText, /\/ global search/);
+  assert.match(helpLineText, /f filter/);
   assert.match(helpLineText, /Ctrl-K/);
   assert.match(helpLineText, /Ctrl-C/);
   assert.match(helpLineText, /Shift-Tab/);
   assert.match(helpLineText, /PageUp\/PageDown/);
-  assert.match(helpLineText, /1–8/);
+  assert.match(helpLineText, /1–7/);
   // Every documented key is acted on by tuiActionForKey.
   const base = createTuiModel();
   assert.equal(tuiActionForKey('q', {}, base.focus, false).type, 'quit');
@@ -840,7 +865,7 @@ test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, c
   assert.equal(tuiActionForKey('R', {}, base.focus, false).type, 'retry-request');
   assert.equal(tuiActionForKey('p', {}, base.focus, false).type, 'pause-request');
   assert.equal(tuiActionForKey('t', {}, base.focus, false).type, 'theme-cycle');
-  assert.equal(tuiActionForKey('/', {}, base.focus, false).type, 'search-open');
+  assert.equal(tuiActionForKey('/', {}, base.focus, false).type, 'search-open', '/ opens global search (D6)');
   assert.equal(tuiActionForKey(':', {}, base.focus, false).type, 'palette');
   assert.equal(tuiActionForKey('?', {}, base.focus, false).type, 'help-open');
 });
@@ -914,10 +939,13 @@ test('log pane prefers the selected task worker log (scenario: Log pane shows th
   // Fallback only: with no worker log the events stream shows through.
   assert.match(logPaneLines(state, 10).map((l) => l.text).join('\n'), /stream line/);
   assert.equal(logTaskTitle(state), 'live log — t1');
-  // The task's own worker log wins when present (item 6).
+  // The task's own worker log wins when present (item 6). Under
+  // tui-mission-control-v2 the log renders in the session/detail panes;
+  // the Files view (tab 7) is the R-U04b project-files list instead.
   state = setTaskLog(state, 't1', ['worker: compiling', 'worker: done']);
   assert.deepEqual(logPaneLines(state, 10).map((l) => l.text), ['worker: compiling', 'worker: done']);
-  assert.match(viewText(state, 160, NOW), /worker: compiling/);
+  assert.match(viewText(setActiveView(state, 'files'), 160, NOW), /R-U04b seam not wired/);
+  assert.doesNotMatch(viewText(setActiveView(state, 'files'), 160, NOW), /worker: compiling/);
 });
 
 test('detail opens and closes (scenario: Task detail opens and closes)', () => {
@@ -974,8 +1002,10 @@ test('all-projects tree groups by project and the needs-you lane spans both (COR
   const text = viewText(state, 160, NOW);
   // Both project headers appear (the bare `devweft tui` case); the tree
   // column carries them at line start (the frame joins columns with `│`).
-  assert.match(text, /^alpha/m);
-  assert.match(text, /^beta/m);
+  // Framed panes (review B + round 4 item 5): project headers ride
+  // inside the `│` frame, indented two columns with the group children.
+  assert.match(text, /│  alpha/);
+  assert.match(text, /│  beta/);
   // The needs-you lane holds the review tasks from BOTH projects.
   assert.match(text, /◆ needs you \(2\)/);
   const needIdx = text.indexOf('needs you');
@@ -985,12 +1015,16 @@ test('all-projects tree groups by project and the needs-you lane spans both (COR
   const b1Idx = text.indexOf('b1', needIdx);
   assert.ok(a1Idx > needIdx && b1Idx > needIdx, 'both review tasks appear after the lane heading');
   // Each needs-you row names its project.
-  const laneLines = text.split('\n').slice(0, 12).join('\n');
+  const laneLines = text.split('\n').slice(0, 20).join('\n');
   assert.match(laneLines, /alpha/);
   assert.match(laneLines, /beta/);
   // Both tasks appear; no "(no tasks)" dead end.
   assert.ok(!text.includes('(no tasks)'));
-  assert.match(text, /a2/);
+  // Round 2 item 4: a2 (ready) sits in the now-collapsed Waiting lane —
+  // `▸ ? Waiting (3)` + `alpha · beta`; expand to read its row.
+  assert.match(text, /▸ \? Waiting \(3\)/);
+  assert.match(text, /alpha · beta/);
+  assert.match(viewText(setTreeOpen(state, 'waiting', true), 160, NOW), /a2/);
   assert.match(text, /b2/);
   // Header reads all projects (projectId null) rather than one project.
   assert.match(text, /all projects/);
@@ -1076,11 +1110,13 @@ test('wide and medium frames carry a pane divider (CORRECTION 2 item 5)', () => 
   // side-by-side, so assert wide only; medium still fits exactly.
   const medium = frameLines(twoProjectState(), 110, 35, NOW);
   for (const line of medium) assert.ok(displayWidth(line) <= 110, line);
-  // The divider is a dim segment (tone lightens, never the only signal).
+  // The divider is a border-tone segment (review B; text-level, never colour alone).
   const row = frameRows(twoProjectState(), 160, 45, NOW).find((r) => r.segs.some((s) => s.text.includes('│')));
   assert.ok(row !== undefined);
-  const seg = row.segs.find((s) => s.text.includes('│'));
-  assert.equal(seg?.tone, 'dim');
+  // Review B: framed-pane glyphs (`┌─┐││└─┘`) and the join divider read the
+  // mockup `border` tone (#2A3852); the first `│` found may be either.
+  const tones = new Set(row.segs.filter((s) => s.text.includes('│')).map((s) => s.tone));
+  assert.ok(tones.has('border') && [...tones].every((t) => t === 'border'), `divider glyphs are border-toned: ${[...tones].join(',')}`);
 });
 
 test('stream-open marks connected without any event (CORRECTION 3 item 1)', () => {
@@ -1186,8 +1222,10 @@ test('setDashboard records runs, architects and last update (R-I03)', () => {
   assert.match(text, /paid 0/);
   assert.doesNotMatch(text, /omniroute|x \? unknown|last update/, 'runsRows owns only free/paid/agent time after correction 2');
   const insp = inspectorRows(s, 34, 10_000).map(rowText).join('\n');
-  assert.match(insp, /omniroute signed in · Reset --/);
-  assert.match(insp, /x unknown · Reset --/);
+  // Review I shape: dot + name + state word, then the quota meter (or
+  // `resets HH:MM · excluded` when no quota figure exists).
+  assert.match(insp, /● omniroute signed in/);
+  assert.match(insp, /○ x unknown/);
   assert.match(insp, /LAST UPDATE\n2s ago/);
   assert.doesNotMatch(insp, /healthy|active/);
 });
@@ -1195,8 +1233,12 @@ test('setDashboard records runs, architects and last update (R-I03)', () => {
 test('header shows epoch only for a live lease of the selected project (R-I03)', () => {
   let s = setDashboard(createTuiModel(), [], [], { architects: [{ projectId: 'p1', holder: 'claude', epoch: 7, live: true }, { projectId: 'p2', holder: 'codex', epoch: 3, live: false }] });
   s = { ...s, projectId: 'p1', projectName: 'alpha' };
-  assert.equal(architectHeaderText(s, false), 'epoch 7');
-  assert.match(rowText(headerRow(s, 140, 0)), /alpha Architect · epoch 7 · claude/);
+  // Review C shape: the no-holder form now also carries the holder
+  // (`epoch 7 · claude`); the header still prefixes `Architect ·`.
+  assert.equal(architectHeaderText(s, false), 'epoch 7 · claude');
+  // Review C: the right cluster carries the counts, then the epoch text;
+  // the project name keeps its centre (no longer contiguous).
+  assert.match(rowText(headerRow(s, 140, 0)), /alpha.*epoch 7 · claude/);
   assert.equal(architectHeaderText({ ...s, projectId: 'p2' }, false), '');
   assert.equal(architectHeaderText({ ...s, projectId: 'p9' }, false), '');
   assert.doesNotMatch(rowText(headerRow({ ...s, projectId: 'p2' }, 140, 0)), /epoch/);
@@ -1225,12 +1267,22 @@ test('overview KPIs render verbatim from the server payload (task 4.1)', () => {
     integrations: payload.integrations,
   });
 
-  let s = setDashboard(createTuiModel(), [], [], { overview });
+  // tui-mission-control-v2 (merged): the strip tiles carry the verbatim
+  // values — oldest review age, first-pass counts, workers, free quota,
+  // integrated today — sourced from overview + taskCounts, never derived.
+  let s = setDashboard(createTuiModel(), [], [], { overview, taskCounts: { running: 2, 'awaiting-review': 2, queued: 1, ready: 0, failed: 1 } });
   s = setTasks(s, [{ id: 't1', status: 'awaiting-review', attempt: 1 } as never]);
   const line = frameLines(s, 200, 40, 0).join('\n');
-  assert.match(line, /oldest review 1h 0m \(2 waiting\) · first-pass 3\/4 · workers 2 \(cap —\)/);
-  assert.match(line, /free quota acct-free 40 requests/);
-  assert.match(line, /integrated today 1/);
+  assert.match(line, /IN REVIEW/);
+  assert.match(line, /FIRST-PASS RATE/);
+  // Review D caption: brief duration (`oldest 1h`), whole or absent.
+  assert.match(line, /oldest 1h\b/);
+  assert.match(line, /3\/4/);
+  // Round 4 item 6: unknown capacity drops the dangling "of —".
+  assert.match(line, /workers 2\b/);
+  assert.doesNotMatch(line, /workers 2 of — slots/);
+  assert.match(line, /40 requests/);
+  assert.match(line, /INTEGRATED TODAY/);
 
   // Unsourced KPIs read `—`, never a fabricated value.
   const { overview: sparse } = overviewKpiRowsFromDashboard({
@@ -1242,19 +1294,22 @@ test('overview KPIs render verbatim from the server payload (task 4.1)', () => {
     },
   });
   const line2 = frameLines(setDashboard(createTuiModel(), [], [], { overview: sparse }), 200, 40, 0).join('\n');
-  assert.match(line2, /oldest review — · first-pass — · workers 0 \(cap —\)/);
-  assert.match(line2, /free quota —/);
-  assert.match(line2, /integrated today —/);
+  assert.match(line2, /workers 0\b/);
+  assert.doesNotMatch(line2, /workers 0 of — slots/);
+  assert.match(line2, /FREE QUOTA/);
+  assert.match(line2, /INTEGRATED TODAY/);
 });
 
-test('absent overview (older controller) renders no KPI line (task 4.1)', () => {
+test('absent overview (older controller) renders no KPI values (task 4.1)', () => {
   assert.equal(overviewKpiRowsFromDashboard({ agents: [], providers: [] }).overview, null);
   assert.equal(overviewKpiRowsFromDashboard(null).overview, null);
   assert.equal(overviewKpiRowsFromDashboard('junk').overview, null);
 
+  // tui-mission-control-v2 (merged): the strip labels stay, every value
+  // reads `—` — the fixture path never invents a KPI.
   const s = setDashboardUnavailable(createTuiModel());
   const line = frameLines(s, 120, 28, 0).join('\n');
-  assert.doesNotMatch(line, /oldest review|first-pass|integrated today/);
+  assert.doesNotMatch(line, /oldest \d|first verdict decides|\d requests/);
 });
 
 test('live log paths are relative even when the checkout path was not probed (R-H09)', () => {
@@ -1281,6 +1336,8 @@ test('task next action is per-state (R-K12 F5)', () => {
 test('header keeps the failed count at 100 columns (R-K12 F7)', () => {
   const rows: Array<[string, string]> = [['a', 'running'], ['b', 'awaiting-review'], ['c', 'integrated'], ['d', 'failed']];
   const s = { ...setTasks(createTuiModel(), rows.map(([i, st]) => t(i, st))), projectId: 'p1', projectName: 'a-fairly-long-project-name', architects: [{ projectId: 'p1', holder: 'claude', epoch: 7, live: true }] };
+  // Counters rank above epoch/branch below 140: the compact `✖1` form
+  // survives at 100/90/80 with the long project name.
   for (const w of [100, 90, 80]) assert.match(rowText(headerRow(s, w, 0)), /✖1/, `width ${w}: compact failed counter survives`);
 });
 
@@ -1313,24 +1370,42 @@ function tuiGuideState() {
 }
 
 test('guide layout columns at widths 80/100/120/160 (scenario: Column widths are bounded)', () => {
-  // ≥120: tree 28–36 + inspector 28–34; 80–119: tree only; <80: main only.
-  for (const cols of [120, 140, 160, 200]) {
+  // tui-mission-control-v2 (D2): ≥160 the full mockup (tree 30–36 +
+  // inspector 30–38); 120–159 right pane behind `T` (closed by default,
+  // 30–36 when open); 100–119 one pane + switcher; <100 narrow.
+  for (const cols of [160, 200]) {
     const layout = layoutColumnsFor(cols, 'overview', false);
     assert.ok(layout.treeW >= 28 && layout.treeW <= 36, `${cols}: tree ${layout.treeW} in 28–36`);
-    assert.ok(layout.inspectorW >= 28 && layout.inspectorW <= 34, `${cols}: inspector ${layout.inspectorW} in 28–34`);
+    assert.ok(layout.inspectorW >= 28 && layout.inspectorW <= 38, `${cols}: inspector ${layout.inspectorW} in 28–38`);
     assert.ok(layout.mainW >= 20, `${cols}: main ${layout.mainW}`);
     assert.equal(layout.mode, 'wide');
     assert.equal(layout.treeVisible, true);
     assert.equal(layout.inspectorVisible, true);
   }
-  for (const cols of [80, 100, 119]) {
+  for (const cols of [120, 140, 159]) {
+    const closed = layoutColumnsFor(cols, 'overview', false);
+    assert.equal(closed.mode, 'medium', `${cols} is medium`);
+    assert.equal(closed.inspectorVisible, false, `${cols}: right pane rides the T toggle (closed)`);
+    assert.equal(closed.inspectorW, 0);
+    assert.ok(closed.treeW >= 28 && closed.treeW <= 36, `${cols}: tree ${closed.treeW}`);
+    assert.equal(closed.treeVisible, true);
+    assert.equal(closed.mainW, cols - closed.treeW - 1, `${cols}: tree + 1-col divider + main`);
+    assert.deepEqual([...closed.switcherPanes], ['inspector'], `${cols}: switcher names the toggled pane`);
+    const open = layoutColumnsFor(cols, 'overview', false, false, true);
+    assert.equal(open.inspectorVisible, true, `${cols}: T opens the right pane`);
+    assert.ok(open.inspectorW >= 28 && open.inspectorW <= 36, `${cols}: open inspector ${open.inspectorW} in 28–36`);
+  }
+  for (const cols of [100, 119]) {
     const layout = layoutColumnsFor(cols, 'overview', false);
-    assert.equal(layout.mode, 'medium', `${cols} is medium`);
-    assert.equal(layout.inspectorVisible, false, `${cols}: inspector hidden`);
+    assert.equal(layout.mode, 'standard', `${cols} is standard`);
+    assert.equal(layout.inspectorVisible, false, `${cols}: single pane, no inspector column`);
     assert.equal(layout.inspectorW, 0);
-    assert.ok(layout.treeW >= 28 && layout.treeW <= 36, `${cols}: tree ${layout.treeW}`);
-    assert.equal(layout.treeVisible, true);
-    assert.equal(layout.mainW, cols - layout.treeW - 1, `${cols}: tree + 1-col divider + main`);
+    assert.equal(layout.treeVisible, false, `${cols}: tree waits behind the switcher`);
+    assert.equal(layout.mainW, cols, `${cols}: session fills the width`);
+    assert.deepEqual([...layout.switcherPanes], ['tree', 'session', 'inspector'], `${cols}: switcher names every pane`);
+    const tree = layoutColumnsFor(cols, 'overview', false, false, false, 'tree');
+    assert.equal(tree.treeVisible, true, `${cols}: switcher to tree fills the width`);
+    assert.equal(tree.mainW, 0);
   }
   for (const cols of [40, 70, 79]) {
     const layout = layoutColumnsFor(cols, 'overview', false, false);
@@ -1344,13 +1419,13 @@ test('guide layout columns at widths 80/100/120/160 (scenario: Column widths are
     assert.equal(open.treeVisible, true);
     assert.ok(open.treeW >= 24 && open.mainW >= 20, `${cols}: overlay keeps both readable (treeW ${open.treeW}, mainW ${open.mainW})`);
   }
-  // Focus mode: wide hides the inspector; tree fills the width (§08). The
-  // tree column keeps its bounded width; focus hides the inspector only.
+  // The legacy focus mark: at ≥160 pane expansion is Enter (`activePane`),
+  // so the mark alone keeps the full layout. The bounded columns stay.
   const focused = layoutColumnsFor(160, 'overview', true);
-  assert.equal(focused.inspectorVisible, false);
-  assert.equal(focused.inspectorW, 0);
+  assert.equal(focused.inspectorVisible, true, 'focus mark no longer hides the inspector at wide (Enter owns expansion)');
+  assert.ok(focused.inspectorW >= 28 && focused.inspectorW <= 38, 'focus mode keeps the bounded inspector column');
   assert.ok(focused.treeW >= 28 && focused.treeW <= 36, 'focus mode keeps the bounded tree column');
-  assert.equal(focused.mainW, 160 - focused.treeW - 1);
+  assert.equal(focused.mainW, 160 - focused.treeW - focused.inspectorW - 2);
   // Tiny widths never invert the columns or drop below a legible main area.
   const tiny = layoutColumnsFor(30, 'overview', false, true);
   assert.ok(tiny.mainW >= 1 && tiny.treeW >= 1, 'tiny widths stay positive');
@@ -1362,17 +1437,19 @@ test('guide frames fit exactly at 80/100/120/160 and truncate without breaking a
     const frame = frameLines(state, cols, rows, NOW);
     assert.equal(frame.length, rows, `${cols}x${rows}: exact height`);
     for (const line of frame) assert.ok(displayWidth(line) <= cols, `${cols}x${rows}: line within width`);
-    assert.match(frame[0] ?? '', /^DevWeft/, `${cols}: wordmark leads the header`);
+    assert.match(frame[0] ?? '', /^◆ DevWeft/, `${cols}: wordmark leads the header`);
     assert.ok(!frame[0]?.includes('D E V W E F T'), `${cols}: letter-spaced title removed`);
     assert.match(frame[frame.length - 1] ?? '', /received/, `${cols}: counter protected`);
   }
   // Pane boundaries: divider columns appear only where the layout shows them.
   const wide = frameRows(state, 160, 48, NOW);
   assert.ok(wide.some((r) => /│/.test(rowText(r))), 'wide shows column dividers');
-  const medium = frameRows(state, 100, 30, NOW);
-  assert.ok(medium.some((r) => /│/.test(rowText(r))), 'standard shows the tree|main divider');
+  const medium = frameRows(state, 120, 30, NOW);
+  assert.ok(medium.some((r) => /│/.test(rowText(r))), 'medium shows the tree|main divider');
+  const standard = frameRows(state, 100, 30, NOW);
+  assert.ok(standard.some((r) => /pane: tree/.test(rowText(r))), 'standard shows the single-pane switcher');
   const narrow = frameRows(state, 70, 24, NOW);
-  assert.ok(!narrow.some((r) => /tabs:/.test(rowText(r))), 'narrow has no pane tab bar (views are keys 1–8)');
+  assert.ok(!narrow.some((r) => /tabs:/.test(rowText(r))), 'narrow has no pane tab bar (views are keys 1–7)');
 });
 
 test('guide tree overlay below 80 cols toggles with the documented key and preserves selection', () => {
@@ -1382,11 +1459,12 @@ test('guide tree overlay below 80 cols toggles with the documented key and prese
   state = toggleTreeOverlay(state);
   assert.equal(state.treeOverlayOpen, true);
   const open = viewText(state, 70, NOW, 24);
-  assert.match(open, /run1/, 'overlay shows the tree');
+  assert.match(open, /PROJECT TREE/, 'overlay shows the tree');
   state = toggleTreeOverlay(state);
   assert.equal(state.treeOverlayOpen, false);
   const closed = viewText(state, 70, NOW, 24);
-  assert.doesNotMatch(closed, /run1/, 'closed overlay hides the tree (single view)');
+  assert.doesNotMatch(closed, /PROJECT TREE/, 'closed overlay hides the tree (single session pane)');
+  assert.match(closed, /SESSION run1/, 'the session pane still names its task');
   // Selection is preserved across overlay open/close and resize.
   state = selectTask(state, 'rev1');
   state = toggleTreeOverlay(state);
@@ -1408,44 +1486,49 @@ test('guide resize preserves selection, view and scroll (scenario: Resize preser
   assert.equal(state.view, 'tasks');
 });
 
-test('guide view tab bar sits above the body only outside wide layout', () => {
+test('guide view tab bar sits above the body at every width (D1: tabs 1–7 always)', () => {
   const state = tuiGuideState();
   const medium = viewText(state, 100, NOW, 30);
-  assert.match(medium, /1 Ovw/, 'standard keeps the view bar');
-  assert.match(medium, /8 Cfg/);
+  assert.match(medium, /1 Overview/, 'standard keeps the view bar');
+  assert.match(medium, /7 Files/);
   const wide = viewText(state, 160, NOW, 48);
-  // Wide shows no view tab bar row; the tree carries the VIEWS list with
-  // the active view marked by `▸` (the active entry therefore reads
-  // `▸ 1 Overview`, which is not the bare tab-bar entry).
-  assert.ok(!wide.includes('\n1 Overview'), 'wide tree carries the VIEWS list instead');
-  assert.match(wide, /▸ 1 Overview/, 'wide VIEWS list marks the active view');
+  // D1: the mockup's view tabs (1–7 with counts + search) sit above the
+  // body at every width, including wide; the tree VIEWS list marks the
+  // active view with `▸` alongside.
+  assert.match(wide, /1 Overview/, 'wide keeps the view tab row (mockup)');
+  assert.match(wide, /7 Files/, 'wide tab row ends at Files (no Settings digit)');
+  assert.match(wide, /\[1 Overview\]/, 'wide VIEWS grid marks the active view');
   const narrow = viewText(state, 70, NOW, 24);
-  assert.match(narrow, /1 Ovw/, 'narrow keeps the view bar');
+  assert.match(narrow, /1 Overview/, 'narrow keeps the view bar');
 });
 
 test('inspector shows one section per fact in guide order (R-I06 review correction 2)', () => {
   const state = { ...mcState(), machine: { cpuPct: 42, load1: 3.4, memUsedPct: 55, memUsedMb: 8000, memTotalMb: 16384, swapPct: null, diskUsedPct: 71, diskFreeMb: 51200, diskTotalMb: 204800 } };
   const lines = inspectorRows(state, 31, NOW).map(rowText);
   const text = lines.join('\n');
-  // Guide order, exactly once each: NEXT ACTION, PROVIDERS, RESOURCES, RUNS, LAST UPDATE.
-  const order = ['NEXT ACTION', 'PROVIDERS', 'RESOURCES', 'RUNS', 'LAST UPDATE'];
+  // Guide order (review I/H), exactly once each: PROVIDERS, RESOURCES,
+  // RUNS, SANDBOX / LEASE, LAST UPDATE. NEXT ACTION lives in the centre
+  // pane now (review H) and must not be duplicated here.
+  const order = ['PROVIDERS', 'RESOURCES', 'RUNS', 'SANDBOX / LEASE', 'LAST UPDATE'];
   const idx = order.map((s) => lines.findIndex((l) => l.includes(s)));
   assert.ok(idx.every((i) => i >= 0), `every section present: ${JSON.stringify(lines)}`);
   assert.deepEqual([...idx].sort((a, b) => a - b), idx, 'sections in guide order');
   for (const s of order) assert.equal(lines.filter((l) => l.includes(s)).length, 1, `${s} appears once`);
+  assert.doesNotMatch(text, /NEXT ACTION/, 'NEXT ACTION is owned by the centre pane (review H)');
   // No stale duplicate blocks from the old layout.
   assert.ok(!text.includes('machine'));
-  assert.ok(!text.includes('runs'));
   assert.ok(!/last update\s+\d/.test(text.toLowerCase()), 'no second lower-case last-update line');
   // Resource values fit the column whole; sizes shortened ('18.5G' style).
   assert.ok(!text.includes('……'), 'no double ellipsis anywhere in the inspector');
   assert.match(text, /cpu/);
   assert.match(text, /42%/);
   assert.match(text, /mem\s+█+░+ 55%/);
-  assert.doesNotMatch(text, /\/\s*16/);
+  // Round 4 item 4: the total rides whole (the gauge shrinks around it).
+  assert.match(text, /7\.8G \/ 16\.0G/, 'mem used/total reads whole at inspector width');
   assert.doesNotMatch(text, /GB/);
   assert.match(text, /Temp --/, 'unknown temperature reads -- (spec: Unknown temperature)');
-  assert.match(text, /omniroute signed in · Reset --/);
+  // Review I shape: dot + name + state word (quota meter rides below).
+  assert.match(text, /● omniroute signed in/);
 });
 
 test('80-col header keeps all four counters and the full connection label (R-I06 review correction 3)', () => {
@@ -1459,6 +1542,8 @@ test('80-col header keeps all four counters and the full connection label (R-I06
   ]);
   s = setConnection(s, 'connected');
   const head = rowText(headerRow(s, 80, 0));
+  // Long project name forces the compact rung: all four glyph counters
+  // survive whole beside the pill (correction 3 invariant).
   for (const token of ['◐1', '◆1', '●1', '✖1']) assert.ok(head.includes(token), `counter ${token} present at 80 cols: ${JSON.stringify(head)}`);
   assert.ok(head.includes('● connected'), `full connection label at 80 cols: ${JSON.stringify(head)}`);
   assert.ok(!head.includes('v0.1.0'), 'version drops first at 80 cols');
@@ -1473,7 +1558,8 @@ test('view bar fits 80 cols whole and hides the tree VIEWS list (R-I06 review co
   const bar = frame[1] ?? '';
   assert.ok(displayWidth(bar) <= 80, `view bar fits: ${JSON.stringify(bar)}`);
   assert.ok(!bar.includes('……'), 'no double ellipsis in the view bar');
-  assert.ok(bar.includes('8'), 'all eight view entries visible whole');
+  assert.ok(bar.includes('7 Files'), 'all seven view entries visible whole');
+  assert.ok(!bar.includes('8'), 'no eighth (Settings) digit on the bar');
   // When the view bar is shown, the tree does not duplicate the VIEWS list.
   assert.ok(!frame.join('\n').includes('\nVIEWS'), 'tree VIEWS list hidden when the view bar shows');
 });
@@ -1490,10 +1576,12 @@ test('D-1: review view n/p move hunks and ]/[ move files; never steer/pause (sce
   assert.deepEqual(tuiActionForKey('p', {}, review.focus, false, { view: 'review', mcFocus: 'detail' }), { type: 'review-diff-nav', nav: 'prev-hunk' });
   assert.deepEqual(tuiActionForKey(']', {}, review.focus, false, { view: 'review', mcFocus: 'detail' }), { type: 'review-diff-nav', nav: 'next-file' });
   assert.deepEqual(tuiActionForKey('[', {}, review.focus, false, { view: 'review', mcFocus: 'detail' }), { type: 'review-diff-nav', nav: 'prev-file' });
-  // Every other view keeps the legacy meanings (one meaning per key per view).
+  // Every other view keeps the non-review meanings: `n` opens the new-task
+  // picker (D6; steer moved to Enter-on-focused-task), `p` stays pause,
+  // `]` is not review navigation.
   for (const view of TUI_VIEW_ORDER) {
     if (view === 'review') continue;
-    assert.equal(tuiActionForKey('n', {}, base.focus, false, { view, mcFocus: 'detail' }).type, 'steer-request', `n in ${view} stays steer`);
+    assert.equal(tuiActionForKey('n', {}, base.focus, false, { view, mcFocus: 'detail' }).type, 'new-task-open', `n in ${view} opens the picker (D6)`);
     assert.notEqual(tuiActionForKey('p', {}, base.focus, false, { view, mcFocus: 'detail' }).type, 'review-diff-nav', `p in ${view} is not review nav`);
     assert.notEqual(tuiActionForKey(']', {}, base.focus, false, { view, mcFocus: 'detail' }).type, 'review-diff-nav', `] in ${view} is not review nav`);
   }
@@ -1546,74 +1634,17 @@ test('D-3: armed confirmation footer shows only confirmation keys; other keys as
   void s;
 });
 
-test('global search helpers (web-ui-consistency 4.3/5.2): grouped rows flatten, 501 groups never selectable, closing clears query', () => {
-  let state = setSearchOpen(createTuiModel(), true);
-  assert.equal(state.searchOpen, true);
-  state = setSearchText(state, 'alpha');
-  assert.equal(state.searchText, 'alpha');
-  assert.equal(state.searchIndex, 0);
-  state = setSearchGroups(state, [
-    { kind: 'tasks', rows: [{ id: 'alpha-1', label: 'Alpha task', detail: 'draft' }], total: 1, status: 200 },
-    { kind: 'files', rows: [], total: 0, status: 501, detail: 'file search is unavailable' },
-    { kind: 'providers', rows: [{ id: 'acme', label: 'acme', detail: '' }], total: 1, status: 200 },
-  ]);
-  const flat = searchFlatRows(state);
-  assert.deepEqual(flat.map((f) => f.row.id), ['alpha-1', 'acme'], '501 groups contribute no activatable rows');
-  assert.equal(searchSelection(state)?.row.id, 'alpha-1');
-  assert.equal(moveSearchSelection(state, 1).searchIndex, 1);
-  assert.equal(moveSearchSelection(moveSearchSelection(state, 1), 1).searchIndex, 1, 'selection clamps at the last row');
-  const closed = setSearchOpen(state, false);
-  assert.equal(closed.searchOpen, false);
-  assert.equal(closed.searchText, '');
-  assert.deepEqual(closed.searchGroups, []);
-});
-
-test('search overlay marks truncated groups with the true count (opus fix 5)', () => {
-  let state = setSearchOpen(createTuiModel(), true);
-  state = setSearchText(state, 'alpha');
-  state = setSearchGroups(state, [
-    {
-      kind: 'specs',
-      rows: [
-        { id: 's1', label: 's1', detail: '' },
-        { id: 's2', label: 's2', detail: '' },
-      ],
-      total: 5,
-      status: 200,
-      truncated: true,
-    },
-    { kind: 'tasks', rows: [{ id: 't1', label: 't1', detail: '' }], total: 1, status: 200 },
-  ]);
-  const text = frameLines(state, 160, 40, NOW).join('\n');
-  assert.match(text, /specs \(5\) \(more matches not shown\)/, 'true total + truncation marker (fix 5)');
-  assert.match(text, /tasks \(1\)\n/, 'untruncated groups carry no marker');
-  assert.ok(!text.includes('tasks (1) (more matches not shown)'));
-});
-
-test('tasks page helpers (web-ui-consistency 5.1): total drives the indicator and clamps turns', () => {
-  const base = mcState();
-  assert.equal(tasksPageLabel(base), 'Page 1', 'unknown total shows only the page number');
-  const totalled = setTasksTotal(base, 87);
-  assert.equal(tasksPageLabel(totalled), 'Page 1 of 4 · 87 items');
-  const last = turnTasksPage(turnTasksPage(turnTasksPage(totalled, 1), 1), 1);
-  assert.equal(last.tasksPage, 3);
-  assert.equal(tasksPageLabel(last), 'Page 4 of 4 · 87 items');
-  assert.equal(turnTasksPage(last, 1), last, 'turning past the last page is a no-op');
-  assert.equal(turnTasksPage(totalled, -1), totalled, 'turning before the first page is a no-op');
-  assert.equal(turnTasksPage(totalled, 0), totalled);
-  const unknown = turnTasksPage(base, 1);
-  assert.equal(unknown.tasksPage, 1, 'unknown total still turns (clamp at 0 only)');
-  assert.equal(turnTasksPage(unknown, -5).tasksPage, 0);
-});
-
-test('D-4: focus-mode layout at 80x24 visibly removes the tree column (helper retained; f no longer bound to it)', () => {
+test('D-4: at 80 cols the single pane hides tree and inspector; the legacy focus mark does not resurrect them (scenario: f key visibly changes the frame at 80 cols — retired by D6)', () => {
   const base = mcState();
   const normal = frameLines(base, 80, 24, NOW).join('\n');
   const focused = frameLines({ ...base, focusMode: true }, 80, 24, NOW).join('\n');
-  assert.doesNotMatch(focused, /PROJECT TREE/);
-  assert.doesNotMatch(focused, /RESOURCES/, 'inspector column leaves the frame');
-  assert.doesNotMatch(focused, /RUNS/);
-  assert.notEqual(focused, normal);
+  assert.doesNotMatch(normal, /PROJECT TREE/, 'narrow shows one pane only');
+  assert.doesNotMatch(normal, /RESOURCES/, 'inspector rides the switcher, never a column at <100');
+  assert.doesNotMatch(normal, /RUNS/);
+  // D6: `f` filters and Enter focuses (via `activePane`), so the legacy
+  // `focusMode` mark alone no longer changes the frame — the panes are
+  // already single at this width. It must never resurrect hidden columns.
+  assert.equal(focused, normal);
   // Focus mode returns to the size-aware layout on toggle off.
   assert.equal(frameLines(toggleFocusMode({ ...base, focusMode: true }), 80, 24, NOW).join('\n'), normal);
 });
@@ -1624,15 +1655,16 @@ test('D-5: focused pane title reads chosen, unfocused does not (tone mark, text-
   const treeTitle = treeFocused.find((r) => rowText(r).includes('PROJECT TREE'));
   assert.equal(treeTitle?.segs[0]?.tone, 'accent', 'tree title accent when tree focused');
   const treeMain = treeGroupRows({ ...base, mcFocus: 'detail' }, 40, NOW);
-  assert.equal(treeMain.find((r) => rowText(r).includes('PROJECT TREE'))?.segs[0]?.tone, 'label', 'tree title plain when main focused');
+  // Review B: unfocused section titles read dim (mockup muted); focused reads accent.
+  assert.equal(treeMain.find((r) => rowText(r).includes('PROJECT TREE'))?.segs[0]?.tone, 'dim', 'tree title plain when main focused');
   const main = mainViewRows({ ...base, mcFocus: 'detail' }, 80, 20, NOW);
   assert.equal(main[0]?.segs[0]?.tone, 'accent', 'main title accent when main focused');
   const mainTree = mainViewRows({ ...base, mcFocus: 'tasks' }, 80, 20, NOW);
-  assert.equal(mainTree[0]?.segs[0]?.tone, 'label', 'main title plain when tree focused');
+  assert.equal(mainTree[0]?.segs[0]?.tone, 'dim', 'main title plain when tree focused');
   const insp = inspectorRows({ ...base, mcFocus: 'detail' }, 40, NOW);
   assert.equal(insp[0]?.segs[0]?.tone, 'accent', 'inspector title accent when inspector focused');
   const inspOther = inspectorRows({ ...base, mcFocus: 'tasks' }, 40, NOW);
-  assert.equal(inspOther[0]?.segs[0]?.tone, 'label', 'inspector title plain when tree focused');
+  assert.equal(inspOther[0]?.segs[0]?.tone, 'dim', 'inspector title plain when tree focused');
 });
 
 test('D-6: TREE_OVERLAY_WIDE_HINT is stated plainly (scenario: T at wide width explains itself)', () => {

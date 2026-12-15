@@ -15,7 +15,7 @@
   test `manifest.test.ts` covers every requirement's scenarios (AC-05 schema arm, AC-18, ECO-09 paths)
 - [x] 1.2 Schema-major refusal + `checkPackSchema` mirroring `checkProtocol` (ADR-034 precedent);
   tests: v2 refused unread, missing/non-integer refused at `schemaVersion`
-- [ ] 1.3 Semver/range module (strict `x.y.z`, bounded range grammar, core-range check against
+- [x] 1.3 Semver/range module (strict `x.y.z`, bounded range grammar, core-range check against
   `VERSION`); tests: malformed version/range, host exclusion, caret semantics (AC-05)
 - [x] 1.4 Closed kind enum + per-kind extras (`locale.baseId`, metadata-only
   `skill`/`integration`/`tool`); tests: unknown kind, locale overlay (AC-30 base)
@@ -69,3 +69,30 @@
 - Note: `npm run lint` currently reports 50 pre-existing errors under
   `tui/`, `mcp/`, `projectfiles/` on this base (none in `packs/`; the
   `packs/` tree lints clean). Unrelated to this slice.
+
+## Progress notes (R-Q01c slice, worker impl-pack-semver-13)
+
+- Built task 1.3 in `packages/devweft/src/packs/` (`semver.ts`, `semver.test.ts`,
+  plus `index.ts` exports and a `manifest.ts` predicate delegation): strict
+  `x.y.z` parse/compare (leading zeros refused), the bounded D4 grammar
+  (`>=`/`>`/`<=`/`<`/`=`/`==`/bare/`^`, ≤8 comparators, ≤512 chars),
+  `packVersionInRange` satisfaction, and `checkCoreCompatibility(range,
+  host = VERSION)` mirroring `checkProtocol` (ADR-034): a host-excluding or
+  unparseable range is refused naming the declared range and the host
+  version. Tests-first; targeted pack run green (39/39: 27 existing + 12
+  new), `npm run check` green (2694 pass / 0 fail / 29 skipped),
+  `npm run typecheck` clean, `oxlint` clean on `packs/`,
+  `openspec validate pack-manifest-and-compatibility --strict` passes.
+- Decisions within the slice: caret follows design D4 ("leftmost non-zero
+  component"): `^1.2.3` <2.0.0, `^0.2.3` <0.3.0, `^0.0.3` exact, `^0.0.0`
+  exact. Leading-zero components (`01.2.3`) are malformed (strict semver);
+  the manifest validator now delegates to this module so syntax and
+  satisfaction cannot drift. The host version is injectable for tests; the
+  default is the shipped `VERSION` (`0.1.0`), re-exported on the packs port.
+  Resolver/lock record (tasks 2.1/2.2) remain untouched.
+- Next step: task 2.1 resolver (bounded graph walk reusing
+  `packVersionInRange`/`parsePackRange`). Task 4.2 (`validate --all`) is the
+  archive-time gate (ADR-036) and stays for the architect's archive.
+- Note: `npm run lint` still reports pre-existing errors under `tui/`,
+  `mcp/`, `projectfiles/` on this base (none in `packs/`); the `packs/`
+  tree lints clean. Unrelated to this slice.

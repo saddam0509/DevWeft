@@ -8,6 +8,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Buffer } from 'node:buffer';
+import { isPackRange as isStrictPackRange, isPackVersion } from './semver.ts';
 
 /** Host-supported pack schema major: `schemaVersion: 1` packs are read; anything else is refused unread. */
 export const SUPPORTED_PACK_SCHEMA_MAJOR = 1;
@@ -51,7 +52,7 @@ export type PackModelUse = 'none' | 'eligible-only';
 
 export interface PackDependency {
   id: string;
-  /** Bounded semver range (design D4 grammar); satisfaction is checked by the resolver (task 2.1). */
+  /** Bounded semver range (design D4 grammar, semver.ts); satisfaction is checked by the resolver (task 2.1). */
   version: string;
   optional: boolean;
 }
@@ -141,7 +142,6 @@ const MAX_STRING_CHARS = 512;
 const MAX_PATH_CHARS = 512;
 const MAX_ARRAY_ENTRIES = 256;
 const MAX_ESTIMATED_MINUTES = 100800;
-const MAX_RANGE_COMPARATORS = 8;
 
 const ALLOWED_FIELDS = new Set([
   'schemaVersion',
@@ -169,8 +169,6 @@ const ALLOWED_FIELDS = new Set([
 /** Kinds whose activation stays with the existing plugin/skill contracts (design D2); v1 packs of these kinds are metadata only. */
 const METADATA_ONLY_KINDS = new Set<PackKind>(['skill', 'integration', 'tool']);
 
-const VERSION_RE = /^\d+\.\d+\.\d+$/;
-const RANGE_COMPARATOR_RE = /^(>=|<=|>|<|==|=|\^)?\d+\.\d+\.\d+$/;
 const ID_SEGMENT_RE = /^[a-z0-9][a-z0-9_-]*$/;
 const LANGUAGE_TAG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
@@ -190,16 +188,11 @@ function isNamespacedId(value: unknown): value is string {
 }
 
 /**
- * Bounded range grammar (design D4): whitespace-separated comparators, each an
- * optional `>=`/`>`/`<=`/`<`/`=`/`==`/`^` prefix on a strict `x.y.z` version.
- * Syntax only — satisfaction against a concrete version is tasks 1.3/2.1.
+ * Bounded range grammar (design D4): delegated to the strict semver module
+ * (task 1.3), which also owns satisfaction; the validator checks syntax here.
  */
 function isValidRange(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  if (trimmed === '' || trimmed.length > MAX_STRING_CHARS) return false;
-  const tokens = trimmed.split(/\s+/);
-  return tokens.length <= MAX_RANGE_COMPARATORS && tokens.every((t) => RANGE_COMPARATOR_RE.test(t));
+  return isStrictPackRange(value);
 }
 
 /** Pack-relative path: no absolute path, no `..` segment, no backslash, bounded length (design D6). */
@@ -305,7 +298,7 @@ export function validatePackManifest(
   }
 
   const version = input['version'];
-  if (!isBoundedNonEmptyString(version) || !VERSION_RE.test(version)) {
+  if (!isBoundedNonEmptyString(version) || !isPackVersion(version)) {
     fail(issues, 'version', 'version must be semver "x.y.z"');
   }
 

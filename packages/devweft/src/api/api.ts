@@ -23,6 +23,8 @@ import { serializeVaultKey, VaultError } from '../vault/index.ts';
 import { isSecretName } from '../projectfiles/index.ts';
 import type { VaultStatus } from '../vault/index.ts';
 import { admit } from './admit.ts';
+import { handleProviderAgentsRequest } from './provider-agents.ts';
+import type { ProviderAgentsSeam } from './provider-agents.ts';
 import { requireBearerToken } from './token.ts';
 import { ApiError } from './types.ts';
 import type {
@@ -425,11 +427,21 @@ export interface ConnectionTestSeam {
   }>;
 }
 
+/**
+ * Injected provider/agent registry seam (R-U02b, ADR-017/018/041): serve
+ * passes the catalogue-collision set, the sandbox floor, and the user
+ * config file the `allowedRunners` rewrite targets. The registry reads
+ * and writes go through the store directly (the api module owns the store
+ * port); the seam only carries controller-side facts. Absent ⇒ the
+ * registry routes answer 501 like other unwired seams.
+ */
+export type { ProviderAgentsSeam } from './provider-agents.ts';
+
 interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link';
 }
 
 const ROUTES: readonly Route[] = [
@@ -537,6 +549,26 @@ const ROUTES: readonly Route[] = [
   // Provider connection test (M9-03, ADR-041 decision 5): local scope; one
   // minimal list-models call through the injected tester seam.
   { method: 'POST', segments: ['v1', 'providers', ':id', 'test'], scope: 'local', kind: 'provider-test' },
+  // --- R-U02b provider/agent registry (ADR-017/018/041; DW-005/006/022) ---
+  // Reads are read-scope and store-backed (metadata only — no key material
+  // ever leaves on these routes); writes are local-scope and delegate to
+  // the registry handler, which applies the privileged-direction human
+  // gate (create/update/delete/enable human; disable local-only) after
+  // admission's Origin/CSRF check. Mutations append one audit event each.
+  { method: 'GET', segments: ['v1', 'providers'], scope: 'read', kind: 'provider-registry' },
+  { method: 'POST', segments: ['v1', 'providers'], scope: 'local', kind: 'provider-registry' },
+  { method: 'GET', segments: ['v1', 'providers', ':id'], scope: 'read', kind: 'provider-registry' },
+  { method: 'PUT', segments: ['v1', 'providers', ':id'], scope: 'local', kind: 'provider-registry' },
+  { method: 'DELETE', segments: ['v1', 'providers', ':id'], scope: 'local', kind: 'provider-registry' },
+  { method: 'POST', segments: ['v1', 'providers', ':id', 'enable'], scope: 'local', kind: 'provider-registry' },
+  { method: 'POST', segments: ['v1', 'providers', ':id', 'disable'], scope: 'local', kind: 'provider-registry' },
+  { method: 'GET', segments: ['v1', 'agents'], scope: 'read', kind: 'agent-registry' },
+  { method: 'POST', segments: ['v1', 'agents'], scope: 'local', kind: 'agent-registry' },
+  { method: 'GET', segments: ['v1', 'agents', ':id'], scope: 'read', kind: 'agent-registry' },
+  { method: 'PUT', segments: ['v1', 'agents', ':id'], scope: 'local', kind: 'agent-registry' },
+  { method: 'DELETE', segments: ['v1', 'agents', ':id'], scope: 'local', kind: 'agent-registry' },
+  { method: 'POST', segments: ['v1', 'agents', ':id', 'enable'], scope: 'local', kind: 'agent-registry' },
+  { method: 'POST', segments: ['v1', 'agents', ':id', 'disable'], scope: 'local', kind: 'agent-registry' },
   // Learning aids (M6-04, DW-021; ADR-017/018/025): reads are read-scope and
   // served from the injected controller-owned learning seam — the api module
   // opens no index and imports no learning module. The explain write is
@@ -870,6 +902,8 @@ interface ApiInternals {
   agentPlugins?: AgentPluginsSeam | undefined;
   /** Injected connection-test seam (M9-03); absent ⇒ route answers 501. */
   connectionTest?: ConnectionTestSeam | undefined;
+  /** Injected provider/agent registry seam (R-U02b); absent ⇒ routes answer 501. */
+  providerAgents?: ProviderAgentsSeam | undefined;
   /** Injected roles seam (M9-04); absent ⇒ roles routes answer 501. */
   roles?: RolesSeam | undefined;
   /** Injected recipes seam (M9-05); absent ⇒ recipe routes answer 501. */
@@ -914,7 +948,10 @@ const SEARCH_MAX_LIMIT = 50;
 
 type PageParse = { ok: true; limit: number; offset: number } | { ok: false; field: 'limit' | 'offset'; raw: string };
 
-function parsePageParams(url: URL, defaults: { limit: number; max: number }): PageParse {
+/** Shared paginated-list parser (R-U01b 1.1). Exported for the
+ *  provider/agent registry handlers, which page through the same
+ *  `{rows,total}` contract. */
+export function parsePageParams(url: URL, defaults: { limit: number; max: number }): PageParse {
   const limitRaw = url.searchParams.get('limit');
   const offsetRaw = url.searchParams.get('offset');
   let limit = defaults.limit;
@@ -937,8 +974,8 @@ function parsePageParams(url: URL, defaults: { limit: number; max: number }): Pa
 
 /** Slice a filtered array to one page; `total` is the pre-slice count.
  *  Non-array seam results degrade to an empty page (never a throw past
- *  the caller's 503 guard). */
-function paginate<T>(all: readonly T[] | unknown, limit: number, offset: number): { rows: T[]; total: number } {
+ *  the caller's 503 guard). Exported for the registry handlers. */
+export function paginate<T>(all: readonly T[] | unknown, limit: number, offset: number): { rows: T[]; total: number } {
   const list = Array.isArray(all) ? (all as readonly T[]) : [];
   return { rows: list.slice(offset, offset + limit), total: list.length };
 }
@@ -1217,7 +1254,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; projectFiles?: ProjectFilesSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1244,6 +1281,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     dashboard: options.dashboard,
     agentPlugins: options.agentPlugins,
     connectionTest: options.connectionTest,
+    providerAgents: options.providerAgents,
     roles: options.roles,
     recipes: options.recipes,
     taskTemplates: options.taskTemplates,
@@ -2814,6 +2852,53 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, result, redactor);
             } catch {
               writeEnvelope(res, 503, 'provider-test-unavailable', 'provider connection test unavailable', redactor);
+            }
+            return;
+          }
+          case 'provider-registry':
+          case 'agent-registry': {
+            // R-U02b registry (ADR-017/018/041): admission (Host → Origin
+            // → credential → scope) already ran — a foreign Origin is
+            // refused there, before the human gate here. Reads are
+            // store-backed metadata only; writes delegate to the registry
+            // handler, which applies the privileged-direction human gate
+            // and appends one audit event per successful mutation.
+            if (!internals.providerAgents) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            let body: Record<string, unknown> | null = null;
+            if (method !== 'GET') {
+              const raw = await readBody(req);
+              if (raw.trim() !== '') {
+                try {
+                  const parsed = JSON.parse(raw) as unknown;
+                  if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    body = parsed as Record<string, unknown>;
+                  } else {
+                    writeEnvelope(res, 400, 'bad-request', 'request body must be a JSON object', redactor);
+                    return;
+                  }
+                } catch {
+                  writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                  return;
+                }
+              }
+            }
+            const outcome = handleProviderAgentsRequest({
+              store: internals.store,
+              seam: internals.providerAgents,
+              method,
+              path: url.pathname,
+              query: url.searchParams.toString(),
+              principal,
+              scopes,
+              body,
+            });
+            if ('code' in outcome) {
+              writeEnvelope(res, outcome.status, outcome.code, outcome.message, redactor);
+            } else {
+              writeJson(res, outcome.status, outcome.body, redactor);
             }
             return;
           }

@@ -5,7 +5,9 @@
 // logged or returned. This is the ONLY network-making path in discovery.
 
 import { createLoopbackHttpProbe, isLoopbackProbeUrl, parseOpenAiModelIds, parseOllamaModels, KNOWN_ENV_KEYS } from './detect.ts';
-import type { ConnectionTestResult, DiscoveryPorts, HttpProbe } from './types.ts';
+import { createOutboundProbe } from './outbound-probe.ts';
+import type { OutboundProbe } from './outbound-probe.ts';
+import type { ConnectionTestResult, DiscoveryPorts, HttpProbe, HttpProbeResult } from './types.ts';
 
 /** Connection-test call timeout (ms). */
 export const TEST_TIMEOUT_MS = 10_000;
@@ -58,9 +60,29 @@ export const PROVIDER_BASE_URLS: Readonly<Record<string, string>> = {
  */
 export type KeyResolver = (keyId: string) => Promise<string | null> | string | null;
 
+/**
+ * A registered provider record's test-relevant slice (R-U02b, design §5):
+ * the stored base URL is probed only on this explicit test, and the bound
+ * vault key id travels with it — a cleared binding (null after a baseUrl
+ * change) means no key is resolved or sent.
+ */
+export interface RegisteredTestEndpoint {
+  baseUrl: string;
+  kind: 'known' | 'custom' | 'local' | string;
+  keyId: string | null;
+}
+
 export interface ConnectionTesterOptions {
   /** Vault seam (M9-01); absent ⇒ environment only. */
   resolveKey?: KeyResolver;
+  /**
+   * Resolve a provider id to its registered record (R-U02b). A truthy
+   * result wins over the catalogue/port resolution below, and suppresses
+   * the `PROVIDER_ENV_VARS` fallback for custom ids.
+   */
+  registeredEndpoint?: (providerId: string) => RegisteredTestEndpoint | null;
+  /** Outbound probe seam (R-U02b); defaults to the production outbound probe. */
+  outboundProbe?: OutboundProbe;
   /** HTTP probe seam; defaults to the loopback probe for local endpoints. */
   httpProbe?: HttpProbe;
   /** Environment for fallback keys (controller environment). */
@@ -135,16 +157,41 @@ export function resolveTestEndpoint(
 export function createConnectionTester(options: ConnectionTesterOptions): ConnectionTester {
   const now = options.now ?? Date.now;
   const loopbackProbe = createLoopbackHttpProbe();
+  const outbound = options.outboundProbe ?? createOutboundProbe();
 
-  async function resolveSecret(providerId: string, keyId?: string): Promise<string | null> {
-    if (keyId && options.resolveKey) {
+  /**
+   * Key resolution (R-U02b): a registered record's bound key (vault seam)
+   * is the only key for a custom id — no env fallback (design §5). For
+   * catalogue ids the historical order stands: explicit keyId → vault,
+   * then `PROVIDER_ENV_VARS` environment fallback.
+   */
+  async function resolveSecret(
+    providerId: string,
+    keyId: string | undefined,
+    registered: RegisteredTestEndpoint | null,
+  ): Promise<string | null> {
+    if (registered !== null) {
+      if (registered.kind === 'custom') {
+        if (registered.keyId && options.resolveKey) {
+          const secret = await options.resolveKey(registered.keyId);
+          return typeof secret === 'string' && secret.length > 0 ? secret : null;
+        }
+        return null;
+      }
+      if (registered.keyId && options.resolveKey) {
+        const secret = await options.resolveKey(registered.keyId);
+        if (typeof secret === 'string' && secret.length > 0) return secret;
+      }
+    } else if (keyId && options.resolveKey) {
       const secret = await options.resolveKey(keyId);
       if (typeof secret === 'string' && secret.length > 0) return secret;
     }
-    const variable = PROVIDER_ENV_VARS[providerId.trim().toLowerCase()];
-    if (variable) {
-      const v = options.env[variable];
-      if (typeof v === 'string' && v.length > 0) return v;
+    if (registered === null) {
+      const variable = PROVIDER_ENV_VARS[providerId.trim().toLowerCase()];
+      if (variable) {
+        const v = options.env[variable];
+        if (typeof v === 'string' && v.length > 0) return v;
+      }
     }
     return null;
   }
@@ -153,11 +200,25 @@ export function createConnectionTester(options: ConnectionTesterOptions): Connec
     async test(input) {
       const checkedAt = new Date(now()).toISOString();
       const providerId = input.providerId;
-      const endpoint = resolveTestEndpoint(providerId, {
-        ports: options.ports,
-        gatewayBaseUrl: options.gatewayBaseUrl ?? null,
-        discoveredEndpoints: options.discoveredEndpoints,
-      });
+      // R-U02b: a registered record's stored base URL wins over the
+      // catalogue/port map, and is contacted only here — on this explicit
+      // test. custom/known go through the outbound probe (or the injected
+      // seam in tests); local goes through the loopback probe.
+      const registered = options.registeredEndpoint?.(providerId) ?? null;
+      // A base URL already ending in `/v1` takes `/models`; otherwise the
+      // OpenAI-compatible `/v1/models` suffix is appended.
+      const registeredBase = registered !== null ? registered.baseUrl.replace(/\/$/, '') : null;
+      const endpoint: ResolvedEndpoint | null = registered !== null
+        ? {
+            base: registeredBase as string,
+            path: /(^|\/)v1$/.test(registeredBase as string) ? '/models' : '/v1/models',
+            kind: registered.kind === 'local' ? 'gateway' : 'provider',
+          }
+        : resolveTestEndpoint(providerId, {
+            ports: options.ports,
+            gatewayBaseUrl: options.gatewayBaseUrl ?? null,
+            discoveredEndpoints: options.discoveredEndpoints,
+          });
       if (!endpoint) {
         return {
           ok: false,
@@ -166,15 +227,28 @@ export function createConnectionTester(options: ConnectionTesterOptions): Connec
           checkedAt,
         };
       }
-      const secret = await resolveSecret(providerId, input.keyId);
+      const secret = await resolveSecret(providerId, input.keyId, registered);
       const headers: Record<string, string> = secret ? { authorization: `Bearer ${secret}` } : {};
       const url = `${endpoint.base.replace(/\/$/, '')}${endpoint.path}`;
       const started = now();
-      // Local endpoints go through the loopback probe (127.0.0.1 only);
-      // hosted providers use the injected probe (production: fetch seam).
-      const probe: HttpProbe = endpoint.kind === 'provider' && options.httpProbe ? options.httpProbe : isLoopbackProbeUrl(endpoint.base) ? loopbackProbe : (options.httpProbe ?? loopbackProbe);
-      const res = await probe.getJson(url, { timeoutMs: TEST_TIMEOUT_MS, headers });
+      let res: HttpProbeResult | { status: 0; body: null; detail: string } | null;
+      if (registered !== null) {
+        res = registered.kind === 'local'
+          ? await loopbackProbe.getJson(url, { timeoutMs: TEST_TIMEOUT_MS, headers })
+          : await outbound.getJson(url, { timeoutMs: TEST_TIMEOUT_MS, headers, kind: registered.kind });
+      } else {
+        // Local endpoints go through the loopback probe (127.0.0.1 only);
+        // hosted providers use the injected probe (production: fetch seam).
+        const probe: HttpProbe = endpoint.kind === 'provider' && options.httpProbe ? options.httpProbe : isLoopbackProbeUrl(endpoint.base) ? loopbackProbe : (options.httpProbe ?? loopbackProbe);
+        res = await probe.getJson(url, { timeoutMs: TEST_TIMEOUT_MS, headers });
+      }
       const elapsed = Math.max(0, Math.round(now() - started));
+      if (res !== null && res.status === 0 && 'detail' in res) {
+        // Outbound policy refusal (design §5): the detail names the
+        // address class only — never a key or response content.
+        const detail = (res as { detail: string }).detail;
+        return { ok: false, latencyMs: null, detail, checkedAt };
+      }
       if (!res) {
         return { ok: false, latencyMs: null, detail: 'Could not reach the endpoint (connection refused or timed out).', checkedAt };
       }

@@ -154,6 +154,26 @@ test('an existing invalid file is refused rather than overwritten', () => {
   });
 });
 
+// R-U02b re-review item 1: the per-entry attested origin round-trips
+// through write + load, and a malformed stamp is refused naming the field.
+test('attestedOrigin round-trips and malformed values are refused (re-review item 1)', () => {
+  withHome((_dir, path) => {
+    const res = appendOverlayEntry(path, validEntry({ attestedOrigin: 'https://api.acme.example' }), CONFIRMATION, AT);
+    assert.equal(res.ok, true);
+    if (!res.ok) return;
+    assert.equal(res.entry.attestedOrigin, 'https://api.acme.example');
+    const loaded = loadReviewedOverlay(path);
+    assert.equal(loaded.refused, undefined);
+    assert.equal(loaded.entries[0]?.attestedOrigin, 'https://api.acme.example');
+
+    const before = readFileSync(path, 'utf8');
+    const bad = appendOverlayEntry(path, validEntry({ model: 'x', attestedOrigin: 'not an origin' }), CONFIRMATION, AT);
+    assert.equal(bad.ok, false);
+    if (!bad.ok) assert.match(bad.reason, /attestedOrigin/);
+    assert.equal(readFileSync(path, 'utf8'), before, 'malformed stamp writes nothing');
+  });
+});
+
 test('unknown entry keys are refused', () => {
   withHome((_dir, path) => {
     const entry = { ...validEntry(), bogus: 1 } as unknown as ReviewedOverlayEntry;

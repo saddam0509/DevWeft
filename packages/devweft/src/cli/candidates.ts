@@ -32,7 +32,22 @@ import type { RankContext } from '../ranking/index.ts';
 export const GATEWAY_PROVIDER_NAME = 'omniroute';
 export const LISTING_FAILED_EVENT = 'listing-failed';
 
-export type ListingEvidenceSource = 'runner' | 'gateway' | 'overlay';
+/** R-U02b: one `candidates-disabled` event per build when any candidate's provider is registry-disabled. */
+export const BUILD_DISABLED_EVENT = 'candidates-disabled';
+/** R-U02b: one `provider-attestation-stale` event per build when a reviewed-overlay attestation is dropped for an origin mismatch. */
+export const PROVIDER_ATTESTATION_STALE_EVENT = 'provider-attestation-stale';
+
+/** Current origin (`scheme://host[:port]`) of a registered base URL, or null when unparseable. */
+function originOf(baseUrl: string | null): string | null {
+  if (baseUrl === null) return null;
+  try {
+    return new URL(baseUrl).origin;
+  } catch {
+    return null;
+  }
+}
+
+export type ListingEvidenceSource = 'runner' | 'gateway' | 'overlay' | 'custom';
 
 export interface BuiltCandidate extends Candidate {
   /**
@@ -53,9 +68,10 @@ export interface BuiltCandidate extends Candidate {
 }
 
 export interface CandidateBuildEvent {
-  kind: typeof LISTING_FAILED_EVENT;
+  kind: string;
   source: 'runner' | 'gateway';
   error: string;
+  provider?: string;
 }
 
 export interface BuildCandidatesResult {
@@ -148,10 +164,65 @@ export async function buildCandidates(
   // access/training) the file value wins over stored layers; stored evidence
   // fills only unstated fields, and listing carries source `overlay`. An entry
   // without cost leaves the price unknown (fail-closed).
+  // R-U02b registry joins (design §2/§5): a disabled provider's candidates
+  // are withheld (`providerDisabled`); a reviewed-overlay attestation joins
+  // only while the provider's CURRENT origin still equals the origin it was
+  // attested at. Re-review item 1: that origin is recorded PER ENTRY
+  // (`entry.attestedOrigin`, stamped by serve at write time) — a single
+  // per-provider stamp let attesting model B at a new origin resurrect
+  // model A's stale 0/0 at that origin. The provider-row `attestedOrigin`
+  // remains the fallback for entries written before per-entry stamping
+  // (independently of key binding — borrowing `keyOrigin` here was a
+  // free-only bypass: after a `baseUrl` change unbinds the key, `keyOrigin`
+  // is null and a null origin must NEVER match). A provider with no
+  // registered row joins attestations unchanged (pre-registry behaviour);
+  // a registered row with neither stamp drops the attestation and reports
+  // it stale once per build.
+  const registryById = new Map(store.listProviders().map((p) => [p.id, p] as const));
+  let attestationStaleEmitted = false;
+  const attestationMatches = (entry: ReviewedOverlayEntry): boolean => {
+    const row = registryById.get(entry.provider);
+    if (!row) return true;
+    const currentOrigin = originOf(row.baseUrl);
+    if (entry.attestedOrigin !== undefined) {
+      return currentOrigin === entry.attestedOrigin;
+    }
+    if (row.attestedOrigin === null) return false;
+    return currentOrigin === row.attestedOrigin;
+  };
+  const attestationDroppedFor = (provider: string): void => {
+    if (attestationStaleEmitted) return;
+    attestationStaleEmitted = true;
+    events.push({ kind: PROVIDER_ATTESTATION_STALE_EVENT, source: 'runner', error: `attestation for provider ${provider} no longer matches its current origin`, provider });
+  };
+
   const reviewByKey = new Map<string, ReviewedOverlayEntry>();
   for (const entry of options?.reviewOverlayEntries ?? []) {
+    if (!attestationMatches(entry)) {
+      attestationDroppedFor(entry.provider);
+      continue;
+    }
     reviewByKey.set(keyOf(entry.provider, entry.model), entry);
   }
+  const disabledProviders = new Set(
+    store.listProviders({ enabled: false }).map((p) => p.id),
+  );
+  // R-U02b owner-declared custom models (design §5): unpriced listing
+  // evidence with source `custom`. A declared model is LISTED (visible)
+  // but carries no cost — price class `unknown` — so under free-only it
+  // stays ineligible (`spend-unknown`) until owner-attested. Runner/
+  // gateway/overlay listing evidence still wins where it exists.
+  const customModelKeys = new Set(
+    store.listProviders().flatMap((p) => store.listCustomModels(p.id).map((m) => keyOf(p.id, m.model))),
+  );
+  const disabledJoin = (provider: string): { providerDisabled?: true } =>
+    disabledProviders.has(provider) ? { providerDisabled: true } : {};
+  let disabledEventSeen = false;
+  const noteDisabled = (provider: string): void => {
+    if (disabledEventSeen || !disabledProviders.has(provider)) return;
+    disabledEventSeen = true;
+    events.push({ kind: BUILD_DISABLED_EVENT, source: 'runner', error: `provider ${provider} is disabled; its candidates are withheld`, provider });
+  };
   const reviewEvidenceFor = (provider: string, model: string): ModelEntry | undefined => {
     const review = reviewByKey.get(keyOf(provider, model));
     if (!review) return undefined;
@@ -197,6 +268,7 @@ export async function buildCandidates(
     // reached the controller as a stored overlay row or as startup-loaded
     // reviewed-file evidence (M8-05).
     if (overlayByKey.has(key) || reviewByKey.has(key)) return { listed: true, source: 'overlay' };
+    if (customModelKeys.has(key)) return { listed: true, source: 'custom' };
     return { listed: false };
   };
 
@@ -285,9 +357,20 @@ export async function buildCandidates(
       } catch {
         members = undefined;
       }
+      // R-U02b: a registry-disabled member never routes (withheld before
+      // the route resolves, exactly like a directly disabled provider).
+      const routeMembers = members === undefined
+        ? undefined
+        : members.filter((member) => {
+            if (disabledProviders.has(member.provider)) {
+              noteDisabled(member.provider);
+              return false;
+            }
+            return true;
+          });
       // Member evidence joins the stored catalogue/overlay with the
       // member's account state, exactly as a direct candidate would.
-      const memberEvidence = (members ?? []).flatMap((member) => {
+      const memberEvidence = (routeMembers ?? []).flatMap((member) => {
         const evidence = evidenceFor(member.provider, member.model);
         const memberAccount = accountForProvider(member.provider);
         return [{ member, evidence, account: memberAccount }];
@@ -297,12 +380,14 @@ export async function buildCandidates(
         liveListing: memberEvidence.flatMap((m) => m.evidence.liveListing ?? []),
         overlay: memberEvidence.flatMap((m) => m.evidence.overlay ?? []),
       };
-      const result = resolveGatewayRoute({ alias: model, members }, combined, ctx);
+      const result = resolveGatewayRoute({ alias: model, members: routeMembers }, combined, ctx);
+      noteDisabled(provider);
       const aliasCandidate: BuiltCandidate = {
         provider,
         model,
         entry: {},
         listed: result.eligible,
+        ...disabledJoin(provider),
         ...(result.eligible ? { listingSource: 'gateway' as const } : {}),
         gatewayRoute: {
           alias: result.alias,
@@ -366,11 +451,13 @@ export async function buildCandidates(
       evidenceFor(provider, model),
     );
     const decision = listingDecisionFor(provider, model);
+    noteDisabled(resolved.provider);
     const candidate: BuiltCandidate = {
       provider: resolved.provider,
       model: resolved.model,
       entry: resolved.entry,
       listed: resolved.listed,
+      ...disabledJoin(resolved.provider),
       ...(resolved.overlay ? { overlay: resolved.overlay } : {}),
       ...(resolved.account ? { account: resolved.account } : {}),
       ...(decision.listed ? { listingSource: decision.source } : {}),

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openStore, LATEST_SCHEMA_VERSION } from './index.ts';
+import { openStore, LATEST_SCHEMA_VERSION, MIGRATIONS } from './index.ts';
 import type { Store } from './index.ts';
 
 function tmpDir(): string {
@@ -24,10 +24,11 @@ test('fresh database migrates to the latest version (scenario: Fresh database mi
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all();
-      // Fresh files apply the full shipped chain [1, 2] (M1-04b added version 2).
+      // Fresh files apply the full shipped chain [1..19]: v17 (R-U03b
+      // task-openspec-sync) + v18/v19 (R-U02b provider-and-agent-management).
       assert.deepEqual(
         versions.map((r) => r.version),
-        Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1),
+        MIGRATIONS.map((m) => m.version),
       );
       assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
       const tables = raw
@@ -56,7 +57,7 @@ test('reopening an up-to-date database is a no-op (scenario: Reopening an up-to-
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const n = raw.prepare('SELECT count(*) n FROM schema_version').get()?.n;
-      assert.equal(n, LATEST_SCHEMA_VERSION);
+      assert.equal(n, MIGRATIONS.length);
     } finally {
       raw.close();
     }
@@ -84,8 +85,8 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
   try {
     const file = join(dir, 'devweft.db');
     const store: Store = openStore(file);
-    assert.equal(store.schemaVersion(), LATEST_SCHEMA_VERSION);
-    assert.equal(LATEST_SCHEMA_VERSION, 17);
+    assert.equal(store.schemaVersion(), 19);
+    assert.equal(LATEST_SCHEMA_VERSION, 19);
     store.insertTask({
       id: 'ctx1',
       projectId: 'p1',
@@ -149,7 +150,7 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
     raw.prepare('INSERT INTO tasks(id, project_id, objective, acceptance_criteria, status, attempt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('old1', 'p1', 'o', 'a', 'draft', 0, 1, 1);
     raw.close();
     const upgraded = openStore(oldFile);
-    assert.equal(upgraded.schemaVersion(), LATEST_SCHEMA_VERSION);
+    assert.equal(upgraded.schemaVersion(), 19);
     assert.equal(upgraded.getTask('old1')?.role, 'worker', 'pre-migration rows backfill the worker default');
     assert.equal(upgraded.getTask('old1')?.minContext, null);
     // Migration 17: pre-link rows read back as standalone (null link).

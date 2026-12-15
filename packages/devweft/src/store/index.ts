@@ -9,7 +9,7 @@
 import { openStore as openStoreImpl } from './store.ts';
 import type { Store as StoreImpl } from './store.ts';
 
-export { LATEST_SCHEMA_VERSION } from './store.ts';
+export { LATEST_SCHEMA_VERSION, MIGRATIONS } from './store.ts';
 export { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from './store.ts';
 export { MigrationError, StaleTokenError, StoreError, REMOTE_SCOPES } from './types.ts';
 export type {
@@ -20,6 +20,18 @@ export type {
   InsertVaultKeyInput,
   StoredVaultKey,
   UpdateVaultKeyInput,
+  // --- R-U02b provider/agent registry (migration 18; v17 is R-U03b's) ---
+  AgentRecordKind,
+  AgentRecordUpdate,
+  InsertAgentInput,
+  InsertProviderInput,
+  ProviderRecordKind,
+  ProviderRecordUpdate,
+  ProviderReferenceCounts,
+  RegistryEnabledFilter,
+  StoredAgentRecord,
+  StoredCustomModel,
+  StoredProviderRecord,
   // --- M7-03 remote access (migration 11) ---
   AddRemoteSessionInput,
   StoredPairingCode,

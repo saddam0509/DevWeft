@@ -306,3 +306,48 @@ test('high-merit but ineligible model stays ineligible', () => {
   const x = ctx({ project: { trainingConsent: false, deny: ['acme/tool-1'] } });
   assert.deepEqual(reasons(c, x), ['denied']);
 });
+
+// --- R-U02b provider-disabled gate (ADR-021 extension, design §2) ---
+
+test('disabled provider reports exactly [provider-disabled] when otherwise eligible (scenario: Otherwise-eligible model on a disabled provider is withheld)', () => {
+  const c = live(freeToolEntry, { providerDisabled: true });
+  assert.deepEqual(eligible(c, ctx()), { eligible: false, reasons: ['provider-disabled'] });
+});
+
+test('provider-disabled sits after signed-out in canonical order (scenario: Disabled provider reports provider-disabled in position)', () => {
+  const c = live(freeToolEntry, { providerDisabled: true, account: { signedIn: false } });
+  assert.deepEqual(reasons(c, ctx()), ['signed-out', 'provider-disabled']);
+});
+
+test('provider-disabled absent means ordinary evaluation (scenario: Re-enabled provider evaluates normally again)', () => {
+  const c = live(freeToolEntry, { providerDisabled: false });
+  assert.deepEqual(eligible(c, ctx()), { eligible: true, reasons: [] });
+  const enabled = live(freeToolEntry);
+  assert.deepEqual(eligible(enabled, ctx()), { eligible: true, reasons: [] });
+});
+
+test('recovery never moves work to a disabled provider (scenario: Recovery never moves work to a disabled provider)', () => {
+  const failed = { provider: 'acme' };
+  const disabledOther = live(freeToolEntry, { provider: 'otherco', model: 'tool-9', providerDisabled: true });
+  const enabledOther = live(freeToolEntry, { provider: 'thirdco', model: 'tool-3' });
+  const rec = recoveryCandidates(failed, [disabledOther, enabledOther], ctx());
+  assert.deepEqual(rec, [enabledOther]);
+});
+
+test('all applicable reasons are reported together with provider-disabled in position (scenario: All applicable reasons reported together)', () => {
+  const c = live(paidToolEntry, {
+    providerDisabled: true,
+    listed: false,
+    account: { signedIn: false },
+    overlay: { access: 'mystery', trainsOnPrompts: true },
+  });
+  const x = ctx({ project: { trainingConsent: false, deny: [] } });
+  assert.deepEqual(reasons(c, x), [
+    'access-unverified',
+    'not-listed',
+    'spend-paid',
+    'training-consent-missing',
+    'signed-out',
+    'provider-disabled',
+  ]);
+});

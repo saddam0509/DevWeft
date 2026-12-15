@@ -26,6 +26,8 @@ export interface AgentsViewProps {
   history?: ReactNode;
   /** R-N02 full leadership section (holder/epoch/history/editor); falls back to the dashboard lease line. */
   leadership?: ReactNode;
+  /** R-U02b registered-agent registry section (kind/state/kebab actions). */
+  registry?: ReactNode;
 }
 
 function when(value: string | number | null | undefined, now: number): ReactNode {
@@ -107,6 +109,7 @@ export function AgentsView(p: AgentsViewProps): ReactElement {
             h('td', { 'data-label': 'Reason', className: 'agents-reason' }, text(r.reason)))));
   }
   out.push(entry('run', 'agents-running', 'Running workers', workers));
+  if (p.registry) out.push(h('div', { key: 'registry' }, p.registry));
   if (p.history) out.push(h('div', { key: 'hist' }, p.history));
   out.push(entry('inc', 'agents-incidents', 'Recent stalls, crashes and escalations', incidents));
   return h('section', { className: 'agents-page', 'aria-labelledby': 'agents-heading' }, out);

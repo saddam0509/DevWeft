@@ -121,6 +121,21 @@ export interface AgentCliDefinition {
   id: string;
   /** CLI binary name (or absolute path for tests). */
   command: string;
+  /**
+   * R-U02b review item 5: the sandbox level this agent declares. Dispatch
+   * runs at the stronger of this and the configured floor per start —
+   * never weaker than either. Absent ⇒ the floor (or the caller's level)
+   * applies unchanged. Only registered agents carry one.
+   */
+  sandboxLevel?: SandboxLevel;
+  /**
+   * R-U02b review item 4: `true` for a registered `custom-cli` agent whose
+   * executable must pass the owner-uid / mode / parent-directory trust
+   * checks at every start (re-run then, not only at registration — the
+   * file or its parent may have changed since). Absent ⇒ built-in
+   * definitions (opencode etc.), unchecked here.
+   */
+  executableTrust?: boolean;
   /** Headless invocation arguments (never `--worktree`, never `--auto`). */
   buildArgs(input: { model: string; title: string; prompt: string }): string[];
   /** argv for the version probe. */
@@ -257,6 +272,77 @@ export function opencodeDefinition(): AgentCliDefinition {
     // could hand work to that unsandboxed service over the shared network.
     maskedHomeFiles: [{ base: 'state', rel: 'opencode/service.json' }],
   };
+}
+
+/**
+ * R-U02b (UF-08, design §1/§5): build an `AgentCliDefinition` from a
+ * registered `custom-cli` agent record. The stored argv template is the
+ * headless invocation: `command` is the absolute executable, `buildArgs`
+ * returns the template's remaining argv with the task prompt appended as
+ * the final argument (the same shape the process adapter uses for
+ * `opencode run …`), spawned `shell: false` by the sandbox path — there
+ * is no other start path. Template placeholders are NOT substituted: the
+ * recorded argv is literal. Version gating is lenient by design (any
+ * parsable first-line version is in range) — a custom CLI is
+ * owner-registered, not DevWeft-tested; the disable gate, sandbox level
+ * and lease fencing still apply in full.
+ */
+export function customCliDefinition(id: string, command: readonly string[]): AgentCliDefinition {
+  const [executable, ...rest] = command;
+  if (executable === undefined || executable === '') {
+    throw new Error(`customCliDefinition: agent "${id}" has no executable`);
+  }
+  return {
+    id,
+    command: executable,
+    executableTrust: true,
+    buildArgs: ({ prompt }) => [...rest, prompt],
+    versionArgs: ['--version'],
+    versionOutput: (output) => {
+      const m = /\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?/.exec(output);
+      return m === null ? null : m[0];
+    },
+    testedRange: '>=0.0.0',
+  };
+}
+
+/**
+ * R-U02b review item 4: re-run the registration trust checks at start.
+ * The realpath's file must exist, be owned by the current user OR by
+ * root (uid 0 — re-review item 5: system installs such as
+ * `/usr/local/bin/claude` are root-owned 0755, and discovered built-ins
+ * go through this same check) and not group/world-writable; its parent
+ * directory must likewise be current-user- or root-owned and not
+ * group/world-writable. Returns a refusal reason naming the failed
+ * check, or `null` when the executable still passes. Exported for
+ * tests; the seam (`options.executableCheck`) overrides it in tests.
+ */
+export function checkExecutableTrust(path: string): string | null {
+  let real: string;
+  try {
+    real = realpathSync(path);
+  } catch {
+    return `executable "${path}" does not resolve`;
+  }
+  let st: Stats;
+  let parent: Stats;
+  try {
+    st = lstatSync(real);
+    parent = lstatSync(dirname(real));
+  } catch {
+    return `executable "${path}" cannot be inspected`;
+  }
+  if (!st.isFile()) return `executable "${path}" is not a regular file`;
+  if ((st.mode & 0o022) !== 0) return `executable "${path}" is group- or world-writable`;
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+  // Re-review item 5: owner uid ∈ {process uid, 0} — a root-owned 0755
+  // system binary (or one under a root-owned parent) is trusted; any
+  // OTHER user's uid is not. The writable checks above/below still apply
+  // in full regardless of owner.
+  if (uid !== null && st.uid !== uid && st.uid !== 0) return `executable "${path}" is not owned by the current user or root`;
+  if ((parent.mode & 0o022) !== 0) return `executable "${path}" sits in a group- or world-writable directory`;
+  if (uid !== null && parent.uid !== uid && parent.uid !== 0) return `executable "${path}" sits in a directory owned by another user`;
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1117,6 +1203,47 @@ export interface ProcessBackendOptions {
   definitions?: AgentCliDefinition[];
   /** Definition used when start does not name one. Default: first definition. */
   defaultDefinitionId?: string;
+  /**
+   * R-U02b disabled-agent gate (design §2): consulted on every start with
+   * the resolved definition id and the leased candidate. Returning
+   * `true` refuses the start with `StartRefusedError('agent-disabled…')`
+   * BEFORE any state change — no process starts, the lease is untouched,
+   * and the caller records `attempt-refused {reason:'agent-disabled'}`.
+   * Absent ⇒ no gate (pre-registry behaviour). The gate never kills a
+   * running process: it runs only at start.
+   */
+  isAgentDisabled?: (definitionId: string, candidate: Candidate) => boolean;
+  /**
+   * R-U02b live registry definitions: consulted on every `start` (and
+   * `versionCheck`) so a custom-cli/discovered agent registered or
+   * edited while serve runs is launchable without a restart. When
+   * present it REPLACES the static `definitions` list for resolution;
+   * the default-definition rule stays (`defaultDefinitionId`, else the
+   * first). A start naming a definition the provider no longer returns
+   * refuses `unknown agent-CLI definition` — never a stale launch.
+   */
+  definitionsProvider?: () => readonly AgentCliDefinition[];
+  /**
+   * R-U02b review item 5: the configured sandbox floor. A definition may
+   * declare its own `sandboxLevel`; dispatch uses the STRONGER of the
+   * two per start, never weaker than this floor. No config key exists for
+   * a floor today (only `sandboxToolchainPaths`), so serve passes the
+   * existing sandbox default (the serve-selected dispatch level) as the
+   * floor — see `serve.ts`'s providerAgents wiring note.
+   */
+  sandboxFloor?: SandboxLevel;
+  /**
+   * R-U02b review item 4: executable trust re-check seam, consulted at
+   * every `start` for definitions marked `executableTrust`. Returns a
+   * refusal reason or `null`. Default: `checkExecutableTrust` (real fs).
+   * A refusal throws `StartRefusedError('agent-executable-untrusted…')`
+   * before any state change; when `onExecutableUntrusted` is wired the
+   * backend first reports it there (the dispatcher appends the audited
+   * `attempt-refused` event — the backend itself holds no store).
+   */
+  executableCheck?: (path: string) => string | null;
+  /** Audit sink for an executable-trust refusal (review item 4). */
+  onExecutableUntrusted?: (input: { taskId: string; agentId: string; reason: string }) => void;
   /** Ordinary account variables keyed by account id; never registered with the redactor. */
   accountEnv?: Record<string, Record<string, string>>;
   /**
@@ -1183,15 +1310,22 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
   const sandbox = options.sandbox;
   const controller = options.controller;
   const logger = options.logger;
-  const defs = options.definitions ?? [opencodeDefinition()];
-  const defaultDef = defs.find((d) => d.id === options.defaultDefinitionId) ?? defs[0];
+  const staticDefs = options.definitions ?? [opencodeDefinition()];
+  // R-U02b: live registry definitions win per start when a provider is
+  // wired; the static list remains the fallback/default source.
+  const currentDefs = (): readonly AgentCliDefinition[] =>
+    (options.definitionsProvider !== undefined ? options.definitionsProvider() : staticDefs);
+  const defaultDef = currentDefs().find((d) => d.id === options.defaultDefinitionId) ?? currentDefs()[0];
   if (!defaultDef) throw new Error('at least one agent-CLI definition is required');
   const resolvedDefaultDef: AgentCliDefinition = defaultDef;
   const parentEnv = options.parentEnv ?? process.env;
   const live = new Map<ExecutionHandle, LiveHandle>();
 
   function definitionFor(id?: string): AgentCliDefinition {
-    if (id === undefined) return resolvedDefaultDef;
+    const defs = currentDefs();
+    if (id === undefined) {
+      return defs.find((d) => d.id === options.defaultDefinitionId) ?? defs[0] ?? resolvedDefaultDef;
+    }
     const found = defs.find((d) => d.id === id);
     if (!found) throw new StartRefusedError(`unknown agent-CLI definition: ${id}`);
     return found;
@@ -1240,17 +1374,63 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     });
   }
 
-  async function start(input: StartInput): Promise<ExecutionHandle> {
+  /**
+   * R-U02b re-review item 4: re-run the executable trust checks for a
+   * definition marked `executableTrust`. Called twice per start — after
+   * the version probe (fail fast, before the lease fence) and again
+   * immediately before the spawn (minimal check→exec window). A refusal
+   * reports through the audit sink exactly once per call and throws
+   * `StartRefusedError('agent-executable-untrusted: …')`.
+   */
+  function refuseUntrustedExecutable(def: AgentCliDefinition, taskId: string): void {
+    if (def.executableTrust !== true) return;
+    const check = options.executableCheck ?? checkExecutableTrust;
+    const reason = check(def.command);
+    if (reason === null) return;
+    try {
+      options.onExecutableUntrusted?.({ taskId, agentId: def.id, reason });
+    } catch { /* the StartRefusedError below still carries the refusal */ }
+    throw new StartRefusedError(`agent-executable-untrusted: ${reason}`);
+  }
+
+  async function start(startInput: StartInput): Promise<ExecutionHandle> {
     // M1-12 (design): on Windows the per-attempt Unix socket cannot be
     // proven inside the sandbox, so M1 refuses to launch rather than fall
     // back to the loopback API with broader privileges. Windows named-pipe
     // parity is deferred to M6.
-    if (process.platform === 'win32' && input.mcpServerPath !== undefined) {
+    if (process.platform === 'win32' && startInput.mcpServerPath !== undefined) {
       throw new StartRefusedError(
         'per-attempt socket forwarding is unavailable on Windows in M1 (named-pipe parity is M6); refusing to launch',
       );
     }
-    const def = definitionFor(input.definitionId);
+    const def = definitionFor(startInput.definitionId);
+
+    // R-U02b review item 5: the effective sandbox level is the STRONGER of
+    // the agent's declared level, the dispatcher's configured floor, and
+    // the level the caller asked for — never weaker than any of them.
+    // Shadow `input` so every downstream use sees the effective level.
+    const LEVEL_RANK: Record<SandboxLevel, number> = { L0: 0, L1: 1, L2: 2 };
+    const stronger = (a: SandboxLevel, b: SandboxLevel | undefined): SandboxLevel =>
+      b === undefined ? a : LEVEL_RANK[b] > LEVEL_RANK[a] ? b : a;
+    const input: StartInput = {
+      ...startInput,
+      level: stronger(stronger(startInput.level, def.sandboxLevel), options.sandboxFloor),
+    };
+
+    // (0a) R-U02b disabled-agent gate: a disabled agent record is never
+    // started (design §2). Runs before eligibility/version/lease gates so
+    // the refusal is the FIRST word — no process, no state change.
+    if (options.isAgentDisabled?.(def.id, input.candidate) === true) {
+      throw new StartRefusedError(`agent-disabled: agent ${def.id} is disabled`);
+    }
+
+    // (0b) R-U02b re-review item 4: the executable trust re-check runs JUST
+    // BEFORE the spawn (step 6), after the version probe has already run
+    // the binary once — so the window between the final lstat/mode/uid/
+    // parent comparison and the exec is minimal (a swap during the long
+    // pre-spawn gates cannot ride through). The refusal path is factored
+    // into `refuseUntrustedExecutable` below; on refusal the wired audit
+    // sink records the event and the StartRefusedError carries the reason.
 
     // (1) Eligibility gate: the backend refuses an ineligible candidate
     // regardless of how the caller obtained the lease.
@@ -1276,6 +1456,14 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
         check.foundVersion ?? undefined,
       );
     }
+
+    // (2b) R-U02b re-review item 4: executable trust re-check, run now —
+    // after the version probe, immediately before the remaining prep and
+    // the spawn — so a binary swapped/chmodded since registration (or
+    // during the gates above) is refused with the window to the exec as
+    // small as this code allows. Refuses BEFORE the lease fence: no
+    // state change, lease untouched; the audit sink fires exactly once.
+    refuseUntrustedExecutable(def, input.taskId);
 
     // (3) Fenced lease gate: markRunning proves the lease is current before
     // the worker starts. StaleTokenError propagates; no process is started.
@@ -1455,6 +1643,17 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
       // sealed L2 it survives as read-only like every listed path.
       ...(privateData ? [privateData.opencodeDir] : []),
     ]);
+    // (6a) Final trust comparison immediately before the spawn: the last
+    // thing before `sandbox.run` re-stats the executable (and its parent)
+    // so anything swapped during the prep above is refused here — the
+    // window between the final check and the exec is the spawn call
+    // itself. Best-effort cleanup mirrors the spawn-throw path.
+    try {
+      refuseUntrustedExecutable(def, input.taskId);
+    } catch (err) {
+      if (privateData) removePrivateAgentDataDir(privateData.dir);
+      throw err;
+    }
     let sandboxHandle: SandboxHandle;
     try {
       sandboxHandle = await sandbox.run(
@@ -1576,7 +1775,7 @@ export function createProcessExecutionBackend(options: ProcessBackendOptions): E
     start,
     stop,
     versionCheck,
-    definitions: () => [...defs],
+    definitions: () => [...currentDefs()],
   };
 }
 

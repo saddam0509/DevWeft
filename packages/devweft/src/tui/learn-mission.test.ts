@@ -22,6 +22,9 @@ import {
   learnMissionPlainLines,
   learnMissionSummary,
   learnMissionVerifyLines,
+  learnPlaygroundPlainLines,
+  tuiPlaygroundActionForKey,
+  TUI_PLAYGROUND_ACTION_KEYS,
   moveLearnMissionSelection,
   paletteActionToIntent,
   paletteCandidates,
@@ -299,4 +302,51 @@ test('non-TTY plain lines (unwired and unavailable)', () => {
   assert.match(unwired, /A Better Place to Live/);
   const down = learnMissionPlainLines({ kind: 'unavailable', message: 'mission seam is not wired (501)' }).join('\n');
   assert.match(down, /mission progress unavailable — mission seam is not wired \(501\)/);
+});
+
+test('playground TUI surface: same authored text equivalents, seeded + fallback labels, five-action keys (tasks 5.1/5.2)', () => {
+  const sim = {
+    playgroundId: 'api-flow-1',
+    domainProfile: 'api-request-flow',
+    seed: 42,
+    initialTextEquivalent: 'A GET request to /items has not been sent yet.',
+    steps: [
+      { id: 'compose-request', textEquivalent: 'The request GET /items is composed and ready to send.' },
+      { id: 'send-request', textEquivalent: 'The server responded 200 with one item.' },
+    ],
+  };
+  const atStep = learnPlaygroundPlainLines(sim, { stepIndex: 1, reducedMotion: true }).join('\n');
+  // The initial line is the authored initial text equivalent verbatim...
+  assert.match(atStep, /initial: A GET request to \/items has not been sent yet\./);
+  // ...the current step line is the authored step text verbatim, state in words.
+  assert.match(atStep, /step:compose-request: The request GET \/items is composed and ready to send\./);
+  assert.match(atStep, /state: Authored step 1 of 2 — step:compose-request\./);
+  assert.match(atStep, /Seeded state \(seed 42\)/);
+  assert.match(atStep, /Step \(s\)/);
+  assert.match(atStep, /Predict \(p\)/);
+  assert.match(atStep, /Modify \(m\)/);
+  assert.match(atStep, /Reset \(r\)/);
+  assert.match(atStep, /Observe \(o\)/);
+  assert.doesNotMatch(atStep, /\x1b\[/, 'no ANSI escapes survive sanitisation');
+  assert.equal(tuiPlaygroundActionForKey('s'), 'step');
+  assert.equal(tuiPlaygroundActionForKey('p'), 'predict');
+  assert.equal(tuiPlaygroundActionForKey('m'), 'modify');
+  assert.equal(tuiPlaygroundActionForKey('r'), 'reset');
+  assert.equal(tuiPlaygroundActionForKey('o'), 'observe');
+  assert.equal(tuiPlaygroundActionForKey('x'), null);
+  assert.equal(tuiPlaygroundActionForKey('S'), 'step', 'shift-tolerant');
+  assert.deepEqual(TUI_PLAYGROUND_ACTION_KEYS.map((e) => e.key), ['s', 'p', 'm', 'r', 'o']);
+  // Missing runtime names the fallback on the terminal surface too.
+  const fb = learnPlaygroundPlainLines(sim, { stepIndex: 0, reducedMotion: true, fallbackRuntime: 'Blockly' }).join('\n');
+  assert.match(fb, /Browser runtime "Blockly" unavailable/);
+  assert.match(fb, /deterministic text alternative/);
+  // stepIndex clamps into the authored table; malicious text stays data.
+  const clamped = learnPlaygroundPlainLines(sim, { stepIndex: 99, reducedMotion: true }).join('\n');
+  assert.match(clamped, /state: End of authored steps — step:send-request\./);
+  const evil = learnPlaygroundPlainLines(
+    { ...sim, steps: [{ id: 'evil', textEquivalent: '<script>alert(1)</script>' }] },
+    { stepIndex: 1 },
+  ).join('\n');
+  assert.match(evil, /<script>alert\(1\)<\/script>/, 'authored text is shown as inert data, never parsed');
+  assert.doesNotMatch(evil, /\x1b\[/);
 });

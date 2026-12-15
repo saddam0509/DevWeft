@@ -282,6 +282,164 @@ export function nextFlowFocus(order: readonly string[], current: string, delta: 
   return order[next]!;
 }
 
+/**
+ * Playground surface presentation (learning-playgrounds tasks 5.1/5.2,
+ * DW-026/DW-021; EDU-03; AC-23/AC-20; ADR-026/041): the Web mirror of the
+ * canonical `playgroundSurfaceView` seam in the learning package — the
+ * same authored text equivalents, settled keyboard focus order, closed
+ * key map, seeded/fallback labelling and reduced-motion collapse. The
+ * web client holds no simulation loader, so the caller supplies the
+ * authored shape (id, seed, per-step text equivalents); this module
+ * derives only presentation and invents no playground state.
+ */
+export type MissionPlaygroundAction = 'step' | 'predict' | 'modify' | 'reset' | 'observe';
+
+/** Display labels for the closed five-action loop, in words. */
+export const PLAYGROUND_ACTION_LABELS: Record<MissionPlaygroundAction, string> = {
+  step: 'Step',
+  predict: 'Predict',
+  modify: 'Modify',
+  reset: 'Reset',
+  observe: 'Observe',
+};
+
+/** The closed keyboard map: one stable key per action (task 5.1). */
+export const PLAYGROUND_ACTION_KEYS: readonly { key: string; action: MissionPlaygroundAction }[] = [
+  { key: 's', action: 'step' },
+  { key: 'p', action: 'predict' },
+  { key: 'm', action: 'modify' },
+  { key: 'r', action: 'reset' },
+  { key: 'o', action: 'observe' },
+];
+
+const PLAYGROUND_ACTION_BY_KEY: ReadonlyMap<string, MissionPlaygroundAction> = new Map(
+  PLAYGROUND_ACTION_KEYS.map((e) => [e.key, e.action] as const),
+);
+
+/** The action a key press invokes, or null when the key is unmapped. */
+export function playgroundActionForKey(key: string): MissionPlaygroundAction | null {
+  if (typeof key !== 'string' || key.length !== 1) return null;
+  return PLAYGROUND_ACTION_BY_KEY.get(key.toLowerCase()) ?? null;
+}
+
+/** One authored step as the Web surface displays it (text equivalent only;
+ *  the server/instance seam stays the authority for state). */
+export interface MissionPlaygroundStepView {
+  id: string;
+  textEquivalent: string;
+}
+
+/** The authored playground shape the Learn area presents (tasks 5.1/5.2). */
+export interface MissionPlaygroundView {
+  playgroundId: string;
+  domainProfile: string;
+  seed: number;
+  initialTextEquivalent: string;
+  steps: MissionPlaygroundStepView[];
+}
+
+export interface PlaygroundSurfaceStepView {
+  stepId: string;
+  label: string;
+  textEquivalent: string;
+  /** State in words (pattern/label, never colour alone). */
+  stateLabel: string;
+}
+
+export interface PlaygroundSurfaceViewModel {
+  playgroundId: string;
+  domainProfile: string;
+  seed: number;
+  seededLabel: string;
+  fallbackLabel: string | null;
+  reducedMotion: boolean;
+  motionDurationMs: number;
+  focusOrder: string[];
+  steps: PlaygroundSurfaceStepView[];
+  currentStepId: string;
+  currentTextEquivalent: string;
+  stateLabel: string;
+  announce: string;
+  announceStepId: string;
+}
+
+function playgroundStateWords(index: number, totalSteps: number, stepId: string): string {
+  if (index === 0) return 'Seeded initial state';
+  if (index >= totalSteps) return `End of authored steps — ${stepId}`;
+  return `Authored step ${index} of ${totalSteps} — ${stepId}`;
+}
+
+/**
+ * The settled playground surface view-model (tasks 5.1/5.2): every visual
+ * step focusable in one order, each labelled with its authored text
+ * equivalent, state in words never colour alone, a live-region
+ * announcement that never moves focus, motion collapsed to instant under
+ * reduced motion, and seeded/fallback labelling naming the live seed and
+ * any missing browser runtime. stepIndex clamps into the authored table.
+ */
+export function playgroundSurfaceViewModel(
+  playground: MissionPlaygroundView,
+  stepIndex: number,
+  reducedMotion: boolean,
+  fallbackRuntime?: string | null,
+): PlaygroundSurfaceViewModel {
+  const total = playground.steps.length;
+  const index = !Number.isSafeInteger(stepIndex) || stepIndex < 0
+    ? 0
+    : Math.min(stepIndex, total);
+  const steps: PlaygroundSurfaceStepView[] = [
+    {
+      stepId: 'initial',
+      label: 'Initial (seeded)',
+      textEquivalent: playground.initialTextEquivalent,
+      stateLabel: playgroundStateWords(0, total, 'initial'),
+    },
+  ];
+  playground.steps.forEach((step, i) => {
+    steps.push({
+      stepId: `step:${step.id}`,
+      label: step.id,
+      textEquivalent: step.textEquivalent,
+      stateLabel: playgroundStateWords(i + 1, total, step.id),
+    });
+  });
+  const current = steps[index]!;
+  const seededLabel = `Seeded state (seed ${playground.seed}) — deterministic, replays identically`;
+  const fallback = fallbackRuntime !== undefined && fallbackRuntime !== null && fallbackRuntime.trim() !== ''
+    ? `Browser runtime "${fallbackRuntime}" unavailable — showing the deterministic text alternative for the same exercise`
+    : null;
+  const announce = `Playground currently at ${current.stepId}. ${current.textEquivalent} ${fallback ?? seededLabel}${fallback !== null ? '' : '.'}`;
+  return {
+    playgroundId: playground.playgroundId,
+    domainProfile: playground.domainProfile,
+    seed: playground.seed,
+    seededLabel,
+    fallbackLabel: fallback,
+    reducedMotion,
+    motionDurationMs: reducedMotion ? 0 : 240,
+    focusOrder: steps.map((s) => s.stepId),
+    steps,
+    currentStepId: current.stepId,
+    currentTextEquivalent: current.textEquivalent,
+    stateLabel: `${current.stateLabel}. ${current.textEquivalent}`,
+    announce,
+    announceStepId: current.stepId,
+  };
+}
+
+/**
+ * Move focus along the settled playground order by keyboard (clamped,
+ * never wraps); unknown current focus resets to the first stop; an empty
+ * order has no stop. Selection only — navigating advances nothing.
+ */
+export function nextPlaygroundFocus(order: readonly string[], current: string, delta: number): string | null {
+  if (order.length === 0) return null;
+  const index = order.indexOf(current);
+  if (index < 0) return order[0]!;
+  const next = Math.min(order.length - 1, Math.max(0, index + Math.trunc(delta)));
+  return order[next]!;
+}
+
 export function classifyMissionOutcome(
   result: ApiResult<MissionProgressSnapshotView>,
   _context: string,

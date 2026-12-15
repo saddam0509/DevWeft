@@ -31,7 +31,7 @@
 // browser runtime, no fetch, no pack code executes (R-Q03); no network.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { LearningInstances } from './instances.ts';
+import type { LearningAssistance, LearningInstances } from './instances.ts';
 
 /** The closed five-action loop (design D2). */
 export const PLAYGROUND_ACTIONS = ['step', 'predict', 'modify', 'reset', 'observe'] as const;
@@ -152,6 +152,15 @@ export interface CreatePlaygroundOptions {
   instanceId?: string | undefined;
   /** Pinned playground primitive inside that instance. With `instances`. */
   primitiveId?: string | undefined;
+  /**
+   * Resolver for the assistance level recorded on mirrored attempts
+   * (tasks 5.1/5.2 composition): the host injects the settled assistance
+   * seam's effective level, so an `independent` learner's playground
+   * attempts are recorded `independent` with zero provider calls. A
+   * resolver that throws (or no resolver) falls back to the instance
+   * store's pin default — never to an invented level.
+   */
+  assistanceLevel?: (() => LearningAssistance) | undefined;
   /** Injectable clock (epoch ms); default `Date.now`. Stamps may repeat. */
   now?: (() => number) | undefined;
 }
@@ -400,9 +409,21 @@ export function createPlayground(
   function mirrorAttempt(detail: string): void {
     if (!bound()) return;
     try {
+      // The recorded level is the effective assistance level (5.2): the
+      // injected resolver wins; an absent/throwing resolver leaves the
+      // field unset so the store records its own pin default.
+      let assistanceMode: LearningAssistance | undefined;
+      if (options.assistanceLevel !== undefined) {
+        try {
+          assistanceMode = options.assistanceLevel();
+        } catch {
+          assistanceMode = undefined;
+        }
+      }
       options.instances!.recordAttempt({
         instanceId: options.instanceId!,
         primitiveId: options.primitiveId!,
+        ...(assistanceMode !== undefined ? { assistanceMode } : {}),
         outcome: 'attempted',
         detail: truncate(detail),
       });

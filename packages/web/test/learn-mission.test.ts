@@ -16,8 +16,14 @@ import {
   missionProgressSummary,
   nextChapterTitle,
   nextFlowFocus,
+  playgroundSurfaceViewModel,
+  playgroundActionForKey,
+  nextPlaygroundFocus,
+  PLAYGROUND_ACTION_KEYS,
+  PLAYGROUND_ACTION_LABELS,
   retentionFlowViewModel,
   type MissionMilestoneView,
+  type MissionPlaygroundView,
   type MissionProgressSnapshotView,
 } from '../src/learn-mission.ts';
 
@@ -446,4 +452,120 @@ test('mission view loading / not-enrolled / unavailable states are explicit', { 
   const downHtml = await renderView('MissionView', { ...base, snapshot: null, loading: false, outcome: { kind: 'unavailable', message: 'mission progress view unavailable' } });
   assert.match(downHtml, /Mission progress unavailable/);
   assert.doesNotMatch(downHtml, /Start chapter/);
+});
+
+// --- Playground surface presentation (learning-playgrounds 5.1/5.2) ---
+
+const PLAYGROUND: MissionPlaygroundView = {
+  playgroundId: 'api-flow-1',
+  domainProfile: 'api-request-flow',
+  seed: 42,
+  initialTextEquivalent: 'A GET request to /items has not been sent yet.',
+  steps: [
+    { id: 'compose-request', textEquivalent: 'The request GET /items is composed and ready to send.' },
+    { id: 'send-request', textEquivalent: 'The server responded 200 with one item.' },
+  ],
+};
+
+test('playground surface view-model: settled focus order, text per stop, reduced motion instant, closed key map', () => {
+  const reduced = playgroundSurfaceViewModel(PLAYGROUND, 0, true);
+  assert.deepEqual([...reduced.focusOrder], ['initial', 'step:compose-request', 'step:send-request']);
+  assert.equal(reduced.currentStepId, 'initial');
+  assert.equal(reduced.motionDurationMs, 0, 'reduced motion collapses animation to instant');
+  assert.equal(reduced.reducedMotion, true);
+  for (const step of reduced.steps) {
+    assert.ok(step.textEquivalent.trim() !== '', `${step.stepId} names its text equivalent`);
+    assert.ok(step.stateLabel.trim() !== '', `${step.stepId} state in words, never colour alone`);
+  }
+  assert.equal(reduced.steps[1]!.textEquivalent, 'The request GET /items is composed and ready to send.');
+  assert.match(reduced.announce, /not been sent yet/);
+  assert.match(reduced.announce, /seed 42/);
+  assert.equal(nextPlaygroundFocus(reduced.focusOrder, 'step:compose-request', 1), 'step:send-request');
+  assert.equal(nextPlaygroundFocus(reduced.focusOrder, 'initial', -1), 'initial', 'clamped at the start');
+  // Closed keyboard map: one stable key per action; unmapped keys refuse.
+  assert.deepEqual([...PLAYGROUND_ACTION_KEYS], [
+    { key: 's', action: 'step' },
+    { key: 'p', action: 'predict' },
+    { key: 'm', action: 'modify' },
+    { key: 'r', action: 'reset' },
+    { key: 'o', action: 'observe' },
+  ]);
+  assert.equal(playgroundActionForKey('s'), 'step');
+  assert.equal(playgroundActionForKey('p'), 'predict');
+  assert.equal(playgroundActionForKey('m'), 'modify');
+  assert.equal(playgroundActionForKey('r'), 'reset');
+  assert.equal(playgroundActionForKey('o'), 'observe');
+  assert.equal(playgroundActionForKey('x'), null);
+  assert.equal(playgroundActionForKey('S'), 'step', 'shift-tolerant');
+  assert.deepEqual({ ...PLAYGROUND_ACTION_LABELS }, {
+    step: 'Step', predict: 'Predict', modify: 'Modify', reset: 'Reset', observe: 'Observe',
+  });
+  // Full motion keeps the settled panel duration; stepIndex clamps.
+  assert.equal(playgroundSurfaceViewModel(PLAYGROUND, 0, false).motionDurationMs, 240);
+  const atEnd = playgroundSurfaceViewModel(PLAYGROUND, 99, true);
+  assert.equal(atEnd.currentStepId, 'step:send-request');
+  assert.match(atEnd.stateLabel, /responded 200/);
+});
+
+test('mission view renders the playground surface: focusable stops, text equivalents, live region, five-action controls, seeded + fallback labels', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderView('MissionView', {
+    mission: FLAGSHIP_MISSION,
+    snapshot: SNAPSHOT,
+    loading: false,
+    canWrite: true,
+    playground: PLAYGROUND,
+    playgroundStepIndex: 1,
+    reducedMotion: true,
+    fallbackRuntime: 'Pyodide',
+    onChapterAction: () => undefined,
+    onReset: () => undefined,
+    onBack: () => undefined,
+    onRetry: () => undefined,
+    onPlaygroundAction: () => undefined,
+  });
+  assert.match(html, /Playground/);
+  assert.match(html, /Seeded state \(seed 42\)/);
+  assert.match(html, /Pyodide/);
+  assert.match(html, /deterministic text alternative/i);
+  // Every visual step is a keyboard stop carrying its text equivalent.
+  assert.match(html, /tabindex="0"/, 'playground stops are keyboard reachable');
+  assert.match(html, /data-step-id="initial"/);
+  assert.match(html, /data-step-id="step:compose-request"/);
+  assert.match(html, /data-step-id="step:send-request"/);
+  assert.match(html, /A GET request to \/items has not been sent yet/);
+  assert.match(html, /composed and ready to send/);
+  assert.match(html, /responded 200 with one item/);
+  // Live region announces the current stop without moving focus.
+  assert.match(html, /aria-live="polite"/, 'announced without moving focus');
+  assert.match(html, /Playground currently at step:compose-request/);
+  // Reduced motion is honoured at the seam; state is in words, not colour.
+  assert.match(html, /data-reduced-motion="true"/);
+  assert.match(html, /Authored step 1 of 2/);
+  // Five-action controls carry their keyboard equivalents.
+  assert.match(html, /Step \(s\)/);
+  assert.match(html, /Predict \(p\)/);
+  assert.match(html, /Modify \(m\)/);
+  assert.match(html, /Reset \(r\)/);
+  assert.match(html, /Observe \(o\)/);
+  assert.match(html, /aria-label="Step playground/);
+});
+
+test('mission view without a playground renders no playground surface; malicious playground text stays inert', { skip: available ? false : SKIP_MSG }, async () => {
+  const base = {
+    mission: FLAGSHIP_MISSION, snapshot: SNAPSHOT, loading: false, canWrite: true,
+    onChapterAction: () => undefined, onReset: () => undefined, onBack: () => undefined, onRetry: () => undefined,
+  };
+  const absent = await renderView('MissionView', base);
+  assert.doesNotMatch(absent, /Playground currently at/);
+  const evil = await renderView('MissionView', {
+    ...base,
+    playground: {
+      ...PLAYGROUND,
+      steps: [{ id: 'evil', textEquivalent: '<script>alert(1)</script>' }],
+    },
+    playgroundStepIndex: 0,
+    onPlaygroundAction: () => undefined,
+  });
+  assert.doesNotMatch(evil, /<script>alert/);
+  assert.match(evil, /&lt;script&gt;/);
 });

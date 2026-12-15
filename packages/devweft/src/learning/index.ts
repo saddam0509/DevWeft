@@ -1559,3 +1559,69 @@ export type {
   RecordArchitectureLabEvidenceInput,
   LabEvidence,
 } from './lab-evidence.ts';
+// Team projects (learning-collaboration-and-educator tasks 3.1+3.2,
+// DW-026/DW-022; EDU-15; AC-36; ADR-013/017/026; design D4): one shared
+// local Git repo + shared OpenSpec change under local profile labels (no
+// account/server/network), write-only-inside-scope, cross-profile review
+// recorded before merge, explicit rotation handovers, LAN file remote as
+// plain Git with honest divergence when unreachable.
+export {
+  TEAM_PROFILE_ROLES,
+  TEAM_LOCAL_ONLY_LABEL,
+  createTeamProjects,
+  createMemoryTeamStore,
+  createJsonFileTeamStore,
+} from './team-projects.ts';
+export type {
+  TeamProfileRole,
+  TeamRefusalReason,
+  TeamOutcome,
+  TeamProfile,
+  TeamRoles,
+  TeamProfileRoleHolder,
+  TeamProject,
+  CreateTeamProjectInput,
+  TeamChange,
+  RecordWriteInput,
+  TeamReviewVerdict,
+  TeamReviewRecord,
+  RecordReviewInput,
+  TeamHandover,
+  RotateRoleInput,
+  TeamSyncResult,
+  TeamStore,
+  TeamProjects,
+  TeamProjectsDeps,
+} from './team-projects.ts';
+// Cohort consent + educator assistance defaults + viva
+// (learning-collaboration-and-educator tasks 5.1+5.2, DW-026/DW-023/DW-021;
+// EDU-16; AC-37; AC-29 base; ADR-013/017/021/026/035; design D7):
+// per-learner consent records (scope/granted-denied/timestamp) gate the
+// settled R-P06 local selected redacted export verbatim — denial exports
+// nothing, absence blocks sharing; educator assistance defaults are
+// recorded activity policies over the settled levels with no
+// sandbox/spend/permission field to widen; viva reuses explain-back with
+// eligible-only labelled comments and a scripted fallback at zero calls.
+export {
+  VIVA_SCRIPTED_LABEL,
+  VIVA_SCRIPTED_PROMPTS,
+  createCohortConsent,
+  createMemoryCohortStore,
+  createJsonFileCohortStore,
+} from './cohort-consent.ts';
+export type {
+  ConsentDecision,
+  CohortRefusalReason,
+  CohortOutcome,
+  ConsentRecord,
+  RecordConsentInput,
+  EducatorAssistanceDefault,
+  SetAssistanceDefaultInput,
+  VivaMode,
+  VivaPreparation,
+  PrepareVivaInput,
+  CohortStore,
+  CohortSummary,
+  CohortConsent,
+  CohortConsentDeps,
+} from './cohort-consent.ts';

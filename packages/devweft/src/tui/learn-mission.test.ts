@@ -342,6 +342,25 @@ test('playground TUI surface: same authored text equivalents, seeded + fallback 
   const fb = learnPlaygroundPlainLines(sim, { stepIndex: 0, reducedMotion: true, fallbackRuntime: 'Blockly' }).join('\n');
   assert.match(fb, /Browser runtime "Blockly" unavailable/);
   assert.match(fb, /deterministic text alternative/);
+  // Availability wiring (3.2): the authored text alternative renders
+  // verbatim, prediction/modification controls stay live offline.
+  const wired = learnPlaygroundPlainLines(sim, {
+    stepIndex: 0,
+    reducedMotion: true,
+    fallbackRuntime: 'pyodide',
+    textAlternative: 'Authored text alternative: predict what the Python filter prints, then modify the filter value.',
+  }).join('\n');
+  assert.match(wired, /Browser runtime "pyodide" unavailable/);
+  assert.match(wired, /text alternative: Authored text alternative: predict what the Python filter prints, then modify the filter value\./);
+  assert.match(wired, /Predict \(p\)/);
+  assert.match(wired, /Modify \(m\)/);
+  // Ready frame (3.1): the terminal names the dedicated route honestly.
+  const framed = learnPlaygroundPlainLines(sim, {
+    stepIndex: 0,
+    reducedMotion: true,
+    frameSrc: '/playground-frame/pyodide/api-flow-1',
+  }).join('\n');
+  assert.match(framed, /frame: \/playground-frame\/pyodide\/api-flow-1/);
   // stepIndex clamps into the authored table; malicious text stays data.
   const clamped = learnPlaygroundPlainLines(sim, { stepIndex: 99, reducedMotion: true }).join('\n');
   assert.match(clamped, /state: End of authored steps — step:send-request\./);

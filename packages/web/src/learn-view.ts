@@ -35,6 +35,11 @@ import {
   type MissionProgressSnapshotView,
   type MissionVerifyOutcomeView,
 } from './learn-mission.ts';
+import {
+  fallbackRuntimeFor,
+  type PlaygroundAvailabilityView,
+  type PlaygroundFrameViewModel,
+} from './playground-frame.ts';
 import { btnClass } from './primitives-view.ts';
 
 const h = createElement;
@@ -108,6 +113,8 @@ function playgroundSurface(
   fallbackRuntime: string | null | undefined,
   canWrite: boolean,
   onPlaygroundAction: ((action: MissionPlaygroundAction) => void) | undefined,
+  frame?: PlaygroundFrameViewModel | undefined,
+  textAlternative?: string | null | undefined,
 ): ReactElement {
   const view = playgroundSurfaceViewModel(playground, stepIndex, reducedMotion, fallbackRuntime);
   const rows = view.steps.map((s) =>
@@ -136,6 +143,25 @@ function playgroundSurface(
   ];
   if (view.fallbackLabel !== null) {
     children.push(h('p', { key: 'fb', className: 'lm-playground-fallback ov-muted' }, view.fallbackLabel));
+  }
+  if (textAlternative !== undefined && textAlternative !== null && textAlternative.trim() !== '') {
+    // The authored D5 text alternative (3.2): completable offline —
+    // prediction/modification controls below stay live.
+    children.push(h('p', { key: 'textalt', className: 'lm-playground-textalt ov-muted' }, textAlternative));
+  }
+  if (frame !== undefined) {
+    // The opaque-origin Group A frame (learning-playgrounds 3.1): loaded
+    // by `src` from the dedicated loopback route, sandbox
+    // 'allow-scripts' only — never allow-same-origin, never srcdoc.
+    // Labelled honestly as not isolation.
+    children.push(h('iframe', {
+      key: 'frame',
+      className: 'lm-playground-frame',
+      src: frame.src,
+      sandbox: frame.sandbox,
+      title: frame.title,
+    }));
+    children.push(h('p', { key: 'frame-honesty', className: 'lm-playground-honesty ov-muted' }, frame.honestyLabel));
   }
   children.push(h('div', {
     key: 'ann', className: 'lm-playground-announce', role: 'status', 'aria-live': 'polite',
@@ -372,6 +398,12 @@ export interface MissionViewProps {
   playgroundStepIndex?: number | undefined;
   /** Missing browser runtime name naming the text fallback (task 5.2). */
   fallbackRuntime?: string | null | undefined;
+  /** Verified Group A frame to embed (learning-playgrounds 3.1); absent
+   *  renders no iframe — the text alternative/fallback stays. */
+  playgroundFrame?: PlaygroundFrameViewModel | undefined;
+  /** Settled availability outcome (3.2): text-alternative names the
+   *  missing runtime; a ready frame projects to `playgroundFrame`. */
+  playgroundAvailability?: PlaygroundAvailabilityView | undefined;
   /** Five-action control dispatch; absent renders no controls. */
   onPlaygroundAction?: ((action: MissionPlaygroundAction) => void) | undefined;
   /** Settled debug-lab record to label on this surface (task 5.2);
@@ -389,7 +421,14 @@ export interface MissionViewProps {
 
 /** The mission surface: every chapter in pack order with its server state. */
 export function MissionView(props: MissionViewProps): ReactElement {
-  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, onPlaygroundAction, debugLab, failureLab, onLabReset, onReset, onBack, onRetry } = props;
+  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, playgroundFrame, playgroundAvailability, onPlaygroundAction, debugLab, failureLab, onLabReset, onReset, onBack, onRetry } = props;
+  // Availability (3.2): an explicit text-alternative outcome names the
+  // missing runtime even when the legacy fallbackRuntime string is
+  // absent; a ready-frame outcome embeds the frame unless superseded.
+  const availability: PlaygroundAvailabilityView | undefined = playgroundAvailability;
+  const effectiveFallback = fallbackRuntime ?? fallbackRuntimeFor(availability);
+  const effectiveFrame: PlaygroundFrameViewModel | undefined = playgroundFrame
+    ?? (availability?.kind === 'frame' ? availability : undefined);
   const children: ReactNode[] = [
     h('h2', { key: 'h', id: 'mission-heading', className: 'page-title' }, mission.title),
     h('p', { key: 'id', className: 'ov-muted' }, `${mission.id} · ${mission.costLine}`),
@@ -477,9 +516,11 @@ export function MissionView(props: MissionViewProps): ReactElement {
         playground,
         playgroundStepIndex ?? 0,
         reducedMotion === true,
-        fallbackRuntime,
+        effectiveFallback,
         canWrite,
         onPlaygroundAction,
+        effectiveFrame,
+        availability?.kind === 'text-alternative' ? availability.textAlternative : undefined,
       ));
     }
 

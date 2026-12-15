@@ -1023,6 +1023,53 @@
   max-width: 44rem;
 }
 
+/* Real Learn-area screenshots (2026-12-16 recapture). */
+.learn-real-shots {
+  margin: var(--space-3) 0;
+}
+
+.learn-real-shots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  margin-top: var(--space-1);
+}
+
+.learn-real-shots figcaption {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+  padding-top: var(--space-1);
+}
+
+/* Real terminal capture panel (one-shot `tui --mission` output). */
+.tui-capture {
+  margin: 0;
+  background: var(--p-bg);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  padding: var(--space-2);
+  overflow-x: auto;
+}
+
+.tui-capture pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--p-ink);
+  white-space: pre;
+}
+
+.tui-capture figcaption {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+  padding-top: var(--space-1);
+}
+
 .tour-video-controls,
 .tui-recording-controls {
   display: flex;

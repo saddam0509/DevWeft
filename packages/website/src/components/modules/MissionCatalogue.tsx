@@ -1,8 +1,8 @@
-// Mission catalogue preview (M9, R-J07; website-v2-story task 3.4,
+// Mission catalogue (M9, R-J07; website-v2-story task 3.4,
 // brief WEB-06; DW-001/DW-003/DW-021/DW-026; ADR-028/035).
-// Outcome cards with honest available/planned labels. Learning
-// missions have not shipped, so every card is labelled planned and
-// links to the roadmap — never to a command or a download. Data
+// Outcome cards with honest available/planned labels. The flagship
+// mission is available in the shipped Learn area; planned cards
+// link to the roadmap — never to a command or a download. Data
 // lives in ./mission-catalogue.ts; styles in ./modules.css.
 import './modules.css';
 import { MISSION_CATALOGUE } from './mission-catalogue.ts';
@@ -16,10 +16,10 @@ export function MissionCatalogue() {
       className="mission-catalogue app-frame"
       data-mission-catalogue
       data-module="m9-catalogue"
-      aria-label="Mission catalogue preview with available and planned labels"
+      aria-label="Mission catalogue with available and planned labels"
     >
       <div className="mission-catalogue-bar" aria-hidden="true">
-        <span className="mission-catalogue-title">Missions preview — what learning could look like</span>
+        <span className="mission-catalogue-title">Missions — one shipped, the rest planned</span>
         <span className="mission-catalogue-swatch" data-illustration-label>
           Illustration
         </span>
@@ -57,9 +57,9 @@ export function MissionCatalogue() {
       </ul>
 
       <figcaption>
-        Every mission above is labelled planned: the catalogue previews the
-        library the brief describes, and planned missions link to the roadmap —
-        never to a command or a download.
+        The flagship mission is available in DevWeft's Learn area today;
+        planned missions link to the roadmap — never to a command or a
+        download. The browser demo above remains an illustrative simulation.
       </figcaption>
     </figure>
   );

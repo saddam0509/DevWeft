@@ -335,11 +335,12 @@ test('M9 mission catalogue data: statuses are honest and planned missions link t
       assert.doesNotMatch(mission.href, /dw\s|download|install/i, `${mission.id}: no command/download`);
     }
   }
-  // The flagship apartment mission is present and labelled planned
-  // until missions ship (the demo is illustrative, not the product).
+  // The flagship apartment mission is present and labelled available:
+  // it ships in the product's Learn area (the browser demo above it is
+  // the illustrative simulation, not the product).
   const flagship = cat.MISSION_CATALOGUE.find((m) => /apartment/i.test(m.id + m.title));
   assert.ok(flagship, 'flagship apartment mission in catalogue');
-  assert.equal(flagship!.status, 'planned');
+  assert.equal(flagship!.status, 'available');
 });
 
 // ---------------------------------------------------------------------------

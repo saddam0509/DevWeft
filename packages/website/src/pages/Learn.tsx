@@ -6,7 +6,9 @@
 // preview with honest available/planned labels. Reachable from the
 // primary nav, the home Students chapter, the For students page and
 // Get started. The demo makes no network requests and keeps no
-// personal input; missions are labelled planned until they ship.
+// personal input; the flagship mission is available in the product,
+// the rest of the catalogue stays labelled planned.
+import { PRODUCT_ASSETS } from '../assets.ts';
 import { ApartmentDemo } from '../components/modules/ApartmentDemo.tsx';
 import { LearnPaths } from '../components/modules/LearnPaths.tsx';
 import { MissionCatalogue } from '../components/modules/MissionCatalogue.tsx';
@@ -21,8 +23,9 @@ export function Learn() {
       <p className="lede">
         DevWeft is also a classroom: start from a real-world problem, work it end to
         end with agents at your side, and keep the explanations, specs and test
-        evidence as you go. The flagship mission below — a better way to run
-        apartment maintenance — is an illustrative learning demo until missions ship.
+        evidence as you go. The flagship mission — a better way to run
+        apartment maintenance — ships in DevWeft's Learn area today; the
+        browser exercise further down this page is an illustrative demo.
       </p>
 
       <p className="page-copy learn-intro">
@@ -33,6 +36,43 @@ export function Learn() {
       </p>
 
       <LearnPaths />
+
+      <figure className="learn-real-shots" data-learn-real-shots="true">
+        <div className="proofs learn-proofs">
+          <article>
+            <h3>The real Learn area</h3>
+            <p>
+              A still capture of the shipped Learn area on a disposable demo
+              project: the flagship mission, its pinned version and honest
+              “not connected yet” notes for the seams with no route.
+            </p>
+            <img
+              src={PRODUCT_ASSETS.learnDark}
+              alt="DevWeft Learn area showing the A Better Place to Live mission (apartment-maintenance-001), 1 of 10 chapters verified or completed, pinned version 1.0.0, completion path local"
+              width={1920}
+              height={1080}
+            />
+          </article>
+          <article>
+            <h3>Chapter progress, verified on your artefacts</h3>
+            <p>
+              The same mission opened: Problem discovery is Completed with its
+              recorded evidence; the next chapters wait for their own checks.
+            </p>
+            <img
+              src={PRODUCT_ASSETS.missionProgressDark}
+              alt="A Better Place to Live mission view: 1 of 10 chapters verified or completed, Problem discovery Completed with evidence problem-statement and stakeholder-map, remaining chapters Not started"
+              width={1920}
+              height={1080}
+            />
+          </article>
+        </div>
+        <figcaption>
+          Real screenshots of the current build (2026-12-16), disposable demo
+          project, synthetic mission data. Nothing here is telemetry — progress
+          is stored locally by design.
+        </figcaption>
+      </figure>
 
       <ApartmentDemo />
 
@@ -87,7 +127,8 @@ export function Learn() {
         Illustrative learning demo: the apartment exercise above is a simulation
         with fictional residents. It makes no network requests, keeps nothing you
         tick or choose, and works with a keyboard, touch, or reduced motion. The
-        missions in the catalogue preview are planned and link to the roadmap.
+        flagship mission in the catalogue is available in the product; the
+        remaining missions are planned and link to the roadmap.
       </p>
     </section>
   );

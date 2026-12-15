@@ -1,18 +1,19 @@
 // TUI recording slot (M5, R-J09; website-v2-story task 4.3 +
 // design.md module table M5; DW-001/DW-021/DW-024; ADR-028/035).
 // A real PTY session at 120x30, rendered by TourVideo once task
-// 4.2 encodes it. Until then the slot is labelled Planned and
-// shows only the text alternative (notice + transcript toggle) —
-// no terminal output is invented here, and the CSS terminal mock
-// elsewhere on the site stays labelled as a mock. No network
-// calls; only the bundled recording loads when it ships.
+// 4.2 encodes it. Until then the slot is labelled Planned for the
+// recording, and additionally shows the genuine one-shot terminal
+// capture (tui-capture.ts, 2026-12-16) verbatim — real output, not
+// a mock and not invented. No network calls.
 import { useState } from 'react';
 import './modules.css';
 import { TUI_RECORDING } from './tui-recording.ts';
+import { TUI_CAPTURE_INTRO, TUI_CAPTURE_LINES } from './tui-capture.ts';
 import type { MediaStatus, TourMedia } from './product-tour.ts';
 import { TourVideo } from './TourVideo.tsx';
 
 export { TUI_RECORDING };
+export { TUI_CAPTURE_INTRO, TUI_CAPTURE_LINES };
 export type { TuiRecordingDescriptor } from './tui-recording.ts';
 
 const TRANSCRIPT_LINES: readonly string[] = [
@@ -39,6 +40,16 @@ export function TuiRecording() {
 
       <div className="tui-recording-body">
         <p className="tui-recording-notice">{TUI_RECORDING.notice}</p>
+
+        <figure className="tui-capture" data-tui-capture="true">
+          <p className="tui-recording-notice">{TUI_CAPTURE_INTRO}</p>
+          <pre aria-label="Captured DevWeft terminal output: Learn mission progress for apartment-maintenance-001, 1 of 10 chapters completed">{TUI_CAPTURE_LINES.join('\n')}</pre>
+          <figcaption>
+            Verbatim capture, not a recording and not a mock: the one-shot
+            text surface (`devweft tui --mission`). The animated PTY
+            recording above remains Planned pending task 4.2 tooling.
+          </figcaption>
+        </figure>
 
         {mediaStatus === 'recorded' ? (
           <TourVideo

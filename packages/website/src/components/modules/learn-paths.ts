@@ -7,10 +7,10 @@
 //
 // Honesty rules (brief WEB-02/WEB-06): the three paths are shown
 // equally — same-size tabs, same detail weight — and each carries an
-// honest status word (available vs planned). Learning missions have
-// not shipped, so the Learn mission path below is labelled planned
-// with a roadmap direction; Build and Engineer name capabilities
-// that exist today and are labelled available. No path links to a
+// honest status word (available vs planned). The flagship Learn
+// mission ships in the product's Learn area today, so the Learn
+// path is labelled available; Build and Engineer name capabilities
+// that exist today and are likewise available. No path links to a
 // download or invents a command.
 
 export type LearnPathId = 'learn' | 'build' | 'engineer';
@@ -24,7 +24,7 @@ export interface LearnPath {
   detail: string;
   /** What the visitor walks away with on this path. */
   outcome: string;
-  /** Honest availability word — missions ship later, core flows now. */
+  /** Honest availability word — the flagship mission and core flows ship today. */
   status: 'available' | 'planned';
 }
 
@@ -34,9 +34,9 @@ export const LEARN_PATHS: readonly LearnPath[] = [
     label: 'Learn',
     tagline: 'Learn by solving a real problem',
     detail:
-      'Story-led missions start from the problem, not the tutorial. Take the flagship apartment-maintenance story below: inspect the simulated building chat, choose what to fix first, sketch the spec, and see how test evidence proves the work — with explanations at every step and no card needed to start. Missions themselves are planned; the illustrative demo on this page is labelled as such until they ship.',
+      'Story-led missions start from the problem, not the tutorial. The flagship apartment-maintenance mission (A Better Place to Live) ships in DevWeft\'s Learn area: ten chapters from problem discovery to operate, each verified against your own artefacts, with explanations at every step and no card needed to start. The browser demo below is a separate illustrative simulation, labelled as such.',
     outcome: 'A problem statement, an MVP scope and a sample spec you can inspect',
-    status: 'planned',
+    status: 'available',
   },
   {
     id: 'build',

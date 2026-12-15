@@ -4,13 +4,14 @@
 //
 // Honesty rules (brief WEB-06 + spec scenario "Planned missions are
 // labelled"): every mission carries an available/planned status.
-// Learning missions have not shipped, so every entry below is
-// planned and links to the roadmap — never to a command or a
-// download. Effort ranges are illustrative planning hypotheses from
-// the brief, marked as such, not promises. The flagship
-// apartment-maintenance mission leads the catalogue; its browser
-// demo on the Learn page is labelled "Illustrative learning demo"
-// until the real mission exists.
+// The flagship apartment-maintenance mission ships in the product
+// (Learn area, `/v1/learning/projects/:id/missions/...`, TUI
+// `--mission`); the remaining catalogue entries are planned and
+// link to the roadmap — never to a command or a download. Effort
+// ranges are illustrative planning hypotheses from the brief,
+// marked as such, not promises. The browser-only apartment demo on
+// the Learn page stays labelled "Illustrative learning demo": it is
+// a simulation, distinct from the shipped mission.
 
 export type MissionStatus = 'available' | 'planned';
 
@@ -34,8 +35,8 @@ export const MISSION_CATALOGUE: readonly Mission[] = [
     problem: 'Residents report problems in a busy chat; complaints are lost, follow-ups forgotten, costs unreconciled.',
     outcome: 'Discovery interviews, an MVP workflow with roles and statuses, a sample OpenSpec, and test evidence for the complaint lifecycle.',
     level: 'Beginner · illustrative effort 15–25 hours, to be calibrated by pilots',
-    status: 'planned',
-    href: ROADMAP_HREF,
+    status: 'available',
+    href: '#/learn',
   },
   {
     id: 'campus-companion',

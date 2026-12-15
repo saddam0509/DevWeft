@@ -43,6 +43,7 @@ The owner is away and asked for continuous development. If Claude's quota ends, 
   4. Open the Web UI and TUI for the owner, and send ONE consolidated acceptance checklist.
 - **Release check (fixed 2026-12-15):** the web bundled-packages manifest is now keyed by name@version (`packages/web/vite.config.ts`). Nested duplicates, such as layout-base 1.0.2 and 2.0.1, are all recorded, and the notices file was regenerated (118 components). It is stable across rebuilds. Still run `npm run web:build` before `node scripts/release.ts check`.
 - **R-N21 merged (555ac69):** the live config has `quota_exempt` and the gemini tool mapping. After the owner restarts the watchdog (OA-38), append `architect-backup-gemini` to `architects.backups` (backup: `config.json.pre-rn21`). Gemini itself needs OA-37.
+- **Dispatch race (old watchdog):** on 2026-12-15 a `dispatch add` (R-U01d) disappeared from `dispatch.json`, most likely overwritten by the running pre-restart watchdog. After every `dispatch add`, re-read `dispatch.json` after one check cycle and re-add the entry if it is missing. The OA-38 restart should be verified to end this.
 - **Do not start** Phase P/Q learning builds, or R-Q06, R-Q07 or R-Q09 (owner-gated).
 
 ### 2026-12-14 evening checkpoint

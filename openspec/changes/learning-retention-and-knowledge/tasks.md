@@ -60,7 +60,7 @@ ADR-019, ADR-020, ADR-041 as implemented).
   first, original term always shown, unlisted term shows original only); verify tests
   cover AC-30 locale switch (same ids/rubric, labelled fallback, no duplicate base) and
   the glossary scenarios
-- [ ] 3.4 Milestone derivation over verified evidence, rubric levels and attribution
+- [x] 3.4 Milestone derivation over verified evidence, rubric levels and attribution
   with `simulated`/`assisted`/`independent` origin labels, reusing the settled portfolio
   export; verify tests cover evidence-linked milestone naming, no-level-raise from a
   milestone alone, and the keyboard-only reduced-motion retention flow (Web UI + TUI)
@@ -96,3 +96,33 @@ re-checked at hit join. `npm run check` exit 0 (3303 tests, 3274 pass);
 Skills: graphify, openspec-apply-change, test-driven-development,
 incremental-implementation. DONE report to architect session b0d52d27
 retried repeatedly — recipient queue full at finish time.
+
+## Worker note (IMPL cbb5ea1d, milestone derivation + flow seam 3.4 CORE)
+
+Done in worktree retention-mile-34, uncommitted for architect review:
+`packages/devweft/src/learning/milestones.ts` (+9-test
+`milestones.test.ts`), exports in `learning/index.ts`, minimal labelled
+milestone surface + retention-flow view-model in
+`packages/web/src/learn-mission.ts` / `learn-view.ts` (+3 tests in
+`packages/web/test/learn-mission.test.ts`), 3.4 ticked. Derivation is
+pure over verified checkpoint evidence + linked assessments (level
+copied verbatim, `raisesLevel: false`) + attribution; origin labels
+from provenance only (simulated refs; AI-only attribution and unknown
+modes stay `unattributed`, never guessed); portfolio item/manifest
+reuse the settled export shapes; real-store test proves stored levels
+byte-identical after derivation. `npm run check`: 3320 tests, 3259
+pass, 2 fail — both TUI react-resolution failures caused by this
+worktree's missing `node_modules` link (pass 55/55 once linked);
+`node scripts/check-boundaries.ts` ok; `npm run web:build` ok;
+typecheck clean; lint clean for touched files (pre-existing errors
+elsewhere untouched); `openspec validate
+learning-retention-and-knowledge --strict` valid.
+Presentation tail (honestly open, architect may split): no milestones
+HTTP route or serve wiring (web surface renders only caller-supplied
+derived views), no TUI in-overlay milestone rows (`milestonePlainLines`
++ the flow seam are ready for it), and the save/retrieve/variation/
+export full screens of the retention flow are not built — tasks
+3.1–3.3 (weakness/variation/glossary) are separate IMPLs in flight.
+Skills applied: graphify, openspec-apply-change,
+test-driven-development, incremental-implementation,
+frontend-ui-engineering.

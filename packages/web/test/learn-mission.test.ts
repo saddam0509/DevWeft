@@ -15,6 +15,9 @@ import {
   classifyMissionOutcome,
   missionProgressSummary,
   nextChapterTitle,
+  nextFlowFocus,
+  retentionFlowViewModel,
+  type MissionMilestoneView,
   type MissionProgressSnapshotView,
 } from '../src/learn-mission.ts';
 
@@ -366,6 +369,69 @@ test('mission view verify results and refusal text render verbatim; malicious te
   assert.doesNotMatch(html, /<script>alert/);
   assert.doesNotMatch(html, /<img/);
   assert.match(html, /&lt;script&gt;/);
+});
+
+const MILESTONES: MissionMilestoneView[] = [
+  {
+    milestoneId: 'inst-1::git-commit',
+    name: 'Checkpoint verified: git-commit',
+    evidenceRefs: ['validator:git-check'],
+    originLabel: 'assisted (practice-with-hints)',
+    rubricLevel: 'developing',
+    textAlternative: 'Milestone Checkpoint verified: git-commit with evidence validator:git-check; origin assisted (practice-with-hints); rubric level developing (the milestone does not change the level).',
+  },
+];
+
+test('retention flow view-model: settled keyboard focus order, reduced motion instant, state in words', () => {
+  const reduced = retentionFlowViewModel(MILESTONES, true);
+  assert.deepEqual([...reduced.focusOrder], [
+    'save-note', 'retrieve-note', 'answer-variation', 'export-knowledge', 'milestone:inst-1::git-commit',
+  ]);
+  assert.equal(reduced.motionDurationMs, 0, 'reduced motion collapses animation to instant');
+  assert.equal(nextFlowFocus(reduced.focusOrder, 'save-note', 1), 'retrieve-note');
+  assert.equal(nextFlowFocus(reduced.focusOrder, 'save-note', -1), 'save-note', 'clamped at the start');
+  assert.equal(nextFlowFocus(reduced.focusOrder, 'milestone:inst-1::git-commit', 1), 'milestone:inst-1::git-commit', 'clamped at the end');
+  assert.equal(nextFlowFocus(reduced.focusOrder, 'nope', 1), 'save-note');
+  for (const step of reduced.steps) {
+    assert.ok(step.textAlternative.trim() !== '', `${step.stepId} has a text alternative`);
+  }
+  assert.match(reduced.announce, /assisted \(practice-with-hints\)/);
+  const animated = retentionFlowViewModel(MILESTONES, false);
+  assert.ok(animated.motionDurationMs > 0);
+});
+
+test('mission view renders derived milestones labelled in words — evidence, origin, level verbatim, no colour-only state', { skip: available ? false : SKIP_MSG }, async () => {
+  const html = await renderView('MissionView', {
+    mission: FLAGSHIP_MISSION,
+    snapshot: SNAPSHOT,
+    loading: false,
+    canWrite: true,
+    milestones: MILESTONES,
+    reducedMotion: true,
+    onChapterAction: () => undefined,
+    onReset: () => undefined,
+    onBack: () => undefined,
+    onRetry: () => undefined,
+  });
+  assert.match(html, /Checkpoint verified: git-commit/);
+  assert.match(html, /assisted \(practice-with-hints\)/);
+  assert.match(html, /validator:git-check/);
+  assert.match(html, /Rubric level: developing \(a milestone does not change the level\)/);
+  assert.match(html, /data-reduced-motion="true"/, 'reduced motion honoured at the seam');
+  assert.match(html, /tabindex="0"/, 'milestone stop is keyboard reachable');
+  assert.match(html, /aria-live="polite"/, 'announced without moving focus');
+  assert.doesNotMatch(html, /leaderboard|streak|certif/i);
+});
+
+test('mission view with no milestones supplied renders no milestone surface; empty list says so honestly', { skip: available ? false : SKIP_MSG }, async () => {
+  const base = {
+    mission: FLAGSHIP_MISSION, snapshot: SNAPSHOT, loading: false, canWrite: true,
+    onChapterAction: () => undefined, onReset: () => undefined, onBack: () => undefined, onRetry: () => undefined,
+  };
+  const absent = await renderView('MissionView', base);
+  assert.doesNotMatch(absent, /Milestones from verified evidence/);
+  const empty = await renderView('MissionView', { ...base, milestones: [] });
+  assert.match(empty, /No milestones yet: no verified checkpoint evidence is linked/);
 });
 
 test('mission view loading / not-enrolled / unavailable states are explicit', { skip: available ? false : SKIP_MSG }, async () => {

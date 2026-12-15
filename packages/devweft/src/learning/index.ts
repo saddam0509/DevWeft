@@ -68,6 +68,49 @@ export type {
   CheckResult,
   RegisteredChecksOutcome,
 } from './checks.ts';
+// Learning primitives (learning-primitives-and-progress task 2.1, DW-026;
+// ADR-013/021/022/028; design D2): the shared §7 vocabulary — closed kinds,
+// stable ids, reference/cycle checks, R-Q01-shared bounds, pack-relative
+// paths — plus the AC-22 prediction-before-fixture seam over an injected
+// stub validator. Data only; no pack code executes here.
+export {
+  LEARNING_PRIMITIVE_KINDS,
+  QUESTION_RESPONSE_TYPES,
+  HOST_REVIEWED_ACTIONS,
+  PLAYGROUND_COMPONENTS,
+  MAX_PRIMITIVE_GRAPH_DEPTH,
+  MAX_PRIMITIVE_GRAPH_NODES,
+  DEFAULT_PRIMITIVE_LOAD_LIMITS,
+  validatePrimitives,
+  loadPrimitivePack,
+  recordPrediction,
+} from './primitives.ts';
+export type {
+  LearningPrimitiveKind,
+  QuestionResponseType,
+  HostReviewedAction,
+  PlaygroundComponent,
+  QuestionBody,
+  ValidatorRefBody,
+  ActionRefBody,
+  ArtefactRefBody,
+  RubricRefBody,
+  DependencyBody,
+  PlaygroundBody,
+  PrimitiveBody,
+  Primitive,
+  PrimitivePack,
+  PrimitiveIssue,
+  PrimitiveValidation,
+  PrimitiveLimits,
+  ValidatePrimitivesOptions,
+  PrimitiveRefusalReason,
+  LoadPrimitiveOutcome,
+  PrimitiveLoadLimits,
+  LoadPrimitiveOptions,
+  StubValidator,
+  PredictionRecord,
+} from './primitives.ts';
 // Flagship synthetic fixtures (apartment-maintenance-mission task 2.1,
 // DW-026): the five brief §4.1 events as fictional, deterministic records,
 // plus the pack builder the discovery chapter loads offline through the

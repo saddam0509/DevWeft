@@ -36,7 +36,7 @@ ADR-021, ADR-022, ADR-028, ADR-041 (relies on ADR-026, ADR-035 as implemented).
 
 ## 2. Primitive loader and instance store (implementation, after `learning-paths`)
 
-- [ ] 2.1 Primitive schemas/validator in the learning runtime module (closed kinds,
+- [x] 2.1 Primitive schemas/validator in the learning runtime module (closed kinds,
   stable ids, reference/cycle checks, bounds shared with R-Q01, pack-relative paths);
   verify unit tests cover unknown kind/reference, cycle refusal and the AC-22
   prediction-before-fixture recording with a stub validator

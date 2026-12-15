@@ -541,3 +541,26 @@ export type {
   AssistanceDeps,
   Assistance,
 } from './assistance.ts';
+// Explain-back (learning-assessment-portfolio task 2.2, DW-022/DW-026;
+// ADR-026/041; design D3): learner text first, stored verbatim and
+// immutable (whitespace-only refused), deterministic checks before any
+// model involvement, optional comment only via `models.eligible()`, stored
+// labelled (`generated`) and separate; no eligible model → comment skipped
+// with reason and zero provider calls. Self-contained store seam for task
+// 2.1's assessment cap to consume by id.
+export {
+  createExplainBack,
+  createMemoryExplainBackStore,
+} from './explain-back.ts';
+export type {
+  ExplainBackGenerate,
+  ExplainBackOptions,
+  ExplainBackDeterministicCheck,
+  ExplainBackLearnerRecord,
+  ExplainBackComment,
+  ExplainBackRefusalReason,
+  ExplainBackOutcome,
+  SubmitExplainBackInput,
+  ExplainBackStore,
+  ExplainBack,
+} from './explain-back.ts';

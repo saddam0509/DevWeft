@@ -58,12 +58,12 @@ ADR-028, ADR-035.
 
 ## 4. Educator workspace (implementation)
 
-- [ ] 4.1 Authoring by reference (curriculum/course/path composition, starter-repo
+- [x] 4.1 Authoring by reference (curriculum/course/path composition, starter-repo
   templates, rubrics) producing data-only packs through the R-Q01 envelope and R-Q03
   admission unchanged; referenced runtimes follow OA-33 groups (A behind the R-N19
   licence gate, B detect-only, C sandbox-only, D refused by name); verify the
   publishes-nothing scenario and the executable/Group-D refusal
-- [ ] 4.2 Host-side hidden validators: bodies held outside learner-visible content,
+- [x] 4.2 Host-side hidden validators: bodies held outside learner-visible content,
   never rendered/copied/sent to a model, verdict-only learner view with generic
   reason and not-tamper-proof label, pack-shipped hidden bodies refused at admission;
   verify the non-disclosure scenario (workspace and model context scanned) and the

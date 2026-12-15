@@ -1681,6 +1681,47 @@ export {
   createMemoryCohortStore,
   createJsonFileCohortStore,
 } from './cohort-consent.ts';
+// Educator workspace: authoring by reference + host-side hidden validators
+// (learning-collaboration-and-educator tasks 4.1+4.2, DW-026/DW-025/DW-023;
+// EDU-16; AC-19; ADR-013/017/021/022/026/028/035; design D5/D6): composes
+// curriculum/course/path/template/assessment packs by reference through the
+// settled R-Q01 envelope and R-Q03 admission unchanged (executes nothing,
+// grants nothing, publishes nothing; OA-33 runtimes via the settled seam);
+// hidden-validator bodies live only in the host registry, learners see
+// pass/fail + generic reason + the not-tamper-proof label, pack-shipped
+// hidden bodies refuse at admission, runs obey the L2 sealed floor.
+export {
+  EDUCATOR_PACK_KINDS,
+  HIDDEN_VALIDATOR_GENERIC_FAIL_REASON,
+  HIDDEN_VALIDATOR_GENERIC_PASS_REASON,
+  HIDDEN_VALIDATOR_NOT_TAMPER_PROOF_LABEL,
+  admitEducatorPack,
+  authorEducatorPack,
+  createFolderPackWriter,
+  createHiddenValidators,
+  createJsonFileHiddenValidatorStore,
+  createMemoryHiddenValidatorStore,
+  createMemoryPackWriter,
+  declareHiddenValidator,
+  frameLearnerWorkForModel,
+} from './educator-authoring.ts';
+export type {
+  EducatorAuthoredPack,
+  EducatorAuthoringDeps,
+  EducatorAuthoringInput,
+  EducatorOutcome,
+  EducatorPackKind,
+  EducatorRefusalReason,
+  EducatorRuntimeReference,
+  HiddenValidatorBody,
+  HiddenValidatorLearnerView,
+  HiddenValidatorRegistration,
+  HiddenValidatorRunInput,
+  HiddenValidatorRunner,
+  HiddenValidatorStore,
+  HiddenValidators,
+  HiddenValidatorsDeps,
+} from './educator-authoring.ts';
 export type {
   ConsentDecision,
   CohortRefusalReason,

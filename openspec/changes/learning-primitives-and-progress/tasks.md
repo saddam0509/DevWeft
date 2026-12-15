@@ -133,12 +133,12 @@ ADR-021, ADR-022, ADR-028, ADR-041 (relies on ADR-026, ADR-035 as implemented).
 
 ## 4. Validation and handover
 
-- [ ] 4.1 Run `openspec validate learning-primitives-and-progress --strict` and
-  `openspec validate --all --strict`; verify both pass
-- [ ] 4.2 Run `npm run check` and the runtime tests; verify green before archive
-- [ ] 4.3 Archive in order: `learning-paths`, then this change, then
+- [x] 4.1 Run `openspec validate learning-primitives-and-progress --strict` and
+  `openspec validate --all --strict`; verify both pass — architect tail (2026-12-15): both strict-valid; `--all --strict` 74/74 at `4fb6e44`
+- [x] 4.2 Run `npm run check` and the runtime tests; verify green before archive — architect tail (2026-12-15): `npm run check` green at `4fb6e44` (3222 tests, 3193 pass / 0 fail / 29 skipped, boundaries ok); learning glob 293/293
+- [x] 4.3 Archive in order: `learning-paths`, then this change, then
   `learning-assessment-portfolio`, so the composed living spec validates; the lead
-  architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md after integration
+  architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md after integration — architect tail (2026-12-15): `learning-paths` and this change archived in order (0.2 OA-27 gate carried explicitly in the archived `learning-paths` tasks); `learning-assessment-portfolio` remains open (its §2–§4 build tasks are unbuilt — not an archive candidate yet); status/handover updated in the same checkpoint
 
 ## Workflow follow-up
 

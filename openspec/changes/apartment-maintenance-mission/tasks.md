@@ -47,9 +47,9 @@
 
 ## 4. Validation and handover
 
-- [ ] 4.1 Run `openspec validate apartment-maintenance-mission --strict` and `openspec validate --all --strict`; verify both pass
-- [ ] 4.2 Run `npm run check` and the chapter-8/10 evidence checks on the reference solution; verify green before archive
-- [ ] 4.3 Archive `learning-paths` before this change so the composed living spec validates; update PROJECT-STATUS.md and SESSION-HANDOVER.md after integration
+- [x] 4.1 Run `openspec validate apartment-maintenance-mission --strict` and `openspec validate --all --strict`; verify both pass — architect tail (2026-12-15): both strict-valid; `--all --strict` 74/74 at `4fb6e44`
+- [x] 4.2 Run `npm run check` and the chapter-8/10 evidence checks on the reference solution; verify green before archive — architect tail (2026-12-15): `npm run check` green at `4fb6e44` (3222 tests, 3193 pass / 0 fail / 29 skipped, boundaries ok); apartment suites (acceptance AM-01..07/09/10 pass, AM-08 honestly not-evidenced, simulations, gating QA-09/QA-10) green in the same run
+- [x] 4.3 Archive `learning-paths` before this change so the composed living spec validates; update PROJECT-STATUS.md and SESSION-HANDOVER.md after integration — architect tail (2026-12-15): `learning-paths` archived first (see its tasks.md 0.2 note — OA-27 story-text gate carried explicitly, not claimed), then this change; status/handover updated in the same checkpoint
 
 ## Workflow follow-up
 

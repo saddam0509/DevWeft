@@ -1,7 +1,7 @@
 ## 0. Owner decisions before implementation
 
 - [x] 0.1 OA-27: Learn is its own area (owner 2026-12-14; ADR-041 amendment 1)
-- [ ] 0.2 OA-27: owner approves the flagship story text and stakeholder briefs
+- [ ] 0.2 OA-27: owner approves the flagship story text and stakeholder briefs — **OPEN GATE carried into archive (2026-12-15):** the build (fixtures, briefs, chapters, surfaces) is complete and evidenced, but the flagship story text must not ship as approved until the owner approves it (OA-27). Archiving this change records the build; it does NOT claim the story text approved. Shipping story text waits on this gate.
 
 ## 1. Mission core
 

@@ -15,6 +15,18 @@ export type CompanionCostClass = 'free' | 'free-local' | 'free-byok' | 'paid' | 
 /** Register status: only `approved` companions are listed. */
 export type CompanionStatus = 'approved' | 'candidate';
 
+/** A companion's MCP server declaration (design D6, task 3.2): the
+ *  specialist capability tag the existing approval + digest gate activates
+ *  for one task, and the loopback endpoint when the catalogue evidences one.
+ *  Present only on companions that expose an MCP server (Penpot's official
+ *  MCP server, Pencil.dev's local MCP). */
+export interface CompanionMcpSpec {
+  /** Specialist capability tag, e.g. `design.mcp.penpot`. */
+  capabilityTag: string;
+  /** Loopback endpoint the MCP server answers on, when evidenced. */
+  loopbackUrl?: string;
+}
+
 /** One design companion catalogue entry. */
 export interface DesignCompanion {
   id: string;
@@ -37,6 +49,8 @@ export interface DesignCompanion {
   install?: InstallGuidance;
   /** Built-in companions (Mermaid) need no detection or install. */
   builtIn?: boolean;
+  /** MCP server declaration (task 3.2); absent = no MCP server to connect. */
+  mcp?: CompanionMcpSpec;
 }
 
 /** A catalogue entry as listed: approved only, ordered, honestly labelled. */
@@ -125,6 +139,9 @@ export const DESIGN_COMPANIONS: readonly DesignCompanion[] = [
         win32: [],
       },
     },
+    // Penpot's official MCP server (design D1/D6): specialist activation
+    // per task; the self-hosted server's loopback URL is the catalogue probe.
+    mcp: { capabilityTag: 'design.mcp.penpot', loopbackUrl: 'http://127.0.0.1:9001' },
   },
   {
     id: 'open-codesign',
@@ -162,6 +179,9 @@ export const DESIGN_COMPANIONS: readonly DesignCompanion[] = [
         win32: ['%LOCALAPPDATA%\\Pencil'],
       },
     },
+    // Pencil.dev's local MCP (design D1/D6): specialist activation per task.
+    // No loopback URL is evidenced in the catalogue, so none is claimed.
+    mcp: { capabilityTag: 'design.mcp.pencil' },
   },
 ];
 

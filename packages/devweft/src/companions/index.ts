@@ -14,6 +14,7 @@ export {
 } from './catalogue.ts';
 export type {
   CompanionCostClass,
+  CompanionMcpSpec,
   CompanionStatus,
   CompanionView,
   DesignCompanion,
@@ -61,6 +62,17 @@ export type {
   CompanionLaunchResult,
   CompanionLaunchTarget,
 } from './launch.ts';
+
+export { createCompanionMcpPort } from './mcp.ts';
+export type {
+  CompanionMcpActivator,
+  CompanionMcpConnectInput,
+  CompanionMcpConnectResult,
+  CompanionMcpConnection,
+  CompanionMcpPort,
+  CompanionMcpPortOptions,
+  CompanionMcpRefusalReason,
+} from './mcp.ts';
 
 export type {
   CompanionDetection,

@@ -6,6 +6,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { KnowledgeKind, KnowledgeSearchResult } from './types.ts';
 import { hasTrigramTable } from './indexfile.ts';
+import { researchLabelsFor } from './research.ts';
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
@@ -97,7 +98,15 @@ export function searchIndex(
   }
 
   const merged = [...byPath.values()].sort((a, b) => b.score - a.score);
-  return merged.slice(0, limit);
+  const sliced = merged.slice(0, limit);
+  // Research-import labels travel with the hit (project-research-artifacts
+  // D3): an imported artefact is never displayed without its provenance,
+  // and `unverified` is never presented as verified.
+  for (const hit of sliced) {
+    const labels = researchLabelsFor(db, hit.path);
+    if (labels !== null) hit.research = labels;
+  }
+  return sliced;
 }
 
 function truncForKindLookup(

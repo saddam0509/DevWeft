@@ -60,6 +60,13 @@ CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS research (
+  path TEXT PRIMARY KEY,
+  hash TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  labels TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS research_hash_idx ON research(hash);
 `;
 
 const GRAMS_SQL = `CREATE VIRTUAL TABLE IF NOT EXISTS grams USING fts5(path UNINDEXED, body, tokenize='trigram');`;

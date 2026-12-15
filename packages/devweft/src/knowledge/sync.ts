@@ -50,6 +50,22 @@ export function syncIndex(
     ledger.set(row.path, row.hash);
   }
 
+  // Research-imported artefacts (R-P03b 2.1): imported files live under the
+  // project root and are also visited by the walk. Their index rows must
+  // survive re-index sweeps and their labels must not be dropped: a path
+  // present in the research ledger is treated as seen, so the removal
+  // sweep below never deletes its rows, and an unchanged imported file
+  // keeps its (already correct) row untouched. Image imports have no
+  // `files` row at all, so the sweep never sees them.
+  const researchPaths = new Set<string>();
+  try {
+    for (const row of db.prepare('SELECT path FROM research').all() as unknown as Array<{ path: string }>) {
+      researchPaths.add(row.path);
+    }
+  } catch {
+    // Older index file without the research table: no imports to preserve.
+  }
+
   const insertStmt = db.prepare('INSERT INTO words(path, body) VALUES(?, ?)');
   const insertGram = options.trigramEnabled
     ? db.prepare('INSERT INTO grams(path, body) VALUES(?, ?)')
@@ -134,8 +150,11 @@ export function syncIndex(
 
     // Removal sweep: every ledger path not seen this sync leaves the index.
     // Files that became excluded count as removed, never skipped (spec).
+    // Research-imported paths are exempt (R-P03b 2.1): their rows were
+    // written by importResearch, and a later classification/size skip must
+    // not drop the labels or the already-indexed body.
     for (const path of ledger.keys()) {
-      if (!seen.has(path)) {
+      if (!seen.has(path) && !researchPaths.has(path)) {
         deletePath(path);
         counts.removed += 1;
       }

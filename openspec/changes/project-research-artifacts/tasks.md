@@ -12,8 +12,8 @@ Implementation is deferred until `learning-paths` is implemented and Web UI/TUI 
 
 ## 2. Import and indexing (future implementation change)
 
-- [ ] 2.1 Wire Markdown/text/CSV research imports into the existing `KnowledgeIndex` path with import labels (source, date, confidence, assumptions, verification state) — verify with co-located `*.test.ts` covering every `knowledge-index` delta scenario, including the image-without-OCR and PDF/URL-refusal scenarios, no network
-- [ ] 2.2 Store images as artefacts without OCR or text indexing — verify with a test asserting the image is retrievable as an artefact and its embedded text returns no search result
+- [x] 2.1 Wire Markdown/text/CSV research imports into the existing `KnowledgeIndex` path with import labels (source, date, confidence, assumptions, verification state) — verify with co-located `*.test.ts` covering every `knowledge-index` delta scenario, including the image-without-OCR and PDF/URL-refusal scenarios, no network (R-P03b 7e1c5e14: `research.ts` + `importResearch`/`readArtefact`/`setVerification` on the port; `research.test.ts` 19/19)
+- [x] 2.2 Store images as artefacts without OCR or text indexing — verify with a test asserting the image is retrievable as an artefact and its embedded text returns no search result (R-P03b 7e1c5e14: hash-keyed byte store under the project data dir, no `words` row; `research.test.ts`)
 
 ## 3. Artefact storage and links (future implementation change)
 

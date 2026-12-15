@@ -59,6 +59,9 @@ function makeFixture(opts: {
     rebuild: (id) => rawIndex.rebuild(id),
     synced: (id) => rawIndex.synced(id),
     documentCount: (id) => rawIndex.documentCount(id),
+    importResearch: (input) => rawIndex.importResearch(input),
+    readArtefact: (input) => rawIndex.readArtefact(input),
+    setVerification: (input) => rawIndex.setVerification(input),
     close: () => rawIndex.close(),
   };
   const ghCalls: string[][] = [];

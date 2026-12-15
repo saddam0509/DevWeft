@@ -31,6 +31,9 @@ function walk(dir: string): string[] {
 const README_URL = 'https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md';
 const FIRST_10_URL =
   'https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md';
+// R-J07 (website-v2-story 3.4): Get started also links the hash-routed
+// Learn page — the spec requires the learn link from get-started.
+const LEARN_HREF = '#/learn';
 
 // DESIGN.md / design.md moment ids for the routed explainer
 // pages. website-v2-story 1.1 retired Audiences/Architecture/
@@ -141,6 +144,6 @@ test('M16: GetStarted cta-enter keeps absolute GitHub CTAs and settings PNG', ()
   const page = read('src/pages/GetStarted.tsx');
   assert.match(page, /data-moment="cta-enter"/);
   const hrefs = [...page.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!);
-  assert.deepEqual(hrefs, [README_URL, FIRST_10_URL]);
+  assert.deepEqual(hrefs, [README_URL, FIRST_10_URL, LEARN_HREF]);
   assert.match(page, /PRODUCT_ASSETS\.settingsDark/);
 });

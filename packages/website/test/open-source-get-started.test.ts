@@ -22,6 +22,9 @@ const README_URL = 'https://github.com/saddam0509/DevWeft/blob/docs/foundation/R
 const FIRST_10_URL =
   'https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md';
 const REPO_URL = 'https://github.com/saddam0509/DevWeft';
+// R-J07 (website-v2-story 3.4): Get started also links the hash-routed
+// Learn page — the spec requires the learn link from get-started.
+const LEARN_HREF = '#/learn';
 
 test('OpenSource page pins Apache-2.0, no telemetry and human merge ownership', () => {
   const page = read('src/pages/OpenSource.tsx');
@@ -55,7 +58,7 @@ test('OpenSource page links the repo and the README with absolute GitHub URLs', 
 test('GetStarted page pins both absolute CTA hrefs (README + First 10 minutes)', () => {
   const page = read('src/pages/GetStarted.tsx');
   const hrefs = hrefsOf(page);
-  assert.deepEqual(hrefs, [README_URL, FIRST_10_URL]);
+  assert.deepEqual(hrefs, [README_URL, FIRST_10_URL, LEARN_HREF]);
   assert.match(page, /data-page-id="get-started"/);
   assert.match(page, /<h1[^>]*>\s*Get started\s*<\/h1>/);
   assert.doesNotMatch(page, /being built/i);

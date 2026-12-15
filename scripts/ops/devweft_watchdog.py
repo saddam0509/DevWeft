@@ -1096,8 +1096,10 @@ def _ack_pending(lease: dict, now: float, cfg: dict) -> bool:
 
 def _quota_overlay_should_block(name: str, evidence_by_name: dict, now: float) -> bool:
     """True when roster `name` carries an uncleared confirmed quota episode (D1):
-    a recorded reset_ts in the future, or in the past without a durable verified_ts
-    covering it. verified_ts at/after the reset clears the overlay."""
+    a recorded reset_ts still in the *future*. A past/due reset_ts alone MUST NOT
+    keep the overlay (owner 2026-12-15 / ops-watchdog-past-reset-quota-hold);
+    verified_ts at/after the reset also clears it. A new banner opens a new episode
+    via _record_classifications."""
     rec = (evidence_by_name or {}).get(name)
     if not isinstance(rec, dict):
         return False
@@ -1106,6 +1108,9 @@ def _quota_overlay_should_block(name: str, evidence_by_name: dict, now: float) -
         return False
     verified = rec.get("verified_ts")
     if isinstance(verified, (int, float)) and verified >= reset:
+        return False
+    # Past or exactly-due reset: do not classify as quota on stale deadline alone.
+    if reset <= now:
         return False
     return True
 
@@ -1158,6 +1163,10 @@ def plan_lease(lease, roster_view, classifications, history_of_classes, paused, 
     state = lease.get("state", "active")
     if state == "frozen":
         return [{"kind": "nothing", "reason": "frozen"}]
+    # Owner hold fences voluntary handback AND involuntary failover (must run
+    # before ordered-recovery handback-pending). ops-watchdog-past-reset-quota-hold.
+    if _hold_active(lease, now):
+        return [{"kind": "nothing", "reason": "hold"}]
 
     primary_name, backups = _lease_names(cfg)
     holder = lease.get("holder")
@@ -4809,7 +4818,17 @@ def cmd_lease(args) -> int:
                 current = dict(current)
                 current["hold_until"] = until
                 current["reason"] = args.reason
-                _lease_record(current, "hold", reason=args.reason, hold_until=until)
+                # Cancel in-flight voluntary handback so owner holds take effect
+                # immediately (ops-watchdog-past-reset-quota-hold).
+                if current.get("state") == "handback-pending":
+                    current["state"] = "active"
+                current["handback_ready"] = False
+                current["handback_ready_meta"] = None
+                current["handback_target"] = None
+                current["handback_target_id"] = None
+                current["handback_requested"] = False
+                _lease_record(current, "hold", reason=args.reason, hold_until=until,
+                              cancelled_handback=True)
                 return current, f"hold until {until} ({args.reason})"
 
             _, message = _mutate_lease(_hold)

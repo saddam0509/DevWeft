@@ -1,5 +1,15 @@
 # DevWeft — session handover
 
+### 2026-12-15 (midday) — Grok holds lease (epoch 17); Claude weekly-limit handoff
+
+Owner told Claude to hand to Grok and keep the lease. Claude stays hands-off.
+
+- **Lease:** epoch **17**, `f1c1843a` / `architect-backup-grok`. Hold until **2026-12-22** (`owner: Grok leads, Claude weekly limit`). Do **not** signal `handback-ready`. Ignore stuck handback-pending toward Codex `4a0d0f77` until R-N22 is deployed.
+- **OA-23 / OA-39:** integrate with `devweft-lease-git` on `docs/foundation` / `website`; never force, never `main`.
+- **R-N22:** OpenSpec `ops-watchdog-past-reset-quota-hold` — past `reset_ts` ≠ quota overlay; hold fences voluntary handback; `lease hold` cancels pending handback. Tests 288/288. After merge: restart watchdog, re-hold, confirm `state=active` and handback fields cleared.
+- **Reviews owned by Grok:** R-U02b `d909f23a` (opus APPROVED, integrate when U05b green); R-U05b `f80ad1f9` (round-4 with `cf777191`). Then dispatch R-U07, rebuild `~/.local/opt/devweft-review`, seed `--epoch now-16h`.
+- **Claude session `92f67aac`:** finished / hands-off; do not transfer lease back for weekly-limit reasons during the hold.
+
 ### 2026-12-15 (01:55) — Phase U unattended run: review queue for whoever holds the lease
 
 The owner is away and asked for continuous development. If Claude's quota ends, the watchdog fails over after 180 s. Failover order (owner, 2026-12-15): Codex → Grok → Gemini CLI → back to Claude. The owner says Codex and Grok have no usage limit, so the stale Codex 'quota' classification (reset 2026-12-19) is wrong; R-N21 makes them quota-exempt. Gemini needs OA-37. Whoever holds the lease continues from here.

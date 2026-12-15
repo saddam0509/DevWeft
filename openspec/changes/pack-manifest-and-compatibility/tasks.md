@@ -22,10 +22,10 @@
 
 ## 2. Resolver and lock record
 
-- [ ] 2.1 Bounded resolver in `packages/devweft/src/packs/resolve.ts`: missing/cycle/conflict/
+- [x] 2.1 Bounded resolver in `packages/devweft/src/packs/resolve.ts`: missing/cycle/conflict/
   depth detection, one pinned version per id, optional-skip reporting, no downgrade path
   (ADR-021); tests: AC-04 shared pin, cycle, conflicting ranges, depth cap
-- [ ] 2.2 Lock record type + canonical JSON export/import (sorted keys, packs sorted by id, no
+- [x] 2.2 Lock record type + canonical JSON export/import (sorted keys, packs sorted by id, no
   timestamps, no host paths; byte-identical for the same graph) with digests computed by the
   R-Q02 installer, never from `pack.json`; stored via R-Q02's `pack_installations`/
   `pack_references` tables in the existing sqlite Store (ADR-017); tests: offline
@@ -96,3 +96,38 @@
 - Note: `npm run lint` still reports pre-existing errors under `tui/`,
   `mcp/`, `projectfiles/` on this base (none in `packs/`); the `packs/`
   tree lints clean. Unrelated to this slice.
+
+## Progress notes (R-Q01d slice, worker impl-pack-resolver-lock)
+
+- Built tasks 2.1 + 2.2 in `packages/devweft/src/packs/` (`resolve.ts`,
+  `resolve.test.ts`, plus `index.ts` exports): the bounded resolver (BFS walk
+  under D6 depth/node caps, one exact version per id pinned via highest
+  shared satisfier, every problem reported — missing, cycle, range conflict,
+  declared conflict either direction, depth, core-exclusion, duplicate and
+  malformed catalog rows) and the canonical lock record (`PackLock`,
+  `exportPackLock`/`importPackLock`/`validatePackLock`: sorted keys at every
+  level, packs sorted by id, edges sorted/deduped, no timestamps, no host
+  paths, digests only caller-supplied (R-Q02) and carried through pins).
+  Tests-first; targeted pack run green (56/56: 39 existing + 17 new),
+  `npm run check` green (2849 pass / 0 fail / 29 skipped), `npm run
+  typecheck` clean, boundary check ok, `oxlint` clean on `packs/`,
+  `openspec validate pack-manifest-and-compatibility --strict` passes.
+- Decisions within the slice: resolution is highest-shared-satisfier (no
+  backtracking search — a range clash the shared satisfier cannot cover is a
+  reported conflict, never a silent downgrade, ADR-021); a dependency that
+  is absent on an `optional: true` edge is reported in `skippedOptional`
+  (sorted requirers), while a *required* dependency missing under a present
+  optional pack still fails loudly (every problem reported, design D4);
+  conflicts check both directions and are version-scoped when a range is
+  declared; a lock `pinned` option re-resolves against the catalog but never
+  moves a pin (AC-11) and refuses loudly if a range no longer holds;
+  `learningRuntime` is recorded verbatim when supplied and enforced from
+  R-Q04 (OA-30); store persistence stays with R-Q02's `pack_installations`/
+  `pack_references` tables — this slice is the pure record + resolver.
+- Next step: task 2.3 (declared-permissions checks), then 3.1/3.2 fixtures.
+  Task 4.2 (`validate --all`) is the archive-time gate (ADR-036) and stays
+  for the architect's archive.
+- Note (environment): this worktree has no `node_modules`; typecheck/oxlint
+  ran against the main checkout's install via a `node_modules` symlink
+  (same version as the workspace pins). The symlink is untracked and removed
+  before handover; `npm run check` itself needs no install.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
@@ -185,6 +185,87 @@ test('companions with no controller reports controller unreachable (ADR-017 sing
     );
     assert.equal(code, 4);
     assert.match(err.join(''), /controller unreachable/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+test('companions import <file> copies the export into the checkout design/ as evidence (QA-06)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, out } = ioFor(home);
+    const src = join(home, 'screen.png');
+    writeFileSync(src, PNG_BYTES);
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'import', importFrom: src, checkout: home },
+      io,
+    );
+    assert.equal(code, 0);
+    const text = out.join('');
+    assert.match(text, /design\/screen\.png/);
+    assert.match(text, /Mermaid/);
+    assert.deepEqual(readFileSync(join(home, 'design', 'screen.png')), PNG_BYTES);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions import of an executable is refused before anything is stored (QA-06)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, err } = ioFor(home);
+    const src = join(home, 'tool.exe');
+    writeFileSync(src, Buffer.from('MZ'));
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'import', importFrom: src, checkout: home },
+      io,
+    );
+    assert.equal(code, 1);
+    assert.match(err.join(''), /executable imports are refused/);
+    assert.equal(existsSync(join(home, 'design', 'tool.exe')), false);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions import of a missing file is refused as not-found', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, err } = ioFor(home);
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'import', importFrom: join(home, 'missing.png'), checkout: home },
+      io,
+    );
+    assert.equal(code, 1);
+    assert.match(err.join(''), /not found/i);
+    assert.equal(existsSync(join(home, 'design')), false);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions manual offers import formats and Mermaid with no companion installed (QA-06)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, out } = ioFor(home);
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'manual', connect: async () => ({ ok: true as const, value: stubClient(okReply()) }) },
+      io,
+    );
+    // okReply detects OpenDesign as unknown and the rest not-found: the
+    // manual route offer must read "no companion found" and still offer
+    // import + Mermaid, with no installer started.
+    assert.equal(code, 0);
+    const text = out.join('');
+    assert.match(text, /no companion found/);
+    assert.match(text, /\.excalidraw/);
+    assert.match(text, /Mermaid/);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

@@ -81,7 +81,7 @@ Commands:
   model list [--provider p]  read-only catalogue models
   catalogue refresh          opt-in catalogue refresh (off by default)
   resource list|refresh     read-only free-resource catalogue; refresh is opt-in (off by default)
-  companions list|status|show <id>  design companion catalogue, probe status and owner-run install guidance (R-P01d)
+  companions list|status|show <id>|import <file>|manual  design companion catalogue, probe status, owner-run install guidance, manual import and the manual-route offer (R-P01d, R-P01f)
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
@@ -163,7 +163,7 @@ const COMMAND_USAGE: Record<string, string> = {
   model: 'Usage: devweft model list [--provider <p>]\n  Read-only catalogue models.',
   catalogue: 'Usage: devweft catalogue refresh\n  Opt-in catalogue refresh (off by default).',
   resource: 'Usage: devweft resource list|refresh\n  Read-only free-resource catalogue; refresh is opt-in (off by default).',
-  companions: 'Usage: devweft companions list|status|show <companion-id>\n  Design companion catalogue, read-only probe status and owner-run install guidance (never installs anything).',
+  companions: 'Usage: devweft companions list|status|show <companion-id>|import <file>|manual\n  Design companion catalogue, read-only probe status, owner-run install guidance, manual import of exported files into the checkout design/ folder, and the manual-route offer (never installs anything).',
   approve: 'Usage: devweft approve <gate-id>\n  Approve a gated action.',
   about: 'Usage: devweft about --licences\n  Third-party notices (name, version, licence).',
   ui: 'Usage: devweft ui\n  Print a fresh one-time web UI bootstrap URL.',
@@ -799,7 +799,26 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'companions': {
       const sub = args[0] ?? '';
-      if (sub !== 'list' && sub !== 'status' && sub !== 'show') return { code: subUsage(io, 'companions', 'list|status|show <companion-id>') };
+      if (sub === 'import') {
+        // Manual route (3.5, QA-06): file-in / evidence-out — copy a
+        // user-exported design file into the checkout's design/ folder.
+        // No controller write; refusals store nothing.
+        const file = args.slice(1).find((a) => !a.startsWith('--'));
+        const projectIdx = args.indexOf('--project');
+        if (projectIdx >= 0 && (args[projectIdx + 1] === undefined || args[projectIdx + 1]!.startsWith('--'))) {
+          return { code: subUsage(io, 'companions', 'import <file> [--project <id>] [--task <id>]') };
+        }
+        const code = await runCompanionsCommand(
+          { roots, json, host, port, action: 'import', importFrom: file, checkout: io.cwd },
+          io,
+        );
+        return { code };
+      }
+      if (sub === 'manual') {
+        const code = await runCompanionsCommand({ roots, json, host, port, action: 'manual' }, io);
+        return { code };
+      }
+      if (sub !== 'list' && sub !== 'status' && sub !== 'show') return { code: subUsage(io, 'companions', 'list|status|show <companion-id>|import <file>|manual') };
       const companion = sub === 'show' ? args.slice(1).find((a) => !a.startsWith('--')) : undefined;
       const code = await runCompanionsCommand({ roots, json, host, port, action: sub, companion }, io);
       return { code };

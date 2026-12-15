@@ -1,15 +1,22 @@
-// Design-companions CLI (R-P01d, DW-025; ADR-017, ADR-018, ADR-028):
-// `devweft companions list|status|show <id>`. The CLI never opens the store
-// (ADR-017 single writer) and never probes anything itself: reads go
+// Design-companions CLI (R-P01d, DW-025; ADR-017, ADR-018, ADR-028;
+// R-P01f task 3.5 manual route): `devweft companions
+// list|status|show <id>|import <file>|manual`. The CLI never opens the
+// store (ADR-017 single writer) and never probes anything itself: reads go
 // through the read-only loopback routes on the running controller
 // (`devweft serve`) — `GET /v1/design-companions`,
 // `GET /v1/design-companions/:id/detect` and
 // `GET /v1/design-companions/:id/guidance`. When no controller is running,
 // the client reports the same "controller unreachable" failure other
 // commands give. Probe verdicts and guidance text are rendered as data —
-// nothing is downloaded, installed, launched or executed.
+// nothing is downloaded, installed, launched or executed. The manual
+// route is the one exception: `import` is file-in / evidence-out, copying
+// a user-exported design file into the checkout's `design/` folder via
+// the companions port (no store access, no execution, no network), and
+// always offers Mermaid. Store-backed evidence linking stays with the
+// controller-side task (3.3).
 import type { DataRoots } from '../platform/index.ts';
 import type { CompanionDetection, CompanionView, InstallGuidance } from '../companions/index.ts';
+import { importExportedDesignFile, manualRouteOffer } from '../companions/index.ts';
 import { sanitize } from './render.ts';
 import { LoopbackClient, requestAllPages } from './client.ts';
 import type { ClientConfig, ClientOutcome } from './client.ts';
@@ -25,6 +32,10 @@ export interface CompanionCliOptions {
    * controller. Production callers omit it and use `LoopbackClient.connect`.
    */
   connect?: ((config: ClientConfig) => Promise<ClientOutcome<LoopbackClient>>) | undefined;
+  /** `import`: the local exported file to copy into the checkout. */
+  importFrom?: string | undefined;
+  /** `import`: the task checkout root the evidence lands in. */
+  checkout?: string | undefined;
 }
 
 async function connectCompanions(options: CompanionCliOptions): Promise<ClientOutcome<LoopbackClient>> {
@@ -43,7 +54,7 @@ function rowLine(row: CompanionView): string {
 }
 
 /**
- * `devweft companions list|status|show <id>`.
+ * `devweft companions list|status|show <id>|import <file>|manual`.
  * - `list`: the catalogue in served order (OpenDesign first/default,
  *   Pencil.dev last, labelled may-be-paid).
  * - `status`: one read-only probe per companion; verdicts rendered
@@ -51,14 +62,44 @@ function rowLine(row: CompanionView): string {
  *   reported as absent).
  * - `show <id>`: the owner-run install guidance, unchanged, licence line
  *   included; unknown ids fail closed from the controller envelope.
+ * - `import <file>`: the manual route (3.5, QA-06) — copy a user-exported
+ *   design file into the checkout's `design/` folder as evidence.
+ * - `manual`: the manual-route offer (import formats + always-available
+ *   Mermaid) with the honest detection status.
  */
 export async function runCompanionsCommand(
-  options: CompanionCliOptions & { action: 'list' | 'status' | 'show'; companion?: string | undefined },
+  options: CompanionCliOptions & { action: 'list' | 'status' | 'show' | 'import' | 'manual'; companion?: string | undefined },
   io: CliIo,
 ): Promise<number> {
   if (options.action === 'show' && (options.companion === undefined || options.companion === '')) {
     io.stderr('Usage: devweft companions show <companion-id>\n');
     return 2;
+  }
+  // Manual route import (3.5, QA-06): file-in / evidence-out. No controller
+  // connection — the bytes land in the checkout's design/ folder only, and
+  // every refusal stores nothing (research refusal precedents).
+  if (options.action === 'import') {
+    if ((options.importFrom ?? '') === '') {
+      io.stderr('Usage: devweft companions import <file> [--project <id>] [--task <id>]\n');
+      return 2;
+    }
+    const result = importExportedDesignFile({
+      sourcePath: options.importFrom as string,
+      checkoutRoot: options.checkout ?? io.cwd,
+      ...(options.companion !== undefined && options.companion !== '' ? { into: options.companion } : {}),
+    });
+    if (!result.ok) {
+      io.stderr(`devweft companions import: ${sanitize(result.reason)}\n`);
+      return 1;
+    }
+    const evidence = result.evidence;
+    if (options.json) {
+      io.stdout(`${JSON.stringify(evidence)}\n`);
+    } else {
+      io.stdout(`imported ${sanitize(evidence.path)} (${evidence.bytes} bytes, sha256 ${evidence.sha256})\n`);
+      io.stdout(`Mermaid diagrams are always available: write a .mmd file or use the built-in Mermaid companion.\n`);
+    }
+    return 0;
   }
   const connected = await connectCompanions(options);
   if (!connected.ok) {
@@ -122,6 +163,19 @@ export async function runCompanionsCommand(
     }
     detections.push(res.value);
   }
+  if (options.action === 'manual') {
+    const offer = manualRouteOffer(detections);
+    if (options.json) {
+      io.stdout(`${JSON.stringify(offer)}\n`);
+    } else {
+      io.stdout(`${sanitize(offer.status)}\n`);
+      io.stdout(`  ${sanitize(offer.message)}\n`);
+      io.stdout(`  import formats: ${offer.importFormats.map((f) => sanitize(f)).join(', ')}\n`);
+      io.stdout(`  Mermaid (${sanitize(offer.mermaid.id)}): always available — import a .mmd file or use the Web UI renderer\n`);
+    }
+    return 0;
+  }
+
   if (options.json) {
     for (const detection of detections) io.stdout(`${JSON.stringify(detection)}\n`);
   } else {

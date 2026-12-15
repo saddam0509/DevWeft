@@ -24,6 +24,20 @@ export type { CompanionProbePortOptions } from './probes.ts';
 
 export { companionInstallGuidance } from './guidance.ts';
 
+export {
+  DEFAULT_DESIGN_EVIDENCE_DIR,
+  MAX_DESIGN_EXPORT_BYTES,
+  importExportedDesignFile,
+  manualRouteOffer,
+} from './manual.ts';
+export type {
+  CompanionImportEvidence,
+  CompanionImportRefusalCode,
+  CompanionImportResult,
+  ImportDesignFileInput,
+  ManualRouteOffer,
+} from './manual.ts';
+
 export { checkCompanionDispatch } from './dispatch.ts';
 export type {
   CompanionDispatchBlockReason,

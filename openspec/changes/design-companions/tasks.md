@@ -19,7 +19,7 @@
 - [ ] 3.2 MCP connection through the specialist approval gate, per task
 - [ ] 3.3 Design files in the task checkout linked as evidence
 - [x] 3.4 Fail closed when a companion's model route is unknown or paid (test: QA-07) — R-P01e: pure `checkCompanionDispatch` gate in `companions/dispatch.ts` (unknown route always closed; paid route / may-be-paid companion closed unless paid use is explicitly allowed by config; every refusal names the eligible alternatives) + `POST /v1/design-companions/:id/route-check` (local scope; the allowance is config-bound by serve, never taken from the body). Tests: `companions/dispatch.test.ts`, `api/companions-routes.test.ts` route-check cases. Serve binding of the gate seam follows in review/integration.
-- [ ] 3.5 Manual route: import exported files; Mermaid always offered (test: QA-06)
+- [x] 3.5 Manual route: import exported files; Mermaid always offered (test: QA-06) — R-P01f: pure `importExportedDesignFile` + `manualRouteOffer` in `companions/manual.ts` (format allowlist PNG/JPG/GIF/WebP/BMP/SVG/.excalidraw/.penpot/.pen/.mmd with magic-byte proof; research-precedent refusals before storage: oversized >16 MiB, executable/script extensions, secret-pattern names, secret token shapes in text formats, URL inputs never fetched, destinations escaping the checkout incl. symlinks) + `devweft companions import <file>` (file-in / evidence-out into the checkout `design/`, sha256 evidence record, no controller write, no execution) and `devweft companions manual` (honest "no companion found" status over the loopback probes; Mermaid always offered, available even when a companion is found). Tests: `companions/manual.test.ts`, `cli/companions.test.ts` import/manual cases.
 
 ## 4. Surfaces
 

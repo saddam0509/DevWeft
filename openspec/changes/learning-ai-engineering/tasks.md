@@ -45,7 +45,7 @@ ADR-026, ADR-028, ADR-033, ADR-035, ADR-041.
   only by linked evidence; AI code verified only by host `checkResult()` outcomes with
   learner/AI/tool attribution (R-P06); verify the claim-refutation scenario and the
   confident-code-with-failing-checks refusal
-- [ ] 2.3 Injection containment: pack bodies, imported text and mentor/persona output
+- [x] 2.3 Injection containment: pack bodies, imported text and mentor/persona output
   treated as untrusted data, embedded escalations ignored and recorded, no capability
   granted from content; verify the AC-17 pack-injection scenario and the
   mentor-output-grants-nothing scenario

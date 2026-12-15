@@ -122,6 +122,9 @@ test('verified product screenshots ship under public/product via assets.ts', () 
   const assets = read('src/assets.ts');
   assert.match(assets, /dashboardDark:\s*'\/product\/dashboard-1440-dark\.png'/);
   assert.match(assets, /setupDetectDark:\s*'\/product\/setup-detect-1440-dark\.png'/);
-  // Home references the dashboard screenshot through the assets module.
-  assert.match(read('src/pages/Home.tsx'), /PRODUCT_ASSETS\.dashboardDark/);
+  // Home references the dashboard screenshot through the assets module
+  // (R-J05c: the Hero recording slot and the see-it chapter).
+  const homeComposed =
+    read('src/components/Hero.tsx') + read('src/components/chapters/SeeItWork.tsx');
+  assert.match(homeComposed, /PRODUCT_ASSETS\.dashboardDark/);
 });

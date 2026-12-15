@@ -245,7 +245,8 @@ test('M15: appended M15-04 pages CSS uses locked tokens only', () => {
 });
 
 test('M15: Home app-frame chrome stays free of invented metrics (spec scenario)', () => {
-  const home = read('src/pages/Home.tsx');
+  // R-J05c: the home app frame lives in the Hero recording slot now.
+  const home = read('src/components/Hero.tsx');
   const strip = home.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(home, /PRODUCT_ASSETS\.dashboardDark/);
   assert.match(home, /alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"/);

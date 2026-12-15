@@ -58,8 +58,11 @@ test('all eight routes wire nav label, app component and page marker', () => {
     const src = read(file);
     assert.ok(existsSync(join(pkgDir, file)), file);
     assert.doesNotMatch(src, /PlaceholderPage/, file);
+    // Home composes Hero + chapters (R-J05c); the hero section carries
+    // the marker, chapters carry data-story-chapter.
+    const homeSrc = id === 'home' ? `${src}\n${read('src/components/Hero.tsx')}` : src;
     assert.match(
-      src,
+      homeSrc,
       id === 'home'
         ? /data-page-id="home"|className="[^"]*hero/
         : new RegExp(`data-page-id="${id.replace(/-/g, '\\-')}"`),
@@ -159,7 +162,9 @@ test('verified product screenshots reach the bundle through assets.ts', () => {
     assert.ok(existsSync(file) && readFileSync(file).length > 0, path);
   }
   // Home (or a how-it-works-adjacent route) renders the dashboard shot.
-  const home = read('src/pages/Home.tsx');
+  // R-J05c: the capture lives in the Hero recording slot / see-it chapter.
+  const home =
+    read('src/components/Hero.tsx') + read('src/components/chapters/SeeItWork.tsx');
   assert.match(home, /PRODUCT_ASSETS\.dashboardDark/);
   assert.match(home, /<img[^>]*alt="[^"]+"/);
 });

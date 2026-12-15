@@ -37,7 +37,7 @@ implemented). Siblings referenced, never restated: `learning-paths`,
   instance records: advisory estimate stored/displayed, never an input to progress; verify
   tests cover one-of-each-scale on the shared lifecycle and the estimate-never-moves-progress
   scenarios
-- [ ] 2.2 PRIMM exercise composition (prediction question → host-reviewed fixture →
+- [x] 2.2 PRIMM exercise composition (prediction question → host-reviewed fixture →
   reflection → modify → make-variation) with per-step evidence records; verify tests cover
   prediction-before-run (AC-22), explain/modify/make evidence and the missing-step scenario
 - [ ] 2.3 Exercise workspace copies: chosen project code copied into a disposable workspace,

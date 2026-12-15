@@ -658,6 +658,29 @@ export type {
   OfflineExportInput,
   OfflineExportReport,
 } from './no-upload.ts';
+// PRIMM exercise composition (learning-scales-and-comprehension task 2.2,
+// DW-026/DW-022; EDU-06; AC-22; ADR-026/041; scales design D3): the fixed
+// Predict–Run–Investigate–Modify–Make protocol over the settled primitive,
+// host-fixture and explain-back seams, with per-step evidence records.
+// Prediction-before-run ordering is enforced by the composition; a missing
+// step keeps comprehension open with the step named.
+export { PRIMM_STEPS, createPrimmExercise } from './primm.ts';
+export type {
+  PrimmStep,
+  PrimmExerciseSpec,
+  PrimmRefusalReason,
+  PrimmOutcome,
+  PrimmPredictionEvidence,
+  PrimmRunEvidence,
+  PrimmInvestigationEvidence,
+  PrimmModificationEvidence,
+  PrimmMakeAttemptEvidence,
+  PrimmRecord,
+  PrimmAssessment,
+  PrimmExerciseDeps,
+  PrimmExercise,
+  PrimmBuildOutcome,
+} from './primm.ts';
 // Optional sign-off (learning-assessment-portfolio task 3.3, DW-022/DW-026;
 // ADR-026; design D6): signer + date (+ optional note) as a separate,
 // non-authoritative record — displayed apart from deterministic check

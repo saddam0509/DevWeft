@@ -55,22 +55,22 @@ ADR-033, ADR-035, ADR-041.
 
 ## 4. Failure Academy (implementation)
 
-- [ ] 4.1 Host fault-family catalogue (`db-corrupt-restore`, `secret-leak`,
+- [x] 4.1 Host fault-family catalogue (`db-corrupt-restore`, `secret-leak`,
   `provider-outage`, `bad-release`, `merge-conflict`, `storage-limit`) injected as seeded
   events at safe checkpoints into the disposable instance only, each labelled simulated;
   `db-corrupt-restore` uses only the authored backup fixture (never the real backup
   subsystem) and `provider-outage` is lab-local state only; verify AC-26
   restore-on-a-real-temporary-copy, simulated-outage (routing/`eligible()`/quota counters/
   provider config verified unchanged, no provider contact) and unknown-family refusal tests
-- [ ] 4.2 Verified recovery per family (restored-hash check, redaction + synthetic
+- [x] 4.2 Verified recovery per family (restored-hash check, redaction + synthetic
   rotation records via the shared redactor, rollback verification); verify the
   claimed-but-unverified recovery refusal and the secret-echo-free leak scenario
-- [ ] 4.3 Host-generated secret-leak fake: one reserved non-vendor format generated at
+- [x] 4.3 Host-generated secret-leak fake: one reserved non-vendor format generated at
   injection time (never pack-shipped), pattern added to `SECRET_PATTERNS` so the vault
   leak guard flags it by file/line and the shared redactor redacts it (design D9); verify
   the guard-fires scenario, the fake-never-in-exports/shared-evidence scenario, and that a
   pack containing a real-format secret is still refused at admission naming file/line/kind
-- [ ] 4.4 Fence tests: risky family below its sandbox floor refused unconditionally with the
+- [x] 4.4 Fence tests: risky family below its sandbox floor refused unconditionally with the
   level named (no L0 fallback, no override), fault target outside the workspace refused,
   vault/real backups/real projects/ungranted host network excluded, no Store rows outside
   the lab scope, Windows L0-only refusal naming the missing level, and reset restoring only

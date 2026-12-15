@@ -18,12 +18,20 @@ export interface LeakFinding {
 /**
  * Known key patterns (the shared redactor's shapes, ADR-033, plus the
  * Google `AIza…` shape). Only added diff lines are scanned.
+ *
+ * The last entry is the Failure Academy reserved fake format (design D9,
+ * ADR-041): `dwfake_…` is a host-generated synthetic credential planted only
+ * inside disposable labs, with no real vendor prefix. Recognising it here
+ * means the vault leak guard flags it by file/line/kind only, and packs
+ * carrying it refuse admission exactly like a real-format secret — while a
+ * real-format hit is still refused with its true kind (never weakened).
  */
 export const SECRET_PATTERNS: ReadonlyArray<{ kind: string; re: RegExp }> = [
   { kind: 'openai-key', re: /\bsk-[A-Za-z0-9_-]{10,}/g },
   { kind: 'google-api-key', re: /\bAIza[A-Za-z0-9_-]{10,}/g },
   { kind: 'github-token', re: /\bghp_[A-Za-z0-9]{20,}/g },
   { kind: 'slack-token', re: /\bxox[A-Za-z0-9-]{10,}/g },
+  { kind: 'synthetic-fake-secret', re: /\bdwfake_[A-Za-z0-9]{16,}\b/g },
 ];
 
 /**

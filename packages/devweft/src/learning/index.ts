@@ -18,3 +18,25 @@ export { gitAidsFor, debugChecklistFor } from './aids.ts';
 export type { GitAid, GitAction, DebugChecklist, ChecklistStep } from './aids.ts';
 export { presentExplanation, presentAids } from './present.ts';
 export type { PresentedExplanation, PresentedAids, PresentationSink } from './present.ts';
+// Mission packs (learning-paths task 1.1, DW-026; ADR-028): the versioned,
+// schema-validated data-pack loader. Checks are registered ids only; packs
+// grant no permissions and run no code.
+export {
+  MISSION_PACK_SCHEMA_VERSION,
+  REGISTERED_CHECKS,
+  DEFAULT_MISSION_CONSTRAINTS,
+  DEFAULT_MISSION_LOAD_LIMITS,
+  loadMissionPack,
+  chapterContentPath,
+} from './missions.ts';
+export type {
+  MissionCheckId,
+  MissionCompletionPath,
+  MissionConstraints,
+  MissionChapter,
+  Mission,
+  MissionRefusalReason,
+  LoadMissionOutcome,
+  MissionLoadLimits,
+  LoadMissionOptions,
+} from './missions.ts';

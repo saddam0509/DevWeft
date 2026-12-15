@@ -7,6 +7,7 @@
 // stack in document order so every step stays visible under
 // prefers-reduced-motion (global kill-switch in styles.css).
 import { PRODUCT_ASSETS } from '../assets.ts';
+import { OrchestrationGraph } from '../components/modules/OrchestrationGraph.tsx';
 import { SteeringChat } from '../components/modules/SteeringChat.tsx';
 import { TuiStage } from '../components/TuiStage.tsx';
 
@@ -129,6 +130,16 @@ export function HowItWorks() {
           </li>
         ))}
       </ol>
+
+      <div className="how-graph-section">
+        <h2 className="how-tui-heading">The flow, node by node</h2>
+        <p className="page-copy how-tui-lede">
+          The four chapters above as one navigable flow: state the goal, the architect plans
+          it into dependent tasks, workers build in parallel on different providers, and
+          your review gates the merge. Tab to a node, arrow along the flow.
+        </p>
+        <OrchestrationGraph />
+      </div>
 
       <div className="how-tui-section">
         <h2 className="how-tui-heading">The same loop, in the terminal</h2>

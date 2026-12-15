@@ -1,8 +1,8 @@
 // Story chapter 3 — the idea (website-v2-story task 2.2; design.md
-// "The idea"): one coordinator turns a goal into an ordered team run. The
-// scroll-scrubbed orchestration graph (M2) arrives with the modules task;
-// until then the goal → plan → execute → verify flow panel carries the
-// sequence as plain text, with an honest illustration label.
+// "The idea"): one coordinator turns a goal into an ordered team run,
+// played by the orchestration graph module (M2, R-J06 mount) with the
+// static flow panel retained as the no-JS/at-a-glance summary below it.
+import { OrchestrationGraph } from '../modules/OrchestrationGraph.tsx';
 
 export function Idea() {
   return (
@@ -13,8 +13,9 @@ export function Idea() {
         workers on different providers build them in parallel, a reviewer checks
         the result, and nothing ships until you say so.
       </p>
+      <OrchestrationGraph />
       <figure className="flow-panel" aria-label="The idea, as a four-step flow">
-        <p className="story-illustration-label">Illustration of the workflow — the interactive graph arrives with the modules pass.</p>
+        <p className="story-illustration-label">Illustration of the workflow.</p>
         <ol className="flow">
           <li><strong>Goal</strong><small>Owner</small></li>
           <li><strong>Plan</strong><small>Architect</small></li>

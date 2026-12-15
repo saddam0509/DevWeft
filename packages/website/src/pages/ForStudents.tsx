@@ -3,9 +3,10 @@
 // line and the existing audiences detail, split out of the retired
 // /audiences route. Claims stay inside verified behaviour: free
 // and local models, pay-per-use only when a spend policy allows it,
-// explanations with evidence. The interactive storyboard (task 3.3)
-// lands later; this page is its living route shell.
+// explanations with evidence. The interactive storyboard (M7, R-J06
+// mount) plays the six-step journey on this page.
 import { PRODUCT_ASSETS } from '../assets.ts';
+import { StudentStoryboard } from '../components/modules/StudentStoryboard.tsx';
 
 export function ForStudents() {
   return (
@@ -45,6 +46,8 @@ export function ForStudents() {
           </p>
         </article>
       </div>
+
+      <StudentStoryboard />
 
       <figure className="app-frame for-students-frame">
         <div className="app-frame-bar" aria-hidden="true">

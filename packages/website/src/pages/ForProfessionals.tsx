@@ -3,9 +3,11 @@
 // retired /audiences page, carrying VISION.md's professional-teams
 // line. DevWeft uses the accounts you already hold — it never pools
 // or shares them, and each provider's terms stay its own. The
-// subscriptions composer module (task 3.2) lands later; this page
-// is its living route shell.
+// subscriptions composer (M6) and steering chat (M3, R-J06 mounts)
+// play on this page.
 import { PRODUCT_ASSETS } from '../assets.ts';
+import { SteeringChat } from '../components/modules/SteeringChat.tsx';
+import { SubscriptionsComposer } from '../components/modules/SubscriptionsComposer.tsx';
 
 export function ForProfessionals() {
   return (
@@ -51,6 +53,10 @@ export function ForProfessionals() {
           </p>
         </article>
       </div>
+
+      <SubscriptionsComposer />
+
+      <SteeringChat />
 
       <figure className="app-frame for-professionals-frame">
         <div className="app-frame-bar" aria-hidden="true">

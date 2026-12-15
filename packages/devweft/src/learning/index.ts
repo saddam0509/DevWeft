@@ -371,6 +371,35 @@ export {
   resolvePlayground,
   admitLab,
 } from './primitives-exec.ts';
+// Mentor/persona wiring (learning-primitives-and-progress task 3.2, DW-026;
+// ADR-021/041; design D6): eligible-only inference over the settled mentor
+// contract, labelled scripted persona fallback, quota pause at the instance
+// checkpoint with deterministic continuation and no paid fallback. Personas
+// are primitives (scripted dialogue or the shared mentor under a brief) —
+// never persistent agents, never per-persona model routing.
+export {
+  MENTOR_WIRING_LABELS,
+  createPersonaWiring,
+  createCountingGenerateFake,
+} from './mentor-wiring.ts';
+export type {
+  MentorWiringLabel,
+  MentorWiringGenerate,
+  MentorWiringOptions,
+  PersonaBrief,
+  ScriptedPersonaOutput,
+  GeneratedPersonaOutput,
+  PersonaScriptedOutcome,
+  PersonaGenerateOutcome,
+  PersonaWiring,
+  MentorFieldOutput,
+  MentorFieldOutcome,
+  MentorWiring,
+  QuotaPauseCheckpoint,
+  QuotaContinuation,
+  QuotaPauseOutcome,
+  MentorPersonaWiring,
+} from './mentor-wiring.ts';
 export type {
   PrimitiveExecRefusalReason,
   ValidatorRefInvocation,

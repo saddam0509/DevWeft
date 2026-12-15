@@ -768,6 +768,29 @@ export type {
   KnowledgeRetrievalOptions,
   KnowledgeRetrieval,
 } from './knowledge-retrieval.ts';
+// Variation serving (learning-retention-and-knowledge task 3.2, DW-026/
+// DW-025; EDU-19; ADR-026/041; design D3): authored variation primitives
+// served first; model-generated variations eligible-only and labelled,
+// host-reviewed before serving, never generated at `independent` (zero
+// provider calls); answering records an ordinary attempt.
+export {
+  VARIATION_ORIGINS,
+  createVariationServing,
+} from './variation-serving.ts';
+export type {
+  AuthoredVariation,
+  AnswerVariationInput,
+  ServedVariation,
+  VariationAnswerOutcome,
+  VariationOrigin,
+  VariationProposal,
+  VariationServing,
+  VariationServingDeps,
+  VariationServingOutcome,
+  VariationServingRefusalReason,
+  VariationSurface,
+  ServeVariationInput,
+} from './variation-serving.ts';
 // Optional sign-off (learning-assessment-portfolio task 3.3, DW-022/DW-026;
 // ADR-026; design D6): signer + date (+ optional note) as a separate,
 // non-authoritative record — displayed apart from deterministic check

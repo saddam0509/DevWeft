@@ -78,7 +78,7 @@ ADR-033, ADR-035, ADR-041.
 
 ## 5. Evidence, assessment labelling and surfaces (implementation)
 
-- [ ] 5.1 Lab evidence wiring into the EvidenceStore and the R-P06 assessment view as
+- [x] 5.1 Lab evidence wiring into the EvidenceStore and the R-P06 assessment view as
   seeded/simulated evidence with learner/AI/tool attribution; verify the seeded-evidence
   label scenario and the viewing-advances-nothing scenario
 - [ ] 5.2 Presentation through the existing Web UI Learn area and TUI mission view (ADR-041):

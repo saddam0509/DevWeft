@@ -33,7 +33,7 @@ ADR-033, ADR-035, ADR-041.
 
 ## 2. Debug Lab (implementation, after `learning-primitives-and-progress`)
 
-- [ ] 2.1 Seeded-defect lifecycle over the disposable instance: seed/snapshot/reset, evidence
+- [x] 2.1 Seeded-defect lifecycle over the disposable instance: seed/snapshot/reset, evidence
   steps (logs → reproduce → isolate → fix → regression), failed-before/passed-after ordering
   rule; verify unit tests cover AC-24, the missing-failure-evidence refusal and the
   `challenge` no-reveal-without-attempt rule, all against a temporary Store and lab copy

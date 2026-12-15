@@ -12,7 +12,29 @@ export interface KnowledgeSearchResult {
   kind: KnowledgeKind;
   snippet: string;
   score: number;
+  /** Research-import labels, present only on imported artefacts (project-research-artifacts 2.1). */
+  research?: ResearchLabels;
 }
+
+/** Closed verification states for an imported artefact (project-research-artifacts D3). */
+export type ResearchVerificationState = 'unverified' | 'learner-verified' | 'tool-verified';
+
+/** Provenance labels every research import records (project-research-artifacts D3). */
+export interface ResearchLabels {
+  source: string;
+  date: string;
+  confidence: string;
+  assumptions: string;
+  verification: ResearchVerificationState;
+  importedAt: string;
+  /** Named check that earned `tool-verified`; present only then. */
+  checkId?: string;
+}
+
+/** Result of one research import attempt (project-research-artifacts 2.1). */
+export type ResearchImportResult =
+  | { ok: true; path: string; hash: string; labels: ResearchLabels }
+  | { ok: false; reason: string };
 
 /** Why a sync ran. `task-completed` is accepted now; the controller trigger lands with serve wiring. */
 export type SyncReason = 'manual' | 'task-completed' | 'rebuild';
@@ -64,6 +86,28 @@ export interface KnowledgeIndex {
   synced(projectId: string): boolean;
   /** R-K20 F5: number of indexed documents (`files` rows); 0 for unknown projects. */
   documentCount(projectId: string): number;
+  /**
+   * Import one research artefact into this project's index (R-P03b 2.1,
+   * project-research-artifacts D1–D4): Markdown/text/CSV are stored and
+   * indexed; images are stored only (no OCR, no indexing); PDF and URL
+   * inputs are refused until a supported parser exists. Unsafe or
+   * oversized files are refused before storage or indexing. The import
+   * records its provenance labels; `unverified` is the default state and
+   * is never upgraded by importing, re-indexing, or restart.
+   */
+  importResearch(input: {
+    projectId: string;
+    path: string;
+    labels?: { source?: string; date?: string; confidence?: string; assumptions?: string; verification?: string; checkId?: string };
+  }): ResearchImportResult;
+  /** Read one stored research artefact's bytes by content hash; null when absent (or another project's). */
+  readArtefact(input: { projectId: string; hash: string }): Buffer | null;
+  /**
+   * Record a verification for an imported artefact (R-P03b 2.1). Returns
+   * false — changing nothing — for unknown paths, other projects, or a
+   * `tool-verified` claim without the `checkId` that ran.
+   */
+  setVerification(input: { projectId: string; path: string; verification: string; checkId?: string }): boolean;
   /** Close every open index file. Idempotent. */
   close(): void;
 }
@@ -84,4 +128,6 @@ export interface KnowledgeIndexOptions {
   onCorrupt?: ((projectId: string, message: string) => void) | undefined;
   /** Injectable seam for tests: file reads that may fail (unreadable-file scenario without chmod). */
   readFileBytes?: (absolutePath: string) => Buffer;
+  /** Clock seam for import timestamps (tests pin it). Default: current time as ISO. */
+  now?: () => string;
 }

@@ -5,11 +5,13 @@
 // M3-02; here only the port's search/sync/rebuild are exposed.
 
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRedactor } from '../log/index.ts';
 import type { KnowledgeIndex as KnowledgeIndexPort, KnowledgeIndexOptions, SyncCounts } from './types.ts';
 import { KnowledgeError } from './types.ts';
-import { discardIndexFile, hasTrigramTable, openIndexFile } from './indexfile.ts';
+import { discardIndexFile, hasTrigramTable, openIndexFile, projectSegment } from './indexfile.ts';
 import type { IndexFileHandle } from './indexfile.ts';
+import { importResearch, readArtefactBytes, setResearchVerification } from './research.ts';
 import { normalizeLimit, searchIndex, trigramSnippet } from './search.ts';
 import { syncIndex } from './sync.ts';
 
@@ -20,6 +22,9 @@ export type {
   KnowledgeIndexOptions,
   KnowledgeKind,
   KnowledgeSearchResult,
+  ResearchImportResult,
+  ResearchLabels,
+  ResearchVerificationState,
   SyncCounts,
   SyncReason,
 } from './types.ts';
@@ -143,6 +148,47 @@ export function createKnowledgeIndex(options: KnowledgeIndexOptions): KnowledgeI
       if (!handle) return 0;
       const row = handle.db.prepare('SELECT COUNT(*) AS n FROM files').get() as { n?: number } | undefined;
       return typeof row?.n === 'number' ? row.n : 0;
+    },
+
+    importResearch(input) {
+      assertOpen();
+      const { projectId } = input;
+      const root = options.projectRoot(projectId);
+      if (root === undefined) {
+        return { ok: false, reason: `unknown project: ${projectId}` } as const;
+      }
+      const handle = openForSync(projectId);
+      const artefactDir = join(options.dataRoot, 'projects', projectSegment(projectId), 'research');
+      return importResearch(handle.db, {
+        projectId,
+        path: input.path,
+        ...(input.labels !== undefined ? { labels: input.labels } : {}),
+        projectRoot: options.projectRoot,
+        artefactDir,
+        readFileBytes,
+        redact: (text) => redactor.redact(text),
+        ...(options.now !== undefined ? { now: options.now } : {}),
+      });
+    },
+
+    readArtefact(input) {
+      assertOpen();
+      const { projectId, hash } = input;
+      // Unknown project: nothing is readable (no leak of other projects' rows).
+      if (options.projectRoot(projectId) === undefined) return null;
+      const handle = handleFor(projectId, { create: true });
+      if (!handle) return null;
+      const artefactDir = join(options.dataRoot, 'projects', projectSegment(projectId), 'research');
+      return readArtefactBytes(handle.db, artefactDir, hash);
+    },
+
+    setVerification(input) {
+      assertOpen();
+      const { projectId, path } = input;
+      if (options.projectRoot(projectId) === undefined) return false;
+      const handle = open.get(projectId) ?? handleFor(projectId, { create: true });
+      if (!handle) return false;
+      return setResearchVerification(handle.db, path, input.verification, input.checkId);
     },
 
     close() {

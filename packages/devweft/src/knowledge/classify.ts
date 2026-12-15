@@ -48,7 +48,7 @@ const CODE_EXTENSIONS: ReadonlySet<string> = new Set([
   'json', 'toml', 'yaml', 'yml',
 ]);
 
-const DOC_EXTENSIONS: ReadonlySet<string> = new Set(['md', 'markdown', 'rst', 'txt', 'adoc']);
+const DOC_EXTENSIONS: ReadonlySet<string> = new Set(['md', 'markdown', 'rst', 'txt', 'adoc', 'csv', 'tsv']);
 
 /**
  * Classify a forward-slash relative path into its content kind, or `null`

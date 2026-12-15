@@ -181,3 +181,22 @@ export type {
   FakeMentorOptions,
   Mentor,
 } from './mentor.ts';
+// Learning imports (learning-paths task 2.2, DW-026/DW-023/DW-013;
+// ADR-017/021/035; design D4; QA-04): imports via KnowledgeIndex +
+// EvidenceStore with source/date/verification state; imported content is
+// untrusted data, never instructions, with zero egress by default — sent
+// to an eligible model only on explicit learner choice.
+export {
+  IMPORT_TRUST_LABEL,
+  IMPORT_NOT_INSTRUCTIONS,
+  createLearningImports,
+  frameImportedNoteForModel,
+} from './imports.ts';
+export type {
+  LearningImportLabels,
+  LearningImportOutcome,
+  LearningSummarizeOutcome,
+  LearningSummarizeRefusalReason,
+  LearningImportsOptions,
+  LearningImports,
+} from './imports.ts';

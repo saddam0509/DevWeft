@@ -36,13 +36,13 @@ ADR-035.
 
 ## 2. Virtual company simulation (implementation, after `learning-paths` + primitives)
 
-- [ ] 2.1 Authored playbook packs (`simulation` kind): seeded persona/event sequences
+- [x] 2.1 Authored playbook packs (`simulation` kind): seeded persona/event sequences
   for roles, sprints, stand-ups, estimates, QA defects, client changes, PR-style
   review, retrospectives and releases over the learner's own branch through the
   existing checkout/task seams; every artefact stored as labelled simulated instance
   evidence; verify AC-25 ticket scenario (defect + change request → review evidence)
   and the simulated-label scenario against a temporary Store, deterministic and offline
-- [ ] 2.2 In-simulation fences: change/defect events land only at safe checkpoints as
+- [x] 2.2 In-simulation fences: change/defect events land only at safe checkpoints as
   persona records, no real client/repository/release contact, simulated label retained
   on every export; verify the change-request and defect scenarios, including the
   refused real-employer export

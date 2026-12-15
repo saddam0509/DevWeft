@@ -1182,3 +1182,34 @@ export type {
   RetentionFlowStep,
   RetentionFlowView,
 } from './milestones.ts';
+// Virtual company playbook packs (learning-career-and-specialist tasks
+// 2.1+2.2, DW-026/DW-025/DW-022; EDU-04/EDU-20; AC-25; ADR-013/022/026/041;
+// design D2): authored `simulation`-kind persona/event sequences replayed
+// deterministically over the learner's own branch through the settled
+// instance/evidence seams; change/defect events fenced behind safe
+// checkpoints, landing only as authored persona records — never real
+// actions. Every record/export carries the simulated-experience label and
+// a real-employer export refuses. No network, repository or release contact.
+export {
+  SIMULATED_EXPERIENCE_LABEL,
+  SIMULATION_EVENT_KINDS,
+  CHECKPOINT_FENCED_EVENT_KINDS,
+  seededPlaybookSequence,
+  validateVirtualCompanyPlaybook,
+  createVirtualCompany,
+} from './virtual-company.ts';
+export type {
+  SimulationEventKind,
+  SimulationEvent,
+  SimulationPersona,
+  VirtualCompanyPlaybook,
+  SeededPlaybookEvent,
+  VirtualCompanyRefusalReason,
+  VirtualCompanyOutcome,
+  StartPlaybookInput,
+  LandedSimulationEvent,
+  SimulatedExport,
+  PlaybookReplay,
+  ProjectSentinel,
+  VirtualCompany,
+} from './virtual-company.ts';

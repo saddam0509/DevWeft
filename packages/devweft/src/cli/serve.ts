@@ -10,7 +10,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { promisify } from 'node:util';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
@@ -41,7 +41,7 @@ import { attemptSocketPath, createAttemptSocketServer } from '../mcp/index.ts';
 import type { AttemptSocketServerHandle } from '../mcp/index.ts';
 import { createKnowledgeIndex } from '../knowledge/index.ts';
 import type { KnowledgeIndex } from '../knowledge/index.ts';
-import { createLearning } from '../learning/index.ts';
+import { createLearning, createMissionProgress, createMissionProgressSeam, loadMissionPack, type CheckRunContext } from '../learning/index.ts';
 import type { Learning, ExplanationModel } from '../learning/index.ts';
 
 export { reconcileStartup };
@@ -81,10 +81,12 @@ import type { EvidenceStore } from '../evidence/index.ts';
 import { createSpecialistActivator } from '../specialists/index.ts';
 import type { SpecialistActivator } from '../specialists/index.ts';
 // R-P01d (DW-025; ADR-017/018/028): the companions port serve binds to the
-// loopback API — catalogue, read-only probes and owner-run guidance. The
-// probe port's production seams live here (loopback HTTP / fs existence /
-// PATH resolution) so the companions module itself spawns nothing.
-import { companionInstallGuidance, createCompanionProbePort, listDesignCompanions } from '../companions/index.ts';
+// loopback API — catalogue, read-only probes, owner-run guidance and the
+// R-P01e/R-P06a pre-dispatch route gate. The probe port's production seams
+// live here (loopback HTTP / fs existence / PATH resolution) so the
+// companions module itself spawns nothing.
+import { BUILT_IN_MERMAID, checkCompanionDispatch, companionInstallGuidance, createCompanionProbePort, DESIGN_COMPANIONS, listDesignCompanions } from '../companions/index.ts';
+import type { CompanionRouteClass } from '../companions/index.ts';
 
 // --- M6-01 adaptive concurrency (ADR-023, DW-016/021): live device probe
 // feeding the controller capacity() and the GET /v1/device seam. Marked
@@ -178,6 +180,16 @@ export interface ServeOptions {
    * remote mode off (the default). The listener still binds loopback only.
    */
   remoteHosts?: readonly string[];
+  /**
+   * R-P06a (DW-026; ADR-017/028): directory holding installed mission packs
+   * (`missions/<id>/` per pack, learning-paths design D1). When present,
+   * serve loads every pack in it through the validated loader at startup
+   * and binds the mission-progress seam; a refused pack is excluded and
+   * logged, never served. Absent ⇒ the seam still binds over an empty
+   * mission map (every mission id answers 404), never the unwired 501.
+   * Absolute or data-root-relative; symlinked roots are refused (excluded).
+   */
+  missionPacksDir?: string | undefined;
   dispatch?: {
     repositories?: Record<string, string>;
     runtimeRoot?: string;
@@ -1444,6 +1456,237 @@ export function removeOwnedDiscoveryFiles(dataRootPath: string, processPid: numb
       rmSync(join(dataRootPath, file), { force: true });
     } catch { /* discovery cleanup is best-effort */ }
   }
+}
+
+// --- R-P06a serve seam bindings (design-companions task 3.4; learning-paths
+// task 1.4; ADR-017/018/021/028): the api module describes both seams
+// structurally, but production wiring left them unwired, so configured serve
+// answered 501 on `POST /v1/design-companions/:id/route-check` and on every
+// `/v1/learning/projects/:projectId/missions/:missionId/...` route. These
+// helpers bind the real backends at serve startup: the companions gate reads
+// the catalogue cost class plus the evidenced route for the hinted
+// provider/model (hints never upgrade a route on their own), with the paid
+// allowance bound from config, and the mission-progress seam runs over the
+// durable store with the registered-project authorisation hook and a
+// production check context (argv runner, fs probe, loopback-aware fetcher)
+// rooted at the learner's registered project path. Both seams fail closed:
+// unknown companion ids throw the standard refusal (⇒ 404 at the api layer),
+// unregistered projects and unloaded missions answer 404, and nothing here
+// invents a route class, a mission, or an allow.
+
+/** One evidenced model route keyed by provider/model (companion gate input). */
+interface CompanionRouteHint {
+  routeClass: CompanionRouteClass;
+}
+
+/**
+ * Map the owner's catalogue hint to a gate route class. Only the priceClass
+ * (`free`/`paid`/`unknown`) plus an authorised access overlay can evidence a
+ * route; anything else stays `unknown` (unverifiable ⇒ refused by the gate).
+ * `local` access is the verified free-local route (`priceClass` words local
+ * free); `free-tier` access maps to `free-tier`; `api-key`/`subscription-cli`
+ * with a zero-cost entry maps to `free-tier`; a priced entry maps to `paid`.
+ */
+function companionRouteClassFor(
+  cls: 'free' | 'paid' | 'unknown',
+  access: string | undefined,
+): CompanionRouteClass {
+  if (cls === 'unknown') return 'unknown';
+  if (access === 'local') return 'local';
+  if (cls === 'paid') return 'paid';
+  // cls === 'free': a free route needs an authorised access class behind it.
+  if (access === 'free-tier') return 'free-tier';
+  if (access === 'api-key' || access === 'subscription-cli') return 'free-tier';
+  // No verified access overlay: the catalogue price alone is not evidence.
+  return 'unknown';
+}
+
+/**
+ * Resolve the route class for an optional provider/model hint against the
+ * stored catalogue snapshot + overlay rows (the same priceClass evidence
+ * serve already uses for dashboard runs). Absent hints, or a hint with no
+ * verified mapping (catalogue entry + authorised access overlay), stay
+ * `unknown` — the gate refuses, never fabricates an allow from the hint
+ * alone. A `local` access overlay in the store is the one verified free
+ * route with no priced entry: `priceClass` words it free, and the gate
+ * accepts it as the `local` route class.
+ */
+function resolveCompanionRoute(
+  store: Store,
+  hint: { provider?: string | undefined; model?: string | undefined } | undefined,
+): CompanionRouteHint {
+  if (hint === undefined || (hint.provider === undefined && hint.model === undefined)) {
+    return { routeClass: 'unknown' };
+  }
+  const provider = hint.provider;
+  const model = hint.model;
+  const snapshot = new Map(
+    store.listCatalogueSnapshot().map((r) => [`${r.provider}/${r.model}`, r.entry as ModelEntry]),
+  );
+  const overlays = new Map<string, string>();
+  for (const row of store.listOverlayRows()) {
+    if (row.model !== null) overlays.set(`${row.provider}/${row.model}`, row.access);
+    else overlays.set(row.provider, row.access);
+  }
+  const key = provider !== undefined && model !== undefined ? `${provider}/${model}` : undefined;
+  const access =
+    (key !== undefined ? overlays.get(key) : undefined) ??
+    (provider !== undefined ? overlays.get(provider) : undefined);
+  const entry = key !== undefined ? snapshot.get(key) : undefined;
+  if (entry === undefined && access === undefined) {
+    return { routeClass: 'unknown' };
+  }
+  const cls = priceClass(entry, access);
+  return { routeClass: companionRouteClassFor(cls, access) };
+}
+
+/**
+ * The companions pre-dispatch gate binding (R-P06a): resolves the catalogue
+ * entry and the evidenced route class, then delegates the decision to the
+ * pure `checkCompanionDispatch` gate. The paid allowance is bound from the
+ * handler's live config (`spendPolicy === 'budget'`, read per call like the
+ * project-files seam) — never from the request body (the api layer already
+ * strips it; see dispatch.ts). An unknown companion id (including a register
+ * candidate) throws the standard `unknown design companion: <id>` refusal,
+ * which the api layer words 404. Built-in Mermaid and Excalidraw make no
+ * model call, so the gate allows them regardless of route hints.
+ */
+function companionsCheckDispatch(
+  store: Store,
+  configOf: () => Config,
+): (input: {
+  companionId: string;
+  provider?: string | undefined;
+  model?: string | undefined;
+}) => Promise<unknown> {
+  return async (input) => {
+    const entry =
+      DESIGN_COMPANIONS.find((c) => c.id === input.companionId) ??
+      (input.companionId === BUILT_IN_MERMAID.id ? BUILT_IN_MERMAID : undefined);
+    if (entry === undefined || entry.status !== 'approved') {
+      throw new Error(`unknown design companion: ${input.companionId}`);
+    }
+    const route = resolveCompanionRoute(store, { provider: input.provider, model: input.model });
+    const allowPaidRoute = configOf().get('spendPolicy') === 'budget';
+    return checkCompanionDispatch({
+      companionId: entry.id,
+      costClass: entry.costClass,
+      routeClass: route.routeClass,
+      modelCall: entry.id !== BUILT_IN_MERMAID.id && entry.id !== 'excalidraw' ? undefined : false,
+      allowPaidRoute,
+    });
+  };
+}
+
+/**
+ * Production check context for one registered project (learning-paths task
+ * 1.2/1.4): rooted at the project's registered `repositoryPath` (the same
+ * store registry the seam authorises against), argv-only command runner
+ * (no shell), `statSync` file probe, and a credential-free loopback-aware
+ * URL fetcher. An unregistered project id yields a context rooted nowhere
+ * real (`''` projectDir fails the checks closed) — the seam already refused
+ * it with 404 before any check runs, so this is defence in depth only.
+ * Commands still run only the registered checks' fixed argv shapes; request
+ * bodies can never inject a shell string.
+ */
+function productionCheckContext(store: Store, projectId: string): CheckRunContext {
+  const project = store.getProject(projectId);
+  const projectDir = project?.repositoryPath ?? '';
+  return {
+    projectDir,
+    runCommand: (file, args, options) => {
+      try {
+        const stdout = execFileSync(file, args, {
+          cwd: options.cwd,
+          timeout: options.timeoutMs,
+          encoding: 'utf8',
+          shell: false,
+          windowsHide: true,
+          maxBuffer: 4 * 1024 * 1024,
+        }) as unknown as string;
+        return { status: 0, stdout, stderr: '' };
+      } catch (err) {
+        const e = err as { status?: number | null; stdout?: string | Buffer; stderr?: string | Buffer; message?: string };
+        if (e && typeof e === 'object' && ('stdout' in e || 'stderr' in e)) {
+          return {
+            status: typeof e.status === 'number' ? e.status : 1,
+            stdout: e.stdout ? String(e.stdout) : '',
+            stderr: e.stderr ? String(e.stderr) : (e.message ?? ''),
+          };
+        }
+        throw err;
+      }
+    },
+    exists: (absolutePath) => {
+      try {
+        return statSync(absolutePath).isFile();
+      } catch {
+        return false;
+      }
+    },
+    fetchUrl: async (url, options) => {
+      const res = await fetch(url, {
+        method: 'GET',
+        redirect: 'follow',
+        signal: AbortSignal.timeout(options.timeoutMs),
+      });
+      return { status: res.status };
+    },
+  };
+}
+
+/**
+ * Load installed mission packs from `packsDir` (learning-paths design D1):
+ * every immediate `missions/<id>/` subdirectory is loaded through the
+ * validated `loadMissionPack` loader; refused packs (symlinked root or
+ * subdir, missing, invalid, oversized, executable content) are excluded
+ * and reported through `onRefused`, never served. A missing/unreadable
+ * packs dir simply yields no missions (the seam still binds; every mission
+ * id then answers 404). Symlinked pack roots are refused before the loader
+ * runs, hiding nothing: a symlink is an installed-content escape (D1).
+ */
+function loadInstalledMissionPacks(
+  packsDir: string,
+  onRefused: (packDir: string, detail: string) => void,
+): Map<string, import('../learning/index.ts').Mission> {
+  const missions = new Map<string, import('../learning/index.ts').Mission>();
+  let rootStat;
+  try {
+    rootStat = lstatSync(packsDir);
+  } catch {
+    return missions;
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    onRefused(packsDir, 'mission packs root is a symlink or not a directory');
+    return missions;
+  }
+  let entries: string[];
+  try {
+    entries = readdirSync(packsDir);
+  } catch {
+    return missions;
+  }
+  for (const name of entries.sort()) {
+    const packDir = join(packsDir, name);
+    let st;
+    try {
+      st = lstatSync(packDir);
+    } catch {
+      continue;
+    }
+    if (st.isSymbolicLink()) {
+      onRefused(packDir, 'mission pack directory is a symlink');
+      continue;
+    }
+    if (!st.isDirectory()) continue;
+    const outcome = loadMissionPack(packDir);
+    if (outcome.status === 'loaded') {
+      missions.set(outcome.mission.id, outcome.mission);
+    } else {
+      onRefused(packDir, outcome.detail);
+    }
+  }
+  return missions;
 }
 
 function controllerOptionsFor(config: Config, projects: ProjectSettings[], candidates?: Candidate[]) {
@@ -5561,6 +5804,30 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       dashboard: {
         dashboard: () => activeHandler.dashboardView(),
       },
+      // R-P06a (DW-026; ADR-017/018/028): mission-progress seam over the
+      // durable store. Packs load through the validated loader from the
+      // serve-supplied packs dir (absolute ⇒ as-is; relative ⇒ resolved
+      // against the data root); a refused pack is logged and excluded,
+      // never served. `projectExists` is the store registry (QA-24):
+      // unregistered projects are refused 404 before progress runs. The
+      // check context is production argv/fs/HTTP seams rooted at the
+      // registered project path — no command ever comes from a body.
+      missionProgress: (() => {
+        const packsDir = options.missionPacksDir !== undefined
+          ? (isAbsolute(options.missionPacksDir) ? options.missionPacksDir : join(roots.data, options.missionPacksDir))
+          : undefined;
+        const missions = packsDir !== undefined
+          ? loadInstalledMissionPacks(packsDir, (packDir, detail) => {
+              logger.log('warn', 'serve', 'mission pack refused', { packDir, detail });
+            })
+          : new Map<string, import('../learning/index.ts').Mission>();
+        return createMissionProgressSeam({
+          progress: createMissionProgress(store),
+          missions,
+          checkContext: (projectId) => productionCheckContext(store, projectId),
+          projectExists: (projectId) => store.getProject(projectId) !== null,
+        });
+      })(),
       // project-files-and-overview (UF-12): LOCAL-scope files surface over
       // the handler's store/vault/config. The port enforces membership,
       // containment, preview caps and the config-gated editor spawn; the
@@ -5682,6 +5949,11 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
           catalogue: () => listDesignCompanions(),
           detect: (id: string) => probePort.detect(id),
           guidance: (id: string) => companionInstallGuidance(id),
+          // R-P01e/R-P06a: pre-dispatch model-route gate (DW-025; ADR-021;
+          // QA-07). Config-bound paid allowance + catalogue-evidenced
+          // route classes; unknown route/companion fails closed (refused /
+          // 404), never a fabricated allow. See companionsCheckDispatch.
+          checkDispatch: companionsCheckDispatch(store, () => activeHandler.getConfig()),
         };
       })(),
       // m12-tui-setup-web-settings-doctor (DW-002/DW-023/DW-024;

@@ -12,15 +12,20 @@
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import {
   CHAPTER_ACTION_LABELS,
+  PLAYGROUND_ACTION_KEYS,
+  PLAYGROUND_ACTION_LABELS,
   UNWIRED_SEAM_NOTES,
   chapterActions,
   chapterStateLabel,
   missionProgressSummary,
   nextChapterTitle,
+  playgroundSurfaceViewModel,
   type MissionCatalogueEntry,
   type MissionChapterAction,
   type MissionMilestoneView,
   type MissionOutcome,
+  type MissionPlaygroundAction,
+  type MissionPlaygroundView,
   type MissionProgressSnapshotView,
   type MissionVerifyOutcomeView,
 } from './learn-mission.ts';
@@ -78,6 +83,65 @@ function milestonesSurface(
     milestones.length > 0
       ? h('ul', { className: 'lm-milestone-list' }, rows as ReactNode)
       : h('p', { className: 'lm-milestones-empty ov-muted' }, 'No milestones yet: no verified checkpoint evidence is linked.'));
+}
+
+/**
+ * The playground surface (learning-playgrounds tasks 5.1/5.2, DW-026;
+ * ADR-041): every authored visual step is a keyboard stop (`tabIndex` 0)
+ * labelled with its D5 text equivalent, state is named in words never
+ * colour alone, the live region announces the current stop without
+ * moving focus, reduced motion collapses animation to instant, and the
+ * five-action controls carry their keyboard equivalents. Seeded and
+ * fallback labelling name the live seed and any missing browser runtime;
+ * the deterministic text alternative stays completable offline.
+ */
+function playgroundSurface(
+  playground: MissionPlaygroundView,
+  stepIndex: number,
+  reducedMotion: boolean,
+  fallbackRuntime: string | null | undefined,
+  canWrite: boolean,
+  onPlaygroundAction: ((action: MissionPlaygroundAction) => void) | undefined,
+): ReactElement {
+  const view = playgroundSurfaceViewModel(playground, stepIndex, reducedMotion, fallbackRuntime);
+  const rows = view.steps.map((s) =>
+    h('li', { key: s.stepId, className: 'lm-playground-step', tabIndex: 0, 'data-step-id': s.stepId },
+      h('span', { className: 'lm-playground-step-label' }, `${s.label} `),
+      h('span', { className: 'kn-tag lm-playground-state' }, s.stateLabel),
+      h('p', { className: 'lm-playground-text ov-muted' }, s.textEquivalent)));
+  const keyFor = (action: MissionPlaygroundAction): string =>
+    PLAYGROUND_ACTION_KEYS.find((e) => e.action === action)?.key ?? '';
+  const controls: ReactNode[] = [];
+  if (onPlaygroundAction !== undefined) {
+    for (const action of ['step', 'predict', 'modify', 'reset', 'observe'] as const) {
+      controls.push(h('button', {
+        key: action,
+        type: 'button',
+        className: btnClass(action === 'step' ? 'primary' : 'secondary', 'lm-playground-btn'),
+        disabled: !canWrite,
+        'aria-label': `${PLAYGROUND_ACTION_LABELS[action]} playground ${playground.playgroundId} (key ${keyFor(action)})`,
+        onClick: () => onPlaygroundAction(action),
+      }, `${PLAYGROUND_ACTION_LABELS[action]} (${keyFor(action)})`));
+    }
+  }
+  const children: ReactNode[] = [
+    h('h3', { key: 'h', className: 'kn-subhead' }, `Playground ${playground.playgroundId}`),
+    h('p', { key: 'seed', className: 'ov-muted' }, view.seededLabel),
+  ];
+  if (view.fallbackLabel !== null) {
+    children.push(h('p', { key: 'fb', className: 'lm-playground-fallback ov-muted' }, view.fallbackLabel));
+  }
+  children.push(h('div', {
+    key: 'ann', className: 'lm-playground-announce', role: 'status', 'aria-live': 'polite',
+  }, view.announce));
+  children.push(h('ul', { key: 'steps', className: 'lm-playground-list' }, rows as ReactNode));
+  if (controls.length > 0) {
+    children.push(h('div', { key: 'controls', className: 'lm-playground-actions' }, controls as ReactNode));
+  }
+  return h('div', {
+    key: 'playground', className: 'lm-playground',
+    'data-reduced-motion': view.reducedMotion ? 'true' : 'false',
+  }, children as ReactNode);
 }
 
 /** Honest "not wired yet" notes for the seams with no HTTP route (5.1). */
@@ -209,6 +273,14 @@ export interface MissionViewProps {
   milestones?: readonly MissionMilestoneView[] | undefined;
   /** Reduced-motion preference for the milestone flow seam. */
   reducedMotion?: boolean | undefined;
+  /** Authored playground to present (tasks 5.1/5.2); absent renders no
+   *  playground surface. stepIndex defaults to the seeded stop. */
+  playground?: MissionPlaygroundView | undefined;
+  playgroundStepIndex?: number | undefined;
+  /** Missing browser runtime name naming the text fallback (task 5.2). */
+  fallbackRuntime?: string | null | undefined;
+  /** Five-action control dispatch; absent renders no controls. */
+  onPlaygroundAction?: ((action: MissionPlaygroundAction) => void) | undefined;
   onReset?: (() => void) | undefined;
   onBack?: (() => void) | undefined;
   onRetry?: (() => void) | undefined;
@@ -216,7 +288,7 @@ export interface MissionViewProps {
 
 /** The mission surface: every chapter in pack order with its server state. */
 export function MissionView(props: MissionViewProps): ReactElement {
-  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, onReset, onBack, onRetry } = props;
+  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, onPlaygroundAction, onReset, onBack, onRetry } = props;
   const children: ReactNode[] = [
     h('h2', { key: 'h', id: 'mission-heading', className: 'page-title' }, mission.title),
     h('p', { key: 'id', className: 'ov-muted' }, `${mission.id} · ${mission.costLine}`),
@@ -297,6 +369,17 @@ export function MissionView(props: MissionViewProps): ReactElement {
 
     if (milestones !== undefined) {
       children.push(milestonesSurface(milestones, reducedMotion === true));
+    }
+
+    if (playground !== undefined) {
+      children.push(playgroundSurface(
+        playground,
+        playgroundStepIndex ?? 0,
+        reducedMotion === true,
+        fallbackRuntime,
+        canWrite,
+        onPlaygroundAction,
+      ));
     }
 
     if (onReset !== undefined) {

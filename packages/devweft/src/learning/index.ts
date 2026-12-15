@@ -1015,6 +1015,28 @@ export type {
   PlaygroundPrimm,
   PlaygroundPrimmBuildOutcome,
 } from './playgrounds-primm.ts';
+// Playground accessibility + surface presentation
+// (learning-playgrounds tasks 5.1/5.2, DW-026/DW-021; EDU-03; AC-23/AC-20;
+// ADR-026/041; design D5/D7): the canonical surface view-model both the Web
+// UI Learn area and the TUI mission view consume — every authored step
+// focusable with its D5 text equivalent, live-region announcements, state
+// in words never colour alone, reduced-motion collapse, the closed
+// keyboard map, seeded/fallback labelling, and TUI plain lines from the
+// same authored source. Pure derivation; no session, model or runtime.
+export {
+  PLAYGROUND_ACTION_LABELS,
+  PLAYGROUND_ACTION_KEYS,
+  playgroundSurfaceView,
+  playgroundActionForKey,
+  nextPlaygroundFocus,
+  seededStateLabel,
+  fallbackLabel,
+  playgroundPlainLines,
+} from './playground-surface.ts';
+export type {
+  PlaygroundSurfaceStep,
+  PlaygroundSurfaceView,
+} from './playground-surface.ts';
 // Playground validator authority + frame message boundary
 // (learning-playgrounds tasks 4.1/4.2 checker core, DW-026/DW-023; EDU-03/
 // EDU-06; AC-19; ADR-021/022/023; design D6/D8): browser-reported output

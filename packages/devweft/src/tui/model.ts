@@ -6842,3 +6842,104 @@ export function helpText(state: TuiModelState): string {
 export function viewText(state: TuiModelState, cols: number, nowMs: number, rows: number = 40): string {
   return frameLines(state, cols, rows, nowMs).join('\n');
 }
+
+/**
+ * Playground surface, TUI side (learning-playgrounds tasks 5.1/5.2,
+ * DW-026; ADR-041): the terminal rendering of the canonical surface the
+ * Web Learn view consumes — the SAME authored text equivalents (D5), the
+ * seeded/fallback labelling, and the five-action controls with their
+ * closed keyboard equivalents. Text equivalents come from the one
+ * authored source both surfaces read; state is named in words, never
+ * colour alone, and the terminal keeps no colour-only signal. This
+ * helper is pure presentation over an authored simulation shape: it
+ * steps nothing, calls no model and fetches nothing (the settled
+ * session loop stays the authority). Bounded + sanitised like every
+ * Learn-mission row the frame paints.
+ */
+export interface TuiPlaygroundStep {
+  id: string;
+  textEquivalent: string;
+}
+
+export interface TuiPlaygroundSimulation {
+  playgroundId: string;
+  domainProfile: string;
+  seed: number;
+  initialTextEquivalent: string;
+  steps: readonly TuiPlaygroundStep[];
+}
+
+/** The closed five-action key map (task 5.1), mirrored from the canonical
+ *  seam so the terminal names the same keys the Web surface offers. */
+export const TUI_PLAYGROUND_ACTION_KEYS: readonly { key: string; action: string; label: string }[] = [
+  { key: 's', action: 'step', label: 'Step' },
+  { key: 'p', action: 'predict', label: 'Predict' },
+  { key: 'm', action: 'modify', label: 'Modify' },
+  { key: 'r', action: 'reset', label: 'Reset' },
+  { key: 'o', action: 'observe', label: 'Observe' },
+];
+
+const TUI_PLAYGROUND_ACTION_BY_KEY: ReadonlyMap<string, string> = new Map(
+  TUI_PLAYGROUND_ACTION_KEYS.map((e) => [e.key, e.action] as const),
+);
+
+/** The action a terminal key press invokes, or null when unmapped. */
+export function tuiPlaygroundActionForKey(key: string): string | null {
+  if (typeof key !== 'string' || key.length !== 1) return null;
+  return TUI_PLAYGROUND_ACTION_BY_KEY.get(key.toLowerCase()) ?? null;
+}
+
+/** State words for the current stop (pattern/label, never colour alone). */
+function tuiPlaygroundStateWords(index: number, totalSteps: number, stepId: string): string {
+  if (index === 0) return 'Seeded initial state';
+  if (index >= totalSteps) return `End of authored steps — ${stepId}`;
+  return `Authored step ${index} of ${totalSteps} — ${stepId}`;
+}
+
+/**
+ * Plain (non-TTY) playground lines (tasks 5.1/5.2): the header names the
+ * live seed, the fallback line (when a browser runtime is missing) names
+ * it with the deterministic text alternative, every authored step renders
+ * its D5 text equivalent verbatim (current stop marked, state in words),
+ * and the five-action controls carry their keyboard equivalents. No ANSI.
+ */
+export function learnPlaygroundPlainLines(
+  sim: TuiPlaygroundSimulation,
+  options: {
+    stepIndex: number;
+    reducedMotion?: boolean;
+    /** Missing browser runtime name, when the fallback is showing. */
+    fallbackRuntime?: string | null;
+  },
+): string[] {
+  const total = sim.steps.length;
+  const raw = options?.stepIndex;
+  const index = typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 0
+    ? 0
+    : Math.min(raw, total);
+  const clean = (v: unknown): string => sanitize(String(v)).replace(/\s+/g, ' ').trim().slice(0, 400);
+  const id = clean(sim?.playgroundId) || 'playground';
+  const profile = clean(sim?.domainProfile);
+  const seed = typeof sim?.seed === 'number' && Number.isSafeInteger(sim.seed) ? sim.seed : 0;
+  const out: string[] = [
+    `▸ playground ${id}${profile !== '' ? ` (${profile})` : ''} — Seeded state (seed ${seed}) — deterministic, replays identically`,
+  ];
+  const runtime = options?.fallbackRuntime;
+  if (typeof runtime === 'string' && runtime.trim() !== '') {
+    out.push(`Browser runtime "${clean(runtime)}" unavailable — showing the deterministic text alternative for the same exercise`);
+  }
+  const initialText = clean(sim?.initialTextEquivalent);
+  out.push(`${index === 0 ? '▸' : '·'} initial: ${initialText}`);
+  const authored = Array.isArray(sim?.steps) ? sim.steps : [];
+  authored.forEach((step, i) => {
+    const stepId = clean(step?.id) || `step-${i + 1}`;
+    out.push(`${i + 1 === index ? '▸' : '·'} step:${stepId}: ${clean(step?.textEquivalent)}`);
+  });
+  const currentId = index === 0 ? 'initial' : `step:${clean(authored[index - 1]?.id) || `step-${index}`}`;
+  const currentText = index === 0 ? initialText : clean(authored[index - 1]?.textEquivalent);
+  out.push(`state: ${tuiPlaygroundStateWords(index, total, currentId)}. ${currentText}`);
+  out.push(
+    `actions: ${TUI_PLAYGROUND_ACTION_KEYS.map((e) => `${e.label} (${e.key})`).join(' · ')}`,
+  );
+  return out.map((line) => sanitize(line).slice(0, 400));
+}

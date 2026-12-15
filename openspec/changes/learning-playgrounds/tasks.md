@@ -98,12 +98,12 @@ ADR-023, ADR-026, ADR-028, ADR-035, ADR-041.
 
 ## 5. Accessibility and surfaces (implementation)
 
-- [ ] 5.1 Keyboard/screen-reader surface: every visual step focusable and labelled with
+- [x] 5.1 Keyboard/screen-reader surface: every visual step focusable and labelled with
   its D5 text equivalent, live-region announcements, no colour-only state, reduced-motion
   respect, TUI text equivalents from the same authored source; verify the AC-23
   keyboard-only completion scenario and the colour-only-signal scenario (axe checks where
   the harness provides them)
-- [ ] 5.2 Presentation through the existing Web UI Learn area and TUI mission view
+- [x] 5.2 Presentation through the existing Web UI Learn area and TUI mission view
   (ADR-041): five-action controls, seeded-state and fallback labelling, assistance
   recording per attempt incl. `independent` with zero provider calls; verify the
   per-attempt assistance scenario and the AC-20 quota-pause scenario with a counting fake

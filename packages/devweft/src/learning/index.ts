@@ -1821,3 +1821,36 @@ export type {
   PackRegistry,
   CareerPaths,
 } from './career-paths.ts';
+// Specialist tracks (learning-career-and-specialist tasks 4.1+4.2,
+// DW-025/DW-026; EDU-21; OA-33 owner 2026-12-14; R-N19; ADR-013/026/028/041;
+// design D4): one reviewed reference activity per approved specialty as
+// data over shared packs (references only, no duplicated bodies) on free
+// simulators / synthetic data / disclosed optional hardware — unreviewed
+// candidates stay unactivated naming the missing review — and OA-33 tool
+// handling for specialty labs through the settled runtime-admission seam:
+// Group A fetched only on profile need behind the R-N19 licence gate,
+// Group B detect-only ("install X to unlock"; runs only on learner action
+// under the sandbox floor, below-floor refusal AC-19), Group C
+// sandbox-only, Group D refused by name with nothing sent. Rendering
+// fetches and probes nothing.
+export {
+  APPROVED_SPECIALTIES,
+  SPECIALTY_AUTOMATION_STAGES,
+  SPECIALTY_AUTOMATION_LEVELS,
+  createSpecialtyActivities,
+} from './specialty-activities.ts';
+export type {
+  SpecialtyActivitiesRefusalReason,
+  SpecialtyActivitiesOutcome,
+  SpecialtyAutomationStage,
+  SpecialtyAutomationLevel,
+  SpecialtyAutomation,
+  SpecialtyPackReference,
+  SpecialtyReviewRecord,
+  SpecialtyActivityInput,
+  SpecialtyActivity,
+  SpecialtySimulationStep,
+  SpecialtySimulationRun,
+  SpecialtyLabRun,
+  SpecialtyActivities,
+} from './specialty-activities.ts';

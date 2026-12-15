@@ -59,12 +59,12 @@ ADR-035.
 
 ## 4. Specialist tracks (implementation)
 
-- [ ] 4.1 One reviewed reference activity per approved specialty (IoT, robotics, games,
+- [x] 4.1 One reviewed reference activity per approved specialty (IoT, robotics, games,
   networking, GIS, CV, scientific computing, data science, blockchain fundamentals,
   accessibility, media, green computing) on free simulators, synthetic data or disclosed
   optional hardware, through the R-Q01 envelope and R-Q03 admission unchanged; verify
   the no-paid-hardware scenario and the unreviewed-content refusal
-- [ ] 4.2 OA-33 tool handling for specialty labs: Group A optional packs fetched only on
+- [x] 4.2 OA-33 tool handling for specialty labs: Group A optional packs fetched only on
   profile need behind the R-N19 licence gate, Group B (QEMU, containerlab, Mininet,
   Renode, Godot, OpenTofu) detect-only with "install X to unlock" and learner-action
   runs at the sandbox floor, Group C sandbox-only, Group D refused by name; verify the

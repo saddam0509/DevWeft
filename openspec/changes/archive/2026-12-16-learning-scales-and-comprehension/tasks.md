@@ -94,7 +94,7 @@ implemented). Siblings referenced, never restated: `learning-paths`,
   `openspec validate --all --strict`; verify both pass
 - [x] 4.2 Run `npm run check` and the runtime tests; verify green before archive
   Evidence (lead architect @ ea43127): `openspec validate <change> --strict` clean; full `npm run check` already green at 77fa0bb (3579 tests, 3550 pass, 0 fail, 29 skipped) with no code change since the wave-20 integration; this change's targeted runtime tests re-verified green in the same run.
-- [ ] 4.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`, then
+- [x] 4.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`, then
   `learning-assessment-portfolio`, then this change, so the composed living spec validates;
   the lead architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md after integration
 

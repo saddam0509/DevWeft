@@ -736,3 +736,378 @@ Assessment records, explanations, attributions and export manifests SHALL be sto
 
 - **WHEN** a linked evidence artefact's content no longer matches its recorded hash
 - **THEN** the assessment flags that evidence as unverified and the level relying on it is marked for revision
+
+### Requirement: Three scales compose over one primitive set
+
+Learning is composed at one of three scales over one primitive set: an individual Challenge,
+an extended Lab, or a multi-session Mission. Each instance SHALL declare its scale and an
+advisory time estimate. Scale SHALL change composition and guidance only, never checks,
+permissions, eligibility or progress rules; estimated and elapsed time SHALL NOT advance or
+penalise progress. (DW-026; EDU-02; AC-42; ADR-017, ADR-026)
+
+#### Scenario: One of each scale runs on the shared runtime (EDU-02, AC-42)
+
+- **WHEN** a learner starts a Challenge, a Lab and a Mission pack built from the same
+  primitives
+- **THEN** all three run through the same instance lifecycle, and each records its evidence
+  in its own instance
+
+#### Scenario: Scale changes composition, not the rules
+
+- **WHEN** the same content is offered as a Lab instead of a Challenge
+- **THEN** its checks, sandbox floor, assistance recording and progress rules are identical,
+  and only its composition and declared estimate differ
+
+#### Scenario: Estimates never move progress
+
+- **WHEN** a learner finishes a Challenge well past its estimate, or instantly
+- **THEN** progress follows the verified evidence exactly as estimated, with no bonus or
+  penalty for the time taken, and the estimate is shown as advisory only
+
+### Requirement: Comprehension follows Predict–Run–Investigate–Modify–Make
+
+Comprehension exercises SHALL follow Predict–Run–Investigate–Modify–Make: the learner records
+a prediction before any run or answer is revealed, explains the observed behaviour in their
+own words, modifies the code, then makes a variation. Prediction, explanation, modification
+and variation evidence SHALL each be recorded. (DW-026, DW-022; EDU-06; AC-22; ADR-026)
+
+#### Scenario: Prediction precedes the run (AC-22)
+
+- **WHEN** a learner is shown code, e.g. a filter, and asked to predict its result
+- **THEN** their prediction is stored before the host-reviewed fixture runs or any answer is
+  revealed, and the attempt evidence contains both the prediction and the actual result
+
+#### Scenario: Explain, modify, then make
+
+- **WHEN** the actual result differs from the prediction
+- **THEN** the learner explains the difference in their own words before modifying the code
+  in the exercise workspace, and then implements a variation checked by the exercise's
+  validator
+
+#### Scenario: A missing step cannot complete comprehension
+
+- **WHEN** an exercise is submitted with prediction and run evidence but no explanation or
+  variation
+- **THEN** the comprehension requirement stays open, the missing step is named, and progress
+  from the recorded steps is preserved
+
+### Requirement: Comprehension works on a copy of the learner's code
+
+A comprehension exercise SHALL be contextualised from the learner's actual project code by
+copying the chosen code into a disposable exercise workspace. The exercise SHALL NOT mutate
+the project while predicting, investigating or modifying; the learner applies an accepted
+variation explicitly. (DW-026, DW-025; EDU-06; AC-22; ADR-022)
+
+#### Scenario: Exercise never touches the project
+
+- **WHEN** a learner modifies code inside a comprehension exercise
+- **THEN** only the disposable exercise copy changes, the project files are byte-identical,
+  and the variation reaches the project only if the learner explicitly applies it
+
+#### Scenario: Context comes from real project code
+
+- **WHEN** a learner starts a comprehension exercise on a function in their own project
+- **THEN** the exercise presents that function's code and data, not unrelated textbook
+  samples, and its evidence links back to the copied source
+
+#### Scenario: Exercise workspace is disposable
+
+- **WHEN** a learner resets a comprehension exercise
+- **THEN** only the exercise workspace and its learner records are discarded, and prior
+  evidence in the project and other instances is untouched
+
+### Requirement: CS fundamentals are embedded in project work
+
+CS fundamentals — algorithms, data structures, complexity, OOP/functional, OS, memory,
+filesystem, database, concurrency, networking and distributed systems — SHALL be taught
+through project-linked code, SQL or algorithm exercises, each with an explanation, a
+host-reviewed test and an optional deeper study path. A fundamentals exercise detached from
+the learner's artefacts SHALL NOT by itself satisfy the requirement. (DW-026, DW-022; EDU-12;
+ADR-013, ADR-026)
+
+#### Scenario: Project-linked fundamentals exercise
+
+- **WHEN** a learner whose project stores apartments in SQLite meets the database
+  fundamentals exercise
+- **THEN** it presents the project's actual schema and queries, an explanation tied to them,
+  and a host-reviewed SQL test over the exercise copy
+
+#### Scenario: Detached theory does not satisfy the requirement
+
+- **WHEN** a pack offers a fundamentals question with no link to the learner's artefacts
+- **THEN** it may be read as optional study, but it does not verify the fundamentals
+  requirement and the missing project-linked evidence is named
+
+#### Scenario: Deeper study stays optional
+
+- **WHEN** a learner passes a fundamentals exercise's test
+- **THEN** the requirement verifies on the project-linked evidence, and the deeper study
+  path is offered as optional, never as a gate
+
+### Requirement: Professional skills use scratch workspaces and validated commands
+
+Professional productivity skills — terminal, Linux, Git, editor/debugger, JSON/YAML as data,
+regex, HTTP, docs, scripting and environments — SHALL be taught through a scratch repository
+and validated commands in an isolated workspace, with platform-specific alternatives. The
+learner's real repositories, configuration and credentials SHALL NOT be touched. (DW-026,
+DW-025; EDU-13; ADR-022, ADR-023)
+
+#### Scenario: Git conflict lab in a scratch repository (EDU-13)
+
+- **WHEN** a learner starts the Git conflict lab
+- **THEN** a scratch repository with a planted conflict is created in the isolated
+  workspace, and the learner resolves it there while their real repository stays untouched
+
+#### Scenario: Terminal challenge validates commands, not keystrokes
+
+- **WHEN** a learner works through a terminal challenge in the scratch workspace
+- **THEN** each command's effect is validated by host-reviewed checks in that workspace, and
+  a failing command shows what was checked and why it failed
+
+#### Scenario: Platform alternatives are offered
+
+- **WHEN** an exercise's command has no equivalent on the learner's platform, e.g. a
+  POSIX-only shell idiom on Windows
+- **THEN** the platform-appropriate alternative is presented, or the step is labelled
+  unavailable on this platform with the reason — never silently skipped
+
+### Requirement: Every scale activity is checked only at the sandbox floor
+
+Every scale activity SHALL be checked only by host-reviewed validators and actions under the
+pack-trust sandbox floor: packs execute no code, runners and validators run only at their
+required level with no L0 fallback, and a missing level or interpreter SHALL refuse honestly
+with a deterministic alternative where one is authored. (DW-026, DW-025; EDU-02, EDU-06;
+AC-19; ADR-021, ADR-022)
+
+#### Scenario: Required level unavailable refuses honestly (AC-19)
+
+- **WHEN** a Lab requires L1 execution but only reduced isolation is available
+- **THEN** the Lab is blocked naming the required level, no process starts, and its authored
+  deterministic alternative, if any, stays available
+
+#### Scenario: Missing interpreter is not assumed
+
+- **WHEN** an exercise needs an optional pack runtime (Pyodide, Blockly, JupyterLite) that
+  is not installed, or a Group B tool (QEMU, containerlab, Mininet, Renode, Godot, OpenTofu)
+  that is absent
+- **THEN** the step is refused as unavailable naming the missing runtime — detect-only tools
+  show `install X to unlock` — and no download, install or network call is attempted to
+  obtain it
+
+#### Scenario: Pack code never runs
+
+- **WHEN** a pack ships executable content in a Challenge, Lab or Mission body
+- **THEN** the pack is refused at load as the trust change settles, and only host-reviewed
+  validator references may affect evidence
+
+### Requirement: Evidence, assistance and assessment rules hold at every scale
+
+At every scale, progress SHALL derive only from evidence, assistance SHALL be recorded per
+attempt, and assessment evidence SHALL obey the product-evidence cap: passing product checks
+alone SHALL NOT raise competency above `developing`. Deterministic activities SHALL run
+offline; any model step SHALL be eligible-only, labelled and optional. (DW-026, DW-021;
+EDU-02, EDU-06, EDU-12, EDU-13; AC-15, AC-20; ADR-021, ADR-026, ADR-035)
+
+#### Scenario: Offline deterministic run at every scale (AC-15)
+
+- **WHEN** a learner opens a Challenge, a Lab and a Mission with no network and no eligible
+  model
+- **THEN** reading, authored questions and deterministic validators work from local
+  content, and only network or model steps show unavailable with their reason
+
+#### Scenario: Product pass alone caps competency
+
+- **WHEN** all product checks of a Mission pass but the learner cannot explain the work
+- **THEN** the product evidence shows passed, the competency stays at `developing` or below
+  with the gap named, exactly as the assessment change settles
+
+#### Scenario: Assistance is recorded per attempt at every scale
+
+- **WHEN** a learner attempts a Lab under `practice-with-hints` after a Challenge under
+  `full-guidance`
+- **THEN** each attempt's assistance level and hint depth are recorded unchanged, and model
+  steps, when used, are labelled eligible-model output with no paid fallback (AC-20)
+
+### Requirement: Personal knowledge entries are learner-owned with provenance
+
+Learner notes, decisions, debugging history, reusable commands and project-linked
+references SHALL be learner-owned Store records, never in pack directories and never
+overwriting pack content. Each entry SHALL carry provenance (origin, instance/primitive
+and project links, timestamps, assistance mode) and survive pack removal/reinstall and
+relocation, never exported or indexed across projects. (DW-026, DW-022; EDU-18; ADR-017)
+
+#### Scenario: Lesson saved from an actual error (AC-31)
+
+- **WHEN** a learner saves a lesson from a failed check in their project
+- **THEN** the entry stores the lesson text linked to that check's evidence, project and
+  assistance mode, and the pack body is unchanged
+
+#### Scenario: Knowledge survives pack reinstall
+
+- **WHEN** the pack an entry references is removed and reinstalled at the same version
+- **THEN** the entry is preserved and relinked, and no learner row is lost
+
+#### Scenario: Project B never sees project A's entries
+
+- **WHEN** project B is searched and exported while project A holds knowledge entries
+- **THEN** no project A entry appears in project B's search results or export files
+
+### Requirement: Knowledge is editable, deletable and retrievable offline
+
+Each knowledge entry SHALL be editable and deletable by the learner, and SHALL be
+retrievable through the existing project-scoped `knowledge.search` surface (capability
+`knowledge-search`), labelled as data. Retrieval SHALL make no model or network call,
+SHALL work offline, and SHALL never return another project's entries. Deleting an entry
+SHALL remove it and its index rows without touching referenced evidence. (DW-026,
+DW-023; EDU-18; ADR-025)
+
+#### Scenario: Retrieve a saved lesson offline
+
+- **WHEN** networking is disabled and the learner searches for a term from a saved entry
+- **THEN** the entry is returned with its provenance, no network or model call is made,
+  and no other project's entry appears
+
+#### Scenario: Edit and delete controls
+
+- **WHEN** the learner edits an entry, then deletes it
+- **THEN** the edit creates a learner-owned revision keyed to the entry, and the delete
+  removes the entry and its index rows while the linked evidence stays intact
+
+#### Scenario: Secret-shaped note is not indexed
+
+- **WHEN** a note contains a detected secret and sync runs
+- **THEN** it is excluded from the index exactly as secret files are, with the skip
+  counted and no value echoed
+
+#### Scenario: Indexed only for its owning learner and project
+
+- **WHEN** learner A's entry in project A is synced and learner B searches project B
+- **THEN** the entry is indexed only under learner A and project A, and learner B's
+  search returns no row for it
+
+### Requirement: Knowledge exports as local redacted Markdown
+
+Knowledge export SHALL reuse the `learning-assessment-portfolio` export — 'Portfolio
+export is local, selected and redacted' — with no second redaction implementation and the
+portfolio manifest format. It SHALL write local Markdown and that manifest for only the
+selected entries; a detected secret SHALL never be exported, provenance SHALL be retained,
+and no network call or public sharing SHALL occur. (DW-026, DW-023; EDU-18; AC-31;
+ADR-035)
+
+#### Scenario: Selected entries only, provenance kept
+
+- **WHEN** the learner selects two entries and exports offline
+- **THEN** local Markdown files are written for those two entries with their provenance
+  headers, and no other entry or project file is included
+
+#### Scenario: Detected secret blocks its entry
+
+- **WHEN** a selected entry contains a detected secret and export is requested
+- **THEN** that entry is listed with the redaction reason and stays out of the export,
+  even if the learner tries to override it
+
+### Requirement: Weak topics derive from evidence, never activity counts
+
+A topic SHALL be revision-eligible only when settled evidence says so: a failed attempt,
+a `needs-revision` chapter, `needs-reassessment`, or a rubric level below `demonstrated`.
+Elapsed time, prompt counts and model judgement SHALL NOT mark a topic weak, and no
+numeric retention score SHALL be produced. (DW-026, DW-022; EDU-19; ADR-026)
+
+#### Scenario: Failed attempt marks the topic weak
+
+- **WHEN** a learner's attempt at a Git challenge fails its checks
+- **THEN** that topic becomes revision-eligible, naming the failing check as the reason
+
+#### Scenario: Reading alone never marks weakness
+
+- **WHEN** a learner reads content for hours without submitting evidence
+- **THEN** no topic becomes revision-eligible from that activity alone
+
+### Requirement: Spaced revision is optional, local and coercion-free
+
+Revision prompts SHALL be off by default, SHALL run only under a learner-set cadence
+with per-topic and global pause/postpone/disable controls, and SHALL be delivered only
+in-app with no OS notification or background request. A prompt SHALL offer a meaningful
+variation of the earlier challenge at comparable difficulty, answered as an ordinary
+attempt. No streak, leaderboard, rank or loss-framed message SHALL appear. (DW-026,
+DW-021; EDU-19; AC-32; ADR-035)
+
+#### Scenario: Disabled means no prompts (AC-32)
+
+- **WHEN** revision is disabled and DevWeft runs
+- **THEN** no prompt is generated, scheduled or delivered, and no background request runs
+
+#### Scenario: Variation cannot replay the old answer
+
+- **WHEN** a prompt offers a new Git/SQL challenge based on an earlier difficulty
+- **THEN** the surface changes so the earlier answer does not pass, and answering records
+  evidence through the ordinary attempt path
+
+#### Scenario: Postponing changes nothing else
+
+- **WHEN** the learner postpones a prompt
+- **THEN** only its schedule moves, progress and evidence are unchanged, and no penalty
+  or streak loss is shown
+
+### Requirement: Bangla and English first, glossary keeps original terms
+
+Extending 'Locales map onto stable ids without resetting progress'
+(`learning-primitives-and-progress`): content SHALL support `bn`/`en`; further locales
+SHALL be overlays, never duplicate base packs. A glossary SHALL pair each localized term
+with its original; a term with no entry SHALL show the original, never an invented
+translation. Ids/rubric SHALL stay identical across locales. (DW-026, DW-021; EDU-22;
+AC-30; ADR-013)
+
+#### Scenario: Same challenge, localized explanation (AC-30)
+
+- **WHEN** the learner switches a challenge from English to Bangla
+- **THEN** the same primitive id and rubric apply, localized text shows with labelled
+  fallback where untranslated, and no second copy of the base pack is installed
+
+#### Scenario: Original term stays visible
+
+- **WHEN** a Bangla explanation uses a glossary term such as a version-control concept
+- **THEN** the original English term is shown alongside, and an unlisted term shows only
+  its original form
+
+### Requirement: Low-bandwidth text path stays complete offline
+
+Knowledge, revision, localized text and milestones SHALL be usable with no network and
+no account, as text-first content with text alternatives for visual steps. Any optional
+asset beyond installed local content SHALL be labelled with its measured size before any
+fetch, and declining SHALL leave the text path fully usable. (DW-026, DW-021; EDU-22;
+AC-15; ADR-035)
+
+#### Scenario: Offline revision and knowledge flow
+
+- **WHEN** the learner works offline with no eligible model
+- **THEN** they can read, search and edit knowledge and answer an authored revision
+  variation, with unavailable network actions labelled with their reason
+
+#### Scenario: Heavy asset is labelled before fetch
+
+- **WHEN** a lesson offers an optional diagram asset beyond local content
+- **THEN** its measured size is shown before any fetch, and declining keeps the text
+  alternative fully usable
+
+### Requirement: Milestones derive from evidence with labelled origins
+
+Milestones and portfolio entries SHALL reuse `learning-assessment-portfolio` definitions
+(evidence-linked rubric levels, contribution attribution, local selected redacted
+export), adding only origin labels: `simulated`, `assisted` (with assistance level) or
+`independent`. Derivation SHALL create no evidence and raise no level; no leaderboard,
+rank, streak or certification framing SHALL appear. (DW-026, DW-022; EDU-23; AC-42,
+AC-31; ADR-026, ADR-035)
+
+#### Scenario: Milestone names its evidence and origin
+
+- **WHEN** a checkpoint verifies with evidence gathered under `practice-with-hints`
+- **THEN** the milestone lists the linked evidence and shows origin `assisted
+  (practice-with-hints)`, and no competency level changes from the milestone alone
+
+#### Scenario: Accessibility of retention flows
+
+- **WHEN** a keyboard-only learner saves and retrieves a note, answers a revision
+  variation and exports knowledge, under reduced motion
+- **THEN** every step is reachable and operable by keyboard with visible focus, visual
+  steps have text alternatives, and no state is conveyed by colour alone

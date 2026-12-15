@@ -22,6 +22,14 @@ In navigation mode: ↑↓/`j`/`k` move selection; `/` opens global search; `f` 
 - **WHEN** the user presses `?`
 - **THEN** every documented key maps to a real action and no inert or invented binding appears
 
+#### Scenario: Slash opens global search, not only the filter
+- **WHEN** the user presses `/` in navigation mode and types a provider name
+- **THEN** the global-search overlay lists the provider result from the shared endpoint
+
+#### Scenario: f filters the current list
+- **WHEN** the user presses `f` in navigation mode and types a fragment
+- **THEN** only matching rows of the current list remain, and quitting the filter restores the list
+
 #### Scenario: Slash opens global search
 - **WHEN** the user presses `/` in navigation mode and submits a query
 - **THEN** grouped server results (tasks, specs, files, agents, providers) show, and selecting one navigates to it

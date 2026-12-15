@@ -43,7 +43,7 @@ Pressing `f` outside overlays SHALL toggle focus mode: at wide the inspector hid
 
 ### Requirement: Navigation, search, palette, help, quit
 
-Up/Down and `j`/`k` SHALL move selection in navigation mode. `/` SHALL open search. `:` SHALL open the command palette. `?` SHALL open help. Enter SHALL open/focus the selected item. `q` SHALL exit the UI without terminating workers. Esc SHALL close overlays. Quit keys SHALL NOT act while any overlay (palette, filter, help, detail) is open: `q` closes help when help is open and stays ordinary text inside palette/filter text fields; Esc closes the topmost overlay. (DW-003, DW-021; ADR-020)
+Up/Down and `j`/`k` SHALL move selection. `/` SHALL open global search over the shared endpoint; `f` SHALL filter the current list; `:` SHALL open the palette; `?` SHALL open help; Enter SHALL open the selected item; `q` SHALL exit without terminating workers; Esc SHALL close the topmost overlay. Quit keys SHALL NOT act while an overlay is open: `q` closes help and is ordinary text in palette, filter or search fields. (DW-003, DW-021; ADR-020).
 
 #### Scenario: q exits without stopping workers
 - **WHEN** the user presses `q` in navigation mode
@@ -60,6 +60,14 @@ Up/Down and `j`/`k` SHALL move selection in navigation mode. `/` SHALL open sear
 #### Scenario: Help lists real bindings
 - **WHEN** the user presses `?`
 - **THEN** every documented key maps to a real action and no inert or invented binding appears
+
+#### Scenario: Slash opens global search, not only the filter
+- **WHEN** the user presses `/` in navigation mode and types a provider name
+- **THEN** the global-search overlay lists the provider result from the shared endpoint
+
+#### Scenario: f filters the current list
+- **WHEN** the user presses `f` in navigation mode and types a fragment
+- **THEN** only matching rows of the current list remain, and quitting the filter restores the list
 
 ### Requirement: One meaning per key per view
 

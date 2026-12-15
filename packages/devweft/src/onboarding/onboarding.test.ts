@@ -61,6 +61,7 @@ function makeFixture(opts: {
     documentCount: (id) => rawIndex.documentCount(id),
     importResearch: (input) => rawIndex.importResearch(input),
     readArtefact: (input) => rawIndex.readArtefact(input),
+    verifyArtefact: (input) => rawIndex.verifyArtefact(input),
     setVerification: (input) => rawIndex.setVerification(input),
     close: () => rawIndex.close(),
   };

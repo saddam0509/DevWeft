@@ -17,8 +17,8 @@ Implementation is deferred until `learning-paths` is implemented and Web UI/TUI 
 
 ## 3. Artefact storage and links (future implementation change)
 
-- [ ] 3.1 Store research artefacts by SHA-256 content hash with licence/provenance, dedup identical content, retain every version addressable by exact hash — verify with evidence-store tests for the `test-evidence` delta scenarios (hash, dedup, pinned links, tamper mismatch)
-- [ ] 3.2 Enforce reject-before-store for oversized, executable, secret-pattern and path-escaping imports — verify with tests asserting no artefact bytes, version or index row exists after each refusal
+- [x] 3.1 Store research artefacts by SHA-256 content hash with licence/provenance, dedup identical content, retain every version addressable by exact hash — verify with evidence-store tests for the `test-evidence` delta scenarios (hash, dedup, pinned links, tamper mismatch) (R-P03c aa7f4dfd: `research-hashstore.test.ts` 13/13 — licence required at import and returned with hash/provenance; identical content = one `<hash>` file with both provenance records; changed re-import keeps the pinned first version addressable by exact hash; legacy path-keyed ledger migrates keeping recorded versions; tampered bytes report `tampered` with the actual hash and `readArtefact` refuses them; unknown/other-project hashes report `missing`)
+- [x] 3.2 Enforce reject-before-store for oversized, executable, secret-pattern and path-escaping imports — verify with tests asserting no artefact bytes, version or index row exists after each refusal (R-P03c aa7f4dfd: `research-hashstore.test.ts` — each refusal asserts the would-be `<hash>` file absent, artefact dir empty, hash reads/verifies missing, marker returns no search row; includes symlink-escape case; refusal after a successful import leaves the stored artefact untouched)
 - [ ] 3.3 Link artefacts by exact version/hash to tasks, requirements and mission chapters — verify with tests that a chapter lists exactly its linked artefacts and never an unlinked one
 
 ## 4. Isolation and export (future implementation change)

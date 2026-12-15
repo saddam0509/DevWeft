@@ -50,6 +50,7 @@ const LABELS = {
   date: '2026-11-02',
   confidence: 'high',
   assumptions: 'speakers are representative',
+  licence: 'CC-BY-4.0',
 } as const;
 
 test('Markdown, text and CSV imports are searchable (scenario: Text and CSV imports are searchable)', () => {
@@ -112,6 +113,7 @@ test('labels travel with the artefact, unverified by default (scenario: Labels t
       date: LABELS.date,
       confidence: LABELS.confidence,
       assumptions: LABELS.assumptions,
+      licence: LABELS.licence,
       verification: 'unverified',
       importedAt: '2026-12-15T10:00:00.000Z',
     });
@@ -370,7 +372,7 @@ test('import without labels is refused with the reason', () => {
     assert.deepEqual(f.index.search({ projectId: f.projectId, query: 'nolabelmarker' }), []);
 
     // each required label must be present and non-empty
-    for (const missing of ['source', 'date', 'confidence', 'assumptions'] as const) {
+    for (const missing of ['source', 'date', 'confidence', 'assumptions', 'licence'] as const) {
       const labels: Record<string, string> = { ...LABELS };
       delete labels[missing];
       const r = f.index.importResearch({ projectId: f.projectId, path: 'notes/note.md', labels: labels as never });

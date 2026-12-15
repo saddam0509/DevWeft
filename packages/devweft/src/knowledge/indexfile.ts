@@ -61,10 +61,11 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS research (
-  path TEXT PRIMARY KEY,
+  path TEXT NOT NULL,
   hash TEXT NOT NULL,
   kind TEXT NOT NULL,
-  labels TEXT NOT NULL
+  labels TEXT NOT NULL,
+  PRIMARY KEY (path, hash)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS research_hash_idx ON research(hash);
 `;
@@ -106,6 +107,7 @@ export function openIndexFile(options: OpenIndexFileOptions): IndexFileHandle {
   let closed = false;
   try {
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+    migrateResearchLedger(db);
     db.exec(SCHEMA_SQL);
   } catch (err) {
     db.close();
@@ -126,6 +128,48 @@ export function openIndexFile(options: OpenIndexFileOptions): IndexFileHandle {
       db.close();
     },
   };
+}
+
+/**
+ * Migrate a pre-3.1 research ledger (keyed by path alone, one version)
+ * to the version-retaining ledger keyed by (path, hash): every recorded
+ * version is carried over, so existing artefacts stay addressable by
+ * their exact hash (project-research-artifacts 3.1). Idempotent: a
+ * ledger that already has the composite key is left untouched.
+ */
+function migrateResearchLedger(db: DatabaseSync): void {
+  const hasTable = db
+    .prepare("SELECT count(*) n FROM sqlite_master WHERE type='table' AND name='research'")
+    .get() as { n?: unknown } | undefined;
+  if (Number(hasTable?.n ?? 0) === 0) return;
+  const pkColumns = (db.prepare('PRAGMA table_info(research)').all() as unknown as Array<{
+    name: string;
+    pk: number;
+  }>).filter((c) => c.pk > 0);
+  if (pkColumns.length > 1) return; // already (path, hash)-keyed
+  db.exec('BEGIN');
+  try {
+    db.exec(`
+      CREATE TABLE research_new (
+        path TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        labels TEXT NOT NULL,
+        PRIMARY KEY (path, hash)
+      ) STRICT;
+      INSERT INTO research_new(path, hash, kind, labels) SELECT path, hash, kind, labels FROM research;
+      DROP TABLE research;
+      ALTER TABLE research_new RENAME TO research;
+    `);
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // no transaction active; the original error below is the real failure
+    }
+    throw err;
+  }
 }
 
 /** Discard an index file and its WAL sidecars (rebuild/corruption recovery only). */

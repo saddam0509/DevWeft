@@ -19,7 +19,7 @@ export interface KnowledgeSearchResult {
 /** Closed verification states for an imported artefact (project-research-artifacts D3). */
 export type ResearchVerificationState = 'unverified' | 'learner-verified' | 'tool-verified';
 
-/** Provenance labels every research import records (project-research-artifacts D3). */
+/** Provenance labels every research import records (project-research-artifacts D3, D5). */
 export interface ResearchLabels {
   source: string;
   date: string;
@@ -27,9 +27,17 @@ export interface ResearchLabels {
   assumptions: string;
   verification: ResearchVerificationState;
   importedAt: string;
+  /** Licence under which the artefact was imported (project-research-artifacts 3.1, DX-05). Required at import; older records predating the licence field may lack it. */
+  licence?: string;
   /** Named check that earned `tool-verified`; present only then. */
   checkId?: string;
 }
+
+/** Verification outcome for one stored research artefact (project-research-artifacts 3.1, ADR-026). */
+export type ResearchVerifyResult =
+  | { status: 'ok'; hash: string }
+  | { status: 'tampered'; hash: string; actualHash: string }
+  | { status: 'missing'; hash: string };
 
 /** Result of one research import attempt (project-research-artifacts 2.1). */
 export type ResearchImportResult =
@@ -98,10 +106,22 @@ export interface KnowledgeIndex {
   importResearch(input: {
     projectId: string;
     path: string;
-    labels?: { source?: string; date?: string; confidence?: string; assumptions?: string; verification?: string; checkId?: string };
+    labels?: { source?: string; date?: string; confidence?: string; assumptions?: string; licence?: string; verification?: string; checkId?: string };
   }): ResearchImportResult;
-  /** Read one stored research artefact's bytes by content hash; null when absent (or another project's). */
+  /**
+   * Read one stored research artefact's bytes by exact content hash
+   * (project-research-artifacts 3.1); null when absent, another project's,
+   * or when the stored bytes no longer hash to the requested hash (a
+   * tampered artefact is never accepted as the recorded one).
+   */
   readArtefact(input: { projectId: string; hash: string }): Buffer | null;
+  /**
+   * Verify one stored research artefact by exact content hash
+   * (project-research-artifacts 3.1, ADR-026): `ok`, `tampered` (with the
+   * actual hash), or `missing`. Unknown projects report `missing` with the
+   * requested hash — no content, path or owner of another project leaks.
+   */
+  verifyArtefact(input: { projectId: string; hash: string }): ResearchVerifyResult;
   /**
    * Record a verification for an imported artefact (R-P03b 2.1). Returns
    * false — changing nothing — for unknown paths, other projects, or a

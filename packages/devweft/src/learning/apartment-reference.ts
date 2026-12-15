@@ -185,7 +185,51 @@ export interface TransitionInput {
   note?: string | undefined;
 }
 
+/**
+ * Complete store snapshot for the encrypted backup/restore proof (task 2.4,
+ * design D6): every stored row, in stable order, with the append-only audit
+ * sequence preserved. Snapshot rows are the storage shape, not API records —
+ * derived fields (overdue/no-show) are recomputed from the injected clock.
+ */
+export interface ApartmentStoreSnapshot {
+  complaints: Array<{
+    ref: string;
+    title: string;
+    description: string;
+    apartment: string;
+    residentId: string;
+    status: ComplaintStatus;
+    createdAt: string;
+    updatedAt: string;
+    technicianName?: string;
+    technicianTrade?: string;
+    scheduledFor?: string;
+    followUpDeadline?: string;
+    resolvedOutcome?: string;
+    reopenReason?: string;
+  }>;
+  followUps: Array<{ complaintRef: string; at: string; note: string; actorId: string }>;
+  attachments: Array<{
+    id: string;
+    complaintRef: string;
+    name: string;
+    contentType: string;
+    sizeBytes: number;
+    uploadedBy: string;
+  }>;
+  expenses: FixtureExpense[];
+  auditEntries: AuditEntry[];
+}
+
 export interface ApartmentReferenceService {
+  /** Read the complete store snapshot (stable order; audit sequence preserved). */
+  snapshotStore(): ApartmentStoreSnapshot;
+  /**
+   * Load a snapshot into this (empty) store. Refuses — by throwing before any
+   * write — when the store already holds rows, so a restore can never merge
+   * into or overwrite a live store (task 2.4 / D6).
+   */
+  restoreStoreSnapshot(snapshot: ApartmentStoreSnapshot): void;
   submitComplaint(caller: ReferenceCaller, input: SubmitComplaintInput): ReferenceOutcome<ComplaintRecord>;
   listComplaints(caller: ReferenceCaller): ReferenceOutcome<ComplaintRecord[]>;
   getComplaint(caller: ReferenceCaller, ref: string): ReferenceOutcome<ComplaintRecord>;
@@ -608,7 +652,128 @@ export function createApartmentReferenceService(
     };
   }
 
+  function snapshotStore(): ApartmentStoreSnapshot {
+    const complaints = (
+      db.prepare('SELECT * FROM complaints ORDER BY ref').all() as unknown as ComplaintRow[]
+    ).map((row) => {
+      const entry: ApartmentStoreSnapshot['complaints'][number] = {
+        ref: row.ref,
+        title: row.title,
+        description: row.description,
+        apartment: row.apartment,
+        residentId: row.resident_id,
+        status: row.status,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+      if (row.technician_name !== null) entry.technicianName = row.technician_name;
+      if (row.technician_trade !== null) entry.technicianTrade = row.technician_trade;
+      if (row.scheduled_for !== null) entry.scheduledFor = row.scheduled_for;
+      if (row.follow_up_deadline !== null) entry.followUpDeadline = row.follow_up_deadline;
+      if (row.resolved_outcome !== null) entry.resolvedOutcome = row.resolved_outcome;
+      if (row.reopen_reason !== null) entry.reopenReason = row.reopen_reason;
+      return entry;
+    });
+    const followUps = (
+      db.prepare('SELECT complaint_ref, at, note, actor_id FROM complaint_follow_ups ORDER BY id').all() as unknown as Array<{
+        complaint_ref: string; at: string; note: string; actor_id: string;
+      }>
+    ).map((r) => ({ complaintRef: r.complaint_ref, at: r.at, note: r.note, actorId: r.actor_id }));
+    const attachments = (
+      db.prepare('SELECT id, complaint_ref, name, content_type, size_bytes, uploaded_by FROM attachments ORDER BY id').all() as unknown as Array<{
+        id: string; complaint_ref: string; name: string; content_type: string; size_bytes: number; uploaded_by: string;
+      }>
+    ).map((r) => ({
+      id: r.id,
+      complaintRef: r.complaint_ref,
+      name: r.name,
+      contentType: r.content_type,
+      sizeBytes: r.size_bytes,
+      uploadedBy: r.uploaded_by,
+    }));
+    const auditRows = db.prepare('SELECT * FROM audit_log ORDER BY seq').all() as unknown as Array<Record<string, string | number | null>>;
+    const auditEntries: AuditEntry[] = auditRows.map((r) => {
+      const entry: AuditEntry = {
+        seq: Number(r['seq']),
+        at: String(r['at']),
+        actorId: String(r['actor_id']),
+        actorRole: String(r['actor_role']),
+        action: String(r['action']),
+      };
+      if (r['apartment']) entry.apartment = String(r['apartment']);
+      if (r['complaint_ref']) entry.complaintRef = String(r['complaint_ref']);
+      if (r['previous_value']) entry.previousValue = String(r['previous_value']);
+      if (r['new_value']) entry.newValue = String(r['new_value']);
+      if (r['reason']) entry.reason = String(r['reason']);
+      return entry;
+    });
+    return { complaints, followUps, attachments, expenses: [...expenseLedger], auditEntries };
+  }
+
+  function restoreStoreSnapshot(snapshot: ApartmentStoreSnapshot): void {
+    // Fail closed before any write: a restore targets a fresh, empty store.
+    const existing = snapshotStore();
+    if (
+      existing.complaints.length > 0 ||
+      existing.followUps.length > 0 ||
+      existing.attachments.length > 0 ||
+      existing.expenses.length > 0 ||
+      existing.auditEntries.length > 0
+    ) {
+      throw new Error('restore target store is not empty');
+    }
+    db.exec('BEGIN');
+    try {
+      const insertComplaint = db.prepare(
+        `INSERT INTO complaints (ref, title, description, apartment, resident_id, status, created_at, updated_at,
+           technician_name, technician_trade, scheduled_for, follow_up_deadline, resolved_outcome, reopen_reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const c of snapshot.complaints) {
+        insertComplaint.run(
+          c.ref, c.title, c.description, c.apartment, c.residentId, c.status, c.createdAt, c.updatedAt,
+          c.technicianName ?? null, c.technicianTrade ?? null, c.scheduledFor ?? null,
+          c.followUpDeadline ?? null, c.resolvedOutcome ?? null, c.reopenReason ?? null,
+        );
+      }
+      const insertFollowUp = db.prepare(
+        'INSERT INTO complaint_follow_ups (complaint_ref, at, note, actor_id) VALUES (?, ?, ?, ?)',
+      );
+      for (const f of snapshot.followUps) insertFollowUp.run(f.complaintRef, f.at, f.note, f.actorId);
+      const insertAttachment = db.prepare(
+        'INSERT INTO attachments (id, complaint_ref, name, content_type, size_bytes, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)',
+      );
+      for (const a of snapshot.attachments) {
+        insertAttachment.run(a.id, a.complaintRef, a.name, a.contentType, a.sizeBytes, a.uploadedBy);
+      }
+      const insertExpense = db.prepare(
+        'INSERT INTO expenses (id, description, amount_minor, currency, apartment) VALUES (?, ?, ?, ?, ?)',
+      );
+      for (const e of snapshot.expenses) insertExpense.run(e.id, e.description, e.amountMinor, e.currency, e.apartment);
+      const insertAudit = db.prepare(
+        `INSERT INTO audit_log (seq, at, actor_id, actor_role, apartment, action, complaint_ref, previous_value, new_value, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const a of snapshot.auditEntries) {
+        insertAudit.run(
+          a.seq, a.at, a.actorId, a.actorRole, a.apartment ?? null, a.action,
+          a.complaintRef ?? null, a.previousValue ?? null, a.newValue ?? null, a.reason ?? null,
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+    expenseLedger = [...snapshot.expenses];
+    // Continue reference/attachment sequences after the restored rows.
+    complaintSeq = Math.max(complaintSeq, snapshot.complaints.length);
+    attachmentSeq = Math.max(attachmentSeq, snapshot.attachments.length);
+  }
+
   return {
+    snapshotStore,
+    restoreStoreSnapshot,
     submitComplaint,
     listComplaints,
     getComplaint,

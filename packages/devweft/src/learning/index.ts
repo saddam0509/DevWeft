@@ -132,6 +132,7 @@ export type {
   ComplaintRecord,
   AttachmentRecord,
   AuditEntry,
+  ApartmentStoreSnapshot,
   ReferenceCaller,
   ReferenceClock,
   ReferenceOutcome,
@@ -159,6 +160,25 @@ export type {
   ExpenseRecord,
   CommitteeMonthSummary,
 } from './apartment-expenses.ts';
+// Flagship backup/restore proof (apartment-maintenance-mission task 2.4,
+// DW-026/DW-023; design D6): encrypted, checksummed export envelope over the
+// reference store snapshot, restored only into a fresh isolated store with
+// checksum-before-any-write fail-closed refusals (AM-07).
+export {
+  APARTMENT_EXPORT_KIND,
+  APARTMENT_EXPORT_VERSION,
+  createApartmentExport,
+  serializeApartmentExport,
+  parseApartmentExport,
+  restoreApartmentExport,
+} from './apartment-export.ts';
+export type {
+  ApartmentExportCounts,
+  ApartmentExportEnvelope,
+  ApartmentExportOutcome,
+  ApartmentRestoreResult,
+  RestoreApartmentExportInput,
+} from './apartment-export.ts';
 // Mission progress in the Store (learning-paths task 1.3, DW-026; ADR-017):
 // states, version pin, needs-revision propagation, restart resume, reset.
 export { CHAPTER_STATES, createMissionProgress } from './progress.ts';

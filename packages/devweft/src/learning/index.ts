@@ -387,3 +387,34 @@ export type {
   PlaygroundOutcome,
   LabAdmissionOutcome,
 } from './primitives-exec.ts';
+// Assistance levels as recorded per-attempt policy
+// (learning-primitives-and-progress task 3.1, DW-026/DW-021; ADR-021/022/041;
+// design D5; brief §7.2): the five levels gate guidance only — never sandbox,
+// spend, permissions or eligibility — are recorded per attempt, and
+// `independent` makes zero in-app provider calls while deterministic checks
+// still run (AC-29). Distinct from the presentation presets above.
+export {
+  ASSISTANCE_LEVELS,
+  INDEPENDENT_ASSISTANCE_LABEL,
+  policyFor,
+  canOfferWalkthrough,
+  createAssistance,
+} from './assistance.ts';
+export type {
+  WalkthroughGate,
+  AssistancePolicy,
+  AssistanceGuidanceRefusalReason,
+  AssistanceGuidanceOutcome,
+  AssistanceValidatorRefusalReason,
+  AssistanceValidatorOutcome,
+  AssistanceAttemptRecord,
+  AssistanceSwitchResult,
+  AssistanceRequestHintInput,
+  AssistanceRequestPrimitiveInput,
+  AssistanceRequestRewriteInput,
+  AssistanceSubmitAttemptInput,
+  AssistanceRunValidatorInput,
+  AssistanceCheckpointWriter,
+  AssistanceDeps,
+  Assistance,
+} from './assistance.ts';

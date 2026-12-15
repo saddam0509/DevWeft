@@ -1,10 +1,10 @@
 ## 1. Register and licences
 
-- [ ] 1.1 Add technology-register entries for OpenDesign (canonical `nexu-io/open-design`), Excalidraw, Penpot, Open CoDesign and Pencil.dev with licence, version and terms checked from primary sources
-- [ ] 1.2 Record Pencil.dev as proprietary, cost unknown (treated as paid)
-- [ ] 1.3 Candidate entries for OpenPencil, Pencil Project and Doop (pin, licence, data flow); list only when `approved`
+- [x] 1.1 Add technology-register entries for OpenDesign (canonical `nexu-io/open-design`), Excalidraw, Penpot, Open CoDesign and Pencil.dev with licence, version and terms checked from primary sources
+- [x] 1.2 Record Pencil.dev as proprietary, cost unknown (treated as paid)
+- [x] 1.3 Candidate entries for OpenPencil, Pencil Project and Doop (pin, licence, data flow); list only when `approved`
 - [x] 1.4 OpenDesign bounded proof of concept at v0.27.4 (OA-28): runs locally without telemetry; OpenCode adapter fails on v2.4.4; free route needs BYOK (evidence opendesign-poc-2026-12-14)
-- [ ] 1.5 Detection reports version + smoke-test result; launch guidance warns that Local AI preselects a paid CLI; re-test on the next OpenDesign release
+- [x] 1.5 Detection reports version + smoke-test result; launch guidance warns that Local AI preselects a paid CLI; re-test on the next OpenDesign release
 
 ## 2. Catalogue and probes
 

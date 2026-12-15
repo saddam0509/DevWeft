@@ -69,7 +69,7 @@ Licence, security, API/OS compatibility and exact versions pending for all entri
 | [Cursor](https://cursor.com/) | Harness | Native CLI/provider adapter where supported |
 | [Antigravity](https://antigravity.google/) | Harness | Native CLI/provider adapter where supported |
 | [DSH Our Free Model](https://github.com/Ebony-Vinyl/dsh-our-free-model) | Provider integration | Free model service; validate upstream terms |
-| OpenDesign (Canonical repository to confirm) | Design | Optional specialist design workflow |
+| [OpenDesign](https://github.com/nexu-io/open-design) (canonical `nexu-io/open-design`) | Design | R-P01 design companion (default). Apache-2.0, pinned v0.27.4 in the OA-28 PoC. Verified entry below; source/Docker routes only (desktop builds send non-disableable telemetry). Adapted from the earlier "Canonical repository to confirm" placeholder |
 | [Aider](https://aider.chat/) | Harness | Extensible agent adapter candidate |
 | [Kilo Code](https://kilocode.ai/) | Harness | Extensible agent adapter candidate |
 | [OpenRouter](https://openrouter.ai/) | Provider / gateway | Free and paid discovery with current limits |
@@ -132,6 +132,27 @@ Licences verified from primary LICENSE files; versions are the current stable ta
 | Sandpack hosted bundler | OA-33 hosted service | **rejected (OA-33)** | Not verified; no claim made | Refused for now: hosted bundling would send learner code to a third party |
 | Killercoda | OA-33 hosted service | **rejected (OA-33)** | Not verified; no claim made | Refused for now: hosted service, learner code would leave the machine |
 | Wokwi | OA-33 hosted service | **rejected (OA-33)** | Not verified; no claim made | Refused for now: hosted service, learner code would leave the machine |
+
+## R-P01 design companions (verified 2026-12-15)
+
+Owner-selected companions for the `design-companions` change (DW-025; ADR-021, ADR-028, ADR-035). Licences verified from primary LICENSE files; versions are the latest releases then seen. Evidence: [design-companions-register-2026-12-15](../research/evidence/design-companions-register-2026-12-15/README.md); OpenDesign runtime proof: [opendesign-poc-2026-12-14](../research/evidence/opendesign-poc-2026-12-14/README.md). Free and open companions sort first with OpenDesign as default; Pencil.dev is last, labelled, and never the default. Nothing here is bundled, installed or auto-updated by DevWeft — companions are detected, explained and launched only (owner-run install steps shown when one is missing). Mermaid (MIT) is already built into the Web UI and stays always available.
+
+| Resource | Category | Priority | Licence indicator | Proposed evaluation/use |
+|---|---|---|---|---|
+| [OpenDesign](https://github.com/nexu-io/open-design) (`nexu-io/open-design`) open-design-v0.27.4 | R-P01 design companion | **default (1)** | Apache-2.0 (LICENSE verified) | Agent-driven screens, mobile mockups and slides from a brief. Source/Docker routes only — they send no telemetry; official macOS/Windows desktop builds send safety/reliability telemetry that cannot be turned off (upstream PRIVACY.md, v0.27.4). `od mcp install` (global config) is never run. Accept only canonical release artefacts or a user-confirmed path (forks exist) |
+| [Excalidraw](https://github.com/excalidraw/excalidraw) v0.18.1 | R-P01 design companion | 2 | MIT (LICENSE verified) | Beginner wireframes and flow sketches with portable `.excalidraw` files; calls no model. Default local/self-hosted only; hosted excalidraw.com shown only as a user-chosen option (design-companions open question) |
+| [Penpot](https://github.com/penpot/penpot) 2.20.0 | R-P01 design companion | 3 | MPL-2.0 (LICENSE verified) | Professional design systems, components and handoff. Self-host free (designs stay on the user's server); hosted service would receive them. Official MCP server connects only through the specialist approval gate, per task |
+| [Open CoDesign](https://github.com/OpenCoworkAI/open-codesign) (`OpenCoworkAI/open-codesign`) v0.4.0 | R-P01 design companion | 4 | MIT (LICENSE verified) | Alternative desktop generator (prompt → prototype/slides/PDF), bring-your-own model: the user's own key/subscription drives cost, so unknown/paid routes are refused before dispatch (ADR-021). Same-name forks exist — canonical artefacts or user-confirmed path only |
+| [Pencil.dev](https://www.pen.dev/) (now pen.dev) | R-P01 design companion | 5, labelled — **proprietary · may be paid** | Proprietary (Terms of Use, High Agency, Inc., eff. 2026-10-26; no open licence) | Design canvas beside code with local MCP and `.pen` files. **Cost unknown, treated as paid (ADR-021, task 1.2):** a $0 tier with limited agent days/hosted generations exists (seen 2026-12-15, [pricing](https://www.pen.dev/pricing)) alongside paid Pro ($16/user/month) and Team/Enterprise plans. User-supplied install only; never bundled, never the default, DevWeft never signs the user in |
+| [OpenPencil](https://github.com/open-pencil/open-pencil) (`open-pencil/open-pencil`) v0.18.0 | R-P01 candidate | candidate (P1), **not approved** | MIT (LICENSE verified) | Scriptable editor (`.fig`/`.pen`/`.sketch`), headless CLI and MCP for agents; built-in AI route unverified (unknown = paid). Listed in the catalogue only when `approved` |
+| [Pencil Project](https://github.com/evolus/pencil) (`evolus/pencil`) 4.1.0 | R-P01 candidate | candidate (P1), **not approved** | GPL-2.0 (LICENSE.md verified) | Accessible local wireframes; built-in MCP server on loopback per upstream README (smoke-test before reliance). Copyleft review required before any bundling consideration. Listed only when `approved` |
+| [Doop](https://github.com/doop-design/doop) (`doop-design/doop`) desktop-v0.17.1 | R-P01 candidate | candidate (P2), **not approved** | AGPL-3.0 (LICENSE verified) | Human/AI multiplayer canvas. Server-based: self-host (`docker compose up`, embedded Postgres, designs stay local) or hosted doop.design after sign-in (designs leave the machine); built-in agent runs on a connected key/subscription or the server's `ANTHROPIC_API_KEY`, so route eligibility is checked per task (unknown = paid). Copyleft review required before any bundling consideration. Listed only when `approved` |
+
+Detection and launch guidance (task 1.5, from the OA-28 PoC at v0.27.4):
+
+- **Detection reports version + smoke-test result, not just presence.** Example: "OpenDesign 0.27.4 found, but its OpenCode adapter fails on OpenCode v2.4.4 (`Unrecognized flag: --dir … --pure`)" is shown as `unknown` with the stderr reason, never a plain "found".
+- **Launch guidance warns that onboarding preselects a paid CLI:** OpenDesign's "Local AI" step preselects Claude Code and starts "Testing connection…" through it immediately, before the user chooses, and the first screen promotes paid cloud sign-up above the local options. Users are told to choose "Local AI → OpenCode" or BYOK on a verified free route explicitly; the free route needs BYOK (the UI cannot pin a free model).
+- **Re-test on the next OpenDesign release** (adapter compatibility, free-model pinning); upstream issue reporting is the owner's choice.
 
 ## Provider catalogue seed categories
 

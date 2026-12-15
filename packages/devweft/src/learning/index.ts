@@ -1196,6 +1196,66 @@ export type {
   InjectionContainment,
   AdvisoryPresentation,
 } from './injection-containment.ts';
+// Constrained-brief validation (learning-ai-engineering task 2.1,
+// DW-026/DW-021/DW-025; EDU-09; ADR-021/026; design D2): delegation is
+// taught brief-first on DevWeft's own artefacts. Goal, files allowed,
+// permissions, spend bound, acceptance checks, generation limits and the
+// assistance level are required before any worker action; incomplete
+// briefs ("fix the bug") are shown with each named gap, never dispatched,
+// and no exercise exists from them. Only `dispatch` reaches the sink,
+// and only for a stored (complete) brief.
+export {
+  BRIEF_ELEMENTS,
+  BRIEF_PERMISSIONS,
+  MAX_BRIEF_GOAL_CHARS,
+  MAX_BRIEF_FILES,
+  MAX_BRIEF_CHECKS,
+  MAX_BRIEF_FILE_PATH_CHARS,
+  validateConstrainedBrief,
+  createConstrainedBriefs,
+} from './constrained-brief.ts';
+export type {
+  BriefElement,
+  BriefPermission,
+  BriefGapKind,
+  BriefGap,
+  BriefAcceptanceCheck,
+  BriefSpendBound,
+  BriefGenerationLimits,
+  ConstrainedBrief,
+  ConstrainedBriefInput,
+  BriefValidation,
+  ConstrainedBriefRecord,
+  ConstrainedBriefRefusalReason,
+  ConstrainedBriefOutcome,
+  ConstrainedBriefsOptions,
+  ConstrainedBriefs,
+} from './constrained-brief.ts';
+// Fabricated-claim and AI-code-review exercises (learning-ai-engineering
+// task 2.2, DW-026/DW-022/DW-021; EDU-09; AC-28; ADR-021/026; design D2):
+// a seeded refutable claim verifies only on linked recorded evidence,
+// deterministically over the copied exercise project — never by model
+// judgement; AI code verifies only on host `checkResult()` outcomes,
+// with learner/AI/tool attribution kept separate (R-P06). The real
+// project is never touched.
+export { createClaimReviewExercises } from './claim-review.ts';
+export type {
+  ClaimVerdict,
+  ClaimReviewRefusalReason,
+  ClaimReviewOutcome,
+  SeededClaim,
+  ClaimExerciseRecord,
+  ClaimVerification,
+  HostCheckOutcomeEntry,
+  HostCheckOutcome,
+  ClaimReviewDeps,
+  ClaimReviewRecord,
+  SeedClaimExerciseInput,
+  VerifyClaimInput,
+  ReviewAiCodeInput,
+  AiCodeReview,
+  ClaimReviewExercises,
+} from './claim-review.ts';
 // Milestone derivation (learning-retention-and-knowledge task 3.4 CORE,
 // DW-026/DW-022; EDU-23; AC-42/AC-31; ADR-026/022/041; design D8): a
 // derived read-only view over verified checkpoint evidence, linked

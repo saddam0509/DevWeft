@@ -12,6 +12,7 @@ import type {
   Store,
   StoredLearningAssessment,
 } from '../store/index.ts';
+import type { EvidenceStore, VerifyResult } from '../evidence/index.ts';
 
 /** Rubric levels (design D2) — the closed set. Never numeric. */
 export const RUBRIC_LEVELS = [
@@ -59,11 +60,48 @@ export interface RecordAssessmentInput {
   gapReason?: string | null;
 }
 
+/** One linked evidence hash as the verified view sees it (task 3.4, D7). */
+export type AssessmentEvidenceLinkStatus = 'verified' | 'tampered' | 'missing' | 'unknown';
+
+/** One linked evidence hash with its `verify()` outcome, in record order. */
+export interface AssessmentEvidenceLink {
+  sha256: string;
+  status: AssessmentEvidenceLinkStatus;
+}
+
+/**
+ * The restart/tamper view of one assessment record (task 3.4; ADR-026/017;
+ * design D7): the stored record verbatim — its recorded level is never
+ * silently re-graded — beside the verification state of every linked
+ * evidence hash. `flagged` means at least one link did not verify;
+ * `needsRevision` marks the level for revision with the mismatch reasons.
+ * Flagged records are kept, never dropped.
+ */
+export interface VerifiedLearningAssessment {
+  record: StoredLearningAssessment;
+  evidence: AssessmentEvidenceLink[];
+  flagged: boolean;
+  needsRevision: boolean;
+  revisionReasons: string[];
+}
+
+/** Options for `createLearningAssessments`. */
+export interface LearningAssessmentsOptions {
+  /**
+   * Evidence store to verify linked hashes against (ADR-026 `verify()`
+   * contract: content hashes, never content string-compare). Without one,
+   * links read `unknown` — unverified, never silently trusted.
+   */
+  evidence?: EvidenceStore | null;
+}
+
 /** The assessment records port the learning runtime consumes. */
 export interface LearningAssessments {
   record(input: RecordAssessmentInput): AssessmentOutcome<StoredLearningAssessment>;
   get(assessmentId: string): AssessmentOutcome<StoredLearningAssessment | null>;
   listForCompetency(competencyId: string): StoredLearningAssessment[];
+  getVerified(assessmentId: string): AssessmentOutcome<VerifiedLearningAssessment | null>;
+  listForCompetencyVerified(competencyId: string): VerifiedLearningAssessment[];
 }
 
 const HASH_RE = /^[0-9a-f]{64}$/;
@@ -95,7 +133,11 @@ function nonEmpty(v: unknown): v is string {
 }
 
 /** Create the assessment records port over one durable store (ADR-017). */
-export function createLearningAssessments(store: Store): LearningAssessments {
+export function createLearningAssessments(
+  store: Store,
+  options: LearningAssessmentsOptions = {},
+): LearningAssessments {
+  const evidence: EvidenceStore | null = options.evidence ?? null;
   function record(input: RecordAssessmentInput): AssessmentOutcome<StoredLearningAssessment> {
     if (!input || typeof input !== 'object') return refused('invalid-input', 'record needs an assessment');
     for (const field of ['assessmentId', 'competencyId', 'criterionId'] as const) {
@@ -198,5 +240,70 @@ export function createLearningAssessments(store: Store): LearningAssessments {
     return store.listLearningAssessmentsForCompetency(competencyId);
   }
 
-  return { record, get, listForCompetency };
+  // Verified view (task 3.4, design D7): every linked hash goes through the
+  // EvidenceStore `verify()` contract — stored bytes re-hashed against the
+  // recorded SHA-256 — never a content string-compare. A link with no
+  // recorded evidence row verifies as `missing`; an unbound port honestly
+  // reports `unknown`. Any non-verified link flags the record and marks
+  // its level for revision with the mismatch reason, while the recorded
+  // level itself is kept verbatim (restoration never silently re-grades).
+  function linkStatus(sha256: string): AssessmentEvidenceLink {
+    if (evidence === null) return { sha256, status: 'unknown' };
+    const rows = store.evidenceByHash(sha256);
+    if (rows.length === 0) return { sha256, status: 'missing' };
+    let result: VerifyResult;
+    try {
+      result = evidence.verify(rows[0] as NonNullable<(typeof rows)[number]>);
+    } catch {
+      return { sha256, status: 'unknown' };
+    }
+    return { sha256, status: result.status === 'ok' ? 'verified' : result.status };
+  }
+
+  function verifiedView(record: StoredLearningAssessment): VerifiedLearningAssessment {
+    const links = record.evidenceHashes.map((sha256) => linkStatus(sha256));
+    const revisionReasons: string[] = [];
+    for (const link of links) {
+      if (link.status === 'tampered') {
+        revisionReasons.push(
+          `evidence ${link.sha256} is tampered: stored bytes no longer hash to the recorded SHA-256`,
+        );
+      } else if (link.status === 'missing') {
+        revisionReasons.push(
+          `evidence ${link.sha256} is missing: no stored artefact verifies against the recorded SHA-256`,
+        );
+      } else if (link.status === 'unknown') {
+        revisionReasons.push(
+          `evidence ${link.sha256} could not be verified: no evidence store is bound, so the link is unverified, not silently trusted`,
+        );
+      }
+    }
+    const flagged = links.some((link) => link.status !== 'verified');
+    return Object.freeze({
+      record,
+      evidence: Object.freeze(links),
+      flagged,
+      needsRevision: flagged,
+      revisionReasons: Object.freeze(revisionReasons),
+    }) as VerifiedLearningAssessment;
+  }
+
+  function getVerified(assessmentId: string): AssessmentOutcome<VerifiedLearningAssessment | null> {
+    if (!nonEmpty(assessmentId)) return refused('invalid-input', 'getVerified needs an assessment id');
+    try {
+      const record = store.getLearningAssessment(assessmentId);
+      return ok(record === null ? null : verifiedView(record));
+    } catch (err) {
+      return refused('invalid-input', errText(err));
+    }
+  }
+
+  function listForCompetencyVerified(competencyId: string): VerifiedLearningAssessment[] {
+    if (!nonEmpty(competencyId)) return [];
+    return store
+      .listLearningAssessmentsForCompetency(competencyId)
+      .map((record) => verifiedView(record));
+  }
+
+  return { record, get, listForCompetency, getVerified, listForCompetencyVerified };
 }

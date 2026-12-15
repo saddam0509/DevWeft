@@ -535,6 +535,10 @@ export type {
   AssessmentRefusalReason,
   AssessmentOutcome,
   RecordAssessmentInput,
+  AssessmentEvidenceLinkStatus,
+  AssessmentEvidenceLink,
+  VerifiedLearningAssessment,
+  LearningAssessmentsOptions,
   LearningAssessments,
 } from './assessment.ts';
 export type {

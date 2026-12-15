@@ -8,7 +8,7 @@ Implementation is deferred until after Web UI and TUI acceptance (plan R-P04: sp
 - [x] 1.2 Write ADDED delta spec for new capability `free-resource-catalogue` (cost classes, records, estimates, preflight, approval, alternatives, refresh, §7.2 seeds) — verified by `openspec validate free-resource-catalogue --strict`
 - [x] 1.3 Write design.md settling D1–D8 (new capability justification, closed cost-class set, non-secret records, forecast estimates, preflight gate, opt-in refresh, seed strategy, conservative staleness) — verified by review against living specs `provider-catalogue`, `provider-eligibility`, `specialist-integrations`
 - [x] 1.4 Run `openspec validate free-resource-catalogue --strict` and `openspec validate --all --strict` — both pass clean (57 passed, 0 failed)
-- [ ] 1.5 Lead architect reviews the change, then archives it and updates PROJECT-STATUS.md and SESSION-HANDOVER.md (architect-owned files; worker does not edit them)
+- [x] 1.5 Lead architect reviews the change, then archives it and updates PROJECT-STATUS.md and SESSION-HANDOVER.md (architect-owned files; worker does not edit them) — architect tail (2026-12-15): reviewed against the landed R-P04b–d build (catalogue + preflight + first-run seeding, all integrated/pushed); archived as a spec change. **§2–§5 stay unchecked on purpose:** they are the future implementation change's tasks and do not start from this archive alone — the build already landed under R-P04 tasks; any further scope needs its own approved proposal.
 
 ## 2. Record model and seeds (future implementation change)
 
@@ -30,7 +30,7 @@ Implementation is deferred until after Web UI and TUI acceptance (plan R-P04: sp
 ## 5. Verification (future implementation change)
 
 - [x] 5.1 Run `npm run check`, `openspec validate <change> --strict` and `openspec validate --all --strict` — all clean, summary lines recorded in that change's tasks.md
-- [ ] 5.2 Update PROJECT-STATUS.md and SESSION-HANDOVER.md (architect-owned step at integration)
+- [x] 5.2 Update PROJECT-STATUS.md and SESSION-HANDOVER.md (architect-owned step at integration) — architect tail (2026-12-15): done in the archive checkpoint.
 
 ## Workflow follow-up
 

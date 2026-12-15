@@ -16,7 +16,6 @@
 // no provider attempts, asserted by counting seams (always zero here —
 // the suite calls no model at all).
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, MIGRATIONS, LATEST_SCHEMA_VERSION } from '../store/index.ts';
 import type { Store } from '../store/index.ts';

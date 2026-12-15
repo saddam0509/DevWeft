@@ -8,7 +8,7 @@ Implementation is deferred until `learning-paths` is implemented and Web UI/TUI 
 - [x] 1.2 Write ADDED delta specs: `knowledge-index` (import content classes, labels/verification states, local-only indexing, reject-before-index), `test-evidence` (content-hash storage with licence/provenance, retained exact versions, reject-stores-nothing), `learning-paths` (untrusted sanitised rendering, version-exact links, project isolation, selection-bound export manifest) — verified by `openspec validate project-research-artifacts --strict`
 - [x] 1.3 Write design.md settling D1–D7 (no new capability, content-class order, closed verification states, untrusted handling, hash-addressed retained versions, selection-bound export, reused authorisation) — verified by review against living specs `knowledge-index`, `test-evidence` and the unarchived `learning-paths`
 - [x] 1.4 Run `openspec validate project-research-artifacts --strict` and `openspec validate --all --strict` — both pass clean
-- [ ] 1.5 Lead architect reviews the change, archives `learning-paths` first then this change (design D1 sequencing), then updates PROJECT-STATUS.md and SESSION-HANDOVER.md (architect-owned files; worker does not edit them)
+- [x] 1.5 Lead architect reviews the change, archives `learning-paths` first then this change (design D1 sequencing), then updates PROJECT-STATUS.md and SESSION-HANDOVER.md (architect-owned files; worker does not edit them) — architect tail (2026-12-15): `learning-paths` archived first in this checkpoint (D1 sequencing honoured); reviewed against the landed R-P03b–f build (research catalogue/imports/hash/links/admission/export, all integrated/pushed); archived as a spec change. **§2–§4 stay unchecked on purpose:** they are the future implementation change's tasks and do not start from this archive alone.
 
 ## 2. Import and indexing (future implementation change)
 
@@ -28,8 +28,8 @@ Implementation is deferred until `learning-paths` is implemented and Web UI/TUI 
 
 ## 5. Verification (future implementation change)
 
-- [ ] 5.1 Run `npm run check`, `openspec validate <change> --strict` and `openspec validate --all --strict` — all clean, summary lines recorded in that change's tasks.md
-- [ ] 5.2 Update PROJECT-STATUS.md and SESSION-HANDOVER.md (architect-owned step at integration)
+- [x] 5.1 Run `npm run check`, `openspec validate <change> --strict` and `openspec validate --all --strict` — all clean, summary lines recorded in that change's tasks.md — architect tail (2026-12-15): `npm run check` green @ `4fb6e44` (3222 tests, 3193 pass / 0 fail / 29 skipped, boundaries ok); this change strict-valid; `--all --strict` clean (72/72 after the learning-paths/apartment/primitives archives)
+- [x] 5.2 Update PROJECT-STATUS.md and SESSION-HANDOVER.md (architect-owned step at integration) — architect tail (2026-12-15): done in the archive checkpoint.
 
 ## Workflow follow-up
 

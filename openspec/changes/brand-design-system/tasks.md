@@ -31,8 +31,8 @@
 
 ## 6. Validation and handover
 
-- [ ] 6.1 Run `openspec validate brand-design-system --strict` and fix until clean; run targeted suites (`web:test`, `website:test`, TUI tests, lint) and record results in this file.
-- [ ] 6.2 Update `PROJECT-STATUS.md` and `SESSION-HANDOVER.md` with the adopted token source, derivative assets, test evidence and any OWNER-ACTIONS items (ADR-041 amendment question, Geist follow-on) — by the lead architect at integrate time, per repo rules.
+- [x] 6.1 Run `openspec validate brand-design-system --strict` and fix until clean; run targeted suites (`web:test`, `website:test`, TUI tests, lint) and record results in this file. — architect tail (2026-12-15): strict valid; `web:test` 771 tests / 766 pass / 0 fail / 5 skipped; `website:test` 193 / 191 pass / 0 fail / 2 skipped; TUI tests inside `npm run check` green @ `4fb6e44` (3222 tests, 3193 pass / 0 fail). Repo-wide lint is red on 54 pre-existing unused-var/useless-fallback errors (e.g. `packages/web/src/palette.ts`, `tasks-sheet.tsx`, `tui/lifecycle.test.ts`) — untouched by this change; recorded honestly, not hidden. Scoped lint over learning/store/website sources clean after removing one unused import architect-side (`durability.ts`, R-Q04g leftovers).
+- [x] 6.2 Update `PROJECT-STATUS.md` and `SESSION-HANDOVER.md` with the adopted token source, derivative assets, test evidence and any OWNER-ACTIONS items (ADR-041 amendment question, Geist follow-on) — by the lead architect at integrate time, per repo rules. — architect tail (2026-12-15): status/handover updated in the same checkpoint (token source + derivative assets + evidence; OA-24 draft-derivative approval and Geist follow-on remain owner items, unchanged). Snapshot/hero usage of derivatives stays gated on OA-24 approval — nothing wired.
 
 ## Workflow follow-up
 

@@ -11,18 +11,26 @@ import { fileURLToPath } from 'node:url';
 
 const pkgDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The real href attributes in Home (TerminalStage has none). */
+/** The real href attributes in the Hero (TerminalStage has none).
+ *  R-J05c story home: the secondary CTA scrolls to #see-it (the hash
+ *  router owns `#/` routes, so the click handler prevents the hash
+ *  change and scrolls instead). */
 const EXPECTED_CTA_HREFS = [
   'https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md',
-  '#/how-it-works',
+  '#see-it',
 ] as const;
+
+/** R-J05c: Home composes Hero + chapter components; hero markup lives
+ *  in Hero.tsx and the terminal in the see-it chapter. */
+function heroSrc(): string { return read('src/components/Hero.tsx'); }
+function seeItSrc(): string { return read('src/components/chapters/SeeItWork.tsx'); }
 
 function read(rel: string): string {
   return readFileSync(join(pkgDir, rel), 'utf8');
 }
 
 test('home hero carries the header wordmark signal without duplicating it (R-J01 review)', () => {
-  const home = read('src/pages/Home.tsx');
+  const home = heroSrc();
   // Architect correction 3: the hero does NOT repeat the DevWeft wordmark;
   // the header carries the brand on dark. Correction 4: the original PNG
   // inset lives on the Open source page, not in the hero.
@@ -32,14 +40,16 @@ test('home hero carries the header wordmark signal without duplicating it (R-J01
   // R-J01 (§02): dark surfaces use a text wordmark; the former pine/ochre
   // mark SVG is retired from header and hero (owner replacement pending).
   assert.doesNotMatch(home, /brand\/devweft-mark\.svg/);
-  // Exactly one h1, and it stays the page title the router focuses.
-  assert.equal((home.match(/<h1\b/g) ?? []).length, 1);
+  // Exactly one h1 in the composed home, and it stays the page title
+  // the router focuses (R-J05c: the h1 lives in the Hero component).
+  const composed = heroSrc() + read('src/components/chapters/Problem.tsx') + read('src/components/chapters/Why.tsx') + read('src/components/chapters/Idea.tsx') + read('src/components/chapters/SeeItWork.tsx') + read('src/components/chapters/Students.tsx') + read('src/components/chapters/Professionals.tsx') + read('src/components/chapters/Trust.tsx') + read('src/components/chapters/Start.tsx');
+  assert.equal((composed.match(/<h1\b/g) ?? []).length, 1);
   assert.match(home, /<h1 id="page-title" tabIndex=\{-1\}>/);
   assert.match(home, /One workflow\. Many agents\.<br \/>\s*<span className="accent">You stay in control\./);
 });
 
 test('home hero states one hard fact and keeps exactly the two CTAs', () => {
-  const home = read('src/pages/Home.tsx');
+  const home = heroSrc();
   assert.match(home, /className="hero-fact"/);
   assert.match(home, /single local controller owns the task store/);
   assert.match(home, /no paid DevWeft subscription/);
@@ -51,19 +61,19 @@ test('home hero states one hard fact and keeps exactly the two CTAs', () => {
   assert.deepEqual(hrefs, [...EXPECTED_CTA_HREFS]);
 });
 
-test('home hero follows the brand guide: eyebrow, accent line, flow panel, screenshot below (R-J03)', () => {
-  const home = read('src/pages/Home.tsx');
-  assert.match(home, /className="eyebrow"[^>]*>\s*Open-source AI development orchestration/);
+test('home hero follows the brand guide: eyebrow, accent line, flow panel, screenshot below (R-J03, updated R-J05c)', () => {
+  const home = heroSrc();
+  const idea = read('src/components/chapters/Idea.tsx');
+  assert.match(home, /className="eyebrow">Open source · free to start</);
   assert.match(home, /One workflow\. Many agents\.<br \/>\s*<span className="accent">You stay in control\.<\/span>/);
-  const order = ['Goal', 'Plan', 'Execute', 'Verify'].map((n) => home.indexOf(`<strong>${n}</strong>`));
+  // R-J05c: the goal→plan→execute→verify flow now lives in the Idea
+  // chapter (chapter 3), after the problem and why chapters.
+  const order = ['Goal', 'Plan', 'Execute', 'Verify'].map((n) => idea.indexOf(`<strong>${n}</strong>`));
   assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), `flow order ${order}`);
-  assert.match(home, /<ol className="flow"/);
-  for (const role of ['Owner', 'Architect', 'Workers', 'Review']) assert.match(home, new RegExp(`<small>${role}</small>`));
-  // Flow panel and the screenshot both sit after the hero section closes.
-  const heroEnd = home.indexOf('</section>');
-  assert.ok(home.indexOf('How orchestration works') > heroEnd);
-  assert.ok(home.indexOf('home-app-frame') > home.indexOf('className="flow"'));
-  assert.ok(home.indexOf('home-app-frame') > heroEnd);
+  assert.match(idea, /<ol className="flow"/);
+  for (const role of ['Owner', 'Architect', 'Workers', 'Review']) assert.match(idea, new RegExp(`<small>${role}</small>`));
+  // The screenshot sits in the hero recording slot, after the CTAs.
+  assert.ok(home.indexOf('hero-recording-slot') > home.indexOf('Watch it build'));
   const css = read('src/styles.css');
   assert.match(css, /\.hero-center[^{]*\{[^}]*text-align:\s*center/);
   assert.match(css, /radial-gradient\(/);
@@ -73,17 +83,21 @@ test('home hero follows the brand guide: eyebrow, accent line, flow panel, scree
 });
 
 test('home hero shows the current-build dashboard screenshot in an app-frame', () => {
-  const home = read('src/pages/Home.tsx');
-  // M15-02 chrome: the frame keeps app-frame, now with the home-app-frame
-  // modifier carrying the status-strip bar.
-  assert.match(home, /className="app-frame home-app-frame"/);
+  const home = heroSrc();
+  const seeIt = seeItSrc();
+  // R-J05c: hero recording slot (verified capture until media lands)…
+  assert.match(home, /className="app-frame hero-recording-slot"/);
   assert.match(home, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
   assert.match(home, /alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"/);
+  // …and the M15-02 chrome frame in the see-it chapter.
+  assert.match(seeIt, /className="app-frame home-app-frame"/);
+  assert.match(seeIt, /src=\{PRODUCT_ASSETS\.dashboardDark\}/);
+  assert.match(seeIt, /alt="DevWeft Overview with the orchestration flow and a workstream of ten agent-run tasks, five reviewed and five awaiting review"/);
 });
 
 test('terminal stage is a CSS mock with an accessible name about ongoing work', () => {
-  const home = read('src/pages/Home.tsx');
-  assert.match(home, /import \{ TerminalStage \} from '\.\.\/components\/TerminalStage\.tsx';/);
+  const home = seeItSrc();
+  assert.match(home, /import \{ TerminalStage \} from '\.\.\/TerminalStage\.tsx';/);
   assert.match(home, /<TerminalStage \/>/);
 
   const stage = read('src/components/TerminalStage.tsx');
@@ -142,7 +156,7 @@ test('terminal CSS staggers lines when motion is allowed and shows all static un
 });
 
 test('home app-frame chrome has a muted status strip without invented social proof', () => {
-  const home = read('src/pages/Home.tsx');
+  const home = heroSrc() + seeItSrc();
   assert.match(home, /className="app-frame home-app-frame"/);
   assert.match(home, /className="app-frame-bar"/);
   assert.match(home, /app-frame-status/);

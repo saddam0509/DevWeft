@@ -10,8 +10,8 @@
 
 ## 2. Story home (one worker)
 
-- [ ] 2.1 Hero with woven-thread SVG animation and recording slot (`pages/Home.tsx`, `components/Hero*`). Test: heading order; LCP candidate is H1.
-- [ ] 2.2 Problem, Why, Idea, Students, Professionals, Trust and Start chapters with copy from design.md (`pages/Home.tsx`). Test: chapter order; no third-party logos; forbidden-claims scan.
+- [x] 2.1 Hero with woven-thread SVG animation and recording slot (`pages/Home.tsx`, `components/Hero*`). Test: heading order; LCP candidate is H1.
+- [x] 2.2 Problem, Why, Idea, Students, Professionals, Trust and Start chapters with copy from design.md (`pages/Home.tsx`). Test: chapter order; no third-party logos; forbidden-claims scan.
 
 ## 3. Modules (one worker per pair)
 

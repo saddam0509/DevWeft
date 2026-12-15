@@ -13,6 +13,24 @@ function read(rel: string): string {
   return readFileSync(join(pkgDir, rel), 'utf8');
 }
 
+// R-J05c story home: Home composes Hero + the eight chapter components.
+const HOME_FILES = [
+  'src/pages/Home.tsx',
+  'src/components/Hero.tsx',
+  'src/components/chapters/Problem.tsx',
+  'src/components/chapters/Why.tsx',
+  'src/components/chapters/Idea.tsx',
+  'src/components/chapters/SeeItWork.tsx',
+  'src/components/chapters/Students.tsx',
+  'src/components/chapters/Professionals.tsx',
+  'src/components/chapters/Trust.tsx',
+  'src/components/chapters/Start.tsx',
+] as const;
+
+function homeComposed(): string {
+  return HOME_FILES.map(read).join('\n');
+}
+
 test('package manifest reuses the exact @devweft/web React/Vite pins', () => {
   const site = JSON.parse(read('package.json')) as {
     name: string; private: boolean; license: string;
@@ -57,7 +75,7 @@ test('document title contains DevWeft and there is exactly one main landmark', (
 test('hero presents DevWeft as the primary brand signal with a text wordmark (R-J01 §02)', () => {
   const nav = read('src/components/Nav.tsx');
   const footer = read('src/components/Footer.tsx');
-  const home = read('src/pages/Home.tsx');
+  const home = homeComposed();
   assert.match(nav, /<span className="brand-name">Dev<span className="brand-weft">Weft<\/span><\/span>/);
   assert.match(footer, /footer-wordmark-text/);
   assert.doesNotMatch(nav, /brand\/devweft-(?:mark|wordmark)\.svg/);
@@ -83,7 +101,7 @@ test('hero presents DevWeft as the primary brand signal with a text wordmark (R-
 });
 
 test('supporting sentence reflects the vision without a free-forever promise', () => {
-  const home = read('src/pages/Home.tsx');
+  const home = homeComposed();
   assert.match(home, /local-first/i);
   assert.match(home, /agents/i);
   assert.doesNotMatch(home, /guaranteed free forever|free forever/i);
@@ -91,17 +109,19 @@ test('supporting sentence reflects the vision without a free-forever promise', (
 });
 
 test('CTAs target hosted in-repo documentation on the integrated ref', () => {
-  const home = read('src/pages/Home.tsx');
-  const hrefs = [...home.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  const hero = read('src/components/Hero.tsx');
+  const hrefs = [...hero.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(hrefs, [
     'https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md',
-    '#/how-it-works',
+    '#see-it',
   ]);
   // External CTA: absolute in-repo URL on the integrated ref.
   assert.match(hrefs[0]!, /^https:\/\/github\.com\/saddam0509\/DevWeft\/blob\/docs\/foundation\//, hrefs[0]);
   assert.doesNotMatch(hrefs[0]!, /^\.\./, hrefs[0]!);
-  // Secondary CTA: in-site hash route (no same-origin 404 surface).
-  assert.equal(hrefs[1], '#/how-it-works');
+  // Secondary CTA: in-page anchor to the see-it-work chapter (the hash
+  // router owns `#/` routes, so the click handler prevents the hash
+  // change and scrolls instead — see story-home.test.ts).
+  assert.equal(hrefs[1], '#see-it');
 });
 
 test('no analytics or telemetry scripts ship in source or index', () => {
@@ -184,7 +204,7 @@ test('free-host instructions name the artifact, the host, and owner publication'
 });
 
 test('weave SVG labels are hidden at phone widths (D1) but aria-label and figcaption remain', () => {
-  const home = read('src/pages/Home.tsx');
+  const home = read('src/components/Hero.tsx');
   const css = read('src/styles.css');
   // Every in-SVG text label carries the hook class the ≤480px rule hides.
   const labels = [...home.matchAll(/<text\b[^>]*className="([^"]*)"[^>]*>([^<]+)<\/text>/g)];
@@ -194,8 +214,8 @@ test('weave SVG labels are hidden at phone widths (D1) but aria-label and figcap
   }
   assert.match(css, /@media\s*\(max-width:\s*480px\)\s*\{[^}]*\.weave-label\s*\{\s*display:\s*none/s);
   // Meaning must survive without the on-canvas labels.
-  assert.match(home, /aria-label="Diagram: three agent threads/);
-  assert.match(home, /<figcaption>Plan, build and review threads pass through one local controller/);
+  assert.match(home, /aria-label="Diagram: three threads/);
+  assert.match(home, /<figcaption>Three threads — plan, build and review — converge into one team/);
 });
 
 test('secondary CTA has the brand focus ring and a padded hit target (D2)', () => {

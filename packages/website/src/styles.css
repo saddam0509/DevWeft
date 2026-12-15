@@ -2831,9 +2831,3 @@ section[data-page-id="get-started"][data-moment="cta-enter"] .cta-row {
     transform: none;
   }
 }
-  .story-chapter {
-    animation: none;
-    opacity: 1;
-    transform: none;
-  }
-}

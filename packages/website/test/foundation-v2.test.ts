@@ -108,7 +108,9 @@ test('1.1 route map: every new route renders a dedicated page', () => {
   assert.equal((read('src/pages/HowItWorks.tsx').match(/data-page-id="how-it-works"/g) ?? []).length, 1);
   assert.match(read('src/pages/OpenSource.tsx'), /data-page-id="open-source"/);
   assert.match(read('src/pages/GetStarted.tsx'), /data-page-id="get-started"/);
-  assert.match(read('src/pages/Home.tsx'), /className="[^"]*hero/);
+  // Hero lives in Hero.tsx (R-J05c); Home composes it.
+  assert.match(read('src/pages/Home.tsx'), /<Hero\s*\/>/);
+  assert.match(read('src/components/Hero.tsx'), /className="hero[^"]*"/);
 });
 
 test('1.1 redirects: every retired route maps to its new target', () => {

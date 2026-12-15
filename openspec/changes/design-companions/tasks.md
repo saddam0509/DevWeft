@@ -8,9 +8,9 @@
 
 ## 2. Catalogue and probes
 
-- [ ] 2.1 Catalogue data with licence, cost class, role and order (tests: ordering, unknown-is-paid label)
-- [ ] 2.2 Read-only probes per platform (loopback URL, install path, PATH) returning found / not found / unknown with evidence (tests with stubbed probes, including timeout → unknown)
-- [ ] 2.3 Owner-run install guidance text; assert no download or installer is ever spawned
+- [x] 2.1 Catalogue data with licence, cost class, role and order (tests: ordering, unknown-is-paid label)
+- [x] 2.2 Read-only probes per platform (loopback URL, install path, PATH) returning found / not found / unknown with evidence (tests with stubbed probes, including timeout → unknown)
+- [x] 2.3 Owner-run install guidance text; assert no download or installer is ever spawned
 
 ## 3. Launch, MCP and evidence
 

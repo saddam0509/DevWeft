@@ -67,6 +67,7 @@ export type {
   InsertLearningInstanceInput,
   LearningAssistanceMode,
   LearningInstanceState,
+  LearningScaleMode,
   RecordLearningAttemptInput,
   RecordLearningHintEventInput,
   StoredLearningAttempt,

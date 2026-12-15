@@ -33,10 +33,17 @@ implemented). Siblings referenced, never restated: `learning-paths`,
 
 ## 2. Scale metadata and PRIMM protocol (implementation, after `learning-primitives-and-progress`)
 
-- [ ] 2.1 Scale declarations (`challenge`/`lab`/`mission`) in the primitive loaders and
+- [x] 2.1 Scale declarations (`challenge`/`lab`/`mission`) in the primitive loaders and
   instance records: advisory estimate stored/displayed, never an input to progress; verify
   tests cover one-of-each-scale on the shared lifecycle and the estimate-never-moves-progress
-  scenarios
+  scenarios — R-Q08a1 (e84d7e84): `LEARNING_SCALES`/`scale`/`estimateMinutes` on
+  `PrimitivePack` (unknown refused fail-closed at `scale`; estimate refused without a
+  scale), instance pin carries both beside the pack version in the migration-22
+  checkpoint JSON (no new migration; `samePin` treats scale change as a version
+  conflict), derived view surfaces `{minutes, advisory: true}` while `derive()` never
+  reads either; `packages/devweft/src/learning/scales.test.ts` (13 tests) covers
+  one-of-each-scale on the shared lifecycle and estimate-never-moves-progress
+  (identical derivation at estimates 1/30/100000)
 - [x] 2.2 PRIMM exercise composition (prediction question → host-reviewed fixture →
   reflection → modify → make-variation) with per-step evidence records; verify tests cover
   prediction-before-run (AC-22), explain/modify/make evidence and the missing-step scenario

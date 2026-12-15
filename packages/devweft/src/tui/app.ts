@@ -78,6 +78,29 @@ import {
   setTasksForProject,
   toggleFocusMode,
   setActiveView,
+  enterFocus,
+  stepBack,
+  setFocusedTask,
+  setSearching,
+  setNewTaskOpen,
+  moveNewTaskPicker,
+  setNewTaskTitle,
+  setNewTaskSpecItemId,
+  setNewTaskChangeRaw,
+  isValidChangeName,
+  isValidSpecItemId,
+  newTaskBody,
+  toggleRightPane,
+  setActivePane,
+  cycleActivePane,
+  setChanges,
+  setFiles,
+  moveFilesSelection,
+  setFilePreview,
+  setHistoryFocus,
+  moveHistoryFocus,
+  setHistoryTableOpen,
+  TUI_FRAME_MS,
   toggleTreeOverlay,
   setTreeOpen,
   toggleTreeGroup,
@@ -98,8 +121,8 @@ import {
   tuiActionForKey,
 } from './model.ts';
 import { STEER_QUEUED, type TuiConversationEntry } from './conversation.ts';
-import type { TuiArchitectRow, TuiLifecycleActionName, TuiOverviewReading, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSearchGroup, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
-import { dashboardFromTasks, overviewKpiRowsFromDashboard } from './dashboard.ts';
+import type { TuiArchitectRow, TuiLifecycleActionName, TuiOverviewReading, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiChangeRow, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiOverview, TuiProviderRow, TuiSearchGroup, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
+import { dashboardFromTasks, overviewKpiRowsFromDashboard, taskCountsFromDashboard } from './dashboard.ts';
 
 /**
  * Event source seam: follows the consumed SSE stream (cli/tui.ts wires it).
@@ -135,10 +158,13 @@ export interface TuiTaskSource {
   listTasksPage?(projectId: string, page: { limit: number; offset: number }): Promise<{ rows: readonly TuiTaskRow[]; total: number }>;
 }
 
-/** Global-search seam (4.3): `GET /v1/search` grouped rows (inert text).
+/** Global-search seam (4.3/D7, R-U01b merged): `GET /v1/search` grouped
+ *  rows (inert text). `searchGlobal` is the debounced, sequenced read;
+ *  `search` is the immediate legacy read (kept for existing callers).
  *  Absent ⇒ the overlay reports search unavailable, never fabricated. */
 export interface TuiSearchSource {
   searchGlobal(query: string, projectId: string | null): Promise<readonly TuiSearchGroup[] | null>;
+  search?(query: string): Promise<readonly TuiSearchGroup[] | null>;
 }
 
 /** Dashboard source seam (M9-06): read-only aggregate; cli/tui.ts wires it. */
@@ -186,6 +212,10 @@ export interface TuiTaskCommands {
   pause(taskId: string): Promise<{ ok: boolean; message?: string }>;
   /** Integrate into ai/integration (reviewed -> integrated); absent on old seams ⇒ no-op. */
   integrate?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  /** Create a task (R-U03b task 4.2, UF-14): `POST /v1/tasks` with the
+   * dialog body (`newTaskBody`); absent ⇒ `n` refuses locally with its
+   * unwired notice — never a fabricated create. */
+  createTask?(body: Record<string, unknown>): Promise<{ ok: boolean; message?: string | undefined }>;
   /** Review diff (view 5; R-I06): absent ⇒ the view shows "diff unavailable". */
   getDiff?(taskId: string): Promise<{ files: readonly { path: string; hunks: readonly (readonly string[])[] }[] } | null>;
   /** R-N08 lifecycle commands; each absent ⇒ that key is a no-op. */
@@ -204,6 +234,43 @@ export interface TuiSettingsSource {
 /** Approval mutation seam: exactly one request per confirmed approval. */
 export interface TuiApprover {
   approve(item: TuiApprovalItem): Promise<{ ok: boolean; message?: string }>;
+}
+
+/**
+ * Global-search seam (tui-mission-control-v2 D7): `GET /v1/search?q=…`
+ * (R-U01). Groups arrive verbatim; a kind the server does not serve yet
+ * (404 / unknown kind) carries its "unwired" notice in the group itself.
+ * Absent ⇒ `/` opens the overlay with the labelled unwired state.
+ */
+export interface TuiSearchSourceLegacy {
+  search(query: string): Promise<readonly TuiSearchGroup[]>;
+}
+
+/**
+ * Changes seam (tui-mission-control-v2 D1/D7): the OpenSpec change list
+ * behind the left pane and the `n` new-task picker (R-U03). Absent ⇒ the
+ * pane shows its honest empty state and the picker offers only a new stub.
+ */
+export interface TuiChangesSource {
+  /** `null` = unwired seam (404) — the pane keeps its honest empty state.
+   * The project id scopes the list (R-U03b `/v1/spec/changes?project=`):
+   * the palette project, else the selected task's project. */
+  listChanges(projectId?: string): Promise<readonly TuiChangeRow[] | null>;
+}
+
+/**
+ * Project-files seam (R-U04b, tab 7): `GET /v1/projects/:id/files`
+ * (+ `files/preview`, `files/open`) over the loopback client. A refusal
+ * resolves a `notice` to render, never fabricated rows. Absent ⇒ the
+ * Files view shows its honest unwired state.
+ */
+export interface TuiFilesSource {
+  listFiles(projectId: string, after?: string | null): Promise<
+    | { entries: import('./model.ts').TuiFileRow[]; nextCursor: string | null; truncated: boolean }
+    | { notice: string }
+  >;
+  previewFile(projectId: string, path: string): Promise<{ preview: import('./model.ts').TuiFilePreview } | { notice: string }>;
+  openFile(projectId: string, path: string): Promise<{ ok: boolean; message?: string | undefined }>;
 }
 
 /**
@@ -239,10 +306,14 @@ export interface TuiAppProps {
   conversation?: TuiConversationSource | undefined;
   /** Setup-walk seam (m12-tui-setup-web-settings-doctor): absent ⇒ palette `setup` is a no-op. */
   setup?: TuiSetupSource | undefined;
-  /** Settings seam (view 8, R-I06): absent ⇒ paths read `--`. */
+  /** Settings seam (palette `settings`, R-U05b): absent ⇒ paths read `--`. */
   settings?: TuiSettingsSource | undefined;
-  /** Global-search seam (4.3): absent ⇒ `/` reports search unavailable. */
+  /** Global-search seam (4.3/D7, R-U01b): absent ⇒ `/` reports search unavailable. */
   search?: TuiSearchSource | undefined;
+  /** OpenSpec changes seam (R-U03): absent ⇒ left pane + picker use unwired state. */
+  changes?: TuiChangesSource | undefined;
+  /** Project-files seam (R-U04b): absent ⇒ Files view shows unwired state. */
+  files?: TuiFilesSource | undefined;
   /** Scopes admitted for this principal (gates the approve control). */
   scopes: readonly string[];
   /** Injectable exit callback for tests; defaults to Ink's exit. */
@@ -250,6 +321,8 @@ export interface TuiAppProps {
   /** NO_COLOR / reduced-motion initial state (M9-06). */
   noColor?: boolean | undefined;
   reducedMotion?: boolean | undefined;
+  /** Colour depth for the footer mode line (tui-mission-control-v2 D3). */
+  colorDepth?: import('./model.ts').TuiColorDepth | undefined;
   /** Initial clock for the header (tests); default Date.now. */
   now?: (() => number) | undefined;
   /** Package version for the header wordmark (addendum). */
@@ -258,7 +331,7 @@ export interface TuiAppProps {
   pollMs?: number | undefined;
 }
 
-export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; providers: TuiProviderRow[]; runs: TuiRunsReading | null; architects: TuiArchitectRow[]; overview: TuiOverviewReading | null } | null {
+export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; providers: TuiProviderRow[]; runs: TuiRunsReading | null; architects: TuiArchitectRow[]; overview: TuiOverview | null; taskCounts: import('./model.ts').TuiTaskCounts | null } | null {
   if (value === null || typeof value !== 'object') return null;
   const row = value as TuiDashboardRow;
   if (!Array.isArray(row.agents) || !Array.isArray(row.providers)) return null;
@@ -280,9 +353,10 @@ export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[
     architects: Array.isArray(row.architects)
       ? row.architects.map((a) => ({ projectId: a.projectId, holder: a.holder, epoch: a.epoch, live: a.live === true }))
       : [],
-    // Shared overview KPIs pass through verbatim (task 4.1); absent on
+    // Shared overview KPIs pass through verbatim (R-U04b, task 4.1); absent on
     // older controllers, which render the derived-fixture fallback.
     overview: overviewKpiRowsFromDashboard(value).overview,
+    taskCounts: taskCountsFromDashboard(value).taskCounts,
   };
 }
 
@@ -310,16 +384,19 @@ export const TUI_PALETTE: Record<TuiTheme, Record<TuiSeg['tone'], string>> = {
     accent: '#80B2FF', wordmark: '#3B82F6', key: '#80B2FF', done: '#34D399', running: '#60A5FA', failed: '#FDA4AF',
     review: '#C4B5FD', idle: '#A9B7D0', label: '#A9B7D0', name: '#F1F5FF', dim: '#8597B5',
     warn: '#FBBF24', plain: '#F1F5FF',
+    ready: '#67E8F9', cyan: '#22D3EE', surface: '#18243B', border: '#2A3852', secondary: '#A9B7D0',
   },
   light: {
     accent: '#1D4ED8', wordmark: '#1D4ED8', key: '#1D4ED8', done: '#047857', running: '#1D4ED8', failed: '#BE123C',
     review: '#6D28D9', idle: '#586A83', label: '#46566F', name: '#101B30', dim: '#586A83',
     warn: '#92400E', plain: '#101B30',
+    ready: '#0E7490', cyan: '#0E7490', surface: '#E8EEF7', border: '#C4D0E4', secondary: '#46566F',
   },
   'high-contrast': {
     accent: 'white', wordmark: 'white', key: 'white', done: 'white', running: 'white', failed: 'white',
     review: 'white', idle: 'white', label: 'white', name: 'white', dim: 'white',
     warn: 'white', plain: 'white',
+    ready: 'white', cyan: 'white', surface: 'black', border: 'white', secondary: 'white',
   },
 };
 
@@ -345,6 +422,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     return {
       ...initial,
       ...(props.noColor === true ? { noColor: true } : {}),
+      ...(props.colorDepth !== undefined ? { colorDepth: props.colorDepth } : {}),
       ...(props.reducedMotion === true ? { reducedMotion: true } : {}),
       ...(props.project ? { projectId: props.project, projectName: props.projectName ?? props.project } : {}),
       ...(props.version !== undefined ? { version: props.version } : {}),
@@ -354,6 +432,9 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   const stateRef = useRef(state);
   const nowFn = (): number => (props.now ? props.now() : Date.now());
   const dashboard404 = useRef(false);
+  // R-U03b task 4.2: new-task text-entry mode (renderer-only; the model
+  // holds the draft text). `T` types the title, `L` the line id.
+  const newTaskMode = useRef<'title' | 'line' | null>(null);
   // R-I06: SSE burst coalescing (see onEvents below).
   const pendingBatch = useRef<readonly Record<string, unknown>[] | null>(null);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -406,8 +487,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         return status === 'reconnecting' || status === 'unreachable' ? noteDisconnected(next) : next;
       }),
       onEvents: (batch) => {
-        // R-I06 rendering cadence: a burst of SSE batches is coalesced so
-        // repaints never exceed 4 fps; the model seam (`shouldRepaint`)
+        // tui-mission-control-v2 (D4): a burst of SSE batches is coalesced
+        // within the 50 ms frame token; the model seam (`shouldRepaint`)
         // is the single gate and idle state never repaints. The trailing
         // batch still lands — buffered here and flushed by the timer.
         pendingBatch.current = [...(pendingBatch.current ?? []), ...batch];
@@ -423,7 +504,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
                 const next = appendEvents(s, buffered, TUI_WINDOW, props.now ? props.now() : Date.now());
                 return setLastPaint(next, props.now ? props.now() : Date.now());
               });
-            }, 250);
+            }, TUI_FRAME_MS);
           }
           return;
         }
@@ -455,13 +536,65 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     return () => clearInterval(timer);
   }, [connected, pollMs]);
 
+  // tui-mission-control-v2 (D7) + round 3 item 3: the OpenSpec changes
+  // behind the left pane and the `n` picker load through the changes seam
+  // on mount and whenever the picker opens. The endpoint REQUIRES a
+  // project (?project=), so the read re-fires when the selected task —
+  // hence its project — resolves; `null` (unwired) keeps the honest
+  // empty state, a failed read leaves the last-known state.
+  const changesProjectId = state.projectId ?? selectedTask(state)?.projectId;
+  useEffect(() => {
+    const changes = props.changes;
+    if (!changes || changesProjectId === undefined) return;
+    let live = true;
+    void changes.listChanges(changesProjectId).then(
+      (rows) => { if (live) setState((s) => setChanges(s, rows)); },
+      () => { /* a failed read leaves the last-known (or unwired) state */ },
+    );
+    return () => { live = false; };
+  }, [props.changes, changesProjectId]);
+
+  useEffect(() => {
+    const changes = props.changes;
+    if (!changes || !state.newTaskOpen) return;
+    const projectId = state.projectId ?? selectedTask(state)?.projectId;
+    let live = true;
+    void changes.listChanges(projectId).then(
+      (rows) => { if (live) setState((s) => setChanges(s, rows)); },
+      () => { /* a failed read leaves the picker to its known rows */ },
+    );
+    return () => { live = false; };
+  }, [props.changes, state.newTaskOpen, state.projectId]);
+
+  // R-U04b Files view (tab 7): the selected project's file list loads via
+  // the files seam whenever the Files view opens (or the project changes
+  // while it is open). A refusal renders its notice, never rows.
+  useEffect(() => {
+    const files = props.files;
+    // All-projects board: browse the project of the selected task (the
+    // same project the header/session cards name); switching the palette
+    // project (state.projectId) re-targets it.
+    const projectId = state.projectId ?? selectedTask(state)?.projectId ?? null;
+    if (!files || state.view !== 'files' || projectId === null) return;
+    let live = true;
+    void files.listFiles(projectId).then(
+      (reading) => {
+        if (!live) return;
+        if ('notice' in reading) setState((s) => setFiles(s, null, reading.notice));
+        else setState((s) => setFiles(s, reading));
+      },
+      () => { if (live) setState((s) => setFiles(s, null, 'files unavailable')); },
+    );
+    return () => { live = false; };
+  }, [props.files, state.view, state.projectId, state.selectedTaskId, state.tasks]);
+
   // Initial task load + dashboard once on mount (CORRECTION 1 item 4/5:
   // the board never shows empty while rows exist). Resize never refetches.
   useEffect(() => {
     refreshTasks.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Keep the stored layout in step with the terminal width so Tab/1–4
+  // Keep the stored layout in step with the terminal width so Tab/1–7
   // resolve against the current breakpoint (CORRECTION 1 item 7).
   useEffect(() => {
     setState((s) => setLayout(s, columns));
@@ -497,7 +630,11 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
   // stale responses are dropped by sequence number.
   const searchSeq = useRef(0);
   const searchTextNow = state.searchText;
-  const searchProject = state.projectId ?? props.project ?? null;
+  // Project scope: explicit project → selected task's project (the
+  // changes/files seams derive the same way) → launch project. At
+  // all-projects scope with nothing selected this stays null and
+  // `runGlobalSearch` honestly answers null (no fabricated hits).
+  const searchProject = state.projectId ?? selectedTask(state)?.projectId ?? props.project ?? null;
   useEffect(() => {
     const q = searchTextNow.trim();
     if (!state.searchOpen || q === '' || !props.search) {
@@ -586,14 +723,14 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           const rows = dashboardRowsFromUnknown(value);
           if (rows) {
             dashboard404.current = false;
-            setState((s) => setDashboard(s, rows.agents, rows.providers, { runs: rows.runs, architects: rows.architects, overview: rows.overview, nowMs: nowFn() }));
+            setState((s) => setDashboard(s, rows.agents, rows.providers, { runs: rows.runs, architects: rows.architects, overview: rows.overview, taskCounts: rows.taskCounts, nowMs: nowFn() }));
           }
         },
         () => { /* other errors keep the last-known values */ },
       );
     }
   };
-  // Keep the stored layout in step with the terminal width so Tab/1–4
+  // Keep the stored layout in step with the terminal width so Tab/1–7
   // resolve against the current breakpoint (CORRECTION 1 item 7).
   useEffect(() => {
     setState((s) => setLayout(s, columns));
@@ -673,6 +810,91 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         return;
       }
     }
+    // tui-mission-control-v2 (D6) + R-U03b task 4.2 (UF-14): the new-task
+    // dialog owns the keyboard while open (arrows pick the change,
+    // T types the title, L the line id; Esc cancels sending nothing).
+    if (current.newTaskOpen) {
+      if (key.escape === true) {
+        setState((s) => setNewTaskOpen(s, false));
+      } else if (key.upArrow === true || (input === 'k' && newTaskMode.current === null)) {
+        setState((s) => moveNewTaskPicker(s, -1));
+      } else if (key.downArrow === true || (input === 'j' && newTaskMode.current === null)) {
+        setState((s) => moveNewTaskPicker(s, 1));
+      } else if (input === 'T' && newTaskMode.current === null) {
+        newTaskMode.current = 'title';
+      } else if (input === 'L' && newTaskMode.current === null) {
+        newTaskMode.current = 'line';
+      } else if (key.return === true && newTaskMode.current !== null) {
+        newTaskMode.current = null;
+      } else if (key.backspace === true || key.delete === true) {
+        if (newTaskMode.current === 'title') setState((s) => setNewTaskTitle(s, [...s.newTaskTitle].slice(0, -1).join('')));
+        else if (newTaskMode.current === 'line') setState((s) => setNewTaskSpecItemId(s, s.newTaskSpecItemId.slice(0, -1)));
+        else if ((current.changes?.length ?? 0) === current.newTaskIndex) setState((s) => setNewTaskChangeRaw(s, [...s.newTaskChangeRaw].slice(0, -1).join('')));
+      } else if (key.return === true) {
+        // UF-14 parity: the create goes out exactly like the Web dialog's —
+        // valid change name required, blank fields omitted, held draft.
+        // A refusal (invalid name, 400) keeps the dialog open with the
+        // server's words; nothing is claimed sent until the server says so.
+        const selected = current.changes?.[current.newTaskIndex];
+        const changeName = selected?.name ?? current.newTaskChangeRaw.trim();
+        const specItemId = current.newTaskSpecItemId.trim();
+        const title = current.newTaskTitle.trim();
+        const fail = (message: string): void => setState((s) => recordApprovalOutcome(s, message));
+        if (selected?.archived === true) {
+          fail(`change ${selected.name} is archived — pick an active change`);
+        } else if (!isValidChangeName(changeName)) {
+          fail('OpenSpec change is required (name it ^[a-z0-9][a-z0-9-]*$ — every new task names its change)');
+        } else if (specItemId !== '' && !isValidSpecItemId(specItemId)) {
+          fail('line id must match ^[0-9]+(\\.[0-9]+)*$ (or blank for the next free id)');
+        } else {
+          const projectId = current.projectId ?? selectedTask(current)?.projectId ?? null;
+          const create = props.commands?.createTask;
+          if (create === undefined) {
+            fail('new task — creation not wired (no create seam)');
+          } else if (projectId === null) {
+            fail('new task — no project selected');
+          } else {
+            const nowMs = props.now ? props.now() : Date.now();
+            const body = newTaskBody(current, projectId, nowMs);
+            void create(body).then(
+              (result) => {
+                if (result.ok) {
+                  setState((s) => setNewTaskOpen(s, false));
+                  setState((s) => recordApprovalOutcome(s, `created ${body.id as string} against ${changeName}`));
+                } else {
+                  fail(result.message ?? 'new task refused');
+                }
+              },
+              () => fail('new task refused — request failed'),
+            );
+          }
+        }
+      } else if (newTaskMode.current === 'title' && input.length > 0 && !key.ctrl && !key.meta) {
+        setState((s) => setNewTaskTitle(s, s.newTaskTitle + input));
+      } else if (newTaskMode.current === 'line' && input.length > 0 && !key.ctrl && !key.meta) {
+        setState((s) => setNewTaskSpecItemId(s, s.newTaskSpecItemId + input));
+      } else if (newTaskMode.current === null && (current.changes?.length ?? 0) === current.newTaskIndex && input.length > 0 && !key.ctrl && !key.meta && input !== 'q') {
+        // Free-text name for the `+ new stub change` slot (server stubs it).
+        setState((s) => setNewTaskChangeRaw(s, s.newTaskChangeRaw + input));
+      }
+      return;
+    }
+    // tui-mission-control-v2 (D6): global search owns the keyboard while
+    // open (printable input queries `GET /v1/search`; Esc closes, never quits).
+    if (current.searching) {
+      if (key.escape === true) {
+        setState((s) => setSearching(s, false));
+      } else if (key.return === true) {
+        setState((s) => setSearching(s, false));
+      } else if (key.backspace === true || key.delete === true) {
+        // Query edited locally; the debounced effect above re-queries
+        // GET /v1/search with sequence guard (R-U01b).
+        setState((s) => setSearchText(s, [...s.searchText].slice(0, -1).join('')));
+      } else if (key.ctrl !== true && key.meta !== true && key.tab !== true && key.upArrow !== true && key.downArrow !== true) {
+        setState((s) => setSearchText(s, current.searchText + input));
+      }
+      return;
+    }
     // Palette mode: arrows walk the candidate list, printable input filters.
     if (current.paletteOpen) {
       if (key.escape === true) {
@@ -697,6 +919,8 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           quit();
         } else if (name === 'filter') {
           setState((s) => setFiltering(setPaletteOpen(s, false), true));
+        } else if (name === 'search') {
+          setState((s) => setSearching(setPaletteOpen(s, false), true));
         } else if (name === 'review' || name === 'integrate') {
           // m12-review-workflow: review verdict and local integrate go
           // through the shared two-step confirmation (item shown first,
@@ -866,6 +1090,11 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       confirmingReview: current.confirming !== null && current.confirming.command === 'review',
       projectPickerOpen: current.projectPickerOpen,
       searchOpen: current.searchOpen,
+      searching: current.searching,
+      newTaskOpen: current.newTaskOpen,
+      mcCols: Math.max(1, columns | 0),
+      taskFocused: current.focusedTaskId !== null,
+      historyFocused: current.historyFocus !== null,
       // CORRECTION 1 item 7: resolve against the LIVE terminal size, not
       // the stored snapshot (which lags a resize by one effect tick).
       layout: layoutForCols(columns),
@@ -894,24 +1123,98 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
               })();
             }
           }
-          if (action.view === 'settings' && props.settings) {
-            void props.settings.getSettings().then(
-              (settings) => { if (settings) setState((cur) => setSettings(cur, settings)); },
-              () => { /* keep -- */ },
-            );
-          }
           return next;
         });
         break;
       case 'tree-toggle':
-        // R-N11 (D-6): at wide widths the tree is always visible, so
-        // `T` explains itself instead of toggling nothing silently.
+        // tui-mission-control-v2 (D2): `T` toggles the tree overlay below
+        // 100; at ≥120 it is the right-pane toggle (`right-pane-toggle`).
         if (columns >= 120 && !current.treeOverlayOpen) {
           setState((s) => recordApprovalOutcome(s, TREE_OVERLAY_WIDE_HINT));
         } else {
           setState((s) => toggleTreeOverlay(s));
         }
         break;
+      case 'right-pane-toggle':
+        // tui-mission-control-v2 (D2/Q2): 120–159 shows/hides the right pane.
+        setState((s) => toggleRightPane(s));
+        break;
+      case 'search-open':
+        setState((s) => setSearching(s, action.open));
+        break;
+      case 'search-set':
+        setState((s) => setSearchText(s, action.text));
+        break;
+      case 'new-task-open':
+        newTaskMode.current = null;
+        setState((s) => setNewTaskOpen(s, true));
+        break;
+      case 'new-task-close':
+        setState((s) => setNewTaskOpen(s, false));
+        break;
+      case 'enter-focus': {
+        // Single Enter rule (D6): first Enter focuses the task's session;
+        // Enter again on the focused task opens the steer composer.
+        if (current.focusedTaskId !== null) {
+          if (props.conversation) setState((s) => beginSteer(s));
+        } else {
+          setState((s) => enterFocus(s));
+        }
+        break;
+      }
+      case 'step-back':
+        setState((s) => stepBack(s));
+        break;
+      case 'history-move':
+        // D5: walk worker-history segments; the renderer's clock drives
+        // the window, so focus lands on real segments only.
+        setState((s) => moveHistoryFocus(s, props.now ? props.now() : Date.now(), action.delta));
+        break;
+      case 'history-drill':
+        // D5: Enter focuses the segment if none is focused; with a focus
+        // the centre pane already lists its source events (model render).
+        if (current.historyFocus === null) {
+          setState((s) => moveHistoryFocus(s, props.now ? props.now() : Date.now(), 1));
+        }
+        break;
+      case 'history-table-toggle':
+        setState((s) => setHistoryTableOpen(s, !s.historyTableOpen));
+        break;
+      case 'files-move':
+        // R-U04b Files view: walk the file list (bounded in the model).
+        setState((s) => moveFilesSelection(s, action.delta));
+        break;
+      case 'files-preview': {
+        // R-U04b Files view: preview the selected file through the seam;
+        // the server's redacted/binary/secret reading renders verbatim.
+        const files = props.files;
+        const row = current.files?.[current.filesIndex];
+        const previewProject = current.projectId ?? selectedTask(current)?.projectId ?? null;
+        if (files && previewProject !== null && row !== undefined) {
+          void files.previewFile(previewProject, row.path).then(
+            (reading) => {
+              if ('notice' in reading) setState((s) => setFilePreview(s, row.path, null, reading.notice));
+              else setState((s) => setFilePreview(s, row.path, reading.preview));
+            },
+            () => setState((s) => setFilePreview(s, row.path, null, 'preview unavailable')),
+          );
+        }
+        break;
+      }
+      case 'files-open': {
+        // R-U04b Files view: open the selected file in the editor
+        // (POST files/open); a refusal (422 editor-unavailable) surfaces.
+        const files = props.files;
+        const row = current.files?.[current.filesIndex];
+        const openProject = current.projectId ?? selectedTask(current)?.projectId ?? null;
+        if (files && openProject !== null && row !== undefined) {
+          void files.openFile(openProject, row.path).then(
+            (result) => setState((s) => recordApprovalOutcome(s, result.ok ? null : (result.message ?? 'open refused'))),
+            () => setState((s) => recordApprovalOutcome(s, 'open refused')),
+          );
+        }
+        break;
+      }
       case 'review-diff-nav':
         // R-N11 (D-1): Review-view `n`/`p`/`]`/`[` — the existing
         // selector the audit found dead; never steer/pause here.
@@ -1006,7 +1309,28 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         } else if (action.name === 'filter') {
           setState((s) => setFiltering(s, true));
         } else if (action.name === 'setup') {
-          setState((s) => setActiveView(s, 'setup'));
+          // Setup left the number row (D6): the palette entry runs the walk
+          // when the seam exists, else names itself — never a silent switch.
+          const setup = props.setup;
+          if (setup) {
+            void setup.runSetupWalk().then(
+              (line) => setState((s) => recordApprovalOutcome(s, line)),
+              (err: unknown) => setState((s) => recordApprovalOutcome(s, err instanceof Error ? err.message : 'setup walk refused')),
+            );
+          } else {
+            setState((s) => recordApprovalOutcome(s, 'setup not wired — use devweft tui --setup'));
+          }
+        } else if (action.name === 'settings') {
+          if (props.settings) {
+            void props.settings.getSettings().then(
+              (settings) => setState((cur) => (settings ? setSettings(cur, settings) : recordApprovalOutcome(cur, 'settings unavailable — config --'))),
+              () => setState((cur) => recordApprovalOutcome(cur, 'settings unavailable — config --')),
+            );
+          } else {
+            setState((s) => recordApprovalOutcome(s, 'settings not wired — theme stays via t'));
+          }
+        } else if (action.name === 'search') {
+          setState((s) => setSearching(s, true));
         } else if (intent.kind === 'mutating') {
           setState((s) => setPaletteOpen(s, false));
         }
@@ -1068,10 +1392,15 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
         setState((s) => toggleFocusMode(s));
         break;
       case 'tab-cycle':
+        // At 100–119/<100 Tab cycles the single-pane switcher (D2).
+        if (columns < 120) setState((s) => cycleActivePane(s));
         break;
       case 'select': {
+        // Below 100 Enter opens detail full-screen (tui spec, narrow
+        // scenario): the select action carries the same meaning as
+        // enterFocus there, so route through it.
         const taskId = current.selectedTaskId ?? current.tasks[0]?.id;
-        if (taskId) setState((s) => openDetail(s, taskId));
+        if (taskId) setState((s) => (columns < 100 ? enterFocus(s) : openDetail(s, taskId)));
         break;
       }
       case 'select-move':
@@ -1135,7 +1464,13 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     const spans = row.segs.map((seg: TuiSeg, segIdx: number) => {
       const props: Record<string, unknown> = { key: `${rowIdx}-${segIdx}`, wrap: 'truncate-end' };
       if (seg.bold === true) props['bold'] = true;
-      if (!noColor) props['color'] = palette[seg.tone];
+      if (seg.underline === true && !noColor) props['underline'] = true;
+      if (!noColor) {
+        props['color'] = palette[seg.tone];
+        // Round 2 item 3: raised field behind the active tab (mockup
+        // `.tab.on`); `surface` tone is the raised hex in the dark palette.
+        if (seg.bg !== undefined) props['backgroundColor'] = seg.bg === 'surface' ? palette.surface : '#18243B';
+      }
       return React.createElement(Text, props, seg.text);
     });
     if (spans.length === 0) spans.push(React.createElement(Text, { key: `${rowIdx}-blank`, wrap: 'truncate-end' }, ' '));

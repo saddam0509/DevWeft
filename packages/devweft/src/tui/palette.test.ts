@@ -110,8 +110,9 @@ test('NO_COLOR frame carries no colour-bearing segments (scenario: NO_COLOR rend
   // colour only when `noColor` is false (themeProps returns {} above).
   // Glyph+word status remains legible in the plain frame.
   assert.doesNotMatch(text, /\x1b\[/);
-  // Header brand is the spaced text wordmark (existing behaviour).
-  assert.match(text, /DevWeft \/ Mission Control/);
+  // Header brand is the wordmark (review C: `◆ DevWeft` below 140 cols,
+  // `◆ DevWeft / Mission Control` at ≥140); at 120 cols the short form leads.
+  assert.match(text, /◆ DevWeft/);
 });
 
 test('statuses stay glyph plus word in every theme (scenario: Status survives no-colour)', () => {
@@ -138,6 +139,6 @@ test('theme cycles dark -> light -> high-contrast (scenario: Theme cycles on t)'
 test('header shows the DevWeft text wordmark with no image dependency', () => {
   const line = headerLine(createTuiModel(), 0);
   // Spaced letters are the existing text wordmark treatment.
-  assert.match(line, /DevWeft \/ Mission Control/);
+  assert.match(line, /◆ DevWeft \/ Mission Control/);
   assert.doesNotMatch(line, /\.(png|svg|ico)\b/i);
 });

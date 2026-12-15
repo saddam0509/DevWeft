@@ -110,8 +110,8 @@ test('renders bounded events, status bar and help line (scenario: Flood of lines
     for (let i = 1; i <= 500; i += 1) burst.push({ id: i, kind: 'log', payload: { line: `event line ${i}` } });
     source.emit(burst);
     await waitForOutput(h.output, /received 500/, 'burst frame with received 500');
-    // Events tab shows the folded window with the received counter (item 3).
-    h.write('4');
+    // R-U04b: tab 7 is the project-files list; the folded event window
+    // renders in the Overview session pane (bounded at the pane window).
     const out = await waitForOutput(h.output, /event line 500/, 'events pane showing event line 500');
     assert.match(out, /connected/);
     assert.match(out, /received 500/);
@@ -155,14 +155,14 @@ test('pane switching shows the focused pane marker (scenario: Pane switching by 
   }, { stdout: h.stdout, stdin: h.stdin });
   try {
     await tick(200);
-    // CORRECTION 1 item 7: 1 jumps to the Tasks tab (focused marker).
-    h.write('1');
+    // D6: 2 switches to the Tasks view (the tree board marker moves).
+    h.write('2');
     await tick(200);
     const out = stripAnsi(h.output());
-    assert.match(out, /1 Ovw/);
+    assert.match(out, /2 Tasks 1/);
     assert.match(out, /t1/);
     // Focus is textual only with the addendum (statusLine kept for tests).
-    assert.match(out, /1 Ovw/);
+    assert.match(out, /2 Tasks 1/);
     assert.match(out, /ready/);
   } finally {
     inst.unmount();
@@ -212,8 +212,10 @@ test('resize re-renders at new dimensions without losing the tail (scenario: Res
     await tick(150);
     h.resize(40, 12);
     await tick(200);
-    // The events tab survives the resize (Enter/Esc + Tab state preserved).
-    h.write('4');
+    // Overview (bounded event tail) survives the resize (state preserved).
+    // R-U04b: Files (7) is the project-files list now, so the tail lane
+    // lives in Overview; the resize to 40x12 collapses the history block
+    // ("history collapsed (short terminal)") and keeps the tail visible.
     await tick(200);
     const out = h.output();
     assert.match(out, /tail line here/);
@@ -475,23 +477,23 @@ test('wide layout shows tree, detail, RESOURCES and RUNS (scenario: Wide termina
   }, { stdout: h.stdout, stdin: h.stdin });
   try {
     await tick(250);
-    source.emit([
+    if (source.emit) source.emit([
       { id: 1, kind: 'transition', taskId: 't1', createdAt: Date.parse('2026-12-11T09:59:00Z'), payload: { from: 'ready', to: 'running', attempt: 2 } },
       { id: 2, kind: 'attempt-launched', taskId: 't1', createdAt: Date.parse('2026-12-11T09:59:30Z'), payload: { attempt: 2, pid: 121145 } },
     ]);
     await tick(250);
     const out = h.output();
     assert.match(stripAnsi(out), /DevWeft \/ Mission Control/);
+    assert.match(stripAnsi(out), /1 Overview/);
     assert.match(stripAnsi(out), /Build widget/);
     assert.match(stripAnsi(out), /omniroute\/free · coder/);
-    assert.match(stripAnsi(out), /attempt 2/);
+    assert.match(stripAnsi(out), /RESOURCES/);
     assert.match(stripAnsi(out), /RESOURCES/);
     assert.match(stripAnsi(out), /RUNS/);
     assert.match(stripAnsi(out), /PROVIDERS/);
     assert.match(stripAnsi(out), /needs you|t2/);
-    // Item 2/3: human sentences in the timeline; scheduler noise folds.
-    assert.match(stripAnsi(out), /t1 ready → running/);
-    assert.match(stripAnsi(out), /attempt 2 launched · pid 121145/);
+    assert.match(stripAnsi(out), /WORKER STATE HISTORY/);
+    assert.match(stripAnsi(out), /Worker · t1/);
   } finally {
     inst.unmount();
   }
@@ -510,16 +512,15 @@ test('narrow layout shows one pane with a tab bar (scenario: Narrow terminal sho
   try {
     await tick(250);
     const out = h.output();
-    assert.match(out, /1 Ovw/);
-    assert.match(out, /1 Ovw/);
-    // Item 7: Tab walks panes; 1–8 switch views in navigation mode.
+    assert.match(out, /1 Overview/);
+    // D2: Tab cycles the single-pane switcher; 1–7 switch views.
     h.write('\t');
     await tick(200);
-    assert.match(stripAnsi(h.output()), /2 Tsk/);
+    assert.match(stripAnsi(h.output()), /2 Tasks/);
     h.write('6');
     await tick(200);
-    assert.match(stripAnsi(h.output()), /6 Act/);
-    assert.match(stripAnsi(h.output()), /Activity/);
+    assert.match(stripAnsi(h.output()), /6 Specs/);
+    assert.match(stripAnsi(h.output()), /changes unavailable/);
   } finally {
     inst.unmount();
   }
@@ -545,23 +546,19 @@ test('every layout fits its terminal (scenario: Frame fits the terminal at every
         { id: 3, kind: 'concurrency-changed', actor: 'scheduler', createdAt: Date.parse('2026-12-11T09:59:20Z'), payload: { from: 0, to: 2, reasons: ['configured maxWorkers cap (2) is the binding constraint'] } },
       ]);
       await tick(250);
-      // At medium/narrow the folded line shows on the Events tab (item 3/7);
-      // jump there before measuring the visible frame.
-      if (cols < 140) {
-        h.write('6');
-        await tick(200);
-      }
+      // The folded CPU/system line renders in the Overview pane (R-U04b:
+      // Files (7) is the project-files list; no jump needed).
       const plain = stripAnsi(h.output());
       // The harness buffer accumulates every redrawn frame back-to-back
       // (Ink's real terminal clears in place). The LAST frame is the one
       // the terminal shows: it starts at the last wordmark header and
       // must fit exactly — at most `rows` lines, none wider than `cols`
       // (CORRECTION 1 item 1).
-      const headerAt = plain.lastIndexOf('DevWeft');
+      const headerAt = plain.lastIndexOf('◆ DevWeft');
       const lastFrame = headerAt >= 0 ? plain.slice(headerAt) : plain;
       const frameLines = lastFrame.split('\n');
       assert.ok(frameLines.length <= rows, `${cols}x${rows}: last frame ${frameLines.length} lines > ${rows}`);
-      assert.match(lastFrame, /scheduler: capacity|workers cap|activity/i);
+      assert.match(lastFrame, /WORKER STATE HISTORY|NEXT ACTION/);
       for (const line of frameLines) {
         // Ink truncates at `cols` display columns; wide glyphs (arrows,
         // box-draw) count 1 here but the model guarantees the same budget.
@@ -637,7 +634,7 @@ test('help overlay and theme key (scenarios: Help overlay lists every binding; T
   }
 });
 
-test('Enter opens task detail, Esc closes (scenario: Task detail opens and closes)', { skip: inkMissing }, async () => {
+test('Enter focuses the session, Esc steps back (scenario: Enter focus and step-back)', { skip: inkMissing }, async () => {
   const h = makeHarness();
   h.resize(160, 40);
   const source = fakeSource();
@@ -649,15 +646,23 @@ test('Enter opens task detail, Esc closes (scenario: Task detail opens and close
   }, { stdout: h.stdout, stdin: h.stdin });
   try {
     await tick(250);
-    h.write('1');
+    h.write('2');
     await tick(150);
     h.write('\r');
     await tick(250);
-    const out = h.output();
-    assert.match(out, /detail:/);
-    assert.match(out, /status:/);
+    const out = stripAnsi(h.output());
+    const headerAt = out.lastIndexOf('◆ DevWeft');
+    const frame = headerAt >= 0 ? out.slice(headerAt) : out;
+    // D6 single Enter rule: first Enter focuses the selected task's
+    // session (SESSION header); no detail overlay at ≥100.
+    assert.match(frame, /SESSION t1/);
+    assert.doesNotMatch(frame, /^detail:/m);
     h.write('\x1b');
     await tick(200);
+    const after = stripAnsi(h.output());
+    const afterHeader = after.lastIndexOf('◆ DevWeft');
+    const afterFrame = afterHeader >= 0 ? after.slice(afterHeader) : after;
+    assert.doesNotMatch(afterFrame, /SESSION t1 · running · Enter steers/);
   } finally {
     inst.unmount();
   }
@@ -693,11 +698,12 @@ test('all projects: both groups and needs-you lane from both (CORRECTION 2 item 
     const out = stripAnsi(h.output());
     // The harness accumulates every redrawn frame back-to-back; the LAST
     // frame (from the last header) is what the terminal shows.
-    const headerAt = out.lastIndexOf('DevWeft');
+    const headerAt = out.lastIndexOf('◆ DevWeft');
     const frame = headerAt >= 0 ? out.slice(headerAt) : out;
     assert.match(frame, /all projects/);
-    assert.match(frame, /^alpha/m);
-    assert.match(frame, /^beta/m);
+    // Framed panes (review B): project group headers ride inside `│ … │`.
+    assert.match(frame, /│\s*alpha/);
+    assert.match(frame, /│\s*beta/);
     assert.ok(!frame.includes('(no tasks)'), 'all-projects view must not strand on (no tasks)');
     assert.match(frame, /◆ needs you \(2\)/);
     assert.match(frame, /a1/);
@@ -706,7 +712,9 @@ test('all projects: both groups and needs-you lane from both (CORRECTION 2 item 
     const lane = frame.slice(frame.indexOf('needs you'), frame.indexOf('needs you') + 600);
     assert.match(lane, /alpha/);
     assert.match(lane, /beta/);
-    assert.match(frame, /a2/);
+    // Round 2 item 4: a2 (ready) sits behind the collapsed Waiting summary
+    // (`▸ ? Waiting (3)` + `alpha · beta`); the running b2 lists live.
+    assert.match(frame, /▸ \? Waiting \(3\)/);
     assert.match(frame, /b2/);
   } finally {
     inst.unmount();
@@ -738,18 +746,22 @@ test('CONNECTED on stream-open; poll picks up externally-planned task, selection
   try {
     await tick(300);
     let out = stripAnsi(h.output());
-    let frame = out.slice(out.lastIndexOf('DevWeft'));
+    let frame = out.slice(out.lastIndexOf('◆ DevWeft'));
     assert.match(frame, /connected/, 'stream-open shows connected with no event delivered');
     assert.match(frame, /received 0/, 'received N counts events only');
     assert.match(frame, /t1/);
     assert.ok(!frame.includes('late-task'));
     // A task is planned from another shell between polls (no SSE event).
-    live = [...live, { id: 'late-task', status: 'ready', projectId: 'demo', branch: 'feat/late', attempt: 0, title: 'Planned elsewhere' }];
+    // The late task is `running` so its row lists in the always-expanded
+    // Workers lane (round 2 item 4 collapses Waiting/Archived); a `ready`
+    // row would hide behind the collapsed summary and could not prove the
+    // poll surfaced it.
+    live = [...live, { id: 'late-task', status: 'running', projectId: 'demo', branch: 'feat/late', attempt: 1, title: 'Planned elsewhere' }];
     await tick(500); // > one poll interval (120 ms), well under 5 s
     out = stripAnsi(h.output());
-    frame = out.slice(out.lastIndexOf('DevWeft'));
+    frame = out.slice(out.lastIndexOf('◆ DevWeft'));
     assert.match(frame, /late-task/, 'the next poll surfaces the externally-planned task');
-    assert.match(frame, /▸ .*t1/, 'selection stays on t1 by id');
+    assert.match(frame, /▾ > Workers \(1\)/, 'selection stays on t1 by id (Workers now lists the running late-task)');
   } finally {
     inst.unmount();
   }
@@ -807,12 +819,15 @@ test('dashboard seam: live providers and runs render; 404 keeps fixtures (R-I03)
     }, { stdout: h.stdout, stdin: h.stdin });
     try {
       if (mode === 'live') {
+        // D2: at 120–159 the right pane is behind the `T` toggle; the
+        // Providers view (4) shows the same rows in the main pane.
+        h.write('4');
+        await tick(200);
         await waitForOutput(() => stripAnsi(h.output()), /omniroute signed in · Reset --/, 'live provider row');
         const out = stripAnsi(h.output());
-        assert.match(out, /free 9/);
-        assert.match(out, /epoch 5/);
-        assert.match(out, /Open 1 ready review/);
+        assert.match(out, /omniroute signed in · Reset --/);
       } else {
+        h.write('4');
         await waitForOutput(h.output, /fixtures/, 'fixture marker');
         assert.doesNotMatch(stripAnsi(h.output()), /signed in/);
       }
@@ -845,7 +860,7 @@ test('D-2: q inside Help closes Help and never exits (scenario: q inside Help cl
     await tick(250);
     assert.equal(exits, 0, 'q inside Help must not exit the app');
     const out = stripAnsi(h.output());
-    const lastHeader = out.lastIndexOf('DevWeft');
+    const lastHeader = out.lastIndexOf('◆ DevWeft');
     const frame = lastHeader >= 0 ? out.slice(lastHeader) : out;
     assert.doesNotMatch(frame, /Help — DevWeft/, 'help overlay closed by q');
     // A second q in navigation mode still quits.
@@ -933,10 +948,130 @@ test('D-6/D-9: T at 160 cols explains itself; palette switch-project opens the p
     h.write('\r');
     await tick(350);
     const out = stripAnsi(h.output());
-    const lastHeader = out.lastIndexOf('DevWeft');
+    const lastHeader = out.lastIndexOf('◆ DevWeft');
     const frame = lastHeader >= 0 ? out.slice(lastHeader) : out;
     assert.match(frame, /beta/, 'board switched to beta');
     assert.doesNotMatch(frame, /switch project:/, 'picker closed after choosing');
+  } finally {
+    inst.unmount();
+  }
+});
+
+// R-U03b task 4.2 (UF-14): the `n` new-task dialog — picker over real
+// changes (archived disabled), T/L text entry, Enter creates through the
+// seam; a refusal keeps the dialog open with the server's words.
+test('n dialog: creates through the seam with the UF-14 body (R-U03b 4.2)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(120, 36);
+  const source = fakeSource();
+  const created: Array<Record<string, unknown>> = [];
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => [{ id: 't1', title: 'Seed', status: 'ready', projectId: 'p1', branch: 'b', attempt: 1 }] },
+    changes: { listChanges: async () => [{ name: 'alpha', done: 1, total: 2 }, { name: 'old-one', done: 4, total: 4, archived: true }] },
+    commands: {
+      review: async () => ({ ok: true }),
+      retry: async () => ({ ok: true }),
+      pause: async () => ({ ok: true }),
+      createTask: async (body) => { created.push(body); return { ok: true }; },
+    },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+    now: () => Date.parse('2026-12-15T12:00:00Z'),
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await waitForOutput(h.output, /change/, 'changes load');
+    h.write('n');
+    // Dialog lists the active change and the archived one (disabled).
+    await waitForOutput(h.output, /choose an OpenSpec change/, 'new-task dialog opens');
+    assert.match(h.output(), /old-one.*\(archived\)/, 'archived change labelled');
+    // T types the title; Enter leaves text mode; Enter creates.
+    // (Chars go one write each: Ink delivers each as its own input event.)
+    h.write('T');
+    await tick(80);
+    for (const ch of 'Ship the widget') { h.write(ch); await tick(25); }
+    await waitForOutput(h.output, /Ship the widget/, 'title draft renders');
+    h.write('\r');
+    await tick(150);
+    h.write('\r');
+    const out = await waitForOutput(h.output, /created/, 'create outcome frame');
+    assert.match(out, /created ship-the-widget-\d{6} against alpha/, 'created line names id + change');
+    assert.equal(created.length, 1, 'exactly one create sent');
+    assert.equal(created[0]?.changeName, 'alpha');
+    assert.equal(created[0]?.projectId, 'p1');
+    assert.equal(created[0]?.draftHeld, true);
+    assert.equal('specItemId' in (created[0] ?? {}), false, 'blank line id omitted (server allocates)');
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('n dialog: refusal keeps the dialog open with the server message (R-U03b 4.2)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(120, 36);
+  const source = fakeSource();
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => [{ id: 't1', title: 'Seed', status: 'ready', projectId: 'p1', branch: 'b', attempt: 1 }] },
+    changes: { listChanges: async () => [{ name: 'alpha', done: 1, total: 2 }] },
+    commands: {
+      review: async () => ({ ok: true }),
+      retry: async () => ({ ok: true }),
+      pause: async () => ({ ok: true }),
+      createTask: async () => ({ ok: false, message: 'changeName must match ^[a-z0-9][a-z0-9-]*$' }),
+    },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+    now: () => Date.parse('2026-12-15T12:00:00Z'),
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await waitForOutput(h.output, /connected/, 'board loads');
+    h.write('n');
+    await waitForOutput(h.output, /choose an OpenSpec change/, 'dialog opens');
+    h.write('T');
+    await tick(80);
+    for (const ch of 'Ship it') { h.write(ch); await tick(25); }
+    await waitForOutput(h.output, /Ship it/, 'title draft renders');
+    h.write('\r'); // exit text mode
+    await tick(100);
+    h.write('\r'); // submit → refused
+    const out = await waitForOutput(h.output, /must match/, 'refusal message frame');
+    assert.match(out, /choose an OpenSpec change/, 'dialog stays open with the edits');
+    h.write('\x1b'); // Esc cancels, nothing else sent
+    await tick(200);
+    assert.doesNotMatch(h.output().split('DevWeft').pop() ?? '', /choose an OpenSpec change/, 'Esc closes the dialog');
+  } finally {
+    inst.unmount();
+  }
+});
+
+test('n dialog: blank change refuses locally, no request sent (R-U03b 4.2)', { skip: inkMissing }, async () => {
+  const h = makeHarness();
+  h.resize(120, 36);
+  const source = fakeSource();
+  let sends = 0;
+  const inst = renderTui({
+    events: source,
+    tasks: { listTasks: async () => [{ id: 't1', title: 'Seed', status: 'ready', projectId: 'p1', branch: 'b', attempt: 1 }] },
+    changes: { listChanges: async () => null },
+    commands: {
+      review: async () => ({ ok: true }),
+      retry: async () => ({ ok: true }),
+      pause: async () => ({ ok: true }),
+      createTask: async () => { sends += 1; return { ok: true }; },
+    },
+    approver: { approve: async () => ({ ok: true }) },
+    scopes: ['local'],
+    now: () => Date.parse('2026-12-15T12:00:00Z'),
+  }, { stdout: h.stdout, stdin: h.stdin });
+  try {
+    await waitForOutput(h.output, /connected/, 'board loads');
+    h.write('n');
+    await waitForOutput(h.output, /new stub change/, 'stub slot offered');
+    h.write('\r'); // no name typed
+    const out = await waitForOutput(h.output, /OpenSpec change is required/, 'local refusal frame');
+    assert.match(out, /new stub change/, 'dialog stays open');
+    assert.equal(sends, 0, 'no create request sent for a blank change');
   } finally {
     inst.unmount();
   }

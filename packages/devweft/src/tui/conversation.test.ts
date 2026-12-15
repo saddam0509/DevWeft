@@ -44,11 +44,19 @@ test('detail column shows the conversation block, unavailable and empty states',
   const shown = frameLines(setConversation(base(), 't1', entries), 140, 40, NOW).join('\n');
   assert.match(shown, /conversation/);
   assert.match(shown, /owner {2}fourth · pending/);
-  assert.match(shown, /ctrl {3}third/);
+  // Round 2 item 5: the transition entry (`ctrl … third`) is NOT a human
+  // conversation line — cards carry owner/worker text only, never raw
+  // `ctrl reviewed -> integrated`-style transition bodies.
+  assert.doesNotMatch(shown, /ctrl {3}third/);
+  assert.doesNotMatch(shown, /ctrl/);
   assert.match(frameLines(setConversation(base(), 't1', null), 140, 40, NOW).join('\n'), /conversation unavailable/);
-  assert.match(frameLines(setConversation(base(), 't1', []), 140, 40, NOW).join('\n'), /no conversation yet/);
-  // Not loaded yet (or for another task): no block.
-  assert.doesNotMatch(frameLines(base(), 140, 40, NOW).join('\n'), /conversation/);
+  assert.match(frameLines(setConversation(base(), 't1', []), 140, 40, NOW).join('\n'), /No conversation yet · Enter to steer/);
+  // Not loaded yet (or for another task): round 2 item 5's empty line
+  // renders in the centre (no block) — the word "conversation" appears
+  // only there, never as a loaded block marker.
+  const unloaded = frameLines(base(), 140, 40, NOW).join('\n');
+  assert.match(unloaded, /No conversation yet · Enter to steer/);
+  assert.doesNotMatch(unloaded, /SESSION t1 · conversation/);
   assert.doesNotMatch(frameLines(setConversation(base(), 'other', entries), 140, 40, NOW).join('\n'), /fourth/);
 });
 
@@ -57,8 +65,11 @@ test('rows stay within the width at narrow terminals', () => {
   for (const w of [60, 100, 140]) for (const l of frameLines(s, w, 30, NOW)) assert.ok([...l].length <= w, `${w}: ${l}`);
 });
 
-test('n opens the steer prompt; Enter sends trimmed text, empty sends nothing, Esc cancels', () => {
-  assert.equal(tuiActionForKey('n', {}, 'tasks', false).type, 'steer-request');
+test('Enter twice on a focused task opens the steer prompt; Enter sends trimmed text, empty sends nothing, Esc cancels (D6)', () => {
+  // D6 single Enter rule: `n` is the new-task picker now; steering is
+  // Enter on the focused task (second press, renderer composer).
+  assert.equal(tuiActionForKey('n', {}, 'tasks', false).type, 'new-task-open');
+  assert.deepEqual(tuiActionForKey('', { return: true }, 'tasks', false, { mcFocus: 'tasks', mcCols: 160 }), { type: 'enter-focus' });
   let s = beginSteer(base());
   assert.deepEqual(s.steering, { taskId: 't1', text: '' });
   assert.match(frameLines(s, 100, 24, NOW).join('\n'), /steer t1 › ▏/);
@@ -79,9 +90,10 @@ test('terminal states cannot be steered', () => {
   }
 });
 
-test('help documents the note key', () => {
-  assert.match(TUI_HELP_LINE, /n note/);
-  assert.match(helpText(createTuiModel()), /n {2}note/);
+test('help documents the new-task and filter keys (D6)', () => {
+  assert.match(TUI_HELP_LINE, /n new task/);
+  assert.match(TUI_HELP_LINE, /f filter/);
+  assert.match(helpText(createTuiModel()), /n {2}new task/);
 });
 
 test('NO_COLOR frames carry no colour codes with a conversation shown', () => {
@@ -124,7 +136,11 @@ test('n then Enter posts the note and shows the queued line; 4xx message shows i
   }, { stdout, stdin });
   try {
     await wait(/owner {2}earlier/);
-    buf = ''; stdin.write('n');
+    // D6 single Enter rule: first Enter focuses t1's session, second Enter
+    // opens the steer composer (`n` is the new-task picker now).
+    buf = ''; stdin.write('\r');
+    await wait(/SESSION t1/);
+    buf = ''; stdin.write('\r');
     await wait(/steer t1 › /);
     buf = ''; stdin.write('go left');
     await wait(/steer t1 › go left/);
@@ -132,7 +148,7 @@ test('n then Enter posts the note and shows the queued line; 4xx message shows i
     await wait(/note queued — delivered when the worker next calls the controller/);
     assert.deepEqual(posted, [['t1', 'go left']]);
     refuse = true;
-    buf = ''; stdin.write('n'); await wait(/steer t1 › ▏/);
+    buf = ''; stdin.write('\r'); await wait(/steer t1 › ▏/);
     buf = ''; stdin.write('again'); await wait(/steer t1 › again/);
     buf = ''; stdin.write('\r');
     await wait(/note too long/);

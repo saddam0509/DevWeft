@@ -199,20 +199,27 @@ test('recordLifecycleOutcome renders refusals verbatim and clears confirmation',
 });
 
 test('footer strip shows only valid lifecycle actions for the selected task', () => {
+  // Review J: at 120 cols the single core hint row wins the space; the
+  // lifecycle hints are drop-eligible and at 120 they give way (they stay
+  // reachable through the `?` help overlay and the `:` palette).
   const ready = stateWith([task('t1', 'ready')]);
   const readyLine = footerRows(ready, 'wide', 120).map(rowText).join(' ');
-  assert.match(readyLine, /c cancel/);
-  assert.match(readyLine, /h hold/);
-  assert.doesNotMatch(readyLine, /x request/);
+  assert.match(readyLine, /q quit/, 'core row survives at 120 (review J)');
+  assert.doesNotMatch(readyLine, /x request/, 'no request-changes when not awaiting review');
   assert.doesNotMatch(readyLine, /r retry/);
 
+  // At section-candidate width the lifecycle hints ride when they fit.
+  const lifecycleAt = (st: TuiModelState): string => footerRows(st, 'wide', 160).map(rowText).join(' ');
+  assert.match(lifecycleAt(ready), /c cancel/, 'ready task offers cancel at 160');
+  assert.match(lifecycleAt(ready), /h hold/, 'ready task offers hold at 160');
+
   const awaiting = stateWith([task('t2', 'awaiting-review')]);
-  const awaitingLine = footerRows(awaiting, 'wide', 120).map(rowText).join(' ');
-  assert.match(awaitingLine, /x request changes/);
+  const awaitingLine = lifecycleAt(awaiting);
+  assert.match(awaitingLine, /x request changes/, 'awaiting-review offers request-changes at 160');
   assert.doesNotMatch(awaitingLine, /c cancel/);
 
   const failed = stateWith([task('t3', 'failed')]);
-  const failedLine = footerRows(failed, 'wide', 120).map(rowText).join(' ');
+  const failedLine = lifecycleAt(failed);
   assert.match(failedLine, /R retry/);
   assert.doesNotMatch(failedLine, /r retry/);
   assert.doesNotMatch(failedLine, /x request/);

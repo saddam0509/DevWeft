@@ -1,0 +1,44 @@
+◆ DevWeft / Mission Control                Project all projects · task/beta-01-beta-01 ◐ 4 running · ◆ 5 review · ● 10 done · ✖ 8 failed ● connected 12:15:23 PM
+ 1 Overview   2 Tasks 42  3 Agents 4  4 Providers 4  5 Review 5  6 Specs 4  7 Files                                       /  search tasks, specs, files, agents…
+┌─────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬─────────────────────┐
+│RUNNING              │IN REVIEW             │WAITING               │FAILED                │INTEGRATED TODAY      │FIRST-PASS RATE       │FREE QUOTA           │
+│4                    │5                     │6                     │2                     │7                     │10/12                 │—                    │
+│workers 4            │oldest 8h             │alpha-11 dependency   │retry 3 queued        │▲ 7 vs yesterday      │last 12 reviews       │—                    │
+└─────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴─────────────────────┘
+┌───────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┬──────────────────────────────────┐
+│PROJECT TREE           all projects│ARCHITECT SESSION · TASK BETA-01                            attached · steer with Enter│PROVIDERS                free-only│
+│▾ all projects                     │conversation unavailable                                                               │○ demo-disabled unknown           │
+│  ▸ Architect · standby            │[dependency] ✖ gamma-13 attempt refused · no-candidate · 12:15 ×4                      │● demo-free signed in             │
+│◆ needs you (5)                    │├─────────────────────────────────────────────────────────────────────────────────────┤│● demo-quota paused               │
+│  ? alpha-05  review            15h│WORKER STATE HISTORY                                               00:00 — 12:15 · live│● demo-standby signed in          │
+│  ? beta-04  review             14h│Worker · beta-07  █████████████████████████████████████████████████████████ running    │├────────────────────────────────┤│
+│  ? beta-05  review             14h│Worker · beta-08  █████████████████████████████████████████████████████████ running    │RESOURCES                         │
+│  ? gamma-04  review            13h│Worker · gamma-13 █████████████████████████████████████████████████████████ running    │cpu   ██░░░░░░░░ 22% · load 1.73  │
+│  ? gamma-05  review            13h│Worker · gamma-14 █████████████████████████████████████████████████████████ running    │mem   ████░░░░ 52% · 15.7G / 30.5G│
+│▾ > Workers (4)                    │                  00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00        │workers                           │
+│  demo-beta · demo-gamma           │▢█ Running▢ ▢█ Review▢ ▢█ Waiting▢ ▢█ Verified▢ ▢█ Failed▢ ▢░ Idle / unknown▢          │disk  ████░░░░░░ 41% · 9.0G free  │
+│  > beta-07  running            14h│├─────────────────────────────────────────────────────────────────────────────────────┤│events ▁▁▁▁▁▁▁▁▁▁▁█               │
+│  > beta-08  running            14h│NEXT ACTION                                                                            │Temp --  launch policy: ok        │
+│  > gamma-13  running           12h│▸ Open 5 ready reviews                                                                 │├────────────────────────────────┤│
+│  > gamma-14  running           12h│├─────────────────────────────────────────────────────────────────────────────────────┤│RUNS                              │
+│▸ ? Waiting (31)                   │NEEDS ATTENTION                                                                       5│free 0                            │
+│  demo-alpha · demo-beta · demo-g… │◆ review  alpha-05  Search relevance tuning  15h                                       │paid 0                            │
+│▸ v Archived (7)                   │◆ review  beta-04   Ledger reconciliation  14h                                         │agent time —                      │
+│  demo-alpha · demo-beta · demo-g… │◆ review  beta-05   Credit note flow  14h                                              │├────────────────────────────────┤│
+│├─────────────────────────────────┤│◆ review  gamma-04  Theme token bridge  13h                                            │SANDBOX / LEASE                   │
+│OPENSPEC CHANGES             4 open│◆ review  gamma-05  Vector export  13h                                                 │Lease holder —                    │
+│▰▰▱▱▱ invoice-core 1/3             │                                                                                       │sandbox --                        │
+│▰▰▱▱▱ report-pdf 1/3               │                                                                                       │├────────────────────────────────┤│
+│▰▰▱▱▱ sync-jobs 1/3                │                                                                                       │LAST UPDATE                       │
+│▰▰▱▱▱ tax-rules 1/3                │                                                                                       │0s ago · event #362               │
+│├─────────────────────────────────┤│
+
+
+
+
+
+
+
+
+
+

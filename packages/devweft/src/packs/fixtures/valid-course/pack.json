@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "official.git-fundamentals",
+  "version": "1.0.0",
+  "name": "Git Fundamentals",
+  "type": "course",
+  "publisher": "official",
+  "license": "Apache-2.0",
+  "compatibility": {
+    "core": ">=0.1.0 <1.0.0"
+  },
+  "locales": ["en"],
+  "level": "beginner",
+  "estimatedMinutes": 180,
+  "entrypoint": "README.md",
+  "dependencies": [],
+  "conflicts": [],
+  "requiresCapabilities": ["git"],
+  "permissionsRequested": {
+    "network": false,
+    "shell": false,
+    "externalWrite": false,
+    "modelUse": "none"
+  },
+  "resources": [
+    {
+      "id": "intro",
+      "path": "chapters/intro.md"
+    }
+  ],
+  "offline": {
+    "reading": true,
+    "deterministicExercises": true,
+    "remoteAI": false
+  }
+}

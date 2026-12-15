@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "example-publisher.apartment-management",
+  "version": "1.2.0",
+  "name": "A Better Place to Live",
+  "type": "mission",
+  "publisher": "example-publisher",
+  "license": "CC-BY-4.0",
+  "compatibility": {
+    "core": ">=0.1.0 <1.0.0",
+    "learningRuntime": "^1.0.0"
+  },
+  "locales": [
+    "en",
+    "bn"
+  ],
+  "level": "beginner",
+  "estimatedMinutes": 1200,
+  "entrypoint": "content/introduction.md",
+  "dependencies": [
+    {
+      "id": "official.git-fundamentals",
+      "version": "^1.0.0",
+      "optional": false
+    }
+  ],
+  "conflicts": [],
+  "requiresCapabilities": [
+    "research",
+    "openspec",
+    "git",
+    "browser-testing"
+  ],
+  "permissionsRequested": {
+    "network": false,
+    "shell": false,
+    "externalWrite": false,
+    "modelUse": "none"
+  },
+  "resources": [
+    {
+      "id": "synthetic-resident-messages",
+      "path": "fixtures/messages.json"
+    }
+  ],
+  "offline": {
+    "reading": true,
+    "deterministicExercises": true,
+    "remoteAI": false
+  },
+  "verified": true
+}

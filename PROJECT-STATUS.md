@@ -1,8 +1,13 @@
 # DevWeft — project status
 
-Updated: 2026-12-14 | Stage: master mandate (gates A–H) — brand redesign, installed-product acceptance (R-K21 re-run pending); Claude architect at epoch 14
+Updated: 2026-12-15 | Stage: Phase U (R-U02b / R-U05b / R-U07) — Grok lease epoch 17 hold through 2026-12-22
 
 > **Note on counts (IMPL-AUDIT-07):** Dated sections below are historical snapshots at their date/baseline, not current totals — historical numbers are preserved as written. Verified current on `docs/foundation` (2026-12-14 evening checkpoint): `openspec validate --all --strict` = **71 passed**. Rerun the checks for current test totals.
+
+**Latest (2026-12-15 — Grok epoch 17, owner hold):**
+- **Lease:** epoch **17**, holder `f1c1843a` (`architect-backup-grok`). Owner: keep lease; Claude near weekly limit. `lease hold` through **2026-12-22T06:15:24Z** (`owner: Grok leads, Claude weekly limit`). Never `handback-ready`. OA-39 notes AM wrapper dual-gate vs OA-23; owner authorised lease-git for this hold.
+- **R-N22 `ops-watchdog-past-reset-quota-hold`:** implemented in worktree; suite **288/288**; `openspec validate --strict` clean. Fixes: past `reset_ts` must not overlay-quota; active hold fences voluntary handback; `lease hold` clears handback-pending. **Deploy:** merge → restart live watchdog → re-`lease hold` so stuck handback-pending to Codex `4a0d0f77` clears.
+- **Phase U:** R-U02b REVIEW `d909f23a` opus APPROVED (ready to integrate). R-U05b IMPL worker `cf777191` round-4 in progress; REVIEW `f80ad1f9` after DONE. Then R-U07 + owner review install seed `--epoch now-16h`.
 
 **Latest (2026-12-14, evening checkpoint — Claude, epoch 14):** see [SESSION-HANDOVER](SESSION-HANDOVER.md) § 2026-12-14 evening checkpoint.
 - **Integrated on `docs/foundation`:**

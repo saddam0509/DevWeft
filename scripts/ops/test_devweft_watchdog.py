@@ -721,6 +721,43 @@ class LeasePlan(unittest.TestCase):
         expired = arch_lease("arch1", "architect", hold_until=w.iso_ts(NOW - 600))
         self.assertIn("transfer", kinds_of(plan(lease=expired)))
 
+    def test_hold_suppresses_voluntary_handback_pending(self):
+        # ops-watchdog-past-reset-quota-hold: hold fences ordered-recovery handback.
+        # Backup Grok holds with active hold; verified primary would otherwise
+        # trigger handback-pending.
+        entries = live_entries(
+            bak_g={"name": "architect-backup-grok", "tool": "grok", "status": "working",
+                   "running": True, "archived": False, "alive": True},
+            arch1={"name": "architect", "tool": "claude", "status": "idle",
+                   "running": True, "archived": False, "alive": True},
+        )
+        lease = arch_lease("bak_g", "architect-backup-grok", role="backup",
+                           epoch=17, acked_epoch=17,
+                           hold_until=w.iso_ts(NOW + 86400),
+                           state="active")
+        cls = classes(bak_g="available", arch1="available")
+        # evidence that primary is verified available for handback
+        evidence = {"architect": {"reset_ts": NOW - 3600, "verified_ts": NOW - 60,
+                                  "last_ts": NOW - 120, "session_id": "arch1"}}
+        actions = plan(lease=lease, entries=entries, cls=cls,
+                       evidence_by_name=evidence, now=NOW)
+        kinds_ = kinds_of(actions)
+        self.assertEqual(kinds_, ["nothing"])
+        self.assertEqual(actions[0].get("reason"), "hold")
+        self.assertNotIn("handback-pending", kinds_)
+        self.assertNotIn("handback", kinds_)
+        self.assertNotIn("transfer", kinds_)
+
+    def test_past_reset_does_not_overlay_quota(self):
+        # ops-watchdog-past-reset-quota-hold D1
+        ev = {"architect": {"reset_ts": NOW - 100, "last_ts": NOW - 50, "session_id": "arch1"}}
+        self.assertFalse(w._quota_overlay_should_block("architect", ev, NOW))
+        ev_future = {"architect": {"reset_ts": NOW + 3600, "last_ts": NOW - 50, "session_id": "arch1"}}
+        self.assertTrue(w._quota_overlay_should_block("architect", ev_future, NOW))
+        ev_verified = {"architect": {"reset_ts": NOW + 3600, "verified_ts": NOW + 3600,
+                                     "last_ts": NOW - 50, "session_id": "arch1"}}
+        self.assertFalse(w._quota_overlay_should_block("architect", ev_verified, NOW))
+
     def test_sustained_quota_transfers_to_codex_backup(self):
         actions = plan()
         kinds_ = kinds_of(actions)
@@ -1548,6 +1585,29 @@ class LeaseFileAndCli(unittest.TestCase):
         rc, _, _ = self.cli("lease", "handback-ready", "--session", "bak1")
         self.assertEqual(rc, 0)
         self.assertTrue(w.load_lease()["handback_ready"])
+
+    def test_hold_cancels_handback_pending(self):
+        # ops-watchdog-past-reset-quota-hold D3: hold clears in-flight handback.
+        lease = arch_lease("bak1", "architect-backup", role="backup",
+                           state="handback-pending", acked_epoch=1,
+                           handback_requested=True, handback_ready=True,
+                           handback_target="architect", handback_target_id="arch1",
+                           handback_ready_meta={"epoch": 1, "to_name": "architect",
+                                                "to_id": "arch1", "from_name": "architect-backup"})
+        w.save_lease(lease)
+        rc, out, err = self.cli("lease", "hold",
+                                "--reason", "owner: Grok leads, Claude weekly limit",
+                                "--until", "2099-01-01T00:00:00+0000",
+                                "--session", "bak1")
+        self.assertEqual(rc, 0, err or out)
+        got = w.load_lease()
+        self.assertEqual(got["state"], "active")
+        self.assertIsNotNone(got["hold_until"])
+        self.assertFalse(got.get("handback_ready"))
+        self.assertIsNone(got.get("handback_ready_meta"))
+        self.assertIsNone(got.get("handback_target"))
+        self.assertIsNone(got.get("handback_target_id"))
+        self.assertFalse(got.get("handback_requested"))
 
     def test_reset_freeze_permissions(self):
         w.save_lease(arch_lease(state="frozen"))

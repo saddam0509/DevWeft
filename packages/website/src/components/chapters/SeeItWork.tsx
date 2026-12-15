@@ -1,9 +1,13 @@
-// Story chapter 4 — see it work (website-v2-story task 2.2; design.md
-// "See it work"): the real product run. Recordings (M4/M5, media task 4.x)
-// fill this chapter later; until then the verified Overview capture and
-// the CSS terminal mock carry it, labelled. The `see-it` id is the
-// "Watch it build" scroll target from the hero.
+// Story chapter 4 — see it work (website-v2-story tasks 2.2 + 4.3;
+// design.md "See it work"): the real product run. The M4 product
+// tour and M5 TUI recording are wired to the R-J08 media plan and
+// render honest Planned slots until the encoded media lands in
+// task 4.2; the verified Overview capture and the CSS terminal
+// mock remain, labelled. The `see-it` id is the "Watch it build"
+// scroll target from the hero.
 import { PRODUCT_ASSETS } from '../../assets.ts';
+import { ProductTourTabs } from '../modules/ProductTour.tsx';
+import { TuiRecording } from '../modules/TuiRecording.tsx';
 import { TerminalStage } from '../TerminalStage.tsx';
 import { UiFragment } from '../UiFragment.tsx';
 
@@ -35,6 +39,8 @@ export function SeeItWork() {
         </figure>
         <TerminalStage />
         <UiFragment />
+        <ProductTourTabs />
+        <TuiRecording />
       </div>
     </section>
   );

@@ -99,8 +99,10 @@ test('modify inside the workspace leaves the project byte-identical and links ev
     assert.deepEqual(diff.modified.map((f) => f.sourceRelPath), ['src/filter.ts']);
     assert.deepEqual(diff.added, []);
     assert.deepEqual(diff.deleted, []);
-    assert.equal(diff.modified[0].sourceSha256, link.sourceSha256);
-    assert.notEqual(diff.modified[0].workspaceSha256, link.sourceSha256);
+    const modified = diff.modified[0];
+    assert.ok(modified);
+    assert.equal(modified.sourceSha256, link.sourceSha256);
+    assert.notEqual(modified.copiedSha256, link.sourceSha256);
 
     // Source-linked evidence was emitted for the copy.
     assert.ok(evidence.some((e) => e.sourceRelPath === 'src/filter.ts' && e.sourceSha256 === link.sourceSha256));

@@ -25,8 +25,8 @@
 
 ## 5. Derivative logo assets
 
-- [ ] 5.1 Draw simplified vector derivatives (emblem, light wordmark, horizontal lockup, monochrome dark/light) as new SVG artwork under the website brand assets path; verify each renders identifiably at 16px on light/dark/grayscale/high-contrast checks and ≥25% clear space, with provenance documented as simplified original artwork (no trace claim).
-- [ ] 5.2 Export app-icon sizes 16/24/32/48/64/128/256/512 from the simplified emblem; verify all eight files exist, are square with optical padding, and the 16px export stays legible.
+- [x] 5.1 Draw simplified vector derivatives (emblem, light wordmark, horizontal lockup, monochrome dark/light) as new SVG artwork under the website brand assets path; verify each renders identifiably at 16px on light/dark/grayscale/high-contrast checks and ≥25% clear space, with provenance documented as simplified original artwork (no trace claim).
+- [x] 5.2 Export app-icon sizes 16/24/32/48/64/128/256/512 from the simplified emblem; verify all eight files exist, are square with optical padding, and the 16px export stays legible.
 - [x] 5.3 Confirm the original PNG is untouched (digest from 1.1 recomputes identically) and confined to light-surface hero/about usage; verify via `sha256sum` and a source scan for PNG references on dark surfaces.
 
 ## 6. Validation and handover

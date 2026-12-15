@@ -50,6 +50,8 @@ Detection therefore includes a version and a smoke-test result, and launch guida
 
 Connecting a companion's MCP server is a specialist activation and uses the existing approval and digest gate per task. No standing connection.
 
+Implementation (R-P01i, task 3.2): `companions/mcp.ts` — `createCompanionMcpPort` over the existing `SpecialistActivator` port. The caller presents the digest approved for the task; it must exactly match the gate-pinned digest (supplied by serve binding from plugin intake's `verifyBeforeStart` re-verification, never the request body alone). Only then does the activator run (intake approval re-verified, live lease fence) with the companion's catalogue capability tag (`design.mcp.penpot`, `design.mcp.pencil`); a connection is registered for that task only, and `disconnect` deactivates the specialist — no standing connection. Companions without an MCP declaration, non-loopback endpoints, absent/mismatched digests and activator refusals all fail closed with alternatives.
+
 ## Open questions
 
 - Should Excalidraw be offered as a hosted link (excalidraw.com) or only a self-hosted or desktop copy? Default: local or self-hosted only, hosted link shown as an option the user chooses.

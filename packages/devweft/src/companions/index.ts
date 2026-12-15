@@ -24,6 +24,14 @@ export type { CompanionProbePortOptions } from './probes.ts';
 
 export { companionInstallGuidance } from './guidance.ts';
 
+export { checkCompanionDispatch } from './dispatch.ts';
+export type {
+  CompanionDispatchBlockReason,
+  CompanionDispatchRequest,
+  CompanionDispatchResult,
+  CompanionRouteClass,
+} from './dispatch.ts';
+
 export type {
   CompanionDetection,
   CompanionPlatform,

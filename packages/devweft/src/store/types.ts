@@ -1067,6 +1067,110 @@ export interface InsertLearningAssessmentInput {
   gapReason?: string | null;
 }
 
+// ---------------------------------------------------------------------------
+// R-Q08c1 learner-owned knowledge entries (migration 24)
+// ---------------------------------------------------------------------------
+
+/** Knowledge-entry kinds (learning-retention-and-knowledge design D2). */
+export type KnowledgeEntryKind =
+  | 'note'
+  | 'decision'
+  | 'debugging-history'
+  | 'command'
+  | 'reference';
+
+/** Provenance origin of an entry (attribution vocabulary; design D2). */
+export type KnowledgeEntryOrigin =
+  | 'learner'
+  | 'ai-generated'
+  | 'tool-result'
+  | 'unattributed';
+
+/** The closed knowledge-entry kind set (mirror of the type union above). */
+export const KNOWLEDGE_ENTRY_KIND_SET: ReadonlySet<string> = new Set([
+  'note', 'decision', 'debugging-history', 'command', 'reference',
+]);
+
+/** The closed knowledge-entry origin set (mirror of the type union above). */
+export const KNOWLEDGE_ENTRY_ORIGIN_SET: ReadonlySet<string> = new Set([
+  'learner', 'ai-generated', 'tool-result', 'unattributed',
+]);
+
+/**
+ * One learner-owned knowledge entry row (migration 24): a note, decision,
+ * debugging history, reusable command or project-linked reference with its
+ * provenance (origin, instance/primitive/project and evidence links,
+ * assistance mode, timestamps). Rows live in the Store, never in pack
+ * directories, and survive pack removal/reinstall (AC-13). The current
+ * title/body/tags live on this row; pre-edit snapshots live in
+ * `knowledge_entry_revisions`, so edits preserve history (design D2).
+ */
+export interface StoredKnowledgeEntry {
+  entryId: string;
+  kind: string;
+  title: string;
+  body: string;
+  tags: string[];
+  /** Project scope: entries are never listed or indexed across projects. */
+  projectRef: string;
+  primitiveRef: string | null;
+  instanceRef: string | null;
+  /** Evidence link (e.g. `evidence:<sha256>` for save-from-error), or null. */
+  evidenceRef: string | null;
+  origin: string;
+  assistanceMode: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** One pre-edit revision snapshot of a knowledge entry (migration 24). */
+export interface StoredKnowledgeEntryRevision {
+  entryId: string;
+  /** 1-based revision number within the entry, in edit order. */
+  revision: number;
+  title: string;
+  body: string;
+  tags: string[];
+  createdAt: number;
+}
+
+/**
+ * One per-project index row for a knowledge entry (migration 24; the
+ * retrieval seam task 2.2 joins through the `KnowledgeIndex` port). Written
+ * with the entry and removed with it atomically on delete.
+ */
+export interface StoredKnowledgeIndexRow {
+  entryId: string;
+  projectRef: string;
+  kind: string;
+  createdAt: number;
+}
+
+/** Input for `insertKnowledgeEntry` (migration 24). */
+export interface InsertKnowledgeEntryInput {
+  entryId: string;
+  kind: string;
+  title: string;
+  body: string;
+  tags?: readonly string[];
+  projectRef: string;
+  primitiveRef?: string | null;
+  instanceRef?: string | null;
+  evidenceRef?: string | null;
+  origin: string;
+  assistanceMode?: string | null;
+}
+
+/**
+ * Partial entry write for `reviseKnowledgeEntry` (migration 24): only
+ * present keys replace the stored values; omitted keys keep theirs.
+ */
+export interface KnowledgeEntryRevisionPatch {
+  title?: string;
+  body?: string;
+  tags?: readonly string[];
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

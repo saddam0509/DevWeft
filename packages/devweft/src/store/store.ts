@@ -106,6 +106,12 @@ import type {
   // --- R-Q10a learning assessment records (migration 23) ---
   InsertLearningAssessmentInput,
   StoredLearningAssessment,
+  // --- R-Q08c1 learner-owned knowledge entries (migration 24) ---
+  InsertKnowledgeEntryInput,
+  KnowledgeEntryRevisionPatch,
+  StoredKnowledgeEntry,
+  StoredKnowledgeEntryRevision,
+  StoredKnowledgeIndexRow,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -778,6 +784,55 @@ CREATE TABLE learning_assessment_records (
 CREATE INDEX learning_assessment_competency_idx ON learning_assessment_records(competency_id, created_at, assessment_id);
 `;
 
+/**
+ * Schema version 24 (R-Q08c1 learning-retention-and-knowledge task 2.1,
+ * DW-026/DW-022; EDU-18; ADR-017; design D2/D9): learner-owned knowledge
+ * entries. `knowledge_entries` holds the current title/body/tags with the
+ * provenance fields (origin, instance/primitive/project and evidence links,
+ * assistance mode, timestamps); `knowledge_entry_revisions` holds one
+ * pre-edit snapshot per edit so edits preserve history;
+ * `knowledge_index_rows` is the per-project index seam task 2.2 joins
+ * through the `KnowledgeIndex` port. Rows are learner data only, live in
+ * the Store (never pack directories) and survive pack removal/reinstall
+ * and restart (AC-13). Delete removes the entry, its revisions and its
+ * index rows in one transaction; rows referenced as evidence are never
+ * touched by that delete.
+ */
+const MIGRATION_24_SQL = `
+CREATE TABLE knowledge_entries (
+  entry_id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  project_ref TEXT NOT NULL,
+  primitive_ref TEXT,
+  instance_ref TEXT,
+  evidence_ref TEXT,
+  origin TEXT NOT NULL,
+  assistance_mode TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX knowledge_entries_project_idx ON knowledge_entries(project_ref, created_at, entry_id);
+CREATE TABLE knowledge_entry_revisions (
+  entry_id TEXT NOT NULL REFERENCES knowledge_entries(entry_id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (entry_id, revision)
+) STRICT;
+CREATE TABLE knowledge_index_rows (
+  entry_id TEXT NOT NULL PRIMARY KEY REFERENCES knowledge_entries(entry_id) ON DELETE CASCADE,
+  project_ref TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX knowledge_index_rows_project_idx ON knowledge_index_rows(project_ref, entry_id);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -817,6 +872,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 22, sql: MIGRATION_22_SQL },
   // R-Q10a 2.1: learning assessment records (migration 23).
   { version: 23, sql: MIGRATION_23_SQL },
+  // R-Q08c1 2.1: learner-owned knowledge entries (migration 24).
+  { version: 24, sql: MIGRATION_24_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -1010,6 +1067,38 @@ interface LearningPrimitiveEvidenceDbRow {
   evidence_json: string;
   detail: string | null;
   updated_at: number;
+}
+
+interface KnowledgeEntryDbRow {
+  entry_id: string;
+  kind: string;
+  title: string;
+  body: string;
+  tags_json: string;
+  project_ref: string;
+  primitive_ref: string | null;
+  instance_ref: string | null;
+  evidence_ref: string | null;
+  origin: string;
+  assistance_mode: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+interface KnowledgeEntryRevisionDbRow {
+  entry_id: string;
+  revision: number;
+  title: string;
+  body: string;
+  tags_json: string;
+  created_at: number;
+}
+
+interface KnowledgeIndexRowDbRow {
+  entry_id: string;
+  project_ref: string;
+  kind: string;
+  created_at: number;
 }
 
 interface LearningAssessmentDbRow {
@@ -1691,6 +1780,31 @@ export interface Store {
   getLearningAssessment(assessmentId: string): StoredLearningAssessment | null;
   /** Assessment records for one competency in recording order. */
   listLearningAssessmentsForCompetency(competencyId: string): StoredLearningAssessment[];
+  // --- R-Q08c1 learner-owned knowledge entries (migration 24) ---
+  /**
+   * Insert one knowledge entry plus its per-project index row, atomically.
+   * Duplicate entry ids throw `StoreError`.
+   */
+  insertKnowledgeEntry(input: InsertKnowledgeEntryInput): StoredKnowledgeEntry;
+  /** One entry by id, or `null`. */
+  getKnowledgeEntry(entryId: string): StoredKnowledgeEntry | null;
+  /** Entries of one project in recording order; never another project's. */
+  listKnowledgeEntriesForProject(projectRef: string): StoredKnowledgeEntry[];
+  /**
+   * Revise one entry: snapshot the current title/body/tags as the next
+   * revision row, then apply the patch (present keys only), atomically.
+   * Throws `StoreError` when the entry does not exist.
+   */
+  reviseKnowledgeEntry(entryId: string, patch: KnowledgeEntryRevisionPatch): StoredKnowledgeEntry;
+  /** Revision snapshots of one entry in revision order (history preserved). */
+  listKnowledgeEntryRevisions(entryId: string): StoredKnowledgeEntryRevision[];
+  /** Index rows of one entry (at most one; empty after delete). */
+  listKnowledgeIndexRowsForEntry(entryId: string): StoredKnowledgeIndexRow[];
+  /**
+   * Delete one entry and its index rows (revisions cascade) atomically;
+   * `true` when a row existed. Referenced evidence is never touched.
+   */
+  deleteKnowledgeEntry(entryId: string): boolean;
   /**
    * R-P04d first-run seeding: insert `records` only when the catalogue is
    * empty, atomically in one transaction, and return the seeded ids in
@@ -2013,6 +2127,44 @@ function toLearningPrimitiveEvidence(row: LearningPrimitiveEvidenceDbRow): Store
     evidenceRefs: JSON.parse(row.evidence_json) as string[],
     detail: row.detail,
     updatedAt: row.updated_at,
+  };
+}
+
+function toKnowledgeEntry(row: KnowledgeEntryDbRow): StoredKnowledgeEntry {
+  return {
+    entryId: row.entry_id,
+    kind: row.kind,
+    title: row.title,
+    body: row.body,
+    tags: JSON.parse(row.tags_json) as string[],
+    projectRef: row.project_ref,
+    primitiveRef: row.primitive_ref,
+    instanceRef: row.instance_ref,
+    evidenceRef: row.evidence_ref,
+    origin: row.origin,
+    assistanceMode: row.assistance_mode,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toKnowledgeEntryRevision(row: KnowledgeEntryRevisionDbRow): StoredKnowledgeEntryRevision {
+  return {
+    entryId: row.entry_id,
+    revision: row.revision,
+    title: row.title,
+    body: row.body,
+    tags: JSON.parse(row.tags_json) as string[],
+    createdAt: row.created_at,
+  };
+}
+
+function toKnowledgeIndexRow(row: KnowledgeIndexRowDbRow): StoredKnowledgeIndexRow {
+  return {
+    entryId: row.entry_id,
+    projectRef: row.project_ref,
+    kind: row.kind,
+    createdAt: row.created_at,
   };
 }
 
@@ -4492,6 +4644,125 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       assertOpen();
       const rows = db.prepare('SELECT * FROM learning_assessment_records WHERE competency_id = ? ORDER BY created_at, assessment_id').all(competencyId) as unknown as LearningAssessmentDbRow[];
       return rows.map(toLearningAssessment);
+    },
+
+    // --- R-Q08c1 learner-owned knowledge entries (migration 24) ---
+
+    insertKnowledgeEntry(input: InsertKnowledgeEntryInput): StoredKnowledgeEntry {
+      assertOpen();
+      const required = (name: string, v: string | null | undefined): void => {
+        if (typeof v !== 'string' || !v.trim()) throw new StoreError(`insertKnowledgeEntry: ${name} is required`);
+      };
+      required('entryId', input.entryId);
+      required('kind', input.kind);
+      required('title', input.title);
+      required('body', input.body);
+      required('projectRef', input.projectRef);
+      required('origin', input.origin);
+      if (input.tags !== undefined && !Array.isArray(input.tags)) {
+        throw new StoreError('insertKnowledgeEntry: tags must be an array');
+      }
+      const apply = (): StoredKnowledgeEntry => {
+        const existing = db.prepare('SELECT entry_id FROM knowledge_entries WHERE entry_id = ?').get(input.entryId);
+        if (existing !== undefined) {
+          throw new StoreError(`insertKnowledgeEntry: knowledge entry "${input.entryId}" already exists`);
+        }
+        const ts = learningNow();
+        db.prepare(
+          `INSERT INTO knowledge_entries(entry_id, kind, title, body, tags_json, project_ref, primitive_ref, instance_ref, evidence_ref, origin, assistance_mode, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          input.entryId, input.kind, input.title, input.body,
+          JSON.stringify([...(input.tags ?? [])]), input.projectRef,
+          input.primitiveRef ?? null, input.instanceRef ?? null, input.evidenceRef ?? null,
+          input.origin, input.assistanceMode ?? null, ts, ts,
+        );
+        db.prepare(
+          'INSERT INTO knowledge_index_rows(entry_id, project_ref, kind, created_at) VALUES (?, ?, ?, ?)',
+        ).run(input.entryId, input.projectRef, input.kind, ts);
+        const row = db.prepare('SELECT * FROM knowledge_entries WHERE entry_id = ?').get(input.entryId) as unknown as KnowledgeEntryDbRow;
+        return toKnowledgeEntry(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getKnowledgeEntry(entryId: string): StoredKnowledgeEntry | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM knowledge_entries WHERE entry_id = ?').get(entryId) as KnowledgeEntryDbRow | undefined;
+      return row ? toKnowledgeEntry(row) : null;
+    },
+
+    listKnowledgeEntriesForProject(projectRef: string): StoredKnowledgeEntry[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM knowledge_entries WHERE project_ref = ? ORDER BY created_at, entry_id').all(projectRef) as unknown as KnowledgeEntryDbRow[];
+      return rows.map(toKnowledgeEntry);
+    },
+
+    reviseKnowledgeEntry(entryId: string, patch: KnowledgeEntryRevisionPatch): StoredKnowledgeEntry {
+      assertOpen();
+      if (patch.title !== undefined && (typeof patch.title !== 'string' || !patch.title.trim())) {
+        throw new StoreError('reviseKnowledgeEntry: title must be a non-empty string');
+      }
+      if (patch.body !== undefined && (typeof patch.body !== 'string' || !patch.body.trim())) {
+        throw new StoreError('reviseKnowledgeEntry: body must be a non-empty string');
+      }
+      if (patch.tags !== undefined && !Array.isArray(patch.tags)) {
+        throw new StoreError('reviseKnowledgeEntry: tags must be an array');
+      }
+      const apply = (): StoredKnowledgeEntry => {
+        const current = db.prepare('SELECT * FROM knowledge_entries WHERE entry_id = ?').get(entryId) as KnowledgeEntryDbRow | undefined;
+        if (!current) {
+          throw new StoreError(`reviseKnowledgeEntry: unknown knowledge entry "${entryId}"`);
+        }
+        const ts = learningNow();
+        const next = db.prepare(
+          'SELECT COALESCE(MAX(revision), 0) AS n FROM knowledge_entry_revisions WHERE entry_id = ?',
+        ).get(entryId) as { n: number };
+        db.prepare(
+          `INSERT INTO knowledge_entry_revisions(entry_id, revision, title, body, tags_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        ).run(entryId, next.n + 1, current.title, current.body, current.tags_json, ts);
+        db.prepare(
+          'UPDATE knowledge_entries SET title = ?, body = ?, tags_json = ?, updated_at = ? WHERE entry_id = ?',
+        ).run(
+          patch.title ?? current.title,
+          patch.body ?? current.body,
+          patch.tags !== undefined ? JSON.stringify([...patch.tags]) : current.tags_json,
+          ts,
+          entryId,
+        );
+        const row = db.prepare('SELECT * FROM knowledge_entries WHERE entry_id = ?').get(entryId) as unknown as KnowledgeEntryDbRow;
+        return toKnowledgeEntry(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    listKnowledgeEntryRevisions(entryId: string): StoredKnowledgeEntryRevision[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM knowledge_entry_revisions WHERE entry_id = ? ORDER BY revision').all(entryId) as unknown as KnowledgeEntryRevisionDbRow[];
+      return rows.map(toKnowledgeEntryRevision);
+    },
+
+    listKnowledgeIndexRowsForEntry(entryId: string): StoredKnowledgeIndexRow[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM knowledge_index_rows WHERE entry_id = ? ORDER BY entry_id').all(entryId) as unknown as KnowledgeIndexRowDbRow[];
+      return rows.map(toKnowledgeIndexRow);
+    },
+
+    deleteKnowledgeEntry(entryId: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        // Index rows and revision snapshots cascade from the entry row, so
+        // entry + index rows are removed in this one transaction; referenced
+        // evidence rows are never touched (design D9).
+        db.prepare('DELETE FROM knowledge_index_rows WHERE entry_id = ?').run(entryId);
+        const info = db.prepare('DELETE FROM knowledge_entries WHERE entry_id = ?').run(entryId);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
     },
 
     seedResourceRecordsIfEmpty(records: readonly StoredResourceRecord[]): string[] {

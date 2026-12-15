@@ -41,7 +41,7 @@ ADR-019, ADR-020, ADR-041 as implemented).
   project with the settled secrets/size/isolation rules of capabilities
   `knowledge-index`/`knowledge-search`, labelled as data; verify tests cover offline
   retrieve, no cross-project rows, secret-shaped note exclusion and no model/network call
-- [ ] 2.3 Markdown knowledge export through the existing shared redactor path (selected
+- [x] 2.3 Markdown knowledge export through the existing shared redactor path (selected
   entries only, provenance headers, secret never exportable, no network); verify tests
   cover the selected-only export and the blocked-secret scenarios (AC-31)
 

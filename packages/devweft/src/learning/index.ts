@@ -681,6 +681,33 @@ export type {
   PrimmExercise,
   PrimmBuildOutcome,
 } from './primm.ts';
+// Markdown knowledge export (learning-retention-and-knowledge task 2.3,
+// EDU-18; DW-026/DW-023; AC-31; ADR-022/026/035; design D2/D8): local
+// Markdown + portfolio manifest for learner-selected knowledge entries
+// only, through the shared portfolio redaction path above — a detected
+// secret blocks its entry (listed with the reason, never overridable,
+// never written), provenance headers retained per entry, no network.
+export {
+  KNOWLEDGE_KINDS,
+  KNOWLEDGE_EXPORT_KIND,
+  KNOWLEDGE_EXPORT_VERSION,
+  createKnowledgeExportItem,
+  reviewKnowledgeSelection,
+  createKnowledgeExporter,
+} from './knowledge-export.ts';
+export type {
+  KnowledgeKind,
+  KnowledgeEntryProvenance,
+  KnowledgeEntryInput,
+  KnowledgeManifestProvenance,
+  KnowledgeExportItem,
+  KnowledgeExportManifest,
+  KnowledgeExportRefusalReason,
+  KnowledgeExportOutcome,
+  ExportKnowledgeInput,
+  KnowledgeExporterOptions,
+  KnowledgeExporter,
+} from './knowledge-export.ts';
 // Optional sign-off (learning-assessment-portfolio task 3.3, DW-022/DW-026;
 // ADR-026; design D6): signer + date (+ optional note) as a separate,
 // non-authoritative record — displayed apart from deterministic check

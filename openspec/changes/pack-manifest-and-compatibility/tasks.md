@@ -10,14 +10,14 @@
 
 ## 1. Pack validator (spec only in this task; build tasks for the apply phase)
 
-- [ ] 1.1 `packages/devweft/src/packs/manifest.ts`: envelope validator mirroring
+- [x] 1.1 `packages/devweft/src/packs/manifest.ts`: envelope validator mirroring
   `plugins/manifest.ts` (pure, closed fields, `{ path, reason }` issues, bounds from design D6);
   test `manifest.test.ts` covers every requirement's scenarios (AC-05 schema arm, AC-18, ECO-09 paths)
-- [ ] 1.2 Schema-major refusal + `checkPackSchema` mirroring `checkProtocol` (ADR-034 precedent);
+- [x] 1.2 Schema-major refusal + `checkPackSchema` mirroring `checkProtocol` (ADR-034 precedent);
   tests: v2 refused unread, missing/non-integer refused at `schemaVersion`
 - [ ] 1.3 Semver/range module (strict `x.y.z`, bounded range grammar, core-range check against
   `VERSION`); tests: malformed version/range, host exclusion, caret semantics (AC-05)
-- [ ] 1.4 Closed kind enum + per-kind extras (`locale.baseId`, metadata-only
+- [x] 1.4 Closed kind enum + per-kind extras (`locale.baseId`, metadata-only
   `skill`/`integration`/`tool`); tests: unknown kind, locale overlay (AC-30 base)
 
 ## 2. Resolver and lock record
@@ -43,7 +43,29 @@
 
 ## 4. Verification
 
-- [ ] 4.1 `openspec validate pack-manifest-and-compatibility --strict` passes
+- [x] 4.1 `openspec validate pack-manifest-and-compatibility --strict` passes
 - [ ] 4.2 `openspec validate --all --strict` passes (archive-time gate per ADR-036)
-- [ ] 4.3 Apply phase only: `npm run check` (boundaries + tests + typecheck) passes with the new
+- [x] 4.3 Apply phase only: `npm run check` (boundaries + tests + typecheck) passes with the new
   `packs` tests green; record results here before requesting review
+
+## Progress notes (R-Q01b slice, worker dda32d3c)
+
+- Built task 1.1 + 1.2 + 1.4 in `packages/devweft/src/packs/` (`manifest.ts`,
+  `manifest.test.ts`, `index.ts`): envelope validator mirroring
+  `plugins/manifest.ts`, `checkPackSchema` mirroring `checkProtocol`, closed
+  19-kind enum, D6 bounds, folder-only `loadPackManifest`. Tests-first;
+  targeted run green (27/27), `npm run check` green (2642 pass / 0 fail /
+  29 skipped), `openspec validate --strict` passes for this change.
+- Decisions within the slice: strict `x.y.z` version and range *syntax* are
+  enforced here (design D4 grammar); range *satisfaction* hooks
+  (`checkCoreCompatibility` against `VERSION`, caret comparator semantics)
+  remain task 1.3, and the resolver/lock record remain tasks 2.1/2.2.
+  `skill`/`integration`/`tool` packs are metadata-only (design D2): they may
+  declare shell requests for the existing policy path, but grants stay there;
+  data packs declaring `shell: true` are refused.
+- Next step: task 1.3 (semver/range satisfaction vs host `VERSION`), then
+  2.1 resolver. Task 4.2 (`validate --all`) is the archive-time gate (ADR-036)
+  and stays for the architect's archive.
+- Note: `npm run lint` currently reports 50 pre-existing errors under
+  `tui/`, `mcp/`, `projectfiles/` on this base (none in `packs/`; the
+  `packs/` tree lints clean). Unrelated to this slice.

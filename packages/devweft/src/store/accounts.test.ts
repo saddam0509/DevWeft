@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openStore, LATEST_SCHEMA_VERSION } from './index.ts';
+import { openStore, LATEST_SCHEMA_VERSION, MIGRATIONS } from './index.ts';
 import type { Store } from './index.ts';
 
 function tmpDir(): string {
@@ -27,7 +27,7 @@ test('fresh database migrates to version 5 with accounts and limit_pauses (scena
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
       // v4 is M2-01's reserved slot (no-op placeholder in this worktree, design D6).
-      assert.deepEqual(versions, Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1));
+      assert.deepEqual(versions, MIGRATIONS.map((m) => m.version) /* R-U02b review: v17 gap until R-U03b lands */);
       assert.equal(raw.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
       const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
       assert.ok(tables.includes('accounts'), 'missing table accounts');
@@ -152,7 +152,9 @@ test('a version-3 database upgrades in place to 5 on open (placeholder v4 applie
         // fixture must carry the real v1 table (as evidence/leadership do).
         { version: 1, sql: 'CREATE TABLE tasks(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, status TEXT NOT NULL) STRICT;' },
         { version: 2, sql: 'CREATE TABLE t2(id INTEGER PRIMARY KEY) STRICT;' },
-        { version: 3, sql: 'CREATE TABLE t3(id INTEGER PRIMARY KEY) STRICT;' },
+        // Real v3 shape: migration 19 ALTERs `attempts` (R-U02b), so the
+        // fixture table must exist under its real name (as evidence/leadership do).
+        { version: 3, sql: 'CREATE TABLE attempts(id INTEGER PRIMARY KEY, task_id TEXT NOT NULL, project_id TEXT NOT NULL, owner TEXT NOT NULL, token INTEGER NOT NULL, attempt INTEGER NOT NULL, pid INTEGER, start_ticks INTEGER, boot_id TEXT, recorded_at INTEGER NOT NULL, UNIQUE(task_id, token)) STRICT;' },
       ],
     });
     v3.close();

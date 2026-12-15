@@ -7,7 +7,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
@@ -31,7 +31,7 @@ import type { Controller, ProjectSettings, ReconcileOptions, SupervisionActivity
 import { createCheckoutProvider, integrateTaskBranch } from '../checkout/index.ts';
 import { taskBranchDiff } from '../checkout/index.ts';
 import type { Checkout, CheckoutProvider } from '../checkout/index.ts';
-import { agentManagerDefinition, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, mcpLaunchCommand, opencodeDefinition } from '../execution/index.ts';
+import { agentManagerDefinition, buildTaskPrompt, createAgentManagerExecutionBackend, createProcessExecutionBackend, customCliDefinition, mcpLaunchCommand, opencodeDefinition } from '../execution/index.ts';
 import type { AgentCliDefinition, ExecutionBackend, ExecutionExitReason, ExecutionHandle, StopReason } from '../execution/index.ts';
 import { createSandboxBackend } from '../sandbox/index.ts';
 import type { SandboxBackend, SandboxLevel } from '../sandbox/index.ts';
@@ -257,6 +257,27 @@ export interface ServeDispatcherOptions {
   repositories: Record<string, string>;
   definitions?: AgentCliDefinition[];
   defaultDefinitionId?: string;
+  /**
+   * R-U02b (UF-08): live registry agent resolution. Serve passes a
+   * function building definitions from the `agents` table at each
+   * dispatch (custom-cli records via `customCliDefinition`, discovered
+   * records via their seeded argv), so registrations/edits/disable
+   * reach launching without a restart. `isDisabled` is consulted with
+   * the resolved definition id before every start. Absent ⇒ today's
+   * static definitions, untouched.
+   */
+  resolveAgents?: {
+    definitions: () => readonly AgentCliDefinition[];
+    isDisabled: (definitionId: string) => boolean;
+    /**
+     * R-U02b review item 9: the SELECTED agent definition id, consulted
+     * per dispatch. When it names a launchable definition that definition
+     * launches (a selected custom-cli agent is dispatched, never silently
+     * swapped for the default/first). Absent ⇒ the default-definition rule
+     * (`defaultDefinitionId`, else first) as before.
+     */
+    selectedDefinitionId?: () => string | undefined;
+  };
   level?: SandboxLevel;
   sandbox?: SandboxBackend;
   checkoutProvider?: CheckoutProvider;
@@ -498,6 +519,27 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         logger,
         ...(options.definitions !== undefined ? { definitions: options.definitions } : {}),
         ...(options.defaultDefinitionId !== undefined ? { defaultDefinitionId: options.defaultDefinitionId } : {}),
+        ...(options.resolveAgents !== undefined
+          ? {
+              definitionsProvider: options.resolveAgents.definitions,
+              isAgentDisabled: (definitionId) => options.resolveAgents?.isDisabled(definitionId) === true,
+              // Review item 5: no floor config key exists, so the floor is
+              // the existing sandbox default (serve's selected level, below).
+              sandboxFloor: options.level ?? 'L0',
+              // Review item 4: audited attempt-refused for an executable
+              // whose trust checks fail at start (changed since registration).
+              onExecutableUntrusted: ({ taskId, agentId, reason }) => {
+                const row = store.getTask(taskId);
+                store.appendEvent({
+                  projectId: row?.projectId ?? null,
+                  taskId,
+                  kind: 'attempt-refused',
+                  actor: 'scheduler',
+                  payload: { reason: 'agent-executable-untrusted', detail: reason, agentId },
+                });
+              },
+            }
+          : {}),
         parentEnv: options.parentEnv ?? process.env,
         ...(options.toolchainPaths !== undefined ? { toolchainPaths: options.toolchainPaths } : {}),
       }));
@@ -784,9 +826,13 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         return { taskId, token: lease.token, attempt: row.attempt ?? 1, outcome: 'refused', reason: 'skill-refused' };
       }
       // Agent id: the runner adapter id (the same id `skillPathsFor` takes).
-      // Candidates carry only provider/model, so the runner is the backend's
-      // default definition (only OpenCode exists today, DW-013).
-      const agentId = backend.definitions().find((d) => d.id === options.defaultDefinitionId)?.id
+      // Candidates carry only provider/model, so the runner is the SELECTED
+      // agent (review item 9), else the backend's default definition.
+      const selectedAgentId = options.resolveAgents?.selectedDefinitionId?.();
+      const agentId = (selectedAgentId !== undefined && backend.definitions().some((d) => d.id === selectedAgentId)
+          ? selectedAgentId
+          : undefined)
+        ?? backend.definitions().find((d) => d.id === options.defaultDefinitionId)?.id
         ?? backend.definitions()[0]?.id
         ?? 'opencode';
       const activation = skillRegistry.activate(taskId, selectedSkills, {
@@ -923,7 +969,24 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         ownerNotes.notes.unshift({ text: 'Resumed after owner pause.', earlier: false });
       }
     }
+    // R-U02b (UF-08, design §2): resolve the launch definition through
+    // the registry seam when wired. The backend re-checks the disabled
+    // gate at start; a refusal here names `agent-disabled`, releases the
+    // lease and blocks the task (the skill-refusal pattern) so the tick
+    // loop cannot flood events, and the task stays schedulable elsewhere.
+    // Review item 9: the SELECTED agent wins over the default/first rule —
+    // a selected custom-cli agent is dispatched (its definition resolved
+    // even when disabled, so the refusal still names `agent-disabled`).
+    const selectedId = options.resolveAgents?.selectedDefinitionId?.();
+    const launchDefinitionId = options.resolveAgents !== undefined
+      ? (selectedId !== undefined && backend.definitions().some((d) => d.id === selectedId)
+          ? selectedId
+          : backend.definitions().find((d) => d.id === options.defaultDefinitionId)?.id
+            ?? backend.definitions()[0]?.id
+            ?? 'opencode')
+      : undefined;
     let handle: ExecutionHandle;
+    let launchedDefinitionId: string | undefined = launchDefinitionId;
     try {
       handle = await backend.start({
         taskId,
@@ -935,6 +998,7 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         level,
         // R-C02: the agent must be told its task contract.
         prompt: buildTaskPrompt(row, ownerNotes.notes),
+        ...(launchDefinitionId !== undefined ? { definitionId: launchDefinitionId } : {}),
         mcpServerPath: options.mcpServerPath ?? mcpLaunchCommand(),
         ...(process.platform !== 'win32'
           ? { attemptSocketPath: socketPath, capability }
@@ -943,13 +1007,24 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
     } catch (err) {
       if (socketServer) await socketServer.close();
       const reason = err instanceof Error ? err.message : String(err);
+      const isAgentDisabled = reason.startsWith('agent-disabled');
       store.appendEvent({
         projectId: row.projectId,
         taskId,
         kind: 'attempt-refused',
         actor: 'scheduler',
-        payload: { token: lease.token, attempt: attemptNo, reason },
+        // The event names the exact reason token (design §2); the full
+        // refusal message rides as `detail` for humans.
+        payload: isAgentDisabled
+          ? { token: lease.token, attempt: attemptNo, reason: 'agent-disabled', detail: reason }
+          : { token: lease.token, attempt: attemptNo, reason },
       });
+      if (isAgentDisabled) {
+        store.releaseLease(taskId, lease.owner, lease.token);
+        options.controller.transition(taskId, 'ready', { actor: 'scheduler', reason: 'agent-disabled' });
+        options.controller.blockReady(taskId, 'agent-disabled');
+        return { taskId, token: lease.token, attempt: attemptNo, outcome: 'refused', reason: 'agent-disabled' };
+      }
       return { taskId, token: lease.token, attempt: attemptNo, outcome: 'refused', reason };
     }
     markNotesDelivered(store, taskId, attemptId, ownerNotes.undelivered);
@@ -968,6 +1043,9 @@ export function createServeDispatcher(options: ServeDispatcherOptions): ServeDis
         pid: handle.pid ?? null,
         startTicks: identity.startTicks,
         bootId: identity.bootId,
+        // R-U02b: the launching agent definition (migration 19) — the
+        // durable surface for the agent DELETE while-leased gate.
+        ...(launchedDefinitionId !== undefined ? { agentId: launchedDefinitionId } : {}),
       });
     } catch {
       // Lease moved under us; the worker's own fenced calls will refuse.
@@ -2447,7 +2525,23 @@ export class ServeHandler implements TaskCommandHandler {
     if (!confirmation || confirmation.acknowledged !== true) {
       return envelope(400, 'bad-request', 'confirmation.acknowledged must be true: overlay entries are written only with explicit confirmation');
     }
-    const result = appendOverlayEntry(path, entry, {
+    // R-U02b re-review item 1: stamp THIS entry with the provider's current
+    // origin at attestation time (per (provider, model)) — the candidates
+    // join matches on it, so attesting one model at a new origin can never
+    // resurrect another model's stale attestation there. A caller-supplied
+    // stamp is overwritten: the origin comes from the registry row, never
+    // the request. No registered row / no baseUrl ⇒ no stamp (pre-registry
+    // join behaviour, unchanged).
+    let entryToWrite = entry;
+    try {
+      const row = this.store.getProvider(entry.provider);
+      if (row !== null && row.baseUrl !== null) {
+        let origin: string | null = null;
+        try { origin = new URL(row.baseUrl).origin; } catch { origin = null; }
+        if (origin !== null) entryToWrite = { ...entry, attestedOrigin: origin };
+      }
+    } catch { /* stamping is best-effort: the overlay write below still runs */ }
+    const result = appendOverlayEntry(path, entryToWrite, {
       reviewedBy: typeof confirmation.reviewedBy === 'string' ? confirmation.reviewedBy : '',
       acknowledged: true,
       evidence: typeof confirmation.evidence === 'string' ? confirmation.evidence : '',
@@ -2457,6 +2551,19 @@ export class ServeHandler implements TaskCommandHandler {
       return envelope(400, code, `overlay entry refused: ${result.reason}`);
     }
     this.reloadOverlay();
+    // R-U02b review item 1: keep the provider-row stamp in step as the
+    // fallback for entries written before per-entry stamping (re-review
+    // item 1 above); the per-entry stamp is the authoritative match.
+    try {
+      const row = this.store.getProvider(result.entry.provider);
+      if (row !== null && row.baseUrl !== null) {
+        let origin: string | null = null;
+        try { origin = new URL(row.baseUrl).origin; } catch { origin = null; }
+        if (origin !== null) {
+          this.store.updateProvider(row.id, { attestedOrigin: origin });
+        }
+      }
+    } catch { /* stamping is best-effort: the overlay write already succeeded */ }
     return { status: 200, body: { entry: result.entry } };
   }
 
@@ -2992,44 +3099,39 @@ export class ServeHandler implements TaskCommandHandler {
 
   /**
    * Global-search seam (web-ui-consistency 1.2, UF-09; ADR-018/025):
-   * agents = the project's running/leased tasks (dashboard rows, title +
-   * model match); providers = account providers + catalogue providers
-   * (name match). Both project-scoped where applicable and capped by the
-   * caller-provided limit; the api module never imports serve views.
+   * agents/providers come from the R-U02b registry tables
+   * (`store.listAgents()` / `store.listProviders()`), matched case-
+   * insensitively on id + display name only (path- or name-only rows).
+   * Detail text is kind/state/level words — never a command argv, never
+   * a base URL, never key material. projectId is accepted for seam
+   * compatibility; the registry is controller-global, not per-project.
    */
   globalSearchSeam(): {
     agents(input: { projectId: string; query: string; limit: number }): Array<{ id: string; name: string; detail?: string }>;
     providers(input: { query: string; limit: number }): Array<{ id: string; name: string; detail?: string }>;
   } {
     return {
-      agents: ({ projectId, query, limit }) => {
+      agents: ({ query, limit }) => {
         const needle = query.toLowerCase();
         const rows: Array<{ id: string; name: string; detail?: string }> = [];
-        for (const t of this.store.listTasks(projectId)) {
-          if (t.status !== 'leased' && t.status !== 'running') continue;
-          const title = t.title ?? '';
-          const lease = this.store.currentLease(t.id);
-          const owner = lease?.owner ?? '';
-          const hay = `${t.id} ${title} ${owner}`.toLowerCase();
+        for (const a of this.store.listAgents()) {
+          const name = a.displayName ?? a.id;
+          const hay = `${a.id} ${name}`.toLowerCase();
           if (!hay.includes(needle)) continue;
-          rows.push({
-            id: t.id,
-            name: title !== '' ? title : t.id,
-            detail: `${t.status}${owner !== '' ? ` · ${owner}` : ''}`,
-          });
+          const detail = `${a.kind} · ${a.enabled ? 'enabled' : 'disabled'}${a.sandboxLevel !== null ? ` · ${a.sandboxLevel}` : ''}`;
+          rows.push({ id: a.id, name, detail });
           if (rows.length >= limit) break;
         }
         return rows;
       },
       providers: ({ query, limit }) => {
         const needle = query.toLowerCase();
-        const ids = new Set<string>();
-        for (const a of this.store.listAccounts()) ids.add(a.provider);
-        for (const r of this.store.listCatalogueSnapshot()) ids.add(r.provider);
         const rows: Array<{ id: string; name: string; detail?: string }> = [];
-        for (const id of [...ids].sort()) {
-          if (!id.toLowerCase().includes(needle)) continue;
-          rows.push({ id, name: id });
+        for (const p of this.store.listProviders()) {
+          const name = p.displayName ?? p.id;
+          const hay = `${p.id} ${name}`.toLowerCase();
+          if (!hay.includes(needle)) continue;
+          rows.push({ id: p.id, name, detail: `${p.kind} · ${p.enabled ? 'enabled' : 'disabled'}` });
           if (rows.length >= limit) break;
         }
         return rows;
@@ -3322,7 +3424,22 @@ export class ServeHandler implements TaskCommandHandler {
 
   private connectionTesterWith(resolveKey: KeyResolver | undefined): ConnectionTester {
     return createConnectionTester({
-      ...(resolveKey ? { resolveKey } : {}),
+      // R-U02b: by-reference vault resolution for the test path. A
+      // registered provider's bound keyId resolves through the vault
+      // service's secret lookup; an unbound provider (keyId null after a
+      // baseUrl change) resolves nothing here.
+      resolveKey: resolveKey ?? ((keyId) => {
+        try {
+          return this.vaultService.getSecret(keyId);
+        } catch {
+          return null;
+        }
+      }),
+      registeredEndpoint: (providerId) => {
+        const row = this.store.getProvider(providerId);
+        if (row === null || row.baseUrl === null) return null;
+        return { baseUrl: row.baseUrl, kind: row.kind, keyId: row.keyId };
+      },
       httpProbe: createLoopbackHttpProbe(),
       env: process.env,
       gatewayBaseUrl: (this.config.get('gatewayBaseUrl') as string) || null,
@@ -3504,7 +3621,16 @@ export class ServeHandler implements TaskCommandHandler {
       const rows = await this.agentPluginsService().tokenEconomizerReport(
         projects.map((p) => ({ id: p.id, repositoryPath: p.repositoryPath })),
       );
-      if (rows.length > 0) tokenEconomizer = rows;
+      // R-U02b startup seeding runs a discovery scan on a cold cache, so
+      // a fresh serve now DOES have installed-agent state and `te status`
+      // answers with all-zero rows before anything is measured. Drop
+      // no-measurement rows: `devweft status` must stay unchanged until
+      // real usage exists (M10-01), and the startup scan alone must not
+      // make a fresh install look instrumented.
+      const measured = rows.filter(
+        (r) => r.sessions > 0 || r.effectiveTokens > 0 || r.overheadTokens > 0,
+      );
+      if (measured.length > 0) tokenEconomizer = measured;
     } catch {
       tokenEconomizer = undefined;
     }
@@ -5122,6 +5248,34 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   }
   activeHandler.seedCandidates(allCandidates);
 
+  // R-U02b seeding (UF-08, design §6): seed one `discovered` agent row per
+  // installed discovered agent from the cached scan snapshot — the argv
+  // the process adapter actually uses today (`opencode` resolves through
+  // the same path resolution dispatch uses). Idempotent; never overwrites
+  // an owner-edited record. Discovery background probing NEVER reaches
+  // custom endpoints (loopback only — unchanged).
+  const dispatchOpts = options.dispatch;
+  if (dispatchOpts !== null) {
+    const snapshot = activeHandler.discoveryService().cached() ?? (await activeHandler.discoveryService().scan(false));
+    const opencodePath = resolveCliCommand('opencode');
+    const discovered = snapshot.agents
+      .filter((a) => a.installed)
+      .flatMap((a): Array<{ id: string; kind: 'discovered'; command: string[]; sandboxLevel: string }> => {
+        if (a.id === 'opencode') return [{ id: 'opencode', kind: 'discovered', command: [opencodePath], sandboxLevel: 'L1' }];
+        if (a.id === 'claude-code' && a.path !== null) return [{ id: 'claude-code', kind: 'discovered', command: [a.path], sandboxLevel: 'L1' }];
+        if (a.id === 'codex' && a.path !== null) return [{ id: 'codex', kind: 'discovered', command: [a.path], sandboxLevel: 'L1' }];
+        if (a.id === 'gemini-cli' && a.path !== null) return [{ id: 'gemini-cli', kind: 'discovered', command: [a.path], sandboxLevel: 'L1' }];
+        if (a.id === 'cursor-agent' && a.path !== null) return [{ id: 'cursor-agent', kind: 'discovered', command: [a.path], sandboxLevel: 'L1' }];
+        return [];
+      });
+    if (discovered.length > 0) {
+      const seeded = store.seedDiscoveredAgents(discovered);
+      if (seeded.length > 0) {
+        logger.log('info', 'serve', 'discovered agents seeded', { agents: seeded });
+      }
+    }
+  }
+
   // M1-12: restart reconciliation runs BEFORE the first scheduler tick or
   // dispatch. The dispatcher shares the handler's controller (one scheduler
   // over one store); with `dispatch: null`, reconciliation still runs over
@@ -5135,8 +5289,13 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
   // until a later task), labelled honestly in the log; `mcpServerPath` =
   // the MCP launch argv from `mcpLaunchCommand()` — execPath-first in
   // both source and SEA modes (design.md §4). Injected fields still win;
-  // `dispatch: null` opts out.
-  const dispatchOpts = options.dispatch;
+  // `dispatch: null` opts out. (`dispatchOpts` was declared above the
+  // R-U02b seeding block, which also reads it.)
+  // (R-U02b review item 5) the serve-selected dispatch level, captured for
+  // the providerAgents API seam below (created outside this block). When
+  // dispatch is disabled there is no selection; the seam then falls back
+  // to an injected dispatch level or 'L0' (the pre-registry default).
+  let selectedSandboxLevel: SandboxLevel | undefined;
   let dispatcher: ServeDispatcher | undefined;
   if (dispatchOpts !== null) {
     const injected = dispatchOpts ?? {};
@@ -5150,6 +5309,70 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     const defaultDefinitions = executionBackend === 'agent-manager'
       ? [agentManagerDefinition(), withResolvedCommand(opencodeDefinition())]
       : [withResolvedCommand(opencodeDefinition())];
+    // R-U02b (UF-08): registry agents join the launchable definitions.
+    // Discovered rows keep today's adapter argv (opencode definition
+    // shape, seeded command); custom-cli rows build from their stored
+    // argv template. The enabled flag alone gates launching — a disabled
+    // definition is still RESOLVED (so the refusal can name
+    // `agent-disabled`) but never started. Rows without a command are
+    // skipped (unlaunchable, named nowhere silently — they simply do
+    // not resolve). Injected definitions (tests) win unchanged.
+    const registryResolveAgents = injected.definitions === undefined && executionBackend !== 'agent-manager'
+      ? {
+          definitions: (): AgentCliDefinition[] => {
+            const rows = store.listAgents();
+            const fromRegistry: AgentCliDefinition[] = [];
+            for (const row of rows) {
+              if (row.command === null || row.command.length === 0) continue;
+              // Review item 5: stamp the recorded level so dispatch runs at
+              // max(agent level, floor) per start.
+              const declaredLevel: SandboxLevel | undefined =
+                row.sandboxLevel === 'L0' || row.sandboxLevel === 'L1' || row.sandboxLevel === 'L2'
+                  ? row.sandboxLevel
+                  : undefined;
+              const levelStamp: { sandboxLevel?: SandboxLevel } =
+                declaredLevel !== undefined ? { sandboxLevel: declaredLevel } : {};
+              if (row.kind === 'custom-cli') {
+                try {
+                  fromRegistry.push({ ...customCliDefinition(row.id, row.command), ...levelStamp });
+                } catch { /* malformed row: unlaunchable, skipped */ }
+              } else if (row.id === 'opencode') {
+                fromRegistry.push({ ...withResolvedCommand(opencodeDefinition()), command: row.command[0] as string, ...levelStamp });
+              } else {
+                try {
+                  fromRegistry.push({ ...customCliDefinition(row.id, row.command), ...levelStamp });
+                } catch { /* malformed row: unlaunchable, skipped */ }
+              }
+            }
+            // The process backend's default-definition rule picks the
+            // injected/default id first; registry definitions replace
+            // the static list only when a row exists for the default.
+            const opencodeRow = fromRegistry.find((d) => d.id === 'opencode');
+            return opencodeRow !== undefined
+              ? [opencodeRow, ...fromRegistry.filter((d) => d.id !== 'opencode')]
+              : defaultDefinitions;
+          },
+          isDisabled: (definitionId: string): boolean => {
+            const row = store.getAgent(definitionId);
+            return row !== null && !row.enabled;
+          },
+        }
+      : undefined;
+    // R-U02b review item 9: dispatch must honour the SELECTED agent.
+    // Selection chain: an injected `defaultDefinitionId` wins; otherwise
+    // the single ENABLED custom-cli agent (registering + enabling one is
+    // the owner's "dispatch to this agent" signal — the spec scenario
+    // "the controller leases a task to a custom-cli agent record");
+    // otherwise opencode (today's default, unchanged). A selected agent
+    // that is later disabled still resolves here and is refused at start
+    // with `agent-disabled` (never silently swapped). The selection is
+    // re-derived at each dispatch below via `selectedDefinitionId()`.
+    const selectedDefinitionId = (): string | undefined => {
+      if (injected.defaultDefinitionId !== undefined) return injected.defaultDefinitionId;
+      if (registryResolveAgents === undefined) return undefined;
+      const enabledCustom = store.listAgents({ enabled: true }).filter((r) => r.kind === 'custom-cli');
+      return enabledCustom.length === 1 ? (enabledCustom[0] as { id: string }).id : undefined;
+    };
     const sandbox = injected.sandbox ?? createSandboxBackend();
     let level = injected.level;
     if (level === undefined) {
@@ -5167,6 +5390,7 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       });
       io.stdout(`devweft serve: sandbox ${pickedInfo?.label ?? level}\n`);
     }
+    selectedSandboxLevel = level;
     const serveBrowser = await createServeBrowser(store, roots.data);
     io.stdout(serveBrowser.browserDiagnostic);
     dispatcher = createServeDispatcher({
@@ -5183,6 +5407,9 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       roles: () => activeHandler.currentRoles(),
       repositories,
       definitions: injected.definitions ?? defaultDefinitions,
+      ...(registryResolveAgents !== undefined
+        ? { resolveAgents: { ...registryResolveAgents, selectedDefinitionId } }
+        : {}),
       ...(injected.defaultDefinitionId !== undefined ? { defaultDefinitionId: injected.defaultDefinitionId } : {}),
       level,
       sandbox,
@@ -5312,6 +5539,42 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       connectionTest: {
         test: (input: { providerId: string; model?: string | undefined; keyId?: string | undefined }) =>
           activeHandler.connectionTester().test(input),
+      },
+      // R-U02b (ADR-017/018/041; review item 5): provider/agent registry
+      // reads are store-backed (metadata only); writes delegate to the
+      // registry handler, which applies the privileged-direction human
+      // gate and appends one audit event per successful mutation.
+      // Catalogue ids come from the stored catalogue snapshot. Sandbox
+      // floor: NO config key exists for a floor (only
+      // `sandboxToolchainPaths`), so the floor IS the existing sandbox
+      // default — the serve-selected dispatch level computed above
+      // (`selectedSandboxLevel`, strongest available L1 else L0) —
+      // instead of a hardcoded 'L0'. Dispatch runs each agent at
+      // max(agent level, floor). When dispatch is disabled the injected
+      // dispatch level (if any) or 'L0' stands in. The config file is
+      // the user config the reassignment rewrite targets. The stat seam
+      // is the production realpath trust check (item 4).
+      providerAgents: {
+        catalogueIds: [...new Set(store.listCatalogueSnapshot().map((r) => r.provider))],
+        sandboxFloor: selectedSandboxLevel ?? options.dispatch?.level ?? 'L0',
+        configFile: join(roots.config, 'config.json'),
+        statExecutable: (path: string) => {
+          try {
+            // Review item 4: judge the realpath + its parent directory.
+            const real = realpathSync(path);
+            const st = lstatSync(real);
+            const parent = lstatSync(dirname(real));
+            return {
+              mode: st.mode,
+              isFile: st.isFile(),
+              uid: st.uid,
+              parentMode: parent.mode,
+              parentUid: parent.uid,
+            };
+          } catch {
+            return null;
+          }
+        },
       },
       // M9-04: read-scope roles view over the handler's resolved config
       // and live candidates; PUT delegates to the handler's human gate.

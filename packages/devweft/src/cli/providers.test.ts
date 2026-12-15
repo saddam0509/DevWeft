@@ -135,8 +135,70 @@ test('providers usage errors exit 2 before connecting', async () => {
       const cap = ioFor(home);
       const code = await runProvidersCommand({ roots: rootsFor(home), args, json: false, client }, cap.io);
       assert.equal(code, EXIT_USAGE, `args ${JSON.stringify(args)}: ${cap.err.join('')}`);
-      assert.match(cap.err.join(''), /Usage: devweft providers test/);
+      assert.match(cap.err.join(''), /Usage: devweft providers list\|enable\|disable\|test/);
     }
     assert.equal(calls.length, 0, 'no request issued for usage errors');
+  });
+});
+
+// R-U02b (UF-14): `providers list` renders the shared registry records;
+// enable/disable post the shared routes exactly once; a server refusal
+// prints its detail verbatim and exits with the client's code.
+test('providers list renders registry rows with state words and running counts', async () => {
+  await withTempHome(async (home) => {
+    const calls: Array<{ method: string; path: string }> = [];
+    const client: ProvidersApiClient = {
+      async request<T>(method: string, path: string): Promise<ClientOutcome<T>> {
+        calls.push({ method, path });
+        return {
+          ok: true,
+          value: {
+            // R-U01b contract: {rows,total} pages of 100 (requestAllPages).
+            rows: [
+              { id: 'acme', kind: 'custom', displayName: 'Acme', baseUrl: 'https://api.acme.example/v1', models: ['m1', 'm2'], enabled: true, createdAt: 1, updatedAt: 1 },
+              { id: 'beta', kind: 'custom', displayName: null, baseUrl: 'https://beta.example/v1', enabled: false, runningOnDisabledCount: 2, createdAt: 1, updatedAt: 1 },
+            ],
+            total: 2,
+          } as T,
+        };
+      },
+    };
+    const cap = ioFor(home);
+    const code = await runProvidersCommand({ roots: rootsFor(home), args: ['list'], json: false, client }, cap.io);
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    assert.deepEqual(calls, [{ method: 'GET', path: '/v1/providers?limit=100&offset=0' }]);
+    const text = cap.out.join('');
+    assert.match(text, /acme\s+custom\s+enabled/);
+    assert.match(text, /models=m1,m2/);
+    assert.match(text, /beta\s+custom\s+disabled \(2 running\)/);
+  });
+});
+
+test('providers enable/disable post once; refusal prints the server detail', async () => {
+  await withTempHome(async (home) => {
+    const calls: Array<{ method: string; path: string }> = [];
+    let n = 0;
+    const client: ProvidersApiClient = {
+      async request<T>(method: string, path: string): Promise<ClientOutcome<T>> {
+        calls.push({ method, path });
+        n += 1;
+        if (n === 1) {
+          return { ok: true, value: { provider: { id: 'acme', kind: 'custom', displayName: null, enabled: false, createdAt: 1, updatedAt: 1 } } as T };
+        }
+        return { ok: false, exitCode: 3, message: 'a human principal is required to enable a provider' };
+      },
+    };
+    const cap = ioFor(home);
+    const code = await runProvidersCommand({ roots: rootsFor(home), args: ['disable', 'acme'], json: false, client }, cap.io);
+    assert.equal(code, EXIT_OK, cap.err.join(''));
+    assert.match(cap.out.join(''), /acme disabled/);
+    const cap2 = ioFor(home);
+    const code2 = await runProvidersCommand({ roots: rootsFor(home), args: ['enable', 'acme'], json: false, client }, cap2.io);
+    assert.equal(code2, 3);
+    assert.match(cap2.err.join(''), /human principal is required/);
+    assert.deepEqual(calls, [
+      { method: 'POST', path: '/v1/providers/acme/disable' },
+      { method: 'POST', path: '/v1/providers/acme/enable' },
+    ]);
   });
 });

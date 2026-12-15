@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openStore, LATEST_SCHEMA_VERSION } from './index.ts';
+import { openStore, LATEST_SCHEMA_VERSION, MIGRATIONS } from './index.ts';
 
 test('migration 4 creates catalogue tables on a fresh database (scenario: Snapshot loaded from the owner-supplied file)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'devweft-store-cat-'));
@@ -17,7 +17,7 @@ test('migration 4 creates catalogue tables on a fresh database (scenario: Snapsh
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
-      assert.deepEqual(versions, Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1));
+      assert.deepEqual(versions, MIGRATIONS.map((m) => m.version) /* R-U02b review: v17 gap until R-U03b lands */);
       const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r) => r.name);
       for (const t of ['catalogue_snapshot', 'overlay', 'catalogue_meta']) {
         assert.ok(tables.includes(t), `missing table ${t}`);
@@ -87,7 +87,9 @@ test('a version-3 database upgrades in place to 4 on open', () => {
         // fixture must carry the real v1 table (as evidence/leadership do).
         { version: 1, sql: 'CREATE TABLE tasks(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, status TEXT NOT NULL) STRICT;' },
         { version: 2, sql: 'CREATE TABLE t2(id INTEGER PRIMARY KEY) STRICT;' },
-        { version: 3, sql: 'CREATE TABLE t3(id INTEGER PRIMARY KEY) STRICT;' },
+        // Real v3 shape: migration 19 ALTERs `attempts` (R-U02b), so the
+        // fixture table must exist under its real name (as evidence/leadership do).
+        { version: 3, sql: 'CREATE TABLE attempts(id INTEGER PRIMARY KEY, task_id TEXT NOT NULL, project_id TEXT NOT NULL, owner TEXT NOT NULL, token INTEGER NOT NULL, attempt INTEGER NOT NULL, pid INTEGER, start_ticks INTEGER, boot_id TEXT, recorded_at INTEGER NOT NULL, UNIQUE(task_id, token)) STRICT;' },
       ],
     });
     v3.close();
@@ -97,7 +99,7 @@ test('a version-3 database upgrades in place to 4 on open', () => {
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
-      assert.deepEqual(versions, Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1));
+      assert.deepEqual(versions, MIGRATIONS.map((m) => m.version) /* R-U02b review: v17 gap until R-U03b lands */);
     } finally {
       raw.close();
     }

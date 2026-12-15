@@ -2338,7 +2338,25 @@ td .state-chip[class] {
 .gp-col-state { width: 150px; }
 .gp-col-time { width: 130px; }
 .gp-col-actions { width: 220px; }
+
+/* R-U02b registry surfaces: providers/agents tables ride the gp-table
+   scroller; the kebab menu cell keeps the lifted stacking of lc-menu. */
+.gp-agents th:nth-child(1) { width: 24%; }
+.gp-agents th:nth-child(2) { width: 14%; }
+.gp-agents th:nth-child(3) { width: 28%; }
+.gp-agents th:nth-child(4) { width: 10%; }
+.gp-agents th:nth-child(5) { width: 14%; }
+.gp-agents th:nth-child(6) { width: 60px; }
+.pa-warnings { border: 1px solid var(--border-hairline); border-radius: var(--radius-sm); padding: var(--space-2); margin-bottom: var(--space-2); background: var(--bg-surface); }
+.pa-warnings p { margin: 4px 0; font-size: 13px; }
+.providers-registry, .agents-registry { margin-top: var(--space-4, 16px); }
+.gp-actions { text-align: right; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: 6px; row-gap: 6px; }
+/* Foundation chrome restored by the R-U02b merge (kept alongside the
+   registry rules above): the pre-primitives row-actions cell still used
+   by vault/accounts/approvals/providers views, and the shared
+   ModalDialog action row (2.4) the ported dialogs render into. */
 .row-actions { text-align: right; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: 6px; row-gap: 6px; }
+.modal-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 
 /* Legacy quiet row actions are gone (2.1): row actions use the `btn`
    family; trailing cells use RowMenu kebab (D6). */

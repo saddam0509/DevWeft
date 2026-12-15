@@ -4,8 +4,8 @@
 // detail container (remote/push/GitHub/onboarding/removal writes).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getLeadership, getRolesPreview, getTask, listModels, listTasks, postLeadership, sessionScopes,
-  type TaskSummary,
+  getLeadership, getRolesPreview, getTask, listAgents, listModels, listTasks, postLeadership, sessionScopes, setAgentEnabled,
+  type AgentRecordView, type TaskSummary,
 } from './api.ts';
 import { loadProjects, type ProjectSummary } from './projects.ts';
 import { projectRowsModel, summarizeTasks } from './projects-model.ts';
@@ -35,6 +35,9 @@ import {
 } from './project-detail-model.ts';
 import { loadSupervision, type Supervision } from './agents-model.ts';
 import { AgentsView } from './agents-view.ts';
+import { AgentsRegistrySection } from './provider-agent-registry-view.ts';
+import { RegistryDialogs, type RegistryDialog } from './provider-agent-dialogs.tsx';
+import { registryActionPolicy } from './provider-agent-model.ts';
 import { DASHBOARD_POLL_MS, isTaskEventRefresh, loadDashboard, type DashboardAgent, type DashboardArchitect } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
 import { loadHistory, type HistoryTransition } from './history-model.ts';
@@ -509,6 +512,15 @@ export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId
   const [pagedTransitions, setPagedTransitions] = useState<HistoryTransition[] | null>(null);
   const [pagedFailure, setPagedFailure] = useState<FailureState | null>(null);
   const inFlight = useRef(false);
+  // R-U02b registered-agent registry (additive; supervision above is
+  // untouched). Its list failure degrades per-section. Notice toasts
+  // ride the shell's task-event refresh? No — a local status line.
+  const [registeredAgents, setRegisteredAgents] = useState<AgentRecordView[] | null>(null);
+  const [registeredFailure, setRegisteredFailure] = useState<FailureState | null>(null);
+  const [registeredScopes, setRegisteredScopes] = useState<readonly string[]>([]);
+  const [registeredDialog, setRegisteredDialog] = useState<RegistryDialog>(null);
+  const [openAgentMenuId, setOpenAgentMenuId] = useState<string | null>(null);
+  const [registryNotice, setRegistryNotice] = useState<string | null>(null);
 
   const loadTablePage = useCallback(async (page: number, size: PagerPageSize) => {
     if (projectId === '') return;
@@ -567,33 +579,86 @@ export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId
     return () => { clearInterval(poll); source?.close(); };
   }, [reload]);
 
+  const reloadRegistered = useCallback(async () => {
+    const [agentsResult, scopesResult] = await Promise.all([listAgents(), sessionScopes()]);
+    if (!agentsResult.ok) {
+      setRegisteredFailure(agentsResult.failure);
+      return;
+    }
+    setRegisteredAgents(agentsResult.value);
+    setRegisteredFailure(null);
+    setRegisteredScopes(scopesResult);
+  }, []);
+
+  useEffect(() => { void reloadRegistered(); }, [reloadRegistered]);
+
   return (
-    <AgentsView
-      architects={architects}
-      agents={agents}
-      supervision={supervision}
-      supervisionUnavailable={unavailable}
-      failure={failure}
-      now={now}
-      onRetry={() => { void reload(); }}
-      onOpenTask={onOpenTask}
-      leadership={<LeadershipSection projectId={projectId} now={now} />}
-      history={<HistoryPanel
-        projectId={projectId}
-        transitions={history}
-        failure={pagedFailure ?? historyFailure}
+    <>
+      <AgentsView
+        architects={architects}
+        agents={agents}
+        supervision={supervision}
+        supervisionUnavailable={unavailable}
+        failure={failure}
         now={now}
-        windowMs={windowMs}
-        onWindow={(ms) => { if (ms !== windowMs) { setHistory(null); setPagedTransitions(null); setPagedFailure(null); setTablePage(0); setWindowMs(ms); } }}
+        onRetry={() => { void reload(); }}
         onOpenTask={onOpenTask}
-        tableRows={pagedTransitions ?? undefined}
-        total={historyTotal}
-        page={tablePage}
-        pageSize={tablePageSize}
-        onPageChange={(p) => { setTablePage(p); void loadTablePage(p, tablePageSize); }}
-        onPageSizeChange={(size) => { setTablePageSize(size); setTablePage(0); void loadTablePage(0, size); }}
-      />}
-    />
+        leadership={<LeadershipSection projectId={projectId} now={now} />}
+        history={<HistoryPanel
+          projectId={projectId}
+          transitions={history}
+          failure={pagedFailure ?? historyFailure}
+          now={now}
+          windowMs={windowMs}
+          onWindow={(ms) => { if (ms !== windowMs) { setHistory(null); setPagedTransitions(null); setPagedFailure(null); setTablePage(0); setWindowMs(ms); } }}
+          onOpenTask={onOpenTask}
+          tableRows={pagedTransitions ?? undefined}
+          total={historyTotal}
+          page={tablePage}
+          pageSize={tablePageSize}
+          onPageChange={(p) => { setTablePage(p); void loadTablePage(p, tablePageSize); }}
+          onPageSizeChange={(size) => { setTablePageSize(size); setTablePage(0); void loadTablePage(0, size); }}
+        />}
+        registry={(
+          <>
+            {registryNotice !== null ? <p role="status" className="gp-muted">{registryNotice}</p> : null}
+            <AgentsRegistrySection
+              agents={registeredAgents}
+              failure={registeredFailure}
+              policy={registryActionPolicy(registeredScopes)}
+              openMenuId={openAgentMenuId}
+              onRetry={() => void reloadRegistered()}
+              onAdd={() => setRegisteredDialog({ type: 'agent-create' })}
+              onEnable={(id) => void (async () => {
+                const result = await setAgentEnabled(id, true);
+                setRegistryNotice(result.ok ? `${id} enabled.` : (result.serverMessage ?? result.failure.message));
+                if (result.ok) void reloadRegistered();
+              })()}
+              onDisable={(id) => void (async () => {
+                const result = await setAgentEnabled(id, false);
+                setRegistryNotice(result.ok ? `${id} disabled.` : (result.serverMessage ?? result.failure.message));
+                if (result.ok) void reloadRegistered();
+              })()}
+              onEdit={(id) => {
+                const row = registeredAgents?.find((a) => a.id === id) ?? null;
+                if (row !== null) setRegisteredDialog({ type: 'agent-edit', record: row });
+              }}
+              onDelete={(id) => {
+                const row = registeredAgents?.find((a) => a.id === id) ?? null;
+                if (row !== null) setRegisteredDialog({ type: 'agent-delete', record: row });
+              }}
+              onToggleMenu={setOpenAgentMenuId}
+            />
+            <RegistryDialogs
+              dialog={registeredDialog}
+              providers={[]}
+              onClose={() => setRegisteredDialog(null)}
+              onChanged={(text) => { setRegistryNotice(text); void reloadRegistered(); void reload(); }}
+            />
+          </>
+        )}
+      />
+    </>
   );
 }
 

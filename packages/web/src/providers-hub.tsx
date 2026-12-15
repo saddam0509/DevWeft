@@ -1,16 +1,26 @@
-// Providers hub container (M10-03, DW-003/DW-006; ADR-041): fetches
-// discovery + reviewed overlay, merges badges, owns the per-row
-// connection test. Read scope suffices to list; Test needs `local`
-// (presentation gate — the server stays authoritative).
+// Providers hub container (M10-03, DW-003/DW-006; ADR-041;
+// R-U02b registry): fetches discovery + reviewed overlay + the
+// registered provider/agent records, merges badges, owns the per-row
+// connection test and the registry mutations. Read scope suffices to
+// list; Test needs `local` (presentation gate — the server stays
+// authoritative). The registry sections render beside discovered rows;
+// create/edit/delete happen in the shared modal dialogs.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getDiscovery,
   listOverlay,
+  listProviders,
+  listVaultKeys,
   sessionScopes,
+  setProviderEnabled,
   testProvider,
   type ConnectionTestResult,
+  type ProviderRecordView,
 } from './api.ts';
 import { ProvidersHubView } from './providers-view.ts';
+import { ProvidersRegistrySection } from './provider-agent-registry-view.ts';
+import { RegistryDialogs, type RegistryDialog } from './provider-agent-dialogs.tsx';
+import { registryActionPolicy } from './provider-agent-model.ts';
 import { mergeOverlayBadges, providersFromDiscovery, type ProviderRow } from './providers-model.ts';
 import { providerTestBody } from './setup-model.ts';
 import { canApprove } from './scope.ts';
@@ -30,6 +40,15 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const inFlightRef = useRef<Set<string>>(new Set());
+  // R-U02b registry state (additive; the discovery/overlay hub above is
+  // untouched). Registry failures degrade per-section, never blanking
+  // the discovered rows.
+  const [registeredProviders, setRegisteredProviders] = useState<ProviderRecordView[] | null>(null);
+  const [registryFailure, setRegistryFailure] = useState<FailureState | null>(null);
+  const [keyFingerprints, setKeyFingerprints] = useState<Record<string, string>>({});
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  const [dialog, setDialog] = useState<RegistryDialog>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const say = useCallback((text: string) => {
     setNotice(text);
@@ -37,8 +56,27 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
   }, [onNotice]);
 
   useEffect(() => {
-    void sessionScopes().then((scopes) => setCanWrite(canApprove(scopes) && scopes.includes('local')));
+    void sessionScopes().then((s) => {
+      setScopes(s);
+      setCanWrite(canApprove(s) && s.includes('local'));
+    });
   }, []);
+
+  const reloadRegistry = useCallback(async () => {
+    const [providersResult, keysResult] = await Promise.all([listProviders(), listVaultKeys()]);
+    if (!providersResult.ok) {
+      setRegistryFailure(providersResult.failure);
+      setRegisteredProviders(null);
+      return;
+    }
+    setRegisteredProviders(providersResult.value);
+    setRegistryFailure(null);
+    if (keysResult.ok) {
+      setKeyFingerprints(Object.fromEntries(keysResult.value.map((k) => [k.id, k.fingerprint])));
+    }
+  }, []);
+
+  useEffect(() => { void reloadRegistry(); }, [reloadRegistry]);
 
   const reload = useCallback(async () => {
     const [discoveryResult, overlayResult] = await Promise.all([getDiscovery(), listOverlay()]);
@@ -80,18 +118,60 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
     }
   }, [say]);
 
+  const policy = registryActionPolicy(scopes);
+
+  const doSetEnabled = useCallback(async (id: string, enabled: boolean) => {
+    const result = await setProviderEnabled(id, enabled);
+    if (!result.ok) {
+      // The server refusal (e.g. the human gate) prints verbatim.
+      say(result.serverMessage ?? result.failure.message);
+      return;
+    }
+    say(enabled ? `${id} enabled.` : `${id} disabled.`);
+    void reloadRegistry();
+  }, [say, reloadRegistry]);
+
+  const recordFor = useCallback((id: string): ProviderRecordView | null =>
+    registeredProviders?.find((p) => p.id === id) ?? null, [registeredProviders]);
+
   return (
-    <ProvidersHubView
-      rows={rows}
-      failure={failure}
-      canWrite={canWrite}
-      testResults={testResults}
-      testFailures={testFailures}
-      testingId={testingId}
-      notice={notice}
-      onRetry={() => void reload()}
-      onTest={(id) => void doTest(id)}
-      onOpenVault={onOpenVault}
-    />
+    <>
+      <ProvidersHubView
+        rows={rows}
+        failure={failure}
+        canWrite={canWrite}
+        testResults={testResults}
+        testFailures={testFailures}
+        testingId={testingId}
+        notice={notice}
+        onRetry={() => void reload()}
+        onTest={(id) => void doTest(id)}
+        onOpenVault={onOpenVault}
+      />
+      <ProvidersRegistrySection
+        providers={registeredProviders}
+        failure={registryFailure}
+        policy={policy}
+        keyFingerprints={keyFingerprints}
+        testResults={testResults}
+        testFailures={testFailures}
+        testingId={testingId}
+        openMenuId={openMenuId}
+        onRetry={() => void reloadRegistry()}
+        onAdd={() => setDialog({ type: 'provider-create' })}
+        onTest={(id) => void doTest(id)}
+        onEnable={(id) => void doSetEnabled(id, true)}
+        onDisable={(id) => void doSetEnabled(id, false)}
+        onEdit={(id) => { const r = recordFor(id); if (r !== null) setDialog({ type: 'provider-edit', record: r }); }}
+        onDelete={(id) => { const r = recordFor(id); if (r !== null) setDialog({ type: 'provider-delete', record: r }); }}
+        onToggleMenu={setOpenMenuId}
+      />
+      <RegistryDialogs
+        dialog={dialog}
+        providers={registeredProviders ?? []}
+        onClose={() => setDialog(null)}
+        onChanged={(text) => { say(text); void reloadRegistry(); }}
+      />
+    </>
   );
 }

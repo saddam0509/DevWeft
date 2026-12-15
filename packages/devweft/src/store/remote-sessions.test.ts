@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openStore, LATEST_SCHEMA_VERSION } from './index.ts';
+import { openStore, LATEST_SCHEMA_VERSION, MIGRATIONS } from './index.ts';
 
 // M7-03 (ADR-027, DW-019): hashed, single-use pairing codes (5 min) and
 // hashed remote sessions (12 h) in the durable store, mirroring the
@@ -138,7 +138,7 @@ test('migration creates pairing_codes and remote_sessions at the latest schema v
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
-      assert.deepEqual(versions, Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1));
+      assert.deepEqual(versions, MIGRATIONS.map((m) => m.version) /* R-U02b review: v17 gap until R-U03b lands */);
       const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r) => r.name);
       assert.ok(tables.includes('pairing_codes'), 'missing table pairing_codes');
       assert.ok(tables.includes('remote_sessions'), 'missing table remote_sessions');

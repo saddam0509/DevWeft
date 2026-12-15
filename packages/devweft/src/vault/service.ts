@@ -112,6 +112,8 @@ export function createVaultService(options: VaultServiceOptions): {
   removeKey(id: string): boolean;
   /** Exact stored secrets, for the leak guard (controller-side only). */
   vaultSecrets(): string[];
+  /** Secret by key id (controller-side only; never leaves the process). */
+  getSecret(keyId: string): string | null;
   exportBundle(passphrase: string): string;
   importBundle(file: string, passphrase: string): { imported: number; skipped: number };
 } {
@@ -216,6 +218,17 @@ export function createVaultService(options: VaultServiceOptions): {
         if (secret !== null && secret.trim() !== '') out.push(secret);
       }
       return out;
+    },
+
+    /**
+     * Controller-side secret lookup by key id for the provider-test path
+     * (R-U02b, ADR-041 decision 5): resolved in-memory only, never
+     * serialized, logged or returned over the wire. `null` when absent.
+     */
+    getSecret(keyId: string): string | null {
+      if (store.getVaultKey(keyId) === null) return null;
+      const secret = secrets.get(keyId);
+      return secret !== null && secret.trim() !== '' ? secret : null;
     },
 
     exportBundle(passphrase: string): string {

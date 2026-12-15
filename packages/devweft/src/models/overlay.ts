@@ -45,6 +45,15 @@ export interface ReviewedOverlayEntry {
   /** When present and true, the entry requires M2 route evidence and the
    *  whole file is refused in M1 with gateway-route-evidence-required. */
   gateway?: boolean;
+  /**
+   * R-U02b re-review item 1: the provider origin (`scheme://host[:port]`)
+   * this attestation was made against, stamped per entry by serve at
+   * write time. The attestation joins only while the provider's CURRENT
+   * origin still equals this per-(provider, model) stamp — attesting
+   * model B at a new origin must never resurrect model A's stale 0/0.
+   * Absent on pre-registry entries (legacy join behaviour).
+   */
+  attestedOrigin?: string | undefined;
 }
 
 /** Result of loading a reviewed overlay file. */
@@ -111,7 +120,7 @@ export type AppendOverlayResult =
 
 const OVERLAY_ENTRY_KEYS = new Set([
   'provider', 'model', 'access', 'cost', 'limit', 'toolCall',
-  'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway',
+  'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway', 'attestedOrigin',
 ]);
 const AUTHORISED_ACCESS_VALUES = new Set(['local', 'api-key', 'free-tier', 'subscription-cli']);
 
@@ -145,6 +154,15 @@ export function validateOverlayEntry(entry: unknown): { issues: string[]; gatewa
   }
   if ('gateway' in e && e.gateway !== undefined && typeof e.gateway !== 'boolean') {
     issues.push('gateway-not-boolean');
+  }
+  // attestedOrigin, when present: a non-empty origin string
+  // (`scheme://host[:port]` shape — the candidates join compares it
+  // verbatim against the provider row's current origin).
+  if ('attestedOrigin' in e && e.attestedOrigin !== undefined) {
+    const origin = e.attestedOrigin;
+    if (typeof origin !== 'string' || origin === '' || !/^[a-z][a-z0-9+.-]*:\/\/[^/\s]+$/i.test(origin)) {
+      issues.push('attestedOrigin-invalid');
+    }
   }
   if ('cost' in e && e.cost !== undefined) {
     const cost = e.cost;
@@ -193,6 +211,10 @@ function toStoredEntry(entry: Record<string, unknown>): ReviewedOverlayEntry {
     reviewedBy: entry.reviewedBy as string,
     reviewedAt: entry.reviewedAt as string,
     evidence: entry.evidence as string,
+    ...(typeof entry.attestedOrigin === 'string' && entry.attestedOrigin !== ''
+      ? { attestedOrigin: entry.attestedOrigin }
+      : {}),
+    ...(entry.gateway === true ? { gateway: true } : {}),
   };
 }
 
@@ -443,7 +465,7 @@ export function loadReviewedOverlay(
     // Unknown keys are rejected
     const allowedEntryKeys = new Set([
       'provider', 'model', 'access', 'cost', 'limit', 'toolCall',
-      'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway',
+      'trainsOnPrompts', 'reviewedBy', 'reviewedAt', 'evidence', 'gateway', 'attestedOrigin',
     ]);
     for (const key of Object.keys(entry)) {
       if (!allowedEntryKeys.has(key)) {
@@ -469,6 +491,12 @@ export function loadReviewedOverlay(
     }
     if ('gateway' in entry && typeof entry.gateway !== 'boolean') {
       return refused('overlay-invalid', `entries.${i}.gateway`);
+    }
+    if ('attestedOrigin' in entry && entry.attestedOrigin !== undefined) {
+      const origin = entry.attestedOrigin;
+      if (typeof origin !== 'string' || origin === '' || !/^[a-z][a-z0-9+.-]*:\/\/[^/\s]+$/i.test(origin)) {
+        return refused('overlay-invalid', `entries.${i}.attestedOrigin`);
+      }
     }
 
     // cost, when present: only input/output, each a finite number >= 0.
@@ -528,6 +556,10 @@ export function loadReviewedOverlay(
       reviewedBy: entry.reviewedBy,
       reviewedAt: entry.reviewedAt,
       evidence: entry.evidence,
+      ...(typeof entry.attestedOrigin === 'string' && entry.attestedOrigin !== ''
+        ? { attestedOrigin: entry.attestedOrigin }
+        : {}),
+      ...(entry.gateway === true ? { gateway: true } : {}),
     };
     entries.push(validatedEntry);
   }

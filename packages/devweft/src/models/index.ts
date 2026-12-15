@@ -25,6 +25,9 @@ export type Reason =
   | 'no-reasoning'
   | 'training-consent-missing'
   | 'signed-out'
+  // R-U02b (ADR-021 extension): a registered provider record disabled by a
+  // human withholds its candidates; position is pinned by the delta spec.
+  | 'provider-disabled'
   | 'limit-paused'
   | 'denied'
   | 'not-allowed';
@@ -73,6 +76,13 @@ export interface Candidate {
   listed: boolean;
   overlay?: Overlay | undefined;
   account?: Account | undefined;
+  /**
+   * R-U02b: true when the provider's registered record is disabled,
+   * joined by the candidate builder at call time (like `pausedUntil`).
+   * Absent means enabled — `eligible()` stays pure and the default keeps
+   * every pre-registry candidate's evaluation unchanged.
+   */
+  providerDisabled?: boolean;
 }
 
 /** Spend policy: mode plus the `provider/model` keys approved for unknown price. No amounts. */
@@ -148,6 +158,7 @@ export function eligible(candidate: Candidate, ctx: EligibilityContext): Eligibi
   // An absent account is not a sign-out: account reasons fire only when an
   // account is present (e.g. a purely local candidate may carry none).
   if (candidate.account !== undefined && !candidate.account.signedIn) reasons.push('signed-out');
+  if (candidate.providerDisabled === true) reasons.push('provider-disabled');
   if (candidate.account?.pausedUntil !== undefined && candidate.account.pausedUntil > ctx.now) {
     reasons.push('limit-paused');
   }

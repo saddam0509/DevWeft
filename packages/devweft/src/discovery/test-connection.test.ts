@@ -4,6 +4,7 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createConnectionTester } from './test-connection.ts';
 import { createLoopbackHttpProbe } from './detect.ts';
+import { createOutboundProbe } from './outbound-probe.ts';
 import type { HttpProbe } from './types.ts';
 
 // M9-03 (ADR-041 decision 5): the connection test makes exactly one minimal
@@ -182,6 +183,122 @@ test('ollama test reads /api/tags and counts models', async () => {
     assert.equal(result.ok, true, result.detail);
     assert.match(result.detail, /2 models listed/);
     assert.equal(fake.hits[0]?.url, '/api/tags');
+  } finally {
+    await fake.close();
+  }
+});
+
+// --- R-U02b registered-endpoint resolution (design §5) ---
+
+test('a registered custom provider resolves to its stored baseUrl via the outbound probe (scenario: Explicit test resolves the registered endpoint)', async () => {
+  const seen: string[] = [];
+  const outbound = createOutboundProbe({
+    resolve: async () => ['93.184.216.34'],
+    connect: async (input) => {
+      seen.push(`${input.ip}:${input.port}${input.path}`);
+      return { status: 200, body: { data: [{ id: 'm1' }] } };
+    },
+  });
+  const tester = createConnectionTester({
+    env: { ACME_API_KEY: 'env-secret-must-not-be-used' },
+    ports: BASE_PORTS,
+    outboundProbe: outbound,
+    registeredEndpoint: (id) => (id === 'acme'
+      ? { baseUrl: 'https://api.acme.example/v1', kind: 'custom', keyId: 'k-1' }
+      : null),
+    resolveKey: async (keyId) => (keyId === 'k-1' ? 'vault-bound-secret' : null),
+  });
+  const result = await tester.test({ providerId: 'acme' });
+  assert.equal(result.ok, true, result.detail);
+  assert.deepEqual(seen, ['93.184.216.34:443/v1/models']);
+});
+
+test('a custom id gets NO PROVIDER_ENV_VARS fallback (design §5)', async () => {
+  let authSeen: string | undefined;
+  const outbound = createOutboundProbe({
+    resolve: async () => ['93.184.216.34'],
+    connect: async (input) => {
+      authSeen = input.headers.authorization;
+      return { status: 200, body: { data: [] } };
+    },
+  });
+  const tester = createConnectionTester({
+    env: { OPENAI_API_KEY: 'env-openai-secret' },
+    ports: BASE_PORTS,
+    outboundProbe: outbound,
+    registeredEndpoint: (id) => (id === 'openai'
+      ? { baseUrl: 'https://api.acme.example/v1', kind: 'custom', keyId: null }
+      : null),
+  });
+  const result = await tester.test({ providerId: 'openai' });
+  assert.equal(result.ok, true, result.detail);
+  assert.equal(authSeen, undefined, 'no env fallback key for a custom id');
+});
+
+test('an unbound key is never sent after a baseUrl change (scenario: Base URL change unbinds the key)', async () => {
+  let authSeen: string | undefined;
+  let resolvedKeys = 0;
+  const outbound = createOutboundProbe({
+    resolve: async () => ['93.184.216.34'],
+    connect: async (input) => {
+      authSeen = input.headers.authorization;
+      return { status: 401, body: null };
+    },
+  });
+  const tester = createConnectionTester({
+    env: {},
+    ports: BASE_PORTS,
+    outboundProbe: outbound,
+    // The stored record after the edit: keyId cleared by the API layer.
+    registeredEndpoint: () => ({ baseUrl: 'https://api.other.example/v1', kind: 'custom', keyId: null }),
+    resolveKey: async (keyId) => {
+      resolvedKeys += 1;
+      void keyId;
+      return 'stale-secret';
+    },
+  });
+  const result = await tester.test({ providerId: 'acme' });
+  assert.equal(result.ok, false);
+  assert.match(result.detail, /rejected the key/);
+  assert.equal(resolvedKeys, 0, 'no key was resolved for the new origin');
+  assert.equal(authSeen, undefined);
+  assert.ok(!JSON.stringify(result).includes('stale-secret'));
+});
+
+test('outbound refusal detail names the address class without any key (scenario: Private-address endpoint is refused)', async () => {
+  let connections = 0;
+  const outbound = createOutboundProbe({
+    resolve: async () => ['169.254.169.254'],
+    connect: async () => {
+      connections += 1;
+      return { status: 200, body: { data: [] } };
+    },
+  });
+  const tester = createConnectionTester({
+    env: {},
+    ports: BASE_PORTS,
+    outboundProbe: outbound,
+    registeredEndpoint: () => ({ baseUrl: 'https://169.254.169.254/', kind: 'custom', keyId: 'k-9' }),
+    resolveKey: async () => 'sk-never-sent',
+  });
+  const result = await tester.test({ providerId: 'evil' });
+  assert.equal(result.ok, false);
+  assert.match(result.detail, /169\.254\.169\.254/);
+  assert.equal(connections, 0);
+  assert.ok(!JSON.stringify(result).includes('sk-never-sent'));
+});
+
+test('a registered local provider goes through the loopback probe (scenario: Local kind permits loopback http)', async () => {
+  const fake = await startFake((_auth, res) => json(res, 200, { data: [{ id: 'llama' }] }));
+  try {
+    const tester = createConnectionTester({
+      env: {},
+      ports: BASE_PORTS,
+      registeredEndpoint: () => ({ baseUrl: `http://127.0.0.1:${fake.port}`, kind: 'local', keyId: null }),
+    });
+    const result = await tester.test({ providerId: 'ollama-local' });
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(fake.hits.length, 1);
   } finally {
     await fake.close();
   }

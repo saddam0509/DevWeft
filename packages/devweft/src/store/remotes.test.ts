@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openStore, LATEST_SCHEMA_VERSION } from './index.ts';
+import { openStore, LATEST_SCHEMA_VERSION, MIGRATIONS } from './index.ts';
 import type { Store } from './index.ts';
 
 function tmpDir(): string {
@@ -24,7 +24,7 @@ test('fresh database reaches the latest schema version with a remotes table and 
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
-      assert.deepEqual(versions, Array.from({ length: LATEST_SCHEMA_VERSION }, (_, i) => i + 1));
+      assert.deepEqual(versions, MIGRATIONS.map((m) => m.version) /* R-U02b review: v17 gap until R-U03b lands */);
       // Migrations 7 and 8 are reserved by parallel tasks and ship as marked
       // no-op placeholders (SELECT 1;) until the architect replaces them.
       assert.ok(versions.includes(7), `missing placeholder migration 7 in ${versions.join(',')}`);

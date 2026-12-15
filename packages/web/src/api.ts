@@ -503,7 +503,7 @@ export async function sendJson(
   path: string,
   method: string,
   body?: unknown,
-): Promise<ApiResult<unknown> & { serverMessage?: string | undefined }> {
+): Promise<ApiResult<unknown> & { serverMessage?: string | undefined; status?: number | undefined; code?: string | undefined }> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -528,6 +528,10 @@ export async function sendJson(
       ok: false,
       failure: classifyFailure({ kind: 'envelope', status: res.status, code, message }),
       serverMessage: envelope?.error?.message,
+      // R-U02b: status/code ride along additively so the registry delete
+      // flow can detect `409 provider-in-use` and offer reassignment.
+      status: res.status,
+      code,
     };
   }
   return { ok: true, value: parsed };
@@ -1296,4 +1300,220 @@ export async function postTaskNote(taskId: string, text: string): Promise<ApiRes
   const noteId = (result.value as { noteId?: unknown } | null)?.noteId;
   if (typeof noteId !== 'string') return { ok: false, failure: classifyFailure({ kind: 'envelope', status: 502, code: 'malformed-response', message: 'The controller did not confirm the note; nothing was recorded.' }) };
   return { ok: true, value: { noteId } };
+}
+
+// --- Provider/agent registry (R-U02b, UF-07/UF-08, DW-003/DW-006/DW-022;
+// ADR-017/018/041): same-origin calls over the new registry routes.
+// Records are metadata only — no key material ever travels back; a key
+// is posted once to the vault and only its returned id/fingerprint is
+// held. Human-gate refusals ride along verbatim (`serverMessage`); the
+// delete flow reads `status`/`code` for the `409 provider-in-use`
+// reassignment branch.
+
+/** One registered provider record as the API returns it (metadata only). */
+export interface ProviderRecordView {
+  id: string;
+  kind: 'known' | 'custom' | 'local';
+  displayName: string | null;
+  baseUrl?: string | undefined;
+  keyId?: string | undefined;
+  keyOrigin?: string | undefined;
+  models?: string[] | undefined;
+  enabled: boolean;
+  /** Live leases still running on a disabled provider (beside the state word). */
+  runningOnDisabledCount?: number | undefined;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** One registered agent record as the API returns it (metadata only). */
+export interface AgentRecordView {
+  id: string;
+  kind: 'discovered' | 'custom-cli';
+  displayName: string | null;
+  command?: string[] | undefined;
+  sandboxLevel?: string | undefined;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ProviderCreateBody {
+  id: string;
+  kind: 'known' | 'custom' | 'local';
+  displayName?: string | undefined;
+  baseUrl?: string | undefined;
+  keyId?: string | undefined;
+  models?: string[] | undefined;
+}
+
+export interface ProviderUpdateBody {
+  displayName?: string | undefined;
+  baseUrl?: string | undefined;
+  keyId?: string | undefined;
+  models?: string[] | undefined;
+}
+
+export interface AgentCreateBody {
+  id: string;
+  displayName?: string | undefined;
+  command: string[];
+  sandboxLevel?: string | undefined;
+}
+
+export interface AgentUpdateBody {
+  displayName?: string | undefined;
+  command?: string[] | undefined;
+  sandboxLevel?: string | undefined;
+}
+
+/** Parse a provider envelope row defensively; null ⇒ malformed, never a guess. */
+export function parseProviderRecord(raw: unknown): ProviderRecordView | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const v = raw as Record<string, unknown>;
+  if (typeof v.id !== 'string' || v.id === '' || typeof v.enabled !== 'boolean') return null;
+  const kind = v.kind === 'known' || v.kind === 'custom' || v.kind === 'local' ? v.kind : 'custom';
+  return {
+    id: v.id,
+    kind,
+    displayName: typeof v.displayName === 'string' ? v.displayName : null,
+    ...(typeof v.baseUrl === 'string' && v.baseUrl !== '' ? { baseUrl: v.baseUrl } : {}),
+    ...(typeof v.keyId === 'string' && v.keyId !== '' ? { keyId: v.keyId } : {}),
+    ...(typeof v.keyOrigin === 'string' && v.keyOrigin !== '' ? { keyOrigin: v.keyOrigin } : {}),
+    ...(Array.isArray(v.models) ? { models: v.models.filter((m): m is string => typeof m === 'string') } : {}),
+    enabled: v.enabled,
+    ...(typeof v.runningOnDisabledCount === 'number' && Number.isFinite(v.runningOnDisabledCount) && v.runningOnDisabledCount > 0
+      ? { runningOnDisabledCount: v.runningOnDisabledCount }
+      : {}),
+    createdAt: typeof v.createdAt === 'number' ? v.createdAt : 0,
+    updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
+  };
+}
+
+/** Parse an agent envelope row defensively; null ⇒ malformed, never a guess. */
+export function parseAgentRecord(raw: unknown): AgentRecordView | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const v = raw as Record<string, unknown>;
+  if (typeof v.id !== 'string' || v.id === '' || typeof v.enabled !== 'boolean') return null;
+  const kind = v.kind === 'discovered' ? 'discovered' : 'custom-cli';
+  return {
+    id: v.id,
+    kind,
+    displayName: typeof v.displayName === 'string' ? v.displayName : null,
+    ...(Array.isArray(v.command) ? { command: v.command.filter((c): c is string => typeof c === 'string') } : {}),
+    ...(typeof v.sandboxLevel === 'string' && v.sandboxLevel !== '' ? { sandboxLevel: v.sandboxLevel } : {}),
+    enabled: v.enabled,
+    createdAt: typeof v.createdAt === 'number' ? v.createdAt : 0,
+    updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
+  };
+}
+
+type MutationResult<T> = ApiResult<T> & { serverMessage?: string | undefined; status?: number | undefined; code?: string | undefined };
+
+function malformedRow<T>(message: string): MutationResult<T> {
+  return {
+    ok: false,
+    failure: classifyFailure({ kind: 'envelope', status: 502, code: 'malformed-response', message }),
+  };
+}
+
+/** `GET /v1/providers` (read scope): every registered provider record.
+ *  R-U01b contract: the route returns `{rows,total}`; page through all
+ *  pages (100/page) so a >25-row registry is never truncated. */
+export async function listProviders(): Promise<ApiResult<ProviderRecordView[]>> {
+  const result = await getAllPages<unknown>('/v1/providers');
+  if (!result.ok) return result;
+  const rows = result.value.rows.map(parseProviderRecord).filter((r): r is ProviderRecordView => r !== null);
+  return { ok: true, value: rows };
+}
+
+/** `GET /v1/agents` (read scope): every registered agent record.
+ *  R-U01b contract: the route returns `{rows,total}`; page through all
+ *  pages (100/page) so a >25-row registry is never truncated. */
+export async function listAgents(): Promise<ApiResult<AgentRecordView[]>> {
+  const result = await getAllPages<unknown>('/v1/agents');
+  if (!result.ok) return result;
+  const rows = result.value.rows.map(parseAgentRecord).filter((r): r is AgentRecordView => r !== null);
+  return { ok: true, value: rows };
+}
+
+/** `POST /v1/providers` (local + human): register one provider record. */
+export async function createProviderRecord(body: ProviderCreateBody): Promise<MutationResult<ProviderRecordView>> {
+  const result = await sendJson('/v1/providers', 'POST', body);
+  if (!result.ok) return result;
+  const row = parseProviderRecord((result.value as { provider?: unknown }).provider);
+  return row !== null ? { ok: true, value: row } : malformedRow('The controller responded without a confirmed provider; reload the list and try again.');
+}
+
+/** `PUT /v1/providers/:id` (local + human): update mutable provider fields. */
+export async function updateProviderRecord(id: string, body: ProviderUpdateBody): Promise<MutationResult<ProviderRecordView>> {
+  const result = await sendJson(`/v1/providers/${encodeURIComponent(id)}`, 'PUT', body);
+  if (!result.ok) return result;
+  const row = parseProviderRecord((result.value as { provider?: unknown }).provider);
+  return row !== null ? { ok: true, value: row } : malformedRow('The controller responded without a confirmed provider; reload the list and try again.');
+}
+
+/** `POST /v1/providers/:id/enable|disable`: enable needs a human; disable needs local scope. */
+export async function setProviderEnabled(id: string, enabled: boolean): Promise<MutationResult<ProviderRecordView>> {
+  const result = await sendJson(`/v1/providers/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}`, 'POST', {});
+  if (!result.ok) return result;
+  const row = parseProviderRecord((result.value as { provider?: unknown }).provider);
+  return row !== null ? { ok: true, value: row } : malformedRow('The controller responded without a confirmed provider; reload the list and try again.');
+}
+
+/**
+ * `DELETE /v1/providers/:id` (local + human). With `reassignTo`, routing
+ * references move to that enabled provider in the same call. A
+ * `409 provider-in-use` refusal carries `status`/`code` so the dialog
+ * can offer reassignment; the server detail rides verbatim.
+ */
+export async function deleteProviderRecord(
+  id: string,
+  reassignTo?: string | undefined,
+): Promise<MutationResult<{ reassignedTo?: string | undefined; warning?: string | undefined }>> {
+  const path = reassignTo !== undefined && reassignTo !== ''
+    ? `/v1/providers/${encodeURIComponent(id)}?reassignTo=${encodeURIComponent(reassignTo)}`
+    : `/v1/providers/${encodeURIComponent(id)}`;
+  const result = await sendJson(path, 'DELETE');
+  if (!result.ok) return result;
+  const body = result.value as { reassignedTo?: unknown; warning?: unknown };
+  return {
+    ok: true,
+    value: {
+      ...(typeof body.reassignedTo === 'string' ? { reassignedTo: body.reassignedTo } : {}),
+      ...(typeof body.warning === 'string' && body.warning !== '' ? { warning: body.warning } : {}),
+    },
+  };
+}
+
+/** `POST /v1/agents` (local + human): register one custom-cli agent. */
+export async function createAgentRecord(body: AgentCreateBody): Promise<MutationResult<AgentRecordView>> {
+  const result = await sendJson('/v1/agents', 'POST', body);
+  if (!result.ok) return result;
+  const row = parseAgentRecord((result.value as { agent?: unknown }).agent);
+  return row !== null ? { ok: true, value: row } : malformedRow('The controller responded without a confirmed agent; reload the list and try again.');
+}
+
+/** `PUT /v1/agents/:id` (local + human, custom-cli only): update mutable fields. */
+export async function updateAgentRecord(id: string, body: AgentUpdateBody): Promise<MutationResult<AgentRecordView>> {
+  const result = await sendJson(`/v1/agents/${encodeURIComponent(id)}`, 'PUT', body);
+  if (!result.ok) return result;
+  const row = parseAgentRecord((result.value as { agent?: unknown }).agent);
+  return row !== null ? { ok: true, value: row } : malformedRow('The controller responded without a confirmed agent; reload the list and try again.');
+}
+
+/** `POST /v1/agents/:id/enable|disable` (local scope, any kind). */
+export async function setAgentEnabled(id: string, enabled: boolean): Promise<MutationResult<AgentRecordView>> {
+  const result = await sendJson(`/v1/agents/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}`, 'POST', {});
+  if (!result.ok) return result;
+  const row = parseAgentRecord((result.value as { agent?: unknown }).agent);
+  return row !== null ? { ok: true, value: row } : malformedRow('The controller responded without a confirmed agent; reload the list and try again.');
+}
+
+/** `DELETE /v1/agents/:id` (local scope, custom-cli only; refused while leased). */
+export async function deleteAgentRecord(id: string): Promise<MutationResult<{ deleted: boolean }>> {
+  const result = await sendJson(`/v1/agents/${encodeURIComponent(id)}`, 'DELETE');
+  if (!result.ok) return result;
+  const body = result.value as { deleted?: unknown };
+  return { ok: true, value: { deleted: body.deleted !== false } };
 }

@@ -72,6 +72,18 @@ import type {
   InsertVaultKeyInput,
   StoredVaultKey,
   UpdateVaultKeyInput,
+  // --- R-U02b provider/agent registry (migration 18) ---
+  AgentRecordKind,
+  AgentRecordUpdate,
+  InsertAgentInput,
+  InsertProviderInput,
+  ProviderRecordKind,
+  ProviderRecordUpdate,
+  ProviderReferenceCounts,
+  RegistryEnabledFilter,
+  StoredAgentRecord,
+  StoredCustomModel,
+  StoredProviderRecord,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -514,16 +526,66 @@ ALTER TABLE tasks ADD COLUMN retry_of TEXT;
 `;
 
 /**
- * Schema version 17 (R-U03b task-openspec-sync, ADR-017/036): the OpenSpec
- * change link — `change_name` (the change folder under the project's
- * `openspec/changes/`, or its archived suffix) and `spec_item_id` (the
- * stable id of the task's line in that change's `tasks.md`). Both nullable:
- * pre-migration rows read as standalone tasks until `devweft spec link`
- * assigns a change.
+ * Schema version 17 (R-U03b task-openspec-sync, ADR-046): durable
+ * OpenSpec change link from a task to the change it implements.
  */
 const MIGRATION_17_SQL = `
 ALTER TABLE tasks ADD COLUMN change_name TEXT;
 ALTER TABLE tasks ADD COLUMN spec_item_id TEXT;
+`;
+
+/**
+ * Schema version 18 (R-U02b provider-and-agent-management, ADR-017/021/041):
+ * append-only provider/agent registry. Metadata only by construction — no
+ * column can hold a credential; a provider references a vault key by id plus
+ * the origin that key was entered for (`key_origin`), so a `baseUrl` change
+ * unbinds it. Agent `command_json` is an argv array (strings only), never a
+ * shell string. `attested_origin` (review item 1) records the origin a
+ * human attestation was made against, independently of key binding: an
+ * attestation joins only when the provider's CURRENT origin equals it, and
+ * a NULL never matches (no key, or right after a baseUrl change, is not
+ * attested). Renumbered from 17 → 18 in review (R-U03b owns v17).
+ */
+const MIGRATION_18_SQL = `
+CREATE TABLE providers (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  display_name TEXT,
+  base_url TEXT,
+  key_id TEXT,
+  key_origin TEXT,
+  attested_origin TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE agents (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  display_name TEXT,
+  command_json TEXT,
+  sandbox_level TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE provider_custom_models (
+  provider_id TEXT NOT NULL REFERENCES providers(id),
+  model TEXT NOT NULL,
+  PRIMARY KEY (provider_id, model)
+) STRICT;
+`;
+
+/**
+ * Schema version 19 (R-U02b provider-and-agent-management, ADR-017/021/041):
+ * `attempts.agent_id` — the agent definition that launched the attempt.
+ * Legacy rows keep NULL (unknown; never guessed). This is the durable
+ * surface for the agent DELETE "refused while leased" gate: a live lease
+ * whose current attempt names the agent counts as leased to it.
+ * Renumbered from 18 → 19 in review (R-U03b owns v17).
+ */
+const MIGRATION_19_SQL = `
+ALTER TABLE attempts ADD COLUMN agent_id TEXT;
 `;
 
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
@@ -553,6 +615,10 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 16, sql: MIGRATION_16_SQL },
   // R-U03b task-openspec-sync: OpenSpec change link columns (migration 17).
   { version: 17, sql: MIGRATION_17_SQL },
+  // R-U02b provider-and-agent-management: provider/agent registry (migration 18).
+  { version: 18, sql: MIGRATION_18_SQL },
+  // R-U02b: attempts.agent_id (migration 19).
+  { version: 19, sql: MIGRATION_19_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -643,6 +709,30 @@ interface LimitPauseDbRow {
   reset_source: string;
 }
 
+interface ProviderDbRow {
+  id: string;
+  kind: string;
+  display_name: string | null;
+  base_url: string | null;
+  key_id: string | null;
+  key_origin: string | null;
+  attested_origin: string | null;
+  enabled: number;
+  created_at: number;
+  updated_at: number;
+}
+
+interface AgentDbRow {
+  id: string;
+  kind: string;
+  display_name: string | null;
+  command_json: string | null;
+  sandbox_level: string | null;
+  enabled: number;
+  created_at: number;
+  updated_at: number;
+}
+
 interface VaultKeyDbRow {
   id: string;
   provider: string;
@@ -688,6 +778,8 @@ interface AttemptDbRow {
   start_ticks: number | null;
   boot_id: string | null;
   recorded_at: number;
+  /** Migration 18: launching agent definition id; null on legacy rows. */
+  agent_id: string | null;
 }
 
 interface EvidenceDbRow {
@@ -993,6 +1085,83 @@ export interface Store {
   listProjects(): StoredProject[];
   /** Remove one project row; `true` when a row existed. */
   removeProject(id: string): boolean;
+  // --- R-U02b provider/agent registry (migration 18, ADR-017/021/041) ---
+  /**
+   * Insert one provider record (metadata only — never a credential).
+   * Throws `StoreError` on a blank id or a duplicate id; `enabled`
+   * defaults true. Validation of kind/baseUrl shape lives in the API
+   * layer; the store enforces identity only.
+   */
+  insertProvider(input: InsertProviderInput): StoredProviderRecord;
+  /** One provider record by id, or `null`. */
+  getProvider(id: string): StoredProviderRecord | null;
+  /** Provider records in id order; `enabled` filters true/false (`'any'` default). */
+  listProviders(filter?: { enabled?: RegistryEnabledFilter }): StoredProviderRecord[];
+  /**
+   * Patch one provider record; omitted fields keep their values, `null`
+   * clears. Throws `StoreError` on an unknown id; returns the stored row.
+   */
+  updateProvider(id: string, input: ProviderRecordUpdate): StoredProviderRecord;
+  /** Set one provider's enabled flag; throws `StoreError` on an unknown id. */
+  setProviderEnabled(id: string, enabled: boolean): StoredProviderRecord;
+  /** Delete one provider record; `true` when a row existed. */
+  deleteProvider(id: string): boolean;
+  /**
+   * Reference counts for the `409 provider-in-use` refusal: accounts,
+   * overlay rows and vault keys naming the provider, plus live leases
+   * whose owner is `<provider>/<model>`. Vault keys count as references
+   * (they name the provider) but are never reassigned.
+   */
+  providerReferenceCount(providerId: string): ProviderReferenceCounts;
+  /**
+   * Move routing references from one provider to another in the caller's
+   * transaction (or its own): accounts and overlay rows only. Vault keys
+   * NEVER move — a key is bound to its registered origin.
+   */
+  reassignProviderReferences(fromId: string, toId: string): void;
+  /**
+   * Live leases (unexpired) whose owner provider has a disabled record,
+   * counted per provider id — the `runningOnDisabledCount` surface.
+   * Providers without a record are never counted.
+   */
+  runningOnDisabledCount(): Record<string, number>;
+  /**
+   * Replace a provider's owner-declared custom models (R-U02b design §5):
+   * unpriced listing evidence (`source: 'custom'`). Throws on an unknown
+   * provider. Runs in the caller's transaction when one is open.
+   */
+  setCustomModels(providerId: string, models: readonly string[]): StoredCustomModel[];
+  /** One provider's owner-declared custom models, in model order. */
+  listCustomModels(providerId: string): StoredCustomModel[];
+  /**
+   * Live leases (unexpired) currently held by tasks whose agent is
+   * `agentId` — the DELETE-agent "refused while leased" gate surface.
+   */
+  agentLeasedCount(agentId: string): number;
+  /**
+   * Insert one agent record (metadata only). Throws `StoreError` on a
+   * blank id or a duplicate id; `enabled` defaults true.
+   */
+  insertAgent(input: InsertAgentInput): StoredAgentRecord;
+  /** One agent record by id, or `null`. */
+  getAgent(id: string): StoredAgentRecord | null;
+  /** Agent records in id order; `enabled` filters true/false (`'any'` default). */
+  listAgents(filter?: { enabled?: RegistryEnabledFilter }): StoredAgentRecord[];
+  /**
+   * Patch one agent record; omitted fields keep their values, `null`
+   * clears. Throws `StoreError` on an unknown id; returns the stored row.
+   */
+  updateAgent(id: string, input: AgentRecordUpdate): StoredAgentRecord;
+  /** Set one agent's enabled flag; throws `StoreError` on an unknown id. */
+  setAgentEnabled(id: string, enabled: boolean): StoredAgentRecord;
+  /** Delete one agent record; `true` when a row existed. */
+  deleteAgent(id: string): boolean;
+  /**
+   * Seed discovered-agent records idempotently: only ids with no row are
+   * inserted; an edited record is never overwritten. Returns the seeded
+   * ids sorted. Runs in the caller's transaction when one is open.
+   */
+  seedDiscoveredAgents(candidates: readonly InsertAgentInput[]): string[];
   // --- M9-02 key vault metadata (migration 14, ADR-041 decision 2) ---
   /**
    * Insert one vault-key metadata row (identity + fingerprint + times
@@ -1289,6 +1458,7 @@ function toAttempt(row: AttemptDbRow): StoredAttempt {
     startTicks: row.start_ticks === null ? null : BigInt(row.start_ticks),
     bootId: row.boot_id,
     recordedAt: row.recorded_at,
+    agentId: row.agent_id ?? null,
   };
 }
 
@@ -1306,6 +1476,34 @@ function toLimitPause(row: LimitPauseDbRow): StoredLimitPause {
     accountId: row.account_id,
     pausedUntil: row.paused_until,
     resetSource: row.reset_source,
+  };
+}
+
+function toProviderRecord(row: ProviderDbRow): StoredProviderRecord {
+  return {
+    id: row.id,
+    kind: row.kind as ProviderRecordKind,
+    displayName: row.display_name,
+    baseUrl: row.base_url,
+    keyId: row.key_id,
+    keyOrigin: row.key_origin,
+    attestedOrigin: row.attested_origin ?? null,
+    enabled: row.enabled === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toAgentRecord(row: AgentDbRow): StoredAgentRecord {
+  return {
+    id: row.id,
+    kind: row.kind as AgentRecordKind,
+    displayName: row.display_name,
+    command: row.command_json === null ? null : (JSON.parse(row.command_json) as string[]),
+    sandboxLevel: row.sandbox_level,
+    enabled: row.enabled === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -1878,6 +2076,18 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       return withTransaction(() => {
         const live = currentLeaseRow(input.taskId);
         if (live) return null;
+        // R-U02b (design §2, spec scenario "Disable racing the lease"):
+        // the enabled check is re-read INSIDE the lease transaction, not
+        // only at candidate-build time. The owner is `<provider>/<model>`
+        // (possibly with an account suffix); a registered provider row
+        // that is disabled refuses the lease here — no new work starts on
+        // a disabled provider even if it was disabled after the build.
+        // No row ⇒ ordinary evaluation (pre-registry behaviour, unchanged).
+        const slash = input.owner.indexOf('/');
+        if (slash > 0) {
+          const prov = db.prepare('SELECT enabled FROM providers WHERE id = ?').get(input.owner.slice(0, slash)) as { enabled: number } | undefined;
+          if (prov !== undefined && Number(prov.enabled) === 0) return null;
+        }
         const projectId = taskProjectId(input.taskId);
         if (projectId === null) {
           // Let the FK on leases.task_id report the missing task precisely.
@@ -1993,11 +2203,12 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         const startTicks = input.startTicks === undefined || input.startTicks === null ? null : Number(input.startTicks);
         const info = db
           .prepare(
-            'INSERT INTO attempts(task_id, project_id, owner, token, attempt, pid, start_ticks, boot_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO attempts(task_id, project_id, owner, token, attempt, pid, start_ticks, boot_id, recorded_at, agent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           )
           .run(
             input.taskId, projectId, input.owner, input.token, input.attempt,
             input.pid ?? null, startTicks, input.bootId ?? null, now(),
+            typeof input.agentId === 'string' && input.agentId.trim() !== '' ? input.agentId : null,
           );
         return Number(info.lastInsertRowid);
       });
@@ -2015,7 +2226,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       // with null identity so reconciliation treats it as ambiguous.
       return {
         id: 0, taskId, projectId: live.project_id, owner: live.owner, token: live.token,
-        attempt: 0, pid: null, startTicks: null, bootId: null, recordedAt: live.acquired_at,
+        attempt: 0, pid: null, startTicks: null, bootId: null, recordedAt: live.acquired_at, agentId: null,
       };
     },
 
@@ -2041,7 +2252,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
           out.push({
             id: 0, taskId: row.id, projectId: lease.project_id, owner: lease.owner,
             token: lease.token, attempt: 0, pid: null, startTicks: null, bootId: null,
-            recordedAt: lease.acquired_at,
+            recordedAt: lease.acquired_at, agentId: null,
           });
         }
       }
@@ -2398,6 +2609,285 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const apply = (): boolean => {
         const info = db.prepare('DELETE FROM limit_pauses WHERE account_id = ?').run(accountId);
         return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    // --- R-U02b provider/agent registry (migration 18) ---
+
+    insertProvider(input: InsertProviderInput): StoredProviderRecord {
+      assertOpen();
+      if (!input.id || !input.id.trim()) throw new StoreError('insertProvider: id is required');
+      const apply = (): StoredProviderRecord => {
+        const existing = db.prepare('SELECT id FROM providers WHERE id = ?').get(input.id);
+        if (existing !== undefined) {
+          throw new StoreError(`insertProvider: duplicate provider id "${input.id}" already exists`);
+        }
+        const ts = now();
+        db.prepare(
+          `INSERT INTO providers(id, kind, display_name, base_url, key_id, key_origin, attested_origin, enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          input.id, input.kind, input.displayName ?? null, input.baseUrl ?? null,
+          input.keyId ?? null, input.keyOrigin ?? null, input.attestedOrigin ?? null, input.enabled === false ? 0 : 1, ts, ts,
+        );
+        const row = db.prepare('SELECT * FROM providers WHERE id = ?').get(input.id) as unknown as ProviderDbRow;
+        return toProviderRecord(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getProvider(id: string): StoredProviderRecord | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as ProviderDbRow | undefined;
+      return row ? toProviderRecord(row) : null;
+    },
+
+    listProviders(filter?: { enabled?: RegistryEnabledFilter }): StoredProviderRecord[] {
+      assertOpen();
+      const enabled = filter?.enabled ?? 'any';
+      const rows = (enabled === 'any'
+        ? db.prepare('SELECT * FROM providers ORDER BY id').all()
+        : db.prepare('SELECT * FROM providers WHERE enabled = ? ORDER BY id').all(enabled ? 1 : 0)) as unknown as ProviderDbRow[];
+      return rows.map(toProviderRecord);
+    },
+
+    updateProvider(id: string, input: ProviderRecordUpdate): StoredProviderRecord {
+      assertOpen();
+      const apply = (): StoredProviderRecord => {
+        const existing = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as ProviderDbRow | undefined;
+        if (!existing) throw new StoreError(`updateProvider: unknown provider "${id}"`);
+        const sets: string[] = [];
+        const values: SQLInputValue[] = [];
+        if (input.kind !== undefined) { sets.push('kind = ?'); values.push(input.kind); }
+        if (input.displayName !== undefined) { sets.push('display_name = ?'); values.push(input.displayName); }
+        if (input.baseUrl !== undefined) { sets.push('base_url = ?'); values.push(input.baseUrl); }
+        if (input.keyId !== undefined) { sets.push('key_id = ?'); values.push(input.keyId); }
+        if (input.keyOrigin !== undefined) { sets.push('key_origin = ?'); values.push(input.keyOrigin); }
+        if (input.attestedOrigin !== undefined) { sets.push('attested_origin = ?'); values.push(input.attestedOrigin); }
+        sets.push('updated_at = ?');
+        values.push(now());
+        db.prepare(`UPDATE providers SET ${sets.join(', ')} WHERE id = ?`).run(...values, id);
+        const row = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as unknown as ProviderDbRow;
+        return toProviderRecord(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    setProviderEnabled(id: string, enabled: boolean): StoredProviderRecord {
+      assertOpen();
+      const apply = (): StoredProviderRecord => {
+        const info = db.prepare('UPDATE providers SET enabled = ?, updated_at = ? WHERE id = ?').run(enabled ? 1 : 0, now(), id);
+        if (info.changes === 0) throw new StoreError(`setProviderEnabled: unknown provider "${id}"`);
+        const row = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as unknown as ProviderDbRow;
+        return toProviderRecord(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    deleteProvider(id: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        const info = db.prepare('DELETE FROM providers WHERE id = ?').run(id);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    providerReferenceCount(providerId: string): ProviderReferenceCounts {
+      assertOpen();
+      const count = (sql: string, ...args: SQLInputValue[]): number => {
+        const row = db.prepare(sql).get(...args) as { n: number } | undefined;
+        return Number(row?.n ?? 0);
+      };
+      const accounts = count('SELECT COUNT(*) AS n FROM accounts WHERE provider = ?', providerId);
+      const overlay = count('SELECT COUNT(*) AS n FROM overlay WHERE provider = ?', providerId);
+      const vaultKeys = count('SELECT COUNT(*) AS n FROM vault_keys WHERE provider = ?', providerId);
+      // Live leases own the task as `<provider>/<model>`; the prefix match
+      // is on the owner string (the same shape the scheduler reads).
+      const leasedTasks = count(
+        "SELECT COUNT(*) AS n FROM leases WHERE expiry > ? AND owner LIKE ?",
+        now(), `${providerId}/%`,
+      );
+      return { accounts, overlay, vaultKeys, leasedTasks, total: accounts + overlay + vaultKeys + leasedTasks };
+    },
+
+    reassignProviderReferences(fromId: string, toId: string): void {
+      assertOpen();
+      const apply = (): void => {
+        db.prepare('UPDATE accounts SET provider = ? WHERE provider = ?').run(toId, fromId);
+        db.prepare('UPDATE overlay SET provider = ? WHERE provider = ?').run(toId, fromId);
+        // Vault keys NEVER move: a key is bound to its registered origin;
+        // keys naming the deleted provider become unusable until re-registered.
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    runningOnDisabledCount(): Record<string, number> {
+      assertOpen();
+      const rows = db.prepare(
+        `SELECT p.id AS provider_id, COUNT(*) AS n
+           FROM leases l JOIN providers p ON p.id = substr(l.owner, 1, instr(l.owner, '/') - 1)
+          WHERE p.enabled = 0 AND l.expiry > ? AND instr(l.owner, '/') > 0
+          GROUP BY p.id`,
+      ).all(now()) as unknown as Array<{ provider_id: string; n: number }>;
+      const out: Record<string, number> = {};
+      for (const r of rows) out[r.provider_id] = Number(r.n);
+      return out;
+    },
+
+    setCustomModels(providerId: string, models: readonly string[]): StoredCustomModel[] {
+      assertOpen();
+      const apply = (): StoredCustomModel[] => {
+        const existing = db.prepare('SELECT id FROM providers WHERE id = ?').get(providerId);
+        if (existing === undefined) throw new StoreError(`setCustomModels: unknown provider "${providerId}"`);
+        db.prepare('DELETE FROM provider_custom_models WHERE provider_id = ?').run(providerId);
+        const insert = db.prepare('INSERT INTO provider_custom_models(provider_id, model) VALUES (?, ?)');
+        const seen = new Set<string>();
+        for (const model of models) {
+          if (typeof model !== 'string' || model.trim() === '' || seen.has(model)) continue;
+          seen.add(model);
+          insert.run(providerId, model);
+        }
+        const rows = db.prepare('SELECT provider_id, model FROM provider_custom_models WHERE provider_id = ? ORDER BY model').all(providerId) as unknown as Array<{ provider_id: string; model: string }>;
+        return rows.map((r) => ({ providerId: r.provider_id, model: r.model }));
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    listCustomModels(providerId: string): StoredCustomModel[] {
+      assertOpen();
+      const rows = db.prepare('SELECT provider_id, model FROM provider_custom_models WHERE provider_id = ? ORDER BY model').all(providerId) as unknown as Array<{ provider_id: string; model: string }>;
+      return rows.map((r) => ({ providerId: r.provider_id, model: r.model }));
+    },
+
+    agentLeasedCount(agentId: string): number {
+      assertOpen();
+      // A live attempt record names the agent that ran it; the current
+      // lease's attempt row (same task+token, recorded at launch) is the
+      // "currently leased to an agent" surface. Tasks leased but not yet
+      // launched have no attempt row and are not counted here — the
+      // dispatch-time disabled check is the authority for those.
+      const row = db.prepare(
+        `SELECT COUNT(*) AS n FROM attempts a
+           JOIN leases l ON l.task_id = a.task_id AND l.token = a.token AND l.owner = a.owner
+          WHERE a.agent_id = ? AND l.expiry > ?`,
+      ).get(agentId, now()) as { n: number } | undefined;
+      return Number(row?.n ?? 0);
+    },
+
+    insertAgent(input: InsertAgentInput): StoredAgentRecord {
+      assertOpen();
+      if (!input.id || !input.id.trim()) throw new StoreError('insertAgent: id is required');
+      const apply = (): StoredAgentRecord => {
+        const existing = db.prepare('SELECT id FROM agents WHERE id = ?').get(input.id);
+        if (existing !== undefined) {
+          throw new StoreError(`insertAgent: duplicate agent id "${input.id}" already exists`);
+        }
+        const ts = now();
+        db.prepare(
+          `INSERT INTO agents(id, kind, display_name, command_json, sandbox_level, enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          input.id, input.kind, input.displayName ?? null,
+          input.command == null ? null : JSON.stringify(input.command),
+          input.sandboxLevel ?? null, input.enabled === false ? 0 : 1, ts, ts,
+        );
+        const row = db.prepare('SELECT * FROM agents WHERE id = ?').get(input.id) as unknown as AgentDbRow;
+        return toAgentRecord(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getAgent(id: string): StoredAgentRecord | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM agents WHERE id = ?').get(id) as AgentDbRow | undefined;
+      return row ? toAgentRecord(row) : null;
+    },
+
+    listAgents(filter?: { enabled?: RegistryEnabledFilter }): StoredAgentRecord[] {
+      assertOpen();
+      const enabled = filter?.enabled ?? 'any';
+      const rows = (enabled === 'any'
+        ? db.prepare('SELECT * FROM agents ORDER BY id').all()
+        : db.prepare('SELECT * FROM agents WHERE enabled = ? ORDER BY id').all(enabled ? 1 : 0)) as unknown as AgentDbRow[];
+      return rows.map(toAgentRecord);
+    },
+
+    updateAgent(id: string, input: AgentRecordUpdate): StoredAgentRecord {
+      assertOpen();
+      const apply = (): StoredAgentRecord => {
+        const existing = db.prepare('SELECT * FROM agents WHERE id = ?').get(id) as AgentDbRow | undefined;
+        if (!existing) throw new StoreError(`updateAgent: unknown agent "${id}"`);
+        const sets: string[] = [];
+        const values: SQLInputValue[] = [];
+        if (input.displayName !== undefined) { sets.push('display_name = ?'); values.push(input.displayName); }
+        if (input.command !== undefined) {
+          sets.push('command_json = ?');
+          values.push(input.command == null ? null : JSON.stringify(input.command));
+        }
+        if (input.sandboxLevel !== undefined) { sets.push('sandbox_level = ?'); values.push(input.sandboxLevel); }
+        sets.push('updated_at = ?');
+        values.push(now());
+        db.prepare(`UPDATE agents SET ${sets.join(', ')} WHERE id = ?`).run(...values, id);
+        const row = db.prepare('SELECT * FROM agents WHERE id = ?').get(id) as unknown as AgentDbRow;
+        return toAgentRecord(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    setAgentEnabled(id: string, enabled: boolean): StoredAgentRecord {
+      assertOpen();
+      const apply = (): StoredAgentRecord => {
+        const info = db.prepare('UPDATE agents SET enabled = ?, updated_at = ? WHERE id = ?').run(enabled ? 1 : 0, now(), id);
+        if (info.changes === 0) throw new StoreError(`setAgentEnabled: unknown agent "${id}"`);
+        const row = db.prepare('SELECT * FROM agents WHERE id = ?').get(id) as unknown as AgentDbRow;
+        return toAgentRecord(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    deleteAgent(id: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        const info = db.prepare('DELETE FROM agents WHERE id = ?').run(id);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    seedDiscoveredAgents(candidates: readonly InsertAgentInput[]): string[] {
+      assertOpen();
+      const apply = (): string[] => {
+        const seeded: string[] = [];
+        const ts = now();
+        const exists = db.prepare('SELECT id FROM agents WHERE id = ?');
+        const insert = db.prepare(
+          `INSERT INTO agents(id, kind, display_name, command_json, sandbox_level, enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const c of candidates) {
+          if (!c.id || !c.id.trim()) continue;
+          if (exists.get(c.id) !== undefined) continue;
+          insert.run(
+            c.id, c.kind, c.displayName ?? null,
+            c.command == null ? null : JSON.stringify(c.command),
+            c.sandboxLevel ?? null, c.enabled === false ? 0 : 1, ts, ts,
+          );
+          seeded.push(c.id);
+        }
+        return seeded.sort();
       };
       if (db.isTransaction) return apply();
       return withTransaction(apply);

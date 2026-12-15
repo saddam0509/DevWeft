@@ -37,6 +37,7 @@ import { runTuiCommand } from './tui.ts';
 import { runRemoteAccessCommand } from './remote-access.ts';
 import { runSetupCommand, SETUP_USAGE } from './setup.ts';
 import { runProvidersCommand, PROVIDERS_USAGE } from './providers.ts';
+import { runAgentsCommand, AGENTS_USAGE } from './agents.ts';
 import { runMcpStdio } from '../mcp/index.ts';
 
 export const EXPECTED_API_VERSION_MAJOR = EXPECTED_API_MAJOR;
@@ -107,7 +108,8 @@ Commands:
   about --licences           third-party notices (name, version, licence)
   setup detect [--refresh]    locally discovered agents, gateways, servers, key names, device (M9-03)
   setup plugins|plugins install <id> --agent <a>  agent plugin catalogue + consent-gated install (M10-01)
-  providers test <id>         one-call provider connection test (M9-03)
+  providers list|enable|disable|test <args>  registered providers + one-call connection test (M9-03, R-U02b)
+  agents list|enable|disable <args>          registered agents (R-U02b)
   version
   help
 
@@ -163,6 +165,7 @@ const COMMAND_USAGE: Record<string, string> = {
   tui: 'Usage: devweft tui [--project <id>]\n  Bounded live view (a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0).',
   setup: SETUP_USAGE.trimEnd(),
   providers: PROVIDERS_USAGE.trimEnd(),
+  agents: AGENTS_USAGE.trimEnd(),
 };
 
 /** Print one command's usage plus the exit table; unknown ⇒ global help. */
@@ -702,8 +705,15 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
     }
     case 'providers': {
       // Loopback client only (ADR-017 single writer; M9-03): the running
-      // controller makes the one explicit connection-test call.
+      // controller makes the one explicit connection-test call; list and
+      // enable/disable read/post the shared registry routes (R-U02b).
       const code = await runProvidersCommand({ roots, args, json, host, port }, io);
+      return { code };
+    }
+    case 'agents': {
+      // Loopback client only (ADR-017/018; R-U02b): the same registry
+      // routes the hub/TUI consume; never a direct store read.
+      const code = await runAgentsCommand({ roots, args, json, host, port }, io);
       return { code };
     }
     case 'tui': {

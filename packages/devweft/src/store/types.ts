@@ -187,6 +187,12 @@ export interface RecordAttemptInput {
   startTicks?: bigint | null;
   /** Kernel boot id (`/proc/sys/kernel/random/boot_id`); `null` unknown. */
   bootId?: string | null;
+  /**
+   * Agent definition id (`agents.id`) that launched the attempt
+   * (R-U02b, migration 19). `null`/absent on legacy rows — unknown,
+   * never guessed.
+   */
+  agentId?: string | null;
 }
 
 /** One attempt row: a lease plus the identity that proves which process ran it. */
@@ -201,6 +207,8 @@ export interface StoredAttempt {
   startTicks: bigint | null;
   bootId: string | null;
   recordedAt: number;
+  /** Agent definition id that launched the attempt; `null` on legacy rows. */
+  agentId: string | null;
 }
 
 /** One `accounts` row (migration 5, M2-03): identity reference + sign-in state only — never credentials (ADR-021). */
@@ -669,6 +677,123 @@ export interface UpdateVaultKeyInput {
   expiresAt?: number | null;
   remindAt?: number | null;
   usedBy?: string[];
+}
+
+// ---------------------------------------------------------------------------
+// R-U02b provider/agent registry (migration 18; v17 is R-U03b's, ADR-017/021/041)
+// ---------------------------------------------------------------------------
+
+/** Provider record kind (R-U02b): catalogue-known, user custom, or local loopback. */
+export type ProviderRecordKind = 'known' | 'custom' | 'local';
+
+/** Agent record kind (R-U02b): discovery-seeded or a user-registered CLI. */
+export type AgentRecordKind = 'discovered' | 'custom-cli';
+
+/**
+ * One `providers` row (migration 18): routing metadata only — id, kind,
+ * display name, base URL, the bound vault key *id* and its origin, enabled
+ * flag and timestamps. No credential column exists (ADR-041 decision 2).
+ * `keyOrigin` is the `scheme://host[:port]` the key was entered for; a key
+ * is usable only against that origin, and a `baseUrl` change clears both.
+ */
+export interface StoredProviderRecord {
+  id: string;
+  kind: ProviderRecordKind;
+  displayName: string | null;
+  baseUrl: string | null;
+  keyId: string | null;
+  keyOrigin: string | null;
+  /**
+   * Origin a human attestation was made against (R-U02b review item 1).
+   * Independent of key binding: a reviewed-overlay attestation joins a
+   * candidate only when the provider's CURRENT origin equals this value,
+   * and `null` NEVER matches — so after a `baseUrl` change (which unbinds
+   * the key and clears `keyOrigin`) the attestation is stale until a
+   * human re-attests, instead of silently matching a null origin.
+   */
+  attestedOrigin: string | null;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `insertProvider` (metadata only; `enabled` defaults true). */
+export interface InsertProviderInput {
+  id: string;
+  kind: ProviderRecordKind;
+  displayName?: string | null;
+  baseUrl?: string | null;
+  keyId?: string | null;
+  keyOrigin?: string | null;
+  attestedOrigin?: string | null;
+  enabled?: boolean;
+}
+
+/** Partial update for `updateProvider`; omitted fields keep their values, `null` clears. */
+export interface ProviderRecordUpdate {
+  kind?: ProviderRecordKind;
+  displayName?: string | null;
+  baseUrl?: string | null;
+  keyId?: string | null;
+  keyOrigin?: string | null;
+  attestedOrigin?: string | null;
+}
+
+/**
+ * One `agents` row (migration 18): an argv-array command template (never a
+ * shell string), a sandbox level, enabled flag and timestamps. Metadata
+ * only — no credential column.
+ */
+export interface StoredAgentRecord {
+  id: string;
+  kind: AgentRecordKind;
+  displayName: string | null;
+  command: string[] | null;
+  sandboxLevel: string | null;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Input for `insertAgent` (metadata only; `enabled` defaults true). */
+export interface InsertAgentInput {
+  id: string;
+  kind: AgentRecordKind;
+  displayName?: string | null;
+  command?: readonly string[] | null;
+  sandboxLevel?: string | null;
+  enabled?: boolean;
+}
+
+/** Partial update for `updateAgent`; omitted fields keep their values, `null` clears. */
+export interface AgentRecordUpdate {
+  displayName?: string | null;
+  command?: readonly string[] | null;
+  sandboxLevel?: string | null;
+}
+
+/** Enabled filter shared by the registry list reads (R-U02b). */
+export type RegistryEnabledFilter = boolean | 'any';
+
+/** Reference counts behind the `409 provider-in-use` refusal (R-U02b). */
+export interface ProviderReferenceCounts {
+  accounts: number;
+  overlay: number;
+  vaultKeys: number;
+  leasedTasks: number;
+  total: number;
+}
+
+/**
+ * One owner-declared model on a registered custom provider (R-U02b,
+ * design §5): listing evidence with no cost (price class `unknown`,
+ * source `custom`). Stored in `provider_custom_models`; visible in the
+ * record serializer as `models[]`, never routed under free-only until
+ * owner-attested.
+ */
+export interface StoredCustomModel {
+  providerId: string;
+  model: string;
 }
 
 /** Base error for store failures (open, migration, closed). */

@@ -147,8 +147,8 @@ import { ProvidersHub } from './providers-hub.tsx';
 import { AccountsHub } from './accounts-hub.tsx';
 import { initialTheme } from './theme.ts';
 import { readStoredProject, rememberProject } from './projects.ts';
-import { EmptyStateView, ModalDialog } from './primitives-view.ts';
-import type { PagerPageSize } from './pager.ts';
+import { EmptyStateView, Field, ModalDialog, btnClass } from './primitives-view.ts';
+import { Pager, type PagerPageSize } from './pager.ts';
 import { transitionFor, SPRING_PRESETS } from './motion.ts';
 import './styles.css';
 
@@ -526,6 +526,9 @@ function ApprovalsView({
 
 function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
   const [skills, setSkills] = useState<SkillIntakeView[] | null>(null);
+  const [skillsTotal, setSkillsTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<PagerPageSize>(25);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [confirming, setConfirming] = useState<{ id: string; command: 'approve' | 'reject' } | null>(null);
@@ -543,10 +546,10 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
   };
 
   const reload = useCallback(async () => {
-    const result = await listReviewSkills();
-    if (result.ok) { setSkills(result.value.rows); setFailure(null); }
+    const result = await listReviewSkills({ limit: pageSize, offset: page * pageSize });
+    if (result.ok) { setSkills(result.value.rows); setSkillsTotal(result.value.total); setFailure(null); }
     else setFailure(result.failure);
-  }, []);
+  }, [page, pageSize]);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
   const allowed = canApprove(scopes);
@@ -571,12 +574,13 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
       <h2 id="skills-heading" className="page-title">Skills awaiting review</h2>
       {notice ? <p role="status">{notice}</p> : null}
       {!allowed ? <p>Your session cannot decide skills (needs local or approve scope). Items are shown for review only.</p> : null}
-      {skills.length === 0 ? (
+      {skills.length === 0 && skillsTotal === 0 ? (
         <div className="gb-empty" role="status">
           <p>No skill intakes awaiting review.</p>
           <p className="ov-muted">Skills a worker or you propose land here first; none is loaded until it is approved.</p>
         </div>
       ) : (
+        <>
         <ul className="tasks">
           {skills.map((s) => (
             <li key={s.id}>
@@ -587,6 +591,7 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
                   <span>{confirming.command === 'approve' ? 'Approve' : 'Reject'} {s.id} ({s.sourceName}, {s.origin}, {s.licence})? </span>
                   <button
                     type="button"
+                    className={btnClass('primary')}
                     autoFocus
                     onClick={async () => {
                       const command = confirming.command;
@@ -598,17 +603,21 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
                   >
                     Confirm
                   </button>
-                  <button type="button" onClick={cancelConfirm}>Cancel</button>
+                  <button type="button" className={btnClass('secondary')} onClick={cancelConfirm}>Cancel</button>
                 </span>
               ) : allowed ? (
                 <>
-                  <button type="button" onClick={() => beginConfirm(s.id, 'approve')}>Approve {s.id}</button>
-                  <button type="button" onClick={() => beginConfirm(s.id, 'reject')}>Reject {s.id}</button>
+                  <button type="button" className={btnClass('secondary')} onClick={() => beginConfirm(s.id, 'approve')}>Approve {s.id}</button>
+                  <button type="button" className={btnClass('secondary')} onClick={() => beginConfirm(s.id, 'reject')}>Reject {s.id}</button>
                 </>
               ) : null}
             </li>
           ))}
         </ul>
+        {skillsTotal > skills.length ? (
+          <Pager total={skillsTotal} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0); }} />
+        ) : null}
+        </>
       )}
       <p className="ov-note">Plugin approvals live in the Plugins view.</p>
       <SkillRegistryContainer onNotice={onNotice} />
@@ -618,6 +627,9 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
 
 function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [plugins, setPlugins] = useState<PluginIntakeView[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<PagerPageSize>(25);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [details, setDetails] = useState<Record<string, PluginDetailView>>({});
@@ -629,10 +641,10 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const inFlightRef = useRef<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
-    const result = await listPlugins();
-    if (result.ok) { setPlugins(result.value.rows); setFailure(null); }
+    const result = await listPlugins({ limit: pageSize, offset: page * pageSize });
+    if (result.ok) { setPlugins(result.value.rows); setTotal(result.value.total); setFailure(null); }
     else setFailure(result.failure);
-  }, []);
+  }, [page, pageSize]);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
 
@@ -700,6 +712,11 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
       acknowledged={acknowledged}
       sending={sending}
       notice={notice}
+      total={total}
+      page={page}
+      pageSize={pageSize}
+      onPageChange={setPage}
+      onPageSizeChange={(size) => { setPageSize(size); setPage(0); }}
       onRetry={() => void reload()}
       onSelect={(id) => void onSelect(id)}
       onApprove={(id) => beginConfirm(id, 'approve')}
@@ -724,25 +741,37 @@ function KnowledgeSearchContainer({ projectId }: { projectId: string }) {
   const [outcome, setOutcome] = useState<KnowledgeOutcome | null>(null);
   const [searching, setSearching] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
+  // Server-paged results (web-ui-consistency 3.15): the pager fetches
+  // the next filtered slice; a new query/kind resets to the first page.
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<PagerPageSize>(25);
 
-  const runSearch = useCallback(async () => {
+  const runSearch = useCallback(async (pageOverride?: number) => {
     const q = query.trim();
     if (q === '') {
       setOutcome(null);
       setSelectedIndex(-1);
       return;
     }
+    const forPage = pageOverride ?? page;
     setSearching(true);
     const result = await searchKnowledge(
-      buildKnowledgeSearchPath(projectId, { query: q, kind: kindFilter === 'all' ? undefined : kindFilter }),
+      buildKnowledgeSearchPath(projectId, {
+        query: q,
+        kind: kindFilter === 'all' ? undefined : kindFilter,
+        limit: pageSize,
+        offset: forPage * pageSize,
+      }),
     );
     setSearching(false);
     const next = classifyKnowledgeOutcome(
-      result.ok ? { ok: true, rows: result.value.rows, synced: result.value.synced } : { ok: false, failure: result.failure },
+      result.ok
+        ? { ok: true, rows: result.value.rows, synced: result.value.synced, total: result.value.total }
+        : { ok: false, failure: result.failure },
     );
     setOutcome(next);
     setSelectedIndex(next.kind === 'results' && next.rows.length > 0 ? 0 : -1);
-  }, [projectId, query, kindFilter]);
+  }, [projectId, query, kindFilter, page, pageSize]);
 
   const onKeyDown = useCallback((e: { key: string; preventDefault: () => void }) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -758,9 +787,13 @@ function KnowledgeSearchContainer({ projectId }: { projectId: string }) {
       outcome={outcome}
       searching={searching}
       selectedIndex={selectedIndex}
-      onQueryChange={setQuery}
-      onKindChange={setKindFilter}
-      onSearch={() => void runSearch()}
+      page={page}
+      pageSize={pageSize}
+      onPageChange={(p) => { setPage(p); void runSearch(p); }}
+      onPageSizeChange={(size) => { setPageSize(size); setPage(0); void runSearch(0); }}
+      onQueryChange={(v) => { setQuery(v); setPage(0); }}
+      onKindChange={(v) => { setKindFilter(v); setPage(0); }}
+      onSearch={() => { setPage(0); void runSearch(0); }}
       onKeyDown={onKeyDown}
       onSelect={setSelectedIndex}
       onRetry={() => void runSearch()}
@@ -777,25 +810,33 @@ function KnowledgeSearchContainer({ projectId }: { projectId: string }) {
  */
 function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const [entries, setEntries] = useState<RegistryEntryView[] | null>(null);
+  const [entriesTotal, setEntriesTotal] = useState(0);
+  const [entriesPage, setEntriesPage] = useState(0);
+  const [entriesPageSize, setEntriesPageSize] = useState<PagerPageSize>(25);
   const [paths, setPaths] = useState<SkillPathView[] | null>(null);
+  const [pathsTotal, setPathsTotal] = useState(0);
+  const [pathsPage, setPathsPage] = useState(0);
+  const [pathsPageSize, setPathsPageSize] = useState<PagerPageSize>(25);
   const [intakes, setIntakes] = useState<{ id: string; sourceName: string; status: string; licence: string | null; treeDigest: string | null }[]>([]);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [scopes, setScopes] = useState<readonly string[]>([]);
   const [confirming, setConfirming] = useState<RegistryConfirm | null>(null);
   const [activateInputs, setActivateInputs] = useState<{ taskId: string; checkoutPath: string }>({ taskId: '', checkoutPath: '' });
+  const [activateError, setActivateError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const inFlightRef = useRef<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
     const [registry, pathsResult, all] = await Promise.all([
-      listSkillRegistry(),
-      listSkillPaths(),
+      listSkillRegistry({ limit: entriesPageSize, offset: entriesPage * entriesPageSize }),
+      listSkillPaths({ limit: pathsPageSize, offset: pathsPage * pathsPageSize }),
       listSkillIntakes(),
     ]);
-    if (registry.ok) { setEntries(registry.value.rows); setFailure(null); }
+    if (registry.ok) { setEntries(registry.value.rows); setEntriesTotal(registry.value.total); setFailure(null); }
     else { setEntries([]); setFailure(registry.failure); }
-    setPaths(pathsResult.ok ? pathsResult.value.rows : []);
+    if (pathsResult.ok) { setPaths(pathsResult.value.rows); setPathsTotal(pathsResult.value.total); }
+    else setPaths([]);
     const intakesAll = all.ok ? all.value.rows : [];
     setIntakes(intakesAll.map((s) => ({
       id: s.id,
@@ -804,7 +845,7 @@ function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void
       licence: s.licence ?? null,
       treeDigest: null,
     })));
-  }, []);
+  }, [entriesPage, entriesPageSize, pathsPage, pathsPageSize]);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { void sessionScopes().then(setScopes); }, []);
 
@@ -855,13 +896,23 @@ function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void
 
   const onBeginConfirm = useCallback((confirm: RegistryConfirm) => {
     if (confirm.command === 'activate') {
-      // Activate needs a task + checkout; fall back to entry-free
-      // defaults the user sees in the confirm text. The inputs are
-      // collected below before Confirm is enabled.
-      setActivateInputs((prev) => prev);
+      // Activate needs a task + checkout; the modal collects them
+      // before the command can be sent (web-ui-consistency 3.8).
+      setActivateError(null);
     }
     setConfirming(confirm);
   }, []);
+
+  const activateMissing = activateInputs.taskId.trim() === '' || activateInputs.checkoutPath.trim() === '';
+  const submitActivate = useCallback(() => {
+    if (confirming === null || confirming.command !== 'activate') return;
+    if (activateInputs.taskId.trim() === '' || activateInputs.checkoutPath.trim() === '') {
+      setActivateError('Enter both a task id and a checkout path to activate.');
+      return;
+    }
+    setActivateError(null);
+    void confirmCommand(confirming);
+  }, [confirming, activateInputs, confirmCommand]);
 
   return (
     <>
@@ -874,6 +925,16 @@ function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void
         confirming={confirming}
         notice={notice}
         sending={sending}
+        entriesTotal={entriesTotal}
+        entriesPage={entriesPage}
+        entriesPageSize={entriesPageSize}
+        onEntriesPageChange={setEntriesPage}
+        onEntriesPageSizeChange={(size) => { setEntriesPageSize(size); setEntriesPage(0); }}
+        pathsTotal={pathsTotal}
+        pathsPage={pathsPage}
+        pathsPageSize={pathsPageSize}
+        onPathsPageChange={setPathsPage}
+        onPathsPageSizeChange={(size) => { setPathsPageSize(size); setPathsPage(0); }}
         onRetry={() => void reload()}
         onCommand={onBeginConfirm}
         onConfirm={(confirm) => void confirmCommand(confirm)}
@@ -881,16 +942,43 @@ function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void
         onMarkPathVerified={onMarkPathVerified}
       />
       {confirming?.command === 'activate' ? (
-        <section className="panel" aria-label="Activation inputs">
-          <label className="field">
-            <span className="field-label">Task id</span>
-            <input className="kn-input" type="text" value={activateInputs.taskId} onChange={(e) => setActivateInputs((p) => ({ ...p, taskId: e.target.value }))} />
-          </label>
-          <label className="field">
-            <span className="field-label">Checkout path</span>
-            <input className="kn-input" type="text" value={activateInputs.checkoutPath} onChange={(e) => setActivateInputs((p) => ({ ...p, checkoutPath: e.target.value }))} />
-          </label>
-        </section>
+        <ModalDialog
+          labelledBy="registry-activate-title"
+          title="Activate skill"
+          onClose={() => { setConfirming(null); setActivateError(null); }}
+          onSubmit={() => submitActivate()}
+        >
+          <p className="ov-muted">
+            Activate {confirming.entry.name}@{confirming.entry.digest} for a task in a checkout.
+          </p>
+          <Field
+            id="registry-activate-task"
+            label="Task id"
+            required
+            value={activateInputs.taskId}
+            error={activateError !== null && activateInputs.taskId.trim() === '' ? activateError : null}
+            onChange={(value) => setActivateInputs((p) => ({ ...p, taskId: value }))}
+          />
+          <Field
+            id="registry-activate-checkout"
+            label="Checkout path"
+            required
+            value={activateInputs.checkoutPath}
+            error={activateError !== null && activateInputs.checkoutPath.trim() === '' ? activateError : null}
+            onChange={(value) => setActivateInputs((p) => ({ ...p, checkoutPath: value }))}
+          />
+          <div className="kn-actions">
+            <button type="submit" className={btnClass('primary')} disabled={sending || activateMissing} title={activateMissing ? 'Enter both a task id and a checkout path to activate' : undefined}>
+              {sending ? 'Activating…' : 'Activate'}
+            </button>
+            <button type="button" className={btnClass('secondary')} onClick={() => { setConfirming(null); setActivateError(null); }}>
+              Cancel
+            </button>
+          </div>
+          {activateMissing ? (
+            <p className="ov-muted">Enter both a task id and a checkout path to activate.</p>
+          ) : null}
+        </ModalDialog>
       ) : null}
     </>
   );
@@ -1402,13 +1490,18 @@ function RecipesContainer({ onNotice }: { onNotice: (text: string) => void }) {
 }
 
 function AboutView() {
+  // Server-paginated licences (web-ui-consistency 3.12, UF-05): the
+  // pager shows the true filtered total; page turns fetch the next slice.
   const [entries, setEntries] = useState<LicenceEntryView[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<PagerPageSize>(25);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const reload = useCallback(async () => {
-    const result = await getLicences();
-    if (result.ok) { setEntries(result.value.rows); setFailure(null); }
+    const result = await getLicences({ limit: pageSize, offset: page * pageSize });
+    if (result.ok) { setEntries(result.value.rows); setTotal(result.value.total); setFailure(null); }
     else setFailure(result.failure);
-  }, []);
+  }, [page, pageSize]);
   useEffect(() => { void reload(); }, [reload]);
 
   if (failure) {
@@ -1431,9 +1524,9 @@ function AboutView() {
   return (
     <section className="panel" aria-labelledby="about-heading">
       <h2 id="about-heading" className="page-title">About — third-party licences</h2>
-      {entries.length === 0 ? <p className="ov-muted">No third-party components are bundled.</p> : (
+      {entries.length === 0 && total === 0 ? <p className="ov-muted">No third-party components are bundled.</p> : (
         <>
-        <p className="ov-meta">{entries.length} package{entries.length === 1 ? '' : 's'} bundled, with their licences.</p>
+        <p className="ov-meta">{total} package{total === 1 ? '' : 's'} bundled, with their licences.</p>
         <table className="gb-table licences-table">
           <thead>
             <tr><th scope="col">Name</th><th scope="col">Version</th><th scope="col">Licence</th></tr>
@@ -1446,6 +1539,7 @@ function AboutView() {
             ))}
           </tbody>
         </table>
+        <Pager total={total} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0); }} />
         </>
       )}
     </section>

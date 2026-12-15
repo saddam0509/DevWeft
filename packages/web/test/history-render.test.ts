@@ -41,6 +41,25 @@ test('data table lists transitions when shown; empty window says so', SKIP, asyn
   assert.match(empty, /No state changes recorded in this window\./);
 });
 
+test('server-paged table: pager renders when the total overflows the loaded rows (web-ui-consistency 3.15)', SKIP, async () => {
+  const rows = [tr(1, 'task-a', 'ready', 'running', NOW - 1000, 'go')];
+  const paged = await render({
+    ...base,
+    showTable: true,
+    transitions: rows,
+    tableRows: rows,
+    total: 37,
+    page: 0,
+    pageSize: 25,
+    onPageChange: () => {},
+    onPageSizeChange: () => {},
+  });
+  assert.match(paged, /Page 1 of 2/);
+  // No total / no handlers: no pager (the full-window load stands).
+  const unpaged = await render({ ...base, showTable: true, transitions: rows });
+  assert.doesNotMatch(unpaged, /Page 1 of 2/);
+});
+
 test('R-H19: window buttons are quiet status chips; the table toggle is a text button', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/history-view.ts', import.meta.url), 'utf8');

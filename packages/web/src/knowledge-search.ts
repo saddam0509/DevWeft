@@ -36,7 +36,7 @@ export const KNOWLEDGE_NO_INDEX_HINT =
  */
 export function buildKnowledgeSearchPath(
   projectId: string,
-  input: { query: string; kind?: string | undefined; limit?: number | undefined },
+  input: { query: string; kind?: string | undefined; limit?: number | undefined; offset?: number | undefined },
 ): string {
   const params = new URLSearchParams({ q: input.query });
   if (input.kind !== undefined && (KNOWLEDGE_KINDS as readonly string[]).includes(input.kind)) {
@@ -44,6 +44,9 @@ export function buildKnowledgeSearchPath(
   }
   if (input.limit !== undefined && Number.isFinite(input.limit) && input.limit > 0) {
     params.set('limit', String(Math.floor(input.limit)));
+  }
+  if (input.offset !== undefined && Number.isFinite(input.offset) && input.offset > 0) {
+    params.set('offset', String(Math.floor(input.offset)));
   }
   return `/v1/projects/${encodeURIComponent(projectId)}/knowledge/search?${params.toString()}`;
 }
@@ -96,7 +99,7 @@ export function moveSelection(current: number, delta: number, count: number): nu
  * never synced, so "no matches" would be a lie — nothing is indexed.
  */
 export type KnowledgeOutcome =
-  | { kind: 'results'; rows: KnowledgeSearchRow[] }
+  | { kind: 'results'; rows: KnowledgeSearchRow[]; total?: number | undefined }
   | { kind: 'empty' }
   | { kind: 'nothing-indexed' }
   | { kind: 'no-index' }
@@ -112,7 +115,7 @@ function isNoIndexFailure(failure: FailureState): boolean {
 /** Classify one `searchKnowledge` result into the view's explicit state. */
 export function classifyKnowledgeOutcome(
   result:
-    | { ok: true; rows: KnowledgeSearchRow[]; synced?: boolean | undefined }
+    | { ok: true; rows: KnowledgeSearchRow[]; synced?: boolean | undefined; total?: number | undefined }
     | { ok: false; failure: FailureState },
 ): KnowledgeOutcome {
   if (!result.ok) {
@@ -120,7 +123,7 @@ export function classifyKnowledgeOutcome(
       ? { kind: 'no-index' }
       : { kind: 'error', failure: result.failure };
   }
-  if (result.rows.length > 0) return { kind: 'results', rows: result.rows };
+  if (result.rows.length > 0) return { kind: 'results', rows: result.rows, total: result.total };
   // R-K20 F5: only a synced index may claim "No matches"; a project
   // whose index has never synced reads honestly as nothing-indexed.
   return result.synced === false ? { kind: 'nothing-indexed' } : { kind: 'empty' };
@@ -143,7 +146,11 @@ export function searchStateCopy(outcome: KnowledgeOutcome, query: string): { tit
       };
     case 'error':
       return { title: 'Search failed', body: outcome.failure.message };
-    case 'results':
-      return { title: `${outcome.rows.length} result${outcome.rows.length === 1 ? '' : 's'}`, body: '' };
+    case 'results': {
+      // web-ui-consistency 3.15: `total` is the filtered count before
+      // slicing; without it the page length is the honest count.
+      const count = outcome.total ?? outcome.rows.length;
+      return { title: `${count} result${count === 1 ? '' : 's'}`, body: '' };
+    }
   }
 }

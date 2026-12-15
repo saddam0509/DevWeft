@@ -2152,15 +2152,37 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const lease = internals.store.currentLeadershipLease(projectId);
             // Optional ?limit (default 20, hard cap 50); invalid values
             // fall back to the default. Newest first, kept from the tail.
+            // web-ui-consistency 3.15: `historyTotal` is the filtered
+            // count before slicing and `offset` pages newest-first when
+            // explicitly requested, so the Web UI can page handovers
+            // past the default window. No `offset` ⇒ the legacy
+            // newest-N default. Unlike `limit`, a malformed `offset` is
+            // refused (R-U01d review): non-numeric, negative and
+            // fractional values answer 400 bad-request, matching
+            // parsePageParams and the knowledge route.
+            const explicitOffset = url.searchParams.has('offset');
             const limitRaw = Number(url.searchParams.get('limit'));
             const historyLimit = Number.isFinite(limitRaw) && limitRaw >= 1
               ? Math.min(Math.floor(limitRaw), LEADERSHIP_HISTORY_MAX_LIMIT)
               : LEADERSHIP_HISTORY_DEFAULT_LIMIT;
-            const history = internals.store.listEvents({ projectId })
+            const offsetParam = url.searchParams.get('offset');
+            let historyOffset = 0;
+            if (offsetParam !== null && offsetParam !== '') {
+              const parsed = Number(offsetParam);
+              if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+                writeEnvelope(res, 400, 'bad-request', `invalid offset "${offsetParam}"`, redactor);
+                return;
+              }
+              historyOffset = parsed;
+            }
+            const allHistory = internals.store.listEvents({ projectId })
               .filter((e) => LEADERSHIP_HISTORY_KINDS.has(e.kind))
               .map(leadershipHistoryRow)
-              .slice(-historyLimit)
               .reverse();
+            const history = explicitOffset
+              ? allHistory.slice(historyOffset, historyOffset + historyLimit)
+              : allHistory.slice(0, historyLimit);
+            const historyTotal = allHistory.length;
             writeJson(res, 200, {
               projectId,
               candidateIds: config?.candidateIds ?? null,
@@ -2172,6 +2194,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               acquiredAt: lease?.acquiredAt ?? null,
               renewedAt: lease?.renewedAt ?? null,
               history,
+              historyTotal,
             }, redactor);
             return;
           }
@@ -2450,16 +2473,35 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               }
               limit = parsed;
             }
+            // web-ui-consistency 3.15: `offset` + `{rows, total}` join the
+            // shared contract (UF-05). `total` counts the kind-filtered
+            // set before slicing; `results` stays for older clients.
+            const offsetRaw = url.searchParams.get('offset');
+            let offset = 0;
+            if (offsetRaw !== null && offsetRaw !== '') {
+              const parsed = Number(offsetRaw);
+              if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+                writeEnvelope(res, 400, 'bad-request', `invalid offset "${offsetRaw}"`, redactor);
+                return;
+              }
+              offset = parsed;
+            }
             const projectId = decodeURIComponent(params.id as string);
             try {
               // The port has no kind parameter: fetch its maximum, filter,
-              // then slice to the normalised bound (design.md).
-              const wanted = kind === null ? limit : KNOWLEDGE_PORT_MAX;
+              // then slice to the normalised bound (design.md). The
+              // port's bound is 100, so the total can only count the
+              // top-100 matches — the contract's best bound. Fetching
+              // anything smaller would undercount `total` on later pages.
+              const wanted = KNOWLEDGE_PORT_MAX;
               const rows = internals.knowledge.search({ projectId, query: q, limit: wanted });
               const filtered = kind === null ? rows : rows.filter((r) => r.kind === kind);
-              const bounded = limit === undefined
-                ? filtered.slice(0, 10)
-                : filtered.slice(0, Math.min(Math.max(Math.floor(limit), 0), KNOWLEDGE_PORT_MAX));
+              const pageSize = limit === undefined
+                ? 10
+                : Math.min(Math.max(Math.floor(limit), 0), KNOWLEDGE_PORT_MAX);
+              const view = filtered
+                .slice(offset, offset + pageSize)
+                .map((r) => ({ path: r.path, kind: r.kind, snippet: r.snippet, score: r.score }));
               writeJson(res, 200, {
                 projectId,
                 source: 'data',
@@ -2467,8 +2509,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
                 // reports synced:false so surfaces never claim "No matches"
                 // for an index that was never built.
                 synced: internals.knowledge.synced?.(projectId) ?? true,
-                documents: internals.knowledge.documentCount?.(projectId) ?? bounded.length,
-                results: bounded.map((r) => ({ path: r.path, kind: r.kind, snippet: r.snippet, score: r.score })),
+                documents: internals.knowledge.documentCount?.(projectId) ?? view.length,
+                results: view,
+                rows: view,
+                total: filtered.length,
               }, redactor);
             } catch {
               writeEnvelope(res, 503, 'knowledge-unavailable', 'knowledge index unavailable; a rebuild may be needed', redactor);

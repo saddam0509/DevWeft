@@ -99,6 +99,13 @@ test('GET /v1/history honours since and limit; requires project and a token', as
     assert.equal((lim.json.rows as unknown[]).length, 1);
     // A cut keeps the newest transitions, so a busy project still shows its current state.
     assert.equal((lim.json.rows as Array<{ to: string }>)[0]?.to, 'awaiting-review');
+    // web-ui-consistency 3.15: an explicit offset=0 is a page request:
+    // oldest-first first page, with the true total.
+    const page0 = await request(f.port, 'GET', '/v1/history?project=p1&limit=1&offset=0', f.token);
+    assert.equal(page0.status, 200);
+    assert.equal((page0.json.rows as unknown[]).length, 1);
+    assert.equal((page0.json.rows as Array<{ to: string }>)[0]?.to, 'running');
+    assert.equal(page0.json.total, 2);
     const none = await request(f.port, 'GET', '/v1/history', f.token);
     assert.equal(none.status, 400);
     const unauth = await request(f.port, 'GET', '/v1/history?project=p1');

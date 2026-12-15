@@ -22,6 +22,8 @@ import {
   type PluginIntakeView,
 } from './plugins.ts';
 import { canDecidePlugins } from './plugin-scope.ts';
+import { btnClass } from './primitives-view.ts';
+import { Pager, type PagerPageSize } from './pager.ts';
 
 export interface PluginsViewProps {
   plugins: PluginIntakeView[] | null;
@@ -35,6 +37,13 @@ export interface PluginsViewProps {
   /** rapid repeats cannot fire a second request (M8-03 final review).  */
   sending?: boolean;
   notice?: string | null;
+  /** Server-paged list (web-ui-consistency 3.15): the pager shows only
+   *  when the filtered total overflows the loaded window. */
+  total?: number;
+  page?: number;
+  pageSize?: PagerPageSize;
+  onPageChange?: ((page: number) => void) | undefined;
+  onPageSizeChange?: ((size: PagerPageSize) => void) | undefined;
   onRetry?: () => void;
   onSelect?: (id: string) => void;
   onApprove?: (id: string) => void;
@@ -54,7 +63,7 @@ function failurePanel(failure: FailureState, onRetry?: () => void): ReactElement
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable && onRetry) {
-    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
   }
   return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
 }
@@ -93,11 +102,11 @@ function pluginDetail(
     children.push(h('ul', { key: 'findings', className: 'plugin-findings' }, detail.findings.map((f, i) => h('li', { key: i }, findingLine(f)))));
   }
   if (allowed && !isConfirming && canDecidePlugin(detail)) {
-    children.push(h('button', { key: 'approve', type: 'button', onClick: () => handlers.onApprove?.(detail.id) }, `Approve ${detail.id}`));
-    children.push(h('button', { key: 'reject', type: 'button', onClick: () => handlers.onReject?.(detail.id) }, `Reject ${detail.id}`));
+    children.push(h('button', { key: 'approve', type: 'button', className: btnClass('secondary'), onClick: () => handlers.onApprove?.(detail.id) }, `Approve ${detail.id}`));
+    children.push(h('button', { key: 'reject', type: 'button', className: btnClass('secondary'), onClick: () => handlers.onReject?.(detail.id) }, `Reject ${detail.id}`));
   }
   if (allowed && !isConfirming && canRevokePlugin(detail)) {
-    children.push(h('button', { key: 'revoke', type: 'button', onClick: () => handlers.onRevoke?.(detail.id) }, `Revoke ${detail.id}`));
+    children.push(h('button', { key: 'revoke', type: 'button', className: btnClass('secondary'), onClick: () => handlers.onRevoke?.(detail.id) }, `Revoke ${detail.id}`));
   }
   if (allowed && isConfirming && confirming !== null) {
     const confirmChildren: ReactNode[] = [
@@ -112,8 +121,8 @@ function pluginDetail(
       );
     }
     const command = confirming.command;
-    confirmChildren.push(h('button', { key: 'confirm', type: 'button', autoFocus: !needsAck, disabled: confirmDisabled, onClick: () => handlers.onConfirm?.(detail.id, command) }, 'Confirm'));
-    confirmChildren.push(h('button', { key: 'cancel', type: 'button', onClick: () => handlers.onCancel?.() }, 'Cancel'));
+    confirmChildren.push(h('button', { key: 'confirm', type: 'button', className: btnClass('primary'), autoFocus: !needsAck, disabled: confirmDisabled, onClick: () => handlers.onConfirm?.(detail.id, command) }, 'Confirm'));
+    confirmChildren.push(h('button', { key: 'cancel', type: 'button', className: btnClass('secondary'), onClick: () => handlers.onCancel?.() }, 'Cancel'));
     children.push(h('span', { key: 'confirm-row' }, confirmChildren));
   }
   return h('div', { className: 'plugin-detail' }, children);
@@ -130,6 +139,11 @@ export function PluginsView(props: PluginsViewProps): ReactElement {
     acknowledged = false,
     sending = false,
     notice = null,
+    total,
+    page = 0,
+    pageSize = 25,
+    onPageChange,
+    onPageSizeChange,
     onRetry,
     onSelect,
     onApprove,
@@ -151,7 +165,7 @@ export function PluginsView(props: PluginsViewProps): ReactElement {
   const body: ReactNode[] = [];
   if (notice) body.push(h('p', { key: 'notice', role: 'status' }, notice));
   if (!allowed) body.push(h('p', { key: 'scope-note' }, 'Your session cannot decide plugins (needs local scope). Items are shown for review only.'));
-  if (plugins.length === 0) {
+  if (plugins.length === 0 && (total ?? 0) === 0) {
     body.push(h('div', { key: 'empty', className: 'gb-empty', role: 'status' },
       h('p', null, 'No plugin intakes recorded.'),
       h('p', { className: 'ov-muted' }, 'A plugin appears here when it is submitted for intake; it runs only after you approve it.')));
@@ -162,12 +176,12 @@ export function PluginsView(props: PluginsViewProps): ReactElement {
       const rowChildren: ReactNode[] = [
         h('span', { key: 'row' }, pluginRowText(p)),
         ' ',
-        h('button', { key: 'details', type: 'button', onClick: () => onSelect?.(p.id), 'aria-label': `Details for ${p.id}` }, 'Details'),
+        h('button', { key: 'details', type: 'button', className: btnClass('secondary'), onClick: () => onSelect?.(p.id), 'aria-label': `Details for ${p.id}` }, 'Details'),
       ];
       if (detailFailure) {
         const failureChildren: ReactNode[] = [h('span', { key: 'msg', role: 'status' }, ` ${detailFailure.message}`)];
         if (detailFailure.retryable && onRetry) {
-          failureChildren.push(h('button', { key: 'retry', type: 'button', onClick: onRetry }, 'Retry'));
+          failureChildren.push(h('button', { key: 'retry', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
         }
         rowChildren.push(h('span', { key: 'detail-failure' }, failureChildren));
       }
@@ -176,6 +190,17 @@ export function PluginsView(props: PluginsViewProps): ReactElement {
       }
       return h('li', { key: p.id }, rowChildren);
     })));
+    if (total !== undefined && total > plugins.length && onPageChange && onPageSizeChange) {
+      body.push(h(Pager, {
+        key: 'pager',
+        total,
+        page,
+        pageSize,
+        onPageChange,
+        onPageSizeChange,
+        busy: sending,
+      }));
+    }
   }
   return h('section', { className: 'panel', 'aria-labelledby': 'plugins-heading' },
     h('h2', { id: 'plugins-heading', className: 'page-title' }, 'Plugins'),

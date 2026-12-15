@@ -44,6 +44,7 @@ import {
   type ArchitectPreviewWire, type LeadershipWire,
 } from './leadership-model.ts';
 import { LeadershipView } from './leadership-view.ts';
+import type { PagerPageSize } from './pager.ts';
 import { canApprove } from './scope.ts';
 import { captureReturnFocus, deferredRestoreReturnFocus } from './focus-return.ts';
 
@@ -499,7 +500,27 @@ export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId
   const [windowMs, setWindowMs] = useState(24 * 3600_000);
   const [history, setHistory] = useState<HistoryTransition[] | null>(null);
   const [historyFailure, setHistoryFailure] = useState<FailureState | null>(null);
+  // Server-paged data table (web-ui-consistency 3.15): the timeline
+  // keeps the full-window load; the table pages via `offset` (explicit
+  // `offset=0` included) against the filtered total.
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [tablePage, setTablePage] = useState(0);
+  const [tablePageSize, setTablePageSize] = useState<PagerPageSize>(25);
+  const [pagedTransitions, setPagedTransitions] = useState<HistoryTransition[] | null>(null);
+  const [pagedFailure, setPagedFailure] = useState<FailureState | null>(null);
   const inFlight = useRef(false);
+
+  const loadTablePage = useCallback(async (page: number, size: PagerPageSize) => {
+    if (projectId === '') return;
+    const result = await loadHistory(projectId, Date.now() - windowMs, size, page * size);
+    if (result.ok) {
+      setPagedTransitions(result.transitions);
+      setPagedFailure(null);
+      setHistoryTotal(result.total);
+    } else {
+      setPagedFailure(result.failure);
+    }
+  }, [projectId, windowMs]);
 
   const reload = useCallback(async () => {
     if (inFlight.current) return;
@@ -510,7 +531,7 @@ export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId
         projectId === '' ? Promise.resolve(null) : loadHistory(projectId, Date.now() - windowMs),
       ]);
       if (hist !== null) {
-        if (hist.ok) { setHistory(hist.transitions); setHistoryFailure(null); } else setHistoryFailure(hist.failure);
+        if (hist.ok) { setHistory(hist.transitions); setHistoryTotal(hist.total); setHistoryFailure(null); } else setHistoryFailure(hist.failure);
       }
       // Fixture dashboards carry no real lease: never present them as one.
       if (dash.ok) {
@@ -557,7 +578,21 @@ export function AgentsPage({ onOpenTask, projectId = '' }: { onOpenTask: (taskId
       onRetry={() => { void reload(); }}
       onOpenTask={onOpenTask}
       leadership={<LeadershipSection projectId={projectId} now={now} />}
-      history={<HistoryPanel projectId={projectId} transitions={history} failure={historyFailure} now={now} windowMs={windowMs} onWindow={(ms) => { if (ms !== windowMs) { setHistory(null); setWindowMs(ms); } }} onOpenTask={onOpenTask} />}
+      history={<HistoryPanel
+        projectId={projectId}
+        transitions={history}
+        failure={pagedFailure ?? historyFailure}
+        now={now}
+        windowMs={windowMs}
+        onWindow={(ms) => { if (ms !== windowMs) { setHistory(null); setPagedTransitions(null); setPagedFailure(null); setTablePage(0); setWindowMs(ms); } }}
+        onOpenTask={onOpenTask}
+        tableRows={pagedTransitions ?? undefined}
+        total={historyTotal}
+        page={tablePage}
+        pageSize={tablePageSize}
+        onPageChange={(p) => { setTablePage(p); void loadTablePage(p, tablePageSize); }}
+        onPageSizeChange={(size) => { setTablePageSize(size); setTablePage(0); void loadTablePage(0, size); }}
+      />}
     />
   );
 }
@@ -580,6 +615,9 @@ function LeadershipSection({ projectId, now }: { projectId: string; now: number 
   const [confirming, setConfirming] = useState(false);
   const [saveFailure, setSaveFailure] = useState<{ message: string } | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  // Server-paged handover history (web-ui-consistency 3.15).
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyPageSize, setHistoryPageSize] = useState<PagerPageSize>(25);
   const saveInFlightRef = useRef(false);
   // R-N12 (RD-03/WD-17): the editor and its save-confirm replace the
   // focused opener (Edit / Save order); capture it on open and
@@ -597,7 +635,10 @@ function LeadershipSection({ projectId, now }: { projectId: string; now: number 
 
   const reload = useCallback(async () => {
     if (projectId === '') { setData(null); return; }
-    const [lead, models, roles] = await Promise.all([getLeadership(projectId), listModels(), getRolesPreview()]);
+    const [lead, models, roles] = await Promise.all([
+      getLeadership(projectId, { limit: historyPageSize, offset: historyPage * historyPageSize }),
+      listModels(), getRolesPreview(),
+    ]);
     if (lead.ok) { setData(lead.value); setFailure(null); }
     else { setFailure(lead.failure); }
     if (models.ok) setPoolModels(models.value);
@@ -605,7 +646,7 @@ function LeadershipSection({ projectId, now }: { projectId: string; now: number 
       const arch = roles.value.roles.find((r) => r.role === 'architect');
       setPreview(arch ? { role: 'architect', active: arch.active, reason: arch.reason, fallbacks: arch.fallbacks } : null);
     }
-  }, [projectId]);
+  }, [projectId, historyPage, historyPageSize]);
 
   useEffect(() => { void reload(); }, [reload]);
 
@@ -649,6 +690,10 @@ function LeadershipSection({ projectId, now }: { projectId: string; now: number 
       savedNotice={savedNotice}
       preview={preview}
       projectId={projectId}
+      historyPage={historyPage}
+      historyPageSize={historyPageSize}
+      onHistoryPageChange={(p) => setHistoryPage(p)}
+      onHistoryPageSizeChange={(size) => { setHistoryPageSize(size); setHistoryPage(0); }}
       onRetry={() => void reload()}
       onEdit={() => {
         returnRef.current = captureReturnFocus(document as never);

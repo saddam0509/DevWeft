@@ -1,0 +1,58 @@
+{
+  "home": "<seeded tmp home>",
+  "results": [
+    {
+      "id": "boot",
+      "status": "PASS",
+      "detail": "url=http://127.0.0.1:44081/ title=DevWeft"
+    },
+    {
+      "id": "landing-content",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | / | demo-alpha | ● Connected | Search / commands | ⌘K | Shortcut: slash for global search, or Control or Command plus K for the palette | Light"
+    },
+    {
+      "id": "keyboard-tab-sample",
+      "status": "PASS",
+      "detail": "a:Skip to main content | button:Project: demo-alpha | button:Search everything (slash) or open comman | button:Switch to light theme | button:Overview | button:Projects | button:Tasks & reviews | button:Agents | button:Providers | button:Knowledge | button:Activity | button:Settings"
+    },
+    {
+      "id": "slash-palette",
+      "status": "PASS",
+      "detail": "dialogOrSearch=true"
+    },
+    {
+      "id": "palette-highlight-about",
+      "status": "PASS",
+      "detail": "highlighted=\"AboutSettings / About\""
+    },
+    {
+      "id": "palette-navigates-about",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | / | demo-alpha | ● Connected | Search / commands | ⌘K | Shortcut: slash for global search, or Control or Command plus K for the palette | Light"
+    },
+    {
+      "id": "licences-pager-present",
+      "status": "PASS",
+      "detail": "next=true select=true indicator=Page 1 of 5"
+    },
+    {
+      "id": "licences-pager-next",
+      "status": "PASS",
+      "detail": "Page 1 of 5 -> Page 2 of 5"
+    },
+    {
+      "id": "mobile-390",
+      "status": "PASS",
+      "detail": "Skip to main content | DevWeft | / | demo-alpha | Setup | General | Security | Device | Local models | About |  | SETTINGS / ABOUT |  | About — third-party licences |  | 118 packages bundled"
+    },
+    {
+      "id": "controls-keyboard-reachable",
+      "status": "PASS",
+      "detail": "visible=17 unreachable=0 "
+    }
+  ],
+  "consoleMsgs": [],
+  "pageErrors": [],
+  "failedReqs": []
+}

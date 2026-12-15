@@ -8,7 +8,7 @@
 - [x] 1.1 Mission pack schema and loader: refuse unknown checks/schema, path escapes, oversized and executable files (tests, including QA-05)
 - [x] 1.2 Registered checks: openspec-valid, git-has-commit, git-remote-has-commit, tests-pass, file-exists, url-responds, learner-confirms (tests with stubbed git, fs and HTTP)
 - [x] 1.3 Progress in the existing Store: states, version pin, needs-revision propagation, restart resume, reset (tests: QA-02, QA-03)
-- [ ] 1.4 API routes through existing admission and project authorisation (test: QA-24)
+- [x] 1.4 API routes through existing admission and project authorisation (test: QA-24) — `packages/devweft/src/api/mission-progress.test.ts` (6 tests): enrol/read/start/verify/complete round-trip; cross-project + unregistered-project 404 fail-closed; bad token/Host/Origin refused at `admit()`; real remote-session read allowed, write 403 (local scope); unknown mission/chapter 404, invalid transition 409; unwired seam 501, unverified check fails closed. Seam precedent: structural `MissionProgressApiSeam` in api (no learning import); `createMissionProgressSeam` in `learning/missions-api.ts` (serve binds it — `cli/serve.ts` was outside this task's allowed files, so live wiring is a follow-up for the architect)
 
 ## 2. Research and mentor
 

@@ -226,6 +226,33 @@ export interface CompanionsSeam {
 }
 
 /**
+ * Injected mission-progress seam (learning-paths task 1.4, DW-026, QA-24;
+ * ADR-017/018/028): serve binds `createMissionProgressSeam` (learning
+ * module) through `createApiServer` options. The api module never imports
+ * the learning module and holds no mission semantics — admission
+ * (loopback Host/Origin/bearer + route scope) runs before this call, and
+ * the seam owns project authorisation + progress refusals, mapping them
+ * onto `{status, body}` with the shared error envelope. Absent ⇒ routes
+ * answer 501 like other unwired seams; a throwing seam ⇒ 503.
+ */
+export interface MissionProgressRequest {
+  action: 'read' | 'enrol' | 'start' | 'block' | 'verify' | 'complete' | 'reopen' | 'reset';
+  projectId: string;
+  missionId: string;
+  chapterId?: string | undefined;
+  body: unknown;
+}
+
+export interface MissionProgressResult {
+  status: number;
+  body: unknown;
+}
+
+export interface MissionProgressApiSeam {
+  handle(request: MissionProgressRequest): Promise<MissionProgressResult>;
+}
+
+/**
  * Injected licences view (M5-02, DW-001; ADR-028): serve passes a reader
  * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
  * `devweft about --licences`) through `createApiServer` options. Absent
@@ -459,7 +486,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance';
 }
 
 const ROUTES: readonly Route[] = [
@@ -607,6 +634,21 @@ const ROUTES: readonly Route[] = [
   // privileged-principal check and stores the labelled record as an event.
   { method: 'GET', segments: ['v1', 'learning', 'project', ':projectId', 'aids'], scope: 'read', kind: 'learning-aids' },
   { method: 'GET', segments: ['v1', 'learning', 'explanations'], scope: 'read', kind: 'learning-explanations' },
+  // Mission progress (learning-paths task 1.4, DW-026, QA-24; ADR-017/018/
+  // 028): read is read-scope; every mutation is local-scope (admission
+  // strips `local` from remote principals, so a paired remote session can
+  // never mutate progress). All delegate to the injected seam — the api
+  // module holds no mission semantics; project authorisation lives in the
+  // seam (fail-closed 404 for unregistered projects). Literal segments
+  // (`progress`, `enrol`, chapter actions) keep the param routes exact.
+  { method: 'GET', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'progress'], scope: 'read', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'enrol'], scope: 'local', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'start'], scope: 'local', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'block'], scope: 'local', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'verify'], scope: 'local', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'complete'], scope: 'local', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'chapters', ':chapterId', 'reopen'], scope: 'local', kind: 'mission-progress' },
+  { method: 'POST', segments: ['v1', 'learning', 'projects', ':projectId', 'missions', ':missionId', 'reset'], scope: 'local', kind: 'mission-progress' },
   { method: 'POST', segments: ['v1', 'learning', 'tasks', ':taskId', 'explain'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'projects', ':id', 'leadership'], scope: 'local', kind: 'command' },
   // Git remotes (ADR-028; M4-01): reads are read-scope and served from the
@@ -971,6 +1013,8 @@ interface ApiInternals {
   specSync?: SpecSyncSeam | undefined;
   /** Injected design-companions seam (R-P01d); absent ⇒ companions routes answer 501. */
   companions?: CompanionsSeam | undefined;
+  /** Injected mission-progress seam (learning-paths 1.4); absent ⇒ mission routes answer 501. */
+  missionProgress?: MissionProgressApiSeam | undefined;
   /** Injected doctor seam (m12-tui-setup-web-settings-doctor, DW-002/DW-023/DW-024; ADR-018/032/035); absent ⇒ route answers 501. */
   doctor?: DoctorSeam | undefined;
   /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
@@ -1313,7 +1357,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1349,6 +1393,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     taskDiff: options.taskDiff,
     projectFiles: options.projectFiles,
     companions: options.companions,
+    missionProgress: options.missionProgress,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -3118,6 +3163,49 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const explPage = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
             if (!explPage.ok) { writePageRefusal(res, explPage, redactor); return; }
             writeJson(res, 200, { taskId, label: 'generated', source: 'data', ...paginate(rows, explPage.limit, explPage.offset) }, redactor);
+            return;
+          }
+          case 'mission-progress': {
+            // Mission progress (learning-paths task 1.4, DW-026, QA-24;
+            // ADR-017/018/028): admission (Host/Origin/credential/scope)
+            // already ran; reads are read-scope, mutations local-scope.
+            // Delegated to the injected seam — project authorisation and
+            // progress refusals live there (fail-closed 404). Unwired ⇒
+            // 501; a throwing seam ⇒ 503. No command runs from the body:
+            // verify params are validated data for the registered checks.
+            if (!internals.missionProgress) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const projectId = decodeURIComponent(params.projectId as string);
+            const missionId = decodeURIComponent(params.missionId as string);
+            const actionSegment = segments[segments.length - 1] as string;
+            const action = actionSegment === 'progress' ? 'read' : actionSegment;
+            let body: unknown = null;
+            if (method !== 'GET') {
+              const raw = await readBody(req);
+              if (raw.trim() !== '') {
+                try {
+                  body = JSON.parse(raw) as unknown;
+                } catch {
+                  writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                  return;
+                }
+              }
+            }
+            try {
+              const result = await internals.missionProgress.handle({
+                action: action as MissionProgressRequest['action'],
+                projectId,
+                missionId,
+                ...(params.chapterId !== undefined ? { chapterId: decodeURIComponent(params.chapterId) } : {}),
+                body,
+              });
+              const status = Number.isInteger(result.status) && result.status >= 100 && result.status <= 599 ? result.status : 200;
+              writeJson(res, status, result.body ?? {}, redactor);
+            } catch {
+              writeEnvelope(res, 503, 'mission-progress-unavailable', 'mission progress view unavailable', redactor);
+            }
             return;
           }
           case 'events': {

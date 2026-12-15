@@ -85,6 +85,16 @@ export type {
 // Mission progress in the Store (learning-paths task 1.3, DW-026; ADR-017):
 // states, version pin, needs-revision propagation, restart resume, reset.
 export { CHAPTER_STATES, createMissionProgress } from './progress.ts';
+// Mission-progress API seam (learning-paths task 1.4, DW-026; ADR-018):
+// admitted routes over the progress port; project authorisation fail-closed
+// (QA-24). Serve binds the seam structurally into the api server.
+export { handleMissionProgressRoute, createMissionProgressSeam } from './missions-api.ts';
+export type {
+  MissionProgressSeamDeps,
+  MissionProgressApiSeam,
+  MissionProgressRequest,
+  MissionProgressResult,
+} from './missions-api.ts';
 export type {
   ChapterState,
   ChapterProgress,

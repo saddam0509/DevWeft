@@ -1,5 +1,6 @@
 // Integration contract (M14 task 6.1; DW-001/DW-003/DW-024;
-// ADR-019/028/035): the eight hash routes stay wired end-to-end
+// ADR-019/028/035; website-v2-story 1.1): the eight v2 hash routes
+// stay wired end-to-end
 // (Nav labels -> App components -> page markers), every external
 // href in website source is an absolute GitHub URL on the integrated
 // ref (hash/asset hrefs are the only internal exceptions), no
@@ -32,15 +33,17 @@ function walk(dir: string): string[] {
   return out;
 }
 
+// website-v2-story 1.1: v2 IA. Retired routes redirect (router-core);
+// kept unrouted pages are asserted by their own contracts.
 const ROUTES = [
   ['home', '/', 'Home', 'src/pages/Home.tsx'],
+  ['product-tour', '/product-tour', 'Product tour', 'src/pages/ProductTour.tsx'],
   ['how-it-works', '/how-it-works', 'How it works', 'src/pages/HowItWorks.tsx'],
-  ['audiences', '/audiences', 'Audiences', 'src/pages/Audiences.tsx'],
-  ['architecture', '/architecture', 'Architecture', 'src/pages/Architecture.tsx'],
-  ['providers', '/providers', 'Providers', 'src/pages/Providers.tsx'],
-  ['platforms', '/platforms', 'Platforms', 'src/pages/Platforms.tsx'],
-  ['open-source', '/open-source', 'Open source', 'src/pages/OpenSource.tsx'],
+  ['for-students', '/for-students', 'For students', 'src/pages/ForStudents.tsx'],
+  ['for-professionals', '/for-professionals', 'For professionals', 'src/pages/ForProfessionals.tsx'],
+  ['security-and-honesty', '/security-and-honesty', 'Security &amp; honesty', 'src/pages/SecurityAndHonesty.tsx'],
   ['get-started', '/get-started', 'Get started', 'src/pages/GetStarted.tsx'],
+  ['open-source', '/open-source', 'Open source', 'src/pages/OpenSource.tsx'],
 ] as const;
 
 const GITHUB_PREFIX = /^https:\/\/github\.com\/saddam0509\/DevWeft(?:\/|$)/;

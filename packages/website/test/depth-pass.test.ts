@@ -32,22 +32,19 @@ const README_URL = 'https://github.com/saddam0509/DevWeft/blob/docs/foundation/R
 const FIRST_10_URL =
   'https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md';
 
-// DESIGN.md / design.md moment ids for the seven explainer routes.
+// DESIGN.md / design.md moment ids for the routed explainer
+// pages. website-v2-story 1.1 retired Audiences/Architecture/
+// Providers/Platforms as routes (pages kept on disk, unrouted, so
+// their assertions below read the kept files directly); the
+// routed pages check their moments here.
 const EXPLOINER_MOMENTS: Record<string, string> = {
   'src/pages/HowItWorks.tsx': 'pinned-chapters',
-  'src/pages/Audiences.tsx': 'audience-rail',
-  'src/pages/Architecture.tsx': 'hub-pulse',
-  'src/pages/Providers.tsx': 'lane-focus',
-  'src/pages/Platforms.tsx': 'os-matrix',
   'src/pages/OpenSource.tsx': 'licence-reveal',
   'src/pages/GetStarted.tsx': 'cta-enter',
 };
 
-// Pages owned by this task (M16-04): moments must be strict here.
-// Sibling pages (Home/How/Arch workers) may land separately, so
-// their moments are asserted as present-or-pending below rather
-// than failing this suite before those workers merge.
-const OWN_PAGES = new Set(['src/pages/Platforms.tsx', 'src/pages/OpenSource.tsx', 'src/pages/GetStarted.tsx']);
+// All routed pages listed here must carry their moment.
+const OWN_PAGES = new Set(['src/pages/HowItWorks.tsx', 'src/pages/OpenSource.tsx', 'src/pages/GetStarted.tsx']);
 
 test('M16: at least six product PNGs on disk, each listed in assets.ts', () => {
   const productDir = join(pkgDir, 'public/product');
@@ -120,7 +117,10 @@ test('M16: reduced-motion block forces animation:none', () => {
   assert.match(block, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*animation: none/);
 });
 
-test('M16: Platforms keeps Windows L0 honesty with os-matrix moment', () => {
+test('M16: Platforms content keeps Windows L0 honesty (kept unrouted page)', () => {
+  // website-v2-story 1.1 retires /platforms (redirecting to the
+  // how-it-works anchor + security page); the page file stays on
+  // disk with its honesty copy intact.
   const page = read('src/pages/Platforms.tsx');
   assert.match(page, /data-moment="os-matrix"/);
   assert.match(page, /Windows L0 disclosure/);

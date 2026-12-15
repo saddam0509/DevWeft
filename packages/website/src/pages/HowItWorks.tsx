@@ -74,6 +74,9 @@ function jumpToStep(id: string) {
 export function HowItWorks() {
   return (
     <section className="page wrap how-it-works" data-page-id="how-it-works" data-moment="pinned-chapters" aria-labelledby="page-title">
+      <a id="architecture" tabIndex={-1} aria-hidden="true" />
+      <a id="providers" tabIndex={-1} aria-hidden="true" />
+      <a id="platforms" tabIndex={-1} aria-hidden="true" />
       <h1 id="page-title" tabIndex={-1}>
         How it works
       </h1>

@@ -1,8 +1,12 @@
-// Hand-rolled hash router (M14 task 1.3; design D1, ADR-028).
-// No react-router: routes are `#/…` so any static host serving only
-// index.html can host the site without rewrite rules.
+// Hand-rolled hash router (M14 task 1.3; design D1, ADR-028;
+// website-v2-story task 1.1: retired routes redirect via
+// router-core). No react-router: routes are `#/…` so any static host
+// serving only index.html can host the site without rewrite rules.
 import { useEffect, useState } from 'react';
 import type { ComponentType } from 'react';
+import { parseHash, redirectForPath, routePathOf } from './router-core.ts';
+
+export { parseHash, redirectForPath, routePathOf } from './router-core.ts';
 
 export interface RouteDef {
   /** Stable id asserted by tests and used as the page landmark label. */
@@ -16,25 +20,30 @@ export interface RouteDef {
   component: ComponentType;
 }
 
-const FALLBACK_PATH = '/';
-
-/** Normalise a raw `location.hash` (`#/how-it-works`) to a route path. */
-export function parseHash(hash: string): string {
-  const raw = hash.startsWith('#') ? hash.slice(1) : hash;
-  if (raw === '' || raw === '/') return FALLBACK_PATH;
-  const withSlash = raw.startsWith('/') ? raw : `/${raw}`;
-  // Strip a trailing slash (except root) so `#/providers/` still matches.
-  return withSlash.length > 1 && withSlash.endsWith('/')
-    ? withSlash.slice(0, -1)
-    : withSlash;
+export function routeForPath(path: string, routes: readonly RouteDef[]): RouteDef {
+  const basePath = routePathOf(path);
+  return routes.find((route) => route.path === basePath) ?? routes[0]!;
 }
 
-export function routeForPath(path: string, routes: readonly RouteDef[]): RouteDef {
-  return routes.find((route) => route.path === path) ?? routes[0]!;
+export function routePathForCurrentHash(): string {
+  return routePathOf(parseHash(window.location.hash));
 }
 
 export function useHashRoute(routes: readonly RouteDef[]): RouteDef {
   const [path, setPath] = useState(() => parseHash(window.location.hash));
+
+  // Retired routes (website-v2-story task 1.1) rewrite the address
+  // bar to their mapped target without a jump: `replaceState` plus
+  // the re-parsed hash update state, so the old path never renders
+  // and Back leaves the site rather than looping on the redirect.
+  useEffect(() => {
+    const target = redirectForPath(path);
+    if (target === undefined) return;
+    const base = target.split('#', 2)[0] ?? target;
+    window.history.replaceState(null, '', `#${target}`);
+    void window.location.hash;
+    setPath(base);
+  }, [path]);
 
   useEffect(() => {
     const onHashChange = () => {

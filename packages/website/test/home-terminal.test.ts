@@ -78,7 +78,8 @@ test('home hero follows the brand guide: eyebrow, accent line, flow panel, scree
   assert.match(css, /\.hero-center[^{]*\{[^}]*text-align:\s*center/);
   assert.match(css, /radial-gradient\(/);
   const nav = read('src/components/Nav.tsx');
-  assert.match(nav, /<span className="brand-name">Dev<span className="brand-weft">Weft<\/span><\/span>/);
+  assert.match(nav, /<BrandIcon\b/);
+  assert.match(nav, /<Wordmark\s*\/>/);
   assert.doesNotMatch(css, /\.nav-links a \{[^}]*font-family: var\(--font-mono\)/);
 });
 

@@ -4,9 +4,9 @@
 
 ## 1. Foundation (one worker)
 
-- [ ] 1.1 Route map and redirects (`packages/website/src/router*`, pages). Test: every new route renders; every retired route redirects.
-- [ ] 1.2 Brand header: R-H20 icon + `<Wordmark/>`, glass nav, theme toggle (`components/Nav*`). Test: wordmark contrast in both themes.
-- [ ] 1.3 Motion utilities: tokens incl. `story`, in-view pause controller, reduced-motion static mode (`src/motion*`). Test: reduced motion → durations 0; hidden → paused.
+- [x] 1.1 Route map and redirects (`packages/website/src/router*`, pages). Test: every new route renders; every retired route redirects.
+- [x] 1.2 Brand header: R-H20 icon + `<Wordmark/>`, glass nav, theme toggle (`components/Nav*`). Test: wordmark contrast in both themes.
+- [x] 1.3 Motion utilities: tokens incl. `story`, in-view pause controller, reduced-motion static mode (`src/motion*`). Test: reduced motion → durations 0; hidden → paused.
 
 ## 2. Story home (one worker)
 

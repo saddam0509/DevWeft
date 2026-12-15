@@ -37,8 +37,13 @@ ADR-033, ADR-035, ADR-041.
   steps (logs → reproduce → isolate → fix → regression), failed-before/passed-after ordering
   rule; verify unit tests cover AC-24, the missing-failure-evidence refusal and the
   `challenge` no-reveal-without-attempt rule, all against a temporary Store and lab copy
-- [ ] 2.2 Hint discipline per assistance level incl. `independent` (zero provider calls,
-  deterministic checks only); verify tests with a counting fake model
+- [x] 2.2 Hint discipline per assistance level incl. `independent` (zero provider calls,
+  deterministic checks only); verify tests with a counting fake model — `debug-hints.ts`
+  over the 2.1 lifecycle + settled assistance/mentor seams: per-level policy derived from
+  `policyFor` (`debugHintPolicyFor`), pre-model `independent` refusal + scripted
+  deterministic hints, `challenge` walkthrough withheld until a recorded attempt (2.1
+  no-reveal rule); 8 scenarios green incl. counting-fake zero-call proofs at `independent`
+  and the full lab completing on deterministic checks only
 
 ## 3. Architecture Lab (implementation)
 

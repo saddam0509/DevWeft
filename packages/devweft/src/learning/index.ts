@@ -82,3 +82,16 @@ export type {
   FixtureCostReport,
   ApartmentFixturePack,
 } from './apartment-fixtures.ts';
+// Mission progress in the Store (learning-paths task 1.3, DW-026; ADR-017):
+// states, version pin, needs-revision propagation, restart resume, reset.
+export { CHAPTER_STATES, createMissionProgress } from './progress.ts';
+export type {
+  ChapterState,
+  ChapterProgress,
+  MissionProgress,
+  MissionProgressSnapshot,
+  ProgressOutcome,
+  ProgressRefusalReason,
+  ReopenChapterOutcome,
+  VerifyChapterOutcome,
+} from './progress.ts';

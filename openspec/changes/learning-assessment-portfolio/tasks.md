@@ -37,9 +37,9 @@ PRD trace: DW-022 (assessment quality), DW-023 (cost/privacy, redaction), DW-026
 
 ## 4. Validation and handover
 
-- [ ] 4.1 Run `openspec validate learning-assessment-portfolio --strict` and `openspec validate --all --strict`; verify both pass
-- [ ] 4.2 Run `npm run check` and the assessment/export tests; verify green before archive
-- [ ] 4.3 Archive `learning-paths`, then `apartment-maintenance-mission`, then this change, so the composed living spec validates; update PROJECT-STATUS.md and SESSION-HANDOVER.md after integration
+- [x] 4.1 Run `openspec validate learning-assessment-portfolio --strict` and `openspec validate --all --strict`; verify both pass — architect tail (2026-12-15): both pass; `--all --strict` 70/70 pre-archive.
+- [x] 4.2 Run `npm run check` and the assessment/export tests; verify green before archive — architect tail (2026-12-15): `npm run check` green @ `4dcd268` (3290 tests, 3261 pass / 0 fail / 29 skipped, boundaries ok); learning glob 361/361 incl. assessment/explain-back/attribution/export/no-upload/sign-off/restart-tamper suites.
+- [x] 4.3 Archive `learning-paths`, then `apartment-maintenance-mission`, then this change, so the composed living spec validates; update PROJECT-STATUS.md and SESSION-HANDOVER.md after integration — architect tail (2026-12-15): `learning-paths` and `apartment-maintenance-mission` archived earlier this session in mandated order (OA-27 gate carried in the living Purpose); this change archives now, last of the learning chain; status/handover updated in the same checkpoint.
 
 ## Workflow follow-up
 

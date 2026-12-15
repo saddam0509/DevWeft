@@ -111,6 +111,39 @@ export type {
   StubValidator,
   PredictionRecord,
 } from './primitives.ts';
+// Locale overlays (learning-primitives-and-progress task 3.3, DW-026;
+// ADR-013/017/041; design D8): translations keyed by stable primitive id
+// with per-primitive labelled base-locale fallback; switching locale is
+// recovery-checkpoint display state — ids, rubric version and verified
+// progress are identical across locales, never a second base pack (AC-30).
+// Offline views resolve from local content with stale-cache labelling (AC-15).
+export {
+  BASE_LOCALE_FALLBACK_LABEL,
+  LOCALIZED_LABEL,
+  STALE_CACHE_LABEL,
+  validateLocaleOverlay,
+  resolveLocaleView,
+  createLocaleOverlays,
+} from './locale-overlays.ts';
+export type {
+  LocaleOverlayEntry,
+  LocaleOverlay,
+  LocaleOverlayValidation,
+  LocalePrimitiveSource,
+  LocalePrimitiveAvailability,
+  ResolvedLocalePrimitive,
+  LocaleViewOptions,
+  LocaleView,
+  LocaleOverlayRefusalReason,
+  LocaleSwitchOutcome,
+  LocaleSwitchResult,
+  LocaleRunValidatorInput,
+  LocaleRunValidatorRefusalReason,
+  LocaleRunValidatorOutcome,
+  LocaleCheckpointWriter,
+  LocaleOverlayDeps,
+  LocaleOverlays,
+} from './locale-overlays.ts';
 // Flagship synthetic fixtures (apartment-maintenance-mission task 2.1,
 // DW-026): the five brief §4.1 events as fictional, deterministic records,
 // plus the pack builder the discovery chapter loads offline through the

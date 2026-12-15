@@ -95,9 +95,27 @@ ADR-021, ADR-022, ADR-028, ADR-041 (relies on ADR-026, ADR-035 as implemented).
   deterministic primitives still verify), scripted-persona fallback with no
   inference, eligible-only routing. Typecheck clean; neighbours
   (mentor/interview/offline/instances) 51 pass; openspec strict valid)
-- [ ] 3.3 Locale overlays keyed by stable primitive id with per-primitive labelled
+- [x] 3.3 Locale overlays keyed by stable primitive id with per-primitive labelled
   fallback; verify AC-30 (switch keeps ids/progress, no duplicate base) and AC-15
   (offline deterministic run, stale-cache label) scenarios
+  (R-Q04f, b4b0fe30: `locale-overlays.ts` — `validateLocaleOverlay` keys
+  localized bodies by stable primitive id against the base pack (bodies
+  validated through the 2.1 loader's `validateBody`; executable bodies,
+  unknown/duplicate ids, wrong base and behavioural drift — question
+  `responseType`/`validatorRef`, playground `component` — refused at field
+  paths; ref-carrying primitives are locale-neutral and cannot be overlaid);
+  `resolveLocaleView` resolves each primitive as `localized` / labelled
+  base-locale `fallback` / `base` with `missingTranslationIds` naming every
+  untranslated primitive, and offline (`online: false`) labels cached
+  metadata stale and marks only network activities unavailable (AC-15);
+  `switchLocale` mutates only the recovery checkpoint `displayLocale` —
+  creation pin (incl. its locale), rubric version, evidence/attempt/hint
+  rows and pinned primitives untouched (AC-30, proven row-deep against a
+  real temporary Store; no second copy of the base pack is installed);
+  `runDeterministicValidator` runs registered checks identically in every
+  locale/offline through the host-only seam. 12 tests in
+  `locale-overlays.test.ts`; neighbours 74 pass; typecheck + boundaries
+  green; openspec strict valid)
 - [ ] 3.4 Durability suite: restart, app-update migration, pack remove+reinstall
   (AC-13), project relocation and quota exhaustion restore the instance at the same
   next eligible activity; verify against the turtle-speed deterministic test set (no

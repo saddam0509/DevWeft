@@ -26,7 +26,7 @@
 
 ## 2. Reference solution and fixtures (implementation, after `learning-paths`)
 
-- [ ] 2.1 Ship the synthetic fixtures (4B water pump, 7A lift, no-show technician, unfinished work, committee cost report) in the mission pack under the `learning-paths` pack loader; verify the discovery chapter shows all five events offline with fictional names only
+- [x] 2.1 Ship the synthetic fixtures (4B water pump, 7A lift, no-show technician, unfinished work, committee cost report) in the mission pack under the `learning-paths` pack loader; verify the discovery chapter shows all five events offline with fictional names only
 - [ ] 2.2 Build the reference solution: local-first PWA plus local server with SQLite, server-side role checks for resident/manager/committee, manager-recorded technician, lifecycle transitions, separate deadlines and append-only audit; verify AM-01, AM-02, AM-04 and AM-09 (transition) scenarios pass against fixtures with a synthetic clock
 - [ ] 2.3 Implement integer-minor-unit expenses and the committee month summary (Sheets export optional and one-way only); verify AM-05 totals agree exactly and unauthorised residents are denied
 - [ ] 2.4 Implement the encrypted, checksummed export and restore into a fresh isolated store; verify AM-07 passes (integrity, record counts, key workflows) and a corrupt export is refused without touching the live store

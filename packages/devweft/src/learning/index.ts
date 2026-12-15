@@ -40,3 +40,24 @@ export type {
   MissionLoadLimits,
   LoadMissionOptions,
 } from './missions.ts';
+// Flagship synthetic fixtures (apartment-maintenance-mission task 2.1,
+// DW-026): the five brief §4.1 events as fictional, deterministic records,
+// plus the pack builder the discovery chapter loads offline through the
+// mission loader above. Data only; no network, no execution.
+export {
+  APARTMENT_FIXTURE_IDS,
+  APARTMENT_FIXTURE_EVENTS,
+  APARTMENT_MISSION_PACK,
+  flatEventIds,
+  buildApartmentFixturePack,
+} from './apartment-fixtures.ts';
+export type {
+  FixtureEventId,
+  FixtureMessage,
+  FixtureEvent,
+  FixturePerson,
+  FixtureTechnician,
+  FixtureExpense,
+  FixtureCostReport,
+  ApartmentFixturePack,
+} from './apartment-fixtures.ts';

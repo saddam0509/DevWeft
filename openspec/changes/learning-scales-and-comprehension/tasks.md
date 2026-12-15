@@ -53,9 +53,12 @@ implemented). Siblings referenced, never restated: `learning-paths`,
 
 ## 3. Fundamentals, productivity skills and floor checking (implementation)
 
-- [ ] 3.1 Project-linked CS-fundamentals exercises (code/SQL/algorithm) with explanation,
+- [x] 3.1 Project-linked CS-fundamentals exercises (code/SQL/algorithm) with explanation,
   host-reviewed test over the exercise copy and optional deeper study; verify tests cover
-  the linked-exercise and detached-theory scenarios
+  the linked-exercise and detached-theory scenarios — `fundamentals.ts` over the settled
+  task-2.3 copy seam + host-validator seam (incl. host-registered SQL runner over the
+  copied DB); detached theory never verifies and names the missing link; deeper study
+  optional; instruction-shaped text refused fail-closed; `fundamentals.test.ts` (9 tests)
 - [ ] 3.2 Scratch-workspace professional-skills exercises (terminal/Git/editor-debugger)
   with validated commands and per-platform variants or labelled unavailable steps; verify
   tests cover the Git-conflict scratch lab, validated-command checks and the platform

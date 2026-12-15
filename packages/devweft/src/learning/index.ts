@@ -78,15 +78,20 @@ export {
   QUESTION_RESPONSE_TYPES,
   HOST_REVIEWED_ACTIONS,
   PLAYGROUND_COMPONENTS,
+  LEARNING_SCALES,
+  MAX_ESTIMATE_MINUTES,
   MAX_PRIMITIVE_GRAPH_DEPTH,
   MAX_PRIMITIVE_GRAPH_NODES,
   DEFAULT_PRIMITIVE_LOAD_LIMITS,
   validatePrimitives,
   loadPrimitivePack,
   recordPrediction,
+  isLearningScale,
+  scaleLabel,
 } from './primitives.ts';
 export type {
   LearningPrimitiveKind,
+  LearningScale,
   QuestionResponseType,
   HostReviewedAction,
   PlaygroundComponent,
@@ -340,9 +345,14 @@ export type {
 // Learning instances (R-Q04c task 2.3, DW-026; ADR-017; design D3/D4):
 // pinned instance/attempt/hint-event rows (Store migration 22), lifecycle
 // derived from evidence only, needs-reassessment propagation.
+// Scale pin (R-Q08a1 task 2.1, EDU-02; scales design D2): the declared
+// scale + advisory estimate pin with the pack version (checkpoint JSON, no
+// new migration) and surface on the derived view labelled advisory —
+// `derive()` never reads them, so estimates never move progress (AC-42).
 export {
   INSTANCE_LIFECYCLE_STATES,
   LEARNING_ASSISTANCE_MODES,
+  LEARNING_INSTANCE_SCALES,
   createLearningInstances,
 } from './instances.ts';
 export type {
@@ -353,6 +363,7 @@ export type {
   InstancePrimitivePin,
   CreateInstancePin,
   InstanceDerivedProgress,
+  InstanceAdvisoryEstimate,
   InstanceDerived,
   LearningInstanceSnapshot,
   RecordAttemptInput,

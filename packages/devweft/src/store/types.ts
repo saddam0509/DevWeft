@@ -903,6 +903,11 @@ export type LearningInstanceState =
   | 'needs-reassessment'
   | 'archived';
 
+/** Learning scales (R-Q08a1 task 2.1; EDU-02; design D2). Free text at
+ * the store port — the closed set lives in the learning module, which
+ * validates before writing; unknown values are refused there fail-closed. */
+export type LearningScaleMode = 'challenge' | 'lab' | 'mission';
+
 /** One pinned learning instance row (migration 22). The pin fields name the
  * exact pack/version/digest/lock/locale/goals/assistance/project/branch/
  * rubric/checkpoint the instance was started against (design D3/D4). */
@@ -918,6 +923,18 @@ export interface StoredLearningInstance {
   projectRef: string;
   branchRef: string | null;
   rubricVersion: string;
+  /**
+   * Declared scale pinned with the pack (R-Q08a1; design D2), or `null`
+   * for an instance started from an unscaled pack. Composition/guidance
+   * metadata only — never checks, permissions, eligibility or progress.
+   */
+  scale: LearningScaleMode | null;
+  /**
+   * Advisory time estimate in minutes pinned with the pack, or `null`.
+   * Display metadata only: stored and shown, never an input to progress,
+   * lifecycle derivation or completion (EDU-02/AC-42).
+   */
+  estimateMinutes: number | null;
   /** Recovery checkpoint: next eligible primitive plus derived moments. */
   recoveryCheckpoint: Record<string, unknown>;
   /** Explicit overlay state (`paused`/`blocked`/`archived`/`active`), or null. */
@@ -984,6 +1001,10 @@ export interface InsertLearningInstanceInput {
   projectRef: string;
   branchRef?: string | null;
   rubricVersion: string;
+  /** Declared scale (validated by the learning module); absent = unscaled. */
+  scale?: LearningScaleMode | null;
+  /** Advisory estimate in minutes; only meaningful beside a scale. */
+  estimateMinutes?: number | null;
   recoveryCheckpoint?: Record<string, unknown>;
   primitives: readonly {
     id: string;

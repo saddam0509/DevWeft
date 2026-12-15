@@ -1973,6 +1973,13 @@ function toMissionChapter(row: MissionChapterDbRow): StoredMissionChapter {
 }
 
 function toLearningInstance(row: LearningInstanceDbRow): StoredLearningInstance {
+  const checkpoint = JSON.parse(row.recovery_checkpoint_json) as Record<string, unknown>;
+  // Scale/estimate ride the recovery-checkpoint JSON (migration 22 column):
+  // pinned with the pack, written once at insert, read back typed here.
+  // Anything else in that shape is the checkpoint's own keys (locale,
+  // assistance level, ...) and stays untouched in `recoveryCheckpoint`.
+  const pinnedScale = checkpoint['scale'];
+  const pinnedEstimate = checkpoint['estimateMinutes'];
   return {
     instanceId: row.instance_id,
     packId: row.pack_id,
@@ -1985,7 +1992,12 @@ function toLearningInstance(row: LearningInstanceDbRow): StoredLearningInstance 
     projectRef: row.project_ref,
     branchRef: row.branch_ref,
     rubricVersion: row.rubric_version,
-    recoveryCheckpoint: JSON.parse(row.recovery_checkpoint_json) as Record<string, unknown>,
+    scale: pinnedScale === 'challenge' || pinnedScale === 'lab' || pinnedScale === 'mission' ? pinnedScale : null,
+    estimateMinutes:
+      typeof pinnedEstimate === 'number' && Number.isSafeInteger(pinnedEstimate) && pinnedEstimate >= 1
+        ? pinnedEstimate
+        : null,
+    recoveryCheckpoint: checkpoint,
     lifecycleOverlay: row.lifecycle_overlay,
     closedComplete: row.closed_complete === 1,
     createdAt: row.created_at,
@@ -4287,7 +4299,13 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
           input.instanceId, input.packId, input.packVersion, input.packDigest, input.lockRef, input.locale,
           JSON.stringify([...(input.goals ?? [])]), input.assistanceMode, input.projectRef,
           input.branchRef ?? null, input.rubricVersion,
-          JSON.stringify(input.recoveryCheckpoint ?? {}), ts, ts,
+          JSON.stringify({
+            ...input.recoveryCheckpoint,
+            // The pinned scale/estimate are written by the insert itself, so
+            // a caller-supplied checkpoint can never pose as the scale pin.
+            ...(input.scale != null ? { scale: input.scale } : {}),
+            ...(input.estimateMinutes != null ? { estimateMinutes: input.estimateMinutes } : {}),
+          }), ts, ts,
         );
         const insertPrim = db.prepare(
           `INSERT INTO learning_instance_primitives(instance_id, primitive_id, kind, position, is_checkpoint, is_required)

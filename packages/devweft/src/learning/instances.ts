@@ -6,8 +6,17 @@
 // (ECO-05). Learner rows live in the Store (migration 22), never inside
 // removable pack directories; reset deletes only that instance's rows.
 // Outcomes are values, never throws, mirroring progress.ts.
+//
+// Scale pin (R-Q08a1 task 2.1, EDU-02; learning-scales design D2): the
+// pack's declared scale and its advisory estimate ride the pin beside the
+// pack version (stored in the migration-22 checkpoint JSON column — no new
+// migration). `derive()` reads neither into state or progress: progress is
+// still evidence-only, so estimated/elapsed time can never advance or
+// penalise it (AC-42). The derived view merely surfaces the pinned values,
+// the estimate labelled `advisory: true`, for display.
 import type {
   LearningAssistanceMode,
+  LearningScaleMode,
   Store,
   StoredLearningAttempt,
   StoredLearningHintEvent,
@@ -15,6 +24,7 @@ import type {
   StoredLearningInstancePrimitive,
   StoredLearningPrimitiveEvidence,
 } from '../store/index.ts';
+import { LEARNING_SCALES, isLearningScale, type LearningScale } from './primitives.ts';
 
 /** Instance lifecycle states (design D3 / brief §7.1) — the closed set. */
 export const INSTANCE_LIFECYCLE_STATES = [
@@ -44,6 +54,11 @@ export const LEARNING_ASSISTANCE_MODES = [
 export type LearningAssistance = (typeof LEARNING_ASSISTANCE_MODES)[number];
 
 const ASSISTANCE_SET: ReadonlySet<string> = new Set(LEARNING_ASSISTANCE_MODES);
+
+/** The three scales an instance may pin (closed set, design D2). */
+export const LEARNING_INSTANCE_SCALES = LEARNING_SCALES;
+
+export type { LearningScale };
 
 /** Why an instance operation refused — closed set, stable for callers. */
 export type InstanceRefusalReason =
@@ -79,6 +94,18 @@ export interface CreateInstancePin {
   projectRef: string;
   branchRef?: string | null;
   rubricVersion: string;
+  /**
+   * Declared pack scale (design D2), carried from the validated pack and
+   * pinned with its version. Absent/`null` = legacy unscaled pack. An
+   * unknown scale refuses fail-closed. Never a progress/check input.
+   */
+  scale?: LearningScale | null;
+  /**
+   * Advisory estimate in minutes carried from the pack. Display metadata
+   * only — stored and shown, excluded from every derivation. Only
+   * meaningful beside a declared scale; a lone estimate refuses.
+   */
+  estimateMinutes?: number | null;
   requiredPrimitives: readonly InstancePrimitivePin[];
   checkpointPrimitiveIds?: readonly string[];
 }
@@ -91,6 +118,16 @@ export interface InstanceDerivedProgress {
   percent: number;
 }
 
+/**
+ * The pinned advisory estimate as displayed (design D2): minutes plus the
+ * `advisory: true` label. `null` when the pack declared no estimate. This
+ * shape carries no path into progress — `derive()` never reads it.
+ */
+export interface InstanceAdvisoryEstimate {
+  minutes: number;
+  advisory: true;
+}
+
 /** The derived lifecycle view of one instance (design D3). */
 export interface InstanceDerived {
   state: InstanceLifecycleState;
@@ -100,6 +137,17 @@ export interface InstanceDerived {
   /** Primitives whose completed checkpoint evidence was undermined. */
   needsReassessmentPrimitiveIds: string[];
   progress: InstanceDerivedProgress;
+  /**
+   * The scale pinned at creation (design D2), or `null` for a legacy
+   * unscaled instance. Surfaced for composition/guidance display only;
+   * derivation above never branches on it.
+   */
+  scale: LearningScale | null;
+  /**
+   * The pinned advisory estimate for display, labelled advisory, or
+   * `null`. Never an input to `state`/`progress` above (EDU-02/AC-42).
+   */
+  estimate: InstanceAdvisoryEstimate | null;
 }
 
 /** A full instance snapshot: pin, derived lifecycle, recorded history. */
@@ -179,6 +227,11 @@ function isAssistanceMode(v: unknown): v is LearningAssistance {
   return typeof v === 'string' && ASSISTANCE_SET.has(v);
 }
 
+/** Advisory-estimate shape at the pin: a positive safe-integer minute count. */
+function isAdvisoryEstimateMinutes(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
+}
+
 function nonEmpty(v: unknown): v is string {
   return typeof v === 'string' && v.trim() !== '';
 }
@@ -239,6 +292,16 @@ function derive(
       state = 'not-started';
     }
   }
+  // Scale/estimate are pinned display metadata (design D2): surfaced here
+  // for composition/guidance and labelled advisory, but deliberately read
+  // only *after* the derivation above, which never consults them — so no
+  // estimate, however large or small, can move state or progress (AC-42).
+  const pinnedScale = instance.scale;
+  const scale: LearningScale | null = isLearningScale(pinnedScale) ? pinnedScale : null;
+  const estimate: InstanceAdvisoryEstimate | null =
+    scale !== null && isAdvisoryEstimateMinutes(instance.estimateMinutes)
+      ? { minutes: instance.estimateMinutes, advisory: true }
+      : null;
   return {
     state,
     detail,
@@ -246,6 +309,8 @@ function derive(
     checkpointPrimitiveIds: checkpointIds,
     needsReassessmentPrimitiveIds: undermined,
     progress,
+    scale,
+    estimate,
   };
 }
 
@@ -259,7 +324,11 @@ function samePin(a: StoredLearningInstance, pin: CreateInstancePin): boolean {
     a.assistanceMode === pin.assistanceMode &&
     a.projectRef === pin.projectRef &&
     (a.branchRef ?? null) === (pin.branchRef ?? null) &&
-    a.rubricVersion === pin.rubricVersion
+    a.rubricVersion === pin.rubricVersion &&
+    // The scale pin is part of the identity: re-scaling content is a new
+    // pack version/instance, never a mutated pin (design D2).
+    (a.scale ?? null) === (pin.scale ?? null) &&
+    (a.estimateMinutes ?? null) === (pin.estimateMinutes ?? null)
   );
 }
 
@@ -289,6 +358,19 @@ export function createLearningInstances(store: Store): LearningInstances {
     }
     if (!isAssistanceMode(pin.assistanceMode)) {
       return refused('invalid-input', `createInstance: unknown assistance mode "${String(pin.assistanceMode)}"`);
+    }
+    // Scale pin (design D2): closed set, refused fail-closed; the advisory
+    // estimate must be a positive minute count beside a declared scale.
+    const pinnedScale = pin.scale ?? null;
+    if (pinnedScale !== null && !isLearningScale(pinnedScale)) {
+      return refused('invalid-input', `createInstance: unknown scale "${String(pinnedScale)}" (closed set: ${LEARNING_SCALES.join(', ')})`);
+    }
+    const pinnedEstimate = pin.estimateMinutes ?? null;
+    if (pinnedEstimate !== null && !isAdvisoryEstimateMinutes(pinnedEstimate)) {
+      return refused('invalid-input', 'createInstance: estimateMinutes must be a positive integer (advisory display metadata only; it never moves progress)');
+    }
+    if (pinnedEstimate !== null && pinnedScale === null) {
+      return refused('invalid-input', 'createInstance: estimateMinutes declares an advisory estimate but the pin declares no scale');
     }
     if (!Array.isArray(pin.goals) || pin.goals.some((g) => typeof g !== 'string')) {
       return refused('invalid-input', 'createInstance needs goals as strings');
@@ -321,6 +403,8 @@ export function createLearningInstances(store: Store): LearningInstances {
         projectRef: pin.projectRef,
         branchRef: pin.branchRef ?? null,
         rubricVersion: pin.rubricVersion,
+        scale: pinnedScale as LearningScaleMode | null,
+        estimateMinutes: pinnedEstimate,
         primitives: pin.requiredPrimitives.map((p, i) => ({
           id: p.id,
           kind: p.kind,

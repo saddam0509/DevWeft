@@ -19,6 +19,12 @@
 // takes an injected stub/real validator seam and returns an attempt-evidence
 // record naming both the prediction and the fixture result; the caller
 // decides persistence (task 2.3 instance store).
+//
+// Task 2.1 of learning-scales-and-comprehension (EDU-02; design D2) adds the
+// pack-level scale declaration (`challenge`/`lab`/`mission`, closed set,
+// unknown refused fail-closed) and its advisory `estimateMinutes`: stored
+// and shown, never an input to progress — `validatePrimitives` carries both
+// onto `PrimitivePack` as data, and instances pin them (instances.ts).
 
 import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve, sep } from 'node:path';
@@ -52,6 +58,54 @@ export const LEARNING_PRIMITIVE_KINDS = [
 export type LearningPrimitiveKind = (typeof LEARNING_PRIMITIVE_KINDS)[number];
 
 const KIND_SET: ReadonlySet<string> = new Set<string>(LEARNING_PRIMITIVE_KINDS);
+
+/**
+ * The three learning scales (learning-scales-and-comprehension task 2.1,
+ * EDU-02; design D2): one closed set over the primitive vocabulary above —
+ * `challenge` (short, bounded), `lab` (extended practical session),
+ * `mission` (multi-session). A scale is a declared composition profile on
+ * the pack, never a separate engine: it changes composition and guidance
+ * only, never checks, permissions, eligibility or progress rules. An
+ * unknown scale is refused fail-closed. `null` (absent) is the legacy
+ * unscaled pack, loading exactly as before.
+ */
+export const LEARNING_SCALES = ['challenge', 'lab', 'mission'] as const;
+
+export type LearningScale = (typeof LEARNING_SCALES)[number];
+
+const SCALE_SET: ReadonlySet<string> = new Set<string>(LEARNING_SCALES);
+
+export function isLearningScale(value: unknown): value is LearningScale {
+  return typeof value === 'string' && SCALE_SET.has(value);
+}
+
+const SCALE_LABELS: Record<LearningScale, string> = {
+  challenge: 'Challenge (short, bounded activity)',
+  lab: 'Lab (extended practical session)',
+  mission: 'Mission (multi-session composition)',
+};
+
+/** Display label for a declared scale (presentation only; never a rule input). */
+export function scaleLabel(scale: LearningScale): string {
+  return SCALE_LABELS[scale];
+}
+
+/**
+ * Advisory time estimate ceiling in minutes (90 days — generous, still
+ * finite): an estimate is display metadata, so the bound only refuses
+ * nonsense and non-finite values. It is never compared against elapsed
+ * time and never read by any progress/completion derivation.
+ */
+export const MAX_ESTIMATE_MINUTES = 90 * 24 * 60;
+
+function isAdvisoryEstimateMinutes(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 1 &&
+    value <= MAX_ESTIMATE_MINUTES
+  );
+}
 
 /** Question response types (design D2); `prediction` drives the AC-22 seam. */
 export const QUESTION_RESPONSE_TYPES = [
@@ -121,7 +175,7 @@ export type PlaygroundComponent = (typeof PLAYGROUND_COMPONENTS)[number];
 
 const PLAYGROUND_SET: ReadonlySet<string> = new Set<string>(PLAYGROUND_COMPONENTS);
 
-const PACK_KEYS = new Set(['schemaVersion', 'id', 'primitives']);
+const PACK_KEYS = new Set(['schemaVersion', 'id', 'scale', 'estimateMinutes', 'primitives']);
 const PRIMITIVE_KEYS = new Set(['id', 'kind', 'requires', 'prereq', 'body']);
 // Executable-content field names refused anywhere in a body (design D2):
 // a pack carries references and data, never code.
@@ -193,6 +247,21 @@ export interface Primitive {
 export interface PrimitivePack {
   schemaVersion: 1;
   id: string;
+  /**
+   * Declared scale (design D2): `challenge`/`lab`/`mission` composition
+   * over this one primitive set, or `null` for a legacy pack that declares
+   * none. Scale changes composition/guidance only — never checks,
+   * permissions, eligibility or progress rules.
+   */
+  scale: LearningScale | null;
+  /**
+   * Advisory time estimate in minutes (design D2): stored and shown,
+   * explicitly excluded from progress computation. `null` when the pack
+   * declares no scale (or no estimate); an estimate without a scale is
+   * refused. Nothing reads this value into progress, lifecycle derivation
+   * or completion — elapsed time never advances or penalises progress.
+   */
+  estimateMinutes: number | null;
   primitives: Primitive[];
 }
 
@@ -410,6 +479,29 @@ export function validatePrimitives(input: unknown, options?: ValidatePrimitivesO
   if (!isStableId(packId)) {
     refusalReason(issues, 'id', 'pack id must be a stable namespaced id (at least two lowercase segments)');
   }
+  // Scale declaration (design D2): closed set, refused fail-closed when
+  // unknown. Absent is the legacy unscaled pack (`null`) — never invented.
+  let scale: LearningScale | null = null;
+  if (input['scale'] !== undefined) {
+    if (!isLearningScale(input['scale'])) {
+      refusalReason(issues, 'scale', `unknown scale "${String(input['scale'])}" (closed set: ${LEARNING_SCALES.join(', ')})`);
+    } else {
+      scale = input['scale'];
+    }
+  }
+  // Advisory estimate (design D2): bounded display metadata only. It may
+  // accompany a declared scale; an estimate with no scale is refused so a
+  // stray number can never pose as a scale fact.
+  let estimateMinutes: number | null = null;
+  if (input['estimateMinutes'] !== undefined) {
+    if (!isAdvisoryEstimateMinutes(input['estimateMinutes'])) {
+      refusalReason(issues, 'estimateMinutes', `estimateMinutes must be a positive integer no greater than ${MAX_ESTIMATE_MINUTES} (advisory display metadata only; it never moves progress)`);
+    } else if (scale === null) {
+      refusalReason(issues, 'estimateMinutes', 'estimateMinutes declares an advisory estimate but the pack declares no scale; declare one of challenge/lab/mission or omit the estimate');
+    } else {
+      estimateMinutes = input['estimateMinutes'];
+    }
+  }
   const rawPrimitives = input['primitives'];
   if (!Array.isArray(rawPrimitives) || rawPrimitives.length === 0) {
     refusalReason(issues, 'primitives', 'primitives must be a non-empty array');
@@ -552,7 +644,7 @@ export function validatePrimitives(input: unknown, options?: ValidatePrimitivesO
   }
   if (issues.length > 0) return { ok: false, issues };
 
-  return { ok: true, pack: { schemaVersion: 1, id: packId as string, primitives } };
+  return { ok: true, pack: { schemaVersion: 1, id: packId as string, scale, estimateMinutes, primitives } };
 }
 
 // --- folder loader -----------------------------------------------------------

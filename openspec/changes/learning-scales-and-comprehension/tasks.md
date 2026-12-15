@@ -55,14 +55,18 @@ implemented). Siblings referenced, never restated: `learning-paths`,
 
 - [x] 3.1 Project-linked CS-fundamentals exercises (code/SQL/algorithm) with explanation,
   host-reviewed test over the exercise copy and optional deeper study; verify tests cover
-  the linked-exercise and detached-theory scenarios — `fundamentals.ts` over the settled
-  task-2.3 copy seam + host-validator seam (incl. host-registered SQL runner over the
-  copied DB); detached theory never verifies and names the missing link; deeper study
-  optional; instruction-shaped text refused fail-closed; `fundamentals.test.ts` (9 tests)
-- [ ] 3.2 Scratch-workspace professional-skills exercises (terminal/Git/editor-debugger)
+- [x] 3.2 Scratch-workspace professional-skills exercises (terminal/Git/editor-debugger)
   with validated commands and per-platform variants or labelled unavailable steps; verify
   tests cover the Git-conflict scratch lab, validated-command checks and the platform
-  alternative scenario, with real repositories untouched
+  alternative scenario, with real repositories untouched — R-Q08a5 (ebde7661):
+  `packages/devweft/src/learning/professional-skills.ts` (+ `-platforms.ts` vocabulary
+  split) + `professional-skills.test.ts` (8 tests): real scratch git conflict lab
+  (planted conflict resolved, staged and committed in scratch only; real repository
+  byte-identical via `treeFingerprint`), host allowlist refusing push/remote/`git -c`/
+  absolute/`..`/shell shapes before any execution (counting-runner proof),
+  effect checks failing with what was checked and why, win32 variant running instead
+  of POSIX `ls` while a POSIX-only step is labelled unavailable (never faked, never
+  silently skipped), reset discarding only the scratch workspace
 - [ ] 3.3 Sandbox-floor enforcement for every scale activity (runners L1 / validators L2, no
   L0 fallback, missing interpreter refused without download): verify tests cover AC-19
   refusal, missing-runtime refusal and pack-code refusal at load (R-Q03 scenarios)

@@ -31,6 +31,7 @@ import { runPluginCommand } from './plugin.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
 import { runResourceList, runResourceRefresh } from './resources.ts';
+import { runCompanionsCommand } from './companions.ts';
 import { runDeviceCommand } from './device.ts';
 import { runLearnCommand } from './learn.ts';
 import { runQuotaCommand } from './quota.ts';
@@ -80,6 +81,7 @@ Commands:
   model list [--provider p]  read-only catalogue models
   catalogue refresh          opt-in catalogue refresh (off by default)
   resource list|refresh     read-only free-resource catalogue; refresh is opt-in (off by default)
+  companions list|status|show <id>  design companion catalogue, probe status and owner-run install guidance (R-P01d)
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
@@ -161,6 +163,7 @@ const COMMAND_USAGE: Record<string, string> = {
   model: 'Usage: devweft model list [--provider <p>]\n  Read-only catalogue models.',
   catalogue: 'Usage: devweft catalogue refresh\n  Opt-in catalogue refresh (off by default).',
   resource: 'Usage: devweft resource list|refresh\n  Read-only free-resource catalogue; refresh is opt-in (off by default).',
+  companions: 'Usage: devweft companions list|status|show <companion-id>\n  Design companion catalogue, read-only probe status and owner-run install guidance (never installs anything).',
   approve: 'Usage: devweft approve <gate-id>\n  Approve a gated action.',
   about: 'Usage: devweft about --licences\n  Third-party notices (name, version, licence).',
   ui: 'Usage: devweft ui\n  Print a fresh one-time web UI bootstrap URL.',
@@ -792,6 +795,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       }
       if (sub !== 'refresh') return { code: subUsage(io, 'resource', 'list|refresh') };
       const code = await runResourceRefresh({ roots, json, host, port }, io);
+      return { code };
+    }
+    case 'companions': {
+      const sub = args[0] ?? '';
+      if (sub !== 'list' && sub !== 'status' && sub !== 'show') return { code: subUsage(io, 'companions', 'list|status|show <companion-id>') };
+      const companion = sub === 'show' ? args.slice(1).find((a) => !a.startsWith('--')) : undefined;
+      const code = await runCompanionsCommand({ roots, json, host, port, action: sub, companion }, io);
       return { code };
     }
     case 'approve': {

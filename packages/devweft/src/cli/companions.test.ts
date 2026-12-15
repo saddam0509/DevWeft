@@ -1,0 +1,211 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Platform } from '../platform/index.ts';
+import type { DataRoots } from '../platform/index.ts';
+import { listDesignCompanions, companionInstallGuidance } from '../companions/index.ts';
+import type { CompanionDetection, CompanionView, InstallGuidance } from '../companions/index.ts';
+import { LoopbackClient } from './client.ts';
+import type { ClientOutcome } from './client.ts';
+import { runCompanionsCommand } from './companions.ts';
+import type { CliIo } from './index.ts';
+
+// R-P01d (DW-025; ADR-017, ADR-028): the `devweft companions` CLI surface.
+// The CLI never opens the store and never probes: reads go through the
+// loopback routes on the running controller (`devweft serve`), and the
+// probe verdicts/guidance are rendered as data — never executed.
+
+function ioFor(home: string): { io: CliIo; out: string[]; err: string[] } {
+  const out: string[] = [];
+  const err: string[] = [];
+  const io: CliIo = {
+    stdout: (t) => { out.push(t); },
+    stderr: (t) => { err.push(t); },
+    prompt: async () => '',
+    cwd: home,
+    env: { DEVWEFT_HOME: home },
+  };
+  return { io, out, err };
+}
+
+interface StubReply {
+  rows?: CompanionView[];
+  detections?: Record<string, CompanionDetection>;
+  guidances?: Record<string, InstallGuidance>;
+  notFound?: string[];
+}
+
+function stubClient(reply: StubReply): LoopbackClient {
+  const client = Object.create(LoopbackClient.prototype) as LoopbackClient;
+  const request = async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
+    const url = new URL(path, 'http://loopback.invalid');
+    if (method !== 'GET') return { ok: false, exitCode: 1, message: `unexpected ${method} ${path}` };
+    if (url.pathname === '/v1/design-companions') {
+      const all = reply.rows ?? [];
+      const limit = Number(url.searchParams.get('limit') ?? '25');
+      const offset = Number(url.searchParams.get('offset') ?? '0');
+      return { ok: true, value: { rows: all.slice(offset, offset + limit), total: all.length } as unknown as T };
+    }
+    const detect = url.pathname.match(/^\/v1\/design-companions\/([^/]+)\/detect$/);
+    if (detect) {
+      const id = decodeURIComponent(detect[1] as string);
+      const found = reply.detections?.[id];
+      if (found === undefined || (reply.notFound ?? []).includes(id)) {
+        return { ok: false, exitCode: 1, message: `unknown design companion: ${id}` };
+      }
+      return { ok: true, value: found as unknown as T };
+    }
+    const guidance = url.pathname.match(/^\/v1\/design-companions\/([^/]+)\/guidance$/);
+    if (guidance) {
+      const id = decodeURIComponent(guidance[1] as string);
+      const found = reply.guidances?.[id];
+      if (found === undefined || (reply.notFound ?? []).includes(id)) {
+        return { ok: false, exitCode: 1, message: `unknown design companion: ${id}` };
+      }
+      return { ok: true, value: found as unknown as T };
+    }
+    return { ok: false, exitCode: 1, message: `unexpected ${method} ${path}` };
+  };
+  (client as unknown as { request: typeof request }).request = request;
+  return client;
+}
+
+function detectionFor(id: string, verdict: CompanionDetection['verdict']): CompanionDetection {
+  return {
+    companionId: id,
+    verdict,
+    evidence: [{ kind: 'loopback-url', target: 'http://127.0.0.1:47457', detail: verdict === 'found' ? 'found: HTTP 200 answered on loopback' : 'not-found: connection refused on loopback' }],
+  };
+}
+
+function okReply(): StubReply {
+  const rows = listDesignCompanions();
+  const detections: Record<string, CompanionDetection> = {};
+  const guidances: Record<string, InstallGuidance> = {};
+  for (const row of rows) {
+    detections[row.id] = detectionFor(row.id, row.id === 'opendesign' ? 'unknown' : 'not-found');
+    guidances[row.id] = companionInstallGuidance(row.id);
+  }
+  return { rows, detections, guidances };
+}
+
+function rootsFor(home: string): DataRoots {
+  return Platform.paths({ home, env: { DEVWEFT_HOME: home }, cwd: home });
+}
+
+test('companions list renders catalogue order, default and labels through the controller (scenario: Ordering and labels)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, out } = ioFor(home);
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'list', connect: async () => ({ ok: true as const, value: stubClient(okReply()) }) },
+      io,
+    );
+    assert.equal(code, 0);
+    const text = out.join('');
+    assert.match(text, /OpenDesign/);
+    assert.match(text, /default/);
+    assert.match(text, /proprietary · may be paid/);
+    // Catalogue order is served order: OpenDesign before Pencil.dev.
+    assert.ok(text.indexOf('OpenDesign') < text.indexOf('Pencil.dev'));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions status probes every companion and renders verdicts verbatim (scenario: Missing companion; probe failure is unknown)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, out } = ioFor(home);
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'status', connect: async () => ({ ok: true as const, value: stubClient(okReply()) }) },
+      io,
+    );
+    assert.equal(code, 0);
+    const text = out.join('');
+    assert.match(text, /OpenDesign/);
+    assert.match(text, /unknown/, 'a timed-out probe renders unknown, never not-found');
+    assert.match(text, /not-found/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions show <id> prints the owner-run guidance unchanged with its licence', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, out } = ioFor(home);
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'show', companion: 'opendesign', connect: async () => ({ ok: true as const, value: stubClient(okReply()) }) },
+      io,
+    );
+    assert.equal(code, 0);
+    const text = out.join('');
+    const guidance = companionInstallGuidance('opendesign');
+    assert.match(text, /Apache-2\.0/);
+    for (const step of guidance.steps) assert.ok(text.includes(step), `step verbatim: ${step.slice(0, 40)}`);
+    for (const warning of guidance.warnings) assert.ok(text.includes(warning), `warning verbatim: ${warning.slice(0, 40)}`);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions show for an unknown id fails closed (no invented guidance)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, err } = ioFor(home);
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'show', companion: 'no-such-companion', connect: async () => ({ ok: true as const, value: stubClient({ ...okReply(), notFound: ['no-such-companion'] }) }) },
+      io,
+    );
+    assert.equal(code, 1);
+    assert.match(err.join(''), /unknown design companion/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions with no controller reports controller unreachable (ADR-017 single writer)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, err } = ioFor(home);
+    const code = await runCompanionsCommand(
+      {
+        roots, json: false, action: 'list',
+        connect: async () => ({ ok: false as const, exitCode: 4, message: 'controller unreachable: no live controller (start one with: devweft serve)' }),
+      },
+      io,
+    );
+    assert.equal(code, 4);
+    assert.match(err.join(''), /controller unreachable/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions --json emits one JSON object per row through the controller', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, out } = ioFor(home);
+    const code = await runCompanionsCommand(
+      { roots, json: true, action: 'list', connect: async () => ({ ok: true as const, value: stubClient(okReply()) }) },
+      io,
+    );
+    assert.equal(code, 0);
+    const lines = out.join('').split('\n').filter((l) => l.trim() !== '');
+    assert.equal(lines.length, 5);
+    const first = JSON.parse(lines[0] as string) as { id: string; isDefault: boolean };
+    assert.equal(first.id, 'opendesign');
+    assert.equal(first.isDefault, true);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

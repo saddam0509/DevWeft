@@ -355,3 +355,33 @@ export type {
   LearningImportsOptions,
   LearningImports,
 } from './imports.ts';
+// Host-only execution seam for primitives (learning-primitives-and-progress
+// task 2.2, DW-026/DW-023; ECO-09; ADR-021/022/028): validator-ref/action-ref
+// resolution to registered checks and host-reviewed operations only, the
+// playground allowlist with its text alternative, and lab sandbox-level
+// admission (blocked below the required level, never downgraded). Task 2.1's
+// primitive loader has not landed at base 1c37f55, so this seam defines its
+// own minimal ref-body shapes against the landed check/sandbox seams.
+export {
+  HOST_PLAYGROUND_COMPONENTS,
+  resolveValidatorRef,
+  resolveActionRef,
+  resolvePlayground,
+  admitLab,
+} from './primitives-exec.ts';
+export type {
+  PrimitiveExecRefusalReason,
+  ValidatorRefBody,
+  ActionRefBody,
+  PlaygroundBodyInput,
+  LabBodyInput,
+  HostValidator,
+  HostAction,
+  HostPlaygroundComponent,
+  LabAdmissionLevels,
+  LabAdmissionLevelsCandidate,
+  ValidatorRefOutcome,
+  ActionRefOutcome,
+  PlaygroundOutcome,
+  LabAdmissionOutcome,
+} from './primitives-exec.ts';

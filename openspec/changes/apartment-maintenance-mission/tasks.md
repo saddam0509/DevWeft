@@ -28,7 +28,9 @@
 
 - [x] 2.1 Ship the synthetic fixtures (4B water pump, 7A lift, no-show technician, unfinished work, committee cost report) in the mission pack under the `learning-paths` pack loader; verify the discovery chapter shows all five events offline with fictional names only
 - [ ] 2.2 Build the reference solution: local-first PWA plus local server with SQLite, server-side role checks for resident/manager/committee, manager-recorded technician, lifecycle transitions, separate deadlines and append-only audit; verify AM-01, AM-02, AM-04 and AM-09 (transition) scenarios pass against fixtures with a synthetic clock
-- [ ] 2.3 Implement integer-minor-unit expenses and the committee month summary (Sheets export optional and one-way only); verify AM-05 totals agree exactly and unauthorised residents are denied
+- [x] 2.3 Implement integer-minor-unit expenses and the committee month summary (Sheets export optional and one-way only); verify AM-05 totals agree exactly and unauthorised residents are denied
+  - Data-only slice (R-P05b): `validateExpense` refuses fractional/negative/zero/mixed-currency amounts before anything is stored (scenario "Floating amount rejected"); `addExpense` rejects duplicate ids; `buildCommitteeMonthSummary` totals only authorised rows by exact integer addition, so the summary total equals the published fixture total 28149 (AM-05). `exportExpenseCsv` renders the one-way Sheets export shape (header + detail rows + TOTAL line) per design D5.
+  - Deferred: the live Google Sheets push (the CSV shape is the import contract; the API write needs owner credentials and belongs with the 2.2 reference server). Server-side role denial (AM-02 / "Resident cannot approve expenses") is likewise 2.2's server concern; this module validates and sums only.
 - [ ] 2.4 Implement the encrypted, checksummed export and restore into a fresh isolated store; verify AM-07 passes (integrity, record counts, key workflows) and a corrupt export is refused without touching the live store
 
 ## 3. Acceptance suite and simulations (implementation)

@@ -4,10 +4,11 @@ Updated: 2026-12-15 | Stage: Phase U (R-U02b / R-U05b / R-U07) — Grok lease ep
 
 > **Note on counts (IMPL-AUDIT-07):** Dated sections below are historical snapshots at their date/baseline, not current totals — historical numbers are preserved as written. Verified current on `docs/foundation` (2026-12-14 evening checkpoint): `openspec validate --all --strict` = **71 passed**. Rerun the checks for current test totals.
 
-**Latest (2026-12-15 — Grok epoch 17, owner hold):**
-- **Lease:** epoch **17**, holder `f1c1843a` (`architect-backup-grok`). Owner: keep lease; Claude near weekly limit. `lease hold` through **2026-12-22T06:15:24Z** (`owner: Grok leads, Claude weekly limit`). Never `handback-ready`. OA-39 notes AM wrapper dual-gate vs OA-23; owner authorised lease-git for this hold.
-- **R-N22 `ops-watchdog-past-reset-quota-hold`:** implemented in worktree; suite **288/288**; `openspec validate --strict` clean. Fixes: past `reset_ts` must not overlay-quota; active hold fences voluntary handback; `lease hold` clears handback-pending. **Deploy:** merge → restart live watchdog → re-`lease hold` so stuck handback-pending to Codex `4a0d0f77` clears.
-- **Phase U:** R-U02b REVIEW `d909f23a` opus APPROVED (ready to integrate). R-U05b IMPL worker `cf777191` round-4 in progress; REVIEW `f80ad1f9` after DONE. Then R-U07 + owner review install seed `--epoch now-16h`.
+**Latest (2026-12-15 afternoon — Grok epoch 17):**
+- **Lease:** hold through **2026-12-22**; `handback-ready` refused (owner). Watchdog pid active; planner `nothing/hold`.
+- **Integrated @ `37346ee`:** R-N22 archived + living lease sync; R-U02b; R-U05b. Gates: openspec 77/77; check 2539 pass; web:test 727; release:check ok.
+- **Owner review:** SEA binary refreshed; demo home seeded `--epoch now-16h`; serve **45031**.
+- **Next:** R-U07 IMPL `c29b87a7` / worker `fbe3a3e7`; then REVIEW `b8e6d0c6`.
 
 **Latest (2026-12-14, evening checkpoint — Claude, epoch 14):** see [SESSION-HANDOVER](SESSION-HANDOVER.md) § 2026-12-14 evening checkpoint.
 - **Integrated on `docs/foundation`:**

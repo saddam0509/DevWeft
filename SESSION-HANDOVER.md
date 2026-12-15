@@ -1,5 +1,13 @@
 # DevWeft — session handover
 
+### 2026-12-15 (afternoon) — Grok integrated R-U02b + R-U05b + R-N22; R-U07 dispatched
+
+- **Lease:** epoch **17**, `f1c1843a`. Hold until **2026-12-22**. Watchdog message asking for `handback-ready` to Codex was **refused** (owner hold). Planner emits `{kind:nothing, reason:hold}`.
+- **Integrated on `docs/foundation` @ `37346ee`:** R-N22 (past-reset + hold fence; archived; living lease spec synced); R-U02b provider/agent build; R-U05b Mission Control v2. `openspec validate --all --strict` 77/77; `npm run check` 2539 pass; web:test 727; release:check ok.
+- **Owner review install:** `~/.local/opt/devweft-review/bin/devweft` rebuilt (SEA Node 26); demo home re-seeded `--epoch now-16h`; serve on **45031** with `DEVWEFT_HOME=…/devweft-home-demo`. Login: `devweft ui`.
+- **In progress:** IMPL R-U07 `c29b87a7` worker `fbe3a3e7` (OmniRoute free) in `r-u07-web-tui-sync`. REVIEW `b8e6d0c6` after DONE.
+- **Do not** `handback-ready` while hold is active.
+
 ### 2026-12-15 (midday) — Grok holds lease (epoch 17); Claude weekly-limit handoff
 
 Owner told Claude to hand to Grok and keep the lease. Claude stays hands-off.

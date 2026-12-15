@@ -139,6 +139,33 @@ DISPATCH_MAX_RECOVERIES = 2  # relaunches or revives per task, then escalate
 # OpenCode shows in its footer, anchored there - never bare screen text, which
 # echoes the worker prompt's own "omniroute/coding-free-fallback" string.
 DISPATCH_MODEL_LABEL = "Coding Free Fallback"
+# Approved runtime fallbacks (2026-12-16, owner request): the model-failover
+# plugin may rescue a dispatched worker onto one of these footer labels after
+# the primary route fails - freellmapi/auto, the live DSH free models, or an
+# OmniRoute auto router. The SPAWN check stays strict (a fresh worker must
+# start on DISPATCH_MODEL_LABEL); only the periodic runtime check accepts
+# these. Any other label (e.g. Ollama local) still fails closed. Keep this
+# list in sync with ~/.config/opencode/plugins/model-failover chain order
+# (OmniRoute autos -> freellmapi/auto -> DSH free models).
+DISPATCH_FALLBACK_LABELS = frozenset({
+    "FreeLLMAPI Auto Router",
+    "DeepSeek V4.1 Flash (Free)",
+    "MiMo V2.6 Flash (Free)",
+    "Nemotron 3.5 Lightning (Free)",
+    "Kilo Auto (Free)",
+    # OmniRoute auto routers (in-provider failover targets).
+    "OmniRoute Auto Coding",
+    "OmniRoute Auto Best Reasoning",
+    "OmniRoute Auto Best Fast",
+    "OmniRoute Auto Best Vision",
+    "OmniRoute Auto Best Chat",
+    "OmniRoute Auto Best Coding Fast",
+    "OmniRoute Auto Pro Coding",
+    "OmniRoute Auto Pro Reasoning",
+    "OmniRoute Auto Pro Vision",
+    "OmniRoute Auto Pro Chat",
+    "OmniRoute Auto Pro Fast",
+})
 MODEL_VERIFY_POLL_S = 2.0  # poll interval for the label; tests patch it to 0
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,60}$")
 _BRANCH_RE = re.compile(r"^task/[a-z0-9][a-z0-9-]*$", re.IGNORECASE)
@@ -1810,19 +1837,22 @@ def _is_transient_footer_label(label: str) -> bool:
 
 
 def _normalize_footer_label(text: str) -> str:
-    """Drop a trailing provider token only when the remainder is exactly the
-    expected label (e.g. "Coding Free Fallback OmniRoute" → "Coding Free
-    Fallback"). The free route's footer carries the provider name in both
-    the separator form and the end-of-line form; leaving it attached in the
-    separator form compared unequal and killed correctly-routed workers at
-    spawn (R-P03f, 2026-12-15). Any other label keeps its full text, so wrong
-    models still mismatch."""
-    if text == DISPATCH_MODEL_LABEL:
+    """Drop trailing provider tokens only when the remainder is exactly a
+    known label (primary dispatch label or an approved runtime fallback,
+    e.g. "Coding Free Fallback OmniRoute" → "Coding Free Fallback", or
+    "Kilo Auto (Free) D SH ..." → "Kilo Auto (Free)"). The footer carries
+    the provider name in both the separator form and the end-of-line form;
+    leaving it attached in the separator form compared unequal and killed
+    correctly-routed workers at spawn (R-P03f, 2026-12-15). Any other label
+    keeps its full text, so wrong models still mismatch."""
+    known = DISPATCH_FALLBACK_LABELS | {DISPATCH_MODEL_LABEL}
+    if text in known:
         return text
-    if " " in text:
-        head = text.rsplit(None, 1)[0]
-        if head == DISPATCH_MODEL_LABEL:
-            return head
+    words = text.split()
+    for n in range(1, len(words)):
+        candidate = " ".join(words[:-n])
+        if candidate in known:
+            return candidate
     return text
 
 
@@ -1844,10 +1874,11 @@ def extract_footer_model_label(screen_text: str | None) -> str | None:
             continue
         m = _FOOTER_END_RE.match(stripped)
         if m:
-            text = m.group(1).strip()
-            if " " in text:
-                text = text.rsplit(None, 1)[0]
-            candidates.append(_normalize_footer_label(text))
+            # No unconditional trailing-token drop here: it would mangle
+            # multi-token fallback labels that carry no provider suffix
+            # (e.g. "Kilo Auto (Free)"). _normalize_footer_label drops
+            # trailing tokens only when the remainder is a known label.
+            candidates.append(_normalize_footer_label(m.group(1).strip()))
     return candidates[-1] if candidates else None
 
 
@@ -2874,7 +2905,8 @@ def verify_runtime_worker_models(entries: list[dict], sessions: list[dict] | Non
             if not session or not session.get("running") or session.get("archived"):
                 continue
             observed = extract_footer_model_label(am_read_screen(sid))
-            if observed is None or observed == DISPATCH_MODEL_LABEL:
+            if (observed is None or observed == DISPATCH_MODEL_LABEL
+                    or observed in DISPATCH_FALLBACK_LABELS):
                 continue
             _handle_model_mismatch(entry, state, sid, observed, holder, now,
                                    holder_tool=holder_tool, phase="runtime")

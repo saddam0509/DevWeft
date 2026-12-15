@@ -2,6 +2,13 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "omniroute/coding-free-fallback",
   "small_model": "omniroute/coding-free-fallback",
-  "enabled_providers": ["omniroute"],
-  "disabled_providers": ["ollama", "opencode", "dsh"]
+  "enabled_providers": [
+    "omniroute",
+    "freellmapi",
+    "dsh"
+  ],
+  "disabled_providers": [
+    "ollama",
+    "opencode"
+  ]
 }

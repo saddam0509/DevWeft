@@ -19,6 +19,7 @@ import {
   nextChapterTitle,
   type MissionCatalogueEntry,
   type MissionChapterAction,
+  type MissionMilestoneView,
   type MissionOutcome,
   type MissionProgressSnapshotView,
   type MissionVerifyOutcomeView,
@@ -36,6 +37,47 @@ function statePanel(title: string, body: string, onRetry?: () => void): ReactEle
     children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
   }
   return h('div', { className: 'gb-empty', role: 'status' }, children as ReactNode);
+}
+
+/**
+ * The derived-milestones surface (task 3.4 CORE, EDU-23; design D8):
+ * milestones render only when the caller supplies derived views —
+ * each names its linked evidence and origin label in words, with a
+ * text alternative, and the linked rubric level copied verbatim (a
+ * milestone never raises it). The flow landmark keeps one settled
+ * focus order; under reduced motion the view carries no animation
+ * state (`data-reduced-motion`), and the live region announces the
+ * milestones without moving focus (design D7).
+ */
+function milestonesSurface(
+  milestones: readonly MissionMilestoneView[],
+  reducedMotion: boolean,
+): ReactElement {
+  const rows = milestones.map((m) =>
+    h('li', { key: m.milestoneId, className: 'lm-milestone', tabIndex: 0, 'data-step-id': `milestone:${m.milestoneId}` },
+      h('span', { className: 'lm-milestone-name' }, `${m.name} `),
+      h('span', { className: 'kn-tag lm-milestone-origin' }, m.originLabel),
+      h('span', { className: 'lm-milestone-level ov-muted' },
+        m.rubricLevel === null
+          ? ' Rubric level: none linked (a milestone does not change the level).'
+          : ` Rubric level: ${m.rubricLevel} (a milestone does not change the level).`),
+      h('p', { className: 'lm-milestone-evidence ov-muted' },
+        m.evidenceRefs.length > 0 ? `Evidence: ${m.evidenceRefs.join(', ')}` : 'Evidence: none linked.'),
+      h('p', { className: 'lm-milestone-text ov-muted' }, m.textAlternative)));
+  const announce = milestones.length === 0
+    ? 'Retention flow ready. No milestones yet: no verified checkpoint evidence is linked.'
+    : `Retention flow ready. Milestones: ${milestones.map((m) => `${m.name} — ${m.originLabel}`).join('; ')}.`;
+  return h('div', {
+    key: 'milestones', className: 'lm-milestones',
+    'data-reduced-motion': reducedMotion ? 'true' : 'false',
+  },
+    h('h3', { className: 'kn-subhead' }, 'Milestones from verified evidence'),
+    h('p', { className: 'ov-muted' },
+      'Derived from verified checkpoint evidence with labelled origins. Milestones are read-only views: they create no evidence and raise no rubric level.'),
+    h('div', { className: 'lm-flow-announce', role: 'status', 'aria-live': 'polite' }, announce),
+    milestones.length > 0
+      ? h('ul', { className: 'lm-milestone-list' }, rows as ReactNode)
+      : h('p', { className: 'lm-milestones-empty ov-muted' }, 'No milestones yet: no verified checkpoint evidence is linked.'));
 }
 
 /** Honest "not wired yet" notes for the seams with no HTTP route (5.1). */
@@ -59,6 +101,11 @@ export interface LearnViewProps {
   canWrite: boolean;
   /** Selected project id ('' = none selected). */
   projectId?: string | undefined;
+  /** Derived milestones to label on this surface (task 3.4 CORE);
+   *  absent/empty renders the honest empty state, inventing none. */
+  milestones?: readonly MissionMilestoneView[] | undefined;
+  /** Reduced-motion preference for the milestone flow seam. */
+  reducedMotion?: boolean | undefined;
   onEnrol?: ((completionPath: string) => void) | undefined;
   onOpenMission?: (() => void) | undefined;
   onRetry?: (() => void) | undefined;
@@ -70,7 +117,7 @@ export interface LearnViewProps {
  * and the honest not-connected notes for interviews/mentor/imports.
  */
 export function LearnView(props: LearnViewProps): ReactElement {
-  const { mission, outcome, loading, canWrite, projectId, onEnrol, onOpenMission, onRetry } = props;
+  const { mission, outcome, loading, canWrite, projectId, milestones, reducedMotion, onEnrol, onOpenMission, onRetry } = props;
   const children: ReactNode[] = [
     h('h2', { key: 'h', id: 'learn-heading', className: 'page-title' }, 'Learn'),
     h('p', { key: 'lede', className: 'ov-muted' },
@@ -131,6 +178,9 @@ export function LearnView(props: LearnViewProps): ReactElement {
   }
 
   children.push(h('div', { key: 'card', className: 'lm-mission-card' }, card as ReactNode));
+  if (milestones !== undefined) {
+    children.push(milestonesSurface(milestones, reducedMotion === true));
+  }
   children.push(unwiredSeams());
 
   return h(
@@ -154,6 +204,11 @@ export interface MissionViewProps {
   actionFailure?: string | null | undefined;
   /** Chapter verb chosen by the learner (start/verify/block/complete/reopen). */
   onChapterAction?: ((chapterId: string, action: MissionChapterAction) => void) | undefined;
+  /** Derived milestones to label under the chapters (task 3.4 CORE);
+   *  absent renders no milestone surface. */
+  milestones?: readonly MissionMilestoneView[] | undefined;
+  /** Reduced-motion preference for the milestone flow seam. */
+  reducedMotion?: boolean | undefined;
   onReset?: (() => void) | undefined;
   onBack?: (() => void) | undefined;
   onRetry?: (() => void) | undefined;
@@ -161,7 +216,7 @@ export interface MissionViewProps {
 
 /** The mission surface: every chapter in pack order with its server state. */
 export function MissionView(props: MissionViewProps): ReactElement {
-  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, onReset, onBack, onRetry } = props;
+  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, onReset, onBack, onRetry } = props;
   const children: ReactNode[] = [
     h('h2', { key: 'h', id: 'mission-heading', className: 'page-title' }, mission.title),
     h('p', { key: 'id', className: 'ov-muted' }, `${mission.id} · ${mission.costLine}`),
@@ -239,6 +294,10 @@ export function MissionView(props: MissionViewProps): ReactElement {
       return h('li', { key: chapter.id, className: 'lm-chapter' }, cell as ReactNode);
     });
     children.push(h('ol', { key: 'list', className: 'lm-chapter-list' }, rows as ReactNode));
+
+    if (milestones !== undefined) {
+      children.push(milestonesSurface(milestones, reducedMotion === true));
+    }
 
     if (onReset !== undefined) {
       children.push(h('div', { key: 'reset', className: 'lm-reset' },

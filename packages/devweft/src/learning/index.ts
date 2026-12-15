@@ -1048,3 +1048,37 @@ export type {
   DebugLabOptions,
   DebugLab,
 } from './debug-lab.ts';
+// Milestone derivation (learning-retention-and-knowledge task 3.4 CORE,
+// DW-026/DW-022; EDU-23; AC-42/AC-31; ADR-026/022/041; design D8): a
+// derived read-only view over verified checkpoint evidence, linked
+// rubric levels (copied verbatim, never raised) and contribution
+// attribution, with simulated/assisted/independent origin labels from
+// recorded provenance only. Portfolio items/manifest reuse the settled
+// export shapes; the retention-flow view-model fixes the keyboard-only
+// reduced-motion seam for Web UI + TUI.
+export {
+  MILESTONE_ORIGIN_KINDS,
+  RETENTION_FLOW_STEP_IDS,
+  deriveMilestones,
+  milestoneExportManifest,
+  milestoneFocusOrder,
+  milestonePlainLines,
+  milestonePortfolioItem,
+  nextMilestoneFocus,
+  retentionFlowView,
+} from './milestones.ts';
+export type {
+  MilestoneOriginKind,
+  MilestoneOrigin,
+  LearningMilestone,
+  MilestonePrimitiveInput,
+  MilestoneEvidenceInput,
+  MilestoneAttemptInput,
+  MilestoneAssessmentInput,
+  MilestoneInstanceInput,
+  MilestoneDerivationInput,
+  MilestoneDerivationResult,
+  RetentionFlowStepId,
+  RetentionFlowStep,
+  RetentionFlowView,
+} from './milestones.ts';

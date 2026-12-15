@@ -185,6 +185,103 @@ export type MissionOutcome =
 
 const NO_ENROLMENT_RE = /no enrolment/i;
 
+/** One derived milestone as the Learn view displays it (task 3.4 CORE,
+ *  EDU-23; design D8): a read-only view over verified checkpoint
+ *  evidence — the server derivation is authoritative; this shape only
+ *  carries its words into the view. State is always in words, never
+ *  colour alone, and the level (when linked) is copied verbatim. */
+export interface MissionMilestoneView {
+  milestoneId: string;
+  /** Evidence-linked milestone name (names the checkpoint primitive). */
+  name: string;
+  /** Linked evidence refs/hashes, verbatim. */
+  evidenceRefs: string[];
+  /** `simulated` | `assisted (<level>)` | `independent` |
+   *  `origin unattributed` — derived from recorded provenance only. */
+  originLabel: string;
+  /** Linked rubric level verbatim, or null when none links. A milestone
+   *  never raises it from this surface. */
+  rubricLevel: string | null;
+  /** Text alternative for the milestone step (design D7). */
+  textAlternative: string;
+}
+
+/** The keyboard-only retention-flow focus order (task 3.4 seam):
+ *  save → retrieve → answer variation → export → one stop per
+ *  milestone, in derivation order. `tabIndex` is always 0 (every stop
+ *  keyboard-reachable); reduced motion collapses animation to instant
+ *  via `motionDurationMs: 0` for the TUI/Web consumers of this seam. */
+export interface RetentionFlowViewModel {
+  steps: readonly { stepId: string; label: string; textAlternative: string }[];
+  focusOrder: readonly string[];
+  reducedMotion: boolean;
+  motionDurationMs: number;
+  announce: string;
+}
+
+/**
+ * The settled retention-flow view-model (task 3.4 CORE): every step
+ * keyboard-reachable in one focus order, each with a text alternative,
+ * state in words never colour alone, and a live-region announcement
+ * that never moves focus by itself (design D7). Reduced motion makes
+ * the flow instant (`motionDurationMs: 0`); full screens consuming
+ * this seam are a separate presentation tail.
+ */
+export function retentionFlowViewModel(
+  milestones: readonly MissionMilestoneView[],
+  reducedMotion: boolean,
+): RetentionFlowViewModel {
+  const steps: { stepId: string; label: string; textAlternative: string }[] = [
+    {
+      stepId: 'save-note',
+      label: 'Save a knowledge note',
+      textAlternative: 'Save a knowledge note: write the lesson text, then confirm it is stored locally with its provenance.',
+    },
+    {
+      stepId: 'retrieve-note',
+      label: 'Retrieve the note offline',
+      textAlternative: 'Retrieve the note offline: search finds the saved entry with its provenance, no network or model call.',
+    },
+    {
+      stepId: 'answer-variation',
+      label: 'Answer a revision variation',
+      textAlternative: 'Answer a revision variation: a new challenge at comparable difficulty; answering records an ordinary attempt.',
+    },
+    {
+      stepId: 'export-knowledge',
+      label: 'Export knowledge locally',
+      textAlternative: 'Export knowledge locally: selected entries only, after review and redaction, written as local files.',
+    },
+  ];
+  for (const m of milestones) {
+    steps.push({
+      stepId: `milestone:${m.milestoneId}`,
+      label: m.name,
+      textAlternative: m.textAlternative,
+    });
+  }
+  const origins = milestones.map((m) => `${m.name} — ${m.originLabel}`).join('; ');
+  return {
+    steps,
+    focusOrder: steps.map((s) => s.stepId),
+    reducedMotion,
+    motionDurationMs: reducedMotion ? 0 : 240,
+    announce: milestones.length === 0
+      ? 'Retention flow ready. No milestones yet: no verified checkpoint evidence is linked.'
+      : `Retention flow ready. Milestones: ${origins}.`,
+  };
+}
+
+/** Move focus along the settled order by keyboard (clamped, never
+ *  wraps); unknown current focus resets to the first stop. */
+export function nextFlowFocus(order: readonly string[], current: string, delta: number): string | null {
+  if (order.length === 0) return null;
+  const index = order.indexOf(current);
+  if (index < 0) return order[0]!;
+  const next = Math.min(order.length - 1, Math.max(0, index + Math.trunc(delta)));
+  return order[next]!;
+}
+
 export function classifyMissionOutcome(
   result: ApiResult<MissionProgressSnapshotView>,
   _context: string,

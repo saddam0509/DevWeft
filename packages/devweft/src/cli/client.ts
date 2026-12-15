@@ -16,6 +16,74 @@ export const EXIT_USAGE = 2;
 export const EXIT_NOT_ADMITTED = 3;
 export const EXIT_UNREACHABLE = 4;
 
+/** Bounded page-through for review fix 2: full lists need every row, never
+ *  a silent first page. 20 pages × 100 rows caps runaway registries. */
+export const PAGE_THROUGH_MAX_PAGES = 20;
+
+export interface PagedRequestClient {
+  request<T>(method: string, path: string, body?: unknown): Promise<ClientOutcome<T>>;
+}
+
+export interface PagedBody<Row> {
+  rows: readonly Row[];
+  total: number;
+}
+
+/** Fetches every page of a `{rows,total}` list until `total` is reached.
+ *  `pathFor(offset, limit)` builds each page URL. Returns the accumulated
+ *  rows and true total, or the first failure outcome (never partial rows
+ *  presented as complete). */
+export async function requestAllPages<Row>(
+  client: PagedRequestClient,
+  pathFor: (offset: number, limit: number) => string,
+  pageSize = 100,
+): Promise<ClientOutcome<{ rows: Row[]; total: number }>> {
+  const all: Row[] = [];
+  let total = Number.POSITIVE_INFINITY;
+  for (let page = 0; page < PAGE_THROUGH_MAX_PAGES && all.length < total; page += 1) {
+    const res = await client.request<PagedBody<Row>>('GET', pathFor(all.length, pageSize));
+    if (!res.ok) return res;
+    if (typeof res.value.total !== 'number' || !Number.isFinite(res.value.total) || res.value.total < 0) {
+      return { ok: false, exitCode: EXIT_FAILURE, message: 'server response malformed (list total)' };
+    }
+    total = res.value.total;
+    all.push(...res.value.rows);
+    if (res.value.rows.length === 0) break;
+  }
+  return { ok: true, value: { rows: all, total } };
+}
+
+/** Parses optional `--limit`/`--offset` values (review fix 2). Returns the
+ *  parsed pair, or an error string for the usage exit. */
+export function parsePageArgs(
+  values: Record<string, string | boolean>,
+): { limit?: number; offset?: number } | { error: string } {
+  const out: { limit?: number; offset?: number } = {};
+  for (const key of ['limit', 'offset'] as const) {
+    const raw = values[key];
+    if (raw === undefined) continue;
+    if (typeof raw !== 'string' || !/^(0|[1-9]\d*)$/.test(raw)) return { error: `--${key} must be a non-negative integer` };
+    const n = Number(raw);
+    if (key === 'limit' && (n < 1 || n > 100)) return { error: '--limit must be between 1 and 100' };
+    out[key] = n;
+  }
+  return out;
+}
+
+/** Appends `limit`/`offset` query params when the user supplied them. */
+export function pageQuery(present: { limit?: number; offset?: number }): string {
+  const params = new URLSearchParams();
+  if (present.limit !== undefined) params.set('limit', String(present.limit));
+  if (present.offset !== undefined) params.set('offset', String(present.offset));
+  const qs = params.toString();
+  return qs === '' ? '' : `&${qs}`;
+}
+
+/** "Showing n of total" footer for paged/paged-through list output. */
+export function showingLine(shown: number, total: number): string {
+  return `Showing ${shown} of ${total}.`;
+}
+
 export interface EnvelopeError {
   code: string;
   message: string;

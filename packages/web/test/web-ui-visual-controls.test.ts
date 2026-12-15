@@ -435,6 +435,7 @@ test('overview rail TokenEconomizer line is a secondary Set up button (3.13)', S
     onOpenSetupPlugins: () => undefined,
   });
   assert.match(html, /btn btn-secondary[^>]*>Set up</);
+  assert.match(html, /ov-te-line/, 'Set up sits in the spaced flex line, clear of the not-reporting text (R-U01b polish)');
 });
 
 // ---------------------------------------------------------------- tasks (3.1)

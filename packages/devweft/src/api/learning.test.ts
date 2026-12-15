@@ -177,7 +177,7 @@ test('GET /v1/learning/explanations returns labelled stored records for the task
     const res = await request(f.port, 'GET', '/v1/learning/explanations?taskId=t1', f.token);
     assert.equal(res.status, 200);
     assert.equal(res.json.label, 'generated');
-    const rows = res.json.explanations as Array<Record<string, unknown>>;
+    const rows = res.json.rows as Array<Record<string, unknown>>;
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.taskId, 't1');
     assert.equal(rows[0]?.label, 'generated');

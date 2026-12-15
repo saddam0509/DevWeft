@@ -49,7 +49,7 @@ export function NewTaskDialogContainer({ projectId, onClose, onCreated }: NewTas
     let cancelled = false;
     void (async () => {
       const result = await listTaskTemplates();
-      if (!cancelled && result.ok) setTemplates(result.value);
+      if (!cancelled && result.ok) setTemplates(result.value.rows);
     })();
     void (async () => {
       const result = await listSpecChanges(projectId);

@@ -109,12 +109,14 @@ test('account routes round-trip through the running server (scenario: Account CL
 
     const listed = await request(f.port, 'GET', '/v1/accounts', { token: f.token });
     assert.equal(listed.status, 200, listed.body);
-    const accounts = listed.json.accounts as Array<Record<string, unknown>>;
+    const accounts = listed.json.rows as Array<Record<string, unknown>>;
+    assert.equal(listed.json.total, 1);
     assert.equal(accounts.length, 1);
     assert.equal(accounts[0]?.id, 'acct-1');
 
     const filtered = await request(f.port, 'GET', '/v1/accounts?provider=beta', { token: f.token });
-    assert.deepEqual(filtered.json.accounts, []);
+    assert.deepEqual(filtered.json.rows, []);
+    assert.equal(filtered.json.total, 0);
 
     const got = await request(f.port, 'GET', '/v1/accounts/acct-1', { token: f.token });
     assert.equal(got.status, 200, got.body);

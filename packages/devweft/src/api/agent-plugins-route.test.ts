@@ -122,7 +122,7 @@ test('catalogue read returns the offers; install delegates with the validated bo
   try {
     const cat = await request(fx.port, 'GET', '/v1/setup/plugins', fx.token);
     assert.equal(cat.status, 200, cat.raw);
-    const plugins = cat.json['plugins'] as Array<Record<string, unknown>>;
+    const plugins = cat.json['rows'] as Array<Record<string, unknown>>;
     assert.equal(plugins[0]?.['id'], 'tokeneconomizer');
 
     const inst = await request(fx.port, 'POST', '/v1/setup/plugins/tokeneconomizer/install', fx.token, {

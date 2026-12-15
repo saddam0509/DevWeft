@@ -10,7 +10,7 @@
 // identity), that owner IS the model — see `modelFromEvents`. The
 // sheet holds the events; table rows stay summary-only (honest).
 
-import type { ApiResult, DiffSource, StoredEventView, TaskDetail, TaskSummary } from './api.ts';
+import type { ApiResult, DiffSource, PageResult, StoredEventView, TaskDetail, TaskListParams, TaskSummary } from './api.ts';
 import { stateMeta } from './dashboard.ts';
 
 export type StateFilter = 'all' | string;
@@ -131,10 +131,11 @@ export function tasksEmptyCopy(projectId: string): TasksEmptyCopy {
  */
 export async function loadTasks(
   projectId: string,
-  fetchTasks: (projectId: string) => Promise<ApiResult<TaskSummary[]>>,
-): Promise<ApiResult<TaskSummary[]>> {
-  if (projectId === '') return { ok: true, value: [] };
-  return fetchTasks(projectId);
+  fetchTasks: (projectId: string, page?: TaskListParams) => Promise<ApiResult<PageResult<TaskSummary>>>,
+  page?: TaskListParams,
+): Promise<ApiResult<PageResult<TaskSummary>>> {
+  if (projectId === '') return { ok: true, value: { rows: [], total: 0 } };
+  return fetchTasks(projectId, page);
 }
 
 /** Relative-age source: last update wins, then creation, then null. */

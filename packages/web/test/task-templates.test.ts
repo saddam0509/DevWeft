@@ -128,16 +128,16 @@ async function withFetch<T>(respond: (url: string, init?: RequestInit) => StubRe
 
 test('client: catalogue reads the bundled list and one template by id', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch((url) => url === '/v1/task-templates'
-    ? { status: 200, body: { templates: [BUGFIX, FEATURE] } }
+  await withFetch((url) => url.startsWith('/v1/task-templates?')
+    ? { status: 200, body: { rows: [BUGFIX, FEATURE], total: 2 } }
     : { status: 200, body: { template: BUGFIX } }, async (calls) => {
     const list = await mod.listTaskTemplates();
     assert.equal(list.ok, true);
-    if (list.ok) assert.deepEqual(list.value.map((t) => t.id), ['bugfix', 'feature']);
+    if (list.ok) assert.deepEqual(list.value.rows.map((t) => t.id), ['bugfix', 'feature']);
     const one = await mod.getTaskTemplate('bugfix');
     assert.equal(one.ok, true);
     if (one.ok) assert.equal(one.value.objective, 'Reproduce the defect');
-    assert.equal(calls[0]?.url, '/v1/task-templates');
+    assert.equal(calls[0]?.url, '/v1/task-templates?limit=100&offset=0');
     assert.equal(calls[1]?.url, '/v1/task-templates/bugfix');
   });
 });

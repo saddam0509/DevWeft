@@ -223,6 +223,8 @@ export type {
   TuiLifecycleAction,
   TuiLifecycleConfirm,
   TuiLifecycleNote,
+  TuiSearchRow,
+  TuiSearchGroup,
 } from './model.ts';
 export {
   discoveryStep,

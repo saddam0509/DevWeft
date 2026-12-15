@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
-import { EXIT_OK, EXIT_FAILURE, EXIT_USAGE } from './client.ts';
+import { EXIT_OK, EXIT_FAILURE, EXIT_USAGE, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import type { AccountStatus } from '../accounts/index.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
@@ -39,7 +39,7 @@ const ACCOUNT_USAGE =
   'Usage: devweft account add|status|list|sign-in|sign-out|pause|clear-pause [options]\n' +
   '  add         --id <id> --provider <provider>\n' +
   '  status      --id <id>\n' +
-  '  list        [--provider <provider>]\n' +
+  '  list        [--provider <provider>] [--limit <1-100>] [--offset <n>]\n' +
   '  sign-in     --id <id>   (record the runner native sign-in; DevWeft does not sign in)\n' +
   '  sign-out    --id <id>\n' +
   '  pause       --id <id> --until <epoch-ms|ISO> --source <official store|endpoint>\n' +
@@ -93,6 +93,8 @@ export async function runAccountCommand(options: AccountCommandOptions, io: CliI
       allowPositionals: true,
       options: {
         id: { type: 'string' },
+        limit: { type: 'string' },
+        offset: { type: 'string' },
         provider: { type: 'string' },
         until: { type: 'string' },
         source: { type: 'string' },
@@ -155,19 +157,38 @@ export async function runAccountCommand(options: AccountCommandOptions, io: CliI
       return EXIT_OK;
     }
     case 'list': {
-      const query = provider ? `?provider=${encodeURIComponent(provider)}` : '';
-      const res = await client.request<{ accounts: AccountStatus[] }>('GET', `/v1/accounts${query}`);
+      const providerQuery = provider ? `provider=${encodeURIComponent(provider)}` : '';
+      const pageArgs = parsePageArgs(values);
+      if ('error' in pageArgs) {
+        io.stderr(`devweft account list: ${pageArgs.error}\n\n${ACCOUNT_USAGE}`);
+        return EXIT_USAGE;
+      }
+      const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+      const withPage = (offset: number, limit: number): string => {
+        const qs = new URLSearchParams();
+        if (provider) qs.set('provider', provider);
+        qs.set('limit', String(limit));
+        qs.set('offset', String(offset));
+        return `/v1/accounts?${qs.toString()}`;
+      };
+      const res = explicit
+        ? await client.request<{ rows: AccountStatus[]; total: number }>(
+            'GET',
+            `/v1/accounts?${[providerQuery, pageQuery(pageArgs).slice(1)].filter((s) => s !== '').join('&')}`,
+          )
+        : await requestAllPages<AccountStatus>(client, withPage);
       if (!res.ok) return fail(io, sub, res);
-      const accounts = res.value.accounts;
+      const accounts = res.value.rows ?? [];
       if (options.json) {
         for (const account of accounts) io.stdout(`${jsonLine(account)}\n`);
       } else if (accounts.length === 0) {
-        io.stdout('(no accounts)\n');
+        io.stdout(explicit ? '(no accounts on this page)\n' : '(no accounts)\n');
       } else {
         for (const status of accounts) {
           io.stdout(`${sanitize(status.id)}  provider: ${sanitize(status.provider)}  signedIn: ${status.signedIn}  pausedUntil: ${status.pausedUntil === null ? 'none' : status.pausedUntil}\n`);
         }
       }
+      if (!options.json) io.stdout(`${showingLine(accounts.length, res.value.total)}\n`);
       return EXIT_OK;
     }
     case 'sign-in': {

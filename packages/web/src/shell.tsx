@@ -229,10 +229,10 @@ export function TopBar({
       ) : null}
       <ConnectionPill state={connection} />
       <div className="topbar-actions">
-        <button type="button" className="palette-trigger" onClick={onOpenPalette} aria-label="Open command palette (Control K)">
+        <button type="button" className="palette-trigger" onClick={onOpenPalette} aria-label="Search everything (slash) or open command palette (Control K)">
           Search / commands{' '}
           <span className="palette-kbd" aria-hidden="true">⌘K</span>
-          <span className="sr-only">Shortcut: Control or Command plus K</span>
+          <span className="sr-only">Shortcut: slash for global search, or Control or Command plus K for the palette</span>
         </button>
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       </div>

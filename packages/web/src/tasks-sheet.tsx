@@ -42,7 +42,7 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
 
   const loadConversation = useCallback(async (): Promise<void> => {
     const result = await getConversation(task.id);
-    if (result.ok) setConversation(result.value);
+    if (result.ok) setConversation(result.value.rows);
   }, [task.id]);
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export function TaskSheetContainer({ task, onClose, children }: TaskSheetContain
     }
     void (async () => {
       const result = await getLearningExplanations(task.id);
-      if (!cancelled && result.ok) setLearningExplanations(result.value);
+      if (!cancelled && result.ok) setLearningExplanations(result.value.rows);
     })();
     const source = new EventSource('/v1/events');
     source.onmessage = (ev) => {

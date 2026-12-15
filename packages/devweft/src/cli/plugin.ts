@@ -15,7 +15,7 @@ import { resolve } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
-import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE } from './client.ts';
+import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 
@@ -39,7 +39,7 @@ export interface PluginCommandOptions {
 const PLUGIN_USAGE =
   'Usage: devweft plugin add|list|show|approve|reject|revoke … [options]\n' +
   '  add                        <plugin-dir>\n' +
-  '  list                       [--status <status>]\n' +
+  '  list                       [--status <status>] [--limit <1-100>] [--offset <n>]\n' +
   '  show                       --id <intake-id>\n' +
   '  approve                    --id <intake-id> [--acknowledge-full-network]\n' +
   '  reject                     --id <intake-id>\n' +
@@ -118,6 +118,8 @@ export async function runPluginCommand(options: PluginCommandOptions, io: CliIo)
       options: {
         id: { type: 'string' },
         status: { type: 'string' },
+        limit: { type: 'string' },
+        offset: { type: 'string' },
         'acknowledge-full-network': { type: 'boolean' },
         json: { type: 'boolean' },
         help: { type: 'boolean' },
@@ -179,12 +181,32 @@ export async function runPluginCommand(options: PluginCommandOptions, io: CliIo)
     }
     case 'list': {
       const status = values.status as string | undefined;
-      const query = status ? `?status=${encodeURIComponent(status)}` : '';
-      const res = await client.request<{ plugins: PluginSummary[] }>('GET', `/v1/plugins${query}`);
+      const pageArgs = parsePageArgs(values);
+      if ('error' in pageArgs) {
+        io.stderr(`devweft plugin list: ${pageArgs.error}\n\n${PLUGIN_USAGE}`);
+        return EXIT_USAGE;
+      }
+      const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+      const pageFor = (offset: number, limit: number): string => {
+        const qs = new URLSearchParams();
+        if (status) qs.set('status', status);
+        qs.set('limit', String(limit));
+        qs.set('offset', String(offset));
+        return `/v1/plugins?${qs.toString()}`;
+      };
+      const res = explicit
+        ? await client.request<{ rows: PluginSummary[]; total: number }>(
+            'GET',
+            `/v1/plugins?${[status ? `status=${encodeURIComponent(status)}` : '', pageQuery(pageArgs).slice(1)].filter((s) => s !== '').join('&')}`,
+          )
+        : await requestAllPages<PluginSummary>(client, pageFor);
       if (!res.ok) return fail(io, sub, res);
-      for (const plugin of res.value.plugins) printSummary(io, plugin, options.json);
+      for (const plugin of res.value.rows ?? []) printSummary(io, plugin, options.json);
       // M8-04 (DW-012): an empty list is printed, never silence (human only).
-      if (!options.json && res.value.plugins.length === 0) io.stdout('(no plugins)\n');
+      if (!options.json) {
+        if ((res.value.rows ?? []).length === 0) io.stdout(explicit ? '(no plugins on this page)\n' : '(no plugins)\n');
+        io.stdout(`${showingLine((res.value.rows ?? []).length, res.value.total)}\n`);
+      }
       return EXIT_OK;
     }
     case 'show': {

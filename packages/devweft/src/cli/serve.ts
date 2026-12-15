@@ -2991,6 +2991,53 @@ export class ServeHandler implements TaskCommandHandler {
   }
 
   /**
+   * Global-search seam (web-ui-consistency 1.2, UF-09; ADR-018/025):
+   * agents = the project's running/leased tasks (dashboard rows, title +
+   * model match); providers = account providers + catalogue providers
+   * (name match). Both project-scoped where applicable and capped by the
+   * caller-provided limit; the api module never imports serve views.
+   */
+  globalSearchSeam(): {
+    agents(input: { projectId: string; query: string; limit: number }): Array<{ id: string; name: string; detail?: string }>;
+    providers(input: { query: string; limit: number }): Array<{ id: string; name: string; detail?: string }>;
+  } {
+    return {
+      agents: ({ projectId, query, limit }) => {
+        const needle = query.toLowerCase();
+        const rows: Array<{ id: string; name: string; detail?: string }> = [];
+        for (const t of this.store.listTasks(projectId)) {
+          if (t.status !== 'leased' && t.status !== 'running') continue;
+          const title = t.title ?? '';
+          const lease = this.store.currentLease(t.id);
+          const owner = lease?.owner ?? '';
+          const hay = `${t.id} ${title} ${owner}`.toLowerCase();
+          if (!hay.includes(needle)) continue;
+          rows.push({
+            id: t.id,
+            name: title !== '' ? title : t.id,
+            detail: `${t.status}${owner !== '' ? ` · ${owner}` : ''}`,
+          });
+          if (rows.length >= limit) break;
+        }
+        return rows;
+      },
+      providers: ({ query, limit }) => {
+        const needle = query.toLowerCase();
+        const ids = new Set<string>();
+        for (const a of this.store.listAccounts()) ids.add(a.provider);
+        for (const r of this.store.listCatalogueSnapshot()) ids.add(r.provider);
+        const rows: Array<{ id: string; name: string; detail?: string }> = [];
+        for (const id of [...ids].sort()) {
+          if (!id.toLowerCase().includes(needle)) continue;
+          rows.push({ id, name: id });
+          if (rows.length >= limit) break;
+        }
+        return rows;
+      },
+    };
+  }
+
+  /**
    * R-K20 F5 completion freshness (design D4): after each tick, find
    * projects whose tasks newly reached `awaiting-review` (the
    * worker-completion state) since the last pass and sync each once.
@@ -5192,6 +5239,8 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       handlers: activeHandler,
       // M3-02: read-scope knowledge search over the handler's index.
       knowledge: activeHandler.knowledgeSearchSeam(),
+      // web-ui-consistency 1.2: serve-owned agent/provider search kinds.
+      globalSearch: activeHandler.globalSearchSeam(),
       // M3-09: read-scope supervision view over the store + the
       // dispatcher's live activity map (read-only; absent dispatcher ⇒
       // empty running list over the store's recent events).

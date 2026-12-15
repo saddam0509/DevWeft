@@ -88,6 +88,7 @@ import {
   postOverlayEntry,
   postSkillRegistryCommand,
   refreshCatalogue,
+  searchGlobal,
   searchKnowledge,
 } from './api.ts';
 import {
@@ -147,6 +148,7 @@ import { AccountsHub } from './accounts-hub.tsx';
 import { initialTheme } from './theme.ts';
 import { readStoredProject, rememberProject } from './projects.ts';
 import { EmptyStateView, ModalDialog } from './primitives-view.ts';
+import type { PagerPageSize } from './pager.ts';
 import { transitionFor, SPRING_PRESETS } from './motion.ts';
 import './styles.css';
 
@@ -164,12 +166,18 @@ function FailureView({ failure, onRetry }: { failure: FailureState; onRetry?: ()
 
 interface TasksState {
   tasks: TaskSummary[] | null;
+  /** Server-filtered total before slicing (web-ui-consistency 1.1). */
+  taskTotal: number;
   failure: FailureState | null;
   selected: TaskSummary | null;
 }
 
-function useTasks(projectId: string, onLoaded?: (tasks: TaskSummary[]) => void) {
-  const [state, setState] = useState<TasksState>({ tasks: null, failure: null, selected: null });
+function useTasks(
+  projectId: string,
+  onLoaded?: (tasks: TaskSummary[]) => void,
+  page?: { limit?: number; offset?: number },
+) {
+  const [state, setState] = useState<TasksState>({ tasks: null, taskTotal: 0, failure: null, selected: null });
   // Latest load callback, read inside reload so a no-project reload
   // still reports the empty list (dashboard/palette counts stay 0)
   // without re-subscribing the effect on every callback identity.
@@ -179,12 +187,12 @@ function useTasks(projectId: string, onLoaded?: (tasks: TaskSummary[]) => void) 
     // D1: loadTasks short-circuits '' (no project selected) to the
     // empty list with no request; the view renders the no-project
     // guidance instead of the API's raw 400.
-    const result = await loadTasks(projectId, listTasks);
+    const result = await loadTasks(projectId, listTasks, page);
     if (result.ok) {
-      setState((s) => ({ ...s, tasks: result.value, failure: null }));
-      onLoadedRef.current?.(result.value);
+      setState((s) => ({ ...s, tasks: result.value.rows, taskTotal: result.value.total, failure: null }));
+      onLoadedRef.current?.(result.value.rows);
     } else setState((s) => ({ ...s, tasks: null, failure: result.failure }));
-  }, [projectId]);
+  }, [projectId, page?.limit, page?.offset]);
   useEffect(() => { void reload(); }, [reload]);
   return { ...state, reload, setSelected: (t: TaskSummary | null) => setState((s) => ({ ...s, selected: t })) };
 }
@@ -536,7 +544,7 @@ function SkillsView({ onNotice }: { onNotice: (text: string) => void }) {
 
   const reload = useCallback(async () => {
     const result = await listReviewSkills();
-    if (result.ok) { setSkills(result.value); setFailure(null); }
+    if (result.ok) { setSkills(result.value.rows); setFailure(null); }
     else setFailure(result.failure);
   }, []);
   useEffect(() => { void reload(); }, [reload]);
@@ -622,7 +630,7 @@ function PluginsContainer({ onNotice }: { onNotice: (text: string) => void }) {
 
   const reload = useCallback(async () => {
     const result = await listPlugins();
-    if (result.ok) { setPlugins(result.value); setFailure(null); }
+    if (result.ok) { setPlugins(result.value.rows); setFailure(null); }
     else setFailure(result.failure);
   }, []);
   useEffect(() => { void reload(); }, [reload]);
@@ -785,10 +793,10 @@ function SkillRegistryContainer({ onNotice }: { onNotice: (text: string) => void
       listSkillPaths(),
       listSkillIntakes(),
     ]);
-    if (registry.ok) { setEntries(registry.value); setFailure(null); }
+    if (registry.ok) { setEntries(registry.value.rows); setFailure(null); }
     else { setEntries([]); setFailure(registry.failure); }
-    setPaths(pathsResult.ok ? pathsResult.value : []);
-    const intakesAll = all.ok ? all.value : [];
+    setPaths(pathsResult.ok ? pathsResult.value.rows : []);
+    const intakesAll = all.ok ? all.value.rows : [];
     setIntakes(intakesAll.map((s) => ({
       id: s.id,
       sourceName: s.sourceName,
@@ -916,9 +924,9 @@ function ModelsContainer({ onNotice }: { onNotice: (text: string) => void }) {
       listOverlayRowsCatalogue(),
       getCatalogueStatus(),
     ]);
-    if (modelsResult.ok) { setModels(modelsResult.value); setFailure(null); }
+    if (modelsResult.ok) { setModels(modelsResult.value.rows); setFailure(null); }
     else { setModels([]); setFailure(modelsResult.failure); }
-    setOverlay(overlayResult.ok ? overlayResult.value : []);
+    setOverlay(overlayResult.ok ? overlayResult.value.rows : []);
     setSnapshotAt(statusResult.ok ? statusResult.value.snapshotAt : null);
   }, []);
   useEffect(() => { void reload(); }, [reload]);
@@ -1220,10 +1228,10 @@ function RecipesContainer({ onNotice }: { onNotice: (text: string) => void }) {
   const reload = useCallback(async () => {
     const result = await listRecipes();
     if (result.ok) {
-      setRecipes(result.value);
+      setRecipes(result.value.rows);
       setFailure(null);
       const labels: Record<string, string> = {};
-      await Promise.all(result.value.map(async (r) => {
+      await Promise.all(result.value.rows.map(async (r) => {
         const detail = await getRecipe(r.id);
         if (detail.ok) labels[r.id] = recipeRequiresLabel(detail.value.requires);
       }));
@@ -1398,7 +1406,7 @@ function AboutView() {
   const [failure, setFailure] = useState<FailureState | null>(null);
   const reload = useCallback(async () => {
     const result = await getLicences();
-    if (result.ok) { setEntries(result.value); setFailure(null); }
+    if (result.ok) { setEntries(result.value.rows); setFailure(null); }
     else setFailure(result.failure);
   }, []);
   useEffect(() => { void reload(); }, [reload]);
@@ -1466,9 +1474,24 @@ function TasksView({
   newTaskOpen?: boolean;
   onNewTaskOpenChange?: (open: boolean) => void;
 }) {
-  const { tasks, failure, reload } = useTasks(projectId, onTasksLoaded);
+  // Server paging + server filtering (web-ui-consistency 2.6/3.1):
+  // page state lives with the container so page turns fetch the next
+  // filtered slice; changing the state filter or search text resets
+  // to the first page, and the pager total is the filtered total.
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<PagerPageSize>(25);
   const [filter, setFilter] = useState<StateFilter>(initialFilter ?? 'all');
   const [query, setQuery] = useState('');
+  const pageArg = useMemo(
+    () => ({
+      limit: pageSize,
+      offset: page * pageSize,
+      ...(filter !== 'all' ? { status: filter } : {}),
+      ...(query.trim() !== '' ? { q: query.trim() } : {}),
+    }),
+    [page, pageSize, filter, query],
+  );
+  const { tasks, taskTotal, failure, reload } = useTasks(projectId, onTasksLoaded, pageArg);
   const [sheetTask, setSheetTask] = useState<TaskSummary | null>(null);
   const [sheetEditOpen, setSheetEditOpen] = useState(false);
   // R-N01: row ⋯ menu (one open at a time), confirm + toast state.
@@ -1596,7 +1619,11 @@ function TasksView({
   // Correction 3: a genuinely empty project gets a contextual state
   // (project name + the CLI that fills it), never the generic panel.
   // With no project selected at all, point at project-add instead.
-  if (tasks.length === 0) {
+  // web-ui-consistency (web-ui spec "Offset past the end"): an empty
+  // filtered page is NOT the genuine-empty state — when the server
+  // reports rows exist (taskTotal > 0) render the table view so its
+  // pager shows the true total and the user can page back.
+  if (tasks.length === 0 && taskTotal === 0) {
     const copy = tasksEmptyCopy(projectId);
     return (
       <>
@@ -1620,16 +1647,22 @@ function TasksView({
         filter={filter}
         query={query}
         now={now}
-        onFilterChange={setFilter}
-        onQueryChange={setQuery}
+        onFilterChange={(f) => { setFilter(f); setPage(0); }}
+        onQueryChange={(q) => { setQuery(q); setPage(0); }}
         onOpenTask={(t) => { setSheetEditOpen(false); setSheetTask(t); }}
-        onResetFilters={resetFilters}
+        onResetFilters={() => { resetFilters(); setPage(0); }}
         onNewTask={projectId !== '' ? () => onNewTaskOpenChange?.(true) : undefined}
         scopes={scopes}
         openMenuTaskId={openMenuTaskId}
         onToggleMenu={toggleMenu}
         onTaskCommand={handleRowCommand}
         onEditTask={openSheetEdit}
+        total={taskTotal}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => { setPageSize(size); setPage(0); }}
+        serverFiltered
       />
       {confirmingLifecycle ? (
         <div className="lc-confirm" role="alertdialog" aria-label={`Confirm ${confirmingLifecycle.action.label.toLowerCase()} for ${confirmingLifecycle.task.id}`}>
@@ -2090,6 +2123,7 @@ function App() {
   const [projectId, setProjectId] = useState<string>(() => readStoredProject() ?? '');
   const [summary, setSummary] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteMode, setPaletteMode] = useState<'palette' | 'search'>('palette');
   const [knownTasks, setKnownTasks] = useState<TaskSummary[] | null>(null);
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -2166,6 +2200,18 @@ function App() {
 
   const stableSummary = useCallback((text: string) => setSummary(text), []);
   const stableNotice = useCallback((text: string) => pushToast(text), [pushToast]);
+  // Global search (§4.2): a file hit opens Projects → project detail on
+  // its Files tab at that path. Spent once the detail page mounts it.
+  const [projectFileRequest, setProjectFileRequest] = useState<{ projectId: string; path: string } | null>(null);
+  const openProjectFile = useCallback((path: string) => {
+    if (projectId === '') { pushToast(path); return; }
+    setProjectFileRequest({ projectId, path });
+    selectSection('projects');
+  }, [projectId, selectSection, pushToast]);
+  // The request is spent by the detail page itself once it has opened
+  // the Files tab at the path (ProjectsPage reports back), so it cannot
+  // be cleared before the projects list has loaded and mounted it.
+  const clearProjectFileRequest = useCallback(() => setProjectFileRequest(null), []);
   const stableTasksLoaded = useCallback((tasks: TaskSummary[]) => setKnownTasks(tasks), []);
 
   // Seed the theme before first paint decisions (data-theme on <html>).
@@ -2194,17 +2240,30 @@ function App() {
     };
   }, [probe]);
 
-  // Ctrl/Cmd-K opens the palette from anywhere.
+  // Ctrl/Cmd-K opens the palette from anywhere (unchanged); `/` outside
+  // a text field opens the same dialog in global-search mode (§4.1).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setPaletteMode('palette');
         setPaletteOpen((open) => !open);
+        return;
       }
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target !== null) {
+        const tag = target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
+      }
+      if (paletteOpen) return;
+      e.preventDefault();
+      setPaletteMode('search');
+      setPaletteOpen(true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [paletteOpen]);
 
   const openTask = useCallback((taskId: string) => {
     // Review correction: palette/dashboard task navigation must honour
@@ -2222,8 +2281,8 @@ function App() {
     // Tasks view shows its no-project guidance); never issue the
     // doomed project-less request.
     if (knownTasks === null && projectId !== '') {
-      void listTasks(projectId).then((r) => {
-        if (r.ok) setKnownTasks(r.value);
+      void listTasks(projectId, { limit: 100 }).then((r) => {
+        if (r.ok) setKnownTasks(r.value.rows);
       });
     }
   }, [knownTasks, projectId, rolesDirty]);
@@ -2331,6 +2390,8 @@ function App() {
           onToast={stableNotice}
           onProjectRemoved={() => setReloadNonce((n) => n + 1)}
           onOpenTask={openTask}
+          fileRequest={projectFileRequest}
+          onFileRequestSpent={clearProjectFileRequest}
         />
       );
     }
@@ -2448,7 +2509,7 @@ function App() {
         projectRegistrationDisabledReason={projectRegistrationDisabledReason}
         registrationRequest={registrationRequest}
         connection={connection}
-        onOpenPalette={() => setPaletteOpen(true)}
+        onOpenPalette={() => { setPaletteMode('search'); setPaletteOpen(true); }}
         theme={theme}
         onToggleTheme={toggleTheme}
       >
@@ -2470,12 +2531,20 @@ function App() {
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         tasks={knownTasks}
+        mode={paletteMode}
+        projectId={projectId}
         actions={{
           goToSection: selectSection,
           openTask,
           toggleTheme,
           retryView,
           openNewTask,
+          openFile: openProjectFile,
+          searchGlobal: async (query: string) => {
+            if (projectId === '') return null;
+            const res = await searchGlobal({ query, projectId });
+            return res.ok ? res.value : null;
+          },
         }}
       />
       <ToastStack toasts={toasts} onPause={pauseToast} onResume={resumeToast} />

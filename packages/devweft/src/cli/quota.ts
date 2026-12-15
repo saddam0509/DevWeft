@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
-import { EXIT_OK, EXIT_USAGE } from './client.ts';
+import { EXIT_OK, EXIT_USAGE, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import type { QuotaViewRow } from '../accounts/index.ts';
@@ -22,7 +22,8 @@ export interface QuotaApiClient {
 
 /** The quota response body (M2-09): one row per account. */
 export interface QuotaBody {
-  quota: QuotaViewRow[];
+  rows: QuotaViewRow[];
+  total: number;
 }
 
 export type { QuotaViewRow };
@@ -40,7 +41,7 @@ export interface QuotaCommandOptions {
 }
 
 const QUOTA_USAGE =
-  'Usage: devweft quota [--json]\n' +
+  'Usage: devweft quota [--json] [--limit <1-100>] [--offset <n>]\n' +
   '  (read-only provider quota view via the controller API; unknown quota is shown as "unknown")\n';
 
 function printRows(io: CliIo, rows: QuotaViewRow[], json: boolean): void {
@@ -68,12 +69,15 @@ function printRows(io: CliIo, rows: QuotaViewRow[], json: boolean): void {
 }
 
 export async function runQuotaCommand(options: QuotaCommandOptions, io: CliIo): Promise<number> {
+  let pageValues: Record<string, string | boolean> = {};
   try {
     const parsed = parseArgs({
       args: options.args,
       allowPositionals: true,
       options: {
         json: { type: 'boolean' },
+        limit: { type: 'string' },
+        offset: { type: 'string' },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
       },
@@ -86,6 +90,7 @@ export async function runQuotaCommand(options: QuotaCommandOptions, io: CliIo): 
       io.stdout(QUOTA_USAGE);
       return EXIT_OK;
     }
+    pageValues = parsed.values as Record<string, string | boolean>;
   } catch (err) {
     io.stderr(`devweft quota: ${err instanceof Error ? err.message : String(err)}\n\n${QUOTA_USAGE}`);
     return EXIT_USAGE;
@@ -105,11 +110,22 @@ export async function runQuotaCommand(options: QuotaCommandOptions, io: CliIo): 
     client = connected.value;
   }
 
-  const res = await client.request<QuotaBody>('GET', '/v1/quota');
+  const json = options.json || pageValues.json === true;
+  const pageArgs = parsePageArgs(pageValues);
+  if ('error' in pageArgs) {
+    io.stderr(`devweft quota: ${pageArgs.error}\n\n${QUOTA_USAGE}`);
+    return EXIT_USAGE;
+  }
+  const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+  const res = explicit
+    ? await client.request<QuotaBody>('GET', `/v1/quota?${pageQuery(pageArgs).slice(1)}`)
+    : await requestAllPages<QuotaViewRow>(client, (offset, limit) => `/v1/quota?limit=${limit}&offset=${offset}`);
   if (!res.ok) {
     io.stderr(`devweft quota: ${sanitize(res.message)}\n`);
     return res.exitCode;
   }
-  printRows(io, Array.isArray(res.value.quota) ? res.value.quota : [], options.json);
+  const rows = Array.isArray(res.value.rows) ? res.value.rows : [];
+  printRows(io, rows, json);
+  if (!json) io.stdout(`${showingLine(rows.length, res.value.total)}\n`);
   return EXIT_OK;
 }

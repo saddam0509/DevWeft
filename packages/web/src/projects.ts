@@ -128,7 +128,7 @@ export function parseRegisteredProject(body: unknown): ProjectSummary | null {
 
 export function parseProjects(body: unknown): ProjectSummary[] | null {
   if (typeof body !== 'object' || body === null) return null;
-  const list = (body as { projects?: unknown }).projects;
+  const list = (body as { rows?: unknown }).rows;
   if (!Array.isArray(list)) return null;
   const out: ProjectSummary[] = [];
   for (const item of list) {
@@ -148,15 +148,61 @@ export function parseProjects(body: unknown): ProjectSummary[] | null {
   return out;
 }
 
-/**
- * Load the registry. A network failure or a malformed body is an
- * explicit failure state (the switcher then offers only the current
- * project plus Add) — never a fabricated list.
- */
+/** Bounded page-through for the header switcher / dashboard: the
+ *  registry is small, but a >25-project registry must page through
+ *  until `total` (bounded at 20 pages × 100) instead of silently
+ *  showing only the first server page (opus review fix 2). */
+const PROJECTS_PAGE_THROUGH_MAX_PAGES = 20;
+
+/** Load the registry (all pages, bounded). A network failure or a
+ *  malformed body on any page is an explicit failure state (the
+ *  switcher then offers only the current project plus Add) — never a
+ *  fabricated or partial list presented as complete. */
 export async function loadProjects(signal?: AbortSignal): Promise<ProjectsLoadResult> {
+  const all: ProjectSummary[] = [];
+  let total = Number.POSITIVE_INFINITY;
+  for (let page = 0; page < PROJECTS_PAGE_THROUGH_MAX_PAGES && all.length < total; page += 1) {
+    const offset = all.length;
+    const result = await getJsonShared(
+      `/v1/projects?limit=100&offset=${offset}`,
+      signal,
+    );
+    if (!result.ok) return result;
+    const projects = parseProjects(result.value);
+    if (projects === null) {
+      return {
+        ok: false,
+        failure: classifyFailure({
+          kind: 'envelope',
+          status: 502,
+          code: 'malformed-response',
+          message: 'The controller responded without a project registry; nothing was fabricated.',
+        }),
+      };
+    }
+    const totalRaw = (result.value as { total?: unknown }).total;
+    total = typeof totalRaw === 'number' && Number.isFinite(totalRaw) && totalRaw >= 0
+      ? totalRaw
+      : all.length + projects.length;
+    all.push(...projects);
+    if (projects.length === 0) break;
+  }
+  return { ok: true, projects: all };
+}
+
+/** Page-aware registry load (default server page): `total` flows to the
+ *  switcher so a >25-project registry pages honestly instead of hiding. */
+export async function loadProjectsPage(
+  signal?: AbortSignal,
+  page?: { limit?: number; offset?: number },
+): Promise<ProjectsLoadResult & { total?: number }> {
   // WD-19: ride the shared de-duplicated GET so rapid tab switching
   // never issues racing /v1/projects requests.
-  const result = await getJsonShared('/v1/projects', signal);
+  const qs = page === undefined ? '' : `?${[
+    ...(page.limit !== undefined ? [`limit=${page.limit}`] : []),
+    ...(page.offset !== undefined && page.offset > 0 ? [`offset=${page.offset}`] : []),
+  ].join('&')}`;
+  const result = await getJsonShared(`/v1/projects${qs === '?' ? '' : qs}`, signal);
   if (!result.ok) return result;
   const projects = parseProjects(result.value);
   if (projects === null) {
@@ -170,5 +216,7 @@ export async function loadProjects(signal?: AbortSignal): Promise<ProjectsLoadRe
       }),
     };
   }
-  return { ok: true, projects };
+  const totalRaw = (result.value as { total?: unknown }).total;
+  const total = typeof totalRaw === 'number' && Number.isFinite(totalRaw) ? totalRaw : projects.length;
+  return { ok: true, projects, total };
 }

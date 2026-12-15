@@ -131,10 +131,10 @@ test('loadTasks with no project selected issues no fetch and returns the empty l
   let calls = 0;
   const result = await loadTasks('', async () => {
     calls += 1;
-    return { ok: true as const, value: [] };
+    return { ok: true as const, value: { rows: [], total: 0 } };
   });
   assert.equal(calls, 0);
-  assert.deepEqual(result, { ok: true, value: [] });
+  assert.deepEqual(result, { ok: true, value: { rows: [], total: 0 } });
   // The empty list is what lets TasksView render the no-project
   // guidance (tasksEmptyCopy('')) instead of a raw API failure.
   assert.deepEqual(tasksEmptyCopy(''), {
@@ -145,12 +145,13 @@ test('loadTasks with no project selected issues no fetch and returns the empty l
 
 test('loadTasks for a selected project fetches and passes the result through unchanged', async () => {
   const seen: string[] = [];
-  const ok = await loadTasks('demo', async (projectId) => {
+  const ok = await loadTasks('demo', async (projectId, page) => {
     seen.push(projectId);
-    return { ok: true as const, value: tasks };
-  });
+    assert.deepEqual(page, { limit: 2, offset: 2, status: 'running', q: 'cli' });
+    return { ok: true as const, value: { rows: tasks, total: tasks.length } };
+  }, { limit: 2, offset: 2, status: 'running', q: 'cli' });
   assert.deepEqual(seen, ['demo']);
-  assert.deepEqual(ok, { ok: true, value: tasks });
+  assert.deepEqual(ok, { ok: true, value: { rows: tasks, total: tasks.length } });
 
   // A real request failure for a selected project still surfaces as a
   // failure (the view's failure branch), never as an empty list.

@@ -25,9 +25,9 @@ const ACCOUNT = { id: 'gh-acme', provider: 'github', signedIn: false, signedInAt
 
 test('listAccountsWithQuota reads both routes and joins by id', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch((url) => url === '/v1/accounts'
-    ? { status: 200, body: { accounts: [ACCOUNT] } }
-    : { status: 200, body: { quota: [{ id: 'gh-acme', provider: 'github', signedIn: false, signedInAt: null, availability: { state: 'available' }, attemptsLast24h: 0, remaining: { state: 'unknown', reason: 'no-reader' } }] } },
+  await withFetch((url) => url.startsWith('/v1/accounts')
+    ? { status: 200, body: { rows: [ACCOUNT], total: 1 } }
+    : { status: 200, body: { rows: [{ id: 'gh-acme', provider: 'github', signedIn: false, signedInAt: null, availability: { state: 'available' }, attemptsLast24h: 0, remaining: { state: 'unknown', reason: 'no-reader' } }], total: 1 } },
   async (calls) => {
     const result = await mod.listAccountsWithQuota();
     assert.equal(result.ok, true);
@@ -36,15 +36,34 @@ test('listAccountsWithQuota reads both routes and joins by id', async () => {
       assert.equal(result.value.quota.length, 1);
       assert.equal(result.value.quotaStale, false);
     }
-    assert.ok(calls.some((c) => c.url === '/v1/accounts'));
-    assert.ok(calls.some((c) => c.url === '/v1/quota'));
+    assert.ok(calls.some((c) => c.url === '/v1/accounts?limit=100&offset=0'));
+    assert.ok(calls.some((c) => c.url === '/v1/quota?limit=100&offset=0'));
+  });
+});
+
+test('listAccountsWithQuota pages through until total (opus fix 2)', async () => {
+  const mod = await import('../src/api.ts');
+  const accounts = Array.from({ length: 101 }, (_, i) => ({ ...ACCOUNT, id: `acct-${i}` }));
+  await withFetch((url) => {
+    const parsed = new URL(url, 'http://loopback.invalid');
+    if (parsed.pathname === '/v1/accounts') {
+      const limit = Number(parsed.searchParams.get('limit') ?? '25');
+      const offset = Number(parsed.searchParams.get('offset') ?? '0');
+      return { status: 200, body: { rows: accounts.slice(offset, offset + limit), total: accounts.length } };
+    }
+    return { status: 200, body: { rows: [], total: 0 } };
+  }, async (calls) => {
+    const result = await mod.listAccountsWithQuota();
+    assert.equal(result.ok, true);
+    if (result.ok) assert.equal(result.value.accounts.length, 101, 'all pages joined, never a silent first page');
+    assert.ok(calls.some((c) => c.url === '/v1/accounts?limit=100&offset=100'));
   });
 });
 
 test('quota 501 degrades to accounts with quotaStale, never a failure', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch((url) => url === '/v1/accounts'
-    ? { status: 200, body: { accounts: [ACCOUNT] } }
+  await withFetch((url) => url.startsWith('/v1/accounts')
+    ? { status: 200, body: { rows: [ACCOUNT], total: 1 } }
     : { status: 501, body: { error: { code: 'not-implemented', message: 'quota not wired' } } },
   async () => {
     const result = await mod.listAccountsWithQuota();
@@ -111,10 +130,10 @@ test('getLeadership and postLeadership use the project leadership routes', async
 
 test('listModels returns provider/model rows', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch(() => ({ status: 200, body: { models: [{ provider: 'omniroute', model: 'free', entry: {} }] } }), async (calls) => {
+  await withFetch(() => ({ status: 200, body: { rows: [{ provider: 'omniroute', model: 'free', entry: {} }], total: 1 } }), async (calls) => {
     const result = await mod.listModels();
     assert.equal(result.ok, true);
     if (result.ok) assert.equal(result.value[0]?.provider, 'omniroute');
-    assert.equal(calls[0]?.url, '/v1/models');
+    assert.equal(calls[0]?.url, '/v1/models?limit=100&offset=0');
   });
 });

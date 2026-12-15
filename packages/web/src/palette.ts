@@ -4,18 +4,22 @@
 // (focus, keys); everything testable lives here and in `shell.tsx`'s
 // section table.
 
-import type { TaskSummary } from './api.ts';
+import type { GlobalSearchGroup, GlobalSearchKind, GlobalSearchResult, TaskSummary } from './api.ts';
 import { SECTION_IDS, areaOf, type SectionId } from './sections.ts';
 
 export { SECTION_IDS, type SectionId };
 
-export type PaletteItemKind = 'section' | 'task' | 'action';
+export type PaletteItemKind = 'section' | 'task' | 'action' | 'search';
 
 export interface PaletteItem {
   id: string;
   kind: PaletteItemKind;
   label: string;
   detail: string;
+  /** Set for search-kind rows so activation routes by kind (§4.2). */
+  searchKind?: GlobalSearchKind;
+  /** Repository-relative path for file/spec rows (Files-view navigation). */
+  path?: string;
 }
 
 export type PaletteActionId = 'toggle-theme' | 'retry-view' | 'open-palette' | 'new-task';
@@ -127,6 +131,72 @@ export interface BuildPaletteInput {
   tasks: readonly TaskSummary[] | null;
   /** Active project id, echoed into task details for context. */
   projectId?: string;
+  /** Server global-search groups (§4.2), merged after sections/actions. */
+  search?: GlobalSearchResult | null;
+  /** When true the palette is in global-search mode (`/` pressed). */
+  searchMode?: boolean;
+}
+
+export const SEARCH_KIND_LABELS: Record<GlobalSearchKind, string> = {
+  tasks: 'Tasks',
+  specs: 'Specs & changes',
+  files: 'Files',
+  agents: 'Agents',
+  providers: 'Providers',
+};
+
+/**
+ * Flatten grouped server results into palette items (grouped order
+ * preserved). A 501 group contributes one non-activatable detail row —
+ * never fabricated hits. Snippets stay inert plain text (detail).
+ */
+export function searchPaletteItems(result: GlobalSearchResult | null | undefined): PaletteItem[] {
+  if (result === null || result === undefined) return [];
+  const items: PaletteItem[] = [];
+  for (const group of result.groups) {
+    if (group.status === 501) {
+      items.push({
+        id: `__search-501-${group.kind}__`,
+        kind: 'search',
+        searchKind: group.kind,
+        label: group.detail ?? `${SEARCH_KIND_LABELS[group.kind]} search is unavailable`,
+        detail: 'unavailable',
+      });
+      continue;
+    }
+    if (group.rows.length === 0) {
+      items.push({
+        id: `__search-empty-${group.kind}__`,
+        kind: 'search',
+        searchKind: group.kind,
+        label: `No ${SEARCH_KIND_LABELS[group.kind].toLowerCase()} results`,
+        detail: 'no results',
+      });
+      continue;
+    }
+    for (const row of group.rows) {
+      items.push({
+        id: row.id,
+        kind: 'search',
+        searchKind: group.kind,
+        label: row.label,
+        detail: row.detail,
+        ...(row.path !== undefined ? { path: row.path } : {}),
+      });
+    }
+    // True count beyond the returned rows (opus fix 5): one honest,
+    // non-activatable note — mirrors the TUI's "(more matches not shown)".
+    if (group.truncated === true) {
+      items.push({
+        id: `__search-truncated-${group.kind}__`,
+        kind: 'search',
+        searchKind: group.kind,
+        label: `${group.total - group.rows.length} more ${SEARCH_KIND_LABELS[group.kind].toLowerCase()} match${group.total - group.rows.length === 1 ? '' : 'es'} not shown`,
+        detail: 'truncated',
+      });
+    }
+  }
+  return items;
 }
 
 /**
@@ -135,6 +205,9 @@ export interface BuildPaletteInput {
  * the resting list is sections + actions, plus recent tasks when
  * loaded. Tasks never appear (and no fetch is made) before the list
  * has loaded — the caller shows the Tasks section hint instead.
+ * Server groups (§4.2) merge after sections/actions in search mode;
+ * in palette mode they still appear when a query is present so
+ * Ctrl/Cmd-K searches as well as jumps.
  */
 export function buildPaletteResults(input: BuildPaletteInput): PaletteItem[] {
   const query = input.query ?? '';
@@ -142,6 +215,7 @@ export function buildPaletteResults(input: BuildPaletteInput): PaletteItem[] {
 
   const sections = filterPaletteItems(sectionItems(), query);
   const actions = filterPaletteItems(actionItems(), query);
+  const serverItems = searchPaletteItems(input.search);
 
   let tasks: PaletteItem[] = [];
   if (input.tasks !== null) {
@@ -149,9 +223,10 @@ export function buildPaletteResults(input: BuildPaletteInput): PaletteItem[] {
     tasks = needle === ''
       ? all.slice(0, MAX_TASK_RESULTS)
       : filterPaletteItems(all, query).slice(0, MAX_TASK_RESULTS);
-  } else if (needle !== '') {
+  } else if (needle !== '' && input.searchMode !== true) {
     // Tasks have not loaded yet: say so instead of going silent, so the
     // user knows the Tasks view must load first (no fetch from here).
+    // In search mode the server groups already cover tasks honestly.
     tasks = [{
       id: '__tasks-not-loaded__',
       kind: 'task',
@@ -160,7 +235,7 @@ export function buildPaletteResults(input: BuildPaletteInput): PaletteItem[] {
     }];
   }
 
-  return [...sections, ...tasks, ...actions];
+  return [...sections, ...tasks, ...actions, ...serverItems];
 }
 
 export function isSectionId(id: string): id is SectionId {

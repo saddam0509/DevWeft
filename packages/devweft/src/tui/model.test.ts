@@ -67,6 +67,15 @@ import {
   setDashboardUnavailable,
   setFilterText,
   setFiltering,
+  setSearchOpen,
+  setSearchText,
+  setSearchGroups,
+  moveSearchSelection,
+  searchFlatRows,
+  searchSelection,
+  setTasksTotal,
+  turnTasksPage,
+  tasksPageLabel,
   setHelpOpen,
   setPaletteOpen,
   setPaletteText,
@@ -185,7 +194,8 @@ test('keybindings cover quit, pane switch, scroll and approve (scenario: Quit an
   // the selection (tui-board-selection-keys; full matrix below).
   assert.deepEqual(tuiActionForKey('', { upArrow: true }, 'events', false), { type: 'scroll', delta: -1 });
   assert.deepEqual(tuiActionForKey('', { downArrow: true }, 'events', false), { type: 'scroll', delta: 1 });
-  assert.deepEqual(tuiActionForKey('', { pageUp: true }, events.focus, false), { type: 'scroll', delta: -10 });
+  assert.deepEqual(tuiActionForKey('', { pageUp: true }, events.focus, false), { type: 'page-turn', delta: -1 }, 'tasks-focused PageUp turns the server page (web-ui-consistency 5.1)');
+  assert.deepEqual(tuiActionForKey('', { pageUp: true }, 'events', false), { type: 'scroll', delta: -10 }, 'events-focused PageUp still scrolls');
   assert.deepEqual(tuiActionForKey('a', {}, events.focus, false), { type: 'approve-request' });
   assert.deepEqual(tuiActionForKey('i', {}, events.focus, false), { type: 'integrate-request' });
   // Addendum: r reviews, R retries, p pauses (r no longer refreshes).
@@ -265,7 +275,8 @@ test('board-focused move keys move the selection, scrollable panes scroll (tui-b
   assert.deepEqual(tuiActionForKey('k', {}, 'events', false), { type: 'scroll', delta: -1 });
 
   // Modals keep their keys: help/detail overlays swallow move keys; the
-  // palette and confirming paths are untouched; Page keys still scroll.
+  // palette and confirming paths are untouched; on the board Page keys
+  // turn the server page (5.1), elsewhere they still scroll.
   assert.deepEqual(tuiActionForKey('j', {}, 'tasks', false, { mcFocus: 'tasks', helpOpen: true }), { type: 'none' });
   assert.deepEqual(tuiActionForKey('', { downArrow: true }, 'tasks', false, { mcFocus: 'tasks', detailOpen: true }), { type: 'none' });
   assert.deepEqual(tuiActionForKey('j', {}, 'tasks', false, { paletteOpen: true }), { type: 'palette-query', text: 'j' });
@@ -273,8 +284,10 @@ test('board-focused move keys move the selection, scrollable panes scroll (tui-b
   assert.deepEqual(tuiActionForKey('j', {}, 'tasks', true), { type: 'confirm-hint' }, 'confirming answers j with a hint instead of a silent swallow');
   // R-N11 (D-2): Esc inside Help is an explicit close, not a silent swallow.
   assert.deepEqual(tuiActionForKey('', { escape: true }, 'tasks', false, { mcFocus: 'tasks', helpOpen: true }), { type: 'help-close' });
-  assert.deepEqual(tuiActionForKey('', { pageDown: true }, 'tasks', false, { mcFocus: 'tasks' }), { type: 'scroll', delta: 10 }, 'PageDown still scrolls on the board');
-  assert.deepEqual(tuiActionForKey('', { pageUp: true }, 'tasks', false, { mcFocus: 'tasks' }), { type: 'scroll', delta: -10 });
+  assert.deepEqual(tuiActionForKey('', { pageDown: true }, 'tasks', false, { mcFocus: 'tasks' }), { type: 'page-turn', delta: 1 }, 'tasks-focused PageDown turns the server page');
+  assert.deepEqual(tuiActionForKey('', { pageUp: true }, 'tasks', false, { mcFocus: 'tasks' }), { type: 'page-turn', delta: -1 });
+  assert.deepEqual(tuiActionForKey('', { pageDown: true }, 'events', false, { mcFocus: 'events' }), { type: 'scroll', delta: 10 }, 'PageDown still scrolls in scrollable panes');
+  assert.deepEqual(tuiActionForKey('', { pageUp: true }, 'events', false, { mcFocus: 'events' }), { type: 'scroll', delta: -10 });
   // Tab and pane jumps are preserved alongside the new branch.
   const layout = layoutForCols(160);
   assert.deepEqual(tuiActionForKey('', { tab: true }, 'tasks', false, { layout, mcFocus: 'tasks' }), { type: 'tab-jump', pane: 'detail' });
@@ -401,7 +414,7 @@ test('review and integrate confirmations show the item first and require local s
   assert.equal(setConfirmationVerdict(integrate, 'fail'), integrate, 'f/p only apply to review confirmations');
   assert.deepEqual(tuiActionForKey('f', {}, 'events', true), { type: 'verdict-fail' });
   assert.deepEqual(tuiActionForKey('p', {}, 'events', true), { type: 'verdict-pass' });
-  assert.deepEqual(tuiActionForKey('f', {}, 'events', false), { type: 'focus-toggle' }, '§08 focus mode outside confirmation (R-I01)');
+  assert.deepEqual(tuiActionForKey('f', {}, 'events', false), { type: 'filter-open', open: true }, 'f filters the current list outside confirmation (web-ui-consistency 5.2)');
   assert.match(viewText(review, 160, NOW), /p pass · f fail/);
   const reviewText = viewText(review, 160, NOW);
   assert.match(reviewText, /Review t1: pass/);
@@ -657,7 +670,7 @@ test('help overlay and theme cycle (scenarios: Help overlay lists every binding;
   assert.deepEqual(keyed, { type: 'theme-cycle' });
   state = setHelpOpen(state, true);
   assert.match(helpText(state), /theme: light/);
-  for (const token of ['command palette', 'filter board', 'high-contrast', 'task detail', '1 / 2 / 3 / 4 / 5 / 6 / 7 / 8', 'Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'focus mode', 'move-or-scroll']) {
+  for (const token of ['command palette', 'global search', 'filter the current list', 'high-contrast', 'task detail', '1 / 2 / 3 / 4 / 5 / 6 / 7 / 8', 'Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'move-or-scroll']) {
     assert.match(helpText(state), new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.match(helpText(state), /h \/ l  collapse \/ expand/, 'h/l are documented tree actions (R-I06)');
@@ -717,13 +730,13 @@ test('MISSION CONTROL §08 widths (R-I01): 120 wide / 80–119 standard / <80 na
   assert.ok(!narrow.includes('RUNS'), 'narrow hides the runs section');
 });
 
-test('MISSION CONTROL focus mode (R-I01): f toggles, preserves state, keeps confirmation meaning', () => {
+test('MISSION CONTROL focus layout (R-I01): helper remains available; f is now the current-list filter (web-ui-consistency 5.2)', () => {
   let state = mcState();
-  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, {}), { type: 'focus-toggle' });
+  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, {}), { type: 'filter-open', open: true });
   assert.deepEqual(tuiActionForKey('f', {}, state.focus, true), { type: 'verdict-fail' }, 'f inside confirmation stays verdict-fail');
   assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { helpOpen: true }), { type: 'none' }, 'f inert inside help overlay');
   assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { detailOpen: true }), { type: 'none' }, 'f inert inside detail overlay');
-  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { filtering: true }), { type: 'none' }, 'f is filter text, not focus mode');
+  assert.deepEqual(tuiActionForKey('f', {}, state.focus, false, { filtering: true }), { type: 'none' }, 'f is filter text while filtering');
   state = toggleFocusMode(state);
   assert.equal(state.focusMode, true);
   const wideFocus = viewText(state, 140, NOW, 40);
@@ -789,7 +802,8 @@ test('MISSION CONTROL archived separation + ASCII fallback (R-I01 §08)', () => 
 test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, checked against TUI_KEYS', () => {
   // TUI_KEYS is the single documented surface: its shapes must match the
   // footer help line so a new binding cannot land without Help coverage.
-  assert.deepEqual([...TUI_KEYS.focus], ['f']);
+  assert.deepEqual([...TUI_KEYS.filterList], ['f']);
+  assert.deepEqual([...TUI_KEYS.search], ['/']);
   assert.deepEqual([...TUI_KEYS.views], ['1', '2', '3', '4', '5', '6', '7', '8']);
   assert.deepEqual([...TUI_KEYS.ctrlQuit], ['ctrl-c']);
   assert.deepEqual([...TUI_KEYS.ctrlPalette], ['ctrl-k']);
@@ -799,7 +813,8 @@ test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, c
   assert.deepEqual([...TUI_KEYS.pageDown], ['pagedown']);
   // Every TUI_KEYS entry must be named in TUI_HELP_LINE (footer) — no drift.
   const helpLineText = helpLine();
-  assert.match(helpLineText, /f focus/);
+  assert.match(helpLineText, /f filter list/);
+  assert.match(helpLineText, /\/ global search/);
   assert.match(helpLineText, /Ctrl-K/);
   assert.match(helpLineText, /Ctrl-C/);
   assert.match(helpLineText, /Shift-Tab/);
@@ -809,7 +824,7 @@ test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, c
   const base = createTuiModel();
   assert.equal(tuiActionForKey('q', {}, base.focus, false).type, 'quit');
   assert.equal(tuiActionForKey('c', { ctrl: true }, base.focus, false).type, 'quit');
-  assert.equal(tuiActionForKey('f', {}, base.focus, false).type, 'focus-toggle');
+  assert.equal(tuiActionForKey('f', {}, base.focus, false).type, 'filter-open');
   assert.equal(tuiActionForKey('', { tab: true }, 'tasks', false, { layout: layoutForCols(120) }).type, 'tab-jump');
   assert.equal(tuiActionForKey('', { tab: true, shift: true }, 'tasks', false, { layout: layoutForCols(120), mcFocus: 'tasks' }).type, 'tab-jump', 'Shift-Tab cycles back');
   assert.equal(tuiActionForKey('k', { ctrl: true }, base.focus, false).type, 'palette');
@@ -825,7 +840,7 @@ test('MISSION CONTROL help/keymap consistency (R-I01): documented == acted-on, c
   assert.equal(tuiActionForKey('R', {}, base.focus, false).type, 'retry-request');
   assert.equal(tuiActionForKey('p', {}, base.focus, false).type, 'pause-request');
   assert.equal(tuiActionForKey('t', {}, base.focus, false).type, 'theme-cycle');
-  assert.equal(tuiActionForKey('/', {}, base.focus, false).type, 'filter-open');
+  assert.equal(tuiActionForKey('/', {}, base.focus, false).type, 'search-open');
   assert.equal(tuiActionForKey(':', {}, base.focus, false).type, 'palette');
   assert.equal(tuiActionForKey('?', {}, base.focus, false).type, 'help-open');
 });
@@ -1531,7 +1546,67 @@ test('D-3: armed confirmation footer shows only confirmation keys; other keys as
   void s;
 });
 
-test('D-4: focus mode at 80x24 visibly removes the tree column (scenario: f visibly changes the frame at 80 cols)', () => {
+test('global search helpers (web-ui-consistency 4.3/5.2): grouped rows flatten, 501 groups never selectable, closing clears query', () => {
+  let state = setSearchOpen(createTuiModel(), true);
+  assert.equal(state.searchOpen, true);
+  state = setSearchText(state, 'alpha');
+  assert.equal(state.searchText, 'alpha');
+  assert.equal(state.searchIndex, 0);
+  state = setSearchGroups(state, [
+    { kind: 'tasks', rows: [{ id: 'alpha-1', label: 'Alpha task', detail: 'draft' }], total: 1, status: 200 },
+    { kind: 'files', rows: [], total: 0, status: 501, detail: 'file search is unavailable' },
+    { kind: 'providers', rows: [{ id: 'acme', label: 'acme', detail: '' }], total: 1, status: 200 },
+  ]);
+  const flat = searchFlatRows(state);
+  assert.deepEqual(flat.map((f) => f.row.id), ['alpha-1', 'acme'], '501 groups contribute no activatable rows');
+  assert.equal(searchSelection(state)?.row.id, 'alpha-1');
+  assert.equal(moveSearchSelection(state, 1).searchIndex, 1);
+  assert.equal(moveSearchSelection(moveSearchSelection(state, 1), 1).searchIndex, 1, 'selection clamps at the last row');
+  const closed = setSearchOpen(state, false);
+  assert.equal(closed.searchOpen, false);
+  assert.equal(closed.searchText, '');
+  assert.deepEqual(closed.searchGroups, []);
+});
+
+test('search overlay marks truncated groups with the true count (opus fix 5)', () => {
+  let state = setSearchOpen(createTuiModel(), true);
+  state = setSearchText(state, 'alpha');
+  state = setSearchGroups(state, [
+    {
+      kind: 'specs',
+      rows: [
+        { id: 's1', label: 's1', detail: '' },
+        { id: 's2', label: 's2', detail: '' },
+      ],
+      total: 5,
+      status: 200,
+      truncated: true,
+    },
+    { kind: 'tasks', rows: [{ id: 't1', label: 't1', detail: '' }], total: 1, status: 200 },
+  ]);
+  const text = frameLines(state, 160, 40, NOW).join('\n');
+  assert.match(text, /specs \(5\) \(more matches not shown\)/, 'true total + truncation marker (fix 5)');
+  assert.match(text, /tasks \(1\)\n/, 'untruncated groups carry no marker');
+  assert.ok(!text.includes('tasks (1) (more matches not shown)'));
+});
+
+test('tasks page helpers (web-ui-consistency 5.1): total drives the indicator and clamps turns', () => {
+  const base = mcState();
+  assert.equal(tasksPageLabel(base), 'Page 1', 'unknown total shows only the page number');
+  const totalled = setTasksTotal(base, 87);
+  assert.equal(tasksPageLabel(totalled), 'Page 1 of 4 · 87 items');
+  const last = turnTasksPage(turnTasksPage(turnTasksPage(totalled, 1), 1), 1);
+  assert.equal(last.tasksPage, 3);
+  assert.equal(tasksPageLabel(last), 'Page 4 of 4 · 87 items');
+  assert.equal(turnTasksPage(last, 1), last, 'turning past the last page is a no-op');
+  assert.equal(turnTasksPage(totalled, -1), totalled, 'turning before the first page is a no-op');
+  assert.equal(turnTasksPage(totalled, 0), totalled);
+  const unknown = turnTasksPage(base, 1);
+  assert.equal(unknown.tasksPage, 1, 'unknown total still turns (clamp at 0 only)');
+  assert.equal(turnTasksPage(unknown, -5).tasksPage, 0);
+});
+
+test('D-4: focus-mode layout at 80x24 visibly removes the tree column (helper retained; f no longer bound to it)', () => {
   const base = mcState();
   const normal = frameLines(base, 80, 24, NOW).join('\n');
   const focused = frameLines({ ...base, focusMode: true }, 80, 24, NOW).join('\n');

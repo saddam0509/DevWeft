@@ -63,15 +63,15 @@ test('getLearningAids reads the project aids route (scenario: Git aid on a Git a
 
 test('getLearningExplanations reads labelled records for the task (scenario: Explanation label on a completed task)', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch(() => ({ status: 200, body: { taskId: 't1', label: 'generated', source: 'data', explanations: [EXPLANATION] } }), async (calls) => {
+  await withFetch(() => ({ status: 200, body: { taskId: 't1', label: 'generated', source: 'data', rows: [EXPLANATION], total: 1 } }), async (calls) => {
     const result = await mod.getLearningExplanations('t1');
     assert.equal(result.ok, true);
     if (result.ok) {
-      assert.equal(result.value.length, 1);
-      assert.equal(result.value[0]?.label, 'generated');
-      assert.equal(result.value[0]?.diffRef, 'checkpoint:1');
+      assert.equal(result.value.rows.length, 1);
+      assert.equal(result.value.rows[0]?.label, 'generated');
+      assert.equal(result.value.rows[0]?.diffRef, 'checkpoint:1');
     }
-    assert.equal(calls[0]?.url, '/v1/learning/explanations?taskId=t1');
+    assert.equal(calls[0]?.url, '/v1/learning/explanations?taskId=t1&limit=100&offset=0');
   });
 });
 

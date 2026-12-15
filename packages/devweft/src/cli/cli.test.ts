@@ -1128,15 +1128,17 @@ async function statusStubServer(eventsHandler: (req: http.IncomingMessage, res: 
       res.end(JSON.stringify({ api: '1.0.0', devweft: '0.1.0' }));
       return;
     }
-    if (req.url === '/v1/tasks?project=demo') {
+    if ((req.url ?? '').startsWith('/v1/tasks?project=demo')) {
+      const url = new URL(req.url ?? '', 'http://loopback.invalid');
+      const all = [
+        { id: 't-amb', status: 'leased' },
+        { id: 't-ok', status: 'running' },
+        { id: 't-done', status: 'done' },
+      ];
+      const limit = Number(url.searchParams.get('limit') ?? '25');
+      const offset = Number(url.searchParams.get('offset') ?? '0');
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({
-        tasks: [
-          { id: 't-amb', status: 'leased' },
-          { id: 't-ok', status: 'running' },
-          { id: 't-done', status: 'done' },
-        ],
-      }));
+      res.end(JSON.stringify({ rows: all.slice(offset, offset + limit), total: all.length }));
       return;
     }
     if (req.url === '/v1/dashboard') {

@@ -273,8 +273,9 @@ test('licences route returns seam entries; absent seam is the 501 envelope (scen
     try {
       const res = await request(port, 'GET', '/v1/about/licences', auth);
       assert.equal(res.status, 200);
-      const body = JSON.parse(res.body) as { licences?: unknown };
-      assert.deepEqual(body.licences, entries);
+      const body = JSON.parse(res.body) as { rows?: unknown; total?: number };
+      assert.deepEqual(body.rows, entries);
+      assert.equal(body.total, entries.length);
       // A seam reporting "no notices file" is the explicit 501, never [].
     } finally {
       await server.close();

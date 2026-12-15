@@ -47,6 +47,13 @@ import {
   setLastUpdate,
   setFilterText,
   setFiltering,
+  setSearchGroups,
+  setSearchOpen,
+  setSearchText,
+  moveSearchSelection,
+  searchSelection,
+  turnTasksPage,
+  setTasksTotal,
   setHelpOpen,
   setMachine,
   setPaletteOpen,
@@ -91,7 +98,7 @@ import {
   tuiActionForKey,
 } from './model.ts';
 import { STEER_QUEUED, type TuiConversationEntry } from './conversation.ts';
-import type { TuiArchitectRow, TuiLifecycleActionName, TuiOverviewReading, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
+import type { TuiArchitectRow, TuiLifecycleActionName, TuiOverviewReading, TuiRunsReading, TuiAgentRow, TuiApprovalItem, TuiConnection, TuiDashboardRow, TuiMachineReading, TuiModelState, TuiProviderRow, TuiSearchGroup, TuiSeg, TuiTaskRow, TuiTheme } from './model.ts';
 import { dashboardFromTasks, overviewKpiRowsFromDashboard } from './dashboard.ts';
 
 /**
@@ -120,9 +127,18 @@ export interface TuiProjectSource {
   listProjects(): Promise<readonly { id: string }[]>;
 }
 
-/** Task source seam: one read-scope list fetch (approval stays a mutation). */
+/** Task source seam: one read-scope list fetch (approval stays a mutation).
+ *  The page-aware variant (5.2) returns one server slice + filtered total;
+ *  `listTasks` stays the convenience full-page read for existing callers. */
 export interface TuiTaskSource {
   listTasks(projectId?: string): Promise<readonly TuiTaskRow[]>;
+  listTasksPage?(projectId: string, page: { limit: number; offset: number }): Promise<{ rows: readonly TuiTaskRow[]; total: number }>;
+}
+
+/** Global-search seam (4.3): `GET /v1/search` grouped rows (inert text).
+ *  Absent ⇒ the overlay reports search unavailable, never fabricated. */
+export interface TuiSearchSource {
+  searchGlobal(query: string, projectId: string | null): Promise<readonly TuiSearchGroup[] | null>;
 }
 
 /** Dashboard source seam (M9-06): read-only aggregate; cli/tui.ts wires it. */
@@ -225,6 +241,8 @@ export interface TuiAppProps {
   setup?: TuiSetupSource | undefined;
   /** Settings seam (view 8, R-I06): absent ⇒ paths read `--`. */
   settings?: TuiSettingsSource | undefined;
+  /** Global-search seam (4.3): absent ⇒ `/` reports search unavailable. */
+  search?: TuiSearchSource | undefined;
   /** Scopes admitted for this principal (gates the approve control). */
   scopes: readonly string[];
   /** Injectable exit callback for tests; defaults to Ink's exit. */
@@ -474,6 +492,35 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     );
     return () => { live = false; };
   }, [props.conversation, convTaskId, state.tasks]);
+
+  // Global search (4.3): debounce the typed query into one server call;
+  // stale responses are dropped by sequence number.
+  const searchSeq = useRef(0);
+  const searchTextNow = state.searchText;
+  const searchProject = state.projectId ?? props.project ?? null;
+  useEffect(() => {
+    const q = searchTextNow.trim();
+    if (!state.searchOpen || q === '' || !props.search) {
+      if (state.searchOpen && q === '') setState((s) => (s.searchState === null ? s : setSearchGroups(s, [], 'idle')));
+      return undefined;
+    }
+    const seq = ++searchSeq.current;
+    setState((s) => setSearchGroups(s, s.searchGroups, 'loading'));
+    const timer = setTimeout(() => {
+      void props.search!.searchGlobal(q, searchProject).then(
+        (groups) => {
+          if (searchSeq.current !== seq) return;
+          setState((s) => (groups === null ? setSearchGroups(s, [], 'error') : setSearchGroups(s, groups, 'idle')));
+        },
+        () => {
+          if (searchSeq.current !== seq) return;
+          setState((s) => setSearchGroups(s, [], 'error'));
+        },
+      );
+    }, 180);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.searchOpen, searchTextNow, searchProject, props.search]);
 
   const refreshTasks = useRef((): void => { /* replaced below */ });
   refreshTasks.current = (): void => {
@@ -768,6 +815,44 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       setState((s) => setFilterText(s, s.filterText + input));
       return;
     }
+    if (current.searchOpen) {
+      // Global search (4.3): typing extends the query (debounced server
+      // fetch below), arrows move the highlight, Enter routes the pick.
+      if (key.escape === true) {
+        setState((s) => setSearchOpen(s, false));
+        return;
+      }
+      if (key.upArrow === true) {
+        setState((s) => moveSearchSelection(s, -1));
+        return;
+      }
+      if (key.downArrow === true) {
+        setState((s) => moveSearchSelection(s, 1));
+        return;
+      }
+      if (key.return === true) {
+        const pick = searchSelection(current);
+        setState((s) => setSearchOpen(s, false));
+        if (pick !== null) {
+          if (pick.kind === 'tasks') {
+            setState((s) => openDetail(s, pick.row.id));
+          } else if (pick.kind === 'specs') {
+            setState((s) => setActiveView(s, 'tasks'));
+          } else if (pick.kind === 'agents') {
+            setState((s) => setActiveView(s, 'agents'));
+          } else if (pick.kind === 'providers') {
+            setState((s) => setActiveView(s, 'providers'));
+          }
+          // files: choosing copies nothing in the TUI — the path stays on
+          // screen as inert text (the Web opens its Files view instead).
+        }
+        return;
+      }
+      if (key.ctrl !== true && key.meta !== true && key.tab !== true) {
+        setState((s) => setSearchText(s, s.searchText + input));
+      }
+      return;
+    }
     const action = tuiActionForKey(input, key, current.focus, current.confirming !== null, {
       paletteOpen: current.paletteOpen,
       filtering: current.filtering,
@@ -780,6 +865,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       reviewEligible: current.tasks.some((t) => t.status === 'awaiting-review'),
       confirmingReview: current.confirming !== null && current.confirming.command === 'review',
       projectPickerOpen: current.projectPickerOpen,
+      searchOpen: current.searchOpen,
       // CORRECTION 1 item 7: resolve against the LIVE terminal size, not
       // the stored snapshot (which lags a resize by one effect tick).
       layout: layoutForCols(columns),
@@ -935,6 +1021,37 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       case 'filter-set':
         setState((s) => setFilterText(s, action.text));
         break;
+      case 'search-open':
+        setState((s) => setSearchOpen(s, action.open));
+        break;
+      case 'search-set':
+        // Move sentinels (keymapper) + literal query extension.
+        if (action.text === '__move-up__') setState((s) => moveSearchSelection(s, -1));
+        else if (action.text === '__move-down__') setState((s) => moveSearchSelection(s, 1));
+        else setState((s) => setSearchText(s, s.searchText + action.text));
+        break;
+      case 'search-choose': {
+        // `index -1` = the highlighted row (set by the keymapper); the
+        // app's search branch normally handles Enter first.
+        const pick = searchSelection(current);
+        setState((s) => setSearchOpen(s, false));
+        if (pick !== null && pick.kind === 'tasks') setState((s) => openDetail(s, pick.row.id));
+        break;
+      }
+      case 'page-turn': {
+        // Server paging (5.1/5.2): turn the tasks page and fetch the
+        // slice; the server total is recorded for the page indicator.
+        const next = turnTasksPage(current, action.delta);
+        setState(() => next);
+        if (next.tasksPage !== current.tasksPage && props.project && props.tasks.listTasksPage) {
+          const pageArg = { limit: next.tasksPageSize, offset: next.tasksPage * next.tasksPageSize };
+          void props.tasks.listTasksPage(props.project, pageArg).then(
+            (page) => setState((s) => setTasksTotal(setTasks(s, page.rows), page.total)),
+            () => { /* a failed page turn leaves the pane as-is */ },
+          );
+        }
+        break;
+      }
       case 'detail-open':
         setState((s) => openDetail(s, action.taskId));
         break;

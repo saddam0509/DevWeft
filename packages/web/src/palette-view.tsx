@@ -10,8 +10,8 @@
 // stylesheet, so the strict CSP is untouched.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Command, Search, X } from 'lucide-react';
-import { buildPaletteResults, type PaletteItem } from './palette.ts';
-import type { TaskSummary } from './api.ts';
+import { buildPaletteResults, searchPaletteItems, SEARCH_KIND_LABELS, type PaletteItem } from './palette.ts';
+import type { GlobalSearchResult, TaskSummary } from './api.ts';
 import { SECTION_LABELS } from './palette.ts';
 import type { SectionId } from './sections.ts';
 
@@ -22,28 +22,73 @@ export interface PaletteActions {
   retryView: () => void;
   /** M11-04: opens the New-task dialog on the Tasks view. */
   openNewTask: () => void;
+  /** Global search (§4.2): a file hit opens the Files view at its path
+   *  (R-U04b project-files listing; no copy-path fallback). */
+  openFile: (path: string) => void;
+  /** Server search fetcher (read scope); palette debounces the query. */
+  searchGlobal: (query: string) => Promise<GlobalSearchResult | null>;
 }
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 export function CommandPalette({
-  open, onOpenChange, tasks, actions,
+  open, onOpenChange, tasks, actions, mode, projectId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   tasks: readonly TaskSummary[] | null;
   actions: PaletteActions;
+  /** 'palette' (Ctrl/Cmd-K) or 'search' (`/` — global search mode). */
+  mode?: 'palette' | 'search';
+  projectId?: string;
 }) {
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
+  const [searchResult, setSearchResult] = useState<GlobalSearchResult | null>(null);
+  const [searchState, setSearchState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [searchError, setSearchError] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const returnFocusRef = useRef<Element | null>(null);
+  const searchSeqRef = useRef(0);
+  const searchMode = mode === 'search';
 
   const results = useMemo(
-    () => buildPaletteResults({ query, tasks }),
-    [query, tasks],
+    () => buildPaletteResults({ query, tasks, projectId, search: searchResult, searchMode }),
+    [query, tasks, projectId, searchResult, searchMode],
   );
+
+  // Global search (§4.2): debounce the typed query into one server
+  // call (aborted by sequence number so stale results never render).
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || q === '' || projectId === undefined || projectId === '') {
+      setSearchResult(null);
+      setSearchState('idle');
+      return undefined;
+    }
+    setSearchState('loading');
+    const seq = ++searchSeqRef.current;
+    const timer = setTimeout(() => {
+      void actions.searchGlobal(q).then((res) => {
+        if (searchSeqRef.current !== seq) return;
+        if (res === null) {
+          setSearchState('error');
+          setSearchError('Search is unavailable right now.');
+          setSearchResult(null);
+        } else {
+          setSearchState('idle');
+          setSearchResult(res);
+        }
+      }).catch(() => {
+        if (searchSeqRef.current !== seq) return;
+        setSearchState('error');
+        setSearchError('Search is unavailable right now.');
+        setSearchResult(null);
+      });
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [query, open, projectId, actions]);
 
   // R-H12: keep the highlighted row visible so the last sections
   // (Plugins, Settings, About) are reachable by keyboard.
@@ -105,6 +150,27 @@ export function CommandPalette({
       } else {
         actions.openTask(item.id);
       }
+      close();
+      return;
+    } else if (item.kind === 'search') {
+      // §4.2 routing: task opens its sheet; spec navigates to Knowledge;
+      // file opens the Files view at its path (R-U04b); agent/provider
+      // navigate to their hubs; 501/empty rows are informational only.
+      if (item.id.startsWith('__search-')) return;
+      const kind = item.searchKind;
+      if (kind === 'tasks') {
+        actions.openTask(item.id);
+      } else if (kind === 'specs') {
+        actions.goToSection('knowledge');
+      } else if (kind === 'files') {
+        if (item.path !== undefined) actions.openFile(item.path);
+      } else if (kind === 'agents') {
+        actions.goToSection('agents');
+      } else if (kind === 'providers') {
+        actions.goToSection('providers');
+      }
+      close();
+      return;
     } else if (item.id === 'toggle-theme') {
       actions.toggleTheme();
     } else if (item.id === 'retry-view') {
@@ -133,6 +199,10 @@ export function CommandPalette({
 
   if (!open) return null;
 
+  const title = searchMode ? 'Search' : 'Command palette';
+  const groupedSearchItems = searchResult !== null ? searchPaletteItems(searchResult) : [];
+  const serverStart = results.length - groupedSearchItems.length;
+
   return (
     <>
       <div className="palette-overlay" onClick={close} aria-hidden="true" />
@@ -141,11 +211,15 @@ export function CommandPalette({
         className="palette-content br-glass"
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        aria-label={title}
         onKeyDown={(e) => { onTabTrap(e); onKeyDown(e); }}
       >
-        <h2 className="sr-only">Command palette</h2>
-        <p className="sr-only">Search sections, tasks and actions. Use arrow keys and Enter.</p>
+        <h2 className="sr-only">{title}</h2>
+        <p className="sr-only">
+          {searchMode
+            ? 'Search tasks, specs, files, agents and providers. Use arrow keys and Enter.'
+            : 'Search sections, tasks and actions. Use arrow keys and Enter.'}
+        </p>
         <div className="palette-head">
           <Search size={18} aria-hidden="true" />
           <input
@@ -153,41 +227,64 @@ export function CommandPalette({
             className="palette-input"
             type="search"
             value={query}
-            placeholder="Jump to a section, search tasks, run an action…"
-            aria-label="Command palette search"
+            placeholder={searchMode
+              ? 'Search tasks, specs, files, agents, providers…'
+              : 'Jump to a section, search tasks, run an action…'}
+            aria-label={searchMode ? 'Global search' : 'Command palette search'}
             aria-activedescendant={results[highlight] ? `palette-item-${highlight}` : undefined}
             role="combobox"
             aria-expanded={results.length > 0 ? 'true' : 'false'}
             aria-controls={results.length > 0 ? 'palette-list' : undefined}
             onChange={(e) => { setQuery(e.target.value); setHighlight(0); }}
           />
-          <button type="button" aria-label="Close command palette" onClick={close}>
+          <button type="button" aria-label={`Close ${title.toLowerCase()}`} onClick={close}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
-        {results.length === 0 ? (
+        {searchState === 'loading' ? <p role="status">Searching…</p> : null}
+        {searchState === 'error' ? <p role="alert">{searchError}</p> : null}
+        {results.length === 0 && searchState !== 'loading' ? (
           <p role="status">No matches.</p>
         ) : (
           <ul className="palette-list" id="palette-list" role="listbox" aria-label="Results">
-            {results.map((item, i) => (
-              <li
-                key={`${item.kind}-${item.id}`}
-                id={`palette-item-${i}`}
-                role="option"
-                aria-selected={i === highlight}
-                className="palette-item"
-                data-highlighted={i === highlight ? 'true' : 'false'}
-                onMouseEnter={() => setHighlight(i)}
-                onClick={() => activate(item)}
-              >
-                <Command size={14} aria-hidden="true" />
-                <span>{item.kind === 'section' ? `${SECTION_LABELS[item.id as SectionId] ?? item.label}` : item.label}</span>
-                <span className="palette-kind">{item.detail}</span>
-              </li>
-            ))}
+            {results.map((item, i) => {
+              const isServerRow = i >= serverStart && groupedSearchItems.length > 0;
+              const heading = isServerRow && i === serverStart
+                ? `Search results`
+                : null;
+              return [
+                heading !== null ? (
+                  <li key="__search-heading__" className="palette-group-heading" aria-hidden="true">
+                    {heading}
+                  </li>
+                ) : null,
+                <li
+                  key={`${item.kind}-${item.id}`}
+                  id={`palette-item-${i}`}
+                  role="option"
+                  aria-selected={i === highlight}
+                  className="palette-item"
+                  data-highlighted={i === highlight ? 'true' : 'false'}
+                  onMouseEnter={() => setHighlight(i)}
+                  onClick={() => activate(item)}
+                >
+                  <Command size={14} aria-hidden="true" />
+                  <span>{item.kind === 'section' ? `${SECTION_LABELS[item.id as SectionId] ?? item.label}` : item.label}</span>
+                  {item.kind === 'search' && item.searchKind !== undefined ? (
+                    <span className="palette-kind">{SEARCH_KIND_LABELS[item.searchKind]} · {item.detail}</span>
+                  ) : (
+                    <span className="palette-kind">{item.detail}</span>
+                  )}
+                </li>,
+              ];
+            })}
           </ul>
         )}
-        <p className="note">Tip: arrow keys + Enter; Escape closes. Every section is live — jump straight to what you need.</p>
+        <p className="note">
+          {searchMode
+            ? 'Tip: arrow keys + Enter; Escape closes. File results open in the Files view.'
+            : 'Tip: arrow keys + Enter; Escape closes. Every section is live; press / anywhere to search everything.'}
+        </p>
       </div>
     </>
   );

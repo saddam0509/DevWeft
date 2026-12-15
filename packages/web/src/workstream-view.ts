@@ -213,10 +213,11 @@ export function OverviewRail({
 
   const te = tokenEconomizer ?? [];
   const teSessions = te.reduce((n, r) => n + r.sessions, 0);
-  const teLine = h('li', { key: 'te', className: 'ov-muted' },
-    te.length > 0
-      ? `TokenEconomizer · ${teSessions} session${teSessions === 1 ? '' : 's'} measured`
-      : 'TokenEconomizer · not reporting',
+  const teLine = h('li', { key: 'te', className: 'ov-muted ov-te-line' },
+    h('span', null,
+      te.length > 0
+        ? `TokenEconomizer · ${teSessions} session${teSessions === 1 ? '' : 's'} measured`
+        : 'TokenEconomizer · not reporting'),
     te.length === 0 && onOpenSetupPlugins
       ? h('button', { type: 'button', className: btnClass('secondary'), onClick: onOpenSetupPlugins }, 'Set up')
       : null);

@@ -81,6 +81,54 @@ const KEY = {
   usedBy: [] as string[],
 };
 
+test('key list pages through until total and prints the showing line (opus fix 2)', async () => {
+  const key = (n: number) => ({ ...KEY, id: `key-${n}` });
+  const all = [key(1), key(2), key(3)];
+  const { client, calls } = fakeClient((call) => {
+    const url = new URL(call.path, 'http://loopback.invalid');
+    const limit = Number(url.searchParams.get('limit') ?? '25');
+    const offset = Number(url.searchParams.get('offset') ?? '0');
+    return { ok: true, value: { rows: all.slice(offset, offset + limit), total: all.length } };
+  });
+  const { io, stdout } = makeIo();
+  const code = await runKeyCommand(
+    { roots: stubRoots(), args: ['list'], json: false, client },
+    io,
+  );
+  assert.equal(code, EXIT_OK);
+  // 3 rows at page size 100 fit on one page — the showing line proves
+  // the printed set is the whole set, not a silent slice.
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0]?.path.startsWith('/v1/vault/keys?limit=100&offset=0'), calls[0]?.path);
+  const text = stdout.join('');
+  assert.match(text, /key-1/);
+  assert.match(text, /key-3/);
+  assert.match(text, /Showing 3 of 3\./);
+});
+
+test('key list --limit/--offset pages explicitly with the showing line (opus fix 2)', async () => {
+  const key = (n: number) => ({ ...KEY, id: `key-${n}` });
+  const all = [key(1), key(2), key(3)];
+  const { client, calls } = fakeClient((call) => {
+    const url = new URL(call.path, 'http://loopback.invalid');
+    const limit = Number(url.searchParams.get('limit') ?? '25');
+    const offset = Number(url.searchParams.get('offset') ?? '0');
+    return { ok: true, value: { rows: all.slice(offset, offset + limit), total: all.length } };
+  });
+  const { io, stdout } = makeIo();
+  const code = await runKeyCommand(
+    { roots: stubRoots(), args: ['list', '--limit', '2', '--offset', '2'], json: false, client },
+    io,
+  );
+  assert.equal(code, EXIT_OK);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.path, '/v1/vault/keys?limit=2&offset=2');
+  const text = stdout.join('');
+  assert.match(text, /key-3/);
+  assert.ok(!text.includes('key-1'), text);
+  assert.match(text, /Showing 1 of 3\./);
+});
+
 test('key add sends the secret in the POST body only (hidden prompt, never argv)', async () => {
   const { client, calls } = fakeClient(() => ({ ok: true, value: { key: KEY } }));
   const { io, stdout } = hiddenPromptIo(SECRET);
@@ -127,7 +175,7 @@ test('key add with no label is a usage error and no request is made', async () =
 });
 
 test('key list renders metadata rows (and empty state)', async () => {
-  const { client } = fakeClient(() => ({ ok: true, value: { keys: [KEY] } }));
+  const { client } = fakeClient(() => ({ ok: true, value: { rows: [KEY], total: 1 } }));
   const { io, stdout } = makeIo();
   const code = await runKeyCommand({ roots: stubRoots(), args: ['list'], json: false, client }, io);
   assert.equal(code, EXIT_OK);
@@ -135,7 +183,7 @@ test('key list renders metadata rows (and empty state)', async () => {
   assert.match(stdout.join(''), /…a9F2/);
   assert.ok(!stdout.join('').includes(SECRET));
 
-  const empty = fakeClient(() => ({ ok: true, value: { keys: [] } }));
+  const empty = fakeClient(() => ({ ok: true, value: { rows: [], total: 0 } }));
   const second = makeIo();
   const code2 = await runKeyCommand({ roots: stubRoots(), args: ['list'], json: false, client: empty.client }, second.io);
   assert.equal(code2, EXIT_OK);

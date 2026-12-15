@@ -214,7 +214,6 @@ export function AccountsView(props: AccountsViewProps): ReactElement {
         message: ACCOUNTS_EMPTY_MESSAGE,
         hint: ACCOUNTS_EMPTY_HINT,
       }),
-      h('p', { key: 'serve', className: 'empty-hint' }, h('code', null, 'devweft serve')),
     );
     return h('section', { className: 'panel acc-panel', 'aria-labelledby': 'accounts-heading' }, head, dialogs);
   }

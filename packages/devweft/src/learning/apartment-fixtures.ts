@@ -85,6 +85,29 @@ export interface ApartmentFixturePack {
   costReport: FixtureCostReport;
 }
 
+/** A fictional authenticated actor in the fixture building directory (task 2.2 server directory). */
+export interface FixtureActor {
+  id: string;
+  name: string;
+  role: 'resident' | 'manager' | 'committee';
+  apartment?: string;
+}
+
+/**
+ * The reference server's actor directory for the fixtures: the two residents
+ * (scoped to their flats), the manager and the committee chair. Ids are
+ * fictional directory keys — the reference solution resolves every caller's
+ * role from this directory server-side, never from client-supplied claims.
+ */
+export function apartmentFixtureActors(): FixtureActor[] {
+  return [
+    { id: 'resident-4b', name: 'Nadia Rahman', role: 'resident', apartment: '4B' },
+    { id: 'resident-7a', name: 'Leila Haddad', role: 'resident', apartment: '7A' },
+    { id: 'manager', name: 'Tomasz Nowak', role: 'manager' },
+    { id: 'committee-chair', name: 'Priya Nair', role: 'committee' },
+  ];
+}
+
 /** Issue a fixture event; `synthetic` is always `true` by construction. */
 function event(
   id: FixtureEventId,

@@ -78,6 +78,7 @@ export {
   APARTMENT_MISSION_PACK,
   APARTMENT_FIXTURE_EXPENSES,
   APARTMENT_FIXTURE_COST_REPORT,
+  apartmentFixtureActors,
   flatEventIds,
   buildApartmentFixturePack,
 } from './apartment-fixtures.ts';
@@ -90,7 +91,35 @@ export type {
   FixtureExpense,
   FixtureCostReport,
   ApartmentFixturePack,
+  FixtureActor,
 } from './apartment-fixtures.ts';
+// Flagship reference solution (apartment-maintenance-mission task 2.2,
+// DW-026/DW-022; design D2/D3/D5): local server domain core over SQLite —
+// server-side role checks, lifecycle transitions, separate deadlines,
+// append-only audit, loopback-only HTTP adapter.
+export {
+  COMPLAINT_STATUSES,
+  createApartmentReferenceService,
+  createApartmentReferenceHttpHandler,
+  startApartmentReferenceServer,
+  createSyntheticClock,
+  createSystemClock,
+} from './apartment-reference.ts';
+export type {
+  ComplaintStatus,
+  ComplaintRecord,
+  AttachmentRecord,
+  AuditEntry,
+  ReferenceCaller,
+  ReferenceClock,
+  ReferenceOutcome,
+  ReferenceRefusalReason,
+  ApartmentReferenceOptions,
+  ApartmentReferenceService,
+  SubmitComplaintInput,
+  TransitionInput,
+  StartApartmentReferenceServerOptions,
+} from './apartment-reference.ts';
 // Flagship expenses (apartment-maintenance-mission task 2.3, DW-026/DW-023;
 // design D4/D5): integer-minor-unit expense ledger and the committee month
 // summary over the fixture records, plus the one-way CSV export shape.

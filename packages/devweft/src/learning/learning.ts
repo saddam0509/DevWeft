@@ -47,7 +47,11 @@ export interface ExplanationRecord {
 
 export type ExplainOutcome =
   | { status: 'generated'; record: ExplanationRecord }
-  | { status: 'skipped'; reason: 'layer-off' | 'no-diff' | 'no-eligible-model' | 'spend-excluded'; detail: string };
+  // `quota-exhausted` (task 2.4, QA-08): every otherwise-usable candidate is
+  // limit-paused, or the chosen provider rejected generation — the AI work
+  // pauses at its checkpoint with the labelled scripted fallback; nothing
+  // fails open to a paid route and progress is untouched.
+  | { status: 'skipped'; reason: 'layer-off' | 'no-diff' | 'no-eligible-model' | 'spend-excluded' | 'quota-exhausted'; detail: string };
 
 export interface ExplainInput {
   taskId: string;
@@ -71,6 +75,28 @@ export interface LearningAids {
   checklistEntryPoint: { id: string; label: string } | null;
 }
 
+/** What an action needs in order to run (task 2.4, QA-19). */
+export type LearningActionRequires = 'model' | 'network' | 'local';
+
+export interface LearningAction {
+  id: string;
+  requires: LearningActionRequires;
+}
+
+/** One action's availability under the current online/model state. */
+export interface LearningActionAvailability {
+  id: string;
+  available: boolean;
+  label: 'available' | 'unavailable: no network' | 'unavailable: no model';
+  reason: 'no network' | 'no model' | null;
+}
+
+/** Offline/quota availability view (task 2.4, DW-026; QA-08/QA-19). */
+export interface LearningAvailabilityView {
+  online: boolean;
+  actions: LearningActionAvailability[];
+}
+
 export interface Learning {
   explainDiff(input: ExplainInput): Promise<ExplainOutcome>;
   structureView(projectId: string): StructureView;
@@ -79,6 +105,9 @@ export interface Learning {
   debugChecklist(checkId: string, outcome: 'failed' | 'passed'): DebugChecklist | null;
   orderedOptions(candidates: readonly Candidate[]): Array<{ provider: string; model: string; label: 'free' | 'paid' | 'unknown-price' }>;
   isOn(): boolean;
+  /** The config-derived eligibility context `explainDiff` uses (spend policy
+   *  included), so `learningAvailability` answers match generation. */
+  eligibilityContext(): EligibilityContext;
 }
 
 const DEFAULT_MIN_CONTEXT = 32000;
@@ -93,6 +122,43 @@ function spendLabel(c: Candidate): string {
   // with no price data; missing/partial cost is unknown, never free.
   const p = priceClass(c.entry, c.overlay?.access);
   return p === 'free' ? 'free' : p === 'paid' ? 'paid' : 'unknown-price';
+}
+
+/**
+ * Offline and quota-exhausted availability (task 2.4, QA-19): which mission
+ * actions can run when the network is down or no model is usable. Pure over
+ * the injected seams — `online` is supplied by the caller (the module never
+ * probes a network itself), and model-backed actions check eligibility
+ * through the same `eligible()` gate as `explainDiff`. Offline, nothing
+ * egresses: a network or model action reports unavailable with its reason
+ * instead of trying, and nothing fails open to a paid route. The report is
+ * read-only: it makes no model call, so cached aids, bundled content and
+ * local progress stay reachable regardless of the result (QA-08/QA-19).
+ */
+export function learningAvailability(input: {
+  online: boolean;
+  learning: Learning;
+  /** The module's own eligibility context (config-derived spend policy), so
+   *  the availability answer matches what `explainDiff` would do. */
+  eligibility: EligibilityContext;
+  candidates: readonly Candidate[];
+  actions: readonly LearningAction[];
+}): LearningAvailabilityView {
+  const hasUsableModel =
+    input.candidates.length > 0 && input.candidates.some((c) => eligible(c, input.eligibility).eligible);
+  const actions: LearningActionAvailability[] = input.actions.map((action) => {
+    if (action.requires === 'local') {
+      return { id: action.id, available: true, label: 'available', reason: null };
+    }
+    if (!input.online) {
+      return { id: action.id, available: false, label: 'unavailable: no network', reason: 'no network' };
+    }
+    if (action.requires === 'model' && (!input.learning.isOn() || !hasUsableModel)) {
+      return { id: action.id, available: false, label: 'unavailable: no model', reason: 'no model' };
+    }
+    return { id: action.id, available: true, label: 'available', reason: null };
+  });
+  return { online: input.online, actions };
 }
 
 export function createLearning(options: LearningOptions): Learning {
@@ -122,25 +188,45 @@ export function createLearning(options: LearningOptions): Learning {
     const ctx = eligibilityContext();
     const model = options.explanation;
     if (model === undefined) {
-      return { status: 'skipped', reason: 'no-eligible-model', detail: 'no eligible model is available for explanations' };
+      return { status: 'skipped', reason: 'no-eligible-model', detail: 'no eligible model is available for explanations (scripted fallback applies)' };
     }
     let chosen: Candidate | undefined;
     let sawSpendOnly = false;
+    let sawQuotaOnly = true;
     for (const c of input.candidates) {
       const r = eligible(c, ctx);
       if (r.eligible) { chosen = c; break; }
       if (r.reasons.some((x) => x === 'spend-paid' || x === 'spend-unknown')) sawSpendOnly = true;
+      // A candidate counts toward "quota only" when its sole ineligibility is
+      // the limit pause: it was usable, and its capacity ran out (QA-08).
+      if (!(r.reasons.length === 1 && r.reasons[0] === 'limit-paused')) sawQuotaOnly = false;
     }
     if (!chosen) {
+      if (input.candidates.length > 0 && sawQuotaOnly) {
+        return { status: 'skipped', reason: 'quota-exhausted', detail: 'model quota exhausted (limit paused); this explanation is paused at its checkpoint — scripted fallback applies' };
+      }
       if (ctx.policy.spend === 'free-only' && sawSpendOnly) {
         return { status: 'skipped', reason: 'spend-excluded', detail: 'all candidate models are paid or unknown-price under the free-only spend policy' };
       }
-      return { status: 'skipped', reason: 'no-eligible-model', detail: 'no model is eligible under the effective spend policy' };
+      return { status: 'skipped', reason: 'no-eligible-model', detail: 'no model is eligible under the effective spend policy (scripted fallback applies)' };
     }
     const key = `${chosen.provider}/${chosen.model}`;
     const diffText = input.diff ?? '';
     const prompt = `Explain this diff for task ${input.taskId} (${input.diffRef}) in plain language:\n${diffText}`;
-    const text = await model.generate({ provider: chosen.provider, model: chosen.model, prompt });
+    let text: string;
+    try {
+      text = await model.generate({ provider: chosen.provider, model: chosen.model, prompt });
+    } catch (err) {
+      // Fail-closed (ADR-021, QA-08): a provider rejection pauses the AI work
+      // with the labelled scripted fallback — never a throw to the learner,
+      // never a silent retry on another (paid) route.
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        status: 'skipped',
+        reason: 'quota-exhausted',
+        detail: `model generation failed (${message}); this explanation is paused at its checkpoint — scripted fallback applies`,
+      };
+    }
     const record: ExplanationRecord = {
       taskId: input.taskId,
       diffRef: input.diffRef,
@@ -213,5 +299,6 @@ export function createLearning(options: LearningOptions): Learning {
       isOn() && outcome === 'failed' ? debugChecklistFor(checkId) : null,
     orderedOptions,
     isOn,
+    eligibilityContext,
   };
 }

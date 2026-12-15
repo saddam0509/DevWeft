@@ -16,7 +16,7 @@
 - [ ] 2.1 Interviews on eligible models only; labelled scripted fallback (test with no eligible model)
 - [ ] 2.2 Imports via KnowledgeIndex/EvidenceStore; untrusted-content handling; no egress (tests: QA-04)
 - [ ] 2.3 Mentor contract with a no-inference fake: graduated hints, direct help, one rewrite, output labels (tests)
-- [ ] 2.4 Offline and quota-exhausted behaviour (tests: QA-08, QA-19)
+- [x] 2.4 Offline and quota-exhausted behaviour (tests: QA-08, QA-19) — `packages/devweft/src/learning/offline.test.ts` (5 tests): `explainDiff` pauses fail-closed with reason `quota-exhausted` + labelled scripted fallback when every candidate is limit-paused or the provider rejects generation (no paid fail-open, progress byte-identical); `learningAvailability` reports network/model actions `unavailable: no network` offline with zero egress while local actions and cached aids/progress stay reachable
 
 ## 3. Presets
 

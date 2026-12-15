@@ -259,6 +259,28 @@ export type {
   ApartmentSimulationsSuiteResult,
   ApartmentSimulationOptions,
 } from './apartment-simulations.ts';
+// Flagship external-action gating (apartment-maintenance-mission task 3.3,
+// DW-026/DW-023; design D5/D7; QA-09/QA-10): declining GitHub/hosting keeps
+// the local route usable with zero network-seam calls, and an approved push
+// (stubbed runners over a local bare only) touches only the authorised
+// branch with no secrets — secret-gated by the vault leak guard before any
+// push seam runs, fail-closed on an unavailable scan.
+export {
+  APARTMENT_GATING_CHECK_IDS,
+  APARTMENT_GATING_STATES,
+  runApartmentGatingChecks,
+  runApartmentGatingCheck,
+  runDeclinedExternalActionGating,
+  runApprovedPushGating,
+  apartmentGatingChapterGate,
+} from './apartment-gating.ts';
+export type {
+  ApartmentGatingCheckId,
+  ApartmentGatingState,
+  ApartmentGatingCheckResult,
+  ApartmentGatingSuiteResult,
+  ApartmentGatingOptions,
+} from './apartment-gating.ts';
 // Mission progress in the Store (learning-paths task 1.3, DW-026; ADR-017):
 // states, version pin, needs-revision propagation, restart resume, reset.
 export { CHAPTER_STATES, createMissionProgress } from './progress.ts';

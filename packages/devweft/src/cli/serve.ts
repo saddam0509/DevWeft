@@ -6,8 +6,10 @@
 // `<data>/ui-url.txt` with the one-time UI bootstrap URL.
 
 import { randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { promisify } from 'node:util';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Platform } from '../platform/index.ts';
@@ -78,6 +80,11 @@ import { createEvidenceStore } from '../evidence/index.ts';
 import type { EvidenceStore } from '../evidence/index.ts';
 import { createSpecialistActivator } from '../specialists/index.ts';
 import type { SpecialistActivator } from '../specialists/index.ts';
+// R-P01d (DW-025; ADR-017/018/028): the companions port serve binds to the
+// loopback API — catalogue, read-only probes and owner-run guidance. The
+// probe port's production seams live here (loopback HTTP / fs existence /
+// PATH resolution) so the companions module itself spawns nothing.
+import { companionInstallGuidance, createCompanionProbePort, listDesignCompanions } from '../companions/index.ts';
 
 // --- M6-01 adaptive concurrency (ADR-023, DW-016/021): live device probe
 // feeding the controller capacity() and the GET /v1/device seam. Marked
@@ -5621,6 +5628,42 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
       // R-U03b: OpenSpec change metadata (read from the project tree)
       // + explicit sync, controller-backed behind admission.
       specSync: activeHandler.specSyncSeam(),
+      // R-P01d (DW-025; ADR-017/018/028): design-companion catalogue,
+      // read-only probe status and owner-run install guidance. Serve is
+      // the single writer (ADR-017): the CLI never opens the store, and
+      // the probe seams are production loopback/fs/PATH reads bound here —
+      // the companions module spawns nothing, downloads nothing, installs
+      // nothing. Guidance text is served unchanged from the port.
+      companions: (() => {
+        const execFileAsync = promisify(execFile);
+        const resolveBinary = async (name: string): Promise<string | null> => {
+          // Read-only PATH lookup, never a shell (same runner shape as
+          // discovery's resolver): `which` on POSIX, `where.exe` on
+          // Windows. Any failure (binary absent, resolver missing) reads
+          // null — the probe words that as not-found evidence.
+          const resolver = process.platform === 'win32' ? 'where.exe' : 'which';
+          try {
+            const { stdout } = await execFileAsync(resolver, [name], { encoding: 'utf8', timeout: 2_000 });
+            const first = stdout.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '');
+            return first ?? null;
+          } catch {
+            return null;
+          }
+        };
+        const probePort = createCompanionProbePort({
+          seams: {
+            resolveBinary,
+            homeDir: homedir(),
+            platform: process.platform as 'linux' | 'darwin' | 'win32',
+            timeoutMs: 1_500,
+          },
+        });
+        return {
+          catalogue: () => listDesignCompanions(),
+          detect: (id: string) => probePort.detect(id),
+          guidance: (id: string) => companionInstallGuidance(id),
+        };
+      })(),
       // m12-tui-setup-web-settings-doctor (DW-002/DW-023/DW-024;
       // ADR-018/032/035): read-scope doctor report over this serve
       // process's live roots. The platform port stays the single

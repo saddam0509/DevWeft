@@ -109,6 +109,11 @@ export interface CompanionProbePortOptions {
   entries?: readonly DesignCompanion[];
   /** Injected seams; defaults are the production loopback/fs/PATH probes. */
   seams?: Partial<CompanionProbeSeams>;
+  /**
+   * Per-probe timeout in ms (default 1500). Tops up `seams.timeoutMs` when
+   * the seams omit it, so a caller (serve) can bound a whole probe round.
+   */
+  timeoutMs?: number;
 }
 
 function defaultSeams(over: Partial<CompanionProbeSeams>): CompanionProbeSeams {
@@ -131,7 +136,12 @@ function defaultSeams(over: Partial<CompanionProbeSeams>): CompanionProbeSeams {
  */
 export function createCompanionProbePort(options: CompanionProbePortOptions = {}): CompanionProbePort {
   const entries = options.entries ?? DESIGN_COMPANIONS;
-  const seams = defaultSeams(options.seams ?? {});
+  const seams = defaultSeams({
+    ...options.seams,
+    ...(options.timeoutMs !== undefined && options.seams?.timeoutMs === undefined
+      ? { timeoutMs: options.timeoutMs }
+      : {}),
+  });
   const byId = new Map<string, DesignCompanion>(entries.map((e) => [e.id, e] as const));
   return {
     async detect(companionId: string): Promise<CompanionDetection> {

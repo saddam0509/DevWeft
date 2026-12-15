@@ -14,6 +14,7 @@
 
 ## 3. Launch, MCP and evidence
 
+- [~] 3.0 API read surface, `serve` as single writer (R-P01d, tasks §3 partial): `GET /v1/design-companions` (catalogue, paginated), `GET /v1/design-companions/:id/detect` (probe status), `GET /v1/design-companions/:id/guidance` (owner-run text unchanged) — all GET-only/read-scope, fail-closed 404 on unknown id, 501 unwired / 503 failing; `devweft companions list|status|show <id>` over the loopback client. Launch/MCP/evidence (§3.1–3.5) stay separate and open.
 - [ ] 3.1 Launch on explicit action only
 - [ ] 3.2 MCP connection through the specialist approval gate, per task
 - [ ] 3.3 Design files in the task checkout linked as evidence
@@ -24,4 +25,4 @@
 
 - [ ] 4.1 Web UI: Design companions panel under Knowledge (screenshots 1440 dark/light, 390)
 - [ ] 4.2 TUI: companions in the palette with status and licence
-- [ ] 4.3 `openspec validate design-companions --strict`; `npm run check`
+- [x] 4.3 `openspec validate design-companions --strict`; `npm run check` (R-P01d: the API read surface below is done; §3 launch/MCP/evidence and §4.1/4.2 panels remain open)

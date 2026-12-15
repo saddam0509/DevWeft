@@ -209,6 +209,23 @@ export interface SpecSyncSeam {
 }
 
 /**
+ * Injected design-companions view (R-P01d, DW-025; ADR-017, ADR-018,
+ * ADR-028): serve passes the controller-owned companions port
+ * (`listDesignCompanions` + `createCompanionProbePort().detect` +
+ * `companionInstallGuidance`) through `createApiServer` options. The api
+ * module never imports the companions module and probes nothing itself;
+ * it serves the seam's rows and guidance text verbatim. Absent ⇒ the
+ * routes answer 501 like other unwired seams; a throwing seam ⇒ 503.
+ * Read-only: nothing is downloaded, installed, launched or written, and
+ * an unknown companion id is refused — never a fabricated row.
+ */
+export interface CompanionsSeam {
+  catalogue(): unknown;
+  detect(id: string): Promise<unknown>;
+  guidance(id: string): unknown;
+}
+
+/**
  * Injected licences view (M5-02, DW-001; ADR-028): serve passes a reader
  * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
  * `devweft about --licences`) through `createApiServer` options. Absent
@@ -442,7 +459,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance';
 }
 
 const ROUTES: readonly Route[] = [
@@ -486,6 +503,14 @@ const ROUTES: readonly Route[] = [
   // mediated via the command handler).
   { method: 'GET', segments: ['v1', 'resources'], scope: 'read', kind: 'resources' },
   { method: 'POST', segments: ['v1', 'resources', 'refresh'], scope: 'local', kind: 'resources-refresh' },
+  // Design companions (R-P01d, DW-025; ADR-017/018/028): read-only
+  // catalogue + probe-status + owner-run guidance. Read scope, served
+  // from the injected companions seam (serve binds the companions port);
+  // the api module probes nothing itself. Writes are refused 405 by
+  // method matching before admission — there is no write route at all.
+  { method: 'GET', segments: ['v1', 'design-companions'], scope: 'read', kind: 'companions-list' },
+  { method: 'GET', segments: ['v1', 'design-companions', ':id', 'detect'], scope: 'read', kind: 'companions-detect' },
+  { method: 'GET', segments: ['v1', 'design-companions', ':id', 'guidance'], scope: 'read', kind: 'companions-guidance' },
   { method: 'POST', segments: ['v1', 'tasks'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
   // R-H13 owner steering note (local scope; same admit() Origin/CSRF gate as
@@ -687,6 +712,32 @@ const ROUTES: readonly Route[] = [
   { method: 'POST', segments: ['v1', 'recipes', ':id', 'apply'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'overlay', 'entries'], scope: 'local', kind: 'command' },
 ];
+
+/**
+ * Fail-closed unknown-id check for the companions seam (R-P01d, DW-025):
+ * the companions port throws `unknown design companion: <id>` for ids it
+ * does not list, so the api layer maps that refusal to the standard
+ * not-found envelope rather than a fabricated row. The port resolves
+ * `unknown` verdicts (probe failure) as data — only the explicit
+ * unknown-companion refusal reads as not-found here.
+ */
+function isUnknownCompanion(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    if (record.companionId === undefined && record.id === undefined) return true;
+    const message = record.message;
+    return typeof message === 'string' && message.includes('unknown design companion');
+  }
+  return false;
+}
+
+/** The companions port throws `unknown design companion: <id>` for ids it
+ *  does not list; that refusal reads as the standard not-found envelope,
+ *  never as a 503 (which is reserved for a failing seam). */
+function isUnknownCompanionError(err: unknown): boolean {
+  return err instanceof Error && err.message.includes('unknown design companion');
+}
 
 function matchRoute(method: string, segments: string[]): { route: Route; params: Record<string, string> } | { methodNotAllowed: true } | null {
   let pathMatched = false;
@@ -918,6 +969,8 @@ interface ApiInternals {
   taskTemplates?: TaskTemplatesSeam | undefined;
   /** Injected spec-sync seam (R-U03b); absent ⇒ spec routes answer 501. */
   specSync?: SpecSyncSeam | undefined;
+  /** Injected design-companions seam (R-P01d); absent ⇒ companions routes answer 501. */
+  companions?: CompanionsSeam | undefined;
   /** Injected doctor seam (m12-tui-setup-web-settings-doctor, DW-002/DW-023/DW-024; ADR-018/032/035); absent ⇒ route answers 501. */
   doctor?: DoctorSeam | undefined;
   /** Injected task-branch diff seam (R-H10); absent ⇒ checkpoint diff only. */
@@ -1260,7 +1313,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1295,6 +1348,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     doctor: options.doctor,
     taskDiff: options.taskDiff,
     projectFiles: options.projectFiles,
+    companions: options.companions,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -3285,6 +3339,81 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeJson(res, 200, { template }, redactor);
             } catch {
               writeEnvelope(res, 503, 'task-templates-unavailable', 'task template view unavailable', redactor);
+            }
+            return;
+          }
+          case 'companions-list': {
+            // Design companions catalogue (R-P01d, DW-025; ADR-017/018/028):
+            // read scope, served from the injected companions seam (serve
+            // binds the companions port). Unwired ⇒ 501, never a fabricated
+            // list; failing seam ⇒ 503. Read-only: nothing is probed,
+            // downloaded, installed or written here.
+            if (!internals.companions) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            try {
+              const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+              if (!page.ok) { writePageRefusal(res, page, redactor); return; }
+              writeJson(res, 200, paginate(internals.companions.catalogue(), page.limit, page.offset), redactor);
+            } catch {
+              writeEnvelope(res, 503, 'companions-unavailable', 'design companions view unavailable', redactor);
+            }
+            return;
+          }
+          case 'companions-detect': {
+            // One companion's probe verdict + evidence (R-P01d): read scope
+            // over the injected probe port. Unknown id ⇒ the standard
+            // not-found envelope (fail closed); failing seam ⇒ 503. Probe
+            // failures inside the port read `unknown`, never `not-found`.
+            if (!internals.companions) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const companionId = decodeURIComponent(params.id as string);
+            try {
+              const detection = await internals.companions.detect(companionId);
+              if (isUnknownCompanion(detection)) {
+                writeEnvelope(res, 404, 'not-found', `unknown design companion "${companionId}"`, redactor);
+                return;
+              }
+              writeJson(res, 200, detection, redactor);
+            } catch (err) {
+              // The port refuses unknown ids by throwing (fail closed);
+              // that refusal is a 404, a genuine seam failure a 503.
+              if (isUnknownCompanionError(err)) {
+                writeEnvelope(res, 404, 'not-found', `unknown design companion "${companionId}"`, redactor);
+                return;
+              }
+              writeEnvelope(res, 503, 'companions-unavailable', 'design companion probe unavailable', redactor);
+            }
+            return;
+          }
+          case 'companions-guidance': {
+            // Owner-run install guidance (R-P01d): read scope, served
+            // unchanged from the injected seam (the port's own text,
+            // licence line included). Unknown id ⇒ 404 (fail closed);
+            // failing seam ⇒ 503. Nothing is ever executed or downloaded.
+            if (!internals.companions) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const companionId = decodeURIComponent(params.id as string);
+            try {
+              const guidance = internals.companions.guidance(companionId);
+              if (isUnknownCompanion(guidance)) {
+                writeEnvelope(res, 404, 'not-found', `unknown design companion "${companionId}"`, redactor);
+                return;
+              }
+              writeJson(res, 200, guidance, redactor);
+            } catch (err) {
+              // The port refuses unknown ids by throwing (fail closed);
+              // that refusal is a 404, a genuine seam failure a 503.
+              if (isUnknownCompanionError(err)) {
+                writeEnvelope(res, 404, 'not-found', `unknown design companion "${companionId}"`, redactor);
+                return;
+              }
+              writeEnvelope(res, 503, 'companions-unavailable', 'design companion guidance unavailable', redactor);
             }
             return;
           }

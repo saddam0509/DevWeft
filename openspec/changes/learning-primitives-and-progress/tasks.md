@@ -44,7 +44,7 @@ ADR-021, ADR-022, ADR-028, ADR-041 (relies on ADR-026, ADR-035 as implemented).
   registered checks and host-reviewed operations, `playground` allowlist with text
   alternative, lab sandbox-level admission (blocked below required level); verify
   tests cover arbitrary-JS refusal and the reduced-isolation lab block
-- [ ] 2.3 Instance/attempt/hint-event tables via a forward-only Store migration
+- [x] 2.3 Instance/attempt/hint-event tables via a forward-only Store migration
   (ADR-017): pin fields (pack/version/digest/lock/locale/goals/assistance/project/
   branch/rubric/checkpoint), lifecycle derivation, `needs-reassessment` propagation;
   verify tests cover checkpoint-complete, undermined-completion and failed-attempt

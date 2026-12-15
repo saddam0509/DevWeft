@@ -877,6 +877,151 @@ export interface InsertMissionEnrolmentInput {
   chapters: readonly { id: string; position: number }[];
 }
 
+// ---------------------------------------------------------------------------
+// R-Q04c learning primitives: instance pin, attempts, hint events (migration 22)
+// ---------------------------------------------------------------------------
+
+/** Brief §7.2 assistance levels (R-Q04c design D5). Free text at the store
+ * port; the closed set lives in the learning module. */
+export type LearningAssistanceMode =
+  | 'full-guidance'
+  | 'practice-with-hints'
+  | 'challenge'
+  | 'independent'
+  | 'professional-collaboration';
+
+/** Brief §7.1 instance lifecycle states (R-Q04c design D3). */
+export type LearningInstanceState =
+  | 'not-started'
+  | 'active'
+  | 'awaiting-evidence'
+  | 'checkpoint-complete'
+  | 'complete'
+  | 'paused'
+  | 'blocked'
+  | 'failed-attempt'
+  | 'needs-reassessment'
+  | 'archived';
+
+/** One pinned learning instance row (migration 22). The pin fields name the
+ * exact pack/version/digest/lock/locale/goals/assistance/project/branch/
+ * rubric/checkpoint the instance was started against (design D3/D4). */
+export interface StoredLearningInstance {
+  instanceId: string;
+  packId: string;
+  packVersion: string;
+  packDigest: string;
+  lockRef: string;
+  locale: string;
+  goals: string[];
+  assistanceMode: LearningAssistanceMode;
+  projectRef: string;
+  branchRef: string | null;
+  rubricVersion: string;
+  /** Recovery checkpoint: next eligible primitive plus derived moments. */
+  recoveryCheckpoint: Record<string, unknown>;
+  /** Explicit overlay state (`paused`/`blocked`/`archived`/`active`), or null. */
+  lifecycleOverlay: string | null;
+  /** Learner-closed completion flag (distinct from competency, design D3). */
+  closedComplete: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** One required primitive of a pinned instance, in pack order. */
+export interface StoredLearningInstancePrimitive {
+  instanceId: string;
+  primitiveId: string;
+  kind: string;
+  position: number;
+  isCheckpoint: boolean;
+  isRequired: boolean;
+}
+
+/** One learner attempt against a primitive of an instance. */
+export interface StoredLearningAttempt {
+  id: number;
+  instanceId: string;
+  primitiveId: string;
+  assistanceMode: LearningAssistanceMode;
+  outcome: string;
+  evidenceRefs: string[];
+  detail: string | null;
+  createdAt: number;
+}
+
+/** One hint event consumed during an attempt. */
+export interface StoredLearningHintEvent {
+  id: number;
+  instanceId: string;
+  primitiveId: string;
+  hintLevel: string;
+  kind: string;
+  createdAt: number;
+}
+
+/** Per-primitive verification evidence row (drives lifecycle derivation). */
+export interface StoredLearningPrimitiveEvidence {
+  instanceId: string;
+  primitiveId: string;
+  verified: boolean;
+  awaitingEvidence: boolean;
+  evidenceRefs: string[];
+  detail: string | null;
+  updatedAt: number;
+}
+
+/** Input for `insertLearningInstance`; the pin is written in one transaction. */
+export interface InsertLearningInstanceInput {
+  instanceId: string;
+  packId: string;
+  packVersion: string;
+  packDigest: string;
+  lockRef: string;
+  locale: string;
+  goals: readonly string[];
+  assistanceMode: LearningAssistanceMode;
+  projectRef: string;
+  branchRef?: string | null;
+  rubricVersion: string;
+  recoveryCheckpoint?: Record<string, unknown>;
+  primitives: readonly {
+    id: string;
+    kind: string;
+    position: number;
+    isCheckpoint?: boolean;
+    isRequired?: boolean;
+  }[];
+}
+
+/** Input for `recordLearningAttempt`. */
+export interface RecordLearningAttemptInput {
+  instanceId: string;
+  primitiveId: string;
+  assistanceMode: LearningAssistanceMode;
+  outcome: string;
+  evidenceRefs?: readonly string[];
+  detail?: string | null;
+}
+
+/** Input for `recordLearningHintEvent`. */
+export interface RecordLearningHintEventInput {
+  instanceId: string;
+  primitiveId: string;
+  hintLevel: string;
+  kind: string;
+}
+
+/** Input for `upsertLearningPrimitiveEvidence`. */
+export interface UpsertLearningPrimitiveEvidenceInput {
+  instanceId: string;
+  primitiveId: string;
+  verified: boolean;
+  awaitingEvidence?: boolean;
+  evidenceRefs?: readonly string[];
+  detail?: string | null;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

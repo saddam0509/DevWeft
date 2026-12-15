@@ -92,6 +92,17 @@ import type {
   MissionChapterState,
   StoredMissionChapter,
   StoredMissionEnrolment,
+  // --- R-Q04c learning primitives: instances/attempts/hint events (migration 22) ---
+  InsertLearningInstanceInput,
+  LearningAssistanceMode,
+  RecordLearningAttemptInput,
+  RecordLearningHintEventInput,
+  StoredLearningAttempt,
+  StoredLearningHintEvent,
+  StoredLearningInstance,
+  StoredLearningInstancePrimitive,
+  StoredLearningPrimitiveEvidence,
+  UpsertLearningPrimitiveEvidenceInput,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -661,6 +672,79 @@ CREATE TABLE mission_chapters (
 CREATE INDEX mission_chapters_enrolment_idx ON mission_chapters(project_id, mission_id, position);
 `;
 
+/**
+ * Schema version 22 (R-Q04c learning-primitives-and-progress task 2.3,
+ * DW-026; ADR-017, design D3/D4): learner-owned learning instance state.
+ * `learning_instances` pins pack/version/digest/lock/locale/goals/assistance/
+ * project/branch/rubric/checkpoint; `learning_instance_primitives` is the
+ * pinned required/c checkpoint primitive list in pack order;
+ * `learning_primitive_evidence` holds per-primitive verification (the only
+ * input progress may derive from — attempts and hint events never advance
+ * it, ECO-05); `learning_attempts` and `learning_hint_events` are the
+ * recorded history. All rows are learner data only: they live in the Store,
+ * never inside removable pack directories, and grant nothing.
+ */
+const MIGRATION_22_SQL = `
+CREATE TABLE learning_instances (
+  instance_id TEXT PRIMARY KEY,
+  pack_id TEXT NOT NULL,
+  pack_version TEXT NOT NULL,
+  pack_digest TEXT NOT NULL,
+  lock_ref TEXT NOT NULL,
+  locale TEXT NOT NULL,
+  goals_json TEXT NOT NULL DEFAULT '[]',
+  assistance_mode TEXT NOT NULL,
+  project_ref TEXT NOT NULL,
+  branch_ref TEXT,
+  rubric_version TEXT NOT NULL,
+  recovery_checkpoint_json TEXT NOT NULL DEFAULT '{}',
+  lifecycle_overlay TEXT,
+  closed_complete INTEGER NOT NULL DEFAULT 0 CHECK (closed_complete IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE learning_instance_primitives (
+  instance_id TEXT NOT NULL REFERENCES learning_instances(instance_id),
+  primitive_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  is_checkpoint INTEGER NOT NULL DEFAULT 0 CHECK (is_checkpoint IN (0, 1)),
+  is_required INTEGER NOT NULL DEFAULT 1 CHECK (is_required IN (0, 1)),
+  PRIMARY KEY (instance_id, primitive_id)
+) STRICT;
+CREATE INDEX learning_instance_primitives_order_idx ON learning_instance_primitives(instance_id, position);
+CREATE TABLE learning_primitive_evidence (
+  instance_id TEXT NOT NULL REFERENCES learning_instances(instance_id),
+  primitive_id TEXT NOT NULL,
+  verified INTEGER NOT NULL DEFAULT 0 CHECK (verified IN (0, 1)),
+  awaiting_evidence INTEGER NOT NULL DEFAULT 0 CHECK (awaiting_evidence IN (0, 1)),
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  detail TEXT,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (instance_id, primitive_id)
+) STRICT;
+CREATE TABLE learning_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  instance_id TEXT NOT NULL REFERENCES learning_instances(instance_id),
+  primitive_id TEXT NOT NULL,
+  assistance_mode TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  detail TEXT,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX learning_attempts_instance_idx ON learning_attempts(instance_id, id);
+CREATE TABLE learning_hint_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  instance_id TEXT NOT NULL REFERENCES learning_instances(instance_id),
+  primitive_id TEXT NOT NULL,
+  hint_level TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX learning_hint_events_instance_idx ON learning_hint_events(instance_id, id);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -696,6 +780,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 20, sql: MIGRATION_20_SQL },
   // learning-paths 1.3: durable mission progress (migration 21).
   { version: 21, sql: MIGRATION_21_SQL },
+  // R-Q04c 2.3: learning instance pins/attempts/hint events (migration 22).
+  { version: 22, sql: MIGRATION_22_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -851,6 +937,64 @@ interface MissionChapterDbRow {
   evidence_json: string;
   detail: string | null;
   updated_at: number;
+}
+
+interface LearningInstanceDbRow {
+  instance_id: string;
+  pack_id: string;
+  pack_version: string;
+  pack_digest: string;
+  lock_ref: string;
+  locale: string;
+  goals_json: string;
+  assistance_mode: string;
+  project_ref: string;
+  branch_ref: string | null;
+  rubric_version: string;
+  recovery_checkpoint_json: string;
+  lifecycle_overlay: string | null;
+  closed_complete: number;
+  created_at: number;
+  updated_at: number;
+}
+
+interface LearningInstancePrimitiveDbRow {
+  instance_id: string;
+  primitive_id: string;
+  kind: string;
+  position: number;
+  is_checkpoint: number;
+  is_required: number;
+}
+
+interface LearningPrimitiveEvidenceDbRow {
+  instance_id: string;
+  primitive_id: string;
+  verified: number;
+  awaiting_evidence: number;
+  evidence_json: string;
+  detail: string | null;
+  updated_at: number;
+}
+
+interface LearningAttemptDbRow {
+  id: number;
+  instance_id: string;
+  primitive_id: string;
+  assistance_mode: string;
+  outcome: string;
+  evidence_json: string;
+  detail: string | null;
+  created_at: number;
+}
+
+interface LearningHintEventDbRow {
+  id: number;
+  instance_id: string;
+  primitive_id: string;
+  hint_level: string;
+  kind: string;
+  created_at: number;
 }
 
 interface ResourceDbRow {
@@ -1459,6 +1603,36 @@ export interface Store {
   ): string[];
   /** Delete one enrolment and its chapters; `true` when a row existed (reset). */
   deleteMissionEnrolment(projectId: string, missionId: string): boolean;
+  // --- R-Q04c learning primitives: instances/attempts/hint events (migration 22) ---
+  /**
+   * Insert one pinned learning instance and its primitives in one transaction.
+   * A duplicate instance id throws `StoreError` — the caller reads the pin.
+   */
+  insertLearningInstance(input: InsertLearningInstanceInput): StoredLearningInstance;
+  /** One pinned instance, or `null`. */
+  getLearningInstance(instanceId: string): StoredLearningInstance | null;
+  /** Pinned primitives of one instance in pack (`position`) order. */
+  listLearningInstancePrimitives(instanceId: string): StoredLearningInstancePrimitive[];
+  /** Record one attempt; returns its row. Throws for an unknown instance. */
+  recordLearningAttempt(input: RecordLearningAttemptInput): StoredLearningAttempt;
+  /** Attempts of one instance in insertion order. */
+  listLearningAttempts(instanceId: string): StoredLearningAttempt[];
+  /** Record one hint event; returns its row. Throws for an unknown instance. */
+  recordLearningHintEvent(input: RecordLearningHintEventInput): StoredLearningHintEvent;
+  /** Hint events of one instance in insertion order. */
+  listLearningHintEvents(instanceId: string): StoredLearningHintEvent[];
+  /** Upsert one primitive's verification evidence; returns the row. */
+  upsertLearningPrimitiveEvidence(input: UpsertLearningPrimitiveEvidenceInput): StoredLearningPrimitiveEvidence;
+  /** Evidence rows of one instance in primitive insertion order. */
+  listLearningPrimitiveEvidence(instanceId: string): StoredLearningPrimitiveEvidence[];
+  /** Set the explicit lifecycle overlay (`paused`/`blocked`/`archived`/`active`/`complete`/`null`). */
+  setLearningInstanceOverlay(instanceId: string, overlay: string | null): StoredLearningInstance;
+  /** Set the recovery checkpoint JSON (merged keys); returns the instance. */
+  setLearningInstanceCheckpoint(instanceId: string, patch: Record<string, unknown>): StoredLearningInstance;
+  /** Mark the instance learner-closed complete (clearing `false` reopens); returns it. */
+  setLearningInstanceClosed(instanceId: string, closed: boolean): StoredLearningInstance;
+  /** Delete one instance and all its learner rows; `true` when a row existed (reset). */
+  deleteLearningInstance(instanceId: string): boolean;
   /**
    * R-P04d first-run seeding: insert `records` only when the catalogue is
    * empty, atomically in one transaction, and return the seeded ids in
@@ -1737,6 +1911,74 @@ function toMissionChapter(row: MissionChapterDbRow): StoredMissionChapter {
     evidence: JSON.parse(row.evidence_json) as string[],
     detail: row.detail,
     updatedAt: row.updated_at,
+  };
+}
+
+function toLearningInstance(row: LearningInstanceDbRow): StoredLearningInstance {
+  return {
+    instanceId: row.instance_id,
+    packId: row.pack_id,
+    packVersion: row.pack_version,
+    packDigest: row.pack_digest,
+    lockRef: row.lock_ref,
+    locale: row.locale,
+    goals: JSON.parse(row.goals_json) as string[],
+    assistanceMode: row.assistance_mode as LearningAssistanceMode,
+    projectRef: row.project_ref,
+    branchRef: row.branch_ref,
+    rubricVersion: row.rubric_version,
+    recoveryCheckpoint: JSON.parse(row.recovery_checkpoint_json) as Record<string, unknown>,
+    lifecycleOverlay: row.lifecycle_overlay,
+    closedComplete: row.closed_complete === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toLearningInstancePrimitive(row: LearningInstancePrimitiveDbRow): StoredLearningInstancePrimitive {
+  return {
+    instanceId: row.instance_id,
+    primitiveId: row.primitive_id,
+    kind: row.kind,
+    position: row.position,
+    isCheckpoint: row.is_checkpoint === 1,
+    isRequired: row.is_required === 1,
+  };
+}
+
+function toLearningPrimitiveEvidence(row: LearningPrimitiveEvidenceDbRow): StoredLearningPrimitiveEvidence {
+  return {
+    instanceId: row.instance_id,
+    primitiveId: row.primitive_id,
+    verified: row.verified === 1,
+    awaitingEvidence: row.awaiting_evidence === 1,
+    evidenceRefs: JSON.parse(row.evidence_json) as string[],
+    detail: row.detail,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toLearningAttempt(row: LearningAttemptDbRow): StoredLearningAttempt {
+  return {
+    id: row.id,
+    instanceId: row.instance_id,
+    primitiveId: row.primitive_id,
+    assistanceMode: row.assistance_mode as LearningAssistanceMode,
+    outcome: row.outcome,
+    evidenceRefs: JSON.parse(row.evidence_json) as string[],
+    detail: row.detail,
+    createdAt: row.created_at,
+  };
+}
+
+function toLearningHintEvent(row: LearningHintEventDbRow): StoredLearningHintEvent {
+  return {
+    id: row.id,
+    instanceId: row.instance_id,
+    primitiveId: row.primitive_id,
+    hintLevel: row.hint_level,
+    kind: row.kind,
+    createdAt: row.created_at,
   };
 }
 
@@ -3913,6 +4155,206 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       const apply = (): boolean => {
         db.prepare('DELETE FROM mission_chapters WHERE project_id = ? AND mission_id = ?').run(projectId, missionId);
         const info = db.prepare('DELETE FROM mission_enrolments WHERE project_id = ? AND mission_id = ?').run(projectId, missionId);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    // --- R-Q04c learning primitives (migration 22) ---
+
+    insertLearningInstance(input: InsertLearningInstanceInput): StoredLearningInstance {
+      assertOpen();
+      const required = (name: string, v: string | null | undefined): void => {
+        if (typeof v !== 'string' || !v.trim()) throw new StoreError(`insertLearningInstance: ${name} is required`);
+      };
+      required('instanceId', input.instanceId);
+      required('packId', input.packId);
+      required('packVersion', input.packVersion);
+      required('packDigest', input.packDigest);
+      required('lockRef', input.lockRef);
+      required('locale', input.locale);
+      required('projectRef', input.projectRef);
+      required('rubricVersion', input.rubricVersion);
+      if (!Array.isArray(input.primitives) || input.primitives.length === 0) {
+        throw new StoreError('insertLearningInstance: at least one primitive is required');
+      }
+      const seen = new Set<string>();
+      for (const p of input.primitives) {
+        if (!p.id || !p.id.trim()) throw new StoreError('insertLearningInstance: primitive id is required');
+        if (seen.has(p.id)) throw new StoreError(`insertLearningInstance: duplicate primitive "${p.id}"`);
+        seen.add(p.id);
+        if (!Number.isInteger(p.position) || p.position < 0) {
+          throw new StoreError(`insertLearningInstance: primitive "${p.id}" position must be a non-negative integer`);
+        }
+      }
+      const apply = (): StoredLearningInstance => {
+        const existing = db.prepare('SELECT instance_id FROM learning_instances WHERE instance_id = ?').get(input.instanceId);
+        if (existing !== undefined) {
+          throw new StoreError(`insertLearningInstance: instance "${input.instanceId}" already exists`);
+        }
+        const ts = now();
+        db.prepare(
+          `INSERT INTO learning_instances(instance_id, pack_id, pack_version, pack_digest, lock_ref, locale, goals_json, assistance_mode, project_ref, branch_ref, rubric_version, recovery_checkpoint_json, lifecycle_overlay, closed_complete, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?)`,
+        ).run(
+          input.instanceId, input.packId, input.packVersion, input.packDigest, input.lockRef, input.locale,
+          JSON.stringify([...(input.goals ?? [])]), input.assistanceMode, input.projectRef,
+          input.branchRef ?? null, input.rubricVersion,
+          JSON.stringify(input.recoveryCheckpoint ?? {}), ts, ts,
+        );
+        const insertPrim = db.prepare(
+          `INSERT INTO learning_instance_primitives(instance_id, primitive_id, kind, position, is_checkpoint, is_required)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        );
+        for (const p of input.primitives) {
+          insertPrim.run(input.instanceId, p.id, p.kind, p.position, p.isCheckpoint ? 1 : 0, p.isRequired === false ? 0 : 1);
+        }
+        const row = db.prepare('SELECT * FROM learning_instances WHERE instance_id = ?').get(input.instanceId) as unknown as LearningInstanceDbRow;
+        return toLearningInstance(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getLearningInstance(instanceId: string): StoredLearningInstance | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM learning_instances WHERE instance_id = ?').get(instanceId) as LearningInstanceDbRow | undefined;
+      return row ? toLearningInstance(row) : null;
+    },
+
+    listLearningInstancePrimitives(instanceId: string): StoredLearningInstancePrimitive[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM learning_instance_primitives WHERE instance_id = ? ORDER BY position, primitive_id').all(instanceId) as unknown as LearningInstancePrimitiveDbRow[];
+      return rows.map(toLearningInstancePrimitive);
+    },
+
+    recordLearningAttempt(input: RecordLearningAttemptInput): StoredLearningAttempt {
+      assertOpen();
+      const apply = (): StoredLearningAttempt => {
+        const inst = db.prepare('SELECT instance_id FROM learning_instances WHERE instance_id = ?').get(input.instanceId);
+        if (inst === undefined) throw new StoreError(`recordLearningAttempt: unknown instance "${input.instanceId}"`);
+        const info = db.prepare(
+          `INSERT INTO learning_attempts(instance_id, primitive_id, assistance_mode, outcome, evidence_json, detail, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ).run(input.instanceId, input.primitiveId, input.assistanceMode, input.outcome, JSON.stringify([...(input.evidenceRefs ?? [])]), input.detail ?? null, now());
+        const row = db.prepare('SELECT * FROM learning_attempts WHERE id = ?').get(Number(info.lastInsertRowid)) as unknown as LearningAttemptDbRow;
+        return toLearningAttempt(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    listLearningAttempts(instanceId: string): StoredLearningAttempt[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM learning_attempts WHERE instance_id = ? ORDER BY id').all(instanceId) as unknown as LearningAttemptDbRow[];
+      return rows.map(toLearningAttempt);
+    },
+
+    recordLearningHintEvent(input: RecordLearningHintEventInput): StoredLearningHintEvent {
+      assertOpen();
+      const apply = (): StoredLearningHintEvent => {
+        const inst = db.prepare('SELECT instance_id FROM learning_instances WHERE instance_id = ?').get(input.instanceId);
+        if (inst === undefined) throw new StoreError(`recordLearningHintEvent: unknown instance "${input.instanceId}"`);
+        const info = db.prepare(
+          `INSERT INTO learning_hint_events(instance_id, primitive_id, hint_level, kind, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+        ).run(input.instanceId, input.primitiveId, input.hintLevel, input.kind, now());
+        const row = db.prepare('SELECT * FROM learning_hint_events WHERE id = ?').get(Number(info.lastInsertRowid)) as unknown as LearningHintEventDbRow;
+        return toLearningHintEvent(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    listLearningHintEvents(instanceId: string): StoredLearningHintEvent[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM learning_hint_events WHERE instance_id = ? ORDER BY id').all(instanceId) as unknown as LearningHintEventDbRow[];
+      return rows.map(toLearningHintEvent);
+    },
+
+    upsertLearningPrimitiveEvidence(input: UpsertLearningPrimitiveEvidenceInput): StoredLearningPrimitiveEvidence {
+      assertOpen();
+      const apply = (): StoredLearningPrimitiveEvidence => {
+        const inst = db.prepare('SELECT instance_id FROM learning_instances WHERE instance_id = ?').get(input.instanceId);
+        if (inst === undefined) throw new StoreError(`upsertLearningPrimitiveEvidence: unknown instance "${input.instanceId}"`);
+        db.prepare(
+          `INSERT INTO learning_primitive_evidence(instance_id, primitive_id, verified, awaiting_evidence, evidence_json, detail, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(instance_id, primitive_id) DO UPDATE SET
+             verified = excluded.verified,
+             awaiting_evidence = excluded.awaiting_evidence,
+             evidence_json = excluded.evidence_json,
+             detail = excluded.detail,
+             updated_at = excluded.updated_at`,
+        ).run(
+          input.instanceId, input.primitiveId, input.verified ? 1 : 0,
+          input.awaitingEvidence ? 1 : 0,
+          JSON.stringify([...(input.evidenceRefs ?? [])]),
+          input.detail ?? null, now(),
+        );
+        const row = db.prepare('SELECT * FROM learning_primitive_evidence WHERE instance_id = ? AND primitive_id = ?').get(input.instanceId, input.primitiveId) as unknown as LearningPrimitiveEvidenceDbRow;
+        return toLearningPrimitiveEvidence(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    listLearningPrimitiveEvidence(instanceId: string): StoredLearningPrimitiveEvidence[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM learning_primitive_evidence WHERE instance_id = ? ORDER BY primitive_id').all(instanceId) as unknown as LearningPrimitiveEvidenceDbRow[];
+      return rows.map(toLearningPrimitiveEvidence);
+    },
+
+    setLearningInstanceOverlay(instanceId: string, overlay: string | null): StoredLearningInstance {
+      assertOpen();
+      const apply = (): StoredLearningInstance => {
+        const info = db.prepare('UPDATE learning_instances SET lifecycle_overlay = ?, updated_at = ? WHERE instance_id = ?')
+          .run(overlay, now(), instanceId);
+        if (info.changes === 0) throw new StoreError(`setLearningInstanceOverlay: unknown instance "${instanceId}"`);
+        const row = db.prepare('SELECT * FROM learning_instances WHERE instance_id = ?').get(instanceId) as unknown as LearningInstanceDbRow;
+        return toLearningInstance(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    setLearningInstanceCheckpoint(instanceId: string, patch: Record<string, unknown>): StoredLearningInstance {
+      assertOpen();
+      const apply = (): StoredLearningInstance => {
+        const existing = db.prepare('SELECT * FROM learning_instances WHERE instance_id = ?').get(instanceId) as LearningInstanceDbRow | undefined;
+        if (!existing) throw new StoreError(`setLearningInstanceCheckpoint: unknown instance "${instanceId}"`);
+        const merged = { ...(JSON.parse(existing.recovery_checkpoint_json) as Record<string, unknown>), ...patch };
+        db.prepare('UPDATE learning_instances SET recovery_checkpoint_json = ?, updated_at = ? WHERE instance_id = ?')
+          .run(JSON.stringify(merged), now(), instanceId);
+        const row = db.prepare('SELECT * FROM learning_instances WHERE instance_id = ?').get(instanceId) as unknown as LearningInstanceDbRow;
+        return toLearningInstance(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    setLearningInstanceClosed(instanceId: string, closed: boolean): StoredLearningInstance {
+      assertOpen();
+      const apply = (): StoredLearningInstance => {
+        const info = db.prepare('UPDATE learning_instances SET closed_complete = ?, updated_at = ? WHERE instance_id = ?')
+          .run(closed ? 1 : 0, now(), instanceId);
+        if (info.changes === 0) throw new StoreError(`setLearningInstanceClosed: unknown instance "${instanceId}"`);
+        const row = db.prepare('SELECT * FROM learning_instances WHERE instance_id = ?').get(instanceId) as unknown as LearningInstanceDbRow;
+        return toLearningInstance(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    deleteLearningInstance(instanceId: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        db.prepare('DELETE FROM learning_attempts WHERE instance_id = ?').run(instanceId);
+        db.prepare('DELETE FROM learning_hint_events WHERE instance_id = ?').run(instanceId);
+        db.prepare('DELETE FROM learning_primitive_evidence WHERE instance_id = ?').run(instanceId);
+        db.prepare('DELETE FROM learning_instance_primitives WHERE instance_id = ?').run(instanceId);
+        const info = db.prepare('DELETE FROM learning_instances WHERE instance_id = ?').run(instanceId);
         return info.changes > 0;
       };
       if (db.isTransaction) return apply();

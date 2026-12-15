@@ -796,6 +796,37 @@ export interface StoredCustomModel {
   model: string;
 }
 
+/**
+ * One stored free-resource record (migration 20, R-P04b): non-secret
+ * evidence about a project resource (brief §7 field list). Snake-case keys
+ * mirror the catalogue record shape; optional fields read back `null`.
+ * No credential column can exist — secrets are refused at the port.
+ */
+export interface StoredResourceRecord {
+  resource_id: string;
+  category: string;
+  provider: string;
+  plan: string;
+  license_or_terms: string;
+  cost_class: string;
+  currency: string | null;
+  known_limits: string | null;
+  usage_status: string | null;
+  requires_card: boolean | null;
+  regions: string[] | null;
+  commercial_use: boolean | null;
+  data_policy: string | null;
+  expires_at: number | null;
+  last_verified_at: number;
+  source_urls: string[];
+  trust_state: string;
+  alternatives: string[] | null;
+  approval_scope: string | null;
+}
+
+/** Partial update for `updateResourceRecord`; omitted fields keep their values, `null` clears. */
+export type ResourceRecordUpdate = Partial<Omit<StoredResourceRecord, 'resource_id'>>;
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

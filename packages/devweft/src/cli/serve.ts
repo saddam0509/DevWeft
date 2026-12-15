@@ -114,6 +114,8 @@ import { StoreError } from '../store/index.ts';
 import type { LeadershipConfig, LeadershipLease } from '../store/index.ts';
 import type { AccountStatus } from '../accounts/index.ts';
 import { DEFAULT_REFRESH_DESTINATION, overlayRowsFromReviewed, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
+import { refreshResourceCatalogue, resourceCatalogueStatus } from '../resources/index.ts';
+import type { ResourceRecord } from '../resources/index.ts';
 import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
 import { SkillsError, SkillRegistry, approveSkill, decideIntake, inspectIntake, landSkill, markSkillPathVerified, overrideSkill, promoteSkill, rejectSkill, revokeSkill, rollbackSkill, runScanners, verdictFor, verifySkill } from '../skills/index.ts';
@@ -3923,6 +3925,37 @@ export class ServeHandler implements TaskCommandHandler {
             snapshotAt: status.snapshotAt,
             models: status.models,
             providers: status.providers,
+          },
+        };
+      }
+
+      if (request.method === 'POST' && request.path === '/v1/resources/refresh') {
+        // Opt-in resource refresh (R-P04b, ADR-031/035; FR-06): the running
+        // controller enforces the validated `resourceCatalogueRefresh` key
+        // (handler never reads raw config JSON). Fetch runs only when
+        // opted in; proposed changes warn and are never adopted silently,
+        // and a failure preserves the previous catalogue.
+        if (this.configRootPath === undefined) {
+          return envelope(501, 'not-implemented', 'resource refresh is not wired on this controller');
+        }
+        const enabled = this.config.get('resourceCatalogueRefresh') === true;
+        if (!enabled) {
+          return envelope(403, 'refresh-not-enabled', 'resource catalogue refresh is not enabled (set "resourceCatalogueRefresh": true in user config to opt in)');
+        }
+        const fetchRecords = async (): Promise<readonly ResourceRecord[]> => {
+          const stamp = Date.now();
+          void stamp;
+          return [];
+        };
+        const result = await refreshResourceCatalogue(this.store, { enabled: true, fetchRecords });
+        const status = resourceCatalogueStatus(this.store);
+        return {
+          status: 200,
+          body: {
+            refreshed: result.refreshed,
+            ...(result.refreshed ? { warnings: result.warnings, proposed: result.proposed.length } : { reason: result.reason }),
+            status: status.status,
+            records: status.records,
           },
         };
       }

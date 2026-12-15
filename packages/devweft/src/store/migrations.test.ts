@@ -24,8 +24,9 @@ test('fresh database migrates to the latest version (scenario: Fresh database mi
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       const versions = raw.prepare('SELECT version FROM schema_version ORDER BY version').all();
-      // Fresh files apply the full shipped chain [1..19]: v17 (R-U03b
-      // task-openspec-sync) + v18/v19 (R-U02b provider-and-agent-management).
+      // Fresh files apply the full shipped chain [1..20]: v17 (R-U03b
+      // task-openspec-sync) + v18/v19 (R-U02b provider-and-agent-management)
+      // + v20 (R-P04b free-resource-catalogue).
       assert.deepEqual(
         versions.map((r) => r.version),
         MIGRATIONS.map((m) => m.version),
@@ -85,8 +86,8 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
   try {
     const file = join(dir, 'devweft.db');
     const store: Store = openStore(file);
-    assert.equal(store.schemaVersion(), 19);
-    assert.equal(LATEST_SCHEMA_VERSION, 19);
+    assert.equal(store.schemaVersion(), 20);
+    assert.equal(LATEST_SCHEMA_VERSION, 20);
     store.insertTask({
       id: 'ctx1',
       projectId: 'p1',
@@ -150,7 +151,7 @@ test('migration 15 persists task eligibility context columns (scenario: Durable 
     raw.prepare('INSERT INTO tasks(id, project_id, objective, acceptance_criteria, status, attempt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('old1', 'p1', 'o', 'a', 'draft', 0, 1, 1);
     raw.close();
     const upgraded = openStore(oldFile);
-    assert.equal(upgraded.schemaVersion(), 19);
+    assert.equal(upgraded.schemaVersion(), 20);
     assert.equal(upgraded.getTask('old1')?.role, 'worker', 'pre-migration rows backfill the worker default');
     assert.equal(upgraded.getTask('old1')?.minContext, null);
     // Migration 17: pre-link rows read back as standalone (null link).

@@ -3480,6 +3480,107 @@ tr:has(.lc-menu), .lc-menu-cell:has(.lc-menu) { position: relative; z-index: 40;
   }
 }
 
+/* Design companions panel under Knowledge (R-P01j, DW-025; ADR-021/028;
+   design-companions task 4.1). .dc- prefix only; state is always carried
+   in words as well as colour (tokens guide). */
+.dc-panel {
+  margin-top: var(--space-5);
+}
+.dc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dc-row {
+  padding: var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+.dc-name {
+  font-weight: 600;
+}
+.dc-cost {
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.dc-role,
+.dc-verdict,
+.dc-mcp {
+  margin: var(--space-2) 0 0;
+}
+.dc-role {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.dc-verdict-label {
+  color: var(--text-muted);
+}
+.dc-evidence {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+.dc-refusal {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--state-failed);
+  border-radius: var(--radius-sm);
+  background: var(--state-failed-tint);
+}
+.dc-refusal-title {
+  font-weight: 600;
+  margin: 0 0 var(--space-2);
+}
+.dc-refusal p {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+.dc-alternatives {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.dc-manual {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+.dc-manual-status {
+  font-weight: 600;
+  margin: 0 0 var(--space-2);
+}
+.dc-manual p {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+.dc-guidance-btn {
+  margin-top: var(--space-3);
+}
+.dc-guidance {
+  margin-top: var(--space-4);
+}
+.dc-guidance-steps,
+.dc-guidance-warnings {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+}
+.dc-guidance-steps li,
+.dc-guidance-warnings li {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .dc-row,
+  .dc-refusal,
+  .dc-manual {
+    padding: var(--space-2);
+  }
+}
+
 /* Settings › Security / Device / Local models (R-N05, DW-016/018/019/023;
    ADR-019/027/023/021). Single .sec- block appended at end of file per
    task brief; base look from tokens + .gb-table/.ov-* primitives. */

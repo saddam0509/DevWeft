@@ -1283,6 +1283,40 @@ export async function revokeRemoteSession(idHash: string): Promise<ApiResult<{ r
   return { ok: true, value: { revoked: typeof revoked === 'number' && Number.isFinite(revoked) ? revoked : 0 } };
 }
 
+// --- Design companions (R-P01j, DW-025; ADR-021/028; design-companions
+// task 4.1): read-only GETs over the existing seam — catalogue, per-id
+// probe, owner-run guidance. The panel never launches, installs or
+// connects; those stay behind their explicit-action / specialist gates.
+
+import type {
+  CompanionCatalogueRow,
+  CompanionDetectionView,
+  CompanionGuidanceView,
+} from './companions.ts';
+
+export type { CompanionCatalogueRow, CompanionDetectionView, CompanionGuidanceView } from './companions.ts';
+
+/** `GET /v1/design-companions` (read scope): the catalogue in server order. */
+export async function listDesignCompanions(): Promise<ApiResult<PageResult<CompanionCatalogueRow>>> {
+  return getAllPages<CompanionCatalogueRow>('/v1/design-companions');
+}
+
+/** `GET /v1/design-companions/:id/detect` (read scope): one probe verdict. */
+export async function getCompanionDetection(id: string): Promise<ApiResult<CompanionDetectionView>> {
+  const result = await getJson(`/v1/design-companions/${encodeURIComponent(id)}/detect`);
+  if (!result.ok) return result;
+  const body = result.value as CompanionDetectionView;
+  const evidence = Array.isArray(body?.evidence) ? body.evidence : [];
+  return { ok: true, value: { ...body, evidence } };
+}
+
+/** `GET /v1/design-companions/:id/guidance` (read scope): owner-run text. */
+export async function getCompanionGuidance(id: string): Promise<ApiResult<CompanionGuidanceView>> {
+  const result = await getJson(`/v1/design-companions/${encodeURIComponent(id)}/guidance`);
+  if (!result.ok) return result;
+  return { ok: true, value: result.value as CompanionGuidanceView };
+}
+
 /** `GET /v1/device` (read scope): profile + worker recommendation (R-N05). */
 export async function getDeviceSnapshot(): Promise<ApiResult<unknown>> {
   return getJson('/v1/device');

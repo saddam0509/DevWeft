@@ -98,6 +98,15 @@ import {
   type KnowledgeOutcome,
 } from './knowledge-search.ts';
 import { KnowledgeSearchView } from './knowledge-search-view.ts';
+import { DesignCompanionsView } from './companions-view.ts';
+import {
+  getCompanionDetection,
+  getCompanionGuidance,
+  listDesignCompanions,
+  type CompanionCatalogueRow,
+  type CompanionDetectionView,
+  type CompanionGuidanceView,
+} from './api.ts';
 import {
   registryCommandBody,
   sendRegistryCommandOnce,
@@ -797,6 +806,60 @@ function KnowledgeSearchContainer({ projectId }: { projectId: string }) {
       onKeyDown={onKeyDown}
       onSelect={setSelectedIndex}
       onRetry={() => void runSearch()}
+    />
+  );
+}
+
+/**
+ * Design companions container (R-P01j, DW-025; ADR-021/028; brief
+ * QA-06/QA-07; design-companions task 4.1): reads the catalogue and
+ * probe verdicts over the read-only GET seam, then shows owner-run
+ * guidance on request. Nothing here launches, installs or connects —
+ * those stay behind their explicit-action / specialist gates.
+ */
+function DesignCompanionsContainer() {
+  const [rows, setRows] = useState<CompanionCatalogueRow[] | null>(null);
+  const [detections, setDetections] = useState<Record<string, CompanionDetectionView>>({});
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<FailureState | null>(null);
+  const [guidance, setGuidance] = useState<CompanionGuidanceView | null>(null);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    const list = await listDesignCompanions();
+    if (!list.ok) {
+      setRows(null);
+      setFailure(list.failure);
+      setLoading(false);
+      return;
+    }
+    setRows(list.value.rows);
+    setFailure(null);
+    setLoading(false);
+    const found: Record<string, CompanionDetectionView> = {};
+    await Promise.all(list.value.rows.map(async (row) => {
+      const det = await getCompanionDetection(row.id);
+      if (det.ok) found[row.id] = det.value;
+    }));
+    setDetections(found);
+  }, []);
+
+  useEffect(() => { void reload(); }, [reload]);
+
+  const showGuidance = useCallback(async (id: string) => {
+    const result = await getCompanionGuidance(id);
+    if (result.ok) setGuidance(result.value);
+  }, []);
+
+  return (
+    <DesignCompanionsView
+      rows={rows}
+      detections={detections}
+      loading={loading}
+      failure={failure}
+      guidance={guidance}
+      onRetry={() => void reload()}
+      onShowGuidance={(id) => void showGuidance(id)}
     />
   );
 }
@@ -2546,7 +2609,14 @@ function App() {
     if (section === 'security') return <SecurityView />;
     if (section === 'device') return <DeviceView />;
     if (section === 'local') return <LocalModelsView />;
-    if (section === 'knowledge') return <KnowledgeSearchContainer projectId={projectId} />;
+    if (section === 'knowledge') {
+      return (
+        <>
+          <KnowledgeSearchContainer projectId={projectId} />
+          <DesignCompanionsContainer />
+        </>
+      );
+    }
     if (section === 'skills') return <SkillsView onNotice={stableNotice} />;
     if (section === 'models') return <ModelsContainer onNotice={stableNotice} />;
     if (section === 'plugins') return <PluginsContainer onNotice={stableNotice} />;

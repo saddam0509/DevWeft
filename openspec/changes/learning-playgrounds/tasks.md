@@ -45,7 +45,7 @@ ADR-023, ADR-026, ADR-028, ADR-035, ADR-041.
 
 ## 3. Browser runtimes (implementation, OA-33 Group A only)
 
-- [ ] 3.1 Opaque-origin sandboxed-iframe serving for Group A packs (Pyodide, Blockly,
+- [x] 3.1 Opaque-origin sandboxed-iframe serving for Group A packs (Pyodide, Blockly,
   JupyterLite): fetched only when a profile needs them and after the R-N19 licence gate
   (nothing fetched on a clean Essential install), SHA-256-verified against the lock
   record before running, self-hosted bytes only (no CDN at runtime), `sandbox=
@@ -61,11 +61,22 @@ ADR-023, ADR-026, ADR-028, ADR-035, ADR-041.
     refusal by name + frame serving-config (dedicated route, `allow-scripts` only,
     frame CSP, unchanged main CSP), evidenced by `playground-runtime.test.ts` with an
     injected counting fetcher (no page bytes served, no network fetch).
-  - **Remainder still open (serving bytes):** the dedicated loopback route actually
-    serving iframe page bytes, and verifying `script-src 'self'` loading works for an
-    opaque-origin frame, are the serve/UI layer's work — not this model's. **Tick withheld:** the box stays open until the serving-bytes
-    remainder above lands; the model core is evidenced now.
-- [ ] 3.2 Runtime-availability detection (pack absent / digest mismatch / frame
+  - **Serving remainder done (this slice):** `packages/devweft/src/api/api.ts` serves the
+    dedicated loopback route `/playground-frame/<runtime>/<playgroundId>[/<asset>]`
+    behind the single `admit()` gate (read scope, before the seam runs — nothing fetched
+    unadmitted), sending the frame CSP (`default-src 'none'; script-src 'self'
+    'wasm-unsafe-eval'; connect-src 'none'`) on that route only — the main Web UI CSP is
+    unchanged (pinned by `playground-frame.test.ts` in `packages/devweft/src/api/`).
+    Bytes come from the learning-side seam (`playground-serving.ts`), which composes the
+    model core: Group A only, licence-gated, SHA-256-verified against the lock record
+    before serving, self-hosted bytes only (no CDN), Group B/C/D refused by name. The
+    api test's frame-document + `./runtime.js` asset pair verifies `script-src 'self'`
+    loading works for an opaque-origin frame (subresources resolve against the frame
+    document's same loopback origin). The Web Learn area embeds `sandbox='allow-scripts'`
+    (never `allow-same-origin`, never `srcdoc`) in `packages/web/src/playground-frame.ts`
+    + `learn-view.ts`, with the honest not-isolation label. Verified by the 9 api tests,
+    the 10 learning tests, the 4 web tests and the TUI lines (see §3.2).
+- [x] 3.2 Runtime-availability detection (pack absent / digest mismatch / frame
   unsupported / fetch failed) routing to the D5 text alternative with the missing runtime
   named; verify the offline fallback scenario (prediction/modification still submittable,
   no implicit download) and the installed-deterministic-offline scenario (AC-15)
@@ -75,10 +86,17 @@ ADR-023, ADR-026, ADR-028, ADR-035, ADR-041.
     naming the missing runtime; prediction/modification evidence still records
     offline against the deterministic simulation, and proven-installed
     self-hosted bytes verify with no network (AC-15).
-  - **Remainder still open:** wiring the text-alternative view into the Web UI
-    Learn area / TUI mission view is section 5's surface work, not this model's.
-    **Tick withheld:** the box stays
-    open until that surface wiring lands; the availability model core is evidenced now.
+  - **Surface remainder done (this slice):** `playgroundAvailabilityView`
+    (`playground-serving.ts`) projects every failure onto the shared surface view; the Web
+    Learn area (`playground-frame.ts` + `learn-view.ts`) and the TUI mission view
+    (`learnPlaygroundPlainLines` in `packages/devweft/src/tui/model.ts`) render the D5
+    text alternative naming the missing runtime, keep prediction/modification submittable
+    offline, and attempt no implicit download (AC-15). Scenarios verified by
+    `playground-serving.test.ts` (10 tests: per-runtime no-fetch/digest/no-network/
+    group-refusal, all four failures, offline predict/modify + step against the authored
+    simulation), `packages/web/test/playground-frame.test.ts` (4 tests incl. server-render
+    frame + text alternative), the TUI assertions in `learn-mission.test.ts`, and the api
+    409 envelope tests. `openspec validate learning-playgrounds --strict` passes.
 
 ## 4. Checking, fence and evidence (implementation)
 

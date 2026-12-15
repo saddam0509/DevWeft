@@ -1124,6 +1124,28 @@ export type {
   PlaygroundRuntimeOutcome,
   PlaygroundRuntimeAdmission,
 } from './playground-runtime.ts';
+// Playground frame serving + availability surfaces (learning-playgrounds
+// tasks 3.1/3.2 serving remainder, DW-025/DW-026/DW-023; EDU-03/EDU-06;
+// AC-15; ADR-013/017/019/021/022/026/028/035/041; design D4/D5): the
+// learning-side seam behind the api module's dedicated loopback frame
+// route — Group A packs only, licence-gated, SHA-256-verified against
+// the lock record before serving, self-hosted bytes only (no CDN),
+// nothing fetched on a clean Essential install, Group B/C/D refused by
+// name — plus the availability projection both surfaces render (pack
+// absent / digest mismatch / frame unsupported / fetch failed → the D5
+// text alternative naming the missing runtime; prediction/modification
+// still submittable offline, no implicit download).
+export {
+  createPlaygroundFrameSeam,
+  playgroundAvailabilityView,
+} from './playground-serving.ts';
+export type {
+  PlaygroundPackRecord,
+  PlaygroundFrameSeamDeps,
+  PlaygroundFrameServeResult,
+  PlaygroundFrameSeam as PlaygroundLearningFrameSeam,
+  PlaygroundAvailabilitySurfaceView,
+} from './playground-serving.ts';
 export type {
   ProSkillPlatform,
   ScratchVariant,

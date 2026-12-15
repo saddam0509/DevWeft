@@ -6910,6 +6910,13 @@ export function learnPlaygroundPlainLines(
     reducedMotion?: boolean;
     /** Missing browser runtime name, when the fallback is showing. */
     fallbackRuntime?: string | null;
+    /** Authored D5 text alternative body (learning-playgrounds 3.2),
+     *  rendered verbatim when the runtime is unavailable. */
+    textAlternative?: string | null;
+    /** Verified Group A frame route (learning-playgrounds 3.1); the
+     *  terminal names the route it cannot embed — the browser surface
+     *  owns the iframe — instead of pretending to run it. */
+    frameSrc?: string | null;
   },
 ): string[] {
   const total = sim.steps.length;
@@ -6927,6 +6934,14 @@ export function learnPlaygroundPlainLines(
   const runtime = options?.fallbackRuntime;
   if (typeof runtime === 'string' && runtime.trim() !== '') {
     out.push(`Browser runtime "${clean(runtime)}" unavailable — showing the deterministic text alternative for the same exercise`);
+  }
+  const textAlt = clean(options?.textAlternative ?? '');
+  if (textAlt !== '') {
+    out.push(`text alternative: ${textAlt}`);
+  }
+  const frameSrc = clean(options?.frameSrc ?? '');
+  if (frameSrc !== '') {
+    out.push(`frame: ${frameSrc} (sandboxed iframe — the browser surface embeds it; the terminal shows the text alternative)`);
   }
   const initialText = clean(sim?.initialTextEquivalent);
   out.push(`${index === 0 ? '▸' : '·'} initial: ${initialText}`);

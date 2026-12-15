@@ -287,6 +287,58 @@ export interface MissionProgressApiSeam {
 }
 
 /**
+ * Injected playground-frame seam (learning-playgrounds tasks 3.1/3.2,
+ * DW-025/DW-026/DW-023; EDU-03; AC-15; ADR-013/017/019/021/022/026/028/
+ * 035): serve binds the learning module's `createPlaygroundFrameSeam`
+ * (which composes the settled runtime model core — Group A only,
+ * licence-gated, SHA-256-verified against the lock record, self-hosted
+ * bytes only) through `createApiServer` options. The api module never
+ * imports the learning module: it owns only admission (`admit()`,
+ * read scope — the same gate as static UI serving) and the wire
+ * headers. The dedicated loopback route
+ * (`/playground-frame/<runtime>/<playgroundId>[/<asset>]`) serves the
+ * iframe page bytes under the frame CSP
+ * (`default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
+ * connect-src 'none'`) — the widened directives exist only here; the
+ * main Web UI CSP stays byte-identical. Availability failures (pack
+ * absent / digest mismatch / frame unsupported / fetch failed) answer
+ * 409 with the machine-readable reason, the missing runtime named, and
+ * the D5 text alternative — prediction/modification stay submittable
+ * offline, no implicit download. Absent seam ⇒ 501 like other unwired
+ * seams; a throwing seam ⇒ 503.
+ */
+export interface PlaygroundFrameRequest {
+  runtime: string;
+  playgroundId: string;
+  /** Route-relative asset name (`''` ⇒ the page document). */
+  asset: string;
+}
+
+export type PlaygroundFrameResult =
+  | {
+      status: 200;
+      /** Page/asset bytes (`Uint8Array`, or string in test fixtures). */
+      bytes: Uint8Array | string;
+      contentType: string;
+      /** Canonical Group A runtime that sourced the bytes (surface projection). */
+      runtime?: string | undefined;
+      /** Requested playground id (surface projection). */
+      playgroundId?: string | undefined;
+    }
+  | {
+      status: 409;
+      reason: string;
+      detail: string;
+      group?: string | undefined;
+      missingRuntime?: string | undefined;
+      textAlternative?: string | null | undefined;
+    };
+
+export interface PlaygroundFrameSeam {
+  serveFrame(request: PlaygroundFrameRequest): Promise<PlaygroundFrameResult>;
+}
+
+/**
  * Injected licences view (M5-02, DW-001; ADR-028): serve passes a reader
  * over the shipped THIRD-PARTY-NOTICES.md (the same parser as
  * `devweft about --licences`) through `createApiServer` options. Absent
@@ -1082,6 +1134,8 @@ interface ApiInternals {
   taskDiff?: TaskDiffSeam | undefined;
   /** Injected project-files seam (project-files-and-overview); absent ⇒ 501. */
   projectFiles?: ProjectFilesSeam | undefined;
+  /** Injected playground-frame seam (learning-playgrounds 3.1/3.2); absent ⇒ frame route answers 501. */
+  playgroundFrame?: PlaygroundFrameSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
   ssePollMs: number;
@@ -1259,6 +1313,17 @@ function sseFrame(event: StoredEvent, redactor: Redactor): string {
 
 const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
+/**
+ * Frame CSP for the dedicated playground-frame route ONLY
+ * (learning-playgrounds task 3.1, design D4): the widened
+ * `'wasm-unsafe-eval'` directive exists here and nowhere else — the
+ * main Web UI CSP above stays byte-identical. Byte-identical to the
+ * learning module's `PLAYGROUND_FRAME_CSP` (duplicated here, as that
+ * constant is duplicated there, so the api module never imports the
+ * learning module; the seams' tests pin both values).
+ */
+const PLAYGROUND_FRAME_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'";
+
 const UI_CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -1432,7 +1497,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; providerAgents?: ProviderAgentsSeam | undefined; projectFiles?: ProjectFilesSeam | undefined; companions?: CompanionsSeam | undefined; missionProgress?: MissionProgressApiSeam | undefined; playgroundFrame?: PlaygroundFrameSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1469,6 +1534,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     projectFiles: options.projectFiles,
     companions: options.companions,
     missionProgress: options.missionProgress,
+    playgroundFrame: options.playgroundFrame,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
     ssePollMs: options.ssePollMs ?? 50,
@@ -1840,6 +1906,133 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             'set-cookie': `${COOKIE_NAME}=${sid}; HttpOnly; SameSite=Strict; Path=/`,
           });
           res.end();
+          return;
+        }
+
+        // --- Playground frame serving (learning-playgrounds 3.1/3.2,
+        // design D4): the dedicated loopback route serving iframe page
+        // bytes for Group A packs. Same single admit() gate (read
+        // scope) as the static UI serving below — an unadmitted request
+        // is refused before the seam runs, so nothing is fetched on a
+        // clean install. The frame CSP rides only on this route; the
+        // main Web UI CSP is unchanged. Bytes come from the injected
+        // seam (SHA-256 verified against the lock record there);
+        // availability failures answer 409 naming the reason + missing
+        // runtime with the D5 text alternative (AC-15). Placed before
+        // the UI static block so the frame route is never swallowed by
+        // the SPA fallback. NOTE: iframe loads always carry the UI
+        // session cookie / bearer from the embedding page's origin —
+        // the frame document itself is opaque-origin
+        // (sandbox='allow-scripts' without allow-same-origin), so its
+        // scripts cannot read cookies; `script-src 'self'` resolves
+        // subresources (e.g. ./runtime.js) against this same loopback
+        // origin, which is why the route serves assets too.
+        if ((url.pathname === '/playground-frame' || url.pathname.startsWith('/playground-frame/')) && !url.pathname.startsWith('/v1/')) {
+          const { authorities, origins } = authoritiesAndOrigins();
+          const frameResult = admit(
+            {
+              method,
+              headers: {
+                host: req.headers.host,
+                origin: req.headers.origin,
+                authorization: req.headers.authorization,
+                cookie: req.headers.cookie,
+              },
+              authorities,
+              origins,
+              bearerToken: token,
+              hasUiSession: (id) => options.store.hasUiSession(hashId(id)),
+            },
+            { scope: 'read' },
+          );
+          if (!frameResult.ok) {
+            writeAdmitRefusal(res, frameResult.status, frameResult.code, redactor);
+            return;
+          }
+          if (method !== 'GET' && method !== 'HEAD') {
+            writeEnvelope(res, 405, 'method-not-allowed', errorMessageFor('method-not-allowed'), redactor);
+            return;
+          }
+          const parts = url.pathname.split('/').filter((s) => s !== '');
+          // Shape: playground-frame/<runtime>/<playgroundId>[/<asset>]
+          const malformed =
+            parts.length < 3 || parts.length > 4 ||
+            parts.some((p) => p === '.' || p === '..' || p.includes('\\') || p.includes('\0'));
+          if (malformed) {
+            writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+            return;
+          }
+          let runtime = '';
+          let playgroundId = '';
+          let asset = '';
+          try {
+            runtime = decodeURIComponent(parts[1] as string);
+            playgroundId = decodeURIComponent(parts[2] as string);
+            asset = parts.length === 4 ? decodeURIComponent(parts[3] as string) : '';
+          } catch {
+            writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+            return;
+          }
+          if (runtime === '' || playgroundId === '' || asset.includes('..') || asset.includes('/') || asset.includes('\\')) {
+            writeEnvelope(res, 404, 'not-found', errorMessageFor('not-found'), redactor);
+            return;
+          }
+          if (!internals.playgroundFrame) {
+            writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+            return;
+          }
+          let frameOutcome: PlaygroundFrameResult;
+          try {
+            frameOutcome = await internals.playgroundFrame.serveFrame({ runtime, playgroundId, asset });
+          } catch {
+            res.writeHead(503, {
+              'content-type': 'application/json',
+              'content-security-policy': PLAYGROUND_FRAME_CSP,
+              'cache-control': 'no-store',
+            });
+            res.end(JSON.stringify({
+              error: {
+                code: 'playground-runtime-unavailable',
+                message: 'playground frame unavailable',
+                reason: 'fetch-failed',
+                missingRuntime: runtime,
+              },
+            }));
+            return;
+          }
+          if (frameOutcome.status === 200) {
+            const frameBytes = typeof frameOutcome.bytes === 'string'
+              ? Buffer.from(frameOutcome.bytes, 'utf8')
+              : Buffer.from(frameOutcome.bytes);
+            res.writeHead(200, {
+              'content-type': frameOutcome.contentType,
+              'content-security-policy': PLAYGROUND_FRAME_CSP,
+              'x-content-type-options': 'nosniff',
+              'cache-control': 'no-store',
+              'content-length': String(frameBytes.length),
+            });
+            res.end(method === 'HEAD' ? undefined : frameBytes);
+            return;
+          }
+          const refusedGroup = frameOutcome.reason === 'refused-group' || frameOutcome.reason === 'cdn-source-refused' || frameOutcome.reason === 'invalid-request';
+          const body: Record<string, unknown> = {
+            error: {
+              code: refusedGroup ? 'playground-runtime-refused' : 'playground-runtime-unavailable',
+              message: redactor.redact(frameOutcome.detail),
+              reason: frameOutcome.reason,
+              ...(frameOutcome.group !== undefined ? { group: frameOutcome.group } : {}),
+              ...(frameOutcome.missingRuntime !== undefined ? { missingRuntime: frameOutcome.missingRuntime } : {}),
+              textAlternative: frameOutcome.textAlternative ?? null,
+              canSubmitPredictionAndModification: !refusedGroup,
+            },
+          };
+          res.writeHead(409, {
+            'content-type': 'application/json',
+            'content-security-policy': PLAYGROUND_FRAME_CSP,
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'no-store',
+          });
+          res.end(JSON.stringify(body));
           return;
         }
 

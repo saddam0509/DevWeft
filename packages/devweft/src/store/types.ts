@@ -1022,6 +1022,51 @@ export interface UpsertLearningPrimitiveEvidenceInput {
   detail?: string | null;
 }
 
+// ---------------------------------------------------------------------------
+// R-Q10a learning assessment records (migration 23)
+// ---------------------------------------------------------------------------
+
+/** Rubric levels (learning module owns the closed set; free text here). */
+export type LearningRubricLevel =
+  | 'not-evidenced'
+  | 'developing'
+  | 'demonstrated'
+  | 'independently-demonstrated';
+
+/** One evidence-linked assessment record (migration 23). The level is a
+ * judgement pointer linked to the criterion and evidence hashes it relied
+ * on — never a numeric score (design D2; ADR-026). */
+export interface StoredLearningAssessment {
+  assessmentId: string;
+  competencyId: string;
+  criterionId: string;
+  level: string;
+  /** SHA-256 evidence hashes the level relies on (ADR-026). */
+  evidenceHashes: string[];
+  /** Explain-back record ref (task 2.2's record), or `null` when none. */
+  explainBackRef: string | null;
+  /** Learner-directed change evidence (required above `demonstrated`). */
+  learnerAuthoredChange: boolean;
+  /** Product-check status the record was judged against, or `null`. */
+  productCheckStatus: string | null;
+  /** Named gap when the level is capped below what product evidence suggests. */
+  gapReason: string | null;
+  createdAt: number;
+}
+
+/** Input for `insertLearningAssessment`. */
+export interface InsertLearningAssessmentInput {
+  assessmentId: string;
+  competencyId: string;
+  criterionId: string;
+  level: string;
+  evidenceHashes: readonly string[];
+  explainBackRef?: string | null;
+  learnerAuthoredChange?: boolean;
+  productCheckStatus?: string | null;
+  gapReason?: string | null;
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

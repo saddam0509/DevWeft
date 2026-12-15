@@ -523,6 +523,20 @@ export {
   canOfferWalkthrough,
   createAssistance,
 } from './assistance.ts';
+// Learning assessment records (R-Q10a task 2.1, DW-022/DW-026; ADR-026;
+// design D2): rubric level + criterion + linked evidence hashes in the
+// existing Store (migration 23), with the cap rule enforced in the record
+// function — no explain-back caps at `developing` (QA-14), evidence-free
+// levels refused fail-closed, never numeric scores.
+export { RUBRIC_LEVELS, createLearningAssessments } from './assessment.ts';
+export type {
+  RubricLevel,
+  AssessmentProductCheckStatus,
+  AssessmentRefusalReason,
+  AssessmentOutcome,
+  RecordAssessmentInput,
+  LearningAssessments,
+} from './assessment.ts';
 export type {
   WalkthroughGate,
   AssistancePolicy,

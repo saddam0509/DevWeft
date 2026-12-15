@@ -103,6 +103,9 @@ import type {
   StoredLearningInstancePrimitive,
   StoredLearningPrimitiveEvidence,
   UpsertLearningPrimitiveEvidenceInput,
+  // --- R-Q10a learning assessment records (migration 23) ---
+  InsertLearningAssessmentInput,
+  StoredLearningAssessment,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -745,6 +748,36 @@ CREATE TABLE learning_hint_events (
 CREATE INDEX learning_hint_events_instance_idx ON learning_hint_events(instance_id, id);
 `;
 
+/**
+ * Schema version 23 (R-Q10a learning-assessment-portfolio task 2.1, DW-022/
+ * DW-026; ADR-026; design D2/D7): evidence-linked assessment records. One
+ * row per assessment: competency + criterion ids, the rubric level (a
+ * judgement pointer, never a numeric score), the linked evidence hashes the
+ * level relies on (SHA-256, ADR-026), the explain-back record ref when any,
+ * the learner-authored-change flag `independently-demonstrated` requires,
+ * the product-check status it was recorded against, and the gap reason when
+ * a level is capped. The cap rule itself (no explain-back caps at
+ * `developing`; a failing product check caps at `not-evidenced`) is enforced
+ * by the learning module's record function before this table is written —
+ * the store is the durable record, never the judge. Records are learner
+ * data only in the existing Store (ADR-017), never telemetry (ADR-035).
+ */
+const MIGRATION_23_SQL = `
+CREATE TABLE learning_assessment_records (
+  assessment_id TEXT PRIMARY KEY,
+  competency_id TEXT NOT NULL,
+  criterion_id TEXT NOT NULL,
+  level TEXT NOT NULL,
+  evidence_hashes_json TEXT NOT NULL DEFAULT '[]',
+  explain_back_ref TEXT,
+  learner_authored_change INTEGER NOT NULL DEFAULT 0 CHECK (learner_authored_change IN (0, 1)),
+  product_check_status TEXT,
+  gap_reason TEXT,
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX learning_assessment_competency_idx ON learning_assessment_records(competency_id, created_at, assessment_id);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -782,6 +815,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 21, sql: MIGRATION_21_SQL },
   // R-Q04c 2.3: learning instance pins/attempts/hint events (migration 22).
   { version: 22, sql: MIGRATION_22_SQL },
+  // R-Q10a 2.1: learning assessment records (migration 23).
+  { version: 23, sql: MIGRATION_23_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -975,6 +1010,19 @@ interface LearningPrimitiveEvidenceDbRow {
   evidence_json: string;
   detail: string | null;
   updated_at: number;
+}
+
+interface LearningAssessmentDbRow {
+  assessment_id: string;
+  competency_id: string;
+  criterion_id: string;
+  level: string;
+  evidence_hashes_json: string;
+  explain_back_ref: string | null;
+  learner_authored_change: number;
+  product_check_status: string | null;
+  gap_reason: string | null;
+  created_at: number;
 }
 
 interface LearningAttemptDbRow {
@@ -1633,6 +1681,16 @@ export interface Store {
   setLearningInstanceClosed(instanceId: string, closed: boolean): StoredLearningInstance;
   /** Delete one instance and all its learner rows; `true` when a row existed (reset). */
   deleteLearningInstance(instanceId: string): boolean;
+  // --- R-Q10a learning assessment records (migration 23) ---
+  /**
+   * Insert one evidence-linked assessment record (learning module owns the
+   * cap/refusal rules). A duplicate assessment id throws `StoreError`.
+   */
+  insertLearningAssessment(input: InsertLearningAssessmentInput): StoredLearningAssessment;
+  /** One assessment record by id, or `null`. */
+  getLearningAssessment(assessmentId: string): StoredLearningAssessment | null;
+  /** Assessment records for one competency in recording order. */
+  listLearningAssessmentsForCompetency(competencyId: string): StoredLearningAssessment[];
   /**
    * R-P04d first-run seeding: insert `records` only when the catalogue is
    * empty, atomically in one transaction, and return the seeded ids in
@@ -1955,6 +2013,21 @@ function toLearningPrimitiveEvidence(row: LearningPrimitiveEvidenceDbRow): Store
     evidenceRefs: JSON.parse(row.evidence_json) as string[],
     detail: row.detail,
     updatedAt: row.updated_at,
+  };
+}
+
+function toLearningAssessment(row: LearningAssessmentDbRow): StoredLearningAssessment {
+  return {
+    assessmentId: row.assessment_id,
+    competencyId: row.competency_id,
+    criterionId: row.criterion_id,
+    level: row.level,
+    evidenceHashes: JSON.parse(row.evidence_hashes_json) as string[],
+    explainBackRef: row.explain_back_ref,
+    learnerAuthoredChange: row.learner_authored_change === 1,
+    productCheckStatus: row.product_check_status,
+    gapReason: row.gap_reason,
+    createdAt: row.created_at,
   };
 }
 
@@ -4372,6 +4445,53 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       };
       if (db.isTransaction) return apply();
       return withTransaction(apply);
+    },
+
+    // --- R-Q10a learning assessment records (migration 23) ---
+
+    insertLearningAssessment(input: InsertLearningAssessmentInput): StoredLearningAssessment {
+      assertOpen();
+      const required = (name: string, v: string | null | undefined): void => {
+        if (typeof v !== 'string' || !v.trim()) throw new StoreError(`insertLearningAssessment: ${name} is required`);
+      };
+      required('assessmentId', input.assessmentId);
+      required('competencyId', input.competencyId);
+      required('criterionId', input.criterionId);
+      required('level', input.level);
+      if (!Array.isArray(input.evidenceHashes)) {
+        throw new StoreError('insertLearningAssessment: evidenceHashes must be an array');
+      }
+      const apply = (): StoredLearningAssessment => {
+        const existing = db.prepare('SELECT assessment_id FROM learning_assessment_records WHERE assessment_id = ?').get(input.assessmentId);
+        if (existing !== undefined) {
+          throw new StoreError(`insertLearningAssessment: assessment "${input.assessmentId}" already exists`);
+        }
+        db.prepare(
+          `INSERT INTO learning_assessment_records(assessment_id, competency_id, criterion_id, level, evidence_hashes_json, explain_back_ref, learner_authored_change, product_check_status, gap_reason, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          input.assessmentId, input.competencyId, input.criterionId, input.level,
+          JSON.stringify([...input.evidenceHashes]), input.explainBackRef ?? null,
+          input.learnerAuthoredChange ? 1 : 0, input.productCheckStatus ?? null,
+          input.gapReason ?? null, learningNow(),
+        );
+        const row = db.prepare('SELECT * FROM learning_assessment_records WHERE assessment_id = ?').get(input.assessmentId) as unknown as LearningAssessmentDbRow;
+        return toLearningAssessment(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getLearningAssessment(assessmentId: string): StoredLearningAssessment | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM learning_assessment_records WHERE assessment_id = ?').get(assessmentId) as LearningAssessmentDbRow | undefined;
+      return row ? toLearningAssessment(row) : null;
+    },
+
+    listLearningAssessmentsForCompetency(competencyId: string): StoredLearningAssessment[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM learning_assessment_records WHERE competency_id = ? ORDER BY created_at, assessment_id').all(competencyId) as unknown as LearningAssessmentDbRow[];
+      return rows.map(toLearningAssessment);
     },
 
     seedResourceRecordsIfEmpty(records: readonly StoredResourceRecord[]): string[] {

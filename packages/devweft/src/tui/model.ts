@@ -621,6 +621,14 @@ export type TuiAction =
   | { type: 'project-pick-move'; delta: number }
   | { type: 'project-pick-choose' }
   | { type: 'project-pick-cancel' }
+  // learning-paths task 5.2 (R-P02ae): Learn mission overlay
+  // open/move/choose/cancel (palette `learn`). Same split as the
+  // companions picker: the renderer owns the loopback fetch; the model
+  // owns the selection, the sanitised reading and the verb table.
+  | { type: 'learn-mission-open' }
+  | { type: 'learn-mission-move'; delta: number }
+  | { type: 'learn-mission-choose' }
+  | { type: 'learn-mission-cancel' }
   // design-companions task 4.2 (R-P01k): companions picker
   // open/move/choose/cancel (palette `companions`). Same split as the
   // project picker: the renderer owns the catalogue/probe fetch; the
@@ -662,6 +670,7 @@ export type PaletteActionName =
   | 'search'
   | 'setup'
   | 'settings'
+  | 'learn'
   | 'companions'
   | 'quit';
 
@@ -876,8 +885,11 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; learnMissionOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
   if (key.escape === true) {
+    // learning-paths task 5.2 (R-P02ae): the Learn mission overlay
+    // closes first (it opens from the palette, so it is the deepest).
+    if (mc?.learnMissionOpen) return { type: 'learn-mission-cancel' };
     // design-companions task 4.2: the companions picker closes first
     // (it opens from the palette, so it is the deepest overlay).
     if (mc?.companionsOpen) return { type: 'companion-pick-cancel' };
@@ -934,6 +946,12 @@ export function tuiActionForKey(input: string, key: {
   // R-N11 (D-2): quit keys never act through an open overlay. `q`
   // closes Help (and detail) instead of exiting; inside the palette
   // it stays ordinary query text (handled by the branch below).
+  if (mc?.learnMissionOpen) {
+    if (key.upArrow === true) return { type: 'learn-mission-move', delta: -1 };
+    if (key.downArrow === true) return { type: 'learn-mission-move', delta: 1 };
+    if (key.return === true) return { type: 'learn-mission-choose' };
+    return { type: 'none' };
+  }
   if (mc?.companionsOpen) {
     if (key.upArrow === true) return { type: 'companion-pick-move', delta: -1 };
     if (key.downArrow === true) return { type: 'companion-pick-move', delta: 1 };
@@ -1176,6 +1194,7 @@ export function paletteActionToIntent(name: PaletteActionName): { kind: 'mutatin
     case 'search': return { kind: 'local', label: 'Search (global)' };
     case 'setup': return { kind: 'local', label: 'Setup wizard' };
     case 'settings': return { kind: 'local', label: 'Settings' };
+    case 'learn': return { kind: 'local', label: 'Learn missions' };
     case 'companions': return { kind: 'local', label: 'Design companions' };
     case 'quit': return { kind: 'local', label: 'Quit' };
     default: return { kind: 'unknown' };
@@ -1560,6 +1579,17 @@ export interface TuiModelState {
   /** design-companions task 4.2: companions picker open + highlight. */
   companionsOpen: boolean;
   companionsIndex: number;
+  /** learning-paths task 5.2 (R-P02ae): Learn mission overlay open +
+   * highlight over the settled mission-progress snapshot. `null`
+   * reading = the seam is unwired or nothing has loaded yet — the
+   * overlay says so honestly and never fabricates progress. */
+  learnMissionOpen: boolean;
+  learnMissionIndex: number;
+  learnMissionReading: TuiLearnMissionReading | null;
+  /** learning-paths task 5.2: latest verify render + refused verb,
+   * verbatim under the highlighted chapter (the web precedent). */
+  learnMissionVerify: TuiLearnChapterVerify | null;
+  learnMissionFailure: string | null;
 }
 
 /** One design-companion row for the palette picker (task 4.2, R-P01k):
@@ -1678,6 +1708,11 @@ export function createTuiModel(): TuiModelState {
     companionRows: [],
     companionsOpen: false,
     companionsIndex: 0,
+    learnMissionOpen: false,
+    learnMissionIndex: 0,
+    learnMissionReading: null,
+    learnMissionVerify: null,
+    learnMissionFailure: null,
     changes: null,
     searching: false,
     newTaskOpen: false,
@@ -2268,7 +2303,7 @@ export function paneMarker(state: TuiModelState, pane: TuiPaneId): string {
 
 /** Palette actions with stable labels (M9-06; D6 adds search/settings). */
 export const PALETTE_ACTIONS: readonly PaletteActionName[] = [
-  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'search', 'setup', 'settings', 'companions', 'quit',
+  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'search', 'setup', 'settings', 'learn', 'companions', 'quit',
 ];
 
 /** Mission-control themes in cycle order (M9-06). */
@@ -2414,6 +2449,485 @@ export function companionsSelection(state: TuiModelState): TuiCompanionRow | nul
 /** Cancel the companions picker (task 4.2): nothing launches. */
 export function cancelCompanionsPicker(state: TuiModelState): TuiModelState {
   return state.companionsOpen ? { ...state, companionsOpen: false } : state;
+}
+
+// ---------------------------------------------------------------------------
+// Learn mission overlay (learning-paths task 5.2, R-P02ae; DW-026;
+// ADR-020/041 amendment 1). The pure mirror of the Web Learn view-model
+// (packages/web/src/learn-mission.ts, task 5.1): chapter states render
+// verbatim from the server snapshot, unknown states stay unknown, and
+// the interview/mentor/import seams have no route yet so they are named
+// as not connected. The catalogue titles/checks below are display copy
+// only (design D3); progress itself only ever comes from the snapshot
+// the renderer fetches over the settled loopback routes.
+// ---------------------------------------------------------------------------
+
+/** One chapter's settled progress, as the progress route returns it. */
+export interface TuiLearnChapterProgress {
+  chapterId: string;
+  /** Closed server set; kept a string so unknown values render verbatim. */
+  state: string;
+  evidence: string[];
+  detail: string | null;
+}
+
+/** The `{snapshot}` body `GET .../progress` returns (task 1.4). */
+export interface TuiLearnMissionSnapshot {
+  enrolment: {
+    projectId: string;
+    missionId: string;
+    missionVersion: string;
+    completionPath: string;
+    decisions: Record<string, string>;
+  };
+  chapters: TuiLearnChapterProgress[];
+  nextChapterId: string | null;
+}
+
+/** One chapter of a catalogue entry (display copy from design D3). */
+export interface TuiLearnCatalogueChapter {
+  id: string;
+  title: string;
+  checks: string[];
+}
+
+/** One catalogue mission the Learn view lists. */
+export interface TuiLearnCatalogueEntry {
+  id: string;
+  title: string;
+  costLine: string;
+  objectives: string[];
+  chapters: TuiLearnCatalogueChapter[];
+}
+
+/** The flagship catalogue entry (spec scenario "Flagship listed first"). */
+export const FLAGSHIP_MISSION: TuiLearnCatalogueEntry = {
+  id: 'apartment-maintenance-001',
+  title: 'A Better Place to Live',
+  costLine: 'Synthetic data · Zero incremental cost · Local route, no account needed',
+  objectives: [
+    'Discover the maintenance problems in a simulated group chat',
+    'Plan a role-based maintenance workflow with explicit exclusions',
+    'Specify, design and build a local-first maintenance app',
+    'Test roles, costs and failures, then prove a backup restore',
+  ],
+  chapters: [
+    { id: 'problem-discovery', title: 'Problem discovery', checks: ['learner-confirms'] },
+    { id: 'research', title: 'R&D', checks: ['learner-confirms'] },
+    { id: 'product-planning', title: 'Product planning', checks: ['file-exists'] },
+    { id: 'specification', title: 'Specification', checks: ['openspec-valid'] },
+    { id: 'design', title: 'Design', checks: ['file-exists'] },
+    { id: 'architecture-and-resources', title: 'Architecture and resources', checks: ['file-exists'] },
+    { id: 'git-and-implementation', title: 'Git and implementation', checks: ['git-has-commit'] },
+    { id: 'test-and-secure', title: 'Test and secure', checks: ['tests-pass'] },
+    { id: 'run-or-deploy', title: 'Run or deploy', checks: ['file-exists'] },
+    { id: 'operate', title: 'Operate', checks: ['learner-confirms'] },
+  ],
+};
+
+/** The Learn catalogue: the one known pack, listed first (D3). */
+export const TUI_MISSION_CATALOGUE: readonly TuiLearnCatalogueEntry[] = [FLAGSHIP_MISSION];
+
+/** Chapter verbs the settled routes accept, per state (progress.ts). */
+export type TuiLearnChapterAction = 'start' | 'verify' | 'block' | 'complete' | 'reopen';
+
+const LEARN_CHAPTER_ACTIONS: Record<string, readonly TuiLearnChapterAction[]> = {
+  'not-started': ['start'],
+  blocked: ['start'],
+  'in-progress': ['verify', 'block'],
+  'needs-revision': ['start'],
+  verified: ['complete', 'reopen'],
+  completed: ['reopen'],
+};
+
+/** The verbs offered for one chapter state; the server re-checks every
+ * transition and its refusal renders verbatim (the web precedent). */
+export function chapterActionsFor(state: string): TuiLearnChapterAction[] {
+  return [...(LEARN_CHAPTER_ACTIONS[state] ?? [])];
+}
+
+/** One registered-check result, as the verify route returns it. */
+export interface TuiLearnCheckResult {
+  check: string;
+  passed: boolean;
+  reason: string | null;
+  detail: string;
+}
+
+/** The verify route's outcome for one chapter (task 1.4). */
+export interface TuiLearnVerifyOutcome {
+  chapterId: string;
+  passed: boolean;
+  results: TuiLearnCheckResult[];
+}
+
+/** Latest verify result rendered under its chapter in the overlay. */
+export interface TuiLearnChapterVerify {
+  chapterId: string;
+  passed: boolean;
+  results: { check: string; passed: boolean; reason: string | null; detail: string }[];
+}
+
+/**
+ * Sanitise one verify response (`{chapter, passed, results}`) into the
+ * lines the overlay/non-TTY view renders. A failed check keeps the
+ * chapter open — the wording says so; a passed check names the chapter
+ * now verified. Malformed rows keep their visible fields, bounded.
+ */
+export function learnMissionVerifyLines(outcome: TuiLearnVerifyOutcome, title: string): string[] {
+  const lines: string[] = [
+    outcome.passed
+      ? `verify: checks passed — ${sanitize(title)} is now verified.`
+      : `verify: checks did not pass — ${sanitize(title)} stays open.`,
+  ];
+  for (const r of outcome.results.slice(0, 20)) {
+    const reason = r.reason !== null && r.reason !== '' ? ` (${sanitize(r.reason)})` : '';
+    lines.push(`  ${sanitize(r.check)}: ${r.passed ? 'passed' : 'failed'}${reason} — ${sanitize(r.detail)}`);
+  }
+  return lines;
+}
+
+const CHAPTER_STATE_LABELS: Record<string, string> = {
+  'not-started': 'Not started',
+  'in-progress': 'In progress',
+  'needs-revision': 'Needs revision',
+  blocked: 'Blocked',
+  verified: 'Verified',
+  completed: 'Completed',
+};
+
+/** Chapter-state word (design D2); unknown values verbatim, never guessed. */
+export function chapterStateLabel(state: string): string {
+  return CHAPTER_STATE_LABELS[state] ?? state;
+}
+
+/**
+ * What the progress read answered, classified for display:
+ * - enrolled: a real snapshot (render its states verbatim);
+ * - not-enrolled: the server's 404 "no enrolment" for this project +
+ *   mission (honest empty state — offers enrol, invents nothing);
+ * - unavailable: 501 unwired, 503 failing, a generic 404 or unreachable
+ *   — message verbatim.
+ */
+export type TuiLearnMissionReading =
+  | { kind: 'enrolled'; snapshot: TuiLearnMissionSnapshot }
+  | { kind: 'not-enrolled' }
+  | { kind: 'unavailable'; message: string };
+
+const NO_ENROLMENT_RE = /no enrolment/i;
+
+/** Classify one loopback-client outcome the way the Web view does.
+ *  A 2xx body without a `snapshot` object is malformed (the web client
+ *  answers the same way) — it classifies unavailable with that message,
+ *  never as enrolled progress. */
+export function classifyMissionReading(result: { ok: true; value: unknown } | { ok: false; message: string }): TuiLearnMissionReading {
+  if (result.ok) {
+    const snapshot = (result.value as { snapshot?: unknown } | null)?.snapshot;
+    if (snapshot === undefined || snapshot === null || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+      return { kind: 'unavailable', message: 'The controller responded without a mission snapshot; nothing was shown as progress.' };
+    }
+    return { kind: 'enrolled', snapshot: snapshot as TuiLearnMissionSnapshot };
+  }
+  if (NO_ENROLMENT_RE.test(result.message)) return { kind: 'not-enrolled' };
+  return { kind: 'unavailable', message: result.message };
+}
+
+export interface TuiLearnMissionSummary {
+  totalChapters: number;
+  completedCount: number;
+  verifiedCount: number;
+  /** verified + completed — the chapters whose checks have passed. */
+  doneCount: number;
+  nextChapterId: string | null;
+  missionVersion: string;
+  completionPath: string;
+}
+
+/** Counts over the server snapshot only — invents no progress. */
+export function learnMissionSummary(snapshot: TuiLearnMissionSnapshot): TuiLearnMissionSummary {
+  let completedCount = 0;
+  let verifiedCount = 0;
+  for (const chapter of snapshot.chapters) {
+    if (chapter.state === 'completed') completedCount += 1;
+    else if (chapter.state === 'verified') verifiedCount += 1;
+  }
+  return {
+    totalChapters: snapshot.chapters.length,
+    completedCount,
+    verifiedCount,
+    doneCount: completedCount + verifiedCount,
+    nextChapterId: snapshot.nextChapterId,
+    missionVersion: snapshot.enrolment.missionVersion,
+    completionPath: snapshot.enrolment.completionPath,
+  };
+}
+
+/** Bounded sanitisation for snapshot-derived rows the frame paints. */
+function cleanLearnChapter(chapter: TuiLearnChapterProgress): TuiLearnChapterProgress {
+  return {
+    chapterId: sanitize(chapter.chapterId).trim().slice(0, 120),
+    state: sanitize(chapter.state).trim().slice(0, 60),
+    evidence: (Array.isArray(chapter.evidence) ? chapter.evidence : []).slice(0, 20).map((e) => sanitize(String(e)).slice(0, 120)),
+    detail: chapter.detail === null || chapter.detail === undefined ? null : sanitize(String(chapter.detail)).slice(0, 400),
+  };
+}
+
+/**
+ * Seed the mission reading the overlay renders (task 5.2). The snapshot
+ * is sanitised and bounded here (the frame paints it verbatim — the
+ * companions precedent); `null` keeps the honest unwired state, and the
+ * highlight clamps onto the next chapter so Enter acts on it first.
+ */
+export function setLearnMissionReading(state: TuiModelState, reading: TuiLearnMissionReading | null): TuiModelState {
+  if (reading === null) {
+    return state.learnMissionReading === null && state.learnMissionIndex === 0
+      ? state
+      : { ...state, learnMissionReading: null, learnMissionIndex: 0 };
+  }
+  if (reading.kind === 'unavailable') {
+    return { ...state, learnMissionReading: { kind: 'unavailable', message: sanitize(reading.message).slice(0, 400) }, learnMissionIndex: 0 };
+  }
+  if (reading.kind === 'not-enrolled') {
+    return { ...state, learnMissionReading: { kind: 'not-enrolled' }, learnMissionIndex: 0 };
+  }
+  const chapters = (Array.isArray(reading.snapshot.chapters) ? reading.snapshot.chapters : [])
+    .slice(0, 60)
+    .map(cleanLearnChapter)
+    .filter((c) => c.chapterId !== '');
+  const enrolment = reading.snapshot.enrolment;
+  const snapshot: TuiLearnMissionSnapshot = {
+    enrolment: {
+      projectId: sanitize(String(enrolment.projectId ?? '')).slice(0, 120),
+      missionId: sanitize(String(enrolment.missionId ?? '')).slice(0, 120),
+      missionVersion: sanitize(String(enrolment.missionVersion ?? '')).slice(0, 60),
+      completionPath: sanitize(String(enrolment.completionPath ?? '')).slice(0, 60),
+      decisions: {},
+    },
+    chapters,
+    nextChapterId: reading.snapshot.nextChapterId === null || reading.snapshot.nextChapterId === undefined
+      ? null
+      : sanitize(String(reading.snapshot.nextChapterId)).slice(0, 120),
+  };
+  const nextIdx = snapshot.nextChapterId !== null ? chapters.findIndex((c) => c.chapterId === snapshot.nextChapterId) : -1;
+  const keepVerify = state.learnMissionVerify !== null && state.learnMissionVerify.chapterId === snapshot.nextChapterId;
+  return { ...state, learnMissionReading: { kind: 'enrolled', snapshot }, learnMissionIndex: nextIdx >= 0 ? nextIdx : 0, learnMissionVerify: keepVerify ? state.learnMissionVerify : null, learnMissionFailure: null };
+}
+
+/** Open the Learn mission overlay (task 5.2); unlike the pickers it
+ * opens even unwired — the overlay names the honest unavailable state
+ * instead of silently swallowing the palette action. */
+export function setLearnMissionOpen(state: TuiModelState, open: boolean): TuiModelState {
+  if (!open) return state.learnMissionOpen ? { ...state, learnMissionOpen: false } : state;
+  return { ...state, learnMissionOpen: true };
+}
+
+/** Move the mission-overlay highlight, clamped to the chapter list. */
+export function moveLearnMissionSelection(state: TuiModelState, delta: number): TuiModelState {
+  if (!state.learnMissionOpen) return state;
+  const reading = state.learnMissionReading;
+  if (reading === null || reading.kind !== 'enrolled') return state;
+  const len = reading.snapshot.chapters.length;
+  if (len === 0) return state;
+  const idx = Math.min(len - 1, Math.max(0, state.learnMissionIndex + delta));
+  return idx === state.learnMissionIndex ? state : { ...state, learnMissionIndex: idx };
+}
+
+/** The chapter the overlay currently highlights (task 5.2). */
+export function learnMissionChapterSelection(state: TuiModelState): TuiLearnChapterProgress | null {
+  if (!state.learnMissionOpen) return null;
+  const reading = state.learnMissionReading;
+  if (reading === null || reading.kind !== 'enrolled') return null;
+  return reading.snapshot.chapters[state.learnMissionIndex] ?? null;
+}
+
+/** Cancel the Learn mission overlay (task 5.2): nothing is sent. */
+export function cancelLearnMission(state: TuiModelState): TuiModelState {
+  return state.learnMissionOpen ? { ...state, learnMissionOpen: false } : state;
+}
+
+/** Record the latest verify render (task 5.2), sanitised + bounded. */
+export function setLearnMissionVerify(state: TuiModelState, verify: TuiLearnChapterVerify): TuiModelState {
+  return {
+    ...state,
+    learnMissionVerify: {
+      chapterId: sanitize(verify.chapterId).slice(0, 120),
+      passed: verify.passed === true,
+      results: (Array.isArray(verify.results) ? verify.results : []).slice(0, 20).map((r) => ({
+        check: sanitize(String(r?.check ?? '')).slice(0, 120),
+        passed: r?.passed === true,
+        reason: r?.reason === null || r?.reason === undefined ? null : sanitize(String(r.reason)).slice(0, 120),
+        detail: sanitize(String(r?.detail ?? '')).slice(0, 400),
+      })),
+    },
+    learnMissionFailure: null,
+  };
+}
+
+/** Record a refused chapter verb / enrolment verbatim (task 5.2). */
+export function setLearnMissionFailure(state: TuiModelState, message: string | null): TuiModelState {
+  return message === null
+    ? (state.learnMissionFailure === null ? state : { ...state, learnMissionFailure: null })
+    : { ...state, learnMissionFailure: sanitize(message).slice(0, 400) };
+}
+
+/**
+ * Plain (non-TTY) mission lines (task 5.2): the same reading the
+ * overlay paints, as bounded sanitised text rows — catalogue
+ * objectives, chapter states verbatim, evidence/detail, the verbs
+ * offered per state, and the honest unwired notes. No ANSI, no box
+ * drawing; the `--mission` one-shot prints these and exits.
+ */
+export function learnMissionPlainLines(
+  reading: TuiLearnMissionReading | null,
+  verify: TuiLearnChapterVerify | null = null,
+): string[] {
+  const out: string[] = ['learn missions:'];
+  for (const entry of TUI_MISSION_CATALOGUE) {
+    out.push(`▸ ${entry.title} (${entry.id}) — ${entry.costLine}`);
+    for (const objective of entry.objectives) out.push(`  · ${objective}`);
+    for (const chapter of entry.chapters) {
+      out.push(`  ${chapter.title} — checks: ${chapter.checks.join(', ')}`);
+    }
+  }
+  if (reading === null) {
+    out.push('mission progress unavailable — no mission seam wired (start devweft serve, then reopen Learn)');
+  } else if (reading.kind === 'unavailable') {
+    out.push(`mission progress unavailable — ${reading.message}`);
+  } else if (reading.kind === 'not-enrolled') {
+    out.push('not enrolled yet — enrol on the local route to start (no progress recorded until you act)');
+  } else {
+    const { snapshot } = reading;
+    const summary = learnMissionSummary(snapshot);
+    out.push(`mission ${snapshot.enrolment.missionId} v${snapshot.enrolment.missionVersion} · ${summary.doneCount}/${summary.totalChapters} verified/completed · path ${snapshot.enrolment.completionPath}`);
+    const byId = new Map(snapshot.chapters.map((c) => [c.chapterId, c]));
+    for (const entry of TUI_MISSION_CATALOGUE) {
+      for (const cat of entry.chapters) {
+        const progress = byId.get(cat.id);
+        const state = progress?.state ?? 'not-started';
+        out.push(`${cat.title} — ${chapterStateLabel(state)} · checks: ${cat.checks.join(', ')}`);
+        if (progress?.detail) out.push(`  detail: ${progress.detail}`);
+        if (progress !== undefined && progress.evidence.length > 0) out.push(`  evidence: ${progress.evidence.join(', ')}`);
+        const verbs = chapterActionsFor(state);
+        if (verbs.length > 0) out.push(`  actions: ${verbs.join(' / ')}`);
+        if (verify !== null && verify.chapterId === cat.id) {
+          out.push(...learnMissionVerifyLines({ chapterId: verify.chapterId, passed: verify.passed, results: verify.results }, cat.title));
+        }
+      }
+    }
+    // Chapters the server knows but the catalogue does not: verbatim.
+    const known = new Set(FLAGSHIP_MISSION.chapters.map((c) => c.id));
+    for (const chapter of snapshot.chapters) {
+      if (known.has(chapter.chapterId)) continue;
+      out.push(`${chapter.chapterId} — ${chapterStateLabel(chapter.state)}`);
+      if (chapter.evidence.length > 0) out.push(`  evidence: ${chapter.evidence.join(', ')}`);
+      if (chapter.detail) out.push(`  detail: ${chapter.detail}`);
+    }
+    const nextTitle = summary.nextChapterId !== null ? learnMissionTitle(summary.nextChapterId) : null;
+    if (nextTitle !== null) out.push(`next: ${sanitize(nextTitle)}`);
+    else if (summary.nextChapterId !== null) out.push(`next: ${sanitize(summary.nextChapterId)}`);
+  }
+  for (const note of LEARN_UNWIRED_NOTES) {
+    out.push(`${note.label}: not connected yet — ${note.note}`);
+  }
+  return out.map((line) => sanitize(line).slice(0, 400));
+}
+
+/** Unwired-seam notes the Web view names (task 5.1) — no route exists
+ * for interviews/mentor/imports yet, so the TUI names them honestly
+ * instead of offering a button that pretends to work. */
+const LEARN_UNWIRED_NOTES: readonly { label: string; note: string }[] = [
+  { label: 'Stakeholder interviews', note: 'Interviews are not connected to the TUI yet — no interview route is wired, so nothing is sent to a model from here.' },
+  { label: 'Mentor hints', note: 'Mentor hints are not connected to the TUI yet — hints stay in the terminal surface for now.' },
+  { label: 'Research imports', note: 'Research imports are not connected to the TUI yet — imported notes stay local and untrusted, and are never sent to a model from here.' },
+];
+
+function learnMissionTitle(chapterId: string): string {
+  for (const entry of TUI_MISSION_CATALOGUE) {
+    const hit = entry.chapters.find((c) => c.id === chapterId);
+    if (hit !== undefined) return hit.title;
+  }
+  return chapterId;
+}
+
+function learnMissionChecks(chapterId: string): string {
+  for (const entry of TUI_MISSION_CATALOGUE) {
+    const hit = entry.chapters.find((c) => c.id === chapterId);
+    if (hit !== undefined) return hit.checks.join(', ');
+  }
+  return '';
+}
+
+/**
+ * Detail rows for the selected chapter (task 5.2): title + checks from
+ * the catalogue display copy, state/evidence/detail verbatim from the
+ * snapshot, and the verbs the settled routes accept for that state.
+ * At narrow widths the meta line stacks onto its own row so nothing is
+ * truncated away below ~65 cols (the session-card precedent).
+ */
+export function learnMissionDetailRows(state: TuiModelState, width: number, budget: number): TuiRow[] {
+  const w = Math.max(1, width);
+  const b = Math.max(1, budget);
+  const out: TuiRow[] = [];
+  const line = (segs: TuiSeg[]): void => { if (out.length < b) out.push({ segs: truncateSegs(segs, w) }); };
+  const dim = (text: string): void => line([{ text, tone: 'dim' }]);
+  const reading = state.learnMissionReading;
+  if (reading === null) {
+    dim('mission progress unavailable — no mission seam wired (start devweft serve, then reopen Learn)');
+    return out;
+  }
+  if (reading.kind === 'unavailable') {
+    dim(`mission progress unavailable — ${reading.message}`);
+    return out;
+  }
+  if (reading.kind === 'not-enrolled') {
+    dim('not enrolled yet — Enter enrols in the flagship mission (synthetic data, local route)');
+    return out;
+  }
+  const { snapshot } = reading;
+  const summary = learnMissionSummary(snapshot);
+  line([
+    { text: 'mission ', tone: 'label', bold: true },
+    { text: `${sanitize(snapshot.enrolment.missionId)} v${sanitize(summary.missionVersion)}`, tone: 'plain' },
+    { text: ` · ${summary.doneCount}/${summary.totalChapters} verified/completed`, tone: 'dim' },
+  ]);
+  if (w >= 100 && summary.completionPath !== '') dim(`completion path: ${sanitize(summary.completionPath)}`);
+  const selected = snapshot.chapters[state.learnMissionIndex];
+  if (selected === undefined) {
+    dim('(no chapters)');
+    return out;
+  }
+  const title = learnMissionTitle(selected.chapterId);
+  const checks = learnMissionChecks(selected.chapterId);
+  const stateWord = chapterStateLabel(selected.state);
+  if (w >= 65) {
+    line([
+      { text: `▸ ${sanitize(title)}`, tone: 'name', bold: true },
+      { text: ` — ${stateWord}${checks !== '' ? ` (checks: ${checks})` : ''}`, tone: 'dim' },
+    ]);
+  } else {
+    line([{ text: `▸ ${sanitize(title)}`, tone: 'name', bold: true }]);
+    dim(`${stateWord}${checks !== '' ? ` · checks: ${checks}` : ''}`);
+  }
+  if (selected.detail !== null && selected.detail !== '') dim(`detail: ${selected.detail}`);
+  if (selected.evidence.length > 0) dim(`evidence: ${selected.evidence.join(', ')}`);
+  if (state.learnMissionVerify !== null && state.learnMissionVerify.chapterId === selected.chapterId) {
+    for (const vline of learnMissionVerifyLines(
+      { chapterId: state.learnMissionVerify.chapterId, passed: state.learnMissionVerify.passed, results: state.learnMissionVerify.results },
+      title,
+    )) dim(vline);
+  }
+  if (state.learnMissionFailure !== null && state.learnMissionFailure !== '') dim(state.learnMissionFailure);
+  const verbs = chapterActionsFor(selected.state);
+  if (verbs.length > 0) {
+    dim(w >= 65
+      ? `Enter ${verbs[0]} · ${verbs.join(' / ')} (server re-checks every transition)`
+      : `Enter ${verbs[0]} · ${verbs.join(' / ')}`);
+  } else {
+    dim('no action offered for this state — the server state is shown verbatim');
+  }
+  const nextTitle = summary.nextChapterId !== null ? learnMissionTitle(summary.nextChapterId) : null;
+  if (nextTitle !== null && w >= 100) dim(`next: ${sanitize(nextTitle)}`);
+  return out;
 }
 
 /** Set a tree group collapsed/expanded (R-I06). */
@@ -6007,6 +6521,55 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       overlay.push(`${i === state.projectPickerIndex ? '▸' : ' '} ${sanitize(id)}${id === state.projectId ? ' (current)' : ''}`);
     });
   }
+  // learning-paths task 5.2 (R-P02ae): Learn mission overlay — the
+  // flagship catalogue row plus the server snapshot's chapter states
+  // verbatim. Unwired reads its honest unavailable line; not-enrolled
+  // offers enrol; enrolled walks chapters with the next one highlighted.
+  // Wide shows title + state + checks and evidence; narrower stacks the
+  // meta onto its own rows (see learnMissionDetailRows).
+  if (state.learnMissionOpen) {
+    overlay.push('learn missions:');
+    for (const entry of TUI_MISSION_CATALOGUE) {
+      overlay.push(`▸ ${sanitize(entry.title)} (${sanitize(entry.id)}) — ${sanitize(entry.costLine)}`);
+      for (const objective of entry.objectives) overlay.push(`  · ${sanitize(objective)}`);
+    }
+    const reading = state.learnMissionReading;
+    if (state.learnMissionFailure !== null && state.learnMissionFailure !== '') {
+      overlay.push(state.learnMissionFailure);
+    }
+    if (reading === null) {
+      overlay.push('mission progress unavailable — no mission seam wired (start devweft serve, then reopen Learn)');
+    } else if (reading.kind === 'unavailable') {
+      overlay.push(`mission progress unavailable — ${reading.message}`);
+    } else if (reading.kind === 'not-enrolled') {
+      overlay.push('not enrolled yet — Enter enrols in the flagship mission (synthetic data, local route)');
+    } else {
+      const { snapshot } = reading;
+      overlay.push(`mission ${sanitize(snapshot.enrolment.missionId)} v${sanitize(snapshot.enrolment.missionVersion)} · ${learnMissionSummary(snapshot).doneCount}/${snapshot.chapters.length} verified/completed · path ${sanitize(snapshot.enrolment.completionPath)}`);
+      snapshot.chapters.forEach((chapter, i) => {
+        const title = learnMissionTitle(chapter.chapterId);
+        const checks = learnMissionChecks(chapter.chapterId);
+        const meta = `${chapterStateLabel(chapter.state)}${checks !== '' ? ` · checks: ${checks}` : ''}`;
+        overlay.push(`${i === state.learnMissionIndex ? '▸' : ' '} ${sanitize(title)} — ${meta}`);
+        if (i === state.learnMissionIndex) {
+          if (chapter.detail !== null && chapter.detail !== '') overlay.push(`  detail: ${chapter.detail}`);
+          if (chapter.evidence.length > 0) overlay.push(`  evidence: ${chapter.evidence.join(', ')}`);
+          if (state.learnMissionVerify !== null && state.learnMissionVerify.chapterId === chapter.chapterId) {
+            for (const vline of learnMissionVerifyLines(
+              { chapterId: state.learnMissionVerify.chapterId, passed: state.learnMissionVerify.passed, results: state.learnMissionVerify.results },
+              title,
+            )) overlay.push(vline);
+          }
+          const verbs = chapterActionsFor(chapter.state);
+          if (verbs.length > 0) overlay.push(`  Enter ${verbs[0]} · ${verbs.join(' / ')} (server re-checks every transition)`);
+        }
+      });
+    }
+    for (const note of LEARN_UNWIRED_NOTES) {
+      overlay.push(`${note.label}: not connected yet — ${note.note}`);
+    }
+    overlay.push('↑↓ move · Enter acts on the highlighted chapter · Esc back');
+  }
   // design-companions task 4.2 (R-P01k): palette companions picker —
   // catalogue licence + probe status per companion, PTY-safe plain text
   // (the renderer adds colour only). Built-in companions read `built-in`
@@ -6252,7 +6815,7 @@ export function helpText(state: TuiModelState): string {
     'PageUp / PageDown  turn the server page (Tasks pane) or scroll',
     'Enter  focus the selected pane/item; Enter again on a focused task opens the steer composer (Esc steps back)',
     'T  toggle the right pane at 120–159 cols; the tree overlay below 100 cols',
-    ': / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · search · setup · settings · design companions)',
+    ': / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · search · setup · settings · learn missions · design companions)',
     '/  global search (tasks, specs, files, agents) — Esc closes, never quits',
     'f  filter the task list (inside a review confirmation: verdict fail)',
     'r  in the Review view: review the selected task (two-step confirm); elsewhere: open Review',

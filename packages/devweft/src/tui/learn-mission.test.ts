@@ -1,0 +1,302 @@
+// TUI Learn mission view (learning-paths task 5.2, R-P02ae; DW-026;
+// ADR-020/041 amendment 1): the palette `learn` action opens the mission
+// overlay over the settled mission-progress routes — the same semantics
+// the Web Learn view shipped in 5.1 (R-P02ac) — at wide, standard,
+// narrow and non-TTY. Chapter states come from the server snapshot
+// verbatim; not-enrolled and unwired seams are honest states, never
+// fabricated progress. Pure model + palette constants; the overlay
+// assertions read the segmented frame the renderer paints verbatim
+// (the companions-palette precedent, R-P01k).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  FLAGSHIP_MISSION,
+  TUI_MISSION_CATALOGUE,
+  cancelLearnMission,
+  chapterActionsFor,
+  chapterStateLabel,
+  classifyMissionReading,
+  createTuiModel,
+  frameRows,
+  learnMissionDetailRows,
+  learnMissionPlainLines,
+  learnMissionSummary,
+  learnMissionVerifyLines,
+  moveLearnMissionSelection,
+  paletteActionToIntent,
+  paletteCandidates,
+  rowText,
+  setLearnMissionFailure,
+  setLearnMissionOpen,
+  setLearnMissionReading,
+  setLearnMissionVerify,
+  setPaletteText,
+  tuiActionForKey,
+  type TuiLearnMissionReading,
+} from './model.ts';
+
+const ENROLLED: TuiLearnMissionReading = {
+  kind: 'enrolled',
+  snapshot: {
+    enrolment: {
+      projectId: 'p1',
+      missionId: 'apartment-maintenance-001',
+      missionVersion: '1.2.0',
+      completionPath: 'local',
+      decisions: {},
+    },
+    chapters: [
+      { chapterId: 'problem-discovery', state: 'completed', evidence: ['ev-1'], detail: null },
+      { chapterId: 'research', state: 'verified', evidence: ['ev-2'], detail: null },
+      { chapterId: 'product-planning', state: 'in-progress', evidence: [], detail: 'file-exists: plan.md missing' },
+      { chapterId: 'specification', state: 'needs-revision', evidence: [], detail: 'needs revision: product-planning was reopened' },
+      { chapterId: 'design', state: 'blocked', evidence: [], detail: null },
+      { chapterId: 'architecture-and-resources', state: 'not-started', evidence: [], detail: null },
+      { chapterId: 'git-and-implementation', state: 'odd-state-from-server', evidence: [], detail: null },
+    ],
+    nextChapterId: 'product-planning',
+  },
+};
+
+function openState(reading: TuiLearnMissionReading | null): ReturnType<typeof createTuiModel> {
+  let state = setLearnMissionReading(createTuiModel(), reading);
+  state = setLearnMissionOpen(state, true);
+  return state;
+}
+
+function frame(state: ReturnType<typeof createTuiModel>, cols: number, rows = 60): string {
+  return frameRows(state, cols, rows, 0).map(rowText).join('\n');
+}
+
+test('palette lists the learn action (task 5.2)', () => {
+  const state = createTuiModel();
+  assert.ok(paletteCandidates(state).includes('learn'), 'learn action listed');
+  assert.deepEqual(paletteActionToIntent('learn'), { kind: 'local', label: 'Learn missions' });
+});
+
+test('palette query finds learn by name and label', () => {
+  assert.deepEqual(paletteCandidates(setPaletteText(createTuiModel(), 'learn')), ['learn']);
+  assert.deepEqual(paletteCandidates(setPaletteText(createTuiModel(), 'mission')), ['learn']);
+  assert.deepEqual(paletteCandidates(setPaletteText(createTuiModel(), 'zzzz-no-match')), []);
+});
+
+test('mission overlay opens unavailable when the seam is unwired (never a dead empty)', () => {
+  const state = openState(null);
+  assert.equal(state.learnMissionOpen, true, 'overlay opens even without a seam');
+  const text = frame(state, 160);
+  assert.match(text, /learn missions:/);
+  assert.match(text, /A Better Place to Live/, 'flagship catalogue row stays visible: the view itself is not the gap');
+  assert.match(text, /mission progress unavailable — no mission seam wired/);
+  assert.match(text, /Stakeholder interviews: not connected yet/);
+  assert.match(text, /Mentor hints: not connected yet/);
+  assert.match(text, /Research imports: not connected yet/);
+});
+
+test('unavailable reading renders its refusal verbatim at all widths', () => {
+  const state = openState({ kind: 'unavailable', message: 'mission seam is not wired (501)' });
+  for (const cols of [160, 140, 110, 80]) {
+    const text = frame(state, cols);
+    assert.match(text, /mission progress unavailable — mission seam is not wired \(501\)/, `${cols} cols`);
+    assert.match(text, /A Better Place to Live/, `${cols} cols flagship`);
+  }
+});
+
+test('not-enrolled overlay offers enrol and invents no progress', () => {
+  const state = openState({ kind: 'not-enrolled' });
+  const text = frame(state, 160);
+  assert.match(text, /not enrolled yet — Enter enrols in the flagship mission/);
+  assert.match(text, /A Better Place to Live/);
+  assert.doesNotMatch(text, /verified\/completed · path/);
+  const plain = learnMissionPlainLines({ kind: 'not-enrolled' }).join('\n');
+  assert.match(plain, /not enrolled yet/);
+  assert.doesNotMatch(plain, /verified\/completed/);
+});
+
+test('enrolled overlay renders real progress states at wide width', () => {
+  let state = openState(ENROLLED);
+  // Seeding clamps the highlight onto the next chapter.
+  assert.equal(state.learnMissionIndex, 2, 'highlight on next chapter (product-planning)');
+  const text = frame(state, 160);
+  assert.match(text, /mission apartment-maintenance-001 v1\.2\.0 · 2\/7 verified\/completed · path local/);
+  assert.match(text, /▸ Product planning — In progress · checks: file-exists/);
+  assert.match(text, /detail: file-exists: plan\.md missing/);
+  assert.match(text, /Enter verify · verify \/ block \(server re-checks every transition\)/);
+  assert.match(text, /Problem discovery — Completed/);
+  assert.match(text, /R&D — Verified/);
+  assert.match(text, /Specification — Needs revision/);
+  assert.match(text, /Design — Blocked/);
+  assert.match(text, /Architecture and resources — Not started/);
+  assert.match(text, /Git and implementation — odd-state-from-server/, 'unknown states render verbatim');
+});
+
+test('enrolled overlay renders at standard and narrow widths without losing states', () => {
+  const state = openState(ENROLLED);
+  for (const cols of [110, 80, 65]) {
+    const text = frame(state, cols);
+    assert.match(text, /Product planning/, `${cols} cols title`);
+    assert.match(text, /In progress/, `${cols} cols state`);
+    assert.match(text, /file-exists/, `${cols} cols check`);
+    assert.match(text, /Completed/, `${cols} cols completed`);
+  }
+});
+
+test('overlay highlight moves through chapters and clamps at the ends', () => {
+  let state = openState(ENROLLED);
+  assert.equal(state.learnMissionIndex, 2);
+  state = moveLearnMissionSelection(state, -1);
+  assert.equal(state.learnMissionIndex, 1);
+  state = moveLearnMissionSelection(state, -10);
+  assert.equal(state.learnMissionIndex, 0, 'clamped at first chapter');
+  state = moveLearnMissionSelection(state, 99);
+  assert.equal(state.learnMissionIndex, 6, 'clamped at last chapter');
+  // Enter verb for the odd state: no actions offered.
+  assert.deepEqual(chapterActionsFor('odd-state-from-server'), []);
+  assert.match(frame(state, 160), /odd-state-from-server/);
+});
+
+test('key mapping: Esc cancels the mission overlay first; arrows move; Enter chooses', () => {
+  assert.deepEqual(
+    tuiActionForKey('', { escape: true }, 'tasks', false, { learnMissionOpen: true }),
+    { type: 'learn-mission-cancel' },
+  );
+  assert.deepEqual(
+    tuiActionForKey('', { downArrow: true }, 'tasks', false, { learnMissionOpen: true }),
+    { type: 'learn-mission-move', delta: 1 },
+  );
+  assert.deepEqual(
+    tuiActionForKey('', { upArrow: true }, 'tasks', false, { learnMissionOpen: true }),
+    { type: 'learn-mission-move', delta: -1 },
+  );
+  assert.deepEqual(
+    tuiActionForKey('', { return: true }, 'tasks', false, { learnMissionOpen: true }),
+    { type: 'learn-mission-choose' },
+  );
+  // Other keys are inert while the overlay owns the keyboard.
+  assert.deepEqual(
+    tuiActionForKey('q', {}, 'tasks', false, { learnMissionOpen: true }),
+    { type: 'none' },
+  );
+});
+
+test('cancel closes the overlay', () => {
+  assert.equal(cancelLearnMission(openState(ENROLLED)).learnMissionOpen, false);
+  assert.equal(cancelLearnMission(createTuiModel()).learnMissionOpen, false);
+});
+
+test('catalogue mirrors the web flagship (display copy only)', () => {
+  assert.equal(FLAGSHIP_MISSION.id, 'apartment-maintenance-001');
+  assert.equal(FLAGSHIP_MISSION.title, 'A Better Place to Live');
+  assert.equal(TUI_MISSION_CATALOGUE[0], FLAGSHIP_MISSION, 'flagship listed first');
+  assert.equal(FLAGSHIP_MISSION.chapters.length, 10);
+  assert.match(FLAGSHIP_MISSION.costLine, /Zero incremental cost/);
+});
+
+test('chapter verbs by state mirror the settled state machine', () => {
+  assert.deepEqual(chapterActionsFor('not-started'), ['start']);
+  assert.deepEqual(chapterActionsFor('blocked'), ['start']);
+  assert.deepEqual(chapterActionsFor('needs-revision'), ['start']);
+  assert.deepEqual(chapterActionsFor('in-progress'), ['verify', 'block']);
+  assert.deepEqual(chapterActionsFor('verified'), ['complete', 'reopen']);
+  assert.deepEqual(chapterActionsFor('completed'), ['reopen']);
+  assert.deepEqual(chapterActionsFor('odd-state-from-server'), []);
+  assert.equal(chapterStateLabel('completed'), 'Completed');
+  assert.equal(chapterStateLabel('odd-state-from-server'), 'odd-state-from-server');
+});
+
+test('classifyMissionReading: snapshot bodies, no-enrolment 404, malformed 2xx', () => {
+  assert.equal(classifyMissionReading({ ok: true, value: { snapshot: (ENROLLED as { snapshot: unknown }).snapshot } }).kind, 'enrolled');
+  assert.deepEqual(classifyMissionReading({ ok: false, message: 'no enrolment for project "p1" mission "x"' }), { kind: 'not-enrolled' });
+  assert.deepEqual(
+    classifyMissionReading({ ok: false, message: 'unknown mission "x"' }),
+    { kind: 'unavailable', message: 'unknown mission "x"' },
+  );
+  const malformed = classifyMissionReading({ ok: true, value: { nope: 1 } });
+  assert.equal(malformed.kind, 'unavailable');
+  assert.match((malformed as { message: string }).message, /without a mission snapshot/);
+});
+
+test('summary counts only what the snapshot carries', () => {
+  const summary = learnMissionSummary((ENROLLED as { snapshot: Parameters<typeof learnMissionSummary>[0] }).snapshot);
+  assert.equal(summary.totalChapters, 7);
+  assert.equal(summary.completedCount, 1);
+  assert.equal(summary.verifiedCount, 1);
+  assert.equal(summary.doneCount, 2);
+  assert.equal(summary.nextChapterId, 'product-planning');
+  assert.equal(summary.missionVersion, '1.2.0');
+  assert.equal(summary.completionPath, 'local');
+});
+
+test('verify outcome renders verbatim under its chapter (pass and fail)', () => {
+  let state = openState(ENROLLED);
+  state = setLearnMissionVerify(state, {
+    chapterId: 'product-planning',
+    passed: false,
+    results: [{ check: 'file-exists', passed: false, reason: 'missing', detail: 'plan.md is missing' }],
+  });
+  const text = frame(state, 160);
+  assert.match(text, /verify: checks did not pass — Product planning stays open\./);
+  assert.match(text, /file-exists: failed \(missing\) — plan\.md is missing/);
+  assert.match(text, /In progress/, 'chapter state still verbatim beneath the verify render');
+
+  const passed = learnMissionVerifyLines(
+    {
+      chapterId: 'product-planning',
+      passed: true,
+      results: [{ check: 'file-exists', passed: true, reason: null, detail: 'plan.md exists' }],
+    },
+    'Product planning',
+  ).join('\n');
+  assert.match(passed, /checks passed — Product planning is now verified\./);
+  assert.match(passed, /file-exists: passed — plan\.md exists/);
+});
+
+test('refused verb renders verbatim and survives a reload of the same reading', () => {
+  let state = openState(ENROLLED);
+  state = setLearnMissionFailure(state, 'invalid-transition: chapter is not verified');
+  assert.match(frame(state, 160), /invalid-transition: chapter is not verified/);
+  // Detail rows carry it too.
+  const detail = learnMissionDetailRows(state, 160, 40).map(rowText).join('\n');
+  assert.match(detail, /invalid-transition/);
+  // Clearing returns to null.
+  assert.equal(setLearnMissionFailure(state, null).learnMissionFailure, null);
+});
+
+test('detail rows stack meta onto its own row at narrow widths', () => {
+  const state = openState(ENROLLED);
+  const wide = learnMissionDetailRows(state, 160, 40).map(rowText).join('\n');
+  assert.match(wide, /▸ Product planning — In progress \(checks: file-exists\)/);
+  const narrow = learnMissionDetailRows(state, 50, 40).map(rowText).join('\n');
+  assert.match(narrow, /▸ Product planning/);
+  assert.match(narrow, /In progress · checks: file-exists/);
+});
+
+test('non-TTY plain lines render enrolled states, unwired notes and catalogue verbatim', () => {
+  const snapshot = (ENROLLED as { kind: 'enrolled'; snapshot: import('./model.ts').TuiLearnMissionSnapshot }).snapshot;
+  const text = learnMissionPlainLines({ kind: 'enrolled', snapshot }).join('\n');
+  assert.match(text, /mission apartment-maintenance-001/);
+});
+
+test('non-TTY plain lines (enrolled snapshot)', () => {
+  const snapshot = (ENROLLED as { kind: 'enrolled'; snapshot: import('./model.ts').TuiLearnMissionSnapshot }).snapshot;
+  const text = learnMissionPlainLines({ kind: 'enrolled', snapshot }).join('\n');
+  assert.match(text, /learn missions:/);
+  assert.match(text, /A Better Place to Live \(apartment-maintenance-001\)/);
+  assert.match(text, /mission apartment-maintenance-001 v1\.2\.0 · 2\/7 verified\/completed · path local/);
+  assert.match(text, /Problem discovery — Completed · checks: learner-confirms/);
+  assert.match(text, /Product planning — In progress · checks: file-exists/);
+  assert.match(text, /actions: verify \/ block/);
+  assert.match(text, /detail: file-exists: plan\.md missing/);
+  assert.match(text, /Git and implementation — odd-state-from-server · checks: git-has-commit/);
+  assert.match(text, /next: Product planning/);
+  assert.match(text, /Stakeholder interviews: not connected yet/);
+  // No ANSI escapes survive sanitisation.
+  assert.doesNotMatch(text, /\x1b\[/);
+});
+
+test('non-TTY plain lines (unwired and unavailable)', () => {
+  const unwired = learnMissionPlainLines(null).join('\n');
+  assert.match(unwired, /mission progress unavailable — no mission seam wired/);
+  assert.match(unwired, /A Better Place to Live/);
+  const down = learnMissionPlainLines({ kind: 'unavailable', message: 'mission seam is not wired (501)' }).join('\n');
+  assert.match(down, /mission progress unavailable — mission seam is not wired \(501\)/);
+});

@@ -38,6 +38,14 @@ import {
   moveCompanionsPicker,
   setCompanionRows,
   setCompanionsOpen,
+  cancelLearnMission,
+  chapterActionsFor,
+  learnMissionChapterSelection,
+  moveLearnMissionSelection,
+  setLearnMissionFailure,
+  setLearnMissionOpen,
+  setLearnMissionReading,
+  setLearnMissionVerify,
   moveTaskSelection,
   noteDisconnected,
   openDetail,
@@ -251,6 +259,30 @@ export interface TuiCompanionsSource {
   listCompanions(): Promise<readonly import('./model.ts').TuiCompanionRow[]>;
 }
 
+/**
+ * Learn-mission seam (learning-paths task 5.2, R-P02ae; DW-026;
+ * ADR-017/018/020): the settled mission-progress routes over the
+ * loopback client — read progress, enrol, and chapter verbs
+ * (start/verify/block/complete/reopen). The model owns
+ * classification, sanitisation and the verbs-by-state table; this
+ * seam only fetches/sends and mirrors the web client's contract
+ * (empty body on chapter verbs; a verbatim refusal rides along).
+ * Absent ⇒ the palette overlay opens with its honest unwired line.
+ */
+export interface TuiLearnSource {
+  getProgress(projectId: string, missionId: string): Promise<import('./model.ts').TuiLearnMissionReading>;
+  enrol(projectId: string, missionId: string): Promise<{ ok: boolean; reading?: import('./model.ts').TuiLearnMissionReading; message?: string | undefined }>;
+  chapterAction(
+    projectId: string,
+    missionId: string,
+    chapterId: string,
+    action: import('./model.ts').TuiLearnChapterAction,
+  ): Promise<
+    | { ok: true; chapterId: string; snapshot?: import('./model.ts').TuiLearnMissionSnapshot; verify?: import('./model.ts').TuiLearnChapterVerify }
+    | { ok: false; message: string }
+  >;
+}
+
 /** Approval mutation seam: exactly one request per confirmed approval. */
 export interface TuiApprover {
   approve(item: TuiApprovalItem): Promise<{ ok: boolean; message?: string }>;
@@ -335,6 +367,10 @@ export interface TuiAppProps {
    * `unknown` status (licence from the catalogue, never a fabricated
    * `found`); the palette action stays listed either way. */
   companions?: TuiCompanionsSource | undefined;
+  /** Learn-mission seam (task 5.2): mission-progress read/enrol/verbs
+   * over the loopback client. Absent ⇒ the overlay reads its honest
+   * unwired line; the palette action stays listed either way. */
+  learn?: TuiLearnSource | undefined;
   /** Global-search seam (4.3/D7, R-U01b): absent ⇒ `/` reports search unavailable. */
   search?: TuiSearchSource | undefined;
   /** OpenSpec changes seam (R-U03): absent ⇒ left pane + picker use unwired state. */
@@ -850,6 +886,64 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
 
   useInput((input, key) => {
     const current = stateRef.current;
+    // learning-paths task 5.2 (R-P02ae): the Learn mission overlay owns
+    // the keyboard while open (deepest overlay, opened from the palette).
+    // Enter enrols when not enrolled, else sends the first verb the
+    // settled state machine offers for the highlighted chapter; the
+    // server re-checks and its refusal renders under the overlay. After
+    // a successful verb the reading reloads (the web precedent).
+    if (current.learnMissionOpen) {
+      if (key.escape === true) {
+        setState((s) => cancelLearnMission(s));
+      } else if (key.upArrow === true || input === 'k') {
+        setState((s) => moveLearnMissionSelection(s, -1));
+      } else if (key.downArrow === true || input === 'j') {
+        setState((s) => moveLearnMissionSelection(s, 1));
+      } else if (key.return === true) {
+        const learn = props.learn;
+        const projectId = current.projectId ?? selectedTask(current)?.projectId;
+        const reading = current.learnMissionReading;
+        setState((s) => setLearnMissionFailure(s, null));
+        if (!learn || !projectId) {
+          setState((s) => setLearnMissionFailure(s, 'mission progress unavailable — no mission seam wired (start devweft serve, then reopen Learn)'));
+        } else if (reading?.kind === 'not-enrolled') {
+          void learn.enrol(projectId, 'apartment-maintenance-001').then(
+            (result) => {
+              if (result.ok && result.reading) {
+                setState((s) => setLearnMissionReading(s, result.reading ?? null));
+              } else {
+                setState((s) => setLearnMissionFailure(s, result.message ?? 'enrol refused'));
+              }
+            },
+            () => setState((s) => setLearnMissionFailure(s, 'enrol refused — request failed')),
+          );
+        } else if (reading?.kind === 'enrolled') {
+          const chapter = learnMissionChapterSelection(current);
+          const verb = chapter ? chapterActionsFor(chapter.state)[0] : undefined;
+          if (chapter && verb) {
+            void learn.chapterAction(projectId, reading.snapshot.enrolment.missionId, chapter.chapterId, verb).then(
+              (result) => {
+                if (!result.ok) {
+                  setState((s) => setLearnMissionFailure(s, result.message));
+                  return;
+                }
+                if (result.verify) setState((s) => setLearnMissionVerify(s, result.verify as import('./model.ts').TuiLearnChapterVerify));
+                if (result.snapshot) {
+                  setState((s) => setLearnMissionReading(s, { kind: 'enrolled', snapshot: result.snapshot as import('./model.ts').TuiLearnMissionSnapshot }));
+                } else {
+                  void learn.getProgress(projectId, reading.snapshot.enrolment.missionId).then(
+                    (next) => setState((s) => setLearnMissionReading(s, next)),
+                    () => { /* keep the last reading; the verb already landed */ },
+                  );
+                }
+              },
+              () => setState((s) => setLearnMissionFailure(s, `${verb} refused — request failed`)),
+            );
+          }
+        }
+      }
+      return;
+    }
     // design-companions task 4.2 (R-P01k): the companions picker owns
     // the keyboard while open (it opened from the palette, deepest
     // overlay). Enter shows the selected companion in the status line
@@ -1051,6 +1145,20 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           // R-N11 (D-9): open the project picker (listed only when ≥2
           // projects are known); never a silent close.
           setState((s) => setProjectPickerOpen(setPaletteOpen(s, false), true));
+        } else if (name === 'learn') {
+          // learning-paths task 5.2 (R-P02ae): open the Learn overlay —
+          // the palette sibling of the companions picker. The reading
+          // loads on open (fetch effect); without a seam the overlay
+          // keeps its honest unwired line, never a silent close.
+          const projectId = current.projectId ?? selectedTask(current)?.projectId;
+          setState((s) => setLearnMissionOpen(setPaletteOpen(s, false), true));
+          const learn = props.learn;
+          if (learn && projectId) {
+            void learn.getProgress(projectId, 'apartment-maintenance-001').then(
+              (reading) => setState((s) => (s.learnMissionOpen ? setLearnMissionReading(s, reading) : s)),
+              () => setState((s) => setLearnMissionReading(s, { kind: 'unavailable', message: 'mission progress unavailable — request failed' })),
+            );
+          }
         } else if (name === 'companions') {
           // design-companions task 4.2 (R-P01k): open the companions
           // picker — catalogue rows with licence + probe status. The
@@ -1190,6 +1298,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       confirmingReview: current.confirming !== null && current.confirming.command === 'review',
       projectPickerOpen: current.projectPickerOpen,
       companionsOpen: current.companionsOpen,
+      learnMissionOpen: current.learnMissionOpen,
       searchOpen: current.searchOpen,
       searching: current.searching,
       newTaskOpen: current.newTaskOpen,
@@ -1361,6 +1470,53 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       case 'companion-pick-cancel':
         setState((s) => cancelCompanionsPicker(s));
         break;
+      case 'learn-mission-open':
+        setState((s) => setLearnMissionOpen(s, true));
+        break;
+      case 'learn-mission-move':
+        setState((s) => moveLearnMissionSelection(s, action.delta));
+        break;
+      case 'learn-mission-choose': {
+        // Model path parity with the renderer's own Enter handler:
+        // enrol when not enrolled, else the first verb for the state.
+        const learn = props.learn;
+        const projectId = current.projectId ?? selectedTask(current)?.projectId;
+        const reading = current.learnMissionReading;
+        if (!learn || !projectId) break;
+        if (reading?.kind === 'not-enrolled') {
+          void learn.enrol(projectId, 'apartment-maintenance-001').then(
+            (result) => {
+              if (result.ok && result.reading) setState((s) => setLearnMissionReading(s, result.reading ?? null));
+              else setState((s) => setLearnMissionFailure(s, result.message ?? 'enrol refused'));
+            },
+            () => setState((s) => setLearnMissionFailure(s, 'enrol refused — request failed')),
+          );
+        } else if (reading?.kind === 'enrolled') {
+          const chapter = learnMissionChapterSelection(current);
+          const verb = chapter ? chapterActionsFor(chapter.state)[0] : undefined;
+          if (chapter && verb) {
+            void learn.chapterAction(projectId, reading.snapshot.enrolment.missionId, chapter.chapterId, verb).then(
+              (result) => {
+                if (!result.ok) {
+                  setState((s) => setLearnMissionFailure(s, result.message));
+                  return;
+                }
+                if (result.verify) setState((s) => setLearnMissionVerify(s, result.verify as import('./model.ts').TuiLearnChapterVerify));
+                if (result.snapshot) setState((s) => setLearnMissionReading(s, { kind: 'enrolled', snapshot: result.snapshot as import('./model.ts').TuiLearnMissionSnapshot }));
+                else void learn.getProgress(projectId, reading.snapshot.enrolment.missionId).then(
+                  (next) => setState((s) => setLearnMissionReading(s, next)),
+                  () => { /* keep the last reading */ },
+                );
+              },
+              () => setState((s) => setLearnMissionFailure(s, `${verb} refused — request failed`)),
+            );
+          }
+        }
+        break;
+      }
+      case 'learn-mission-cancel':
+        setState((s) => cancelLearnMission(s));
+        break;
       case 'tree-group':
         setState((s) => setTreeOpen(s, action.group, !action.collapsed));
         break;
@@ -1451,6 +1607,19 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           }
         } else if (action.name === 'search') {
           setState((s) => setSearching(s, true));
+        } else if (action.name === 'learn') {
+          // learning-paths task 5.2 (R-P02ae): palette-action path —
+          // open the Learn overlay and load the reading for the
+          // current project (never a silent close).
+          const projectId = current.projectId ?? selectedTask(current)?.projectId;
+          setState((s) => setLearnMissionOpen(s, true));
+          const learn = props.learn;
+          if (learn && projectId) {
+            void learn.getProgress(projectId, 'apartment-maintenance-001').then(
+              (reading) => setState((s) => (s.learnMissionOpen ? setLearnMissionReading(s, reading) : s)),
+              () => setState((s) => setLearnMissionReading(s, { kind: 'unavailable', message: 'mission progress unavailable — request failed' })),
+            );
+          }
         } else if (action.name === 'companions') {
           // design-companions task 4.2 (R-P01k): palette-action path —
           // open the picker (rows seeded on mount; never a silent close).

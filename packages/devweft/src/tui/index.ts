@@ -196,6 +196,22 @@ export {
   moveCompanionsPicker,
   companionsSelection,
   cancelCompanionsPicker,
+  FLAGSHIP_MISSION,
+  TUI_MISSION_CATALOGUE,
+  chapterActionsFor,
+  chapterStateLabel,
+  classifyMissionReading,
+  learnMissionSummary,
+  setLearnMissionReading,
+  setLearnMissionOpen,
+  moveLearnMissionSelection,
+  learnMissionChapterSelection,
+  cancelLearnMission,
+  setLearnMissionVerify,
+  setLearnMissionFailure,
+  learnMissionVerifyLines,
+  learnMissionDetailRows,
+  learnMissionPlainLines,
   TUI_COLOR_TOKENS,
   TUI_COLOR_256,
   TUI_COLOR_16,
@@ -281,6 +297,16 @@ export type {
   TuiChangeRow,
   TuiSearchGroup,
   TuiCompanionRow,
+  TuiLearnChapterProgress,
+  TuiLearnMissionSnapshot,
+  TuiLearnCatalogueChapter,
+  TuiLearnCatalogueEntry,
+  TuiLearnChapterAction,
+  TuiLearnMissionReading,
+  TuiLearnMissionSummary,
+  TuiLearnCheckResult,
+  TuiLearnVerifyOutcome,
+  TuiLearnChapterVerify,
   TuiHistoryState,
   TuiHistorySegment,
   TuiHistoryRow,
@@ -290,7 +316,7 @@ export type {
   TuiMotionKind,
 } from './model.ts';
 export { TuiApp, renderTui, TUI_PALETTE, TUI_THEME_PROPS, companionRowsFromCatalogue } from './app.ts';
-export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiConversationSource, TuiMachineSource, TuiTaskCommands, TuiSettingsSource, TuiCompanionsSource, TuiSearchSource, TuiChangesSource, TuiFilesSource, TuiAppProps } from './app.ts';
+export type { TuiEventSource, TuiProjectSource, TuiTaskSource, TuiApprover, TuiDashboardSource, TuiTaskLogSource, TuiConversationSource, TuiMachineSource, TuiTaskCommands, TuiSettingsSource, TuiCompanionsSource, TuiLearnSource, TuiSearchSource, TuiChangesSource, TuiFilesSource, TuiAppProps } from './app.ts';
 export { dashboardFromTasks, dashboardSourceFrom, searchSourceFrom, changesSourceFrom, createTaskFrom, filesSourceFrom, overviewKpiRowsFromDashboard, taskCountsFromDashboard, isFixtureDashboard } from './dashboard.ts';
 export type { TuiFilesReading } from './dashboard.ts';
 export { moveHistoryFocus, historySegmentsOf, appendModeLine } from './model.ts';

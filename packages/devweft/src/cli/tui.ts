@@ -26,10 +26,10 @@ import type { ClientOutcome } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import { VERSION } from '../index.ts';
-import type { TuiApprovalItem, TuiCompanionRow, TuiMachineReading, TuiSetupStep, TuiTaskRow } from '../tui/pure.ts';
+import type { TuiApprovalItem, TuiCompanionRow, TuiMachineReading, TuiSetupStep, TuiTaskRow, TuiLearnMissionReading, TuiLearnMissionSnapshot, TuiLearnChapterVerify } from '../tui/pure.ts';
 import { BUILT_IN_MERMAID, companionLabel } from '../companions/index.ts';
 import type { CompanionDetection, CompanionView } from '../companions/index.ts';
-import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState } from '../tui/pure.ts';
+import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState, classifyMissionReading, learnMissionPlainLines } from '../tui/pure.ts';
 
 /**
  * One degraded (non-TTY) output line: kind, id and sanitised payload, no
@@ -365,6 +365,140 @@ export async function runTuiCompanions(client: TuiApiClient): Promise<readonly T
   return rows;
 }
 
+/** learning-paths task 5.2 (R-P02ae; DW-026): the flagship mission id
+ *  the TUI Learn view reads — the one known pack (design D3); the
+ *  server stays the authority (unknown id ⇒ its honest 404). */
+export const TUI_MISSION_ID = 'apartment-maintenance-001';
+
+function missionBase(projectId: string, missionId: string): string {
+  return `/v1/learning/projects/${encodeURIComponent(projectId)}/missions/${encodeURIComponent(missionId)}`;
+}
+
+/**
+ * Learn-mission progress read (task 5.2) over the settled
+ * mission-progress route: `GET .../progress` (read scope) through the
+ * loopback client; classified by the pure model (enrolled /
+ * not-enrolled / unavailable — verbatim, never fabricated progress).
+ * An empty project id never sends a request (the web precedent).
+ */
+export async function runTuiMissionProgress(
+  client: TuiApiClient,
+  projectId: string,
+  missionId: string = TUI_MISSION_ID,
+): Promise<TuiLearnMissionReading> {
+  if (projectId === '') {
+    return { kind: 'unavailable', message: 'Select a project first.' };
+  }
+  const res = await client.request<unknown>('GET', `${missionBase(projectId, missionId)}/progress`);
+  return classifyMissionReading(res);
+}
+
+/**
+ * `--mission` one-shot (task 5.2): print the non-TTY mission lines for
+ * one project and exit 0. A `--json` invocation prints one `reading`
+ * line. Unavailable/not-enrolled still exit 0 with the honest lines —
+ * the snapshot shape, not the exit code, carries the state.
+ */
+export async function runMissionOnce(
+  options: TuiCommandOptions & { projectId?: string | undefined },
+  io: CliIo,
+  client: TuiApiClient,
+): Promise<number> {
+  const projectId = options.projectId
+    ?? (options.args.find((a, i) => a === '--project' ? options.args[i + 1] : undefined)
+      ?? (options.args.find((a) => a.startsWith('--project='))?.slice('--project='.length))
+      ?? '');
+  const reading = projectId === ''
+    ? { kind: 'unavailable' as const, message: 'Select a project first.' }
+    : await runTuiMissionProgress(client, projectId);
+  if (options.json) {
+    io.stdout(`${jsonLine({ reading })}\n`);
+    return EXIT_OK;
+  }
+  for (const line of learnMissionPlainLines(reading)) io.stdout(`${sanitize(line)}\n`);
+  return EXIT_OK;
+}
+
+/**
+ * Enrol one project in the flagship mission (task 5.2):
+ * `POST .../enrol` (local scope, `{completionPath:'local'}` — the web
+ * precedent). A 2xx without a snapshot is refused locally (never
+ * shown as progress); a refusal's message rides along verbatim.
+ */
+export async function runTuiMissionEnrol(
+  client: TuiApiClient,
+  projectId: string,
+  missionId: string = TUI_MISSION_ID,
+): Promise<{ ok: boolean; reading?: TuiLearnMissionReading; message?: string }> {
+  if (projectId === '') return { ok: false, message: 'Select a project first.' };
+  const res = await client.request<unknown>('POST', `${missionBase(projectId, missionId)}/enrol`, { completionPath: 'local' });
+  if (!res.ok) return { ok: false, message: res.message };
+  const reading = classifyMissionReading(res);
+  if (reading.kind !== 'enrolled') return { ok: false, message: 'enrolment was not confirmed by the controller' };
+  return { ok: true, reading };
+}
+
+/**
+ * One chapter verb (task 5.2): `POST .../chapters/:id/<action>` with
+ * an empty body (the web `postMissionChapterAction` precedent — no
+ * check params are sent from either surface; verify that needs a
+ * `path` refuses with the server's detail and the chapter stays open).
+ * Verify answers `{chapter, passed, results}`; every other verb
+ * answers `{chapter}`. A refusal rides along verbatim.
+ */
+export async function runTuiMissionChapterAction(
+  client: TuiApiClient,
+  projectId: string,
+  missionId: string,
+  chapterId: string,
+  action: string,
+): Promise<
+  | { ok: true; chapterId: string; snapshot?: TuiLearnMissionSnapshot; verify?: TuiLearnChapterVerify }
+  | { ok: false; message: string }
+> {
+  if (projectId === '') return { ok: false, message: 'Select a project first.' };
+  const res = await client.request<unknown>(
+    'POST',
+    `${missionBase(projectId, missionId)}/chapters/${encodeURIComponent(chapterId)}/${encodeURIComponent(action)}`,
+    {},
+  );
+  if (!res.ok) return { ok: false, message: res.message };
+  const body = (res.value as { chapter?: unknown; passed?: unknown; results?: unknown } | null) ?? {};
+  const chapter = body.chapter as { chapterId?: unknown; state?: unknown; evidence?: unknown; detail?: unknown } | undefined;
+  const resolvedId = typeof chapter?.chapterId === 'string' && chapter.chapterId !== '' ? chapter.chapterId : chapterId;
+  if (action === 'verify') {
+    const results = Array.isArray(body.results)
+      ? body.results.map((r) => {
+          const row = (r ?? {}) as { check?: unknown; passed?: unknown; reason?: unknown; detail?: unknown };
+          return {
+            check: typeof row.check === 'string' ? row.check : '',
+            passed: row.passed === true,
+            reason: typeof row.reason === 'string' ? row.reason : null,
+            detail: typeof row.detail === 'string' ? row.detail : '',
+          };
+        })
+      : [];
+    return {
+      ok: true,
+      chapterId: resolvedId,
+      verify: { chapterId: resolvedId, passed: body.passed === true, results },
+    };
+  }
+  return { ok: true, chapterId: resolvedId };
+}
+
+/** The loopback `learn` seam the Ink renderer binds (task 5.2). */
+export function learnSourceFrom(
+  client: TuiApiClient,
+): import('../tui/index.ts').TuiLearnSource {
+  return {
+    getProgress: (projectId, missionId) => runTuiMissionProgress(client, projectId, missionId),
+    enrol: (projectId, missionId) => runTuiMissionEnrol(client, projectId, missionId),
+    chapterAction: (projectId, missionId, chapterId, action) =>
+      runTuiMissionChapterAction(client, projectId, missionId, chapterId, action),
+  };
+}
+
 export interface TuiCommandOptions {
   roots: DataRoots;
   /** Full `tui …` argv after the command word. */
@@ -383,9 +517,10 @@ export interface TuiCommandOptions {
 }
 
 const TUI_USAGE =
-  'Usage: devweft tui [--project <id>] [--json] [--setup]\n' +
+  'Usage: devweft tui [--project <id>] [--json] [--setup] [--mission]\n' +
   '  tui   Ink bounded live view over the event stream (loopback client; a non-TTY stdout prints the bounded stored-event replay as plain lines and exits 0)\n' +
-  '        --setup  walk the setup wizard once (discovery, vault, recipes, roles) and exit\n';
+  '        --setup  walk the setup wizard once (discovery, vault, recipes, roles) and exit\n' +
+  '        --mission  print the Learn mission progress for --project as plain lines and exit (non-TTY one-shot)\n';
 
 interface TaskRowBody {
   id: string;
@@ -698,6 +833,7 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         project: { type: 'string' },
         json: { type: 'boolean' },
         setup: { type: 'boolean' },
+        mission: { type: 'boolean' },
         'no-color': { type: 'boolean' },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
@@ -737,6 +873,12 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
   // interactive walk before any TTY check, so piped invocations work too.
   if (values.setup === true) {
     return runSetupOnce(options, io, client);
+  }
+
+  // `--mission` (learning-paths task 5.2): one-shot plain lines for
+  // one project before any TTY check, so piped invocations work too.
+  if (values.mission === true) {
+    return runMissionOnce({ ...options, projectId: project }, io, client);
   }
 
   const stdinTTY = options.stdinIsTTY ?? process.stdin.isTTY === true;
@@ -872,6 +1014,10 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       companions: {
         listCompanions: async () => runTuiCompanions(client),
       },
+      // learning-paths task 5.2: palette `learn` overlay over the
+      // settled mission-progress routes (empty-body chapter verbs;
+      // the server re-checks every transition).
+      learn: learnSourceFrom(client),
       // R-I05: GET /v1/tasks/<id>/conversation and POST .../notes through the
       // same client seam as the commands above.
       conversation: {

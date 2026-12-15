@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
-import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runTaskDiff, runTuiSettings, runTuiCompanions, runLifecycleCommand, lifecycleCommandBody } from './tui.ts';
+import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runTaskDiff, runTuiSettings, runTuiCompanions, runLifecycleCommand, lifecycleCommandBody, runTuiMissionProgress, runTuiMissionEnrol, runTuiMissionChapterAction, learnSourceFrom, TUI_MISSION_ID } from './tui.ts';
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
 import type { ClientOutcome } from './client.ts';
@@ -464,6 +464,133 @@ test('design-companions 4.2: runTuiCompanions projects catalogue licence + probe
   assert.ok(!client.calls.some((c) => c.method !== 'GET'), 'detect flows issue GET only — never launch');
   const refused = commandClient(() => ({ ok: false, exitCode: 1, message: 'boom' }));
   assert.deepEqual(await runTuiCompanions(refused), [], 'unwired catalogue route ⇒ no rows (app falls back to bundled rows)');
+});
+
+test('learning-paths 5.2: runTuiMissionProgress reads the settled progress route', async () => {
+  const snapshot = {
+    enrolment: { projectId: 'p1', missionId: 'apartment-maintenance-001', missionVersion: '1.2.0', completionPath: 'local', decisions: {} },
+    chapters: [{ chapterId: 'problem-discovery', state: 'completed', evidence: ['ev-1'], detail: null }],
+    nextChapterId: null,
+  };
+  const client = commandClient((method, path) => {
+    assert.equal(method, 'GET');
+    assert.equal(path, '/v1/learning/projects/p1/missions/apartment-maintenance-001/progress');
+    return { ok: true, value: { snapshot } };
+  });
+  const reading = await runTuiMissionProgress(client, 'p1');
+  assert.equal(reading.kind, 'enrolled');
+  if (reading.kind === 'enrolled') assert.equal(reading.snapshot.chapters[0]?.state, 'completed');
+  // No-enrolment 404 classifies honestly (never fabricated progress).
+  const notEnrolled = commandClient(() => ({ ok: false, exitCode: 404, message: 'no enrolment for project "p1" mission "apartment-maintenance-001"' }));
+  assert.deepEqual(await runTuiMissionProgress(notEnrolled, 'p1'), { kind: 'not-enrolled' });
+  // Unwired 501 surfaces verbatim.
+  const unwired = commandClient(() => ({ ok: false, exitCode: 501, message: 'mission seam is not wired' }));
+  assert.deepEqual(await runTuiMissionProgress(unwired, 'p1'), { kind: 'unavailable', message: 'mission seam is not wired' });
+  // Empty project never sends a request (the web precedent).
+  const empty = commandClient(() => ({ ok: true, value: {} }));
+  assert.equal((await runTuiMissionProgress(empty, '')).kind, 'unavailable');
+  assert.equal(empty.calls.length, 0);
+});
+
+test('learning-paths 5.2: runTuiMissionEnrol posts local completion path; malformed 2xx refused', async () => {
+  const snapshot = {
+    enrolment: { projectId: 'p1', missionId: 'apartment-maintenance-001', missionVersion: '1.2.0', completionPath: 'local', decisions: {} },
+    chapters: [],
+    nextChapterId: null,
+  };
+  const client = commandClient((method, path, body) => {
+    assert.equal(method, 'POST');
+    assert.equal(path, '/v1/learning/projects/p1/missions/apartment-maintenance-001/enrol');
+    assert.deepEqual(body, { completionPath: 'local' });
+    return { ok: true, value: { snapshot } };
+  });
+  const result = await runTuiMissionEnrol(client, 'p1');
+  assert.equal(result.ok, true);
+  assert.equal(result.reading?.kind, 'enrolled');
+  const malformed = commandClient(() => ({ ok: true, value: { nope: 1 } }));
+  const refused = await runTuiMissionEnrol(malformed, 'p1');
+  assert.equal(refused.ok, false, 'a 2xx without a snapshot is never shown as enrolment');
+  assert.match(refused.message ?? '', /not confirmed/);
+});
+
+test('learning-paths 5.2: chapter verbs post empty bodies; verify shapes its results', async () => {
+  const chapter = { chapterId: 'product-planning', state: 'verified', evidence: ['requirements'], detail: null };
+  const client = commandClient((method, path, body) => {
+    assert.equal(method, 'POST');
+    assert.match(path, /^\/v1\/learning\/projects\/p1\/missions\/apartment-maintenance-001\/chapters\/product-planning\/(verify|complete)$/);
+    assert.deepEqual(body, {}, 'web precedent: empty body, no check params invented');
+    if (path.endsWith('/verify')) {
+      return { ok: true, value: { chapter, passed: true, results: [{ check: 'file-exists', passed: true, reason: null, detail: 'plan.md exists' }] } };
+    }
+    return { ok: true, value: { chapter } };
+  });
+  const verified = await runTuiMissionChapterAction(client, 'p1', TUI_MISSION_ID, 'product-planning', 'verify');
+  assert.equal(verified.ok, true);
+  if (verified.ok) {
+    assert.equal(verified.verify?.passed, true);
+    assert.equal(verified.verify?.results[0]?.check, 'file-exists');
+    assert.equal(verified.verify?.chapterId, 'product-planning');
+  }
+  const completed = await runTuiMissionChapterAction(client, 'p1', TUI_MISSION_ID, 'product-planning', 'complete');
+  assert.equal(completed.ok, true);
+  if (completed.ok) assert.equal(completed.chapterId, 'product-planning');
+  // A refusal rides along verbatim (invalid transition).
+  const refused = commandClient(() => ({ ok: false, exitCode: 409, message: 'invalid-transition: chapter is not verified' }));
+  const denied = await runTuiMissionChapterAction(refused, 'p1', TUI_MISSION_ID, 'product-planning', 'complete');
+  assert.deepEqual(denied, { ok: false, message: 'invalid-transition: chapter is not verified' });
+});
+
+test('learning-paths 5.2: learnSourceFrom binds the three reads to the loopback seam', async () => {
+  const snapshot = {
+    enrolment: { projectId: 'p1', missionId: 'apartment-maintenance-001', missionVersion: '1.2.0', completionPath: 'local', decisions: {} },
+    chapters: [],
+    nextChapterId: null,
+  };
+  const client = commandClient((method, path) => {
+    if (method === 'GET') return { ok: true, value: { snapshot } };
+    if (path.endsWith('/enrol')) return { ok: true, value: { snapshot } };
+    return { ok: true, value: { chapter: { chapterId: 'research', state: 'in-progress', evidence: [], detail: null } } };
+  });
+  const source = learnSourceFrom(client);
+  assert.equal((await source.getProgress('p1', TUI_MISSION_ID)).kind, 'enrolled');
+  assert.equal((await source.enrol('p1', TUI_MISSION_ID)).ok, true);
+  const acted = await source.chapterAction('p1', TUI_MISSION_ID, 'research', 'start');
+  assert.equal(acted.ok, true);
+  if (acted.ok) assert.equal(acted.chapterId, 'research');
+});
+
+test('learning-paths 5.2: --mission one-shot prints plain lines (non-TTY) and exits 0', async () => {
+  const { roots, home } = tempRoots();
+  try {
+    const snapshot = {
+      enrolment: { projectId: 'p1', missionId: 'apartment-maintenance-001', missionVersion: '1.2.0', completionPath: 'local', decisions: {} },
+      chapters: [
+        { chapterId: 'problem-discovery', state: 'completed', evidence: ['ev-1'], detail: null },
+        { chapterId: 'product-planning', state: 'in-progress', evidence: [], detail: 'file-exists: plan.md missing' },
+      ],
+      nextChapterId: 'product-planning',
+    };
+    const client = commandClient(() => ({ ok: true, value: { snapshot } }));
+    const { io, stdout, stderr } = captureIo();
+    const code = await runTuiCommand({
+      roots,
+      args: ['--mission', '--project', 'p1'],
+      json: false,
+      client,
+      stdinIsTTY: false,
+      stdoutIsTTY: false,
+    }, io);
+    assert.equal(code, 0, stderr.join(''));
+    const text = stdout.join('');
+    assert.match(text, /learn missions:/);
+    assert.match(text, /A Better Place to Live/);
+    assert.match(text, /Problem discovery — Completed/);
+    assert.match(text, /Product planning — In progress/);
+    assert.match(text, /Stakeholder interviews: not connected yet/);
+    assert.doesNotMatch(text, /\x1b\[/, 'non-TTY output carries no ANSI');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('approver sends one local review-pass command, never approve-merge (m12-review-workflow)', async () => {

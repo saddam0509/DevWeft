@@ -1,0 +1,44 @@
+◆ DevWeft / Mission Control                 Project demo-alpha · task/alpha-01-alpha-01 ◐ 0 running · ◆ 0 review · ● 5 done · ✖ 4 failed ● connected 01:12:55 PM
+ 1 Overview   2 Tasks 14  3 Agents 4  4 Providers 4  5 Review 4  6 Specs 4  7 Files                                       /  search tasks, specs, files, agents…
+┌─────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬──────────────────────┬─────────────────────┐
+│RUNNING              │IN REVIEW             │WAITING               │FAILED                │INTEGRATED TODAY      │FIRST-PASS RATE       │FREE QUOTA           │
+│4                    │4                     │6                     │2                     │7                     │11/13                 │—                    │
+│workers 4            │oldest 6h             │alpha-11 dependency   │retry 3 queued        │▲ 7 vs yesterday      │last 13 reviews       │—                    │
+└─────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴──────────────────────┴─────────────────────┘
+┌───────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────┬──────────────────────────────────┐
+│PROJECT TREE             demo-alpha│ARCHITECT SESSION · TASK ALPHA-01                           attached · steer with Enter│PROVIDERS                free-only│
+│▾ demo-alpha                       │conversation unavailable                                                               │○ demo-disabled unknown           │
+│  ▸ Architect · standby            │[dependency] ✖ gamma-13 attempt refused · no-candidate · 13:12 ×4                      │● demo-free signed in             │
+│▾ > Workers (0)                    │├─────────────────────────────────────────────────────────────────────────────────────┤│● demo-quota paused               │
+│▸ ? Waiting (11)                   │WORKER STATE HISTORY                                               00:00 — 13:12 · live│● demo-standby signed in          │
+│▸ v Archived (3)                   │Worker · beta-07  █████████████████████████████████████████████████████████ running    │├────────────────────────────────┤│
+│├─────────────────────────────────┤│Worker · beta-08  █████████████████████████████████████████████████████████ running    │RESOURCES                         │
+│OPENSPEC CHANGES             4 open│Worker · gamma-14 █████████████████████████████████████████████████████████ running    │cpu   ██████████ 100% · load 8.08 │
+│▰▰▱▱▱ audit-trail 1/3              │                  00:00  03:00  06:00  09:00  12:00  15:00  18:00  21:00  00:00        │mem   █████░░░ 57% · 17.5G / 30.5G│
+│▰▰▱▱▱ export-ui 1/3                │▢█ Running▢ ▢█ Review▢ ▢█ Waiting▢ ▢█ Verified▢ ▢█ Failed▢ ▢░ Idle / unknown▢          │workers                           │
+│▰▰▱▱▱ search-index 1/3             │├─────────────────────────────────────────────────────────────────────────────────────┤│disk  ████░░░░░░ 41% · 9.0G free  │
+│▰▰▱▱▱ widget-api 1/3               │NEXT ACTION                                                                            │events ▁▁▁▁▁▁▁▁▁▁▁█               │
+│├─────────────────────────────────┤│▸ Inspect 3 blocked/failed tasks                                                       │Temp --  launch policy: ok        │
+│VIEWS                              │├─────────────────────────────────────────────────────────────────────────────────────┤│├────────────────────────────────┤│
+│[1 Overview]  2 Tasks  3 Agents    │NEEDS ATTENTION                                                                        │RUNS                              │
+│4 Providers  5 Review  6 Specs     │No tasks need you                                                                      │free 0                            │
+│7 Files                            │                                                                                       │paid 0                            │
+│                                   │                                                                                       │agent time —                      │
+│                                   │                                                                                       │├────────────────────────────────┤│
+│                                   │                                                                                       │SANDBOX / LEASE                   │
+│                                   │                                                                                       │Lease holder —                    │
+│                                   │                                                                                       │sandbox --                        │
+│                                   │                                                                                       │├────────────────────────────────┤│
+│                                   │                                                                                       │LAST UPDATE                       │
+│                                   │                                                                                       │0s ago · event #409               │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+│                                   │                                                                                       │                                  │
+└───────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┴──────────────────────────────────┘
+› Enter a command, or focus a session…                                                                                                :new-task  :approve  :spec
+Tab panes · / search · : palette · n new task · r review · Enter focus/steer · ? help · q quit          · received 409 · truecolor · reduced-motion off · 160×44

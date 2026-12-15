@@ -999,6 +999,22 @@ export type {
   PlaygroundSession,
   CreatePlaygroundOutcome,
 } from './playgrounds.ts';
+// Playground PRIMM composition (learning-playgrounds task 2.2, DW-026/DW-022;
+// EDU-03/EDU-06; AC-22; ADR-026/041; playgrounds design D3): the settled
+// PRIMM protocol composed over the 2.1 playground loop — prediction recorded
+// before any run reveals the outcome, observe satisfies nothing, starter
+// cells run only on explicit learner action, modify/make checked by the
+// exercise validator, missing steps named. No pack code executes here.
+export { createPlaygroundPrimm } from './playgrounds-primm.ts';
+export type {
+  PlaygroundStarterCell,
+  PlaygroundCellState,
+  PlaygroundPrimmRefusalReason,
+  PlaygroundPrimmOutcome,
+  PlaygroundPrimmSnapshot,
+  PlaygroundPrimm,
+  PlaygroundPrimmBuildOutcome,
+} from './playgrounds-primm.ts';
 export type {
   ProSkillPlatform,
   ScratchVariant,

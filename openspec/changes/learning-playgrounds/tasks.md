@@ -37,7 +37,7 @@ ADR-023, ADR-026, ADR-028, ADR-035, ADR-041.
   writing action evidence into the instance; verify unit tests cover seeded replay
   equality, the viewing-advances-nothing rule, reset restoring only playground scope, and
   undefined-action refusal, all against a temporary Store and playground copy
-- [ ] 2.2 PRIMM composition: prediction recorded before the run reveals the outcome,
+- [x] 2.2 PRIMM composition: prediction recorded before the run reveals the outcome,
   pack notebook/starter cells run only on explicit learner action inside the frame (never
   automatically), modify/make verified by the exercise validator, missing-step refusal
   naming the step; verify AC-22 playground scenario, the starter-cell-never-auto-runs

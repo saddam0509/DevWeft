@@ -38,6 +38,14 @@ export type {
   ManualRouteOffer,
 } from './manual.ts';
 
+export { linkDesignFileAsEvidence, listDesignEvidenceForTask } from './evidence.ts';
+export type {
+  DesignEvidenceLink,
+  DesignEvidenceLinkResult,
+  DesignEvidenceRefusalCode,
+  LinkDesignFileInput,
+} from './evidence.ts';
+
 export { checkCompanionDispatch } from './dispatch.ts';
 export type {
   CompanionDispatchBlockReason,

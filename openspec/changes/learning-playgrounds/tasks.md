@@ -63,12 +63,12 @@ ADR-023, ADR-026, ADR-028, ADR-035, ADR-041.
 
 ## 4. Checking, fence and evidence (implementation)
 
-- [ ] 4.1 Host-reviewed validator authority: browser-reported output recorded only as
+- [x] 4.1 Host-reviewed validator authority: browser-reported output recorded only as
   self-reported; a verified check requires the host validator to re-run the submitted
   code at L2 sealed (refused honestly when unavailable); verify the
   browser-result-alone-does-not-verify scenario, the forged-output scenario, and the
   pack-script-refused-at-load scenario (text alternative shown)
-- [ ] 4.2 Fence and message-boundary tests: the iframe cannot reach the session cookie or
+- [x] 4.2 Fence and message-boundary tests: the iframe cannot reach the session cookie or
   token, the loopback API, the parent DOM, the vault, credentials, the host network or
   real project files; the parent accepts a frame message only when `event.origin ===
   'null'` and `event.source` is that frame's `contentWindow`, validated against a closed

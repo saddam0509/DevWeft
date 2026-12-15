@@ -714,3 +714,30 @@ export type {
   CreateSignOffOptions,
   SignOffDisplayView,
 } from './sign-off.ts';
+// Exercise workspace copies (learning-scales-and-comprehension task 2.3,
+// DW-026/DW-025; EDU-06; AC-22; ADR-013/017/026; design D4): chosen project
+// code copied into a disposable workspace under the instance/scratch root,
+// modify steps confined there (project byte-identical, hash-asserted),
+// explicit learner apply writing back only the variation diff with a
+// fail-closed stale-source refusal, reset discarding the workspace only.
+// Source-linked copy/apply evidence via the injected seam.
+export {
+  DEFAULT_WORKSPACE_LIMITS,
+  createExerciseWorkspaces,
+  createMemoryWorkspaceStore,
+  treeFingerprint,
+} from './exercise-workspace.ts';
+export type {
+  WorkspaceRefusalReason,
+  ExerciseWorkspaceOutcome,
+  WorkspaceFileLink,
+  WorkspaceEvidenceLink,
+  ExerciseWorkspaceRecord,
+  ExerciseWorkspaceStore,
+  ExerciseWorkspaceLimits,
+  CreateWorkspaceInput,
+  WorkspaceDiff,
+  ApplyVariationResult,
+  ExerciseWorkspacesOptions,
+  ExerciseWorkspaces,
+} from './exercise-workspace.ts';

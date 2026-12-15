@@ -47,7 +47,7 @@ implemented). Siblings referenced, never restated: `learning-paths`,
 - [x] 2.2 PRIMM exercise composition (prediction question → host-reviewed fixture →
   reflection → modify → make-variation) with per-step evidence records; verify tests cover
   prediction-before-run (AC-22), explain/modify/make evidence and the missing-step scenario
-- [ ] 2.3 Exercise workspace copies: chosen project code copied into a disposable workspace,
+- [x] 2.3 Exercise workspace copies: chosen project code copied into a disposable workspace,
   explicit learner apply for variations, reset discards workspace only; verify tests cover
   byte-identical project after modify, source-linked evidence and reset isolation
 

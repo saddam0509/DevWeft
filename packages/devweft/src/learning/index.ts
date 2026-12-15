@@ -541,3 +541,30 @@ export type {
   AssistanceDeps,
   Assistance,
 } from './assistance.ts';
+// Contribution attribution (learning-assessment-portfolio task 2.3, DW-026/
+// DW-023; ADR-026/022; design D4): per-artefact provenance — learner, AI-
+// generated and tool-result kept apart from task/evidence records, never
+// filename heuristics; unknown provenance stays unattributed, and a purely
+// AI-authored file attributes with learner contribution `none`. The export
+// manifest copy is detached and field-stable.
+export {
+  CONTRIBUTION_KINDS,
+  attributeArtefact,
+  attributeArtefacts,
+  assessmentAttributionView,
+  toExportManifestEntry,
+  buildExportManifest,
+} from './attribution.ts';
+export type {
+  ContributionKind,
+  AttributionKind,
+  LearnerContribution,
+  ProvenancePart,
+  AttributedPart,
+  ArtefactAttribution,
+  ArtefactProvenanceInput,
+  AssessmentAttributionRow,
+  AssessmentAttributionView,
+  ExportManifestAttribution,
+  ExportManifest,
+} from './attribution.ts';

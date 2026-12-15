@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
 import { listDesignCompanions, companionInstallGuidance } from '../companions/index.ts';
-import type { CompanionDetection, CompanionView, InstallGuidance } from '../companions/index.ts';
+import type { CompanionDetection, CompanionLaunchResult, CompanionView, InstallGuidance } from '../companions/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
 import { runCompanionsCommand } from './companions.ts';
@@ -34,13 +34,26 @@ interface StubReply {
   rows?: CompanionView[];
   detections?: Record<string, CompanionDetection>;
   guidances?: Record<string, InstallGuidance>;
+  launches?: Record<string, CompanionLaunchResult>;
   notFound?: string[];
 }
 
 function stubClient(reply: StubReply): LoopbackClient {
   const client = Object.create(LoopbackClient.prototype) as LoopbackClient;
-  const request = async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
+  const request = async <T>(method: string, path: string, _body?: unknown): Promise<ClientOutcome<T>> => {
     const url = new URL(path, 'http://loopback.invalid');
+    if (method === 'POST') {
+      const launch = url.pathname.match(/^\/v1\/design-companions\/([^/]+)\/launch$/);
+      if (launch) {
+        const id = decodeURIComponent(launch[1] as string);
+        const found = reply.launches?.[id];
+        if (found === undefined || (reply.notFound ?? []).includes(id)) {
+          return { ok: false, exitCode: 1, message: `unknown design companion: ${id}` };
+        }
+        return { ok: true, value: found as unknown as T };
+      }
+      return { ok: false, exitCode: 1, message: `unexpected ${method} ${path}` };
+    }
     if (method !== 'GET') return { ok: false, exitCode: 1, message: `unexpected ${method} ${path}` };
     if (url.pathname === '/v1/design-companions') {
       const all = reply.rows ?? [];
@@ -286,6 +299,90 @@ test('companions --json emits one JSON object per row through the controller', a
     const first = JSON.parse(lines[0] as string) as { id: string; isDefault: boolean };
     assert.equal(first.id, 'opendesign');
     assert.equal(first.isDefault, true);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// R-P01h (DW-025; design D3): explicit-action launch. Running `launch` is
+// the action; the controller runs the R-P01e gate before any opener.
+
+test('companions launch <id> reports the opened catalogue target on explicit action', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, out } = ioFor(home);
+    const reply: StubReply = {
+      ...okReply(),
+      launches: {
+        opendesign: {
+          launched: true,
+          companionId: 'opendesign',
+          target: { kind: 'loopback-url', target: 'http://127.0.0.1:47457' },
+        },
+      },
+    };
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'launch', companion: 'opendesign', connect: async () => ({ ok: true as const, value: stubClient(reply) }) },
+      io,
+    );
+    assert.equal(code, 0);
+    const text = out.join('');
+    assert.match(text, /launched opendesign/);
+    assert.match(text, /loopback-url/);
+    assert.match(text, /127\.0\.0\.1:47457/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions launch of a gate-refused companion renders the refusal and alternatives, exit 1', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, out, err } = ioFor(home);
+    const reply: StubReply = {
+      ...okReply(),
+      launches: {
+        opendesign: {
+          launched: false,
+          companionId: 'opendesign',
+          reason: 'route-unknown',
+          detail: 'the model route is unknown or unverifiable, so dispatch is refused before any request is sent',
+          alternatives: ['Use Mermaid, the built-in free diagram route'],
+        },
+      },
+    };
+    const code = await runCompanionsCommand(
+      { roots, json: false, action: 'launch', companion: 'opendesign', connect: async () => ({ ok: true as const, value: stubClient(reply) }) },
+      io,
+    );
+    assert.equal(code, 1);
+    const text = `${out.join('')}\n${err.join('')}`;
+    assert.match(text, /unknown or unverifiable/);
+    assert.match(text, /Mermaid/);
+    assert.doesNotMatch(out.join(''), /^launched/m);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('companions launch without an id is a usage error and never connects', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-cli-companions-'));
+  try {
+    const roots = rootsFor(home);
+    const { io, err } = ioFor(home);
+    let connected = false;
+    const code = await runCompanionsCommand(
+      {
+        roots, json: false, action: 'launch',
+        connect: async () => { connected = true; return { ok: true as const, value: stubClient(okReply()) }; },
+      },
+      io,
+    );
+    assert.equal(code, 2);
+    assert.match(err.join(''), /Usage: devweft companions launch/);
+    assert.equal(connected, false);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

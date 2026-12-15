@@ -54,6 +54,14 @@ export type {
   CompanionRouteClass,
 } from './dispatch.ts';
 
+export { companionLaunchTarget, launchCompanion } from './launch.ts';
+export type {
+  CompanionLaunchInput,
+  CompanionLaunchRefusalReason,
+  CompanionLaunchResult,
+  CompanionLaunchTarget,
+} from './launch.ts';
+
 export type {
   CompanionDetection,
   CompanionPlatform,

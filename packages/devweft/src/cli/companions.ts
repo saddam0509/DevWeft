@@ -15,7 +15,7 @@
 // always offers Mermaid. Store-backed evidence linking stays with the
 // controller-side task (3.3).
 import type { DataRoots } from '../platform/index.ts';
-import type { CompanionDetection, CompanionView, InstallGuidance } from '../companions/index.ts';
+import type { CompanionDetection, CompanionLaunchResult, CompanionView, InstallGuidance } from '../companions/index.ts';
 import { importExportedDesignFile, manualRouteOffer } from '../companions/index.ts';
 import { sanitize } from './render.ts';
 import { LoopbackClient, requestAllPages } from './client.ts';
@@ -68,11 +68,15 @@ function rowLine(row: CompanionView): string {
  *   Mermaid) with the honest detection status.
  */
 export async function runCompanionsCommand(
-  options: CompanionCliOptions & { action: 'list' | 'status' | 'show' | 'import' | 'manual'; companion?: string | undefined },
+  options: CompanionCliOptions & { action: 'list' | 'status' | 'show' | 'import' | 'manual' | 'launch'; companion?: string | undefined },
   io: CliIo,
 ): Promise<number> {
   if (options.action === 'show' && (options.companion === undefined || options.companion === '')) {
     io.stderr('Usage: devweft companions show <companion-id>\n');
+    return 2;
+  }
+  if (options.action === 'launch' && (options.companion === undefined || options.companion === '')) {
+    io.stderr('Usage: devweft companions launch <companion-id>\n');
     return 2;
   }
   // Manual route import (3.5, QA-06): file-in / evidence-out. No controller
@@ -126,6 +130,34 @@ export async function runCompanionsCommand(
       for (const warning of guidance.warnings) io.stdout(`  ! ${sanitize(warning)}\n`);
     }
     return 0;
+  }
+
+  if (options.action === 'launch') {
+    // Explicit action (R-P01h, DW-025; design D3): running this command is
+    // the explicit user action. The POST carries only an empty body — any
+    // explicitAction/allowPaidRoute a body might claim is bound by serve,
+    // never sent from here. The controller seam runs the R-P01e gate BEFORE
+    // its opener: a refusal comes back as a failed request (403) and is
+    // rendered as a refusal, never as launched. list/status/show/import/
+    // manual never reach this route and never launch anything.
+    const id = options.companion as string;
+    const res = await client.request<CompanionLaunchResult>('POST', `/v1/design-companions/${encodeURIComponent(id)}/launch`, {});
+    if (!res.ok) {
+      io.stderr(`devweft companions: ${res.message}\n`);
+      return res.exitCode;
+    }
+    const result = res.value;
+    if (result.launched === true) {
+      if (options.json) {
+        io.stdout(`${JSON.stringify(result)}\n`);
+      } else {
+        io.stdout(`launched ${sanitize(result.companionId)} (${sanitize(result.target.kind)}: ${sanitize(result.target.target)})\n`);
+      }
+      return 0;
+    }
+    io.stderr(`devweft companions: ${sanitize(result.detail)}\n`);
+    for (const alternative of result.alternatives) io.stderr(`  - ${sanitize(alternative)}\n`);
+    return 1;
   }
 
   // Bounded page-through: the catalogue is small (5 rows) but the contract

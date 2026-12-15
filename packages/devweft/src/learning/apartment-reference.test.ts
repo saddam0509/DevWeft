@@ -311,3 +311,111 @@ test('loopback HTTP adapter enforces the same server-side roles over the wire', 
   );
   void createApartmentReferenceHttpHandler;
 });
+
+// Task 3.2 fixes to the 2.2 reference service (apartment-maintenance-mission;
+// AM-06, AM-09): complaint idempotency — the same resident retrying the same
+// submission under one idempotency key gets the original complaint back and
+// no second complaint is created; and attachment upload refusals — a
+// disallowed attachment type (executable content type or extension) and an
+// oversize attachment are refused with no data stored.
+
+test('(AM-06) identical complaint resubmission under one idempotency key returns the original complaint and creates no duplicate', () => {
+  const { svc } = makeService();
+  const payload = {
+    title: 'Water pump stopped',
+    description: 'No cold water on the fourth floor since 7am (fixture water-pump-4b).',
+    apartment: '4B',
+    idempotencyKey: 'submit-water-pump-retry-1',
+  };
+  const first = ok(svc.submitComplaint(nadia, payload)).value;
+  const retry = ok(svc.submitComplaint(nadia, payload)).value;
+  assert.equal(retry.ref, first.ref, 'the retry returns the original reference');
+  assert.equal(retry.status, 'submitted');
+  const mine = ok(svc.listComplaints(nadia)).value.filter((c) => c.title === payload.title);
+  assert.equal(mine.length, 1, 'exactly one complaint exists after the duplicate submission');
+  // A different key is a genuinely new submission.
+  const distinct = ok(svc.submitComplaint(nadia, { ...payload, idempotencyKey: 'submit-water-pump-retry-2' })).value;
+  assert.notEqual(distinct.ref, first.ref);
+  // No key at all keeps the original behaviour: each submission is new.
+  const unkeyed = ok(svc.submitComplaint(nadia, {
+    title: payload.title, description: payload.description, apartment: payload.apartment,
+  })).value;
+  assert.notEqual(unkeyed.ref, distinct.ref);
+  // The same key under a different resident is a different namespace.
+  const otherResident = ok(svc.submitComplaint(leila, {
+    title: 'Lift stuck',
+    description: 'Lift stopped between floors 6 and 7 (fixture lift-fault-7a).',
+    apartment: '7A',
+    idempotencyKey: 'submit-water-pump-retry-1',
+  })).value;
+  assert.notEqual(otherResident.ref, first.ref);
+  // The deduplicated retry is audited (committee-visible), not silent.
+  const audit = ok(svc.listAudit(priya, first.ref)).value;
+  const dedup = audit.filter((a) => a.action === 'complaint-submission-deduplicated');
+  assert.equal(dedup.length, 1);
+  assert.equal(dedup[0]?.actorId, 'resident-4b');
+  svc.close();
+});
+
+test('(AM-06) idempotency survives a store snapshot/restore: the key still deduplicates on the restored store', () => {
+  const { svc: source } = makeService();
+  const first = ok(source.submitComplaint(nadia, {
+    title: 'Water pump stopped',
+    description: 'No cold water on the fourth floor since 7am (fixture water-pump-4b).',
+    apartment: '4B',
+    idempotencyKey: 'submit-before-backup',
+  })).value;
+  const snapshot = source.snapshotStore();
+  source.close();
+  const { svc: restored } = makeService();
+  restored.restoreStoreSnapshot(snapshot);
+  const retry = ok(restored.submitComplaint(nadia, {
+    title: 'Water pump stopped',
+    description: 'No cold water on the fourth floor since 7am (fixture water-pump-4b).',
+    apartment: '4B',
+    idempotencyKey: 'submit-before-backup',
+  })).value;
+  assert.equal(retry.ref, first.ref, 'the restored store returns the original complaint for the key');
+  assert.equal(retry.idempotencyKey, 'submit-before-backup');
+  assert.equal(ok(restored.listComplaints(nadia)).value.length, 1);
+  restored.close();
+});
+
+test('(AM-09) a disallowed attachment type is refused with feedback and nothing stored; allowed photo/pdf types still pass', () => {
+  const { svc } = makeService();
+  const complaint = submitWaterPump(svc);
+  // Executable content type (the case the 3.1 suite recorded as accepted).
+  const exe = refused(svc.addAttachment(nadia, complaint.ref, {
+    name: 'pump-notes.exe', contentType: 'application/x-msdownload', sizeBytes: 512,
+  }));
+  assert.equal(exe.reason, 'attachment-type-not-allowed');
+  assert.match(exe.detail, /type/i);
+  // An executable extension is refused even when the claimed content type is allowed.
+  const mismatched = refused(svc.addAttachment(nadia, complaint.ref, {
+    name: 'pump-photo.exe', contentType: 'image/png', sizeBytes: 512,
+  }));
+  assert.equal(mismatched.reason, 'attachment-type-not-allowed');
+  // An unlisted content type is refused.
+  const html = refused(svc.addAttachment(nadia, complaint.ref, {
+    name: 'landing.html', contentType: 'text/html', sizeBytes: 512,
+  }));
+  assert.equal(html.reason, 'attachment-type-not-allowed');
+  // Oversize attachments are refused too (disallowed size, AM-09).
+  const oversize = refused(svc.addAttachment(nadia, complaint.ref, {
+    name: 'pump-photo.png', contentType: 'image/png', sizeBytes: 11 * 1024 * 1024,
+  }));
+  assert.equal(oversize.reason, 'attachment-invalid');
+  // Nothing was stored for the refusals.
+  assert.equal(svc.snapshotStore().attachments.length, 0);
+  // Allowed types (photo and PDF evidence) still upload fine.
+  const photo = ok(svc.addAttachment(nadia, complaint.ref, {
+    name: 'pump-photo.png', contentType: 'image/png', sizeBytes: 2048,
+  })).value;
+  const pdf = ok(svc.addAttachment(nadia, complaint.ref, {
+    name: 'invoice.pdf', contentType: 'application/pdf', sizeBytes: 4096,
+  })).value;
+  assert.equal(svc.snapshotStore().attachments.length, 2);
+  assert.equal(ok(svc.getAttachment(nadia, photo.id)).value.contentType, 'image/png');
+  assert.equal(ok(svc.getAttachment(tomasz, pdf.id)).value.name, 'invoice.pdf');
+  svc.close();
+});

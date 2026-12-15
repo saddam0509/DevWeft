@@ -7,11 +7,12 @@
 // outage is a counting stub, attempted exactly once).
 //
 // Honest results rule: a scenario that cannot be evidenced offline is
-// reported `failed` or `not-evidenced`, never faked green. Today AM-06's
-// complaint duplicate-idempotency (task 3.2's simulation), AM-09's
-// disallowed-attachment-type rejection and AM-08's learner OpenSpec approval
-// gate have no runtime seam, so the suite reports them truthfully and the
-// chapter gate stays unpassed until those tasks land. QA-13: a failed check
+// reported `failed` or `not-evidenced`, never faked green. AM-06 (complaint
+// duplicate-idempotency) and AM-09's disallowed-attachment-type rejection
+// were fixed in the 2.2 reference service by task 3.2, so both now pass here
+// with real evidence. AM-08's learner OpenSpec approval gate still has no
+// runtime seam, so the suite reports it truthfully as not-evidenced and the
+// chapter gate stays unpassed until that gate lands. QA-13: a failed check
 // shows its actual result/evidence with a concrete retest command, and a
 // forced-failure injection proves no false pass is recorded.
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -146,11 +147,12 @@ function makeFixture(options: ApartmentAcceptanceSuiteOptions): CheckFixture {
   return { svc, clock, networkAttempts: 0, simulatedOutageAttempts: 0 };
 }
 
-function submitWaterPump(svc: ApartmentReferenceService): string {
+function submitWaterPump(svc: ApartmentReferenceService, idempotencyKey?: string): string {
   return ok(svc.submitComplaint(nadia, {
     title: 'Water pump stopped',
     description: 'No cold water on the fourth floor since 7am (fixture water-pump-4b).',
     apartment: '4B',
+    ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
   })).value.ref;
 }
 
@@ -264,26 +266,31 @@ function checkAm05(fx: CheckFixture): ApartmentAcceptanceResult {
 }
 
 function checkAm06(fx: CheckFixture): ApartmentAcceptanceResult {
-  // Expense half of AM-06 is real: the ledger refuses a duplicate id.
+  // Fixed by task 3.2 in the 2.2 reference service: complaint submission is
+  // idempotent under a client idempotency key (AM-06), and the expense
+  // ledger refuses a duplicate id. Both halves are evidenced here.
   recordFixtureExpenses(fx.svc);
   const duplicateExpense = fx.svc.recordExpense(tomasz, APARTMENT_FIXTURE_EXPENSES[0]!);
-  // Complaint half: the 2.2 service has no duplicate/idempotency key, so the
-  // identical second submission creates a second complaint. Reported as a
-  // true failure — task 3.2 owns the duplicate-submission simulation.
-  const first = submitWaterPump(fx.svc);
-  const second = submitWaterPump(fx.svc);
+  const key = 'am06-water-pump-one-shot';
+  const first = submitWaterPump(fx.svc, key);
+  const retry = submitWaterPump(fx.svc, key);
   const expenseRefused = !duplicateExpense.ok;
-  if (expenseRefused && first !== second) {
+  const complaintDeduplicated = first === retry;
+  if (!expenseRefused) {
+    return failed('AM-06', 'expense duplicate id was accepted instead of refused', 'duplicate expense accepted');
+  }
+  if (!complaintDeduplicated) {
     return failed(
       'AM-06',
-      `expense duplicate refused, but the identical complaint submission created a second complaint (${first} and ${second} both exist); complaint duplicate-idempotency is task 3.2's simulation`,
-      `expenseDuplicate=refused complaintRefs=${first},${second}`,
+      `expense duplicate refused, but the identical complaint submission under one idempotency key created a second complaint (${first} and ${retry} both exist)`,
+      `expenseDuplicate=refused complaintRefs=${first},${retry}`,
     );
   }
-  if (!expenseRefused) {
-    return failed('AM-06', 'expense duplicate id was accepted', 'duplicate expense accepted');
-  }
-  return passedResult('AM-06', 'duplicate complaint and duplicate expense both refused', `complaintRefs=${first}`);
+  return passedResult(
+    'AM-06',
+    'duplicate complaint submission under one idempotency key returned the original complaint and the duplicate expense id was refused — no duplicate complaint or expense created',
+    `complaintRefs=${first} expenseDuplicate=refused`,
+  );
 }
 
 function checkAm07(fx: CheckFixture, options: ApartmentAcceptanceSuiteOptions): ApartmentAcceptanceResult {
@@ -356,7 +363,8 @@ function checkAm09(fx: CheckFixture): ApartmentAcceptanceResult {
   // (b) Invalid attachment size: refused.
   const badSize = fx.svc.addAttachment(nadia, ref, { name: 'pump-photo.png', contentType: 'image/png', sizeBytes: -1 });
   const legalSize = !badSize.ok;
-  // (c) Disallowed attachment type: the 2.2 service accepts any contentType.
+  // (c) Disallowed attachment type: refused by the 2.2 service since task
+  // 3.2 (photo/PDF evidence types only, matching extension required).
   const badType = fx.svc.addAttachment(nadia, ref, { name: 'pump-notes.exe', contentType: 'application/x-msdownload', sizeBytes: 512 });
   const typeAccepted = badType.ok;
   const parts: string[] = [];

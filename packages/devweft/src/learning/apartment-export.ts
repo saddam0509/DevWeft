@@ -132,6 +132,8 @@ function asSnapshot(value: unknown): ApartmentStoreSnapshot | null {
     if (resolvedOutcome !== undefined) row.resolvedOutcome = resolvedOutcome;
     const reopenReason = str(c['reopenReason']);
     if (reopenReason !== undefined) row.reopenReason = reopenReason;
+    const idempotencyKey = str(c['idempotencyKey']);
+    if (idempotencyKey !== undefined) row.idempotencyKey = idempotencyKey;
     rows.push(row);
   }
   const followUpRows: ApartmentStoreSnapshot['followUps'] = [];

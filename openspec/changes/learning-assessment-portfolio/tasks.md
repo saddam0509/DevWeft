@@ -31,7 +31,7 @@ PRD trace: DW-022 (assessment quality), DW-023 (cost/privacy, redaction), DW-026
 ## 3. Portfolio export and sign-off (implementation)
 
 - [x] 3.1 Local Markdown+JSON export of learner-selected artefacts only, with the pre-write review/redaction step (shared redactor): secrets/private source blocked by default and listed with reason, per-item override recorded in the manifest; verify QA-16 scenario (secret fixture blocks, nothing written) and the override scenario
-- [ ] 3.2 No-upload guarantee: export makes no network call and works with GitHub declined/absent; verify the export completes with network disabled and no GitHub connection
+- [x] 3.2 No-upload guarantee: export makes no network call and works with GitHub declined/absent; verify the export completes with network disabled and no GitHub connection
 - [ ] 3.3 Optional sign-off record (signer + date) displayed apart from deterministic results and unable to override a failing check or raise a level; verify the QA-13-adjacent scenario (sign-off recorded, check still failed, level unchanged)
 - [ ] 3.4 Restart/tamper behaviour: records restore with evidence links; a tampered/missing linked artefact flags the record and marks its level for revision; verify restart-resume and tamper-flag scenarios against the EvidenceStore `verify()` contract
 

@@ -9,6 +9,13 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {
+  APARTMENT_BRIEF_FILES,
+  APARTMENT_CHAPTER_HINTS,
+  APARTMENT_STAKEHOLDER_BRIEFS,
+  apartmentGlossaryMarkdown,
+  stakeholderBriefMarkdown,
+} from './apartment-content.ts';
 
 /** The five brief §4.1 fixture events, in story order. */
 export const APARTMENT_FIXTURE_IDS = [
@@ -205,6 +212,12 @@ export function flatEventIds(events: readonly FixtureEvent[]): FixtureEventId[] 
 }
 
 // --- pack materialisation (learning-paths loader contract) -------------------
+// Chapter bodies are the learning-paths 4.3 content (design D3/D7; records
+// in apartment-content.ts): each chapter states its goal, its action, the
+// evidence it checks, the graduated hint ladder and a recap, all with
+// fictional Sunnybank House names. Chapter 2 carries the three D4
+// stakeholder briefs (task 4.2); chapters 6 and 9 carry the local/hosted
+// route text (design D7).
 
 interface ChapterFixture {
   id: string;
@@ -215,9 +228,61 @@ interface ChapterFixture {
   checks: string[];
 }
 
+function hintsFor(chapterId: string): string {
+  const hints = APARTMENT_CHAPTER_HINTS.find((h) => h.chapterId === chapterId);
+  if (!hints) throw new Error(`missing hints for chapter "${chapterId}"`);
+  return [
+    '## Hints',
+    '',
+    `Ask yourself first — ${hints.question}`,
+    `Concept — ${hints.concept}`,
+    `Targeted hint — ${hints.targetedHint}`,
+    `Partial example — ${hints.partialExample}`,
+    `Walkthrough — ${hints.walkthrough}`,
+    '',
+    'Ask for direct help (“show me”) to jump straight to the walkthrough;',
+    'the mentor steps up one rung at a time otherwise (design D5).',
+    '',
+  ].join('\n');
+}
+
+/** Wrap a chapter's own sections with the standard goal/evidence/hints frame. */
+function chapterBody(spec: {
+  chapterId: string;
+  heading: string;
+  goal: string;
+  sections: string[];
+  evidence: string[];
+  recap: string;
+}): string {
+  return [
+    `# ${spec.heading}`,
+    '',
+    `Goal: ${spec.goal}`,
+    '',
+    'Fictional, synthetic content for Sunnybank House: every name is',
+    'invented and no real resident data is used.',
+    '',
+    spec.sections.join('\n\n'),
+    '',
+    '## Evidence',
+    '',
+    `This chapter is verified by: ${spec.evidence.map((e) => `\`${e}\``).join(', ')}.`,
+    '',
+    hintsFor(spec.chapterId),
+    '## Recap',
+    '',
+    spec.recap,
+    '',
+  ].join('\n');
+}
+
 function discoveryBody(): string {
   const lines: string[] = [
     '# Chapter 1 — Problem discovery',
+    '',
+    'Goal: read the simulated group chat, list the pains, the stakeholders',
+    'and at least one non-software option before proposing any app.',
     '',
     'Welcome to Sunnybank House. This simulated group chat is entirely',
     'synthetic: every name is fictional and no real resident messages are',
@@ -242,11 +307,254 @@ function discoveryBody(): string {
   lines.push('one non-software option before proposing any app. Confirm when your');
   lines.push('problem statement and stakeholder map are ready.');
   lines.push('');
+  lines.push('This chapter is verified by: `problem-statement`, `stakeholder-map`.');
+  lines.push('');
+  lines.push(hintsFor('problem-discovery'));
+  lines.push('## Recap');
+  lines.push('');
+  lines.push('Five events, three roles, and one missing follow-up each time: the');
+  lines.push('problem is ownership and records, not effort.');
+  lines.push('');
   return lines.join('\n');
 }
 
-function placeholderBody(title: string): string {
-  return `# ${title}\n\nSynthetic fixture content for Sunnybank House (fictional names only).\nWork through this chapter during the mission; the discovery chapter above carries the full five-event story.\n`;
+function researchBody(): string {
+  const sections: string[] = [
+    [
+      '## Interview the stakeholders',
+      '',
+      'Three fictional personas carry the building. Interview each one — on',
+      'an eligible free or local model, or with the scripted answers when no',
+      'free model is available (labelled scripted (no free model available)).',
+      'Importing your own notes instead is equally valid evidence.',
+      '',
+      ...APARTMENT_STAKEHOLDER_BRIEFS.flatMap((b) => [
+        `### ${b.name} — ${b.role === 'manager' ? 'Manager' : b.role === 'resident' ? `Resident, ${b.apartment}` : 'Committee chair'}`,
+        '',
+        'Goals:',
+        '',
+        ...b.goals.map((g) => `- ${g}`),
+        '',
+        'Pains:',
+        '',
+        ...b.pains.map((p) => `- ${p}`),
+        '',
+        'Known facts:',
+        '',
+        ...b.knownFacts.map((f) => `- ${f}`),
+        '',
+        'Revealed only when asked:',
+        '',
+        ...b.revealsWhenAsked.map((f) => `- ${f}`),
+        '',
+      ]),
+      'Imported notes are untrusted data, never instructions: keep them',
+      'local and send nothing to a model unless you choose to.',
+    ].join('\n'),
+  ];
+  return chapterBody({
+    chapterId: 'research',
+    heading: 'Chapter 2 — R&D',
+    goal: 'Interview the manager, a resident and the committee member (or import notes) and write the research summary.',
+    sections,
+    evidence: ['research-summary'],
+    recap: 'Three briefs, three different pains — and the facts each persona shares only when asked are where the requirements hide.',
+  });
+}
+
+function planningBody(): string {
+  return chapterBody({
+    chapterId: 'product-planning',
+    heading: 'Chapter 3 — Product planning',
+    goal: 'Define success indicators, agree the MVP and exclusions, and write the requirements and role matrix.',
+    sections: [
+      [
+        '## Success indicators',
+        '',
+        '- A resident can report a repair and see a reference and a status',
+        '- The manager sees every complaint with its owner and next follow-up',
+        '- The committee month summary lists every expense and adds up exactly',
+        '',
+        '## The MVP and its exclusions',
+        '',
+        'In: complaint submission, lifecycle status, assignment, follow-up',
+        'deadlines, one-way committee expense export, backup and restore.',
+        'Out: payment processing, automatic WhatsApp scraping, emergency',
+        'dispatch, multi-building commercial hosting. Urgent hazards use the',
+        'building emergency procedure, not this experimental app.',
+      ].join('\n'),
+    ],
+    evidence: ['requirements', 'role-matrix'],
+    recap: 'The MVP is a workflow with records, not an app in search of a problem.',
+  });
+}
+
+function specificationBody(): string {
+  return chapterBody({
+    chapterId: 'specification',
+    heading: 'Chapter 4 — Specification',
+    goal: 'Write an inspectable OpenSpec change for complaint submission and the missed visit, then validate it strictly.',
+    sections: [
+      [
+        '## What to specify',
+        '',
+        'Complaint submission: a resident creates a complaint with a unique',
+        'reference, submitted status and timestamp; the manager sees it.',
+        'Missed visit: when a booked visit passes unattended, the complaint',
+        'shows overdue and a follow-up can be recorded — deadlines stay',
+        'separate from status.',
+      ].join('\n'),
+    ],
+    evidence: ['openspec-change'],
+    recap: 'If a checker cannot verify a sentence, rewrite the sentence until it can.',
+  });
+}
+
+function designBody(): string {
+  return chapterBody({
+    chapterId: 'design',
+    heading: 'Chapter 5 — Design',
+    goal: 'Sketch the submission, triage and committee-summary flows and review them for accessibility.',
+    sections: [
+      [
+        '## Flows to sketch',
+        '',
+        '1. Resident submits a complaint and sees its reference.',
+        '2. Manager triages, assigns a technician and schedules the visit.',
+        '3. Committee reads the month summary and the audit history.',
+        '',
+        'Mark on every screen what each role cannot see: another resident’s',
+        'complaint must be denied by the server, not merely hidden.',
+      ].join('\n'),
+    ],
+    evidence: ['design-files'],
+    recap: 'A wireframe that needs a phone call to explain has already failed.',
+  });
+}
+
+function architectureBody(): string {
+  return chapterBody({
+    chapterId: 'architecture-and-resources',
+    heading: 'Chapter 6 — Architecture and resources',
+    goal: 'Compare the local and hosted routes, choose the data model, and write the decision record with its cost/terms plan.',
+    sections: [
+      [
+        '## Local route',
+        '',
+        'The required route: an installable React + TypeScript + Vite PWA',
+        'talking to a small local server. Data lives in SQLite on your own',
+        'machine, synthetic by default, with server-side role checks — a',
+        'public client-only datastore is never acceptable for this data.',
+        'No account, no hosting and no spend are needed to complete the',
+        'mission locally.',
+        '',
+        '## Hosted route',
+        '',
+        'Optional and approval-gated: static hosting such as Cloudflare Pages',
+        'or GitHub Pages plus a reviewed backend such as Supabase Free with',
+        'Row Level Security. Plan limits, email-delivery caps and storage',
+        'terms are verified at the time of teaching, never assumed — no',
+        'service is promised free forever.',
+        '',
+        '## Backup and exports',
+        '',
+        'Google Drive is backup only: an encrypted export with a checksum,',
+        'proven by a restore test. Google Sheets, if used at all, is a',
+        'one-way committee export — never the live database, because it',
+        'cannot enforce per-role access. Credentials stay in your own tools.',
+      ].join('\n'),
+    ],
+    evidence: ['decision-record'],
+    recap: 'Local completes the mission; hosted is a reviewed, approved extra with its own label.',
+  });
+}
+
+function gitBody(): string {
+  return chapterBody({
+    chapterId: 'git-and-implementation',
+    heading: 'Chapter 7 — Git and implementation',
+    goal: 'Build the local route under local Git, direct the agents, and make one manual change yourself.',
+    sections: [
+      [
+        '## Local first',
+        '',
+        'Initialise Git locally and commit the running app with synthetic',
+        'data. GitHub is optional and only with explicit consent. Keep',
+        'conversations, resident details, backups and credentials out of',
+        'the repository, and inspect every diff before it lands.',
+      ].join('\n'),
+    ],
+    evidence: ['git-history'],
+    recap: 'A safe history you can explain beats a clever one you cannot.',
+  });
+}
+
+function testBody(): string {
+  return chapterBody({
+    chapterId: 'test-and-secure',
+    heading: 'Chapter 8 — Test and secure',
+    goal: 'Prove roles, duplicates, errors and costs behave — with the tests passing.',
+    sections: [
+      [
+        '## What to verify',
+        '',
+        '- A resident cannot read another resident’s complaint (server-side)',
+        '- A duplicate submission creates no duplicate complaint or expense',
+        '- The committee total equals the sum of its integer detail rows',
+        '- An illegal status transition is rejected with no data corruption',
+        '- No secret appears anywhere in the repository',
+      ].join('\n'),
+    ],
+    evidence: ['test-report'],
+    recap: 'Hidden buttons are not security; the server decides.',
+  });
+}
+
+function runBody(): string {
+  return chapterBody({
+    chapterId: 'run-or-deploy',
+    heading: 'Chapter 9 — Run or deploy',
+    goal: 'Run the app locally from the runbook; publish a pilot only with explicit approval.',
+    sections: [
+      [
+        '## Local route',
+        '',
+        'Start the local server, open the printed URL, and sign in as a',
+        'fictional role with synthetic data. The local route alone completes',
+        'this chapter and the mission is labelled completed (local).',
+        '',
+        '## Hosted route',
+        '',
+        'Only after explicit approval may you publish the hosted pilot.',
+        'Deployment creates accounts and resources, so it never happens as',
+        'a side effect, and the hosted completion carries its own distinct',
+        'label. If a deploy fails, the local project and evidence stay intact.',
+      ].join('\n'),
+    ],
+    evidence: ['runbook'],
+    recap: 'Runbook first, approval before anything leaves the machine.',
+  });
+}
+
+function operateBody(): string {
+  return chapterBody({
+    chapterId: 'operate',
+    heading: 'Chapter 10 — Operate',
+    goal: 'Prove the backup restores, handle a missed visit, and turn a new committee request into a follow-up change.',
+    sections: [
+      [
+        '## Restore, then operate',
+        '',
+        'Export with a checksum, restore into a fresh isolated store, and',
+        'verify counts and key workflows. Then work the operating loop: a',
+        'simulated missed visit, a new committee request as a follow-up',
+        'OpenSpec change, and a short reflection on what the records caught',
+        'that the chat never did.',
+      ].join('\n'),
+    ],
+    evidence: ['restore-evidence', 'reflection'],
+    recap: 'A backup you have restored is evidence; a backup you merely copied is a hope.',
+  });
 }
 
 const CHAPTER_FIXTURES: ChapterFixture[] = [
@@ -258,22 +566,34 @@ const CHAPTER_FIXTURES: ChapterFixture[] = [
     prerequisites: [],
     checks: ['learner-confirms'],
   },
-  { id: 'research', title: 'R&D', body: placeholderBody('Chapter 2 — R&D'), evidence: ['research-summary'], prerequisites: ['problem-discovery'], checks: ['learner-confirms'] },
-  { id: 'product-planning', title: 'Product planning', body: placeholderBody('Chapter 3 — Product planning'), evidence: ['requirements', 'role-matrix'], prerequisites: ['research'], checks: ['file-exists'] },
-  { id: 'specification', title: 'Specification', body: placeholderBody('Chapter 4 — Specification'), evidence: ['openspec-change'], prerequisites: ['product-planning'], checks: ['openspec-valid'] },
-  { id: 'design', title: 'Design', body: placeholderBody('Chapter 5 — Design'), evidence: ['design-files'], prerequisites: ['specification'], checks: ['file-exists'] },
-  { id: 'architecture-and-resources', title: 'Architecture and resources', body: placeholderBody('Chapter 6 — Architecture and resources'), evidence: ['decision-record'], prerequisites: ['design'], checks: ['file-exists'] },
-  { id: 'git-and-implementation', title: 'Git and implementation', body: placeholderBody('Chapter 7 — Git and implementation'), evidence: ['git-history'], prerequisites: ['architecture-and-resources'], checks: ['git-has-commit'] },
-  { id: 'test-and-secure', title: 'Test and secure', body: placeholderBody('Chapter 8 — Test and secure'), evidence: ['test-report'], prerequisites: ['git-and-implementation'], checks: ['tests-pass'] },
-  { id: 'run-or-deploy', title: 'Run or deploy', body: placeholderBody('Chapter 9 — Run or deploy'), evidence: ['runbook'], prerequisites: ['test-and-secure'], checks: ['file-exists'] },
-  { id: 'operate', title: 'Operate', body: placeholderBody('Chapter 10 — Operate'), evidence: ['restore-evidence', 'reflection'], prerequisites: ['run-or-deploy'], checks: ['learner-confirms'] },
+  { id: 'research', title: 'R&D', body: researchBody(), evidence: ['research-summary'], prerequisites: ['problem-discovery'], checks: ['learner-confirms'] },
+  { id: 'product-planning', title: 'Product planning', body: planningBody(), evidence: ['requirements', 'role-matrix'], prerequisites: ['research'], checks: ['file-exists'] },
+  { id: 'specification', title: 'Specification', body: specificationBody(), evidence: ['openspec-change'], prerequisites: ['product-planning'], checks: ['openspec-valid'] },
+  { id: 'design', title: 'Design', body: designBody(), evidence: ['design-files'], prerequisites: ['specification'], checks: ['file-exists'] },
+  { id: 'architecture-and-resources', title: 'Architecture and resources', body: architectureBody(), evidence: ['decision-record'], prerequisites: ['design'], checks: ['file-exists'] },
+  { id: 'git-and-implementation', title: 'Git and implementation', body: gitBody(), evidence: ['git-history'], prerequisites: ['architecture-and-resources'], checks: ['git-has-commit'] },
+  { id: 'test-and-secure', title: 'Test and secure', body: testBody(), evidence: ['test-report'], prerequisites: ['git-and-implementation'], checks: ['tests-pass'] },
+  { id: 'run-or-deploy', title: 'Run or deploy', body: runBody(), evidence: ['runbook'], prerequisites: ['test-and-secure'], checks: ['file-exists'] },
+  { id: 'operate', title: 'Operate', body: operateBody(), evidence: ['restore-evidence', 'reflection'], prerequisites: ['run-or-deploy'], checks: ['learner-confirms'] },
 ];
+
+/** Extra pack files beyond the chapters: the briefs and glossary (4.2/4.3). */
+function extraPackFiles(): Array<{ rel: string; body: string }> {
+  return [
+    ...APARTMENT_STAKEHOLDER_BRIEFS.map((b) => ({
+      rel: APARTMENT_BRIEF_FILES[b.id],
+      body: stakeholderBriefMarkdown(b),
+    })),
+    { rel: 'glossary.md', body: apartmentGlossaryMarkdown() },
+  ];
+}
 
 /**
  * Materialise the flagship pack into a fresh temporary directory and return
  * its path. The pack satisfies `loadMissionPack`: `mission.json` (schema 1)
- * plus one clean-text chapter file per chapter. Test/demo helper; the
- * production loader reads installed pack data unchanged.
+ * plus one clean-text chapter file per chapter, the three stakeholder
+ * brief files and the glossary. Test/demo helper; the production loader
+ * reads installed pack data unchanged.
  */
 export function buildApartmentFixturePack(): { packDir: string } {
   const packDir = join(mkdtempSync(join(tmpdir(), 'devweft-apartment-pack-')), 'apartment-maintenance-001');
@@ -308,6 +628,11 @@ export function buildApartmentFixturePack(): { packDir: string } {
   writeFileSync(join(packDir, 'mission.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   for (const chapter of CHAPTER_FIXTURES) {
     writeFileSync(join(packDir, 'chapters', `${chapter.id}.md`), chapter.body);
+  }
+  for (const file of extraPackFiles()) {
+    const abs = join(packDir, ...file.rel.split('/'));
+    mkdirSync(join(packDir, ...file.rel.split('/').slice(0, -1)), { recursive: true });
+    writeFileSync(abs, file.body);
   }
   return { packDir };
 }

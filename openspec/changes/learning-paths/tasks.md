@@ -24,9 +24,9 @@
 
 ## 4. Flagship pack content
 
-- [ ] 4.1 Synthetic story fixtures: group chat events (4B water pump, 7A lift, no-show technician, unfinished work, committee cost report)
-- [ ] 4.2 Stakeholder briefs: manager, resident, committee member
-- [ ] 4.3 Ten chapters with hints, glossary and local/hosted route text (design D3, D7)
+- [x] 4.1 Synthetic story fixtures: group chat events (4B water pump, 7A lift, no-show technician, unfinished work, committee cost report) — shipped via `apartment-maintenance-mission` task 2.1 (R-P05a): `packages/devweft/src/learning/apartment-fixtures.ts` + `apartment-fixtures.test.ts` (5 events in story order, discovery chapter loads through `loadMissionPack` offline, committee total 28149 exact); verified against the pack loader by R-P02ab, not rebuilt
+- [x] 4.2 Stakeholder briefs: manager, resident, committee member — `packages/devweft/src/learning/apartment-content.ts` (R-P02ab): D4 briefs for Tomasz Nowak (manager), Nadia Rahman (resident 4B) and Priya Nair (committee chair) matching the fixture directory, each with goals, pains, known facts, facts revealed only when asked, and bundled scripted interview answers; proven against the 2.1 interview seam with zero provider calls (`apartment-content.test.ts`)
+- [x] 4.3 Ten chapters with hints, glossary and local/hosted route text (design D3, D7) — `apartment-content.ts` + the pack builder in `apartment-fixtures.ts`: real chapter bodies for all ten D3 chapters (goal, evidence, graduated D5 hint ladder, recap; placeholders replaced), local/hosted route sections with the D7 reference path (SQLite local route, approval-gated hosted route, Drive backup-only, Sheets one-way export) in chapters 6 and 9, `briefs/{manager,resident,committee}.md` + top-level `glossary.md` shipped in every built pack; all ten chapters resolve through `loadMissionPack`/`chapterContentPath` (`apartment-content.test.ts`, 10 tests)
 
 ## 5. Surfaces
 

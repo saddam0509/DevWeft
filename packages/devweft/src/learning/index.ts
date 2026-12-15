@@ -93,6 +93,28 @@ export type {
   ApartmentFixturePack,
   FixtureActor,
 } from './apartment-fixtures.ts';
+// Flagship pack content (learning-paths tasks 4.2 + 4.3, DW-026; design
+// D3/D4/D7): stakeholder briefs, ten chapter bodies with the graduated
+// hint ladder, the glossary and the local/hosted route text. Data only;
+// the pack builder in apartment-fixtures.ts materialises these records.
+export {
+  APARTMENT_STAKEHOLDER_BRIEF_IDS,
+  APARTMENT_STAKEHOLDER_BRIEFS,
+  APARTMENT_HINT_RUNGS,
+  APARTMENT_CHAPTER_HINTS,
+  APARTMENT_GLOSSARY,
+  APARTMENT_BRIEF_FILES,
+  stakeholderBriefMarkdown,
+  apartmentGlossaryMarkdown,
+} from './apartment-content.ts';
+export type {
+  ApartmentStakeholderBriefId,
+  ApartmentStakeholderRole,
+  ApartmentStakeholderBrief,
+  ApartmentHintRung,
+  ApartmentChapterHints,
+  ApartmentGlossaryEntry,
+} from './apartment-content.ts';
 // Flagship reference solution (apartment-maintenance-mission task 2.2,
 // DW-026/DW-022; design D2/D3/D5): local server domain core over SQLite —
 // server-side role checks, lifecycle transitions, separate deadlines,

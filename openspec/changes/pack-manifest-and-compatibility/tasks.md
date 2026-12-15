@@ -44,7 +44,7 @@
 ## 4. Verification
 
 - [x] 4.1 `openspec validate pack-manifest-and-compatibility --strict` passes
-- [ ] 4.2 `openspec validate --all --strict` passes (archive-time gate per ADR-036)
+- [x] 4.2 `openspec validate --all --strict` passes (archive-time gate per ADR-036) — architect tail (2026-12-15): passes (69/69 pre-archive); code tasks 1.1–4.3 all integrated (`packs/manifest.ts`, `resolve.ts`, `semver.ts`, fixtures). **§0.1–0.5 stay unchecked on purpose:** OA-32 (`pack.json` freeze ADR), OA-36, OA-30/OA-34, OA-29/OA-31/OA-35, OA-33 remain open owner decisions — this archive records the implemented spec; R-Q02/R-Q03 builds wait on OA-32 and do not start from this archive.
 - [x] 4.3 Apply phase only: `npm run check` (boundaries + tests + typecheck) passes with the new
   `packs` tests green; record results here before requesting review
 

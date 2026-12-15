@@ -23,6 +23,8 @@ import {
   learnMissionSummary,
   learnMissionVerifyLines,
   learnPlaygroundPlainLines,
+  learnDebugLabPlainLines,
+  learnFailureLabPlainLines,
   tuiPlaygroundActionForKey,
   TUI_PLAYGROUND_ACTION_KEYS,
   moveLearnMissionSelection,
@@ -348,5 +350,64 @@ test('playground TUI surface: same authored text equivalents, seeded + fallback 
     { stepIndex: 1 },
   ).join('\n');
   assert.match(evil, /<script>alert\(1\)<\/script>/, 'authored text is shown as inert data, never parsed');
+  assert.doesNotMatch(evil, /\x1b\[/);
+});
+
+test('debug/failure lab TUI surface: seeded/simulated labels, reset + recovery state, no ANSI (task 5.2)', () => {
+  const debug = {
+    instanceId: 'inst-1',
+    defectId: 'duplicate-submit',
+    step: 'reproduced',
+    label: 'forged real incident',
+    snapshotSha256: 'abc123',
+    verified: false,
+    isolatedRootCause: null,
+    regression: { testId: 'reg-1', failedBefore: true, passedAfter: false },
+    missingEvidence: ['root-cause-isolated', 'fix-applied'],
+  };
+  const dlines = learnDebugLabPlainLines(debug, { reducedMotion: true }).join('\n');
+  assert.match(dlines, /▸ debug lab inst-1 \(duplicate-submit\)/);
+  assert.match(dlines, /seeded defect \(simulated\)/);
+  assert.doesNotMatch(dlines, /forged real incident/, 'standing provenance label wins over a forged record label');
+  assert.match(dlines, /step:reproduced/);
+  assert.match(dlines, /state: Reproduced/);
+  assert.match(dlines, /reset: Reset lab snapshot/);
+  assert.match(dlines, /lab copy only/);
+  assert.match(dlines, /recovery: Not verified/);
+  assert.match(dlines, /missing: root-cause-isolated/);
+  assert.doesNotMatch(dlines, /\x1b\[/, 'no ANSI escapes survive sanitisation');
+
+  const fault = {
+    instanceId: 'inst-2',
+    family: 'bad-release',
+    status: 'recovered',
+    snapshotSha256: 'def456',
+    verified: false,
+    recovery: null,
+    leak: { patternKind: 'synthetic-fake-secret', file: 'app.log', line: 3, rotationRecordId: null },
+    missingEvidence: ['rollback-verification hash check'],
+  };
+  const flines = learnFailureLabPlainLines(fault, { reducedMotion: true }).join('\n');
+  assert.match(flines, /▸ failure lab inst-2 \(bad-release\)/);
+  assert.match(flines, /simulated fault \(Failure Academy\)/);
+  assert.match(flines, /status:recovered/);
+  assert.match(flines, /state: Recovered — verification still to run/);
+  assert.match(flines, /reset: Reset lab snapshot/);
+  assert.match(flines, /recovery: Not verified/);
+  assert.match(flines, /app\.log:3/, 'leak location named by file/line, value never shown');
+  assert.doesNotMatch(flines, /\x1b\[/);
+  // Verified failure lab names its recovery verbatim.
+  const verified = learnFailureLabPlainLines(
+    { ...fault, status: 'verified', verified: true, recovery: { kind: 'rollback', check: 'rollback verified by hash' }, missingEvidence: [] },
+    { reducedMotion: true },
+  ).join('\n');
+  assert.match(verified, /recovery: Verified recovery \(rollback\)/);
+  assert.match(verified, /rollback verified by hash/);
+  // Malicious record text stays inert data.
+  const evil = learnFailureLabPlainLines(
+    { ...fault, family: '<script>alert(1)</script>' },
+    { reducedMotion: true },
+  ).join('\n');
+  assert.match(evil, /<script>alert\(1\)<\/script>/, 'record text is data, never parsed');
   assert.doesNotMatch(evil, /\x1b\[/);
 });

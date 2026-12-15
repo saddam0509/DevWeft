@@ -81,8 +81,12 @@ ADR-033, ADR-035, ADR-041.
 - [x] 5.1 Lab evidence wiring into the EvidenceStore and the R-P06 assessment view as
   seeded/simulated evidence with learner/AI/tool attribution; verify the seeded-evidence
   label scenario and the viewing-advances-nothing scenario
-- [ ] 5.2 Presentation through the existing Web UI Learn area and TUI mission view (ADR-041):
+- [x] 5.2 Presentation through the existing Web UI Learn area and TUI mission view (ADR-041):
   seeded/simulated labels, snapshot reset and recovery state; no new surface or route family
+  — `debug-surface.ts` canonical view-model + TUI/Web mirrors in the existing
+  Learn/mission seams (labelled rows, keyboard stops, live regions, reduced motion);
+  labels from provenance only, claimed recovery never verified; verified by
+  `debug-surface.test.ts`, `learn-mission.test.ts` (web + tui)
 
 - [x] 5.3 OA-33 runtime admission: Group A fetched only when a profile needs it and after
   the R-N19 licence gate (nothing fetched on a clean Essential install), Group B

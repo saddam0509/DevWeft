@@ -12,16 +12,22 @@
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import {
   CHAPTER_ACTION_LABELS,
+  DEBUG_LAB_SURFACE_LABEL,
+  FAILURE_LAB_SURFACE_LABEL,
   PLAYGROUND_ACTION_KEYS,
   PLAYGROUND_ACTION_LABELS,
   UNWIRED_SEAM_NOTES,
   chapterActions,
   chapterStateLabel,
+  debugLabSurfaceViewModel,
+  failureLabSurfaceViewModel,
   missionProgressSummary,
   nextChapterTitle,
   playgroundSurfaceViewModel,
   type MissionCatalogueEntry,
   type MissionChapterAction,
+  type MissionDebugLabView,
+  type MissionFailureLabView,
   type MissionMilestoneView,
   type MissionOutcome,
   type MissionPlaygroundAction,
@@ -140,6 +146,93 @@ function playgroundSurface(
   }
   return h('div', {
     key: 'playground', className: 'lm-playground',
+    'data-reduced-motion': view.reducedMotion ? 'true' : 'false',
+  }, children as ReactNode);
+}
+
+/**
+ * Debug/Failure lab surfaces (learning-debug-and-failure-labs task 5.2,
+ * DW-026; ADR-041): labelled rows inside the existing mission surface —
+ * no new route family. Seeded/simulated labels come from provenance in
+ * the view-model, every step/status stop is keyboard reachable
+ * (`tabIndex` 0) with its text equivalent, state is named in words
+ * (never colour alone), the live region announces without moving focus,
+ * reduced motion is honoured at the seam, and the snapshot-reset offer
+ * names its lab-only scope. The reset button dispatches only when the
+ * caller wires it; absent, the scope still reads in words.
+ */
+function debugLabSurface(
+  lab: MissionDebugLabView,
+  reducedMotion: boolean,
+  canWrite: boolean,
+  onLabReset: ((instanceId: string) => void) | undefined,
+): ReactElement {
+  const view = debugLabSurfaceViewModel(lab, reducedMotion);
+  const rows = view.steps.map((s) =>
+    h('li', { key: s.stepId, className: 'lm-debug-step', tabIndex: 0, 'data-step-id': s.stepId },
+      h('span', { className: 'lm-debug-step-label' }, `${s.label} `),
+      h('span', { className: 'kn-tag lm-debug-state' }, s.stateLabel),
+      h('p', { className: 'lm-debug-text ov-muted' }, s.textEquivalent)));
+  const children: ReactNode[] = [
+    h('h3', { key: 'h', className: 'kn-subhead' }, `Debug Lab ${view.instanceId}`),
+    h('p', { key: 'seed', className: 'ov-muted' }, view.seededLabel),
+    h('div', { key: 'ann', className: 'lm-debug-announce', role: 'status', 'aria-live': 'polite' }, view.announce),
+    h('ul', { key: 'steps', className: 'lm-debug-list' }, rows as ReactNode),
+    h('p', { key: 'rec', className: 'lm-debug-recovery ov-muted' },
+      view.recovery.verified
+        ? `Recovery: ${view.recovery.label}.`
+        : `Recovery: ${view.recovery.label} Missing evidence: ${view.recovery.missingEvidence.join(', ') || 'verification'}.`),
+    h('p', { key: 'scope', className: 'lm-debug-reset-scope ov-muted' }, view.reset.scope),
+  ];
+  if (onLabReset !== undefined) {
+    children.push(h('button', {
+      key: 'reset', type: 'button',
+      className: btnClass('secondary', 'lm-debug-reset-btn'),
+      disabled: !canWrite,
+      'aria-label': `${view.reset.label} for debug lab ${view.instanceId} (${DEBUG_LAB_SURFACE_LABEL})`,
+      onClick: () => onLabReset(view.instanceId),
+    }, view.reset.label));
+  }
+  return h('div', {
+    key: `debug:${view.instanceId}`, className: 'lm-debug-lab',
+    'data-reduced-motion': view.reducedMotion ? 'true' : 'false',
+  }, children as ReactNode);
+}
+
+function failureLabSurface(
+  lab: MissionFailureLabView,
+  reducedMotion: boolean,
+  canWrite: boolean,
+  onLabReset: ((instanceId: string) => void) | undefined,
+): ReactElement {
+  const view = failureLabSurfaceViewModel(lab, reducedMotion);
+  const rows = view.stops.map((s) =>
+    h('li', { key: s.stopId, className: 'lm-failure-stop', tabIndex: 0, 'data-step-id': s.stopId },
+      h('span', { className: 'lm-failure-stop-label' }, `${s.label} `),
+      h('span', { className: 'kn-tag lm-failure-state' }, s.stateLabel),
+      h('p', { className: 'lm-failure-text ov-muted' }, s.textEquivalent)));
+  const children: ReactNode[] = [
+    h('h3', { key: 'h', className: 'kn-subhead' }, `Failure Academy ${view.instanceId}`),
+    h('p', { key: 'sim', className: 'ov-muted' }, view.simulatedLabel),
+    h('div', { key: 'ann', className: 'lm-failure-announce', role: 'status', 'aria-live': 'polite' }, view.announce),
+    h('ul', { key: 'stops', className: 'lm-failure-list' }, rows as ReactNode),
+    h('p', { key: 'rec', className: 'lm-failure-recovery ov-muted' },
+      view.recovery.verified
+        ? `Recovery: ${view.recovery.label}.`
+        : `Recovery: ${view.recovery.label} Missing evidence: ${view.recovery.missingEvidence.join(', ') || 'recovery verification'}.`),
+    h('p', { key: 'scope', className: 'lm-failure-reset-scope ov-muted' }, view.reset.scope),
+  ];
+  if (onLabReset !== undefined) {
+    children.push(h('button', {
+      key: 'reset', type: 'button',
+      className: btnClass('secondary', 'lm-failure-reset-btn'),
+      disabled: !canWrite,
+      'aria-label': `${view.reset.label} for failure lab ${view.instanceId} (${FAILURE_LAB_SURFACE_LABEL})`,
+      onClick: () => onLabReset(view.instanceId),
+    }, view.reset.label));
+  }
+  return h('div', {
+    key: `failure:${view.instanceId}`, className: 'lm-failure-lab',
     'data-reduced-motion': view.reducedMotion ? 'true' : 'false',
   }, children as ReactNode);
 }
@@ -281,6 +374,14 @@ export interface MissionViewProps {
   fallbackRuntime?: string | null | undefined;
   /** Five-action control dispatch; absent renders no controls. */
   onPlaygroundAction?: ((action: MissionPlaygroundAction) => void) | undefined;
+  /** Settled debug-lab record to label on this surface (task 5.2);
+   *  absent renders no debug-lab surface. */
+  debugLab?: MissionDebugLabView | undefined;
+  /** Settled failure-lab record to label on this surface (task 5.2);
+   *  absent renders no failure-lab surface. */
+  failureLab?: MissionFailureLabView | undefined;
+  /** Lab snapshot-reset dispatch (task 5.2); absent renders no reset button. */
+  onLabReset?: ((instanceId: string) => void) | undefined;
   onReset?: (() => void) | undefined;
   onBack?: (() => void) | undefined;
   onRetry?: (() => void) | undefined;
@@ -288,7 +389,7 @@ export interface MissionViewProps {
 
 /** The mission surface: every chapter in pack order with its server state. */
 export function MissionView(props: MissionViewProps): ReactElement {
-  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, onPlaygroundAction, onReset, onBack, onRetry } = props;
+  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, onPlaygroundAction, debugLab, failureLab, onLabReset, onReset, onBack, onRetry } = props;
   const children: ReactNode[] = [
     h('h2', { key: 'h', id: 'mission-heading', className: 'page-title' }, mission.title),
     h('p', { key: 'id', className: 'ov-muted' }, `${mission.id} · ${mission.costLine}`),
@@ -380,6 +481,14 @@ export function MissionView(props: MissionViewProps): ReactElement {
         canWrite,
         onPlaygroundAction,
       ));
+    }
+
+    if (debugLab !== undefined) {
+      children.push(debugLabSurface(debugLab, reducedMotion === true, canWrite, onLabReset));
+    }
+
+    if (failureLab !== undefined) {
+      children.push(failureLabSurface(failureLab, reducedMotion === true, canWrite, onLabReset));
     }
 
     if (onReset !== undefined) {

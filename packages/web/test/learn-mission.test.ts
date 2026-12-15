@@ -22,8 +22,13 @@ import {
   PLAYGROUND_ACTION_KEYS,
   PLAYGROUND_ACTION_LABELS,
   retentionFlowViewModel,
+  debugLabSurfaceViewModel,
+  failureLabSurfaceViewModel,
+  nextDebugSurfaceFocus,
   type MissionMilestoneView,
   type MissionPlaygroundView,
+  type MissionDebugLabView,
+  type MissionFailureLabView,
   type MissionProgressSnapshotView,
 } from '../src/learn-mission.ts';
 
@@ -548,6 +553,124 @@ test('mission view renders the playground surface: focusable stops, text equival
   assert.match(html, /Reset \(r\)/);
   assert.match(html, /Observe \(o\)/);
   assert.match(html, /aria-label="Step playground/);
+});
+
+// --- Debug/Failure lab surface presentation (learning-debug-and-failure-labs 5.2) ---
+
+const DEBUG_LAB: MissionDebugLabView = {
+  instanceId: 'inst-1',
+  defectId: 'duplicate-submit',
+  step: 'reproduced',
+  snapshotSha256: 'abc123',
+  verified: false,
+  isolatedRootCause: null,
+  regression: { testId: 'reg-1', failedBefore: true, passedAfter: false },
+  missingEvidence: ['root-cause-isolated', 'fix-applied', 'regression-passed-after'],
+};
+
+const FAILURE_LAB: MissionFailureLabView = {
+  instanceId: 'inst-2',
+  family: 'bad-release',
+  status: 'recovered',
+  snapshotSha256: 'def456',
+  verified: false,
+  recovery: null,
+  leak: null,
+  missingEvidence: ['rollback-verification hash check (recovered bytes must hash to the pinned snapshot)'],
+};
+
+test('debug lab surface view-model: seeded label from provenance, step in words, reset + recovery state, reduced motion', () => {
+  const reduced = debugLabSurfaceViewModel(DEBUG_LAB, true);
+  assert.equal(reduced.label, 'seeded defect (simulated)');
+  assert.match(reduced.seededLabel, /seeded defect \(simulated\)/);
+  assert.match(reduced.seededLabel, /snapshot abc123/);
+  assert.equal(reduced.currentStepId, 'step:reproduced');
+  assert.equal(reduced.stateLabel, 'Reproduced');
+  assert.equal(reduced.reducedMotion, true);
+  assert.equal(reduced.motionDurationMs, 0);
+  assert.equal(reduced.reset.available, true);
+  assert.match(reduced.reset.scope, /lab copy only/);
+  assert.equal(reduced.recovery.verified, false);
+  assert.match(reduced.recovery.label, /Not verified/);
+  assert.deepEqual(reduced.recovery.missingEvidence, DEBUG_LAB.missingEvidence);
+  assert.match(reduced.announce, /Debug Lab inst-1/);
+  assert.match(reduced.announce, /seeded defect \(simulated\)/);
+  assert.match(reduced.announce, /root-cause-isolated/);
+  for (const step of reduced.steps) {
+    assert.equal(step.keyboardReachable, true, `${step.stepId} keyboard reachable`);
+    assert.ok(step.stateLabel.trim() !== '', `${step.stepId} state in words`);
+    assert.ok(step.textEquivalent.trim() !== '', `${step.stepId} text equivalent`);
+  }
+  assert.equal(nextDebugSurfaceFocus(reduced.focusOrder, 'step:reproduced', 1), 'step:isolated');
+  assert.equal(nextDebugSurfaceFocus(reduced.focusOrder, 'step:seeded', -1), 'step:seeded', 'clamped');
+  // Verified lab names the failed-before/passed-after order; a forged
+  // label never renders (standing provenance label wins).
+  const verified = debugLabSurfaceViewModel(
+    { ...DEBUG_LAB, step: 'regression-verified', verified: true, missingEvidence: [], label: 'real incident' as never },
+    false,
+  );
+  assert.equal(verified.label, 'seeded defect (simulated)');
+  assert.match(verified.recovery.label, /Verified/);
+  assert.match(verified.recovery.label, /failed.*seeded.*passed after/);
+  assert.equal(verified.motionDurationMs, 240);
+});
+
+test('failure lab surface view-model: simulated label, claimed recovery never verified, reset scope', () => {
+  const view = failureLabSurfaceViewModel(FAILURE_LAB, true);
+  assert.equal(view.label, 'simulated fault (Failure Academy)');
+  assert.match(view.simulatedLabel, /simulated fault/);
+  assert.match(view.simulatedLabel, /bad-release/);
+  assert.equal(view.currentStatusId, 'status:recovered');
+  assert.equal(view.stateLabel, 'Recovered — verification still to run');
+  assert.equal(view.recovery.verified, false);
+  assert.match(view.recovery.label, /Not verified/);
+  assert.match(view.reset.scope, /lab copy only/);
+  assert.match(view.announce, /Failure Academy inst-2/);
+  assert.match(view.announce, /rollback-verification/);
+  for (const stop of view.stops) {
+    assert.equal(stop.keyboardReachable, true, `${stop.stopId} keyboard reachable`);
+    assert.ok(stop.stateLabel.trim() !== '', `${stop.stopId} state in words`);
+  }
+  // Verified record names its recovery kind/check verbatim.
+  const verified = failureLabSurfaceViewModel(
+    { ...FAILURE_LAB, status: 'verified', verified: true, recovery: { kind: 'rollback', check: 'rollback verified by hash' }, missingEvidence: [] },
+    false,
+  );
+  assert.equal(verified.recovery.verified, true);
+  assert.match(verified.recovery.label, /Verified recovery \(rollback\)/);
+  assert.match(verified.recovery.label, /rollback verified by hash/);
+});
+
+test('mission view renders labelled debug + failure lab surfaces: focusable stops, live region, reset state; absent renders none', { skip: available ? false : SKIP_MSG }, async () => {
+  const base = {
+    mission: FLAGSHIP_MISSION, snapshot: SNAPSHOT, loading: false, canWrite: true,
+    onChapterAction: () => undefined, onReset: () => undefined, onBack: () => undefined, onRetry: () => undefined,
+  };
+  const html = await renderView('MissionView', {
+    ...base,
+    debugLab: DEBUG_LAB,
+    failureLab: FAILURE_LAB,
+    reducedMotion: true,
+    onLabReset: () => undefined,
+  });
+  assert.match(html, /Debug Lab inst-1/);
+  assert.match(html, /seeded defect \(simulated\)/);
+  assert.match(html, /data-step-id="step:reproduced"/);
+  assert.match(html, /Reproduced/);
+  assert.match(html, /Failure Academy inst-2/);
+  assert.match(html, /simulated fault \(Failure Academy\)/);
+  assert.match(html, /data-step-id="status:recovered"/);
+  assert.match(html, /Recovered — verification still to run/);
+  assert.match(html, /aria-live="polite"/, 'live regions announce without moving focus');
+  assert.match(html, /tabindex="0"/, 'lab stops are keyboard reachable');
+  assert.match(html, /data-reduced-motion="true"/);
+  assert.match(html, /Reset lab snapshot/, 'snapshot reset offered in words');
+  assert.match(html, /lab copy only/, 'reset scope named');
+  assert.match(html, /Not verified/, 'claimed recovery shown unverified');
+  // Absent labs render no lab surface.
+  const absent = await renderView('MissionView', base);
+  assert.doesNotMatch(absent, /Debug Lab inst-1/);
+  assert.doesNotMatch(absent, /Failure Academy inst-2/);
 });
 
 test('mission view without a playground renders no playground surface; malicious playground text stays inert', { skip: available ? false : SKIP_MSG }, async () => {

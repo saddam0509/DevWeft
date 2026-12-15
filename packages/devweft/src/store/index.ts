@@ -75,6 +75,10 @@ export type {
   StoredLearningInstancePrimitive,
   StoredLearningPrimitiveEvidence,
   UpsertLearningPrimitiveEvidenceInput,
+  // --- R-Q10a learning assessment records (migration 23) ---
+  InsertLearningAssessmentInput,
+  LearningRubricLevel,
+  StoredLearningAssessment,
   RecordSkillApprovalInput,
   RecordSkillScanRunInput,
   SaveCheckpointInput,

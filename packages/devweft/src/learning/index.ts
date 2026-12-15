@@ -1275,6 +1275,41 @@ export {
   nextMilestoneFocus,
   retentionFlowView,
 } from './milestones.ts';
+// Simulated upstream + licence gate (learning-collaboration-and-educator
+// tasks 2.1+2.2, DW-026/DW-023/DW-022; EDU-14; ADR-013/017/026/028/035;
+// design D2/D3): local-Git fixture loader over the hardened checkout
+// GitRunner seam (no network/credential; non-local remotes refused before
+// any git call), the SPDX/rules/AI-policy gate recorded before any branch
+// exists (unknown licence, unread rules and AI-forbidden plans refused
+// naming the missing fact), labelled simulated draft-review evidence, and
+// real-upstream posting refused with the outside-DevWeft steps named.
+export {
+  SIMULATED_CONTRIBUTION_LABEL,
+  UNKNOWN_LICENCE_LABEL,
+  MAINTAINER_AI_POLICIES,
+  DRAFT_REVIEW_VERDICTS,
+  normaliseLicenceSpdx,
+  createContributionPathway,
+  createMemoryContributionStore,
+  createJsonFileContributionStore,
+} from './contribution.ts';
+export type {
+  MaintainerAiPolicy,
+  DraftReviewVerdict,
+  ContributionRefusalReason,
+  ContributionOutcome,
+  FixtureIssue,
+  SimulatedUpstream,
+  LoadUpstreamInput,
+  ContributionGate,
+  RecordGateInput,
+  DraftReviewRecord,
+  RecordDraftReviewInput,
+  ContributionBranch,
+  ContributionStore,
+  ContributionPathway,
+  ContributionDeps,
+} from './contribution.ts';
 export type {
   MilestoneOriginKind,
   MilestoneOrigin,

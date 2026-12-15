@@ -605,3 +605,33 @@ export type {
   ExportManifestAttribution,
   ExportManifest,
 } from './attribution.ts';
+// Portfolio local export (learning-assessment-portfolio task 3.1, DW-023/
+// DW-022; ADR-022/026/035; design D5; QA-16): local Markdown+JSON bundle of
+// learner-selected artefacts only, after the pre-write review/redaction
+// step over the shared redactor. Detected secrets block the export and can
+// never be overridden; private source blocks per item by default and may
+// be overridden per item, recorded in the manifest. Unselected artefacts
+// are never read here; no network anywhere in the path.
+export {
+  PORTFOLIO_EXPORT_KIND,
+  PORTFOLIO_EXPORT_VERSION,
+  reviewPortfolioSelection,
+  createPortfolioExporter,
+} from './portfolio-export.ts';
+export type {
+  PortfolioExportItem,
+  PortfolioReviewFinding,
+  PortfolioBlockKind,
+  PortfolioReviewItem,
+  PortfolioReview,
+  PortfolioOverrideInput,
+  PortfolioOverrideRecord,
+  PortfolioManifestIncluded,
+  PortfolioManifestExcluded,
+  PortfolioExportManifest,
+  PortfolioExportRefusalReason,
+  PortfolioExportOutcome,
+  ExportPortfolioInput,
+  PortfolioExporterOptions,
+  PortfolioExporter,
+} from './portfolio-export.ts';

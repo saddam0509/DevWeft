@@ -8,7 +8,7 @@ Updated: 2026-12-15 | Stage: Phase U complete; website v2 mounted + Learn live; 
 - **Closed:** stray session `51bef185` killed → archived; worker `c88a3f94` confirmed dead. R-P04b worker `3978aee0`: finished, killed → archived after integration (worktree preserved until reconciled).
 - **Integrated wave 2 @ `d4bd05f` (pushed):** R-J06 mount `4af4dd6`, R-J07 M9 Learn `a29265d` (website:test 161/161; media §4 + quality §5 of website-v2-story remain), R-P01d companions loopback `775e5d6`, R-P02s learning-paths 1.1 loader `653294d`, R-Q01b pack-manifest 1.1+1.2+1.4 `d4bd05f`.
 - **Next wave (auto-dispatch, base `049e5dd`):** R-P02w learning presets 3.1 `ebcad10b`, R-P02x learning offline 2.4 `f0f7d7c6`, R-P03f research export 4.2 `937d4a21`, R-P01g companions evidence 3.3 `a59c6016`, R-Q01e pack permissions 2.3 `fbeb85cd`, R-J10 website quality 5.1 `83e940d5`. Workers stay on `omniroute/coding-free-fallback`.
-- **Integrated wave 5 @ `049e5dd` (pushed):** R-P06a `b59b51c`, R-P03e `783fecd`, R-P01f `2733373`, R-Q01d `049e5dd`.
+- **Integrated wave 5 @ `049e5dd` (pushed):** R-P06a `b59b51c`, R-P03e `783fecd`, R-P01f `2733373`, R-Q01d `049e5dd`. Wave-6 spawn kills (R-P02w/R-P03f) were watchdog footer bugs — fixed + relaunched (pid 3445479).
 
 > **Note on counts (IMPL-AUDIT-07):** Dated sections below are historical snapshots at their date/baseline, not current totals — historical numbers are preserved as written. Verified current on `docs/foundation` (2026-12-14 evening checkpoint): `openspec validate --all --strict` = **71 passed**. Rerun the checks for current test totals.
 

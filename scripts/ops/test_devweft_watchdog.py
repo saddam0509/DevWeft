@@ -5869,6 +5869,17 @@ class DispatchModelVerify(unittest.TestCase):
     def _screen(self, sid, text):
         (self.fixture / f"screen-{sid}.txt").write_text(text)
 
+    def test_footer_label_provider_suffix_in_separator_form(self):
+        # The R-P03f spawn kill 2026-12-15: separator form carried the
+        # provider suffix, so the correct label compared unequal and was
+        # killed as a mismatch. The provider token is dropped only when the
+        # remainder is exactly the expected label; wrong models keep theirs.
+        self.assertEqual(w.extract_footer_model_label(
+            "Build · Coding Free Fallback OmniRoute · 2s\n"), w.DISPATCH_MODEL_LABEL)
+        self.assertIn("Qwen3 4B Instruct",
+                      w.extract_footer_model_label(
+                          "Build · Qwen3 4B Instruct · 2s\n"))
+
     def test_footer_label_extraction(self):
         self.assertEqual(w.extract_footer_model_label(CORRECT_FOOTER_SCREEN),
                          w.DISPATCH_MODEL_LABEL)

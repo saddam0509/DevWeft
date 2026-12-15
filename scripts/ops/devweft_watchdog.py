@@ -94,7 +94,7 @@ DEFAULTS = {
     "dispatch_spacing_s": 180,    # minimum gap between automatic launches
     "stall_grace_s": 600,         # ended claim holder must be gone this long before revive
     "idle_release_s": 300,        # idle grace before a finished/no-claim worker is stopped
-    "model_verify_timeout_s": 60,  # bounded wait for a spawned worker's model label (R-N17)
+    "model_verify_timeout_s": 120,  # bounded wait for a spawned worker's model label (R-N17); footers have been seen settling >60s after spawn (R-P02w, 2026-12-15), still failing closed on persistent transient labels
     "worktrees_root": "~/Projects/DevWeft-worktrees",
     "limit_patterns": [r"hit your .*limit", r"usage limit", r"rate limit", r"limit reached",
                        r"quota (exceeded|exhausted)", r"hit your .*limit"],
@@ -1809,11 +1809,29 @@ def _is_transient_footer_label(label: str) -> bool:
     return label.startswith("No provider selected") or "(unavailable)" in label
 
 
+def _normalize_footer_label(text: str) -> str:
+    """Drop a trailing provider token only when the remainder is exactly the
+    expected label (e.g. "Coding Free Fallback OmniRoute" → "Coding Free
+    Fallback"). The free route's footer carries the provider name in both
+    the separator form and the end-of-line form; leaving it attached in the
+    separator form compared unequal and killed correctly-routed workers at
+    spawn (R-P03f, 2026-12-15). Any other label keeps its full text, so wrong
+    models still mismatch."""
+    if text == DISPATCH_MODEL_LABEL:
+        return text
+    if " " in text:
+        head = text.rsplit(None, 1)[0]
+        if head == DISPATCH_MODEL_LABEL:
+            return head
+    return text
+
+
 def extract_footer_model_label(screen_text: str | None) -> str | None:
     """Model label from the OpenCode footer lines only, else None.
 
     With a separator the model is the segment before it; without one the last
     token is the provider (e.g. "Coding Free Fallback OmniRoute") and is dropped.
+    Both forms are normalized the same way (see _normalize_footer_label).
     """
     if not screen_text:
         return None
@@ -1822,14 +1840,14 @@ def extract_footer_model_label(screen_text: str | None) -> str | None:
         stripped = line.strip().lstrip("┃| ").strip()
         m = _FOOTER_SEP_RE.match(stripped)
         if m:
-            candidates.append(m.group(1).strip())
+            candidates.append(_normalize_footer_label(m.group(1).strip()))
             continue
         m = _FOOTER_END_RE.match(stripped)
         if m:
             text = m.group(1).strip()
             if " " in text:
                 text = text.rsplit(None, 1)[0]
-            candidates.append(text)
+            candidates.append(_normalize_footer_label(text))
     return candidates[-1] if candidates else None
 
 

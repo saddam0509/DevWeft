@@ -1048,6 +1048,28 @@ export type {
   DebugLabOptions,
   DebugLab,
 } from './debug-lab.ts';
+// Debug Lab hint discipline per assistance level
+// (learning-debug-and-failure-labs task 2.2, DW-026/DW-021; EDU-05;
+// ADR-026/041; design D2/D5): the per-level hint ladder over the settled
+// assistance/mentor seams and the 2.1 lab lifecycle — `independent`
+// refuses generative asks before any model call (counting-fake proof)
+// and works on deterministic checks + scripted deterministic hints;
+// `challenge` withholds the walkthrough (and any root-cause reveal)
+// until an attempt is recorded.
+export {
+  DEBUG_LAB_PRIMITIVE_ID,
+  DEBUG_DETERMINISTIC_HINTS,
+  debugHintPolicyFor,
+  createDebugHints,
+} from './debug-hints.ts';
+export type {
+  DebugHintRefusalReason,
+  DebugHint,
+  DebugHintOutcome,
+  DebugHintOptions,
+  DebugHints,
+  DebugHintPolicy,
+} from './debug-hints.ts';
 // Milestone derivation (learning-retention-and-knowledge task 3.4 CORE,
 // DW-026/DW-022; EDU-23; AC-42/AC-31; ADR-026/022/041; design D8): a
 // derived read-only view over verified checkpoint evidence, linked

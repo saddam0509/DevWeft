@@ -55,6 +55,9 @@ export type {
   OverlayRow,
   OverlayRowInput,
   RecordAttemptInput,
+  // --- R-P04b free-resource catalogue (migration 20) ---
+  ResourceRecordUpdate,
+  StoredResourceRecord,
   RecordSkillApprovalInput,
   RecordSkillScanRunInput,
   SaveCheckpointInput,

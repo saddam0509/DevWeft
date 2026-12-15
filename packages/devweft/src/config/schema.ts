@@ -23,6 +23,7 @@ export type ConfigKey =
   | 'learning'
   | 'testCommand'
   | 'catalogueRefresh'
+  | 'resourceCatalogueRefresh'
   | 'gatewayBaseUrl'
   | 'executionBackend'
   | 'stallMinutes'
@@ -73,6 +74,10 @@ export const KEY_SPECS: readonly KeySpec[] = [
   // M2-08a: catalogue refresh is boolean with wider direction `true`
   // (false is tighter), so `false` is declared second in the order.
   { key: 'catalogueRefresh', kind: 'boolean', default: false, trust: { kind: 'order', order: ['true', 'false'] } },
+  // R-P04b (ADR-031/035; FR-06): free-resource catalogue refresh gate, same
+  // opt-in shape as catalogueRefresh. Wider direction is `true`, so `false`
+  // is second (tighter). A project file may never enable it silently.
+  { key: 'resourceCatalogueRefresh', kind: 'boolean', default: false, trust: { kind: 'order', order: ['true', 'false'] } },
   // M2-08a: gateway connection target. user-only: it names the loop stack's
   // own adapter, holds no credential, and a project file can never set it.
   { key: 'gatewayBaseUrl', kind: 'string', default: '', trust: { kind: 'user-only' } },

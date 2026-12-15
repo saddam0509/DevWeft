@@ -84,6 +84,9 @@ import type {
   StoredAgentRecord,
   StoredCustomModel,
   StoredProviderRecord,
+  // --- R-P04b free-resource catalogue (migration 20) ---
+  ResourceRecordUpdate,
+  StoredResourceRecord,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -588,6 +591,36 @@ const MIGRATION_19_SQL = `
 ALTER TABLE attempts ADD COLUMN agent_id TEXT;
 `;
 
+/**
+ * Schema version 20 (R-P04b free-resource-catalogue, ADR-017/021/031/035):
+ * non-secret project-resource evidence (brief §7 field list). Array fields
+ * are JSON text columns; booleans are 0/1/NULL. No credential column exists:
+ * secrets are refused at the port (resources validation) before insert.
+ */
+const MIGRATION_20_SQL = `
+CREATE TABLE resource_records (
+  resource_id TEXT PRIMARY KEY,
+  category TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  license_or_terms TEXT NOT NULL,
+  cost_class TEXT NOT NULL,
+  currency TEXT,
+  known_limits TEXT,
+  usage_status TEXT,
+  requires_card INTEGER CHECK (requires_card IN (0, 1)),
+  regions_json TEXT,
+  commercial_use INTEGER CHECK (commercial_use IN (0, 1)),
+  data_policy TEXT,
+  expires_at INTEGER,
+  last_verified_at INTEGER NOT NULL,
+  source_urls_json TEXT NOT NULL,
+  trust_state TEXT NOT NULL,
+  alternatives_json TEXT,
+  approval_scope TEXT
+) STRICT;
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -619,6 +652,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 18, sql: MIGRATION_18_SQL },
   // R-U02b: attempts.agent_id (migration 19).
   { version: 19, sql: MIGRATION_19_SQL },
+  // R-P04b free-resource catalogue: non-secret resource records (migration 20).
+  { version: 20, sql: MIGRATION_20_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -753,6 +788,28 @@ interface CatalogueSnapshotDbRow {
   model: string;
   entry_json: string;
   snapshot_at: number;
+}
+
+interface ResourceDbRow {
+  resource_id: string;
+  category: string;
+  provider: string;
+  plan: string;
+  license_or_terms: string;
+  cost_class: string;
+  currency: string | null;
+  known_limits: string | null;
+  usage_status: string | null;
+  requires_card: number | null;
+  regions_json: string | null;
+  commercial_use: number | null;
+  data_policy: string | null;
+  expires_at: number | null;
+  last_verified_at: number;
+  source_urls_json: string;
+  trust_state: string;
+  alternatives_json: string | null;
+  approval_scope: string | null;
 }
 
 interface OverlayDbRow {
@@ -1286,6 +1343,19 @@ export interface Store {
   catalogueMeta(key: string): string | null;
   /** Set one `catalogue_meta` value (upsert). */
   setCatalogueMeta(key: string, value: string): void;
+  // --- R-P04b free-resource catalogue (migration 20) ---
+  /** Insert one non-secret resource record; secrets/invalid cost classes are refused. */
+  insertResourceRecord(record: StoredResourceRecord): StoredResourceRecord;
+  /** One resource record by id, or `null`. */
+  getResourceRecord(resourceId: string): StoredResourceRecord | null;
+  /** Resource records in resource_id order. */
+  listResourceRecords(): StoredResourceRecord[];
+  /** Patch one resource record; omitted fields keep values, `null` clears. */
+  updateResourceRecord(resourceId: string, input: ResourceRecordUpdate): StoredResourceRecord;
+  /** Delete one resource record; `true` when a row existed. */
+  deleteResourceRecord(resourceId: string): boolean;
+  /** Atomically replace the whole set; any refusal leaves previous rows untouched. */
+  replaceResourceRecords(records: readonly StoredResourceRecord[]): void;
   /**
    * Insert one skill intake row in `quarantined` status (M3-03, migration 7,
    * ADR-024). Throws `StoreError` on a blank id/path/name.
@@ -1468,6 +1538,62 @@ function toAccount(row: AccountDbRow): StoredAccount {
     provider: row.provider,
     signedIn: row.signed_in === 1,
     signedInAt: row.signed_in_at,
+  };
+}
+
+const RESOURCE_COST_CLASSES: readonly string[] = [
+  'local/open-source', 'free tier', 'trial/credits', 'already-owned subscription',
+  'metered/paid', 'unknown', 'unavailable',
+];
+const RESOURCE_SECRET_RE = /(api[_-]?key|secret|token|password|passwd|credential|private[_-]?key|access[_-]?key|auth[_-]?token|bearer)/i;
+const RESOURCE_SECRET_VALUE_RE = /(password\s*=|Bearer\s+\S{8,}|sk-[A-Za-z0-9]|ghp_[A-Za-z0-9]|AKIA[0-9A-Z]{12,})/;
+
+/** Refuse secret-like material at the Store port (R-P04b, D3): records are non-secret only. */
+function assertResourceRecordClean(record: unknown): void {
+  if (typeof record !== 'object' || record === null) throw new StoreError('resource record must be an object');
+  const obj = record as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (RESOURCE_SECRET_RE.test(key)) {
+      throw new StoreError(`insertResourceRecord: secret field refused in resource record: ${key}`);
+    }
+  }
+  const visit = (value: unknown): void => {
+    if (typeof value === 'string' && RESOURCE_SECRET_VALUE_RE.test(value)) {
+      throw new StoreError('insertResourceRecord: secret value refused in resource record');
+    }
+    if (Array.isArray(value)) value.forEach(visit);
+  };
+  Object.values(obj).forEach(visit);
+  const r = record as StoredResourceRecord;
+  if (!RESOURCE_COST_CLASSES.includes(r.cost_class)) {
+    throw new StoreError(`insertResourceRecord: invalid cost_class "${String(r.cost_class)}"`);
+  }
+  if (typeof r.last_verified_at !== 'number' || r.last_verified_at < 0) {
+    throw new StoreError('insertResourceRecord: last_verified_at must be a non-negative epoch-ms number');
+  }
+}
+
+function toResourceRecord(row: ResourceDbRow): StoredResourceRecord {
+  return {
+    resource_id: row.resource_id,
+    category: row.category,
+    provider: row.provider,
+    plan: row.plan,
+    license_or_terms: row.license_or_terms,
+    cost_class: row.cost_class,
+    currency: row.currency,
+    known_limits: row.known_limits,
+    usage_status: row.usage_status,
+    requires_card: row.requires_card === null ? null : row.requires_card === 1,
+    regions: row.regions_json === null ? null : (JSON.parse(row.regions_json) as string[]),
+    commercial_use: row.commercial_use === null ? null : row.commercial_use === 1,
+    data_policy: row.data_policy,
+    expires_at: row.expires_at,
+    last_verified_at: row.last_verified_at,
+    source_urls: JSON.parse(row.source_urls_json) as string[],
+    trust_state: row.trust_state,
+    alternatives: row.alternatives_json === null ? null : (JSON.parse(row.alternatives_json) as string[]),
+    approval_scope: row.approval_scope,
   };
 }
 
@@ -3391,6 +3517,121 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       };
       if (db.isTransaction) { set(); return; }
       withTransaction(set);
+    },
+
+    // --- R-P04b free-resource catalogue (migration 20) ---
+
+    insertResourceRecord(record: StoredResourceRecord): StoredResourceRecord {
+      assertOpen();
+      assertResourceRecordClean(record);
+      const apply = (): StoredResourceRecord => {
+        const existing = db.prepare('SELECT resource_id FROM resource_records WHERE resource_id = ?').get(record.resource_id);
+        if (existing !== undefined) {
+          throw new StoreError(`insertResourceRecord: duplicate resource_id "${record.resource_id}" already exists`);
+        }
+        db.prepare(
+          `INSERT INTO resource_records(resource_id, category, provider, plan, license_or_terms, cost_class, currency, known_limits, usage_status, requires_card, regions_json, commercial_use, data_policy, expires_at, last_verified_at, source_urls_json, trust_state, alternatives_json, approval_scope)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          record.resource_id, record.category, record.provider, record.plan, record.license_or_terms,
+          record.cost_class, record.currency ?? null, record.known_limits ?? null, record.usage_status ?? null,
+          record.requires_card === null || record.requires_card === undefined ? null : record.requires_card ? 1 : 0,
+          record.regions ? JSON.stringify(record.regions) : null,
+          record.commercial_use === null || record.commercial_use === undefined ? null : record.commercial_use ? 1 : 0,
+          record.data_policy ?? null, record.expires_at ?? null, record.last_verified_at,
+          JSON.stringify(record.source_urls ?? []), record.trust_state,
+          record.alternatives ? JSON.stringify(record.alternatives) : null, record.approval_scope ?? null,
+        );
+        const row = db.prepare('SELECT * FROM resource_records WHERE resource_id = ?').get(record.resource_id) as unknown as ResourceDbRow;
+        return toResourceRecord(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getResourceRecord(resourceId: string): StoredResourceRecord | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM resource_records WHERE resource_id = ?').get(resourceId) as ResourceDbRow | undefined;
+      return row ? toResourceRecord(row) : null;
+    },
+
+    listResourceRecords(): StoredResourceRecord[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM resource_records ORDER BY resource_id').all() as unknown as ResourceDbRow[];
+      return rows.map(toResourceRecord);
+    },
+
+    updateResourceRecord(resourceId: string, input: ResourceRecordUpdate): StoredResourceRecord {
+      assertOpen();
+      const apply = (): StoredResourceRecord => {
+        const existing = db.prepare('SELECT * FROM resource_records WHERE resource_id = ?').get(resourceId) as ResourceDbRow | undefined;
+        if (!existing) throw new StoreError(`updateResourceRecord: unknown resource record "${resourceId}"`);
+        assertResourceRecordClean({ ...toResourceRecord(existing), ...input });
+        const merged: StoredResourceRecord = { ...toResourceRecord(existing), ...input, resource_id: resourceId };
+        const sets: string[] = [];
+        const values: SQLInputValue[] = [];
+        const set = (col: string, value: SQLInputValue): void => { sets.push(`${col} = ?`); values.push(value); };
+        if (input.category !== undefined) set('category', input.category);
+        if (input.provider !== undefined) set('provider', input.provider);
+        if (input.plan !== undefined) set('plan', input.plan);
+        if (input.license_or_terms !== undefined) set('license_or_terms', input.license_or_terms);
+        if (input.cost_class !== undefined) set('cost_class', input.cost_class);
+        if (input.currency !== undefined) set('currency', input.currency);
+        if (input.known_limits !== undefined) set('known_limits', input.known_limits);
+        if (input.usage_status !== undefined) set('usage_status', input.usage_status);
+        if (input.requires_card !== undefined) set('requires_card', input.requires_card === null ? null : input.requires_card ? 1 : 0);
+        if (input.regions !== undefined) set('regions_json', input.regions === null ? null : JSON.stringify(input.regions));
+        if (input.commercial_use !== undefined) set('commercial_use', input.commercial_use === null ? null : input.commercial_use ? 1 : 0);
+        if (input.data_policy !== undefined) set('data_policy', input.data_policy);
+        if (input.expires_at !== undefined) set('expires_at', input.expires_at);
+        if (input.last_verified_at !== undefined) set('last_verified_at', input.last_verified_at);
+        if (input.source_urls !== undefined) set('source_urls_json', JSON.stringify(input.source_urls));
+        if (input.trust_state !== undefined) set('trust_state', input.trust_state);
+        if (input.alternatives !== undefined) set('alternatives_json', input.alternatives === null ? null : JSON.stringify(input.alternatives));
+        if (input.approval_scope !== undefined) set('approval_scope', input.approval_scope);
+        if (sets.length > 0) db.prepare(`UPDATE resource_records SET ${sets.join(', ')} WHERE resource_id = ?`).run(...values, resourceId);
+        void merged;
+        const row = db.prepare('SELECT * FROM resource_records WHERE resource_id = ?').get(resourceId) as unknown as ResourceDbRow;
+        return toResourceRecord(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    deleteResourceRecord(resourceId: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        const info = db.prepare('DELETE FROM resource_records WHERE resource_id = ?').run(resourceId);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    replaceResourceRecords(records: readonly StoredResourceRecord[]): void {
+      assertOpen();
+      for (const record of records) assertResourceRecordClean(record);
+      const replace = (): void => {
+        db.exec('DELETE FROM resource_records');
+        const insert = db.prepare(
+          `INSERT INTO resource_records(resource_id, category, provider, plan, license_or_terms, cost_class, currency, known_limits, usage_status, requires_card, regions_json, commercial_use, data_policy, expires_at, last_verified_at, source_urls_json, trust_state, alternatives_json, approval_scope)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const record of records) {
+          insert.run(
+            record.resource_id, record.category, record.provider, record.plan, record.license_or_terms,
+            record.cost_class, record.currency ?? null, record.known_limits ?? null, record.usage_status ?? null,
+            record.requires_card === null || record.requires_card === undefined ? null : record.requires_card ? 1 : 0,
+            record.regions ? JSON.stringify(record.regions) : null,
+            record.commercial_use === null || record.commercial_use === undefined ? null : record.commercial_use ? 1 : 0,
+            record.data_policy ?? null, record.expires_at ?? null, record.last_verified_at,
+            JSON.stringify(record.source_urls ?? []), record.trust_state,
+            record.alternatives ? JSON.stringify(record.alternatives) : null, record.approval_scope ?? null,
+          );
+        }
+      };
+      if (db.isTransaction) { replace(); return; }
+      withTransaction(replace);
     },
 
     insertSkillIntake(input: InsertSkillIntakeInput): void {

@@ -16,6 +16,7 @@ import { DEFAULT_LEADERSHIP_MIN_HOLD_MS, DEFAULT_LEADERSHIP_TTL_MS } from '../st
 import type { Store, StoredAccount, StoredEvent, StoredSkillIntake, StoredVaultKey } from '../store/index.ts';
 import { NOTE_MAX_CHARS, cleanNoteText, listTaskNotes } from '../controller/index.ts';
 import { catalogueStatus } from '../catalogue/index.ts';
+import { listResourceCatalogue, resourceCatalogueStatus } from '../resources/index.ts';
 import { skillPathsFor, verdictFor } from '../skills/index.ts';
 import type { SkillPathPlatform } from '../skills/index.ts';
 import { describeForApproval } from '../plugins/index.ts';
@@ -441,7 +442,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link';
 }
 
 const ROUTES: readonly Route[] = [
@@ -480,6 +481,11 @@ const ROUTES: readonly Route[] = [
   // Opt-in catalogue refresh (ADR-017 single writer, M2-01 correction): a
   // write, so `local` scope; delegated to the handler serve supplies.
   { method: 'POST', segments: ['v1', 'catalogue', 'refresh'], scope: 'local', kind: 'catalogue-refresh' },
+  // Free-resource catalogue (R-P04b, ADR-017/021/031/035): read-only list
+  // (read scope, no credentials) + opt-in refresh (local scope, controller-
+  // mediated via the command handler).
+  { method: 'GET', segments: ['v1', 'resources'], scope: 'read', kind: 'resources' },
+  { method: 'POST', segments: ['v1', 'resources', 'refresh'], scope: 'local', kind: 'resources-refresh' },
   { method: 'POST', segments: ['v1', 'tasks'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
   // R-H13 owner steering note (local scope; same admit() Origin/CSRF gate as
@@ -3095,6 +3101,21 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             return;
           }
           case 'catalogue-refresh': {
+            await handleCommand(req, res, url.pathname, principal, scopes);
+            return;
+          }
+          case 'resources': {
+            const status = resourceCatalogueStatus(internals.store);
+            if (status.status === 'catalogue_missing') {
+              writeEnvelope(res, 404, 'catalogue_missing', errorMessageFor('catalogue_missing'), redactor);
+              return;
+            }
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
+            writeJson(res, 200, paginate(listResourceCatalogue(internals.store), page.limit, page.offset), redactor);
+            return;
+          }
+          case 'resources-refresh': {
             await handleCommand(req, res, url.pathname, principal, scopes);
             return;
           }

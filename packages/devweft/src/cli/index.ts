@@ -30,6 +30,7 @@ import { runProjectCommand } from './project.ts';
 import { runPluginCommand } from './plugin.ts';
 import { runOnboardCommand } from './onboard.ts';
 import { runCatalogueCommand, runCatalogueRefresh } from './catalogue.ts';
+import { runResourceList, runResourceRefresh } from './resources.ts';
 import { runDeviceCommand } from './device.ts';
 import { runLearnCommand } from './learn.ts';
 import { runQuotaCommand } from './quota.ts';
@@ -78,6 +79,7 @@ Commands:
   provider list|show [p]     read-only catalogue providers
   model list [--provider p]  read-only catalogue models
   catalogue refresh          opt-in catalogue refresh (off by default)
+  resource list|refresh     read-only free-resource catalogue; refresh is opt-in (off by default)
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
@@ -158,6 +160,7 @@ const COMMAND_USAGE: Record<string, string> = {
   provider: 'Usage: devweft provider list|show [provider]\n  Read-only catalogue providers.',
   model: 'Usage: devweft model list [--provider <p>]\n  Read-only catalogue models.',
   catalogue: 'Usage: devweft catalogue refresh\n  Opt-in catalogue refresh (off by default).',
+  resource: 'Usage: devweft resource list|refresh\n  Read-only free-resource catalogue; refresh is opt-in (off by default).',
   approve: 'Usage: devweft approve <gate-id>\n  Approve a gated action.',
   about: 'Usage: devweft about --licences\n  Third-party notices (name, version, licence).',
   ui: 'Usage: devweft ui\n  Print a fresh one-time web UI bootstrap URL.',
@@ -779,6 +782,16 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       const sub = args[0] ?? '';
       if (sub !== 'refresh') return { code: subUsage(io, 'catalogue', 'refresh') };
       const code = await runCatalogueRefresh({ roots, json, host, port }, io);
+      return { code };
+    }
+    case 'resource': {
+      const sub = args[0] ?? '';
+      if (sub === 'list') {
+        const code = await runResourceList({ roots, json, host, port }, io);
+        return { code };
+      }
+      if (sub !== 'refresh') return { code: subUsage(io, 'resource', 'list|refresh') };
+      const code = await runResourceRefresh({ roots, json, host, port }, io);
       return { code };
     }
     case 'approve': {

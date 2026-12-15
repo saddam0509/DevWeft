@@ -9,7 +9,15 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { ResearchImportResult, ResearchLabels, ResearchVerificationState, ResearchVerifyResult } from './types.ts';
+import type {
+  LinkedArtefact,
+  ResearchImportResult,
+  ResearchLabels,
+  ResearchLinkResult,
+  ResearchLinkTarget,
+  ResearchVerificationState,
+  ResearchVerifyResult,
+} from './types.ts';
 import { classifyPath, isSecretPath } from './classify.ts';
 import { MAX_FILE_BYTES } from './sync.ts';
 
@@ -385,6 +393,138 @@ export function researchLabelsFor(db: DatabaseSync, path: string): ResearchLabel
   } catch {
     return null;
   }
+}
+
+/** The exact-address shape every artefact link must name (3.3): a lowercase SHA-256 hex hash. */
+const ARTEFACT_HASH_RE = /^[0-9a-f]{64}$/;
+
+/**
+ * Normalise a link target to its stored identity, or null when the target
+ * is malformed (3.3): the kind must be one of the closed set and every id
+ * must be a non-blank string. Chapter targets name both mission and
+ * chapter, so a chapter id alone never matches across missions.
+ */
+export function researchLinkTargetKey(
+  target: ResearchLinkTarget,
+): { kind: string; targetId: string; missionId: string | null; chapterId: string | null } | null {
+  if (target === null || typeof target !== 'object') return null;
+  const t = target as { kind?: unknown; taskId?: unknown; requirementId?: unknown; missionId?: unknown; chapterId?: unknown };
+  const blank = (v: unknown): boolean => typeof v !== 'string' || v.trim() === '';
+  if (t.kind === 'task') {
+    if (blank(t.taskId)) return null;
+    return { kind: 'task', targetId: (t.taskId as string).trim(), missionId: null, chapterId: null };
+  }
+  if (t.kind === 'requirement') {
+    if (blank(t.requirementId)) return null;
+    return { kind: 'requirement', targetId: (t.requirementId as string).trim(), missionId: null, chapterId: null };
+  }
+  if (t.kind === 'chapter') {
+    if (blank(t.missionId) || blank(t.chapterId)) return null;
+    return {
+      kind: 'chapter',
+      targetId: (t.chapterId as string).trim(),
+      missionId: (t.missionId as string).trim(),
+      chapterId: (t.chapterId as string).trim(),
+    };
+  }
+  return null;
+}
+
+/**
+ * Link one stored artefact to a task, requirement or mission chapter by
+ * its exact content hash (project-research-artifacts 3.3, D6). Exact-hash
+ * addressing only: a malformed hash (paths are not addresses), an unknown
+ * target shape, or a hash with no version recorded in this project is
+ * refused and creates no link — so a link names the version it cites and
+ * never silently follows a newer import of the same name. The same
+ * (hash, target) link recorded twice is idempotent.
+ */
+export function linkResearchArtefact(
+  db: DatabaseSync,
+  hash: string,
+  target: ResearchLinkTarget,
+): ResearchLinkResult {
+  if (typeof hash !== 'string' || !ARTEFACT_HASH_RE.test(hash)) {
+    return { ok: false, reason: 'artefact links name an exact content hash (64 lowercase hex characters)' };
+  }
+  const key = researchLinkTargetKey(target);
+  if (key === null) {
+    return { ok: false, reason: 'link target must be a task, requirement or mission chapter with non-blank ids' };
+  }
+  const row = db.prepare('SELECT hash FROM research WHERE hash = ? LIMIT 1').get(hash) as { hash: string } | undefined;
+  if (row === undefined) {
+    return { ok: false, reason: 'unknown artefact hash: no version of this hash is recorded in this project' };
+  }
+  db.prepare(
+    'INSERT INTO research_links(hash, kind, target_id, mission_id, chapter_id) VALUES(?, ?, ?, ?, ?) ' +
+      'ON CONFLICT(hash, kind, target_id, mission_id, chapter_id) DO NOTHING',
+  ).run(hash, key.kind, key.targetId, key.missionId, key.chapterId);
+  return { ok: true, hash };
+}
+
+/**
+ * List exactly the artefacts linked to one target (project-research-
+ * artifacts 3.3): each entry names the cited version's exact hash, path,
+ * licence and current verification state with its provenance labels. An
+ * artefact that exists but was never linked to this target is not listed;
+ * a malformed target lists nothing. Link rows whose artefact bytes were
+ * removed from the store are dropped from the listing — they cannot be
+ * verified as the cited version.
+ */
+export function listLinkedArtefacts(
+  db: DatabaseSync,
+  artefactDir: string,
+  target: ResearchLinkTarget,
+): LinkedArtefact[] {
+  const key = researchLinkTargetKey(target);
+  if (key === null) return [];
+  const rows = db
+    .prepare(
+      'SELECT l.hash AS hash, r.path AS path, r.labels AS labels FROM research_links l ' +
+        'JOIN research r ON r.hash = l.hash ' +
+        'WHERE l.kind = ? AND l.target_id = ? AND l.mission_id IS ? AND l.chapter_id IS ? ' +
+        'ORDER BY l.rowid ASC',
+    )
+    .all(key.kind, key.targetId, key.missionId, key.chapterId) as unknown as Array<{
+    hash: string;
+    path: string;
+    labels: string;
+  }>;
+  const out: LinkedArtefact[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (seen.has(row.hash)) continue;
+    seen.add(row.hash);
+    let labels: ResearchLabels | null = null;
+    try {
+      const parsed = JSON.parse(row.labels) as ResearchLabels;
+      labels = parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      labels = null;
+    }
+    if (labels === null) continue;
+    // Only versions whose stored bytes still hash to the cited hash may be
+    // listed as the evidence a chapter relied on.
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(join(artefactDir, row.hash)) as Buffer;
+    } catch {
+      continue;
+    }
+    if (createHash('sha256').update(bytes).digest('hex') !== row.hash) continue;
+    const entry: LinkedArtefact = {
+      hash: row.hash,
+      path: row.path,
+      version: row.hash,
+      verification: labels.verification,
+      labels,
+    };
+    if (typeof labels.licence === 'string' && labels.licence.trim() !== '') {
+      entry.licence = labels.licence.trim();
+    }
+    out.push(entry);
+  }
+  return out;
 }
 
 /**

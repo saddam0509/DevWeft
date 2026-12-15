@@ -19,6 +19,37 @@ export interface KnowledgeSearchResult {
 /** Closed verification states for an imported artefact (project-research-artifacts D3). */
 export type ResearchVerificationState = 'unverified' | 'learner-verified' | 'tool-verified';
 
+/**
+ * A target an artefact can be linked to by exact version/hash
+ * (project-research-artifacts 3.3, D6): a task, a requirement, or a
+ * mission chapter. The discriminated union is closed — anything else is
+ * refused at the port boundary, never stored.
+ */
+export type ResearchLinkTarget =
+  | { kind: 'task'; taskId: string }
+  | { kind: 'requirement'; requirementId: string }
+  | { kind: 'chapter'; missionId: string; chapterId: string };
+
+/** Result of one artefact-link attempt (project-research-artifacts 3.3). */
+export type ResearchLinkResult = { ok: true; hash: string } | { ok: false; reason: string };
+
+/**
+ * One linked artefact as listed for its target (project-research-artifacts
+ * 3.3): exact version (= content hash), licence and verification state,
+ * with the full provenance labels of the cited version.
+ */
+export interface LinkedArtefact {
+  hash: string;
+  /** The path the cited version was imported from. */
+  path: string;
+  /** Exact artefact version; always the content hash it is addressed by. */
+  version: string;
+  /** Licence of the cited version (present on imports made under 3.1+). */
+  licence?: string;
+  verification: ResearchVerificationState;
+  labels: ResearchLabels;
+}
+
 /** Provenance labels every research import records (project-research-artifacts D3, D5). */
 export interface ResearchLabels {
   source: string;
@@ -128,6 +159,23 @@ export interface KnowledgeIndex {
    * `tool-verified` claim without the `checkId` that ran.
    */
   setVerification(input: { projectId: string; path: string; verification: string; checkId?: string }): boolean;
+  /**
+   * Link one stored research artefact to a task, requirement or mission
+   * chapter by its exact content hash (project-research-artifacts 3.3;
+   * DW-013, DW-026; ADR-025, ADR-026; DX-05). Exact-hash addressing only:
+   * paths, malformed hashes and hashes not recorded in this project are
+   * refused and create no link, so a link never silently follows a newer
+   * import of the same name. Idempotent per (hash, target).
+   */
+  linkArtefact(input: { projectId: string; hash: string; target: ResearchLinkTarget }): ResearchLinkResult;
+  /**
+   * List exactly the artefacts linked to one target, each with its exact
+   * version, hash, licence and verification state (project-research-
+   * artifacts 3.3). An artefact that exists in the project but was never
+   * linked to the target is never listed; unknown projects and invalid
+   * targets list nothing.
+   */
+  artefactsFor(input: { projectId: string; target: ResearchLinkTarget }): LinkedArtefact[];
   /** Close every open index file. Idempotent. */
   close(): void;
 }

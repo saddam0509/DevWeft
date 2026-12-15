@@ -1048,6 +1048,44 @@ export type {
   DebugLabOptions,
   DebugLab,
 } from './debug-lab.ts';
+// Architecture Lab topology model + validator
+// (learning-debug-and-failure-labs tasks 3.1/3.2, DW-026/DW-025; EDU-07;
+// AC-27; ADR-026/041; design D4): topology documents (components,
+// connectors, constraints, workload assumptions), variant/decision
+// records, the measured-or-labelled figure rule, and the deterministic
+// total structure validator (bounded acyclic graph, assumptions present,
+// per-figure basis) with field-path refusals. Data only; never executed.
+export {
+  MAX_TOPOLOGY_COMPONENTS,
+  MAX_TOPOLOGY_CONNECTORS,
+  TOPOLOGY_COST_CLASSES,
+  TOPOLOGY_CONSTRAINT_KINDS,
+  TOPOLOGY_FIGURE_KINDS,
+  TOPOLOGY_FIGURE_BASES,
+  createArchitectureLab,
+  validateTopologyDocument,
+  validateTopologyVariant,
+  validateTopologyFigure,
+} from './architecture-lab.ts';
+export type {
+  TopologyRefusalReason,
+  TopologyIssue,
+  TopologyValidation,
+  WorkloadAssumptions,
+  TopologyComponent,
+  TopologyConnector,
+  TopologyCostClass,
+  TopologyConstraintKind,
+  TopologyConstraint,
+  TopologyDocument,
+  TopologyEdit,
+  TopologyFigureKind,
+  TopologyFigureBasis,
+  TopologyFigure,
+  TopologyDecision,
+  TopologyVariant,
+  ArchitectureLab,
+} from './architecture-lab.ts';
 // Milestone derivation (learning-retention-and-knowledge task 3.4 CORE,
 // DW-026/DW-022; EDU-23; AC-42/AC-31; ADR-026/022/041; design D8): a
 // derived read-only view over verified checkpoint evidence, linked

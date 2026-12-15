@@ -68,10 +68,22 @@ ADR-021, ADR-022, ADR-028, ADR-041 (relies on ADR-026, ADR-035 as implemented).
   progress and never touches sandbox/spend/permissions; `independent` makes zero
   provider calls while deterministic checks run; verify tests with a counting fake
   model (AC-29 scenario and the level-switch scenario)
-- [ ] 3.2 Mentor/persona wiring on the settled `learning-paths` contract: eligible-only
+- [x] 3.2 Mentor/persona wiring on the settled `learning-paths` contract: eligible-only
   inference, labelled scripted fallback, quota pause at checkpoint with deterministic
   continuation and no paid fallback; verify AC-20 and scripted-persona scenarios with
-  no-inference fakes
+  no-inference fakes (R-Q04e, 76003de3: `mentor-wiring.ts` — `createPersonaWiring`
+  over one injected generate seam: first `eligible()` candidate only, paid/limit-paused
+  never called, provider rejection pauses with the labelled `scripted-persona`
+  fallback and no second route; persona = authored scripted dialogue (normalised
+  match, zero calls) or the shared mentor under a persona brief, `proposalOnly`,
+  no agent/routing surface; mentor hints reuse the settled `createMentor` ladder
+  with `servedBy: model|scripted-fallback`; `mentorPausedAtCheckpoint` snapshots
+  the instance checkpoint read-only (row byte-identical after pause) with
+  evidence-derived continuation. 13 tests in `mentor-wiring.test.ts` with
+  counting fakes: AC-20 quota pause (zero calls, checkpoint preserved,
+  deterministic primitives still verify), scripted-persona fallback with no
+  inference, eligible-only routing. Typecheck clean; neighbours
+  (mentor/interview/offline/instances) 51 pass; openspec strict valid)
 - [ ] 3.3 Locale overlays keyed by stable primitive id with per-primitive labelled
   fallback; verify AC-30 (switch keeps ids/progress, no duplicate base) and AC-15
   (offline deterministic run, stale-cache label) scenarios

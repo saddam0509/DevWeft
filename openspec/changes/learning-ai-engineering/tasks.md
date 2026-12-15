@@ -88,13 +88,13 @@ ADR-026, ADR-028, ADR-033, ADR-035, ADR-041.
 
 ## 5. Evidence, assessment labelling and surfaces (implementation)
 
-- [ ] 5.1 Exercise and Arena evidence wiring into the EvidenceStore and the R-P06
+- [x] 5.1 Exercise and Arena evidence wiring into the EvidenceStore and the R-P06
   assessment view with learner/AI/tool attribution and fixture/simulated labels; verify
   viewing advances nothing and fixture evidence never reads as real provider evidence
-- [ ] 5.2 Presentation through the existing Web UI Learn area and TUI mission view
+- [x] 5.2 Presentation through the existing Web UI Learn area and TUI mission view
   (ADR-041): brief completeness, claim/code verification state, eligibility reasons,
   Arena comparison with its one-sample label; no new surface or route family
-- [ ] 5.3 OA-33 inheritance check: no Group B tool installed/bundled, no Group D service
+- [x] 5.3 OA-33 inheritance check: no Group B tool installed/bundled, no Group D service
   referenced, Group A only behind the R-N19 licence gate if a later content pack needs it;
   verify a named test that a Group D reference in an exercise pack is refused by name with
   nothing sent

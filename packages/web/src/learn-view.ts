@@ -19,12 +19,14 @@ import {
   UNWIRED_SEAM_NOTES,
   chapterActions,
   chapterStateLabel,
+  aiEngineeringSurfaceViewModel,
   debugLabSurfaceViewModel,
   failureLabSurfaceViewModel,
   missionProgressSummary,
   nextChapterTitle,
   playgroundSurfaceViewModel,
   type MissionCatalogueEntry,
+  type MissionAiEngineeringView,
   type MissionChapterAction,
   type MissionDebugLabView,
   type MissionFailureLabView,
@@ -237,6 +239,50 @@ function failureLabSurface(
   }, children as ReactNode);
 }
 
+/**
+ * AI-engineering exercise surface (learning-ai-engineering task 5.2,
+ * DW-026; ADR-041): labelled rows inside the existing mission surface —
+ * no new route family. Brief completeness names every gap, claim/code
+ * verification state reads in words (never colour alone, a confident
+ * summary never verifies), eligibility reasons render verbatim, and the
+ * Arena comparison carries its standing one-sample label with fixture runs
+ * labelled from provenance. Every stop is keyboard reachable (`tabIndex`
+ * 0); the live region announces without moving focus; reduced motion is
+ * honoured at the seam.
+ */
+function aiEngineeringSurface(
+  exercise: MissionAiEngineeringView,
+  reducedMotion: boolean,
+): ReactElement {
+  const view = aiEngineeringSurfaceViewModel(exercise, reducedMotion);
+  const rows = view.stops.map((s) =>
+    h('li', { key: s.stopId, className: 'lm-aieng-stop', tabIndex: 0, 'data-stop-id': s.stopId },
+      h('span', { className: 'lm-aieng-stop-label' }, `${s.label} `),
+      h('span', { className: 'kn-tag lm-aieng-state' }, s.stateLabel),
+      h('p', { className: 'lm-aieng-text ov-muted' }, s.textEquivalent)));
+  const children: ReactNode[] = [
+    h('h3', { key: 'h', className: 'kn-subhead' }, 'AI engineering exercise'),
+    h('p', { key: 'brief', className: 'lm-aieng-brief ov-muted' },
+      view.brief.complete ? view.brief.label : `${view.brief.label} Gaps: ${view.brief.gaps.join('; ')}.`),
+    h('div', { key: 'ann', className: 'lm-aieng-announce', role: 'status', 'aria-live': 'polite' }, view.announce),
+    h('ul', { key: 'stops', className: 'lm-aieng-list' }, rows as ReactNode),
+  ];
+  if (view.eligibility.length > 0) {
+    children.push(h('p', { key: 'elig', className: 'lm-aieng-eligibility ov-muted' },
+      `Eligibility: ${view.eligibility.map((c) => `${c.key} ${c.verdictLabel}`).join('; ')}.`));
+  }
+  if (view.arenaLines.length > 0) {
+    children.push(h('div', { key: 'arena', className: 'lm-aieng-arena' },
+      view.arenaLines.map((line, i) => h('p', { key: i, className: 'lm-aieng-arena-line ov-muted' }, line)) as ReactNode));
+  }
+  children.push(h('p', { key: 'note', className: 'lm-aieng-note ov-muted' },
+    'Fixture evidence never reads as real provider evidence.'));
+  return h('div', {
+    key: 'ai-engineering', className: 'lm-ai-engineering',
+    'data-reduced-motion': view.reducedMotion ? 'true' : 'false',
+  }, children as ReactNode);
+}
+
 /** Honest "not wired yet" notes for the seams with no HTTP route (5.1). */
 function unwiredSeams(): ReactElement {
   const items = UNWIRED_SEAM_NOTES.map((s) =>
@@ -382,6 +428,9 @@ export interface MissionViewProps {
   failureLab?: MissionFailureLabView | undefined;
   /** Lab snapshot-reset dispatch (task 5.2); absent renders no reset button. */
   onLabReset?: ((instanceId: string) => void) | undefined;
+  /** Settled AI-engineering exercise record to label on this surface
+   *  (learning-ai-engineering task 5.2); absent renders no exercise surface. */
+  aiEngineering?: MissionAiEngineeringView | undefined;
   onReset?: (() => void) | undefined;
   onBack?: (() => void) | undefined;
   onRetry?: (() => void) | undefined;
@@ -389,7 +438,7 @@ export interface MissionViewProps {
 
 /** The mission surface: every chapter in pack order with its server state. */
 export function MissionView(props: MissionViewProps): ReactElement {
-  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, onPlaygroundAction, debugLab, failureLab, onLabReset, onReset, onBack, onRetry } = props;
+  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, milestones, reducedMotion, playground, playgroundStepIndex, fallbackRuntime, onPlaygroundAction, debugLab, failureLab, onLabReset, aiEngineering, onReset, onBack, onRetry } = props;
   const children: ReactNode[] = [
     h('h2', { key: 'h', id: 'mission-heading', className: 'page-title' }, mission.title),
     h('p', { key: 'id', className: 'ov-muted' }, `${mission.id} · ${mission.costLine}`),
@@ -489,6 +538,10 @@ export function MissionView(props: MissionViewProps): ReactElement {
 
     if (failureLab !== undefined) {
       children.push(failureLabSurface(failureLab, reducedMotion === true, canWrite, onLabReset));
+    }
+
+    if (aiEngineering !== undefined) {
+      children.push(aiEngineeringSurface(aiEngineering, reducedMotion === true));
     }
 
     if (onReset !== undefined) {

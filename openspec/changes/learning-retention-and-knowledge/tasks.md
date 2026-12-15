@@ -47,7 +47,7 @@ ADR-019, ADR-020, ADR-041 as implemented).
 
 ## 3. Spaced revision, locales and milestones (implementation)
 
-- [ ] 3.1 Weakness derivation from settled evidence states only (failed attempt,
+- [x] 3.1 Weakness derivation from settled evidence states only (failed attempt,
   `needs-revision`, `needs-reassessment`, rubric below `demonstrated`) plus the
   learner-owned cadence schedule (off by default, pause/postpone/disable, in-app only);
   verify tests cover AC-32 (disabled = no prompts, no background requests), the
@@ -96,3 +96,25 @@ re-checked at hit join. `npm run check` exit 0 (3303 tests, 3274 pass);
 Skills: graphify, openspec-apply-change, test-driven-development,
 incremental-implementation. DONE report to architect session b0d52d27
 retried repeatedly — recipient queue full at finish time.
+
+## Worker note (IMPL 5fda78c0, weakness derivation + cadence schedule 3.1)
+
+Done in worktree retention-weak-31, uncommitted for architect review:
+`packages/devweft/src/learning/weak-topics.ts` (+30-test
+`weak-topics.test.ts`), exports in `learning/index.ts`, 3.1 ticked.
+`deriveWeakTopics` reads settled attempt/chapter/instance/assessment
+records only (latest failed attempt, `needs-revision` chapter,
+`needs-reassessment` instance topics, latest rubric below `demonstrated`;
+unknown states derive nothing, no score/judgement shape). The cadence
+schedule is off by default (learner values only, enable refused without
+them), global pause/postpone/disable plus per-topic controls, in-app
+prompts only; disabled stores nothing and makes zero model/network calls
+(counting-fake proof). Postpone moves only the topic's `nextDueAt`
+(byte-identical rest). Persistence is the presets/sign-off store-seam
+precedent (memory + JSON-file adapters) because Store migrations are
+outside this task's allowed files; a Store binding can land behind the
+same seam. `npm run check` exit 0 (3385 tests, 3356 pass, 29 skipped);
+boundary check ok; typecheck exit 0 (typescript linked from the main
+checkout); `openspec validate learning-retention-and-knowledge --strict`
+valid. Skills: graphify, openspec-apply-change, test-driven-development,
+incremental-implementation.

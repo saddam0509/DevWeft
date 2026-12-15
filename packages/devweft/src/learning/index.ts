@@ -819,6 +819,45 @@ export type {
   KnowledgeRetrievalOptions,
   KnowledgeRetrieval,
 } from './knowledge-retrieval.ts';
+// Weak-topic derivation and cadence schedule
+// (learning-retention-and-knowledge task 3.1, DW-026/DW-022/DW-021; EDU-19;
+// AC-32; ADR-022/026/035; design D3/D4): weakness derives only from settled
+// evidence states (failed attempt, chapter needs-revision, instance
+// needs-reassessment, rubric below demonstrated) — never activity counts,
+// elapsed time or model judgement, and never a numeric score. The
+// learner-owned cadence is off by default with pause/postpone/disable,
+// in-app only; disabled means zero prompts and zero background requests.
+export {
+  WEAKNESS_TRIGGERS,
+  REVISION_GLOBAL_MODES,
+  REVISION_TOPIC_CONTROLS,
+  REVISION_PROMPT_LABEL,
+  deriveWeakTopics,
+  createRevisionSchedule,
+  createMemoryRevisionScheduleStore,
+  createJsonFileRevisionScheduleStore,
+} from './weak-topics.ts';
+export type {
+  WeaknessTrigger,
+  WeaknessReason,
+  WeakTopic,
+  WeakAttemptInput,
+  WeakChapterInput,
+  WeakInstanceInput,
+  WeakAssessmentInput,
+  WeakTopicEvidence,
+  RevisionCadence,
+  RevisionGlobalMode,
+  RevisionGlobalSetting,
+  RevisionTopicControl,
+  RevisionTopicRecord,
+  DueRevisionPrompt,
+  RevisionScheduleRefusalReason,
+  RevisionScheduleOutcome,
+  RevisionScheduleStore,
+  RevisionSchedule,
+  RevisionScheduleOptions,
+} from './weak-topics.ts';
 // Optional sign-off (learning-assessment-portfolio task 3.3, DW-022/DW-026;
 // ADR-026; design D6): signer + date (+ optional note) as a separate,
 // non-authoritative record — displayed apart from deterministic check

@@ -36,9 +36,9 @@
 
 ## 3. Boundaries and fixtures
 
-- [ ] 3.1 Example fixtures: one valid `mission` pack (apartment-management shape from brief §3.2,
+- [x] 3.1 Example fixtures: one valid `mission` pack (apartment-management shape from brief §3.2,
   as `pack.json`) and one `path` referencing a shared course; negative fixtures per scenario above
-- [ ] 3.2 Confirm no new dependency, no network call and no YAML anywhere in the new module
+- [x] 3.2 Confirm no new dependency, no network call and no YAML anywhere in the new module
   (grep gate; ADR-028)
 
 ## 4. Verification
@@ -165,3 +165,37 @@
 - Note (environment): this worktree has no `node_modules`; `npm run check`
   and oxlint ran against the main checkout's install via a `node_modules`
   symlink (same pins). The symlink is untracked and removed before handover.
+
+## Progress notes (R-Q01f slice, worker impl-pack-fixtures-31)
+
+- Built tasks 3.1 + 3.2 in `packages/devweft/src/packs/` only:
+  `fixtures.test.ts`, `surface.test.ts`, and on-disk fixture folders under
+  `packages/devweft/src/packs/fixtures/` (one `pack.json` each, data only):
+  `valid-mission` (brief §3.2 apartment-management shape: id
+  `example-publisher.apartment-management`, "A Better Place to Live",
+  v1.2.0, core `>=0.1.0 <1.0.0` with `learningRuntime ^1.0.0` recorded,
+  dependency `official.git-fundamentals ^1.0.0`), `valid-path` referencing
+  the shared course, `valid-course` (`official.git-fundamentals` 1.0.0),
+  and one negative fixture per refusal class: future/missing schema,
+  non-object, unknown field, host-metadata (digest/sizeBytes/reviewState),
+  install-hook, unknown kind, non-semver version, malformed core range,
+  host-excluded core, escaping entrypoint, unknown permission key,
+  data-pack shell, dependency URL field. Resolver refusal classes
+  (missing/cycle/range/declared-conflict/depth) are exercised over the
+  fixtures in-test. 3.2 is a source-scan gate (`surface.test.ts`): comment/
+  string-stripped code scan of every non-test packs `.ts` file proves no
+  network call, no process spawn, no YAML (and every fixture file is
+  `pack.json`); raw import scan pins the exact specifier set
+  (`node:fs`, `node:path`, `node:buffer`, `../index.ts`, `./manifest.ts`,
+  `./resolve.ts`, `./semver.ts`) — no new dependency.
+- Tests-first; targeted packs run green (91/91: 66 existing + 25 new).
+- Decisions within the slice: the brief §3.2 illustrative core range
+  `>=1.0.0 <2.0.0` is annotated in the brief as NOT the actual release
+  range, so the valid fixture uses `>=0.1.0 <1.0.0` (host `VERSION` 0.1.0)
+  to actually validate + resolve; the host-excluded class is its own
+  negative fixture refused by `checkCoreCompatibility` and the resolver
+  (envelope accepts its syntax). `invalid-host-excluded-core` loads via
+  `loadPackManifest`; all other invalid fixtures fail at their named path.
+- Next step: architect review/integration of R-Q01f. Task 4.2
+  (`validate --all`) is the archive-time gate (ADR-036) and stays for the
+  architect's archive.

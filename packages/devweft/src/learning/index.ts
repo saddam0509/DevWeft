@@ -1206,6 +1206,34 @@ export type {
   FailureAcademyOptions,
   FailureAcademy,
 } from './failure-academy.ts';
+// OA-33 runtime admission for labs
+// (learning-debug-and-failure-labs task 5.3, DW-025/DW-026; OA-33 owner
+// 2026-12-14; R-N19; ADR-013/021/026; design D8): admission decisions only
+// per the OA-33 groups — Group A optional packs fetched only when a
+// profile needs them and after the R-N19 licence gate (nothing fetched on
+// a clean Essential install), Group B detect-only with "install X to
+// unlock" (DevWeft installs nothing), Group C Juice Shop sandbox-only for
+// intentionally vulnerable variants (refused below L1 unconditionally),
+// Group D references refused by name with nothing sent. No actual
+// fetching/downloading/installing in this slice; every seam is injected.
+export {
+  OA33_GROUP_A_RUNTIMES,
+  OA33_GROUP_B_RUNTIMES,
+  OA33_GROUP_C_RUNTIME,
+  OA33_GROUP_C_REQUIRED_LEVEL,
+  OA33_GROUP_D_RUNTIMES,
+  admitOa33Runtime,
+} from './runtime-admission.ts';
+export type {
+  Oa33GroupARuntime,
+  Oa33GroupBRuntime,
+  Oa33GroupDRuntime,
+  Oa33RuntimeGroup,
+  Oa33RuntimeRequest,
+  Oa33RuntimeDeps,
+  Oa33RuntimeRefusalReason,
+  Oa33RuntimeOutcome,
+} from './runtime-admission.ts';
 // Injection containment (learning-ai-engineering task 2.3, DW-026/DW-023;
 // EDU-09; AC-17; ADR-013/023/026; design D4): pack bodies, imported text and
 // mentor/persona output are untrusted data, never instructions. Embedded

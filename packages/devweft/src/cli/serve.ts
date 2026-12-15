@@ -121,7 +121,7 @@ import { StoreError } from '../store/index.ts';
 import type { LeadershipConfig, LeadershipLease } from '../store/index.ts';
 import type { AccountStatus } from '../accounts/index.ts';
 import { DEFAULT_REFRESH_DESTINATION, overlayRowsFromReviewed, refreshCatalogue, reloadCatalogueFromFiles, catalogueStatus } from '../catalogue/index.ts';
-import { refreshResourceCatalogue, resourceCatalogueStatus } from '../resources/index.ts';
+import { refreshResourceCatalogue, resourceCatalogueStatus, seedResourceCatalogueIfEmpty } from '../resources/index.ts';
 import type { ResourceRecord } from '../resources/index.ts';
 import { createRemoteService, RemoteError } from '../remote/index.ts';
 import type { RemoteService } from '../remote/index.ts';
@@ -5215,6 +5215,26 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
     io.stderr(`devweft serve: config error: ${err instanceof Error ? err.message : String(err)}\n`);
     store.close();
     return EXIT_FAILURE;
+  }
+
+  // R-P04d (DW-005/023; FR-01/02): foreground first-run seeding of the
+  // free-resource catalogue. When `resource_records` is empty, the shipped
+  // SEED_RESOURCES land through the validated store path before any read
+  // surface exists, so a fresh install answers `devweft resource list`
+  // instead of `catalogue_missing` (the R-P04c follow-up). Idempotent:
+  // a non-empty catalogue is never touched — seeded rows become the user's
+  // catalogue and are never overwritten on later startups. Fail-closed:
+  // invalid seed data refuses the batch (nothing written) and serve still
+  // starts (the catalogue stays missing, honestly). Offline by
+  // construction: no network, no refresh opt-in involved (FR-06 governs
+  // *updating* facts, not shipping the reviewed set).
+  try {
+    const seededResources = seedResourceCatalogueIfEmpty(store);
+    if (seededResources.length > 0) {
+      logger.log('info', 'serve', 'resource catalogue seeded (first run)', { records: seededResources.length });
+    }
+  } catch (err) {
+    logger.log('warn', 'serve', 'resource catalogue seeding refused', { error: err instanceof Error ? err.message : String(err) });
   }
 
   // M1-14: load the user-level reviewed overlay and merge candidates.

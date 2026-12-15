@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStore } from '../store/index.ts';
 import type { StoredResourceRecord } from '../store/index.ts';
-import { refreshResourceCatalogue, listResourceCatalogue, resourceCatalogueStatus } from './package.ts';
+import { refreshResourceCatalogue, listResourceCatalogue, resourceCatalogueStatus, seedResourceCatalogueIfEmpty } from './package.ts';
+import { SEED_RESOURCES } from './seeds.ts';
 import type { ResourceRecord } from './index.ts';
 
 const NOW = Date.UTC(2026, 11, 15);
@@ -111,6 +112,44 @@ test('unchanged refresh reports no warnings and adopts nothing new (scenario: Ma
     if (!out.refreshed) return;
     assert.deepEqual(out.warnings, []);
     assert.equal(store.listResourceRecords().length, 1);
+  } finally { store.close(); }
+});
+
+test('first-run seeding lands SEED_RESOURCES in an empty catalogue (R-P04d)', () => {
+  const store = openStore(':memory:');
+  try {
+    const seeded = seedResourceCatalogueIfEmpty(store);
+    assert.deepEqual([...seeded].sort(), SEED_RESOURCES.map((s) => s.resource_id).sort());
+    assert.equal(store.listResourceRecords().length, SEED_RESOURCES.length);
+    // Second startup changes nothing.
+    assert.deepEqual(seedResourceCatalogueIfEmpty(store), []);
+    assert.equal(store.listResourceRecords().length, SEED_RESOURCES.length);
+    // The read view serves the shipped seeds (resolves the R-P04c
+    // catalogue_missing follow-up on a fresh install once serve runs).
+    const view = listResourceCatalogue(store);
+    assert.equal(view.length, SEED_RESOURCES.length);
+    assert.equal(resourceCatalogueStatus(store).status, 'ok');
+  } finally { store.close(); }
+});
+
+test('first-run seeding never overwrites user-edited records (R-P04d)', () => {
+  const store = openStore(':memory:');
+  try {
+    store.insertResourceRecord(asStored(fixture({ resource_id: 'user-resource', plan: 'User plan (edited)' })));
+    assert.deepEqual(seedResourceCatalogueIfEmpty(store), []);
+    const rows = store.listResourceRecords();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.resource_id, 'user-resource');
+    assert.equal(rows[0]?.plan, 'User plan (edited)');
+  } finally { store.close(); }
+});
+
+test('first-run seeding is fail-closed on invalid seed data: catalogue stays empty (R-P04d)', () => {
+  const store = openStore(':memory:');
+  try {
+    const bad = { ...fixture(), cost_class: 'free' } as unknown as ResourceRecord;
+    assert.throws(() => seedResourceCatalogueIfEmpty(store, [bad]), /cost_class/);
+    assert.equal(store.listResourceRecords().length, 0);
   } finally { store.close(); }
 });
 

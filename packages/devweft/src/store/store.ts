@@ -1460,6 +1460,17 @@ export interface Store {
   /** Delete one enrolment and its chapters; `true` when a row existed (reset). */
   deleteMissionEnrolment(projectId: string, missionId: string): boolean;
   /**
+   * R-P04d first-run seeding: insert `records` only when the catalogue is
+   * empty, atomically in one transaction, and return the seeded ids in
+   * input order. A non-empty catalogue is never touched (user records are
+   * never overwritten). Fail-closed: any invalid/secret record refuses the
+   * whole batch before any write, leaving the catalogue empty. Duplicate
+   * ids inside the batch refuse the batch (primary-key violation rolls
+   * back). Seed data is validated at the port before the emptiness check,
+   * so a corrupt batch refuses even when the catalogue is non-empty.
+   */
+  seedResourceRecordsIfEmpty(records: readonly StoredResourceRecord[]): string[];
+  /**
    * Insert one skill intake row in `quarantined` status (M3-03, migration 7,
    * ADR-024). Throws `StoreError` on a blank id/path/name.
    */
@@ -3903,6 +3914,39 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         db.prepare('DELETE FROM mission_chapters WHERE project_id = ? AND mission_id = ?').run(projectId, missionId);
         const info = db.prepare('DELETE FROM mission_enrolments WHERE project_id = ? AND mission_id = ?').run(projectId, missionId);
         return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    seedResourceRecordsIfEmpty(records: readonly StoredResourceRecord[]): string[] {
+      assertOpen();
+      // Fail-closed validation at the port BEFORE the emptiness check and
+      // before any write (R-P04d): a corrupt batch refuses the batch even
+      // on a non-empty catalogue, and never partially lands.
+      for (const record of records) assertResourceRecordClean(record);
+      const apply = (): string[] => {
+        const count = db.prepare('SELECT COUNT(*) AS n FROM resource_records').get() as { n: number };
+        if (count.n > 0) return [];
+        const insert = db.prepare(
+          `INSERT INTO resource_records(resource_id, category, provider, plan, license_or_terms, cost_class, currency, known_limits, usage_status, requires_card, regions_json, commercial_use, data_policy, expires_at, last_verified_at, source_urls_json, trust_state, alternatives_json, approval_scope)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        const seeded: string[] = [];
+        for (const record of records) {
+          insert.run(
+            record.resource_id, record.category, record.provider, record.plan, record.license_or_terms,
+            record.cost_class, record.currency ?? null, record.known_limits ?? null, record.usage_status ?? null,
+            record.requires_card === null || record.requires_card === undefined ? null : record.requires_card ? 1 : 0,
+            record.regions ? JSON.stringify(record.regions) : null,
+            record.commercial_use === null || record.commercial_use === undefined ? null : record.commercial_use ? 1 : 0,
+            record.data_policy ?? null, record.expires_at ?? null, record.last_verified_at,
+            JSON.stringify(record.source_urls ?? []), record.trust_state,
+            record.alternatives ? JSON.stringify(record.alternatives) : null, record.approval_scope ?? null,
+          );
+          seeded.push(record.resource_id);
+        }
+        return seeded;
       };
       if (db.isTransaction) return apply();
       return withTransaction(apply);

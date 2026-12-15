@@ -605,3 +605,25 @@ export type {
   ExportManifestAttribution,
   ExportManifest,
 } from './attribution.ts';
+// Optional sign-off (learning-assessment-portfolio task 3.3, DW-022/DW-026;
+// ADR-026; design D6): signer + date (+ optional note) as a separate,
+// non-authoritative record — displayed apart from deterministic check
+// results and structurally incapable of overriding a failing check or
+// raising a rubric level (no level/check fields, no write path into either;
+// QA-13). An evidence-free sign-off is recorded explicitly as such.
+export {
+  SIGN_OFF_LABEL,
+  createSignOff,
+  createMemorySignOffStore,
+  signOffDisplayView,
+} from './sign-off.ts';
+export type {
+  SignOffRefusalReason,
+  SignOffOutcome,
+  SignOff,
+  RecordSignOffInput,
+  SignOffStore,
+  SignOffs,
+  CreateSignOffOptions,
+  SignOffDisplayView,
+} from './sign-off.ts';

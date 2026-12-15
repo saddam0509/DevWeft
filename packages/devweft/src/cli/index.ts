@@ -5,6 +5,7 @@
 // output; untrusted output rendered as data. Other modules import only
 // index.ts; `main.ts` is the executable entry.
 
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { VERSION } from '../index.ts';
 import { Platform } from '../platform/index.ts';
@@ -36,6 +37,7 @@ import { runDeviceCommand } from './device.ts';
 import { runLearnCommand } from './learn.ts';
 import { runQuotaCommand } from './quota.ts';
 import { runTuiCommand } from './tui.ts';
+import { DEFAULT_MISSION_PACKS_DIR, ensureBundledMissionPacks } from './missions-install.ts';
 import { runRemoteAccessCommand } from './remote-access.ts';
 import { runSetupCommand, SETUP_USAGE } from './setup.ts';
 import { runProvidersCommand, PROVIDERS_USAGE } from './providers.ts';
@@ -425,8 +427,21 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       // (repeatable/comma-separated) and/or DEVWEFT_REMOTE_HOSTS — never a
       // config file (ADR-031). Absent ⇒ remote mode off.
       const remoteHosts = parseServeRemoteHosts(args, io.env);
+      // R-P02ad (learning-paths 5.1 closure note): CLI-booted serve must
+      // forward a mission packs dir — production serve previously never
+      // set `missionPacksDir`, so every mission id answered 404. The
+      // bundled flagship pack installs under `<data>/missions/` (first
+      // boot only, never overwriting installed content); a refused or
+      // missing packs root degrades to the seam's logged empty-map 404,
+      // never a crashed serve (design D1). The relative path resolves
+      // against the data root in the serve seam.
+      const packsAbs = join(roots.data, DEFAULT_MISSION_PACKS_DIR);
+      ensureBundledMissionPacks(packsAbs, (packDir, detail) => {
+        io.stderr(`devweft serve: mission pack refused: ${packDir}: ${detail}\n`);
+      });
       const code = await runServe({
         roots,
+        missionPacksDir: DEFAULT_MISSION_PACKS_DIR,
         ...(servePort !== undefined ? { port: servePort } : {}),
         ...(io.signal !== undefined ? { signal: io.signal } : {}),
         ...(remoteHosts.length > 0 ? { remoteHosts } : {}),

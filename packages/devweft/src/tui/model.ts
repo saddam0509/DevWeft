@@ -6943,3 +6943,190 @@ export function learnPlaygroundPlainLines(
   );
   return out.map((line) => sanitize(line).slice(0, 400));
 }
+
+/**
+ * Debug/Failure lab surfaces, TUI side (learning-debug-and-failure-labs
+ * task 5.2, DW-026; ADR-041): the terminal rendering of the canonical
+ * debug-surface seam the Web Learn view consumes — the SAME seeded/
+ * simulated provenance labelling, step/status text equivalents, state
+ * in words (never colour alone), snapshot-reset scope and recovery
+ * state. A forged record label never renders; a claimed recovery reads
+ * not verified. Pure presentation over a settled lab record shape: it
+ * steps nothing, calls no model and fetches nothing. Bounded +
+ * sanitised like every Learn-mission row the frame paints.
+ */
+
+export interface TuiDebugLabRecord {
+  instanceId: string;
+  defectId: string;
+  step: string;
+  label?: string;
+  snapshotSha256: string;
+  verified: boolean;
+  isolatedRootCause?: string | null;
+  regression?: { testId: string; failedBefore: boolean; passedAfter: boolean } | null;
+  missingEvidence: string[];
+}
+
+export interface TuiFailureLabRecord {
+  instanceId: string;
+  family: string;
+  status: string;
+  label?: string;
+  snapshotSha256: string;
+  verified: boolean;
+  recovery?: { kind: string; check: string } | null;
+  leak?: { patternKind: string; file: string; line: number; rotationRecordId?: string | null } | null;
+  missingEvidence: string[];
+}
+
+const TUI_DEBUG_LAB_LABEL = 'seeded defect (simulated)';
+const TUI_FAILURE_LAB_LABEL = 'simulated fault (Failure Academy)';
+const TUI_LAB_RESET_SCOPE =
+  'Reset restores the lab copy only — the lab snapshot copy is restored; the real project, other instances and shared evidence are untouched';
+
+const TUI_DEBUG_STEP_LABELS: Record<string, string> = {
+  seeded: 'Seeded',
+  investigating: 'Investigating',
+  reproduced: 'Reproduced',
+  isolated: 'Isolated',
+  fixed: 'Fixed',
+  'regression-verified': 'Regression verified',
+};
+
+const TUI_FAIL_STATUS_LABELS: Record<string, string> = {
+  seeded: 'Seeded — fault not yet injected',
+  injected: 'Fault injected — recovery still to run',
+  recovered: 'Recovered — verification still to run',
+  verified: 'Verified',
+};
+
+function tuiDebugStepLabel(step: string): string {
+  return TUI_DEBUG_STEP_LABELS[step] ?? step;
+}
+
+function tuiFaultStatusLabel(status: string): string {
+  return TUI_FAIL_STATUS_LABELS[status] ?? status;
+}
+
+function tuiDebugLineFor(step: string, lab: TuiDebugLabRecord, clean: (v: unknown) => string): string {
+  switch (step) {
+    case 'seeded':
+      return `the defect "${clean(lab.defectId)}" is seeded in the disposable lab copy (snapshot ${clean(lab.snapshotSha256) || 'unknown'}), labelled ${TUI_DEBUG_LAB_LABEL}`;
+    case 'investigating':
+      return 'the learner examines the lab logs and records what was found';
+    case 'reproduced':
+      return lab.regression?.failedBefore
+        ? `the failure reproduced: regression test "${clean(lab.regression.testId)}" recorded failed on the seeded code`
+        : 'the failure is reproduced against the seeded code';
+    case 'isolated':
+      return lab.isolatedRootCause
+        ? `the learner stated the root cause: ${clean(lab.isolatedRootCause)}`
+        : 'the learner states the isolated root cause in the lab copy';
+    case 'fixed':
+      return 'the fix is applied in the disposable lab copy only; the real project is untouched';
+    case 'regression-verified':
+      return lab.regression?.passedAfter
+        ? `regression test "${clean(lab.regression.testId)}" recorded passed after the fix — failure-before, pass-after completes the lab`
+        : 'the regression test passes after the fix (a pass first seen only after the fix never completes the lab alone)';
+    default:
+      return `step ${clean(step)} as recorded`;
+  }
+}
+
+function tuiFailLineFor(status: string, lab: TuiFailureLabRecord, clean: (v: unknown) => string): string {
+  switch (status) {
+    case 'seeded':
+      return `the "${clean(lab.family)}" lab is seeded in the disposable copy, labelled ${TUI_FAILURE_LAB_LABEL}; nothing is injected yet`;
+    case 'injected':
+      return 'the labelled fault was injected into the disposable lab copy only, at a safe checkpoint';
+    case 'recovered':
+      return 'recovery was performed in the lab copy; verification has not yet run — a claim never substitutes for it';
+    case 'verified':
+      return lab.recovery
+        ? `recovery verified (${clean(lab.recovery.kind)}): ${clean(lab.recovery.check)}`
+        : 'recovery verified by the per-family check against the pinned snapshot';
+    default:
+      return `status ${clean(status)} as recorded`;
+  }
+}
+
+/**
+ * Plain (non-TTY) debug-lab lines (task 5.2): the header names the
+ * standing seeded label (provenance only — a forged record label never
+ * renders), every evidence-order step renders its text equivalent with
+ * state in words (current step marked), the snapshot-reset scope names
+ * its lab-only reach, and recovery state reads verified only on the
+ * failed-before/passed-after record. No ANSI.
+ */
+export function learnDebugLabPlainLines(
+  lab: TuiDebugLabRecord,
+  _options?: { reducedMotion?: boolean | undefined },
+): string[] {
+  const clean = (v: unknown): string => sanitize(String(v)).replace(/\s+/g, ' ').trim().slice(0, 400);
+  const instanceId = clean(lab?.instanceId) || 'instance';
+  const defectId = clean(lab?.defectId) || 'defect';
+  const steps = Object.keys(TUI_DEBUG_STEP_LABELS);
+  const current = steps.includes(lab?.step) ? lab.step : String(lab?.step ?? 'seeded');
+  const currentIdx = Math.max(0, steps.indexOf(current));
+  const verified = lab?.verified === true;
+  const missing = verified ? [] : [...(lab?.missingEvidence ?? [])];
+  const out: string[] = [
+    `▸ debug lab ${instanceId} (${defectId}) — ${TUI_DEBUG_LAB_LABEL} — defect in a disposable lab copy; snapshot ${clean(lab?.snapshotSha256) || 'unknown'} is the reset point (clean Essential state, nothing fetched)`,
+  ];
+  steps.forEach((step, i) => {
+    const label = tuiDebugStepLabel(step);
+    const state = i === currentIdx ? `${label} (current)` : i < currentIdx ? `${label} (recorded)` : `${label} (not yet recorded)`;
+    out.push(`${i === currentIdx ? '▸' : '·'} step:${step}: Debug Lab step ${label}: ${tuiDebugLineFor(step, lab, clean)} [${state}]`);
+  });
+  out.push(`state: ${tuiDebugStepLabel(current)}`);
+  out.push(`reset: Reset lab snapshot — ${TUI_LAB_RESET_SCOPE}`);
+  out.push(
+    verified
+      ? 'recovery: Verified — regression test failed on the seeded code and passed after the fix'
+      : `recovery: Not verified — a fix alone never verifies; the failed-before/passed-after regression order decides — missing: ${missing.map(clean).join(', ') || 'verification'}`,
+  );
+  return out.map((line) => sanitize(line).slice(0, 400));
+}
+
+/**
+ * Plain (non-TTY) failure-lab lines (task 5.2): the header names the
+ * standing simulated label (provenance only), every status stop renders
+ * its text equivalent with state in words (current marked), the
+ * snapshot-reset scope names its lab-only reach, and recovery reads
+ * verified only on recorded verification (a claim stays not verified).
+ * A leak location is named by file/line/kind — its value never shown.
+ * No ANSI.
+ */
+export function learnFailureLabPlainLines(
+  lab: TuiFailureLabRecord,
+  _options?: { reducedMotion?: boolean | undefined },
+): string[] {
+  const clean = (v: unknown): string => sanitize(String(v)).replace(/\s+/g, ' ').trim().slice(0, 400);
+  const instanceId = clean(lab?.instanceId) || 'instance';
+  const family = clean(lab?.family) || 'fault';
+  const statuses = Object.keys(TUI_FAIL_STATUS_LABELS);
+  const current = statuses.includes(lab?.status) ? lab.status : String(lab?.status ?? 'seeded');
+  const currentIdx = Math.max(0, statuses.indexOf(current));
+  const verified = lab?.verified === true && lab?.status === 'verified';
+  const missing = verified ? [] : [...(lab?.missingEvidence ?? [])];
+  const out: string[] = [
+    `▸ failure lab ${instanceId} (${family}) — ${TUI_FAILURE_LAB_LABEL} — family in a disposable lab copy; snapshot ${clean(lab?.snapshotSha256) || 'unknown'} is the reset point; no real data, vault, backups or providers are touched`,
+  ];
+  statuses.forEach((status, i) => {
+    const label = tuiFaultStatusLabel(status);
+    const state = i === currentIdx ? `${label} (current)` : i < currentIdx ? `${label} (recorded)` : `${label} (not yet reached)`;
+    out.push(`${i === currentIdx ? '▸' : '·'} status:${status}: Failure Academy ${label}: ${tuiFailLineFor(status, lab, clean)} [${state}]`);
+  });
+  out.push(`state: ${tuiFaultStatusLabel(current)}`);
+  out.push(`reset: Reset lab snapshot — ${TUI_LAB_RESET_SCOPE}`);
+  out.push(
+    verified
+      ? `recovery: Verified recovery (${clean(lab.recovery?.kind ?? 'recorded')}) — ${clean(lab.recovery?.check ?? 'verification recorded')}`
+      : `recovery: Not verified — a claimed recovery never verifies; the per-family verification check decides — missing: ${missing.map(clean).join(', ') || 'recovery verification'}`,
+  );
+  if (lab?.leak) {
+    out.push(`leak: pattern ${clean(lab.leak.patternKind)} at ${clean(lab.leak.file)}:${lab.leak.line} (the value is never shown)`);
+  }
+  return out.map((line) => sanitize(line).slice(0, 400));
+}

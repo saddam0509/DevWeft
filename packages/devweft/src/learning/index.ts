@@ -1531,3 +1531,32 @@ export type {
   RecordArchitectureLabEvidenceInput,
   LabEvidence,
 } from './lab-evidence.ts';
+// Debug/Failure lab surface presentation
+// (learning-debug-and-failure-labs task 5.2, DW-026; EDU-05/EDU-08;
+// AC-19/AC-24/AC-26; ADR-041; design D6): the canonical surface
+// view-model the Web UI Learn area and the TUI mission view consume —
+// seeded/simulated labels from provenance only, snapshot reset state,
+// recovery state (verified only on recorded verification), every state
+// in words, every stop keyboard-reachable, reduced-motion collapse.
+// Pure derivation over the settled lab records; viewing advances
+// nothing. Mirrors the playground surface precedent.
+export {
+  debugLabSurfaceView,
+  debugLabSurfaceFocusOrder,
+  debugLabPlainLines,
+  failureLabSurfaceView,
+  failureLabSurfaceFocusOrder,
+  failureLabPlainLines,
+  debugLabStepLabel,
+  faultLabStatusLabel,
+} from './debug-surface.ts';
+export type {
+  DebugLabSurfaceRecord,
+  FailureLabSurfaceRecord,
+  DebugSurfaceStep,
+  FailureSurfaceStop,
+  LabResetView,
+  LabRecoveryView,
+  DebugLabSurfaceView,
+  FailureLabSurfaceView,
+} from './debug-surface.ts';

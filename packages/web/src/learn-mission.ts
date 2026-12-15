@@ -440,6 +440,321 @@ export function nextPlaygroundFocus(order: readonly string[], current: string, d
   return order[next]!;
 }
 
+/**
+ * Debug/Failure lab surface presentation (learning-debug-and-failure-labs
+ * task 5.2, DW-026; EDU-05/EDU-08; AC-19/AC-24/AC-26; ADR-041): the Web
+ * mirror of the canonical debug-surface seam in the learning package —
+ * the same seeded/simulated provenance labelling, snapshot reset state,
+ * recovery state, settled keyboard focus order and reduced-motion
+ * collapse, rendered inside the existing Learn/mission surface (no new
+ * route family). The web client holds no lab loader, so the caller
+ * supplies the settled record shape; this module derives only
+ * presentation and invents no lab state. Labels come from provenance
+ * values only: a forged record label never renders. Viewing advances
+ * nothing.
+ */
+
+/** Standing provenance label for every debug-lab surface. */
+export const DEBUG_LAB_SURFACE_LABEL = 'seeded defect (simulated)' as const;
+
+/** Standing provenance label for every failure-lab surface. */
+export const FAILURE_LAB_SURFACE_LABEL = 'simulated fault (Failure Academy)' as const;
+
+/** One settled debug-lab record as the Learn area presents it (task 5.2). */
+export interface MissionDebugLabView {
+  instanceId: string;
+  defectId: string;
+  /** Closed step set; unknown values render verbatim, never guessed. */
+  step: string;
+  snapshotSha256: string;
+  verified: boolean;
+  isolatedRootCause?: string | null;
+  regression?: { testId: string; failedBefore: boolean; passedAfter: boolean } | null;
+  missingEvidence: string[];
+  /** Self-declared label if a caller carries one — never rendered. */
+  label?: string;
+}
+
+/** One settled failure-lab record as the Learn area presents it (task 5.2). */
+export interface MissionFailureLabView {
+  instanceId: string;
+  family: string;
+  /** Closed status set; unknown values render verbatim, never guessed. */
+  status: string;
+  snapshotSha256: string;
+  verified: boolean;
+  recovery?: { kind: string; check: string } | null;
+  leak?: { patternKind: string; file: string; line: number; rotationRecordId?: string | null } | null;
+  missingEvidence: string[];
+  /** Self-declared label if a caller carries one — never rendered. */
+  label?: string;
+}
+
+export interface DebugLabSurfaceStepView {
+  stepId: string;
+  label: string;
+  textEquivalent: string;
+  keyboardReachable: boolean;
+  stateLabel: string;
+}
+
+export interface FailureLabSurfaceStopView {
+  stopId: string;
+  label: string;
+  textEquivalent: string;
+  keyboardReachable: boolean;
+  stateLabel: string;
+}
+
+export interface DebugLabSurfaceViewModel {
+  instanceId: string;
+  defectId: string;
+  label: typeof DEBUG_LAB_SURFACE_LABEL;
+  seededLabel: string;
+  reducedMotion: boolean;
+  motionDurationMs: number;
+  focusOrder: string[];
+  steps: DebugLabSurfaceStepView[];
+  currentStepId: string;
+  stateLabel: string;
+  reset: { available: boolean; label: string; scope: string };
+  recovery: { verified: boolean; label: string; missingEvidence: string[] };
+  announce: string;
+  announceStepId: string;
+}
+
+export interface FailureLabSurfaceViewModel {
+  instanceId: string;
+  family: string;
+  label: typeof FAILURE_LAB_SURFACE_LABEL;
+  simulatedLabel: string;
+  reducedMotion: boolean;
+  motionDurationMs: number;
+  focusOrder: string[];
+  stops: FailureLabSurfaceStopView[];
+  currentStatusId: string;
+  stateLabel: string;
+  reset: { available: boolean; label: string; scope: string };
+  recovery: { verified: boolean; label: string; missingEvidence: string[] };
+  announce: string;
+  announceStepId: string;
+}
+
+const DEBUG_SURFACE_STEP_LABELS: Record<string, string> = {
+  seeded: 'Seeded',
+  investigating: 'Investigating',
+  reproduced: 'Reproduced',
+  isolated: 'Isolated',
+  fixed: 'Fixed',
+  'regression-verified': 'Regression verified',
+};
+
+const DEBUG_SURFACE_STEPS = Object.keys(DEBUG_SURFACE_STEP_LABELS);
+
+const FAIL_SURFACE_STATUS_LABELS: Record<string, string> = {
+  seeded: 'Seeded — fault not yet injected',
+  injected: 'Fault injected — recovery still to run',
+  recovered: 'Recovered — verification still to run',
+  verified: 'Verified',
+};
+
+const FAIL_SURFACE_STATUSES = Object.keys(FAIL_SURFACE_STATUS_LABELS);
+
+const LAB_RESET_SCOPE =
+  'Reset restores the lab copy only — the lab snapshot copy is restored; the real project, other instances and shared evidence are untouched';
+
+function debugSurfaceStateWords(idx: number, currentIdx: number, label: string): string {
+  if (idx === currentIdx) return `${label} (current)`;
+  if (idx < currentIdx) return `${label} (recorded)`;
+  return `${label} (not yet recorded)`;
+}
+
+function failSurfaceStateWords(idx: number, currentIdx: number, label: string): string {
+  if (idx === currentIdx) return `${label} (current)`;
+  if (idx < currentIdx) return `${label} (recorded)`;
+  return `${label} (not yet reached)`;
+}
+
+function debugLineFor(step: string, lab: MissionDebugLabView): string {
+  const defect = lab.defectId || 'defect';
+  switch (step) {
+    case 'seeded':
+      return `the defect "${defect}" is seeded in the disposable lab copy (snapshot ${lab.snapshotSha256 || 'unknown'}), labelled ${DEBUG_LAB_SURFACE_LABEL}`;
+    case 'investigating':
+      return 'the learner examines the lab logs and records what was found';
+    case 'reproduced':
+      return lab.regression?.failedBefore
+        ? `the failure reproduced: regression test "${lab.regression.testId}" recorded failed on the seeded code`
+        : 'the failure is reproduced against the seeded code';
+    case 'isolated':
+      return lab.isolatedRootCause
+        ? `the learner stated the root cause: ${lab.isolatedRootCause}`
+        : 'the learner states the isolated root cause in the lab copy';
+    case 'fixed':
+      return 'the fix is applied in the disposable lab copy only; the real project is untouched';
+    case 'regression-verified':
+      return lab.regression?.passedAfter
+        ? `regression test "${lab.regression.testId}" recorded passed after the fix — failure-before, pass-after completes the lab`
+        : 'the regression test passes after the fix (a pass first seen only after the fix never completes the lab alone)';
+    default:
+      return `step ${step} as recorded`;
+  }
+}
+
+function failLineFor(status: string, lab: MissionFailureLabView): string {
+  switch (status) {
+    case 'seeded':
+      return `the "${lab.family}" lab is seeded in the disposable copy, labelled ${FAILURE_LAB_SURFACE_LABEL}; nothing is injected yet`;
+    case 'injected':
+      return 'the labelled fault was injected into the disposable lab copy only, at a safe checkpoint';
+    case 'recovered':
+      return 'recovery was performed in the lab copy; verification has not yet run — a claim never substitutes for it';
+    case 'verified':
+      return lab.recovery
+        ? `recovery verified (${lab.recovery.kind}): ${lab.recovery.check}`
+        : 'recovery verified by the per-family check against the pinned snapshot';
+    default:
+      return `status ${status} as recorded`;
+  }
+}
+
+/**
+ * The settled debug-lab surface view-model (task 5.2): every evidence-order
+ * step a keyboard stop with its text equivalent, state in words, the
+ * seeded label from provenance, snapshot reset scope, and recovery
+ * state — verified only on the failed-before/passed-after record.
+ */
+export function debugLabSurfaceViewModel(
+  lab: MissionDebugLabView,
+  reducedMotion: boolean,
+): DebugLabSurfaceViewModel {
+  const current = DEBUG_SURFACE_STEPS.includes(lab.step) ? lab.step : String(lab.step ?? 'seeded');
+  const currentIdx = Math.max(0, DEBUG_SURFACE_STEPS.indexOf(current));
+  const verified = lab.verified === true;
+  const missingEvidence = verified ? [] : [...(lab.missingEvidence ?? [])];
+  const steps: DebugLabSurfaceStepView[] = DEBUG_SURFACE_STEPS.map((step, i) => {
+    const label = DEBUG_SURFACE_STEP_LABELS[step]!;
+    return {
+      stepId: `step:${step}`,
+      label,
+      textEquivalent: `Debug Lab step ${label}: ${debugLineFor(step, lab)}`,
+      keyboardReachable: true,
+      stateLabel: debugSurfaceStateWords(i, currentIdx, label),
+    };
+  });
+  const seededLabel =
+    `${DEBUG_LAB_SURFACE_LABEL} — defect "${lab.defectId || 'defect'}" in a disposable lab copy; ` +
+    `snapshot ${lab.snapshotSha256 || 'unknown'} is the reset point (clean Essential state, nothing fetched)`;
+  const rootCause = typeof lab.isolatedRootCause === 'string' ? lab.isolatedRootCause.trim() : '';
+  const announce = [
+    `Debug Lab ${lab.instanceId || 'instance'} currently at step:${current} (${DEBUG_SURFACE_STEP_LABELS[current] ?? current}). ${DEBUG_LAB_SURFACE_LABEL}.`,
+    rootCause !== '' ? `root cause isolated: ${rootCause}.` : 'Root cause not yet isolated.',
+    verified
+      ? 'Regression verified: the test failed on the seeded code and passed after the fix.'
+      : `Not verified — missing evidence: ${missingEvidence.join(', ') || 'verification'}.`,
+    LAB_RESET_SCOPE + '.',
+  ].join(' ');
+  return {
+    instanceId: lab.instanceId || 'instance',
+    defectId: lab.defectId || 'defect',
+    label: DEBUG_LAB_SURFACE_LABEL,
+    seededLabel,
+    reducedMotion: reducedMotion === true,
+    motionDurationMs: reducedMotion === true ? 0 : 240,
+    focusOrder: steps.map((s) => s.stepId),
+    steps,
+    currentStepId: `step:${current}`,
+    stateLabel: DEBUG_SURFACE_STEP_LABELS[current] ?? current,
+    reset: { available: true, label: 'Reset lab snapshot', scope: LAB_RESET_SCOPE },
+    recovery: {
+      verified,
+      label: verified
+        ? 'Verified — regression test failed on the seeded code and passed after the fix'
+        : 'Not verified — a fix alone never verifies; the failed-before/passed-after regression order decides',
+      missingEvidence,
+    },
+    announce,
+    announceStepId: `step:${current}`,
+  };
+}
+
+/**
+ * The settled failure-lab surface view-model (task 5.2): the simulated
+ * label from provenance, seeded → injected → recovered → verified stops
+ * as keyboard stops, snapshot reset scope, and recovery state — a
+ * claimed recovery reads not verified; only recorded verification
+ * verifies.
+ */
+export function failureLabSurfaceViewModel(
+  lab: MissionFailureLabView,
+  reducedMotion: boolean,
+): FailureLabSurfaceViewModel {
+  const current = FAIL_SURFACE_STATUSES.includes(lab.status) ? lab.status : String(lab.status ?? 'seeded');
+  const currentIdx = Math.max(0, FAIL_SURFACE_STATUSES.indexOf(current));
+  const verified = lab.verified === true && lab.status === 'verified';
+  const missingEvidence = verified ? [] : [...(lab.missingEvidence ?? [])];
+  const stops: FailureLabSurfaceStopView[] = FAIL_SURFACE_STATUSES.map((status, i) => {
+    const label = FAIL_SURFACE_STATUS_LABELS[status]!;
+    return {
+      stopId: `status:${status}`,
+      label,
+      textEquivalent: `Failure Academy ${label}: ${failLineFor(status, lab)}`,
+      keyboardReachable: true,
+      stateLabel: failSurfaceStateWords(i, currentIdx, label),
+    };
+  });
+  const simulatedLabel =
+    `${FAILURE_LAB_SURFACE_LABEL} — family "${lab.family || 'fault'}" in a disposable lab copy; ` +
+    `snapshot ${lab.snapshotSha256 || 'unknown'} is the reset point; no real data, vault, backups or providers are touched`;
+  const recovery = {
+    verified,
+    label: verified
+      ? `Verified recovery (${lab.recovery?.kind ?? 'recorded'}) — ${lab.recovery?.check ?? 'verification recorded'}`
+      : 'Not verified — a claimed recovery never verifies; the per-family verification check decides',
+    missingEvidence,
+  };
+  const leakNote = lab.leak
+    ? ` Leak at ${lab.leak.file}:${lab.leak.line} (pattern ${lab.leak.patternKind}); the value is never shown.`
+    : '';
+  const announce = [
+    `Failure Academy ${lab.instanceId || 'instance'} (${lab.family || 'fault'}) currently at status:${current} (${FAIL_SURFACE_STATUS_LABELS[current] ?? current}). ${FAILURE_LAB_SURFACE_LABEL}.`,
+    verified
+      ? `Recovery verified (${lab.recovery?.kind ?? 'recorded'}): ${lab.recovery?.check ?? 'verification recorded'}.`
+      : `Not verified — missing evidence: ${missingEvidence.join(', ') || 'recovery verification'}.`,
+    LAB_RESET_SCOPE + '.',
+    leakNote,
+  ].join(' ');
+  return {
+    instanceId: lab.instanceId || 'instance',
+    family: lab.family || 'fault',
+    label: FAILURE_LAB_SURFACE_LABEL,
+    simulatedLabel,
+    reducedMotion: reducedMotion === true,
+    motionDurationMs: reducedMotion === true ? 0 : 240,
+    focusOrder: stops.map((s) => s.stopId),
+    stops,
+    currentStatusId: `status:${current}`,
+    stateLabel: FAIL_SURFACE_STATUS_LABELS[current] ?? current,
+    reset: { available: true, label: 'Reset lab snapshot', scope: LAB_RESET_SCOPE },
+    recovery,
+    announce: announce.trim(),
+    announceStepId: `status:${current}`,
+  };
+}
+
+/**
+ * Move focus along a lab surface order by keyboard (clamped, never
+ * wraps); unknown current focus resets to the first stop. Selection
+ * only — navigating advances nothing.
+ */
+export function nextDebugSurfaceFocus(order: readonly string[], current: string, delta: number): string | null {
+  if (order.length === 0) return null;
+  const index = order.indexOf(current);
+  if (index < 0) return order[0]!;
+  const next = Math.min(order.length - 1, Math.max(0, index + Math.trunc(delta)));
+  return order[next]!;
+}
+
 export function classifyMissionOutcome(
   result: ApiResult<MissionProgressSnapshotView>,
   _context: string,

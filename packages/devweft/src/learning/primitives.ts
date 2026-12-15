@@ -84,11 +84,12 @@ const MAX_REFS_PER_PRIMITIVE = 256;
 // pack id and a primitive id share one shape (`<segment>.<segment>...`).
 const ID_SEGMENT_RE = /^[a-z0-9][a-z0-9_-]*$/;
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
+/** JSON-object guard shared with the locale-overlay validator (design D8). */
+export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function isStableId(value: unknown): value is string {
+export function isStableId(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0 || value.length > MAX_PRIMITIVE_ID) return false;
   const parts = value.split('.');
   return parts.length >= 2 && parts.every((seg) => ID_SEGMENT_RE.test(seg));
@@ -249,7 +250,7 @@ function boundedText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_BODY_TEXT;
 }
 
-function validateBody(
+export function validateBody(
   kind: LearningPrimitiveKind,
   body: Record<string, unknown>,
   where: string,

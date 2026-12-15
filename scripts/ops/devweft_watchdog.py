@@ -1958,6 +1958,77 @@ def is_opencode_stdio(argv: list[str]) -> bool:
     return is_opencode(argv) and argv[1:3] == ["serve", "--stdio"]
 
 
+def is_opencode_service(argv: list[str]) -> bool:
+    """True for `opencode serve --service ...` (the shared OpenCode service)."""
+    return is_opencode(argv) and argv[1:3] == ["serve", "--service"]
+
+
+def classify_service_servers(procs: dict[int, dict], me: int, now_ticks: float, cfg: dict,
+                             env_of=proc_env) -> list[dict]:
+    """Verdict per OpenCode `serve --service` process. Only the orphan verdict
+    ('abandoned-service') is actionable: same uid, AM attribution naming an
+    agent pid that is gone (or now belongs to a different session) for at least
+    orphan_min_age_s, and no live process of that session remaining (a sibling
+    stdio/agent process still carrying the session). An unattributed service is
+    observe-only ('unattributed-service') and is never killed: without an agent
+    pid there is no proof it leaked from a dead pane rather than being started
+    deliberately. A shared service that lost its launcher keeps answering for
+    its dead session identity and spawns `agent-manager mcp` children into
+    other worktrees (2026-12-15, R-J10 pane leak), so only a provably leaked
+    one is reaped here; a healthy service whose agent is alive is protected.
+
+    Assumes the caller already passed the same-session sibling scan: the
+    classification is a pure per-process verdict; sibling liveness is decided
+    by the caller collecting verdicts and calling classify_service_servers with
+    the sibling pid set."""
+    out = []
+    for p in procs.values():
+        if p["uid"] != me or not is_opencode_service(p["argv"]):
+            continue
+        env = env_of(p["pid"])
+        p = {**p, "env": env}
+        sid = env.get("AGENT_MANAGER_SESSION_ID")
+        apid = env.get("AGENT_MANAGER_AGENT_PID", "")
+        age = (now_ticks - p["start"]) / CLK_TCK
+        if not sid or not apid.isdigit():
+            verdict = "unattributed-service"
+        else:
+            agent = procs.get(int(apid))
+            alive = (agent is not None and agent["uid"] == me
+                     and env_of(agent["pid"]).get("AGENT_MANAGER_SESSION_ID") == sid)
+            if alive:
+                verdict = "protected:agent-alive"
+            elif age < cfg["orphan_min_age_s"]:
+                verdict = "protected:too-young"
+            else:
+                verdict = "abandoned-service"
+        out.append({"proc": p, "verdict": verdict, "age_s": int(age), "session": sid})
+    return out
+
+
+def collect_service_orphans(procs: dict[int, dict], me: int, now_ticks: float, cfg: dict,
+                            env_of=proc_env) -> list[dict]:
+    """Abandoned `--service` servers with no live sibling carrying their
+    session identity (a live agent/stdio of the same session protects every
+    server of that session, including a service that outlived its launcher
+    while the session's own agent is still running)."""
+    classified = classify_service_servers(procs, me, now_ticks, cfg, env_of=env_of)
+    live_sessions: set[str] = set()
+    for p in procs.values():
+        if p["uid"] != me:
+            continue
+        if not is_opencode(p["argv"]):
+            continue
+        if is_opencode_service(p["argv"]):
+            continue  # a service never protects itself or a sibling service
+        env = env_of(p["pid"])
+        sid = env.get("AGENT_MANAGER_SESSION_ID")
+        if sid:
+            live_sessions.add(sid)
+    return [c for c in classified
+            if c["verdict"] == "abandoned-service" and c["session"] not in live_sessions]
+
+
 def descendants(procs: dict[int, dict], root: int) -> list[dict]:
     kids: dict[int, list[int]] = {}
     for p in procs.values():
@@ -4188,6 +4259,29 @@ def check(dry_run: bool = False) -> dict:
         done.append(("orphan", p["pid"], terminate(p, cfg["term_wait_s"])))
         actions += done
         log("orphan-cleanup", pid=p["pid"], session=c["session"], age_s=c["age_s"], results=done)
+    # leaked shared services: a `serve --service` that outlived its launching
+    # pane keeps the dead session's identity and spawns MCP children into other
+    # worktrees (2026-12-15 R-J10 pane leak). Same evidence bar as stdio
+    # orphans, plus no live sibling carrying the session; unattributed
+    # services stay observe-only.
+    if not fixture:
+        for c in collect_service_orphans(procs, me, uptime_ticks(), cfg):
+            p = c["proc"]
+            if not active:
+                if first_time(c):
+                    log("service-orphan-observed", pid=p["pid"], session=c["session"],
+                        age_s=c["age_s"], note="abandoned --service server; cleanup needs active mode")
+                continue
+            tree = [d for d in descendants(procs, p["pid"]) if d["uid"] == me]
+            done = []
+            for d in reversed(tree):
+                d = {**d, "env": proc_env(d["pid"])}
+                if d["env"].get("AGENT_MANAGER_SESSION_ID") == c["session"]:
+                    done.append(("child", d["pid"], terminate(d, cfg["term_wait_s"])))
+            done.append(("service-orphan", p["pid"], terminate(p, cfg["term_wait_s"])))
+            actions += done
+            log("service-orphan-cleanup", pid=p["pid"], session=c["session"],
+                age_s=c["age_s"], results=done)
     for c in result["unattributed"]:
         if first_time(c):
             log("orphan-unattributed-observed", pid=c["proc"]["pid"], age_s=c["age_s"],

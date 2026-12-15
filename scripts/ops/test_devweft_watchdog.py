@@ -341,6 +341,48 @@ class Classification(unittest.TestCase):
             60: "protected:too-young", 80: "abandoned"})
 
 
+class ServiceClassification(unittest.TestCase):
+    def test_service_verdicts(self):
+        me = os.getuid()
+        SVC = ["/x/opencode", "serve", "--service"]
+        procs = [
+            proc(1, 0, ["/sbin/init"]),
+            proc(10, 1, ["/x/opencode", "--standalone"]),   # live agent s3
+            proc(50, 1, SVC),                               # agent 51 gone, old -> abandoned-service
+            proc(60, 1, SVC),                               # agent 61 alive, same session -> protected
+            proc(61, 1, ["/x/opencode", "--standalone"]),
+            proc(70, 1, SVC),                               # no attribution -> unattributed-service
+            proc(80, 1, SVC, start=9_950 * w.CLK_TCK),      # too young
+            proc(90, 1, SVC, uid=me + 1),                   # other user: never matched
+            proc(95, 1, SVC),                               # agent 96 reused by another session -> abandoned
+            proc(96, 1, ["/x/opencode", "--standalone"]),
+            proc(97, 1, SVC),                               # agent 51 gone but sibling stdio of s5 live
+            proc(98, 51, STDIO),                            # sibling stdio server carrying s5
+            proc(85, 1, SVC),                               # second service of s5, same sibling
+        ]
+        envs = {50: {"AGENT_MANAGER_SESSION_ID": "s5", "AGENT_MANAGER_AGENT_PID": "51"},
+                60: {"AGENT_MANAGER_SESSION_ID": "s6", "AGENT_MANAGER_AGENT_PID": "61"},
+                61: {"AGENT_MANAGER_SESSION_ID": "s6"},
+                80: {"AGENT_MANAGER_SESSION_ID": "s8", "AGENT_MANAGER_AGENT_PID": "99"},
+                95: {"AGENT_MANAGER_SESSION_ID": "s9", "AGENT_MANAGER_AGENT_PID": "96"},
+                96: {"AGENT_MANAGER_SESSION_ID": "other"},
+                97: {"AGENT_MANAGER_SESSION_ID": "s5", "AGENT_MANAGER_AGENT_PID": "51"},
+                98: {"AGENT_MANAGER_SESSION_ID": "s5", "AGENT_MANAGER_AGENT_PID": "51"},
+                85: {"AGENT_MANAGER_SESSION_ID": "s5", "AGENT_MANAGER_AGENT_PID": "51"}}
+        table = {p["pid"]: p for p in procs}
+        out = w.classify_service_servers(table, me, 10_000 * w.CLK_TCK, cfg(),
+                                         env_of=lambda pid: envs.get(pid, {}))
+        self.assertEqual({c["proc"]["pid"]: c["verdict"] for c in out}, {
+            50: "abandoned-service", 60: "protected:agent-alive", 70: "unattributed-service",
+            80: "protected:too-young", 95: "abandoned-service", 97: "abandoned-service",
+            85: "abandoned-service"})
+        # collect: every service of s5 (50, 97, 85) is protected by its live
+        # sibling stdio (98, session s5) — a service never protects another.
+        orphans = w.collect_service_orphans(table, me, 10_000 * w.CLK_TCK, cfg(),
+                                            env_of=lambda pid: envs.get(pid, {}))
+        self.assertEqual({c["proc"]["pid"] for c in orphans}, {95})
+
+
 class Termination(unittest.TestCase):
     def spawn(self, script):
         p = subprocess.Popen(["bash", "-c", script])

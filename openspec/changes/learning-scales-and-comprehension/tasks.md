@@ -67,9 +67,26 @@ implemented). Siblings referenced, never restated: `learning-paths`,
   effect checks failing with what was checked and why, win32 variant running instead
   of POSIX `ls` while a POSIX-only step is labelled unavailable (never faked, never
   silently skipped), reset discarding only the scratch workspace
-- [ ] 3.3 Sandbox-floor enforcement for every scale activity (runners L1 / validators L2, no
+- [x] 3.3 Sandbox-floor enforcement for every scale activity (runners L1 / validators L2, no
   L0 fallback, missing interpreter refused without download): verify tests cover AC-19
-  refusal, missing-runtime refusal and pack-code refusal at load (R-Q03 scenarios)
+  refusal, missing-runtime refusal and pack-code refusal at load (R-Q03 scenarios) —
+  R-Q08a6 (adb46f52): `packages/devweft/src/learning/scale-floor.ts` is the fail-closed
+  server-side admission gate composing over the settled primitives-exec seam
+  (`requiredSandboxLevelFor` runners/labs/actions=L1, validators=L2 sealed; declared
+  levels honoured only at/above the floor, so an L0-declared lab still requires L1;
+  `admitScaleActivity`/`admitScaleLab` refuse naming the required level with the
+  authored deterministic alternative kept, never downgrading to L0; runtime presence
+  is probed only via the injected `runtimePresent` seam — Group B names
+  `install X to unlock`, Group A names the runtime, no probe or a throwing probe
+  refuses, and there is no download/install/network path anywhere; `admitScalePack`
+  re-checks pack code at any depth incl. string-body posing, beside the loader's
+  load-time refusal; `runScaleValidatorRef`/`runScaleActionRef` admit at the floor
+  before delegating to `resolveValidatorRef`/`resolveActionRef`, so below-floor
+  refusals start no process and invoke no host operation). Exported from
+  `learning/index.ts`; `scale-floor.test.ts` (20 tests) covers AC-19 refusal,
+  validator-below-L2 refusal, L0-only-host honesty, missing-runtime (Group A/B,
+  no-probe, throwing-probe), below-floor counting-seam proofs, and pack-code
+  refusal at load (validator + on-disk loader) and at admission re-check
 
 ## 4. Validation and handover
 

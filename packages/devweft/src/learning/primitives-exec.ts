@@ -1,0 +1,280 @@
+// Host-only execution seam for learning primitives (DW-026/DW-023; ECO-09;
+// ADR-021/022/028; learning-primitives-and-progress design D2/D7, task 2.2).
+// Packs are data: a primitive body may *name* a validator or an action by
+// reference, but only registrations the host itself supplies may run — the
+// settled registered-check engines (`REGISTERED_CHECKS` / `runRegisteredCheck`
+// in checks.ts) plus any host validators/actions the caller injects. Pack-
+// supplied code of any kind (a `script` field, arbitrary JavaScript in a
+// playground) is refused fail-closed and never executed or imported. Labs are
+// admitted only at the sandbox level they declare: when that level is
+// unavailable the lab is blocked naming the required level — never silently
+// downgraded to reduced isolation (L0). Playground primitives run only the
+// host allowlisted components below, always with their authored accessible
+// text alternative; a refused playground degrades to that text alternative,
+// or reports unavailable when none was authored. Node built-ins only; the
+// check/seam I/O stays behind the injected contexts from checks.ts.
+//
+// Task 2.1 (primitive schemas/validator) has not landed at base 1c37f55, so
+// this seam defines its own minimal ref-body shapes and adapts to the landed
+// seams (registered checks + sandbox `levels()`), per the task instruction.
+import { runRegisteredCheck, type CheckResult, type CheckRunContext, type RegisteredCheckParams } from './checks.ts';
+import { REGISTERED_CHECKS, type MissionCheckId } from './missions.ts';
+import { PLAYGROUND_COMPONENTS, type PlaygroundComponent } from './primitives.ts';
+import type { SandboxLevel, LevelInfo } from '../sandbox/index.ts';
+
+/** Closed reason set for a refused pack-supplied execution reference. */
+export type PrimitiveExecRefusalReason =
+  | 'arbitrary-code'
+  | 'unregistered-validator'
+  | 'unregistered-action'
+  | 'unregistered-playground'
+  | 'invalid-ref'
+  | 'sandbox-level-unavailable';
+
+/** A `validator-ref` primitive body (design D2): a name, never code. */
+export interface ValidatorRefBody {
+  id: string;
+  kind: 'validator-ref';
+  /** Registered check id, or a host-registered validator id. */
+  validator: string;
+  params?: RegisteredCheckParams | undefined;
+}
+
+/** A `action-ref` primitive body (design D2): a host operation name, never code. */
+export interface ActionRefBody {
+  id: string;
+  kind: 'action-ref';
+  /** Host-reviewed operation id, registered by the host. */
+  action: string;
+  input?: unknown;
+}
+
+/** A `playground` primitive body (design D7): an allowlisted component ref. */
+export interface PlaygroundBodyInput {
+  id: string;
+  kind: 'playground';
+  /** Allowlisted host component id (see `HOST_PLAYGROUND_COMPONENTS`). */
+  component?: string | undefined;
+  /** Authored accessible text alternative (always honoured on degradation). */
+  textAlternative?: string | undefined;
+}
+
+/** A `lab` primitive body (design D7): an environment spec, executed via the sandbox ports. */
+export interface LabBodyInput {
+  id: string;
+  kind: 'lab';
+  /** Sandbox level the lab requires; absent means L0 (reduced isolation). */
+  requiredSandboxLevel?: SandboxLevel | undefined;
+  /** Declared network posture (informational here; admission is by level). */
+  network?: boolean | undefined;
+}
+
+/** One host-registered validator: host code, resolved by exact id. */
+export interface HostValidator {
+  id: string;
+  run: (params: RegisteredCheckParams) => Promise<CheckResult>;
+}
+
+/** One host-reviewed operation: host code, resolved by exact id. */
+export interface HostAction {
+  id: string;
+  run: (input: unknown) => Promise<{ detail: string }>;
+}
+
+/**
+ * Host allowlist of playground components a pack may reference (design D7).
+ * The pack contract lives in the 2.1 loader (`PLAYGROUND_COMPONENTS` in
+ * primitives.ts) — execution consumes that single list so a component the
+ * loader admits is exactly what this seam will run (R-Q04b review correction:
+ * the two lists previously diverged).
+ */
+export const HOST_PLAYGROUND_COMPONENTS = PLAYGROUND_COMPONENTS;
+
+export type HostPlaygroundComponent = PlaygroundComponent;
+
+/** What a lab admission consults: the sandbox backend's level probe (`sandbox/index.ts`). */
+export interface LabAdmissionLevels {
+  levels(): Promise<LevelInfo[]>;
+}
+
+export type ValidatorRefOutcome =
+  | { ok: true; ref: string; result: CheckResult }
+  | { ok: false; reason: PrimitiveExecRefusalReason; ref: string; detail: string };
+
+export type ActionRefOutcome =
+  | { ok: true; ref: string; detail: string }
+  | { ok: false; reason: PrimitiveExecRefusalReason; ref: string; detail: string };
+
+export type PlaygroundOutcome =
+  | { ok: true; component: string; mode: 'allowlisted'; textAlternative: string | null }
+  | { ok: false; reason: PrimitiveExecRefusalReason; mode: 'text-alternative' | 'unavailable'; textAlternative: string | null; detail: string };
+
+export type LabAdmissionOutcome =
+  | { ok: true; level: SandboxLevel; label: string }
+  | { ok: false; reason: PrimitiveExecRefusalReason; requiredLevel: SandboxLevel; detail: string };
+
+const SANDBOX_LEVELS: readonly SandboxLevel[] = ['L0', 'L1', 'L2'];
+const levelRank = (level: SandboxLevel): number => SANDBOX_LEVELS.indexOf(level);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * True when a pack body carries executable content of any kind: a `script`,
+ * `code`, `js`, `javascript` or `eval` field, or a string body posing as one.
+ * The seam never inspects-and-approves script text; presence alone refuses.
+ */
+function hasArbitraryCode(body: Record<string, unknown>): boolean {
+  for (const key of ['script', 'code', 'js', 'javascript', 'eval', 'source']) {
+    const v = body[key];
+    if (typeof v === 'string' && v.trim() !== '') return true;
+  }
+  return false;
+}
+
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value : null;
+}
+
+function isRegisteredCheck(id: string): id is MissionCheckId {
+  return (REGISTERED_CHECKS as readonly string[]).includes(id);
+}
+
+/**
+ * Resolve and run a `validator-ref` body. Only two resolutions may execute:
+ * a settled registered check id (run through `runRegisteredCheck` over the
+ * injected check context), or a host validator the caller registered. A body
+ * carrying code of any kind, an unknown id, or a malformed body refuses
+ * fail-closed and touches no seam.
+ */
+export async function resolveValidatorRef(
+  body: ValidatorRefBody,
+  deps: { checkContext: CheckRunContext; validators?: readonly HostValidator[] | undefined },
+): Promise<ValidatorRefOutcome> {
+  const raw: unknown = body;
+  if (!isRecord(raw) || raw.kind !== 'validator-ref') {
+    const ref = isRecord(raw) ? nonEmptyString(raw.validator) ?? '' : '';
+    return { ok: false, reason: 'invalid-ref', ref, detail: 'validator-ref body is malformed (expected kind "validator-ref" with a validator id)' };
+  }
+  if (hasArbitraryCode(raw)) {
+    return { ok: false, reason: 'arbitrary-code', ref: nonEmptyString(raw.validator) ?? '', detail: 'validator-ref carries executable code; packs never execute code — name a host validator instead' };
+  }
+  const ref = nonEmptyString(raw.validator);
+  if (ref === null) {
+    return { ok: false, reason: 'invalid-ref', ref: '', detail: 'validator-ref body names no validator' };
+  }
+  const params: RegisteredCheckParams = isRecord(raw.params) ? (raw.params as RegisteredCheckParams) : {};
+  const host = deps.validators?.find((v) => v.id === ref);
+  if (host) {
+    const result = await host.run(params);
+    return { ok: true, ref, result };
+  }
+  if (isRegisteredCheck(ref)) {
+    const result = await runRegisteredCheck(ref, params, deps.checkContext);
+    return { ok: true, ref, result };
+  }
+  return { ok: false, reason: 'unregistered-validator', ref, detail: `validator "${ref}" is not a registered check or a host-registered validator; refusing to run pack-supplied code` };
+}
+
+/**
+ * Resolve and run an `action-ref` body. Only host-registered operations may
+ * run; anything else (unknown id, code-carrying body, malformed body) refuses
+ * fail-closed and no operation is invoked.
+ */
+export async function resolveActionRef(
+  body: ActionRefBody,
+  deps: { actions?: readonly HostAction[] | undefined },
+): Promise<ActionRefOutcome> {
+  const raw: unknown = body;
+  if (!isRecord(raw) || raw.kind !== 'action-ref') {
+    const ref = isRecord(raw) ? nonEmptyString(raw.action) ?? '' : '';
+    return { ok: false, reason: 'invalid-ref', ref, detail: 'action-ref body is malformed (expected kind "action-ref" with an action id)' };
+  }
+  if (hasArbitraryCode(raw)) {
+    return { ok: false, reason: 'arbitrary-code', ref: nonEmptyString(raw.action) ?? '', detail: 'action-ref carries executable code; packs never execute code — name a host-reviewed operation instead' };
+  }
+  const ref = nonEmptyString(raw.action);
+  if (ref === null) {
+    return { ok: false, reason: 'invalid-ref', ref: '', detail: 'action-ref body names no action' };
+  }
+  const host = deps.actions?.find((a) => a.id === ref);
+  if (!host) {
+    return { ok: false, reason: 'unregistered-action', ref, detail: `action "${ref}" is not a host-reviewed operation; refusing to run pack-supplied code` };
+  }
+  const { detail } = await host.run(isRecord(raw) ? raw.input : undefined);
+  return { ok: true, ref, detail };
+}
+
+/**
+ * Resolve a `playground` body. Only an allowlisted host component may run,
+ * and the authored text alternative is always returned alongside. A body
+ * carrying JavaScript, or naming any other component, refuses and degrades
+ * to the text alternative (or reports unavailable when none was authored) —
+ * the playground never executes pack-supplied code.
+ */
+export function resolvePlayground(body: PlaygroundBodyInput): PlaygroundOutcome {
+  const raw: unknown = body;
+  const textAlternative = isRecord(raw) ? nonEmptyString(raw.textAlternative) : null;
+  const degraded = (reason: PrimitiveExecRefusalReason, detail: string): PlaygroundOutcome => ({
+    ok: false,
+    reason,
+    mode: textAlternative !== null ? 'text-alternative' : 'unavailable',
+    textAlternative,
+    detail,
+  });
+  if (!isRecord(raw) || raw.kind !== 'playground') {
+    return degraded('invalid-ref', 'playground body is malformed (expected kind "playground")');
+  }
+  if (hasArbitraryCode(raw)) {
+    return degraded('arbitrary-code', 'playground carries executable JavaScript; only allowlisted host components run, and the text alternative is shown instead');
+  }
+  const component = nonEmptyString(raw.component);
+  if (component === null) {
+    return degraded('unregistered-playground', 'playground names no component; showing its text alternative or reporting unavailable');
+  }
+  if (!(HOST_PLAYGROUND_COMPONENTS as readonly string[]).includes(component)) {
+    return degraded('unregistered-playground', `playground component "${component}" is not an allowlisted host component; showing its text alternative or reporting unavailable`);
+  }
+  return { ok: true, component, mode: 'allowlisted', textAlternative };
+}
+
+/**
+ * Admit a `lab` body to the sandbox level it requires. The declared level
+ * (default L0) must be available per the backend's `levels()` probe; a lab
+ * requiring L1/L2 while only reduced isolation (L0) is available is blocked
+ * naming the required level — no process starts, no silent downgrade, and
+ * any authored deterministic alternative stays available to the caller.
+ */
+export async function admitLab(body: LabBodyInput, deps: { levels: LabAdmissionLevelsCandidate }): Promise<LabAdmissionOutcome> {
+  const raw: unknown = body;
+  if (!isRecord(raw) || raw.kind !== 'lab') {
+    return { ok: false, reason: 'invalid-ref', requiredLevel: 'L0', detail: 'lab body is malformed (expected kind "lab")' };
+  }
+  if (hasArbitraryCode(raw)) {
+    return { ok: false, reason: 'arbitrary-code', requiredLevel: 'L0', detail: 'lab carries executable code; labs are environment specifications executed by the host sandbox ports, never pack code' };
+  }
+  const declared = raw.requiredSandboxLevel === undefined ? 'L0' : raw.requiredSandboxLevel;
+  if (typeof declared !== 'string' || !(SANDBOX_LEVELS as readonly string[]).includes(declared)) {
+    return { ok: false, reason: 'invalid-ref', requiredLevel: 'L0', detail: `lab declares an unknown sandbox level "${String(declared)}"` };
+  }
+  const requiredLevel = declared as SandboxLevel;
+  const infos = await deps.levels.levels();
+  const info = infos.find((l) => l.level === requiredLevel);
+  if (info?.available) {
+    return { ok: true, level: requiredLevel, label: info.label };
+  }
+  const highest = infos
+    .filter((l) => l.available)
+    .sort((a, b) => levelRank(b.level) - levelRank(a.level))[0];
+  const availableText = highest ? `${highest.label} is the highest isolation available` : 'no sandbox level is available';
+  return {
+    ok: false,
+    reason: 'sandbox-level-unavailable',
+    requiredLevel,
+    detail: `lab requires sandbox level ${requiredLevel}, which is unavailable (${info?.reason ?? 'level not reported by the backend'}); ${availableText} — the lab is blocked, never downgraded`,
+  };
+}
+
+/** Structural alias so callers may pass a partial levels probe fail-closed. */
+export type LabAdmissionLevelsCandidate = LabAdmissionLevels;

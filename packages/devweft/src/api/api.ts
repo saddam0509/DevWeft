@@ -223,6 +223,23 @@ export interface CompanionsSeam {
   catalogue(): unknown;
   detect(id: string): Promise<unknown>;
   guidance(id: string): unknown;
+  /**
+   * Pre-dispatch model-route gate (R-P01e, DW-025; ADR-021; QA-07): the
+   * companions module decides whether work may be dispatched to this
+   * companion, given only the optional provider/model hints. The explicit
+   * paid allowance is bound by serve from config in the seam — never
+   * accepted from the request body. A refusal is data
+   * (`{ allowed: false, reason, detail, alternatives }`), answered 403
+   * with the reason and the eligible alternatives; an unknown companion id
+   * throws the standard `unknown design companion: <id>` refusal ⇒ 404.
+   * Optional on the seam: an unwired gate answers 501 (fail closed, never a
+   * fabricated allow); a throwing seam answers 503.
+   */
+  checkDispatch?(input: {
+    companionId: string;
+    provider?: string | undefined;
+    model?: string | undefined;
+  }): Promise<unknown>;
 }
 
 /**
@@ -486,7 +503,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check';
 }
 
 const ROUTES: readonly Route[] = [
@@ -538,6 +555,10 @@ const ROUTES: readonly Route[] = [
   { method: 'GET', segments: ['v1', 'design-companions'], scope: 'read', kind: 'companions-list' },
   { method: 'GET', segments: ['v1', 'design-companions', ':id', 'detect'], scope: 'read', kind: 'companions-detect' },
   { method: 'GET', segments: ['v1', 'design-companions', ':id', 'guidance'], scope: 'read', kind: 'companions-guidance' },
+  // Pre-dispatch model-route gate (R-P01e, DW-025; ADR-021; QA-07): local
+  // scope like every other action route. The gate only decides — nothing is
+  // launched or written; an unknown or paid route is refused here.
+  { method: 'POST', segments: ['v1', 'design-companions', ':id', 'route-check'], scope: 'local', kind: 'companions-route-check' },
   { method: 'POST', segments: ['v1', 'tasks'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
   // R-H13 owner steering note (local scope; same admit() Origin/CSRF gate as
@@ -772,6 +793,24 @@ function isUnknownCompanion(value: unknown): boolean {
     return typeof message === 'string' && message.includes('unknown design companion');
   }
   return false;
+}
+
+/**
+ * The route-check gate's own shape (R-P01e): a verdict with an explicit
+ * boolean `allowed` is data, never an unknown-companion refusal — the
+ * `isUnknownCompanion` id fields belong to the detect/guidance payloads.
+ * Only the gate's explicit `unknown design companion` message (or a
+ * nullish result) reads as a refusal here.
+ */
+function isUnknownCompanionVerdict(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    if (typeof record.allowed === 'boolean') return false;
+    const message = record.message;
+    return typeof message === 'string' && message.includes('unknown design companion');
+  }
+  return true;
 }
 
 /** The companions port throws `unknown design companion: <id>` for ids it
@@ -1111,8 +1150,19 @@ function errorMessageFor(code: string): string {
   }
 }
 
-function writeEnvelope(res: http.ServerResponse, status: number, code: string, rawMessage: string, redactor: Redactor): void {
-  const body = JSON.stringify({ error: { code, message: redactor.redact(rawMessage) } });
+function writeEnvelope(
+  res: http.ServerResponse,
+  status: number,
+  code: string,
+  rawMessage: string,
+  redactor: Redactor,
+  extra?: { alternatives?: string[] | undefined },
+): void {
+  const error: Record<string, unknown> = { code, message: redactor.redact(rawMessage) };
+  if (extra?.alternatives !== undefined && extra.alternatives.length > 0) {
+    error.alternatives = extra.alternatives;
+  }
+  const body = JSON.stringify({ error });
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   res.end(body);
 }
@@ -3502,6 +3552,78 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
                 return;
               }
               writeEnvelope(res, 503, 'companions-unavailable', 'design companion guidance unavailable', redactor);
+            }
+            return;
+          }
+          case 'companions-route-check': {
+            // Pre-dispatch model-route gate (R-P01e, DW-025; ADR-021; QA-07):
+            // local-scope admission already ran (ADR-018). The api layer
+            // forwards only the companion id and the optional provider/model
+            // hints to the seam — an explicit paid allowance in the body is
+            // ignored (it is bound by serve from config, per the R-P04b
+            // free-only precedent). A refused dispatch answers 403 with the
+            // reason and the eligible alternatives; the gate launches and
+            // writes nothing. Unknown id => 404, unwired gate => 501,
+            // failing seam => 503 (fail closed throughout).
+            if (!internals.companions?.checkDispatch) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const raw = await readBody(req);
+            let body: unknown = null;
+            if (raw.trim() !== '') {
+              try {
+                body = JSON.parse(raw) as unknown;
+              } catch {
+                writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                return;
+              }
+            }
+            const obj = body !== null && typeof body === 'object' && !Array.isArray(body)
+              ? (body as Record<string, unknown>)
+              : null;
+            if (obj !== null) {
+              if (obj.provider !== undefined && typeof obj.provider !== 'string') {
+                writeEnvelope(res, 400, 'bad-request', 'provider must be a string', redactor);
+                return;
+              }
+              if (obj.model !== undefined && typeof obj.model !== 'string') {
+                writeEnvelope(res, 400, 'bad-request', 'model must be a string', redactor);
+                return;
+              }
+            }
+            const companionId = decodeURIComponent(params.id as string);
+            try {
+              const verdict = await internals.companions.checkDispatch({
+                companionId,
+                ...(obj?.provider !== undefined ? { provider: obj.provider as string } : {}),
+                ...(obj?.model !== undefined ? { model: obj.model as string } : {}),
+              });
+              if (isUnknownCompanionVerdict(verdict)) {
+                writeEnvelope(res, 404, 'not-found', `unknown design companion "${companionId}"`, redactor);
+                return;
+              }
+              const record = verdict as Record<string, unknown>;
+              if (record.allowed === true) {
+                writeJson(res, 200, verdict, redactor);
+                return;
+              }
+              if (record.allowed === false) {
+                const detail = typeof record.detail === 'string' ? record.detail : 'dispatch refused';
+                const alternatives = Array.isArray(record.alternatives)
+                  ? record.alternatives.filter((a): a is string => typeof a === 'string')
+                  : [];
+                writeEnvelope(res, 403, 'dispatch-refused', detail, redactor, { alternatives });
+                return;
+              }
+              // A verdict without an explicit boolean is not an allow.
+              writeEnvelope(res, 503, 'companions-unavailable', 'design companion route check unavailable', redactor);
+            } catch (err) {
+              if (isUnknownCompanionError(err)) {
+                writeEnvelope(res, 404, 'not-found', `unknown design companion "${companionId}"`, redactor);
+                return;
+              }
+              writeEnvelope(res, 503, 'companions-unavailable', 'design companion route check unavailable', redactor);
             }
             return;
           }

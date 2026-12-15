@@ -18,7 +18,7 @@
 - [ ] 3.1 Launch on explicit action only
 - [ ] 3.2 MCP connection through the specialist approval gate, per task
 - [ ] 3.3 Design files in the task checkout linked as evidence
-- [ ] 3.4 Fail closed when a companion's model route is unknown or paid (test: QA-07)
+- [x] 3.4 Fail closed when a companion's model route is unknown or paid (test: QA-07) — R-P01e: pure `checkCompanionDispatch` gate in `companions/dispatch.ts` (unknown route always closed; paid route / may-be-paid companion closed unless paid use is explicitly allowed by config; every refusal names the eligible alternatives) + `POST /v1/design-companions/:id/route-check` (local scope; the allowance is config-bound by serve, never taken from the body). Tests: `companions/dispatch.test.ts`, `api/companions-routes.test.ts` route-check cases. Serve binding of the gate seam follows in review/integration.
 - [ ] 3.5 Manual route: import exported files; Mermaid always offered (test: QA-06)
 
 ## 4. Surfaces

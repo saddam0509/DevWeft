@@ -18,6 +18,28 @@ import type { ApiServer } from './index.ts';
 
 interface Resp { status: number; body: string }
 
+function requestBody(port: number, method: string, path: string, token: string | undefined, body: string): Promise<Resp> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1', port, method, path,
+        headers: {
+          host: `127.0.0.1:${port}`,
+          'content-type': 'application/json',
+          ...(token !== undefined ? { authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (c: Buffer) => { data += c.toString('utf8'); });
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data }));
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
 function request(port: number, method: string, path: string, token?: string): Promise<Resp> {
   return new Promise((resolve, reject) => {
     const req = http.request(
@@ -44,6 +66,11 @@ interface SeamOpts {
   catalogue?: () => CompanionView[];
   detect?: (id: string) => Promise<CompanionDetection>;
   guidance?: (id: string) => InstallGuidance;
+  checkDispatch?: (input: {
+    companionId: string;
+    provider?: string | undefined;
+    model?: string | undefined;
+  }) => Promise<unknown>;
 }
 
 async function withServer(
@@ -75,6 +102,7 @@ async function withServer(
               };
             }),
             guidance: options.guidance ?? ((id: string) => companionInstallGuidance(id)),
+            ...(options.checkDispatch !== undefined ? { checkDispatch: options.checkDispatch } : {}),
           },
         }),
   });
@@ -223,6 +251,105 @@ test('a failing seam answers 503, never a fabricated verdict', async () => {
   }, {
     catalogue: () => { throw new Error('catalogue blew up'); },
     detect: async () => { throw new Error('probe blew up'); },
+  });
+});
+
+// R-P01e task 3.4 (DW-025; ADR-021; QA-07): the pre-dispatch route check.
+// The api layer forwards only the companion id and the optional
+// provider/model hints to the seam; the gate (and its config-bound explicit
+// allowance) lives in the companions module. A refused dispatch answers
+// 403 with the reason and the eligible alternatives; an unknown companion
+// id is 404 (fail closed); an absent seam is 501 (never a fabricated
+// allow); a failing seam is 503 (never a fabricated verdict).
+
+test('POST route-check refuses an unknown route before dispatch, with the reason and eligible alternatives (scenario: Unknown provider is refused; QA-07)', async () => {
+  const seen: string[] = [];
+  await withServer(async ({ port, token }) => {
+    const res = await requestBody(port, 'POST', '/v1/design-companions/opendesign/route-check', token, JSON.stringify({ provider: 'acme', model: 'm1' }));
+    assert.equal(res.status, 403);
+    const body = JSON.parse(res.body) as { error: { code: string; message: string; alternatives?: string[] } };
+    assert.equal(body.error.code, 'dispatch-refused');
+    assert.match(body.error.message, /unknown/i);
+    assert.ok((body.error.alternatives ?? []).some((a) => /Mermaid/i.test(a)), 'eligible alternatives shown');
+    assert.ok(seen.includes('opendesign'), 'the seam ran with the companion id');
+  }, {
+    checkDispatch: async ({ companionId }) => {
+      seen.push(companionId);
+      return {
+        allowed: false,
+        reason: 'route-unknown',
+        detail: 'the model route is unknown or unverifiable, so dispatch is refused before any request is sent',
+        alternatives: ['Use Mermaid, the built-in free diagram route', 'Import exported design files manually'],
+      };
+    },
+  });
+});
+
+test('POST route-check allows an eligible free route (200) and an explicitly allowed paid route (200)', async () => {
+  await withServer(async ({ port, token }) => {
+    const free = await requestBody(port, 'POST', '/v1/design-companions/opendesign/route-check', token, JSON.stringify({ provider: 'local-llm', model: 'free-1' }));
+    assert.equal(free.status, 200);
+    assert.equal((JSON.parse(free.body) as { allowed: boolean }).allowed, true);
+    const paidAllowed = await requestBody(port, 'POST', '/v1/design-companions/pencil/route-check', token, JSON.stringify({ provider: 'acme', model: 'paid-1' }));
+    assert.equal(paidAllowed.status, 200);
+    assert.equal((JSON.parse(paidAllowed.body) as { allowed: boolean }).allowed, true);
+  }, {
+    checkDispatch: async ({ companionId }) => companionId === 'pencil'
+      ? { allowed: true, detail: 'route is eligible (paid use explicitly allowed by config)', alternatives: [] }
+      : { allowed: true, detail: 'route is eligible', alternatives: [] },
+  });
+});
+
+test('a request body cannot smuggle an explicit allowance: allowPaidRoute in the body is ignored', async () => {
+  let observedAllowPaid: unknown = 'seam-not-called';
+  await withServer(async ({ port, token }) => {
+    const res = await requestBody(port, 'POST', '/v1/design-companions/pencil/route-check', token, JSON.stringify({ provider: 'acme', model: 'paid-1', allowPaidRoute: true }));
+    assert.equal(res.status, 403);
+    assert.equal(observedAllowPaid, undefined, 'the body allowance never reached the gate');
+  }, {
+    checkDispatch: async (input: { companionId: string; allowPaidRoute?: unknown }) => {
+      observedAllowPaid = input.allowPaidRoute;
+      return { allowed: false, reason: 'companion-may-be-paid', detail: 'paid not allowed', alternatives: ['Use OpenDesign, a free companion'] };
+    },
+  });
+});
+
+test('route-check fails closed: unknown companion 404, absent seam 501, failing seam 503, malformed body 400', async () => {
+  await withServer(async ({ port, token }) => {
+    const unknown = await requestBody(port, 'POST', '/v1/design-companions/no-such-companion/route-check', token, '{}');
+    assert.equal(unknown.status, 404);
+    const malformed = await requestBody(port, 'POST', '/v1/design-companions/opendesign/route-check', token, '{nope');
+    assert.equal(malformed.status, 400);
+    const wrongType = await requestBody(port, 'POST', '/v1/design-companions/opendesign/route-check', token, JSON.stringify({ provider: 42 }));
+    assert.equal(wrongType.status, 400);
+  }, {
+    checkDispatch: async ({ companionId }) => {
+      if (companionId === 'no-such-companion') throw new Error(`unknown design companion: ${companionId}`);
+      return { allowed: true, detail: 'route is eligible', alternatives: [] };
+    },
+  });
+  await withServer(async ({ port, token }) => {
+    const unwired = await requestBody(port, 'POST', '/v1/design-companions/opendesign/route-check', token, '{}');
+    assert.equal(unwired.status, 501);
+  }, { companions: false });
+  await withServer(async ({ port, token }) => {
+    const failing = await requestBody(port, 'POST', '/v1/design-companions/opendesign/route-check', token, '{}');
+    assert.equal(failing.status, 503);
+  }, {
+    checkDispatch: async () => { throw new Error('gate blew up'); },
+  });
+});
+
+test('the route-check is write-scoped: GET is refused and unauthenticated calls never reach the gate', async () => {
+  let calls = 0;
+  await withServer(async ({ port, token }) => {
+    const get = await request(port, 'GET', '/v1/design-companions/opendesign/route-check', token);
+    assert.equal(get.status, 405);
+    const anon = await requestBody(port, 'POST', '/v1/design-companions/opendesign/route-check', undefined, '{}');
+    assert.equal(anon.status, 401);
+    assert.equal(calls, 0, 'the gate never ran for a refused call');
+  }, {
+    checkDispatch: async () => { calls += 1; return { allowed: true, detail: 'route is eligible', alternatives: [] }; },
   });
 });
 

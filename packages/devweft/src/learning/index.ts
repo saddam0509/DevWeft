@@ -40,3 +40,24 @@ export type {
   MissionLoadLimits,
   LoadMissionOptions,
 } from './missions.ts';
+// Registered check engines (learning-paths task 1.2, DW-026; ADR-028): the
+// seven design-D1 checks on the learner's project, over injected seams.
+export {
+  runRegisteredCheck,
+  runRegisteredChecks,
+  DEFAULT_CHECK_TIMEOUT_MS,
+  DEFAULT_URL_TIMEOUT_MS,
+} from './checks.ts';
+export type {
+  CommandRunResult,
+  CommandRunOptions,
+  CheckCommandRunner,
+  CheckFileProbe,
+  CheckUrlFetcher,
+  FetchedUrl,
+  RegisteredCheckParams,
+  CheckRunContext,
+  CheckFailureReason,
+  CheckResult,
+  RegisteredChecksOutcome,
+} from './checks.ts';

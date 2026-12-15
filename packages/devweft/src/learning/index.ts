@@ -969,3 +969,30 @@ export type {
   ProfessionalSkillsAssessment,
   ProfessionalSkillsExercises,
 } from './professional-skills.ts';
+// Debug Lab seeded-defect lifecycle (learning-debug-and-failure-labs task
+// 2.1, DW-026/DW-022; EDU-05; AC-24; ADR-013/017/022/026/041; design D2/D5):
+// seeded defect in a disposable copy, evidence steps logs → reproduce →
+// isolate → fix → regression, failed-before/passed-after ordering as the
+// completion rule, challenge-level reveal withheld until an attempt, and
+// snapshot reset restoring only the lab copy (real project untouched).
+export {
+  DEBUG_LAB_STEPS,
+  DEBUG_LAB_LABEL,
+  createCountingHostTestRunner,
+  createDebugLab,
+} from './debug-lab.ts';
+export type {
+  DebugLabStep,
+  DebugLabRefusalReason,
+  DebugLabOutcome,
+  DebugLabRegressionEvidence,
+  DebugLabRecord,
+  DebugLabReveal,
+  DebugLabTestInput,
+  DebugLabTestResult,
+  DebugLabTestRunner,
+  DebugLabTestCall,
+  SeedDebugLabInput,
+  DebugLabOptions,
+  DebugLab,
+} from './debug-lab.ts';

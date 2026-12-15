@@ -1445,3 +1445,28 @@ export type {
   ProjectSentinel,
   VirtualCompany,
 } from './virtual-company.ts';
+// Lab evidence wiring (learning-debug-and-failure-labs task 5.1, DW-026;
+// ADR-026/041): debug/architecture/failure-academy records wired into the
+// settled EvidenceStore + assessment view as seeded/simulated evidence with
+// learner/AI/tool attribution; viewing records no progress.
+export {
+  LAB_EVIDENCE_ORIGIN_LABEL,
+  LAB_EVIDENCE_TASK_ID_PREFIX,
+  labEvidenceOrigins,
+  labEvidenceAttributions,
+  createLabEvidence,
+} from './lab-evidence.ts';
+export type {
+  LabEvidenceRefusalReason,
+  LabEvidenceOutcome,
+  LabEvidencePart,
+  LabEvidenceEntry,
+  LabEvidenceAssessmentInput,
+  WiredLabEvidence,
+  LabEvidenceView,
+  LabEvidenceRecordInput,
+  LabEvidenceOptions,
+  RecordLabEvidenceInput,
+  RecordArchitectureLabEvidenceInput,
+  LabEvidence,
+} from './lab-evidence.ts';

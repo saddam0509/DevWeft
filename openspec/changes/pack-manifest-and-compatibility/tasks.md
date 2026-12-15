@@ -30,7 +30,7 @@
   R-Q02 installer, never from `pack.json`; stored via R-Q02's `pack_installations`/
   `pack_references` tables in the existing sqlite Store (ADR-017); tests: offline
   re-resolution (AC-15/AC-16 base), byte-identical output, pinned instance survives v2 (AC-11)
-- [ ] 2.3 Declared-permissions checks: closed `permissionsRequested`, data-pack `shell: true`
+- [x] 2.3 Declared-permissions checks: closed `permissionsRequested`, data-pack `shell: true`
   rejection, hook-field rejection, `modelUse: eligible-only` fail-closed hook (ADR-021/022);
   tests: AC-03 display facts, AC-18, AC-40
 
@@ -131,3 +131,37 @@
   ran against the main checkout's install via a `node_modules` symlink
   (same version as the workspace pins). The symlink is untracked and removed
   before handover; `npm run check` itself needs no install.
+
+## Progress notes (R-Q01e slice, worker impl-pack-permissions-23)
+
+- Built task 2.3 in `packages/devweft/src/packs/` (`manifest.ts`,
+  `manifest.test.ts`, `index.ts`): the declared-permissions checks are now a
+  distinct, tested layer on the R-Q01b validator — closed
+  `permissionsRequested` (`PACK_PERMISSION_KEYS`; any unknown key refuses the
+  whole pack, fail closed), `shell: true` refused for every data-oriented
+  kind and permitted only for the metadata-only `skill`/`integration`/`tool`
+  kinds (`shellPermittedForKind`, unknown kinds fail closed), install-hook
+  fields (`PACK_HOOK_FIELDS`) refused at the root and inside
+  `permissionsRequested` (AC-18), AC-03 display facts
+  (`packPermissionFacts`: declared requests verbatim, `grantsNothing: true`),
+  and the `modelUse: eligible-only` fail-closed hook (`checkPackModelUse`:
+  without a host-proved eligible model id it refuses; `none` and unsupported
+  values refuse; no paid fallback, AC-40). Targeted pack run green
+  (66/66: 56 existing + 10 new), `npm run check` green (2912 pass / 0 fail /
+  29 skipped), `oxlint` clean on `packs/`,
+  `openspec validate pack-manifest-and-compatibility --strict` passes.
+- Decisions within the slice: shell requests stay *declarable* by
+  metadata-only kinds because their activation rides the existing
+  plugin/skill policy (design D2/D5, ADR-034) — a declaration still grants
+  nothing and the policy path decides; hook-like keys are named in the
+  issue reason (not just as unknown fields) so authors see the v1 no-hooks
+  rule; the modelUse hook takes the eligible model id as data (the host's
+  `models.eligible()` proof remains the host's job) and never selects or
+  substitutes a model. Resolver/lock (2.1/2.2) untouched; fixtures (3.1/3.2)
+  remain.
+- Next step: tasks 3.1/3.2 (example fixtures + grep gate). Task 4.2
+  (`validate --all`) is the archive-time gate (ADR-036) and stays for the
+  architect's archive.
+- Note (environment): this worktree has no `node_modules`; `npm run check`
+  and oxlint ran against the main checkout's install via a `node_modules`
+  symlink (same pins). The symlink is untracked and removed before handover.

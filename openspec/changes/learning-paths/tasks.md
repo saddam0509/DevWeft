@@ -6,7 +6,7 @@
 ## 1. Mission core
 
 - [x] 1.1 Mission pack schema and loader: refuse unknown checks/schema, path escapes, oversized and executable files (tests, including QA-05)
-- [ ] 1.2 Registered checks: openspec-valid, git-has-commit, git-remote-has-commit, tests-pass, file-exists, url-responds, learner-confirms (tests with stubbed git, fs and HTTP)
+- [x] 1.2 Registered checks: openspec-valid, git-has-commit, git-remote-has-commit, tests-pass, file-exists, url-responds, learner-confirms (tests with stubbed git, fs and HTTP)
 - [ ] 1.3 Progress in the existing Store: states, version pin, needs-revision propagation, restart resume, reset (tests: QA-02, QA-03)
 - [ ] 1.4 API routes through existing admission and project authorisation (test: QA-24)
 

@@ -1256,6 +1256,57 @@ export type {
   AiCodeReview,
   ClaimReviewExercises,
 } from './claim-review.ts';
+// Scoped loopback MCP exercise (learning-ai-engineering task 3.1,
+// DW-025/DW-026; EDU-09; AC-19; ADR-013/018/026; design D4): least-privilege
+// read-first tools only through the settled loopback MCP surface, granted by
+// intersection so write/destructive tools are absent by construction; every
+// call takes its own permission prompt and is recorded as evidence.
+// Pack-declared MCP tools / external servers are refused at load.
+export {
+  MCP_EXERCISE_LABEL,
+  MCP_EXERCISE_TOOLS,
+  MCP_EXERCISE_WRITE_TOOLS,
+  MCP_EXERCISE_DENIED_TOOLS,
+  exerciseGrantFor,
+  exerciseToolsOnSettledSurface,
+  createMcpExercise,
+  admitExercisePackBody,
+} from './mcp-exercise.ts';
+export type {
+  McpExerciseTool,
+  McpExerciseGrant,
+  McpExerciseSeam,
+  McpPermissionPrompt,
+  McpExerciseEvidence,
+  McpExerciseRefusalReason,
+  McpExerciseOutcome,
+  McpExerciseOptions,
+  McpExercise,
+  ExercisePackRefusalReason,
+  ExercisePackAdmission,
+} from './mcp-exercise.ts';
+// Model-choice surface (learning-ai-engineering task 3.2, DW-025/DW-023;
+// EDU-09; AC-40; ADR-013/021/026; design D3): candidates rendered with
+// `models.eligible()` verdicts and canonical reasons verbatim — never a raw
+// model list. Free-only by construction; unknown price fails closed and
+// choosing an ineligible model makes no call (counting-fake proof).
+export {
+  MODEL_CHOICE_LABEL,
+  createModelChoice,
+  presentModelChoice,
+  createCountingProviderFake,
+} from './model-choice.ts';
+export type {
+  TrainingConsentFact,
+  ModelChoiceCandidate,
+  ModelChoiceView,
+  ModelChoiceRefusalReason,
+  ModelChoiceOutcome,
+  ModelChoiceProviderCall,
+  ModelChoiceOptions,
+  ModelChoice,
+  CountingProviderFake,
+} from './model-choice.ts';
 // Architecture Lab topology model + validator
 // (learning-debug-and-failure-labs tasks 3.1/3.2, DW-026/DW-025; EDU-07;
 // AC-27; ADR-026/041; design D4): topology documents (components,

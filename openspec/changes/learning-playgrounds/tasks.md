@@ -56,10 +56,29 @@ ADR-023, ADR-026, ADR-028, ADR-035, ADR-041.
   opaque-origin frame; verify a named test per runtime covering the
   no-fetch-on-clean-install rule, the digest-mismatch refusal, the no-network rule, the
   unchanged-main-CSP rule, and refusal of Group B/C/D references by name
+  - **Model core done (this slice):** `packages/devweft/src/learning/playground-runtime.ts`
+    — admission + lock-record SHA-256 verification + self-hosted-only + Group B/C/D
+    refusal by name + frame serving-config (dedicated route, `allow-scripts` only,
+    frame CSP, unchanged main CSP), evidenced by `playground-runtime.test.ts` with an
+    injected counting fetcher (no page bytes served, no network fetch).
+  - **Remainder still open (serving bytes):** the dedicated loopback route actually
+    serving iframe page bytes, and verifying `script-src 'self'` loading works for an
+    opaque-origin frame, are the serve/UI layer's work — not this model's. **Tick withheld:** the box stays open until the serving-bytes
+    remainder above lands; the model core is evidenced now.
 - [ ] 3.2 Runtime-availability detection (pack absent / digest mismatch / frame
   unsupported / fetch failed) routing to the D5 text alternative with the missing runtime
   named; verify the offline fallback scenario (prediction/modification still submittable,
   no implicit download) and the installed-deterministic-offline scenario (AC-15)
+  - **Model core done (this slice):** `resolvePlaygroundRuntime` in
+    `playground-runtime.ts` routes all four availability failures (plus
+    licence-gate refusal and a missing lock record) to the D5 text alternative
+    naming the missing runtime; prediction/modification evidence still records
+    offline against the deterministic simulation, and proven-installed
+    self-hosted bytes verify with no network (AC-15).
+  - **Remainder still open:** wiring the text-alternative view into the Web UI
+    Learn area / TUI mission view is section 5's surface work, not this model's.
+    **Tick withheld:** the box stays
+    open until that surface wiring lands; the availability model core is evidenced now.
 
 ## 4. Checking, fence and evidence (implementation)
 

@@ -97,8 +97,42 @@ export interface LearningAvailabilityView {
   actions: LearningActionAvailability[];
 }
 
+/**
+ * Stakeholder interviews (task 2.1, DW-026; ADR-021/029; design D4): an
+ * interview runs only on a model `eligible()` approves under the effective
+ * spend policy. With no eligible model (or no model seam configured, the
+ * layer off, or the chosen provider rejecting generation) the learner gets
+ * the persona's bundled scripted answers instead — labelled exactly
+ * `scripted (no free model available)`, with zero provider calls on the
+ * fallback path and never a silent retry on an ineligible/paid route.
+ */
+export const SCRIPTED_INTERVIEW_LABEL = 'scripted (no free model available)' as const;
+
+/** One bundled scripted answer for a stakeholder persona (data only). */
+export interface ScriptedAnswer {
+  question: string;
+  answer: string;
+}
+
+export interface InterviewInput {
+  /** Stable persona id (e.g. `building-manager`). */
+  personaId: string;
+  /** Display name used in the model prompt (e.g. `Tomasz Nowak (Manager)`). */
+  personaName: string;
+  /** Interview topic handed to the model and answered by the script. */
+  topic: string;
+  /** The persona's scripted topic answers, shown on the fallback path. */
+  scriptedAnswers: readonly ScriptedAnswer[];
+  candidates: readonly Candidate[];
+}
+
+export type InterviewOutcome =
+  | { status: 'generated'; personaId: string; model: string; generatedAt: number; text: string; label: 'generated' }
+  | { status: 'scripted'; personaId: string; label: typeof SCRIPTED_INTERVIEW_LABEL; answers: ScriptedAnswer[] };
+
 export interface Learning {
   explainDiff(input: ExplainInput): Promise<ExplainOutcome>;
+  interview(input: InterviewInput): Promise<InterviewOutcome>;
   structureView(projectId: string): StructureView;
   aidsFor(projectId: string): LearningAids;
   gitAids(action?: string): GitAid[] | null;
@@ -241,6 +275,43 @@ export function createLearning(options: LearningOptions): Learning {
     return { status: 'generated', record };
   };
 
+  const interview = async (input: InterviewInput): Promise<InterviewOutcome> => {
+    const scripted = (): InterviewOutcome => ({
+      status: 'scripted',
+      personaId: input.personaId,
+      label: SCRIPTED_INTERVIEW_LABEL,
+      answers: input.scriptedAnswers.map((a) => ({ question: a.question, answer: a.answer })),
+    });
+    // The scripted fallback is bundled content: it serves offline regardless
+    // of the learning layer, and the fallback path makes no provider call.
+    if (!isOn()) return scripted();
+    const model = options.explanation;
+    if (model === undefined) return scripted();
+    const ctx = eligibilityContext();
+    let chosen: Candidate | undefined;
+    for (const c of input.candidates) {
+      if (eligible(c, ctx).eligible) { chosen = c; break; }
+    }
+    if (!chosen) return scripted();
+    const prompt = `You are ${input.personaName} answering a learner's stakeholder interview question.\nTopic: ${input.topic}\nAnswer in character, briefly and concretely.`;
+    let text: string;
+    try {
+      text = await model.generate({ provider: chosen.provider, model: chosen.model, prompt });
+    } catch {
+      // Fail-closed (ADR-021): a provider rejection serves the labelled
+      // scripted fallback — never a throw, never a retry on another route.
+      return scripted();
+    }
+    return {
+      status: 'generated',
+      personaId: input.personaId,
+      model: `${chosen.provider}/${chosen.model}`,
+      generatedAt: now(),
+      text,
+      label: 'generated',
+    };
+  };
+
   const structureView = (projectId: string): StructureView => {
     if (!isOn()) {
       return { projectId, state: 'not-indexed', entries: [] };
@@ -292,6 +363,7 @@ export function createLearning(options: LearningOptions): Learning {
 
   return {
     explainDiff,
+    interview,
     structureView,
     aidsFor,
     gitAids: (action?: string) => (isOn() ? gitAidsFor(action) : null),

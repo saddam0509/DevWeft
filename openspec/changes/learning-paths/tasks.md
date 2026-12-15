@@ -13,7 +13,7 @@
 
 ## 2. Research and mentor
 
-- [ ] 2.1 Interviews on eligible models only; labelled scripted fallback (test with no eligible model)
+- [x] 2.1 Interviews on eligible models only; labelled scripted fallback (test with no eligible model) — `packages/devweft/src/learning/interview.test.ts` (7 tests): no-eligible-model and paid/unknown-only candidates serve the bundled scripted answers labelled exactly `scripted (no free model available)` with zero provider calls; an eligible free model routes the interview through it exactly once (status `generated`); limit-paused ineligibility and provider rejection fail closed to the same labelled fallback with no paid retry, and scripted answers are deep-copied so callers cannot corrupt the brief
 - [ ] 2.2 Imports via KnowledgeIndex/EvidenceStore; untrusted-content handling; no egress (tests: QA-04)
 - [ ] 2.3 Mentor contract with a no-inference fake: graduated hints, direct help, one rewrite, output labels (tests)
 - [x] 2.4 Offline and quota-exhausted behaviour (tests: QA-08, QA-19) — `packages/devweft/src/learning/offline.test.ts` (5 tests): `explainDiff` pauses fail-closed with reason `quota-exhausted` + labelled scripted fallback when every candidate is limit-paused or the provider rejects generation (no paid fail-open, progress byte-identical); `learningAvailability` reports network/model actions `unavailable: no network` offline with zero egress while local actions and cached aids/progress stay reachable

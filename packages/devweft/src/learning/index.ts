@@ -3,7 +3,7 @@
 // view, Git equivalents, checklists and free-first ordering — over injected
 // config/knowledge/model seams. Pure of stores and networks (ADR-017/021).
 
-export { createLearning, learningAvailability } from './learning.ts';
+export { createLearning, learningAvailability, SCRIPTED_INTERVIEW_LABEL } from './learning.ts';
 export type {
   Learning,
   LearningOptions,
@@ -17,6 +17,9 @@ export type {
   LearningActionRequires,
   LearningActionAvailability,
   LearningAvailabilityView,
+  ScriptedAnswer,
+  InterviewInput,
+  InterviewOutcome,
 } from './learning.ts';
 export { gitAidsFor, debugChecklistFor } from './aids.ts';
 export type { GitAid, GitAction, DebugChecklist, ChecklistStep } from './aids.ts';

@@ -26,7 +26,7 @@ PRD trace: DW-022 (assessment quality), DW-023 (cost/privacy, redaction), DW-026
 
 - [x] 2.1 Assessment records in the existing Store: rubric level + criterion + evidence hashes, cap rule (no explain-back → at most `developing`), refusal of evidence-free levels; verify unit tests cover the cap, the refusal and the QA-14 scenario with product checks passed but no explain-back
 - [x] 2.2 Explain-back flow: learner text stored verbatim (empty refused), deterministic checks first, optional model comment only via `models.eligible()` and stored labelled/separate; verify tests with a no-inference fake (no eligible model → comment skipped with reason, no provider call) and with an eligible fake (comment labelled, learner text unchanged)
-- [ ] 2.3 Contribution attribution per artefact (learner / AI-generated / tool-result) from task and evidence provenance, shown in the assessment view and copied into the export manifest; verify a purely AI-authored file attributes with learner contribution `none`
+- [x] 2.3 Contribution attribution per artefact (learner / AI-generated / tool-result) from task and evidence provenance, shown in the assessment view and copied into the export manifest; verify a purely AI-authored file attributes with learner contribution `none`
 
 ## 3. Portfolio export and sign-off (implementation)
 

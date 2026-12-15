@@ -485,6 +485,33 @@ export type {
   QuotaPauseOutcome,
   MentorPersonaWiring,
 } from './mentor-wiring.ts';
+// Sandbox-floor enforcement for scale activities (learning-scales-and-
+// comprehension task 3.3, DW-026/DW-025; EDU-02/EDU-06 checking; AC-19;
+// ADR-013/021/026; scales design D5; pack-trust R-Q03 D6): the fail-closed
+// server-side admission gate over the primitives-exec seam above — runners
+// at L1, validators at L2 sealed, no L0 fallback, missing interpreter
+// refused without download, pack code refused at admission/load.
+export {
+  requiredSandboxLevelFor,
+  admitScaleActivity,
+  admitScaleLab,
+  admitScalePack,
+  runScaleValidatorRef,
+  runScaleActionRef,
+} from './scale-floor.ts';
+export type {
+  ScaleActivityKind,
+  ScaleFloorRefusalReason,
+  ScaleActivityInput,
+  ScaleLabInput,
+  ScaleActivityDeps,
+  ScaleActivityOutcome,
+  ScalePackOutcome,
+  RunScaleValidatorDeps,
+  RunScaleActionDeps,
+  ScaleValidatorOutcome,
+  ScaleActionOutcome,
+} from './scale-floor.ts';
 export type {
   PrimitiveExecRefusalReason,
   ValidatorRefInvocation,

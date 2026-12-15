@@ -7,6 +7,7 @@
 // stack in document order so every step stays visible under
 // prefers-reduced-motion (global kill-switch in styles.css).
 import { PRODUCT_ASSETS } from '../assets.ts';
+import { SteeringChat } from '../components/modules/SteeringChat.tsx';
 import { TuiStage } from '../components/TuiStage.tsx';
 
 interface Step {
@@ -134,6 +135,16 @@ export function HowItWorks() {
           the merge still held for you.
         </p>
         <TuiStage />
+      </div>
+
+      <div className="how-steering-section">
+        <h2 className="how-tui-heading">Steer a worker mid-run</h2>
+        <p className="page-copy how-tui-lede">
+          The same loop, steered: leave the owner a note while work is running and it reaches
+          the worker with its next prompt — or at its next checkpoint when the run is already
+          under way. The architect reviews the result; you still hold the merge.
+        </p>
+        <SteeringChat />
       </div>
 
       <p className="page-copy how-closing">

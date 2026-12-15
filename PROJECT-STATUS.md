@@ -3,10 +3,10 @@
 Updated: 2026-12-15 | Stage: Phase U complete; website v2 modules integrated (mounting next); companions + catalogue builds integrated — OpenCode architect epoch 18, hold through 2026-12-22
 
 **Latest (2026-12-15 afternoon — OpenCode epoch 18, `b0d52d27`, pro-reasoning):**
-- **Lease:** cooperative handover Grok → OpenCode seat; hold through 2026-12-22 active (no handback). Failover: Claude → Codex → Grok → Gemini → OpenCode. Instructions matched.
+- **Lease:** cooperative handover Grok → OpenCode seat; hold through 2026-12-22 active (no handback). Failover: Claude → Codex → Grok → Gemini → OpenCode. Instructions matched. Independent recheck @ `446076d`: check 2615 pass / 0 fail / 29 skipped; typecheck exit 0; OpenSpec 74/74 strict; R-P04b review remedies (46 focused tests) re-proven on foundation — merge `34a8f7d` verified well-formed (parents `7b719f7` + `267abc7`, pushed, tree clean).
 - **Integrated @ `34a8f7d` (pushed):** R-J05d/e/f (`64bbb13`/`240df06`/`13a5e95`, website:test 136/136; modules unmounted — R-J06), R-P01c companions catalogue (`7b719f7`), R-P04b free-resource catalogue + preflight (`34a8f7d`). Openspec 74/74 strict.
-- **Closed:** stray session `51bef185` killed → archived; worker `c88a3f94` confirmed dead.
-- **Next wave (auto-dispatch):** R-J06 mount `a53905d2`, R-J07 M9 Learn `e1831fa9`, R-P01d companions loopback `a73c8edf`, R-P02s learning-paths slice `e8429200`. Workers stay on `omniroute/coding-free-fallback`.
+- **Closed:** stray session `51bef185` killed → archived; worker `c88a3f94` confirmed dead. R-P04b worker `3978aee0`: finished, killed → archived after integration (worktree preserved until reconciled).
+- **Next wave (auto-dispatch):** R-J06 mount `a53905d2` (worker `6fb871d3`, footer verified Coding Free Fallback OmniRoute), R-J07 M9 Learn `e1831fa9`, R-P01d companions loopback `a73c8edf`, R-P02s learning-paths slice `e8429200`, R-Q01b pack-manifest `dda32d3c`, R-P03b research-artifacts `7e1c5e14`, R-P04c catalogue views `c0e361cf`. Workers stay on `omniroute/coding-free-fallback`. MASTER-PROGRAMME §4 R-J05/R-P01/R-P04 rows synced to integrated state.
 
 > **Note on counts (IMPL-AUDIT-07):** Dated sections below are historical snapshots at their date/baseline, not current totals — historical numbers are preserved as written. Verified current on `docs/foundation` (2026-12-14 evening checkpoint): `openspec validate --all --strict` = **71 passed**. Rerun the checks for current test totals.
 

@@ -4,10 +4,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  PACK_HOOK_FIELDS,
   PACK_KINDS,
+  PACK_PERMISSION_KEYS,
   SUPPORTED_PACK_SCHEMA_MAJOR,
+  checkPackModelUse,
   checkPackSchema,
   loadPackManifest,
+  packPermissionFacts,
+  shellPermittedForKind,
   validatePackManifest,
 } from './index.ts';
 
@@ -236,6 +241,152 @@ test('Data pack requesting a shell is refused (scenario: Data pack requesting a 
   });
   assert.equal(result.ok, false);
   assert.ok(paths(result).includes('permissionsRequested.shell'), JSON.stringify(result));
+});
+
+// --- Task 2.3 declared-permissions checks (one closed set, kind rules, hook
+// refusal, AC-03 display facts, AC-40 fail-closed modelUse hook) ---
+
+function withPermissions(permissionsRequested: unknown, extra: Raw = {}): ReturnType<typeof validatePackManifest> {
+  return validatePackManifest({ ...validMission(), ...extra, permissionsRequested });
+}
+
+test('Closed permissionsRequested set: every listed key validates, anything else fails at its path (task 2.3)', () => {
+  assert.deepEqual(PACK_PERMISSION_KEYS, ['network', 'shell', 'externalWrite', 'modelUse']);
+  const ok = withPermissions({ network: true, shell: false, externalWrite: false, modelUse: 'none' });
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+  for (const key of ['credentials', 'admin', 'filesystem', 'paidModel', 'model']) {
+    const result = withPermissions({ network: false, shell: false, externalWrite: false, modelUse: 'none', [key]: true });
+    assert.equal(result.ok, false, key);
+    assert.ok(paths(result).includes(`permissionsRequested.${key}`), `${key}: ${JSON.stringify(result)}`);
+  }
+});
+
+test('Unknown permission key refuses the whole pack, not just that key (task 2.3; fail closed)', () => {
+  const result = withPermissions({ network: false, shell: false, externalWrite: false, modelUse: 'none', credentials: true });
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.issues.filter((i) => i.path.startsWith('permissionsRequested')).length, 1, JSON.stringify(result.issues));
+    assert.match(result.issues.find((i) => i.path === 'permissionsRequested.credentials')?.reason ?? '', /unknown field/);
+  }
+});
+
+test('Data-oriented kinds cannot declare shell: true (task 2.3; AC-18 kind mismatch)', () => {
+  const dataKinds = PACK_KINDS.filter((k) => !shellPermittedForKind(k));
+  assert.deepEqual([...dataKinds].sort(), [
+    'assessment', 'asset', 'challenge', 'course', 'curriculum', 'dataset', 'design', 'incident',
+    'lab', 'locale', 'mission', 'path', 'playground', 'question-bank', 'simulation', 'template',
+  ]);
+  for (const kind of dataKinds) {
+    // locale needs its extras to reach the permissions check clean; others do not.
+    const extra: Raw = kind === 'locale' ? { baseId: 'official.git-fundamentals', locale: 'bn' } : {};
+    const result = withPermissions(
+      { network: false, shell: true, externalWrite: false, modelUse: 'none' },
+      { type: kind, ...extra },
+    );
+    assert.equal(result.ok, false, `${kind} shell:true must be refused: ${JSON.stringify(result)}`);
+    assert.ok(paths(result).includes('permissionsRequested.shell'), `${kind}: ${JSON.stringify(result)}`);
+  }
+});
+
+test('Metadata-only kinds may declare shell: true as a request (task 2.3; grants stay with plugin/skill policy)', () => {
+  for (const kind of ['skill', 'integration', 'tool'] as const) {
+    assert.equal(shellPermittedForKind(kind), true, kind);
+    const result = withPermissions(
+      { network: false, shell: true, externalWrite: false, modelUse: 'none' },
+      { type: kind },
+    );
+    assert.equal(result.ok, true, `${kind}: ${JSON.stringify(result)}`);
+    if (result.ok) assert.equal(result.pack.permissionsRequested.shell, true);
+  }
+  // Fail closed on anything else.
+  for (const bad of ['mission', 'hackathon', undefined, null, 42, '']) {
+    assert.equal(shellPermittedForKind(bad), false, String(bad));
+  }
+});
+
+test('Kind mismatch: an invalid kind declaring shell is refused at both paths (task 2.3)', () => {
+  const result = validatePackManifest({
+    ...validMission(),
+    type: 'hackathon',
+    permissionsRequested: { network: false, shell: true, externalWrite: false, modelUse: 'none' },
+  });
+  assert.equal(result.ok, false);
+  const ps = paths(result);
+  assert.ok(ps.includes('type') && ps.includes('permissionsRequested.shell'), ps.join(','));
+});
+
+test('Data packs may still declare network and externalWrite requests (task 2.3; requests grant nothing)', () => {
+  const result = withPermissions({ network: true, shell: false, externalWrite: true, modelUse: 'none' });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (result.ok) {
+    assert.deepEqual(result.pack.permissionsRequested, { network: true, shell: false, externalWrite: true, modelUse: 'none' });
+  }
+});
+
+test('Install-hook fields are refused at the root and inside permissionsRequested (task 2.3; AC-18)', () => {
+  for (const field of PACK_HOOK_FIELDS) {
+    const atRoot = validatePackManifest({ ...validMission(), [field]: 'run.sh' });
+    assert.equal(atRoot.ok, false, `${field} at root`);
+    assert.ok(paths(atRoot).includes(field), `${field}: ${JSON.stringify(atRoot)}`);
+
+    const inPerms = withPermissions({ network: false, shell: false, externalWrite: false, modelUse: 'none', [field]: 'run.sh' });
+    assert.equal(inPerms.ok, false, `${field} in permissions`);
+    assert.ok(paths(inPerms).includes(`permissionsRequested.${field}`), `${field}: ${JSON.stringify(inPerms)}`);
+  }
+});
+
+test('Display facts expose the declared requests verbatim and grant nothing (task 2.3; AC-03)', () => {
+  const validated = withPermissions({ network: true, shell: false, externalWrite: true, modelUse: 'eligible-only' });
+  assert.equal(validated.ok, true, JSON.stringify(validated));
+  if (!validated.ok) return;
+  const facts = packPermissionFacts(validated.pack);
+  assert.equal(facts.packId, 'official.apartment-management');
+  assert.equal(facts.packType, 'mission');
+  assert.equal(facts.network, true);
+  assert.equal(facts.shell, false);
+  assert.equal(facts.externalWrite, true);
+  assert.equal(facts.modelUse, 'eligible-only');
+  assert.equal(facts.modelActivityRequiresEligibleModel, true);
+  assert.equal(facts.grantsNothing, true);
+
+  const none = withPermissions({ network: false, shell: false, externalWrite: false, modelUse: 'none' });
+  assert.equal(none.ok, true, JSON.stringify(none));
+  if (none.ok) {
+    const noneFacts = packPermissionFacts(none.pack);
+    assert.equal(noneFacts.modelActivityRequiresEligibleModel, false);
+    assert.equal(noneFacts.grantsNothing, true);
+  }
+});
+
+test('modelUse eligible-only fails closed without an eligible model and grants nothing (task 2.3; AC-40)', () => {
+  const validated = withPermissions({ network: false, shell: false, externalWrite: false, modelUse: 'eligible-only' });
+  assert.equal(validated.ok, true, JSON.stringify(validated));
+  if (!validated.ok) return;
+  // No eligible model supplied (the free-only proof the host would run): refuse.
+  for (const missing of [undefined, null, '', '   '] as const) {
+    const check = checkPackModelUse(validated.pack, missing);
+    assert.equal(check.ok, false, JSON.stringify(missing));
+    if (!check.ok) assert.match(check.reason, /no eligible free model|fail closed/);
+  }
+  // An eligible model id the host has already proved: allowed through the hook.
+  const allowed = checkPackModelUse(validated.pack, 'omniroute/free-model');
+  assert.deepEqual(allowed, { ok: true, model: 'omniroute/free-model' });
+});
+
+test('modelUse none and unsupported values fail closed in the hook (task 2.3; ADR-021)', () => {
+  const nonePack = withPermissions({ network: false, shell: false, externalWrite: false, modelUse: 'none' });
+  assert.equal(nonePack.ok, true, JSON.stringify(nonePack));
+  if (nonePack.ok) {
+    const check = checkPackModelUse(nonePack.pack, 'omniroute/free-model');
+    assert.equal(check.ok, false);
+    if (!check.ok) assert.match(check.reason, /modelUse "none"/);
+  }
+  // A hand-built (unvalidated) manifest with a paid-ish modelUse refuses too.
+  const forged = checkPackModelUse(
+    { id: 'official.x', permissionsRequested: { network: false, shell: false, externalWrite: false, modelUse: 'paid' as never } },
+    'omniroute/free-model',
+  );
+  assert.equal(forged.ok, false);
 });
 
 test('Install-hook field is refused (permissions; envelope)', () => {

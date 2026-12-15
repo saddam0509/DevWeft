@@ -50,6 +50,29 @@ export type PackLevel = (typeof PACK_LEVELS)[number];
 
 export type PackModelUse = 'none' | 'eligible-only';
 
+/** Closed `permissionsRequested` keys (design D5). An unknown key is a validation error at that key path. */
+export const PACK_PERMISSION_KEYS = ['network', 'shell', 'externalWrite', 'modelUse'] as const;
+
+export type PackPermissionKey = (typeof PACK_PERMISSION_KEYS)[number];
+
+/**
+ * Install-hook-like field names refused at validation in v1 (design D5, AC-18):
+ * v1 supports no executable hooks at all. Checked at the manifest root and
+ * inside `permissionsRequested`.
+ */
+export const PACK_HOOK_FIELDS = [
+  'onInstall',
+  'preInstall',
+  'postInstall',
+  'install',
+  'installHook',
+  'setup',
+  'hooks',
+  'lifecycle',
+] as const;
+
+export type PackHookField = (typeof PACK_HOOK_FIELDS)[number];
+
 export interface PackDependency {
   id: string;
   /** Bounded semver range (design D4 grammar, semver.ts); satisfaction is checked by the resolver (task 2.1). */
@@ -81,6 +104,84 @@ export interface PackPermissionsRequested {
   shell: boolean;
   externalWrite: boolean;
   modelUse: PackModelUse;
+}
+
+/**
+ * AC-03 display facts for a validated pack (design D5): the declared requests
+ * verbatim, plus the plain-language facts an install plan shows before
+ * approval. These are requests only — they grant nothing.
+ */
+export interface PackPermissionFacts {
+  packId: string;
+  packType: PackKind;
+  network: boolean;
+  shell: boolean;
+  externalWrite: boolean;
+  modelUse: PackModelUse;
+  /** True when the pack declares model use (`eligible-only`): activity then fails closed without an eligible free model (AC-40). */
+  modelActivityRequiresEligibleModel: boolean;
+  /** Declared permissions never create the access they name; granting stays with the host policy path. */
+  grantsNothing: true;
+}
+
+/**
+ * May a pack of `kind` declare `shell: true`? Only the metadata-only kinds
+ * (`skill`, `integration`, `tool`, design D2) may declare a shell request —
+ * their activation stays with the existing plugin/skill policy (ADR-021/022,
+ * ADR-034) and grants are decided there. Every data-oriented kind is refused
+ * in v1: no executable hooks exist (design D5, AC-18). Fail closed: an unknown
+ * kind may not declare a shell.
+ */
+export function shellPermittedForKind(kind: unknown): boolean {
+  return typeof kind === 'string' && PACK_KINDS.includes(kind as PackKind) && METADATA_ONLY_KINDS.has(kind as PackKind);
+}
+
+/**
+ * Display facts (AC-03): the declared requests of a validated manifest,
+ * verbatim, with the grant-nothing fact explicit. Pure projection — inputs are
+ * the parsed fields of a `PackManifest`; no approval or grant is implied.
+ */
+export function packPermissionFacts(pack: Pick<PackManifest, 'id' | 'type' | 'permissionsRequested'>): PackPermissionFacts {
+  const perms = pack.permissionsRequested;
+  return {
+    packId: pack.id,
+    packType: pack.type,
+    network: perms.network,
+    shell: perms.shell,
+    externalWrite: perms.externalWrite,
+    modelUse: perms.modelUse,
+    modelActivityRequiresEligibleModel: perms.modelUse === 'eligible-only',
+    grantsNothing: true,
+  };
+}
+
+/**
+ * Fail-closed hook for `modelUse: eligible-only` (design D5, AC-40; ADR-021):
+ * a pack that declares model use may proceed only with a model id the host's
+ * eligibility check has already proved eligible under free-only policy. This
+ * function takes that proof as data (`eligibleModel` naming the eligible
+ * model ids) and never selects or substitutes one: no eligible id, unknown
+ * price, or any modelUse other than `eligible-only` refuses. It grants no
+ * model access by itself — the host still runs its own check before acting.
+ */
+export function checkPackModelUse(
+  pack: Pick<PackManifest, 'id' | 'permissionsRequested'>,
+  eligibleModel?: string | null,
+): { ok: true; model: string } | { ok: false; reason: string } {
+  const declared = pack.permissionsRequested?.modelUse;
+  if (declared === 'none') {
+    return { ok: false, reason: `pack "${pack.id}" declares modelUse "none": it may not use a model` };
+  }
+  if (declared !== 'eligible-only') {
+    return { ok: false, reason: `pack "${pack.id}" declares an unsupported modelUse "${String(declared)}": fail closed (ADR-021)` };
+  }
+  if (typeof eligibleModel !== 'string' || eligibleModel.trim() === '') {
+    return {
+      ok: false,
+      reason: `pack "${pack.id}" declares modelUse "eligible-only" but no eligible free model was supplied: fail closed, no paid fallback (AC-40, ADR-021)`,
+    };
+  }
+  return { ok: true, model: eligibleModel };
 }
 
 export interface PackOffline {
@@ -283,7 +384,13 @@ export function validatePackManifest(
   const issues: PackIssue[] = [];
 
   for (const key of Object.keys(input)) {
-    if (!ALLOWED_FIELDS.has(key)) {
+    if ((PACK_HOOK_FIELDS as readonly string[]).includes(key)) {
+      fail(
+        issues,
+        key,
+        `install-hook field "${key}" is refused in v1: no executable hooks exist (design D5, AC-18)`,
+      );
+    } else if (!ALLOWED_FIELDS.has(key)) {
       fail(
         issues,
         key,
@@ -498,19 +605,28 @@ export function validatePackManifest(
     requiresCapabilities = [...(capsInput as string[])];
   }
 
-  // Declared permissions: a request, never a grant (design D5).
+  // Declared permissions: a request, never a grant (design D5, task 2.3).
+  // Closed keys; fail closed (any unknown key, non-boolean flag, bad modelUse,
+  // hook-like key, or kind-forbidden shell request refuses the whole pack).
   let permissionsRequested: PackPermissionsRequested | undefined;
   const permissionsInput = input['permissionsRequested'];
   if (!isRecord(permissionsInput)) {
     fail(issues, 'permissionsRequested', 'permissionsRequested object is required');
   } else {
-    const allowedPerms = ['network', 'shell', 'externalWrite', 'modelUse'];
+    let flagsOk = true;
     for (const key of Object.keys(permissionsInput)) {
-      if (!allowedPerms.includes(key)) {
+      if ((PACK_PERMISSION_KEYS as readonly string[]).includes(key)) continue;
+      flagsOk = false;
+      if ((PACK_HOOK_FIELDS as readonly string[]).includes(key)) {
+        fail(
+          issues,
+          `permissionsRequested.${key}`,
+          `install-hook field "permissionsRequested.${key}" is refused in v1: no executable hooks exist (design D5, AC-18)`,
+        );
+      } else {
         fail(issues, `permissionsRequested.${key}`, `unknown field "permissionsRequested.${key}"`);
       }
     }
-    let flagsOk = true;
     const flag = (key: 'network' | 'shell' | 'externalWrite'): boolean => {
       const value = permissionsInput[key];
       if (value === undefined) return false;
@@ -526,27 +642,26 @@ export function validatePackManifest(
     const externalWrite = flag('externalWrite');
     const modelUseInput = permissionsInput['modelUse'];
     let modelUse: PackModelUse = 'none';
-    let modelUseOk = true;
     if (modelUseInput !== undefined) {
       if (modelUseInput === 'none' || modelUseInput === 'eligible-only') {
         modelUse = modelUseInput;
       } else {
         fail(issues, 'permissionsRequested.modelUse', 'modelUse must be "none" or "eligible-only" (no paid fallback, ADR-021)');
-        modelUseOk = false;
+        flagsOk = false;
       }
     }
     // v1 supports no executable hooks at all: a data-oriented pack may not
     // request a shell. Metadata-only kinds declare requests the existing
     // plugin/skill policy evaluates; granting stays there (design D5).
-    if (shell && !(kindValid && METADATA_ONLY_KINDS.has(type as PackKind))) {
+    if (shell && !shellPermittedForKind(kindValid ? type : undefined)) {
       fail(
         issues,
         'permissionsRequested.shell',
-        'data packs cannot request shell access in v1 (no executable hooks; ADR-021/ADR-022)',
+        `a pack of kind "${String(type)}" cannot request shell access in v1 (shell may be declared only by skill, integration or tool packs; no executable hooks; ADR-021/ADR-022)`,
       );
       flagsOk = false;
     }
-    if (flagsOk && modelUseOk) {
+    if (flagsOk) {
       permissionsRequested = { network, shell, externalWrite, modelUse };
     }
   }

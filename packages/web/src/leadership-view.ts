@@ -14,6 +14,7 @@ import {
 import { absoluteTime, relativeTime } from './time.ts';
 import { statusToneOf } from './status-tone.ts';
 import { btnClass } from './primitives-view.ts';
+import { Pager, type PagerPageSize } from './pager.ts';
 
 export interface LeadershipViewProps {
   data: LeadershipWire | null;
@@ -28,6 +29,13 @@ export interface LeadershipViewProps {
   savedNotice: string | null;
   preview?: ArchitectPreviewWire | null;
   projectId?: string;
+  /** Server-paged handover history (web-ui-consistency 3.15): when
+   *  `historyTotal` exceeds the loaded window, turning a page asks
+   *  the container for the next slice. */
+  historyPage?: number;
+  historyPageSize?: PagerPageSize;
+  onHistoryPageChange?: ((page: number) => void) | undefined;
+  onHistoryPageSizeChange?: ((size: PagerPageSize) => void) | undefined;
   onRetry: () => void;
   onEdit: () => void;
   onMove: (index: number, delta: -1 | 1) => void;
@@ -222,5 +230,16 @@ export function LeadershipView(props: LeadershipViewProps): ReactElement {
   if (props.editing) head.push(editor(props));
   head.push(h('h4', { key: 'hh', className: 'acc-history-heading' }, 'Leadership history'));
   head.push(h('div', { key: 'hist' }, historyTable(vm.history, props.now)));
+  const historyTotal = props.data.historyTotal ?? vm.history.length;
+  if (historyTotal > vm.history.length && props.onHistoryPageChange && props.onHistoryPageSizeChange) {
+    head.push(h('div', { key: 'hist-pager' },
+      h(Pager, {
+        total: historyTotal,
+        page: props.historyPage ?? 0,
+        pageSize: props.historyPageSize ?? 25,
+        onPageChange: props.onHistoryPageChange,
+        onPageSizeChange: props.onHistoryPageSizeChange,
+      })));
+  }
   return leadershipSection(head);
 }

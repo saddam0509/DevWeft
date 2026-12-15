@@ -76,7 +76,10 @@ export async function loadHistory(projectId: string, sinceMs: number, limit = 20
   if (projectId === '') {
     return { ok: false, failure: classifyFailure({ kind: 'envelope', status: 400, code: 'bad-request', message: 'project query parameter is required' }) };
   }
-  const offsetQs = offset !== undefined && offset > 0 ? `&offset=${offset}` : '';
+  // An explicit offset (including 0) is a page request: the server
+  // pages oldest-first deterministically. Omitted ⇒ the legacy
+  // newest-N window the Agents panel's full-window load relies on.
+  const offsetQs = offset !== undefined ? `&offset=${offset}` : '';
   const shared = await getJsonShared(`/v1/history?project=${encodeURIComponent(projectId)}&since=${sinceMs}&limit=${limit}${offsetQs}`);
   if (!shared.ok) return shared;
   const v = shared.value as { rows?: unknown; generatedAt?: unknown; total?: unknown } | null;

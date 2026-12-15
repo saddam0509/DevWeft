@@ -94,7 +94,7 @@ test('other failures stay errors; empty results are an explicit empty state', ()
   });
   assert.equal(err.kind, 'error');
   const row: KnowledgeSearchRow = { path: 'README.md', kind: 'doc', snippet: 'quokka', score: 1.5 };
-  assert.deepEqual(classifyKnowledgeOutcome({ ok: true, rows: [row] }), { kind: 'results', rows: [row] });
+  assert.deepEqual(classifyKnowledgeOutcome({ ok: true, rows: [row] }), { kind: 'results', rows: [row], total: undefined });
   assert.deepEqual(classifyKnowledgeOutcome({ ok: true, rows: [] }), { kind: 'empty' });
 });
 
@@ -111,7 +111,7 @@ test('rk20 F5: never-synced empty classifies as nothing-indexed, synced empty st
   const row: KnowledgeSearchRow = { path: 'README.md', kind: 'doc', snippet: 'quokka', score: 1 };
   assert.deepEqual(
     classifyKnowledgeOutcome({ ok: true, rows: [row], synced: false }),
-    { kind: 'results', rows: [row] },
+    { kind: 'results', rows: [row], total: undefined },
   );
   const copy = searchStateCopy({ kind: 'nothing-indexed' }, 'quokka');
   assert.match(copy.title, /Nothing indexed yet/);
@@ -122,4 +122,24 @@ test('state copy names the query for the empty state and never promises a build 
   assert.match(searchStateCopy({ kind: 'empty' }, 'quokka').title, /quokka/);
   assert.match(searchStateCopy({ kind: 'no-index' }, 'quokka').body, /devweft knowledge/);
   assert.match(searchStateCopy({ kind: 'results', rows: [] }, 'x').title, /results/i);
+});
+
+test('paging: offset rides in the path and total flows to the results copy (web-ui-consistency 3.15)', () => {
+  assert.equal(
+    buildKnowledgeSearchPath('p1', { query: 'x', limit: 10, offset: 20 }),
+    '/v1/projects/p1/knowledge/search?q=x&limit=10&offset=20',
+  );
+  // offset 0 is the first page — the server default already covers it.
+  assert.equal(
+    buildKnowledgeSearchPath('p1', { query: 'x', limit: 10, offset: 0 }),
+    '/v1/projects/p1/knowledge/search?q=x&limit=10',
+  );
+  const row: KnowledgeSearchRow = { path: 'README.md', kind: 'doc', snippet: 'quokka', score: 1 };
+  assert.deepEqual(
+    classifyKnowledgeOutcome({ ok: true, rows: [row], total: 37 }),
+    { kind: 'results', rows: [row], total: 37 },
+  );
+  assert.match(searchStateCopy({ kind: 'results', rows: [row], total: 37 }, 'quokka').title, /37 results/);
+  // Without a total the page length is the honest count.
+  assert.match(searchStateCopy({ kind: 'results', rows: [row] }, 'quokka').title, /1 result$/);
 });

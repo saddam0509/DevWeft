@@ -8,6 +8,7 @@ import { STATE_LABELS } from './dashboard.ts';
 import type { FailureState } from './failure.ts';
 import { absoluteTime } from './time.ts';
 import { btnClass } from './primitives-view.ts';
+import { Pager, type PagerPageSize } from './pager.ts';
 
 const h = createElement;
 
@@ -42,6 +43,16 @@ export interface HistoryPanelProps {
   onOpenTask?: (taskId: string) => void;
   /** Test seam: initial table state. */
   showTable?: boolean;
+  /** Server-paged data table (web-ui-consistency 3.15): when `total`
+   *  overflows the loaded rows, turning a page asks the container for
+   *  the next server slice. The timeline keeps its full-window load;
+   *  `tableRows` carries the current server page when one was fetched. */
+  tableRows?: readonly HistoryTransition[] | undefined;
+  total?: number | undefined;
+  page?: number | undefined;
+  pageSize?: PagerPageSize | undefined;
+  onPageChange?: ((page: number) => void) | undefined;
+  onPageSizeChange?: ((size: PagerPageSize) => void) | undefined;
 }
 
 function tick(ms: number, span: number): string {
@@ -144,17 +155,30 @@ export function HistoryPanel(p: HistoryPanelProps): ReactElement {
         : list.length === 0
           ? h('p', { key: 'none' }, 'No state changes recorded in this window.')
           : h(Timeline, { key: 'tl', ...p, transitions: list }),
+      p.failure !== null && list.length > 0
+        ? h('p', { key: 'failure', className: 'note', role: 'alert' }, p.failure.message)
+        : null,
       h('ul', { key: 'legend', className: 'history-legend', 'aria-label': 'Legend' },
         (Object.keys(BAND_LABELS) as Band[]).map((b) => h('li', { key: b }, h('svg', { width: 22, height: 14, 'aria-hidden': 'true' }, h('rect', { width: 22, height: 14, rx: 3, fill: FILL[b], stroke: STROKE[b] }), PATTERN[b] ? h('rect', { width: 22, height: 14, rx: 3, fill: PATTERN[b] }) : null), ` ${BAND_LABELS[b]}`))),
       h('p', { key: 'note', className: 'ov-note' }, 'Unknown means the controller recorded no transition covering that time; it is not interpolated.'),
-      table && list.length > 0 ? h('div', { key: 'tbl', className: 'tasks-table-wrap' },
+      table && (p.tableRows ?? list).length > 0 ? h('div', { key: 'tbl', className: 'tasks-table-wrap' },
         h('table', { className: 'tasks-table agents-table gb-table', 'aria-label': 'State transitions' },
           h('thead', null, h('tr', null, ['Time', 'Task', 'Transition', 'Reason'].map((c) => h('th', { key: c, scope: 'col' }, c)))),
-          h('tbody', null, list.map((t) => h('tr', { key: t.id },
+          h('tbody', null, (p.tableRows ?? list).map((t) => h('tr', { key: t.id },
             h('td', { 'data-label': 'Time' }, h('time', { dateTime: new Date(t.at).toISOString() }, absoluteTime(t.at))),
             h('td', { 'data-label': 'Task', className: 'task-id' }, p.onOpenTask ? h('button', { type: 'button', className: btnClass('ghost'), onClick: () => p.onOpenTask?.(t.taskId) }, t.taskId) : t.taskId),
             h('td', { 'data-label': 'Transition' }, `${labelOf(t.from)} → ${labelOf(t.to)}`),
-            h('td', { 'data-label': 'Reason', className: 'agents-reason' }, t.reason ?? '—')))))) : null,
+            h('td', { 'data-label': 'Reason', className: 'agents-reason' }, t.reason ?? '—'))))),
+        (p.total ?? (p.tableRows ?? list).length) > (p.tableRows ?? list).length && p.onPageChange && p.onPageSizeChange
+          ? h(Pager, {
+              key: 'pager',
+              total: p.total as number,
+              page: p.page ?? 0,
+              pageSize: p.pageSize ?? 25,
+              onPageChange: p.onPageChange,
+              onPageSizeChange: p.onPageSizeChange,
+            })
+          : null) : null,
     ];
   }
   return h('section', { className: 'ov-entry history-panel', 'aria-labelledby': 'agents-history' }, head, body);

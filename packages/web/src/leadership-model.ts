@@ -47,6 +47,8 @@ export interface LeadershipWire {
   acquiredAt: number | null;
   renewedAt: number | null;
   history: LeadershipHistoryWire[];
+  /** web-ui-consistency 3.15: filtered handover count before slicing. */
+  historyTotal?: number;
 }
 
 /** The preview architect row leadership reads (roles.ts / setup-model.ts shape). */

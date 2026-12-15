@@ -161,6 +161,46 @@ test('limit bounds the result count (scenario: Limit bounds the result count)', 
   } finally { await teardown(f); }
 });
 
+test('rows/total agree with limit and offset paging (web-ui-consistency 3.15, UF-05)', async () => {
+  const f = await setup();
+  try {
+    const all = await request(f.port, 'GET', '/v1/projects/proj-a/knowledge/search?q=quokka', { token: f.token });
+    assert.equal(all.status, 200, all.body);
+    const allRows = resultsOf(all);
+    assert.ok(allRows.length >= 2, all.body);
+    // The `{rows, total}` contract rides alongside `results`.
+    const contractRows = all.json.rows as Array<Record<string, unknown>>;
+    assert.equal(contractRows.length, allRows.length);
+    assert.equal(all.json.total, allRows.length);
+    assert.deepEqual(
+      contractRows.map((r) => r.path),
+      allRows.map((r) => r.path),
+    );
+    // Second page of 1 starts at the second-ranked hit.
+    const second = await request(f.port, 'GET', '/v1/projects/proj-a/knowledge/search?q=quokka&limit=1&offset=1', { token: f.token });
+    assert.equal(second.status, 200, second.body);
+    assert.equal((second.json.rows as Array<Record<string, unknown>>).length, 1);
+    assert.equal((second.json.rows as Array<Record<string, unknown>>)[0]?.path, allRows[1]?.path);
+    assert.equal(second.json.total, allRows.length);
+    // Past the end: empty rows, true total, never an error.
+    const pastEnd = await request(f.port, 'GET', '/v1/projects/proj-a/knowledge/search?q=quokka&offset=999', { token: f.token });
+    assert.equal(pastEnd.status, 200, pastEnd.body);
+    assert.deepEqual(pastEnd.json.rows, []);
+    assert.equal(pastEnd.json.total, allRows.length);
+    // Malformed offset is refused in the error envelope, like limit.
+    const badOffset = await request(f.port, 'GET', '/v1/projects/proj-a/knowledge/search?q=quokka&offset=-1', { token: f.token });
+    assert.equal(badOffset.status, 400, badOffset.body);
+    const badOffsetText = await request(f.port, 'GET', '/v1/projects/proj-a/knowledge/search?q=quokka&offset=abc', { token: f.token });
+    assert.equal(badOffsetText.status, 400, badOffsetText.body);
+    // Kind filter composes: total counts the filtered set only.
+    const docs = await request(f.port, 'GET', '/v1/projects/proj-a/knowledge/search?q=quokka&kind=doc', { token: f.token });
+    assert.equal(docs.status, 200, docs.body);
+    const docRows = docs.json.rows as Array<Record<string, unknown>>;
+    assert.ok(docRows.every((r) => r.kind === 'doc'), docs.body);
+    assert.equal(docs.json.total, docRows.length);
+  } finally { await teardown(f); }
+});
+
 test('no match returns an empty list (scenario: No match returns an empty list)', async () => {
   const f = await setup();
   try {

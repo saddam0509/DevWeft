@@ -13,6 +13,7 @@ import {
   type KnowledgeOutcome,
 } from './knowledge-search.ts';
 import { btnClass } from './primitives-view.ts';
+import { Pager, type PagerPageSize } from './pager.ts';
 
 const h = createElement;
 
@@ -25,6 +26,12 @@ export interface KnowledgeSearchViewProps {
   searching?: boolean;
   /** Index of the keyboard-selected result (-1 = none). */
   selectedIndex?: number;
+  /** Server-paged results (web-ui-consistency 3.15): page state the
+   *  container owns; the pager shows only when the total overflows. */
+  page?: number;
+  pageSize?: PagerPageSize;
+  onPageChange?: ((page: number) => void) | undefined;
+  onPageSizeChange?: ((size: PagerPageSize) => void) | undefined;
   onQueryChange?: (value: string) => void;
   onKindChange?: (value: string) => void;
   onSearch?: () => void;
@@ -148,6 +155,18 @@ export function KnowledgeSearchView(props: KnowledgeSearchViewProps): ReactEleme
   } else if (outcome.kind === 'results') {
     body.push(h('p', { key: 'count', className: 'ov-muted' }, searchStateCopy(outcome, query).title));
     body.push(KnowledgeResultsList({ rows: outcome.rows, query, selectedIndex, onSelect }));
+    const total = outcome.total ?? outcome.rows.length;
+    if (total > outcome.rows.length && props.onPageChange && props.onPageSizeChange) {
+      body.push(h(Pager, {
+        key: 'pager',
+        total,
+        page: props.page ?? 0,
+        pageSize: props.pageSize ?? 25,
+        onPageChange: props.onPageChange,
+        onPageSizeChange: props.onPageSizeChange,
+        busy: searching,
+      }));
+    }
   } else {
     const copy = searchStateCopy(outcome, query);
     // R-K20 F5: while a search runs against a never-synced project, say

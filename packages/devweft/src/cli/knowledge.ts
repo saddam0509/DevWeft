@@ -26,11 +26,14 @@ export interface KnowledgeResultRow {
   score: number;
 }
 
-/** The search response body (M3-02). */
+/** The search response body (M3-02; web-ui-consistency 3.15 adds the
+ *  shared `{rows, total}` contract alongside `results`). */
 export interface KnowledgeSearchBody {
   projectId: string;
   source: string;
   results: KnowledgeResultRow[];
+  rows?: KnowledgeResultRow[];
+  total?: number;
 }
 
 export interface KnowledgeCommandOptions {
@@ -46,11 +49,12 @@ export interface KnowledgeCommandOptions {
 }
 
 const KNOWLEDGE_USAGE =
-  'Usage: devweft knowledge search --project <id> [--kind <k>] [--limit <n>] <query…>\n' +
+  'Usage: devweft knowledge search --project <id> [--kind <k>] [--limit <n>] [--offset <n>] <query…>\n' +
   '  search  --project <id> <query…>   (project-scoped knowledge search; results are data)\n';
 
 function printResults(io: CliIo, body: KnowledgeSearchBody, json: boolean): void {
-  const rows = Array.isArray(body.results) ? body.results : [];
+  // Prefer the shared `{rows, total}` contract; `results` is the legacy key.
+  const rows = Array.isArray(body.rows) ? body.rows : (Array.isArray(body.results) ? body.results : []);
   if (json) {
     for (const row of rows) {
       io.stdout(`${jsonLine({
@@ -92,6 +96,7 @@ export async function runKnowledgeCommand(options: KnowledgeCommandOptions, io: 
         project: { type: 'string' },
         kind: { type: 'string' },
         limit: { type: 'string' },
+        offset: { type: 'string' },
         json: { type: 'boolean' },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
@@ -129,6 +134,16 @@ export async function runKnowledgeCommand(options: KnowledgeCommandOptions, io: 
     }
     limit = parsed;
   }
+  const offsetRaw = values.offset as string | undefined;
+  let offset: number | undefined;
+  if (offsetRaw !== undefined) {
+    const parsed = Number(offsetRaw);
+    if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+      io.stderr(`devweft knowledge search: --offset must be a non-negative integer, got "${sanitize(offsetRaw)}"\n\n${KNOWLEDGE_USAGE}`);
+      return EXIT_USAGE;
+    }
+    offset = parsed;
+  }
 
   // Connect (or use the injected seam). With no live controller this is
   // the standard unreachable outcome (exit 4) — never a store fallback.
@@ -147,6 +162,7 @@ export async function runKnowledgeCommand(options: KnowledgeCommandOptions, io: 
   const params = new URLSearchParams({ q: query });
   if (kind !== undefined) params.set('kind', kind);
   if (limit !== undefined) params.set('limit', String(limit));
+  if (offset !== undefined) params.set('offset', String(offset));
   const path = `/v1/projects/${encodeURIComponent(project)}/knowledge/search?${params.toString()}`;
   const res = await client.request<KnowledgeSearchBody>('GET', path);
   if (!res.ok) {

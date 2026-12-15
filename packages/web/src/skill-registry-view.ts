@@ -23,6 +23,8 @@ import {
   type SkillPathView,
 } from './skill-registry.ts';
 import { absoluteTime, relativeTime } from './time.ts';
+import { btnClass } from './primitives-view.ts';
+import { Pager, type PagerPageSize } from './pager.ts';
 
 const h = createElement;
 
@@ -48,6 +50,18 @@ export interface SkillRegistryViewProps {
   notice?: string | null;
   /** True while one command POST is in flight: Confirm disables. */
   sending?: boolean;
+  /** Server-paged lists (web-ui-consistency 3.15): pagers show only
+   *  when a filtered total overflows the loaded window. */
+  entriesTotal?: number;
+  entriesPage?: number;
+  entriesPageSize?: PagerPageSize;
+  onEntriesPageChange?: ((page: number) => void) | undefined;
+  onEntriesPageSizeChange?: ((size: PagerPageSize) => void) | undefined;
+  pathsTotal?: number;
+  pathsPage?: number;
+  pathsPageSize?: PagerPageSize;
+  onPathsPageChange?: ((page: number) => void) | undefined;
+  onPathsPageSizeChange?: ((size: PagerPageSize) => void) | undefined;
   onRetry?: (() => void) | undefined;
   onCommand?: ((confirm: RegistryConfirm) => void) | undefined;
   onConfirm?: ((confirm: RegistryConfirm) => void) | undefined;
@@ -66,7 +80,7 @@ function failurePanel(failure: FailureState, onRetry?: (() => void) | undefined)
     h('p', { key: 'm' }, failure.message),
   ];
   if (failure.retryable && onRetry) {
-    children.push(h('button', { key: 'r', type: 'button', onClick: onRetry }, 'Retry'));
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
   }
   return h('section', { className: 'panel', role: 'status', 'aria-label': 'Request state' }, children);
 }
@@ -90,8 +104,8 @@ function confirmRow(
   });
   return h('span', { className: 'kn-confirm' },
     h('span', { className: 'kn-confirm-text' }, `${text} `),
-    h('button', { type: 'button', disabled: sending, onClick: () => onConfirm?.(confirm) }, 'Confirm'),
-    h('button', { type: 'button', onClick: () => onCancel?.() }, 'Cancel'),
+    h('button', { type: 'button', className: btnClass('primary'), disabled: sending, onClick: () => onConfirm?.(confirm) }, 'Confirm'),
+    h('button', { type: 'button', className: btnClass('secondary'), onClick: () => onCancel?.() }, 'Cancel'),
   );
 }
 
@@ -115,6 +129,7 @@ function commandButtons(
     buttons.push(h('button', {
       key,
       type: 'button',
+      className: btnClass('secondary'),
       disabled: sending,
       onClick: () => onCommand?.({ rowKey, command, entry, ...extra }),
     }, label));
@@ -141,6 +156,16 @@ export function SkillRegistrySection(props: SkillRegistryViewProps): ReactElemen
     confirming,
     notice = null,
     sending = false,
+    entriesTotal,
+    entriesPage = 0,
+    entriesPageSize = 25,
+    onEntriesPageChange,
+    onEntriesPageSizeChange,
+    pathsTotal,
+    pathsPage = 0,
+    pathsPageSize = 25,
+    onPathsPageChange,
+    onPathsPageSizeChange,
     onRetry,
     onCommand,
     onConfirm,
@@ -168,7 +193,7 @@ export function SkillRegistrySection(props: SkillRegistryViewProps): ReactElemen
     body.push(h('p', { key: 'scope-note' }, 'Your session cannot change the registry (needs local scope). Entries are shown for review only.'));
   }
 
-  if (entries.length === 0) {
+  if (entries.length === 0 && (entriesTotal ?? 0) === 0) {
     body.push(h('div', { key: 'empty', className: 'gb-empty', role: 'status' },
       h('p', null, 'No skills in the registry yet.'),
       h('p', { className: 'ov-muted' }, 'An approved intake promotes into the registry and is pinned by digest.')));
@@ -196,6 +221,17 @@ export function SkillRegistrySection(props: SkillRegistryViewProps): ReactElemen
         );
       })),
     ));
+    if (entriesTotal !== undefined && entriesTotal > entries.length && onEntriesPageChange && onEntriesPageSizeChange) {
+      body.push(h(Pager, {
+        key: 'entries-pager',
+        total: entriesTotal,
+        page: entriesPage,
+        pageSize: entriesPageSize,
+        onPageChange: onEntriesPageChange,
+        onPageSizeChange: onEntriesPageSizeChange,
+        busy: sending,
+      }));
+    }
   }
 
   // Promote flavours ride on intake rows (approve/promote binds there).
@@ -229,6 +265,7 @@ export function SkillRegistrySection(props: SkillRegistryViewProps): ReactElemen
         h('span', { className: 'kn-actions' },
           h('button', {
             type: 'button',
+            className: btnClass('secondary'),
             disabled: sending,
             onClick: () => onCommand?.({ rowKey, command, entry: synth, intakeId: intake.id }),
           }, command === 'promote' ? `Promote ${intake.id}` : `Approve + promote ${intake.id}`)));
@@ -238,7 +275,7 @@ export function SkillRegistrySection(props: SkillRegistryViewProps): ReactElemen
   body.push(h('h3', { key: 'paths-h', className: 'kn-subhead' }, 'Skill paths'));
   if (paths === null) {
     body.push(h('p', { key: 'paths-loading', role: 'status' }, 'Loading skill paths…'));
-  } else if (paths.length === 0) {
+  } else if (paths.length === 0 && (pathsTotal ?? 0) === 0) {
     body.push(h('p', { key: 'paths-empty', className: 'ov-muted' }, 'No agent skill paths reported yet.'));
   } else {
     body.push(h('table', { key: 'paths', className: 'kn-table' },
@@ -262,6 +299,7 @@ export function SkillRegistrySection(props: SkillRegistryViewProps): ReactElemen
               ? confirmRow(confirming, sending, onConfirm, onCancel)
               : h('button', {
                   type: 'button',
+                  className: btnClass('secondary'),
                   disabled: sending,
                   onClick: () => onMarkPathVerified?.(p),
                 }, 'Mark verified')
@@ -269,6 +307,17 @@ export function SkillRegistrySection(props: SkillRegistryViewProps): ReactElemen
         );
       })),
     ));
+    if (pathsTotal !== undefined && pathsTotal > paths.length && onPathsPageChange && onPathsPageSizeChange) {
+      body.push(h(Pager, {
+        key: 'paths-pager',
+        total: pathsTotal,
+        page: pathsPage,
+        pageSize: pathsPageSize,
+        onPageChange: onPathsPageChange,
+        onPageSizeChange: onPathsPageSizeChange,
+        busy: sending,
+      }));
+    }
   }
 
   return h('section', { className: 'kn-registry', 'aria-labelledby': 'skill-registry-heading' },

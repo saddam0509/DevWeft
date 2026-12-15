@@ -25,6 +25,8 @@ interface RespBody {
   projectId: string;
   source: string;
   results: Array<{ path: string; kind: string; snippet: string; score: number }>;
+  rows?: Array<{ path: string; kind: string; snippet: string; score: number }>;
+  total?: number;
 }
 
 function ioFor(home: string): { io: CliIo; out: string[]; err: string[] } {
@@ -118,6 +120,41 @@ test('kind and limit ride along in the request path', async () => {
     assert.equal(code, EXIT_OK);
     assert.match(calls[0] as string, /kind=code/);
     assert.match(calls[0] as string, /limit=3/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('--offset rides along in the request path and rows/total are consumed (web-ui-consistency 3.15)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'devweft-knowledge-cli-'));
+  try {
+    const { io, out } = ioFor(home);
+    const body: RespBody = {
+      projectId: 'proj-a',
+      source: 'data',
+      results: [],
+      rows: [
+        { path: 'src/a.ts', kind: 'code', snippet: 'quokka', score: 2 },
+        { path: 'src/b.ts', kind: 'code', snippet: 'quokka', score: 1 },
+      ],
+      total: 5,
+    } as RespBody;
+    const { client, calls } = stubClient(body);
+    const code = await runKnowledgeCommand(
+      { roots: rootsFor(home), args: ['search', '--project', 'proj-a', '--limit', '2', '--offset', '2', 'quokka'], json: false, client },
+      io,
+    );
+    assert.equal(code, EXIT_OK);
+    assert.match(calls[0] as string, /offset=2/);
+    assert.match(out.join(''), /src\/a\.ts/);
+    // Bad offset is a usage error before any connection.
+    const { io: io2, err } = ioFor(home);
+    const { client: client2, calls: calls2 } = stubClient(body);
+    const bad = await runKnowledgeCommand(
+      { roots: rootsFor(home), args: ['search', '--project', 'proj-a', '--offset', '-1', 'quokka'], json: false, client: client2 },
+      io2,
+    );
+    assert.equal(bad, EXIT_USAGE);
+    assert.equal(calls2.length, 0);
+    assert.match(err.join(''), /Usage: devweft knowledge search/);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 

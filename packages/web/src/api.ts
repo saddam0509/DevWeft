@@ -780,11 +780,14 @@ export async function postAccountCommand(
   return { ok: true, value: account };
 }
 
-/** `GET /v1/projects/:id/leadership` (read): holder, epoch, lease times, history (additive fields). */
+/** `GET /v1/projects/:id/leadership` (read): holder, epoch, lease times, history (additive fields).
+ *  Optional `limit`/`offset` page the newest-first handover history
+ *  (web-ui-consistency 3.15); omitted ⇒ the server's default window. */
 export async function getLeadership(
   projectId: string,
+  page?: { limit?: number; offset?: number },
 ): Promise<ApiResult<LeadershipWire> & { serverMessage?: string | undefined }> {
-  const result = await getJson(`/v1/projects/${encodeURIComponent(projectId)}/leadership`);
+  const result = await getJson(pageQuery(`/v1/projects/${encodeURIComponent(projectId)}/leadership`, page));
   if (!result.ok) return result;
   return { ok: true, value: result.value as LeadershipWire };
 }
@@ -1044,11 +1047,15 @@ export async function getConversation(taskId: string, page?: { limit?: number; o
  */
 export async function searchKnowledge(
   path: string,
-): Promise<ApiResult<{ rows: KnowledgeSearchRow[]; synced: boolean }>> {
+): Promise<ApiResult<{ rows: KnowledgeSearchRow[]; synced: boolean; total: number }>> {
   const result = await getJson(path);
   if (!result.ok) return result;
-  const body = result.value as { results?: KnowledgeSearchRow[]; synced?: boolean };
-  return { ok: true, value: { rows: body.results ?? [], synced: body.synced ?? true } };
+  const body = result.value as { rows?: KnowledgeSearchRow[]; results?: KnowledgeSearchRow[]; synced?: boolean; total?: number };
+  // Prefer the shared `{rows, total}` contract; `results`/`rows` length
+  // is the honest fallback for older servers (web-ui-consistency 3.15).
+  const rows = body.rows ?? body.results ?? [];
+  const total = typeof body.total === 'number' && Number.isFinite(body.total) && body.total >= 0 ? body.total : rows.length;
+  return { ok: true, value: { rows, synced: body.synced ?? true, total } };
 }
 
 // --- Global search (web-ui-consistency 1.2, UF-09; ADR-018/025): one

@@ -1798,6 +1798,15 @@ _FOOTER_SEP_RE = re.compile(r"(?:Build|Plan)\s*[·|]\s*(.+?)\s*[·|]")
 _FOOTER_END_RE = re.compile(r"(?:Build|Plan)\s*[·|]\s*(.+?)\s*$")
 
 
+def _is_transient_footer_label(label: str) -> bool:
+    """Transient spawn-time footer labels seen before the routed model
+    settles: 'No provider selected ...' and '... (unavailable)'. These are
+    explicitly NOT treated as a wrong-model verdict during the spawn verify
+    window (polling continues); they still fail closed if they persist past
+    the timeout. Runtime checks do not use this helper."""
+    return label.startswith("No provider selected") or label.endswith("(unavailable)")
+
+
 def extract_footer_model_label(screen_text: str | None) -> str | None:
     """Model label from the OpenCode footer lines only, else None.
 
@@ -1826,10 +1835,16 @@ def verify_worker_model(session_id: str, cfg: dict) -> tuple[bool, str]:
     """Bounded wait for the spawned worker's footer model label (R-N17).
 
     Returns (ok, observed_label): ok only on an exact match with
-    DISPATCH_MODEL_LABEL. A wrong label fails at once; no label within the
-    configured timeout fails closed as "unobservable". In fixture mode an
-    absent screen file defaults to the correct label (backwards compatibility
-    with pre-R-N17 fixture tests); a present file is matched strictly.
+    DISPATCH_MODEL_LABEL. A wrong label fails at once — EXCEPT the transient
+    spawn labels ("No provider selected", "... (unavailable)"): at spawn the
+    footer can briefly show those before the routed model settles, while the
+    worker is in fact on the free route (observed repeatedly 2026-12-15).
+    Transient labels are neither ok nor a verdict: polling continues until
+    the timeout, after which the last transient label is returned as not-ok
+    (fail closed, but only after the settle window). No label within the
+    timeout fails closed as "unobservable". In fixture mode an absent screen
+    file defaults to the correct label (backwards compatibility with
+    pre-R-N17 fixture tests); a present file is matched strictly.
     """
     fixture = os.environ.get("DEVWEFT_WATCHDOG_FIXTURE")
     if fixture and (Path(fixture) / f"screen-{session_id}.txt").exists() is False:
@@ -1839,12 +1854,18 @@ def verify_worker_model(session_id: str, cfg: dict) -> tuple[bool, str]:
     except (TypeError, ValueError):
         timeout = float(DEFAULTS["model_verify_timeout_s"])
     deadline = time.monotonic() + max(timeout, 0.0)
+    last_transient: str | None = None
     while True:
         observed = extract_footer_model_label(am_read_screen(session_id))
         if observed is not None:
-            return observed == DISPATCH_MODEL_LABEL, observed
+            if observed == DISPATCH_MODEL_LABEL:
+                return True, observed
+            if _is_transient_footer_label(observed):
+                last_transient = observed
+            else:
+                return False, observed
         if time.monotonic() >= deadline:
-            return False, "unobservable"
+            return False, last_transient or "unobservable"
         if MODEL_VERIFY_POLL_S > 0:
             time.sleep(MODEL_VERIFY_POLL_S)
 

@@ -1015,6 +1015,54 @@ export type {
   PlaygroundPrimm,
   PlaygroundPrimmBuildOutcome,
 } from './playgrounds-primm.ts';
+// Playground validator authority + frame message boundary
+// (learning-playgrounds tasks 4.1/4.2 checker core, DW-026/DW-023; EDU-03/
+// EDU-06; AC-19; ADR-021/022/023; design D6/D8): browser-reported output
+// recorded only as a self-reported claim — verified solely by a host
+// validator re-running the submitted code at L2 sealed, fail-closed below
+// it; the parent accepts frame messages only from the expected
+// contentWindow at opaque origin 'null' against a closed size-capped
+// schema, with no credential surface in the seam and modifications landing
+// only via explicit recorded apply. Sandboxed-iframe serving/runtime
+// detection (section 3) composes over this core in its own task.
+export {
+  PLAYGROUND_CHECK_LIMITS,
+  checkPlaygroundSubmission,
+  recordBrowserReportedOutput,
+  admitPlaygroundPackBody,
+} from './playground-checker.ts';
+export type {
+  PlaygroundClaimTrust,
+  PlaygroundCheckRecord,
+  PlaygroundSelfReportedReason,
+  PlaygroundCheckerOutcome,
+  HostPlaygroundValidator,
+  PlaygroundCheckerLevels,
+  CheckPlaygroundSubmissionDeps,
+  PlaygroundSubmission,
+  PlaygroundPackRefusalReason,
+  PlaygroundPackAdmission,
+} from './playground-checker.ts';
+export {
+  PLAYGROUND_FRAME_MESSAGE_LIMITS,
+  PLAYGROUND_UNREACHABLE_SURFACES,
+  PLAYGROUND_FRAME_MESSAGE_TYPES,
+  acceptPlaygroundFrameMessage,
+  createPlaygroundMessageBoundary,
+  browserOutputFromAcceptedMessage,
+  applyAcceptedPlaygroundMessage,
+} from './playground-messages.ts';
+export type {
+  PlaygroundUnreachableSurface,
+  PlaygroundFrameMessageType,
+  AcceptedPlaygroundFrameMessage,
+  PlaygroundMessageDropReason,
+  PlaygroundFrameEventLike,
+  PlaygroundMessageOutcome,
+  PlaygroundApplyOutcome,
+  PlaygroundMessageBoundary,
+  PlaygroundMessageBoundaryOptions,
+} from './playground-messages.ts';
 export type {
   ProSkillPlatform,
   ScratchVariant,

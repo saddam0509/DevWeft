@@ -28,6 +28,6 @@
 
 ## 5. Quality
 
-- [ ] 5.1 Playwright at 320/390/768/1024/1280/1440, both themes, reduced motion, Firefox + WebKit fallback; axe plus a keyboard pass.
+- [x] 5.1 Playwright at 320/390/768/1024/1280/1440, both themes, reduced motion, Firefox + WebKit fallback; axe plus a keyboard pass. (R-J10: repo-local harness `test/quality-5-1/run.mjs` over the production build on loopback — 90 legs run (30 chromium + 30 firefox 159.0 + 30 webkit 27.2), 0 failed, no horizontal overflow at any width, seeded light theme + dark default verified, reduced motion zeroes all animations with content visible, keyboard pass shows skip-link first with visible focus on every stop. axe-core is not an installed dependency and no new dependency was allowed, so the axe leg is recorded `unavailable` with the reason in `report.json`/README — never a faked pass; hand-rolled a11y probes are the measured substitute. Always-on matrix-definition test in `test/quality-5-1.test.ts`; report test gated on `DEVWEFT_Q51_BROWSER=1`; screenshots/report are scratch evidence, not committed. First run caught a harness bug (72 legs failed on a missing return) before the clean run.)
 - [ ] 5.2 Lighthouse on the production build (LCP/INP/CLS) and the bundle budget test.
 - [ ] 5.3 `openspec validate website-v2-story --strict`; update PROJECT-STATUS.md and SESSION-HANDOVER.md (architect).

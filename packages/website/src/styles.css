@@ -2831,3 +2831,335 @@ section[data-page-id="get-started"][data-moment="cta-enter"] .cta-row {
     transform: none;
   }
 }
+
+/* Website v2 modules M1+M2 (task 3.1) */
+/* Quota relay + orchestration graph (openspec/changes/website-v2-story,
+   design.md modules M1/M2; DW-003/DW-010/DW-021; ADR-028/035).
+   Appended only — every earlier block stays untouched. Brand tokens
+   only (Midnight surface/line, Electric accent, radius 6/10/16);
+   flat colour, no glow. The whole module is in the DOM from first
+   paint: entrance animation is gated on [data-in-view="true"] and
+   no-preference, edge flow only runs on the active step while in
+   view, and the reduced-motion block below forces the static end
+   state with every control operable. */
+:root {
+  --motion-story: 900ms;
+}
+
+.module-frame {
+  margin: 0;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  padding: var(--space-3);
+  color: var(--p-ink);
+}
+
+.module-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.module-title {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.module-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.625rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--p-accent-ink);
+  background: var(--p-accent);
+  border-radius: var(--radius-control);
+  white-space: nowrap;
+}
+
+.module-controls,
+.graph-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.module-btn {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background: var(--p-bg);
+  color: var(--p-muted);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease);
+}
+
+.module-btn:hover {
+  color: var(--p-ink);
+  border-color: var(--p-muted);
+}
+
+.module-btn[aria-pressed="true"] {
+  background: var(--p-accent);
+  border-color: var(--p-accent);
+  color: var(--p-accent-ink);
+  font-weight: 600;
+}
+
+.module-btn:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 2px;
+}
+
+.module-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.module-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.module-status {
+  margin: var(--space-2) 0 0;
+  max-width: 44rem;
+  color: var(--p-muted);
+}
+
+.module-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-accent);
+  margin: 0 0 var(--space-1);
+}
+
+.module-detail {
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--p-line);
+  padding-top: var(--space-2);
+  max-width: 44rem;
+}
+
+.module-detail h3 {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 500;
+  margin: 0 0 var(--space-1);
+}
+
+.module-detail p {
+  color: var(--p-muted);
+  margin: 0;
+}
+
+.module-alt {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--p-line);
+  padding-top: var(--space-2);
+}
+
+.module-alt-title {
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  margin: 0 0 var(--space-1);
+}
+
+.module-alt-list {
+  margin: 0;
+  padding-left: var(--space-3);
+  color: var(--p-muted);
+  max-width: 44rem;
+}
+
+.module-alt-list li {
+  margin-bottom: var(--space-1);
+}
+
+.module-alt-list strong {
+  color: var(--p-ink);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.module-caption {
+  margin-top: var(--space-2);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--p-line);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-muted);
+}
+
+/* M1 quota relay lanes. The fill is a scaleX transform set inline
+   from the active beat; it rides the node transition only when the
+   module is in view and motion is allowed. */
+.quota-lane-label {
+  fill: var(--p-ink);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.quota-lane-state {
+  fill: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.quota-track {
+  fill: var(--p-bg);
+  stroke: var(--p-line);
+  stroke-width: 1.5;
+}
+
+.quota-fill {
+  fill: var(--p-accent);
+  opacity: 0.85;
+  transform-origin: 132px 0;
+}
+
+.quota-checkpoint-dot {
+  fill: var(--p-ink);
+  stroke: var(--p-accent);
+  stroke-width: 2;
+}
+
+.quota-checkpoint-label {
+  fill: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .quota-relay[data-in-view="true"] .quota-fill {
+    transition: transform var(--motion-story) var(--motion-ease);
+  }
+
+  .quota-relay[data-in-view="true"] .quota-checkpoint {
+    transition: transform var(--motion-story) var(--motion-ease);
+  }
+
+  .quota-relay[data-in-view="true"] {
+    animation: module-story-in var(--motion-story) var(--motion-ease) both;
+  }
+
+  /* M2: graph edges flow only on the active step, and only in view. */
+  .orchestration-graph[data-in-view="true"] .graph-edge.is-flow {
+    stroke-dasharray: 6 4;
+    animation: module-edge-flow var(--motion-loop) linear infinite;
+  }
+}
+
+.graph-edge {
+  stroke: var(--p-muted);
+  stroke-width: 2;
+}
+
+.graph-node-box {
+  fill: var(--p-bg);
+  stroke: var(--p-line);
+  stroke-width: 1.5;
+}
+
+.graph-node-box.is-active {
+  fill: var(--p-line);
+  stroke: var(--p-accent);
+  stroke-width: 2.5;
+}
+
+.graph-node-label {
+  fill: var(--p-ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.graph-chip-box {
+  fill: var(--p-bg);
+  stroke: var(--p-line);
+  stroke-width: 1.5;
+}
+
+.graph-chip-label {
+  fill: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+@keyframes module-edge-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
+@keyframes module-story-in {
+  from {
+    opacity: 0.001;
+    transform: translateY(0.375rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 32rem) {
+  .module-frame {
+    padding: var(--space-2);
+  }
+
+  .module-bar {
+    flex-wrap: wrap;
+  }
+
+  .quota-svg .quota-lane-state {
+    display: none;
+  }
+
+  .graph-svg .graph-chip-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* M1+M2 static end state: no animation, no transition, full opacity.
+     Selection, Play/Replay and arrow-key traversal keep working;
+     edge flow and lane fills stop dead (global kill-switch above). */
+  .module-frame,
+  .module-btn,
+  .quota-fill,
+  .quota-checkpoint,
+  .graph-edge.is-flow,
+  .module-frame[data-in-view="true"] {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1;
+  }
+
+  .graph-edge.is-flow {
+    stroke-dasharray: none;
+  }
+
+  .quota-fill {
+    opacity: 1;
+  }
+}

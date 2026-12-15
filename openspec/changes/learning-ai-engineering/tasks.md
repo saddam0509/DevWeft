@@ -52,11 +52,11 @@ ADR-026, ADR-028, ADR-033, ADR-035, ADR-041.
 
 ## 3. Safe MCP example and model choice (implementation)
 
-- [ ] 3.1 Scoped loopback MCP exercise: least-privilege read-first tools through the
+- [x] 3.1 Scoped loopback MCP exercise: least-privilege read-first tools through the
   existing ADR-018 surface with a per-call permission prompt recorded as evidence;
   pack-declared MCP tools or external servers refused at load; verify the prompted-call
   scenario and the pack-declared-tool refusal, fully offline
-- [ ] 3.2 Model-choice surface over the existing catalogue: candidates rendered with
+- [x] 3.2 Model-choice surface over the existing catalogue: candidates rendered with
   `models.eligible()` verdicts and canonical reasons, unknown price ineligible under
   free-only, no provider fact beyond the catalogue, context/training-consent shown before
   any call; verify the eligible-choice scenario and the AC-40 unknown-price refusal with a

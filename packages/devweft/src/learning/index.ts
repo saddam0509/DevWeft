@@ -179,6 +179,24 @@ export type {
   ApartmentRestoreResult,
   RestoreApartmentExportInput,
 } from './apartment-export.ts';
+// Flagship acceptance suite (apartment-maintenance-mission task 3.1,
+// DW-026; design D7; QA-13): AM-01..AM-10 as deterministic offline checks
+// over the reference/ledger/export seams, mapped onto the chapter
+// `tests-pass` gate. Honest results only — unevidenced scenarios report
+// failed/not-evidenced with a retest path, never a false pass.
+export {
+  APARTMENT_ACCEPTANCE_IDS,
+  runApartmentAcceptanceSuite,
+  runApartmentAcceptanceCheck,
+  apartmentAcceptanceChapterGate,
+} from './apartment-acceptance.ts';
+export type {
+  ApartmentAcceptanceId,
+  ApartmentAcceptanceStatus,
+  ApartmentAcceptanceResult,
+  ApartmentAcceptanceSuiteResult,
+  ApartmentAcceptanceSuiteOptions,
+} from './apartment-acceptance.ts';
 // Mission progress in the Store (learning-paths task 1.3, DW-026; ADR-017):
 // states, version pin, needs-revision propagation, restart resume, reset.
 export { CHAPTER_STATES, createMissionProgress } from './progress.ts';

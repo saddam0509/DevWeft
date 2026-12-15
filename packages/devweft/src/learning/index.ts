@@ -741,6 +741,33 @@ export type {
   KnowledgeExporterOptions,
   KnowledgeExporter,
 } from './knowledge-export.ts';
+// Knowledge-entry retrieval (learning-retention-and-knowledge task 2.2,
+// DW-026/DW-023; EDU-18; ADR-025/035/017; design D2): learner-owned entries
+// retrieved through the existing KnowledgeIndex port (per-project FTS5,
+// settled secrets/size rules, labelled as data, offline). Serve wires
+// `knowledgeEntryDocuments` as the port's documents provider; the durable
+// entry Store lands with task 2.1 behind the same seam.
+export {
+  LEARNING_ENTRY_KINDS,
+  KNOWLEDGE_ENTRY_DOC_PREFIX,
+  KNOWLEDGE_RETRIEVAL_LABEL,
+  KNOWLEDGE_ENTRY_MAX_BYTES,
+  createKnowledgeRetrieval,
+  createMemoryEntryStore,
+  entryIndexPath,
+  entryToDocument,
+  isSecretShapedEntry,
+  knowledgeEntryDocuments,
+} from './knowledge-retrieval.ts';
+export type {
+  LearningEntry,
+  LearningEntryKind,
+  EntryStore,
+  KnowledgeEntryHit,
+  KnowledgeRetrievalOutcome,
+  KnowledgeRetrievalOptions,
+  KnowledgeRetrieval,
+} from './knowledge-retrieval.ts';
 // Optional sign-off (learning-assessment-portfolio task 3.3, DW-022/DW-026;
 // ADR-026; design D6): signer + date (+ optional note) as a separate,
 // non-authoritative record — displayed apart from deterministic check

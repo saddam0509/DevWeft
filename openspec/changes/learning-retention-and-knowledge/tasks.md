@@ -37,7 +37,7 @@ ADR-019, ADR-020, ADR-041 as implemented).
   fields (origin, instance/primitive/project links, assistance mode, timestamps);
   verify unit tests cover save-from-error with evidence link, edit-as-revision,
   delete-removes-index-rows and pack-reinstall survival (AC-13/AC-31 scenarios)
-- [ ] 2.2 Retrieval through the existing `KnowledgeIndex` port: entries indexed per
+- [x] 2.2 Retrieval through the existing `KnowledgeIndex` port: entries indexed per
   project with the settled secrets/size/isolation rules of capabilities
   `knowledge-index`/`knowledge-search`, labelled as data; verify tests cover offline
   retrieve, no cross-project rows, secret-shaped note exclusion and no model/network call
@@ -82,3 +82,17 @@ ADR-019, ADR-020, ADR-041 as implemented).
 - OA-33 was decided by the owner on 2026-12-14 (groups A–D; design.md Open questions) and
   is recorded as decided; the remaining OA-29..OA-36 items stay open there. None blocks
   this spec.
+
+## Worker note (IMPL 5c7a6dd6, knowledge retrieval 2.2)
+
+Done in worktree retention-retrieval-22, uncommitted for architect review:
+`packages/devweft/src/learning/knowledge-retrieval.ts` (+13-test
+`knowledge-retrieval.test.ts`), exports in `learning/index.ts`, 2.2 ticked.
+Entries join the KnowledgeIndex port via `knowledgeEntryDocuments`
+(provider seam, as serve will wire); secret-shaped (shared redactor over
+title+tags+body) and oversize entries excluded fail-closed; learner scope
+re-checked at hit join. `npm run check` exit 0 (3303 tests, 3274 pass);
+`openspec validate learning-retention-and-knowledge --strict` valid.
+Skills: graphify, openspec-apply-change, test-driven-development,
+incremental-implementation. DONE report to architect session b0d52d27
+retried repeatedly — recipient queue full at finish time.

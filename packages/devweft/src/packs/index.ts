@@ -1,7 +1,7 @@
-// Pack port (R-Q01b/R-Q01c; DW-025, DW-026; ADR-028): other modules import
-// only this file. v1 slice: the `pack.json` envelope validator
-// (manifest.ts) and the strict semver/range module (semver.ts, task 1.3).
-// The resolver and lock record (tasks 2.1/2.2) join this port when built.
+// Pack port (R-Q01b/R-Q01c/R-Q01d; DW-025, DW-026; ADR-028): other modules
+// import only this file. v1 slice: the `pack.json` envelope validator
+// (manifest.ts), the strict semver/range module (semver.ts, task 1.3), and
+// the bounded resolver + canonical lock record (resolve.ts, tasks 2.1/2.2).
 export {
   MAX_PACK_MANIFEST_BYTES,
   PACK_KINDS,
@@ -45,3 +45,22 @@ export type {
   PackRangeOp,
   PackVersion,
 } from './semver.ts';
+export {
+  MAX_PACK_RESOLUTION_DEPTH,
+  MAX_PACK_RESOLUTION_NODES,
+  SUPPORTED_PACK_LOCK_SCHEMA_MAJOR,
+  exportPackLock,
+  importPackLock,
+  resolvePacks,
+  validatePackLock,
+} from './resolve.ts';
+export type {
+  PackLock,
+  PackLockEntry,
+  PackLockIssue,
+  PackLockValidation,
+  PackResolution,
+  PackResolutionIssue,
+  PackResolutionIssueCode,
+  ResolvePacksOptions,
+} from './resolve.ts';

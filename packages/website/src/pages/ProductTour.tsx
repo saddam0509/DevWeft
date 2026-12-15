@@ -1,10 +1,13 @@
-// Product tour route (website-v2-story task 1.1 foundation stub;
-// DW-001/DW-024; ADR-028/035): the living route shell for the M4
-// recordings module (task 4.3). Until real recordings land, the
-// tour links the verified screenshots already shipped in
-// public/product via assets.ts — nothing is invented, captioned or
+// Product tour route (website-v2-story tasks 1.1 + 4.3; DW-001/
+// DW-024; ADR-028/035): the living route shell for the M4/M5 media
+// modules, now wired to the R-J08 recording plan. The encoded
+// recordings land in task 4.2, so both modules render honest
+// Planned slots (with labelled still captures where verified ones
+// ship in public/product) — nothing is invented, captioned or
 // auto-played here.
 import { PRODUCT_ASSETS } from '../assets.ts';
+import { ProductTourTabs } from '../components/modules/ProductTour.tsx';
+import { TuiRecording } from '../components/modules/TuiRecording.tsx';
 
 export function ProductTour() {
   return (
@@ -14,9 +17,20 @@ export function ProductTour() {
       </h1>
       <p className="lede">
         The Web UI and terminal, shown as they ship: one local controller for plan,
-        build and review. Recorded walkthroughs land with the media task; the
-        verified screenshots below are from real agent runs on a local test project.
+        build and review. The recorded walkthroughs are wired to the media plan and
+        arrive with task 4.2; until then each chapter carries an honest Planned label
+        and, where a verified capture already ships, a labelled still.
       </p>
+
+      <ProductTourTabs />
+
+      <h2 id="product-tour-terminal-title">The terminal, recorded</h2>
+      <p className="page-copy">
+        The same loop in the TUI: five Web UI chapters above, then the real PTY
+        session. The terminal slot is planned until task 4.2 encodes it — no
+        terminal output is invented here.
+      </p>
+      <TuiRecording />
 
       <figure className="app-frame product-tour-frame">
         <div className="app-frame-bar" aria-hidden="true">

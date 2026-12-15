@@ -840,3 +840,282 @@
     transition: none !important;
   }
 }
+
+/* --- M4 product tour + M5 TUI recording (R-J09, website-v2-story
+ * task 4.3) --- */
+/* Tabbed media slots wired to the R-J08 recording plan. The 16:9
+ * frame is reserved before any media loads, so no layout shift;
+ * while a chapter is planned the slot shows its label, a labelled
+ * still capture where one ships, and the text alternative. Brand
+ * tokens only; every control is at least 44px; reduced motion
+ * keeps tabs and buttons fully operable. */
+
+.product-tour-tabs,
+.tui-recording {
+  margin: var(--space-3) 0 0;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  overflow: hidden;
+}
+
+.product-tour-tabs figcaption,
+.tui-recording figcaption {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-muted);
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--p-line);
+}
+
+.product-tour-bar,
+.tui-recording-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--p-line);
+  background: var(--p-bg);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+}
+
+.product-tour-swatch,
+.tui-recording-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--p-accent);
+  border-radius: var(--radius-control);
+  color: var(--p-accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.product-tour-tabs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+.product-tour-tab,
+.tui-recording-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background: var(--p-bg);
+  color: var(--p-muted);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease);
+}
+
+.product-tour-tab:hover,
+.tui-recording-tab:hover {
+  color: var(--p-ink);
+  border-color: var(--p-muted);
+}
+
+.product-tour-tab.is-active,
+.product-tour-tab[aria-selected="true"] {
+  background: var(--p-accent);
+  border-color: var(--p-accent);
+  color: var(--p-accent-ink);
+  font-weight: 600;
+}
+
+.product-tour-tab-status {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.product-tour-panel,
+.tui-recording-body {
+  padding: var(--space-2);
+}
+
+.product-tour-panel h3 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  margin: 0 0 var(--space-1);
+}
+
+.product-tour-panel p,
+.tui-recording-notice {
+  color: var(--p-muted);
+  margin: 0 0 var(--space-1);
+  max-width: 44rem;
+  font-size: 0.9375rem;
+}
+
+/* Reserved media frame: 16:9 at every width, so chapters swap
+ * without layout shift. */
+.tour-video-frame,
+.tour-slot,
+.tui-recording-slot {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  background: var(--p-bg);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  overflow: hidden;
+}
+
+.tour-video-frame {
+  display: block;
+  object-fit: cover;
+}
+
+.tour-slot,
+.tui-recording-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+.tour-slot-label,
+.tui-recording-label {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--p-accent);
+  margin: 0;
+  max-width: 44rem;
+}
+
+.tour-still {
+  margin: 0;
+  width: 100%;
+}
+
+.tour-still img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-frame);
+}
+
+.tour-still figcaption {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--p-muted);
+  padding: var(--space-1) 0 0;
+}
+
+.tour-slot-none {
+  color: var(--p-muted);
+  font-size: 0.9375rem;
+  margin: 0;
+  max-width: 44rem;
+}
+
+.tour-video-controls,
+.tui-recording-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.tour-play-btn,
+.tour-transcript-btn {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background: var(--p-accent);
+  color: var(--p-accent-ink);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  border: 1px solid var(--p-accent);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+
+.tour-play-btn:hover,
+.tour-transcript-btn:hover {
+  background: var(--p-accent-hover);
+  border-color: var(--p-accent-hover);
+}
+
+.tour-transcript,
+.tui-transcript {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  background: var(--p-bg);
+  border: 1px solid var(--p-line);
+  border-radius: var(--radius-frame);
+  color: var(--p-muted);
+  max-width: 44rem;
+  font-size: 0.9375rem;
+}
+
+.tour-transcript h4,
+.tui-transcript h4 {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: var(--p-ink);
+  margin: 0 0 var(--space-1);
+}
+
+.tour-transcript ul,
+.tui-transcript ul {
+  margin: 0;
+  padding-left: var(--space-3);
+}
+
+.product-tour-alternative {
+  margin: 0 var(--space-2) var(--space-2);
+  color: var(--p-muted);
+  max-width: 44rem;
+  font-size: 0.9375rem;
+}
+
+.product-tour-alt-title {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: var(--p-ink);
+  margin: 0 0 var(--space-1);
+}
+
+.product-tour-alt-list {
+  margin: 0;
+  padding-left: var(--space-3);
+}
+
+.product-tour-alt-list li {
+  margin-bottom: var(--space-1);
+}
+
+.product-tour-alt-list strong {
+  color: var(--p-ink);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+/* Reduced motion for M4/M5: no transitions; tabs, play/pause and
+ * transcript toggles keep working; videos never autoplay. */
+@media (prefers-reduced-motion: reduce) {
+  .product-tour-tab,
+  .tui-recording-tab,
+  .tour-play-btn,
+  .tour-transcript-btn {
+    transition: none !important;
+  }
+}

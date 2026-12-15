@@ -148,3 +148,33 @@ export type {
   PresetPersistence,
   LearningPresets,
 } from './presets.ts';
+// Mentor contract (learning-paths task 2.3, DW-026; ADR-021/029; design D5):
+// graduated hints, direct help on request, at most one suggested rewrite,
+// closed output labels, no execution or approval authority. The model is an
+// injected seam; tests use the no-inference fake.
+export {
+  HINT_LEVELS,
+  MENTOR_OUTPUT_LABELS,
+  createMentor,
+  createFakeMentorModel,
+  labelAsVerified,
+  labelAsLearnerInput,
+  labelAsToolResult,
+} from './mentor.ts';
+export type {
+  HintLevel,
+  MentorOutputLabel,
+  MentorOutput,
+  RewriteSuggestion,
+  VerifiedFact,
+  LearnerInput,
+  ToolResult,
+  MentorRefusalReason,
+  MentorHintOutcome,
+  MentorRewriteOutcome,
+  MentorModel,
+  FakeMentorCall,
+  FakeMentorModel,
+  FakeMentorOptions,
+  Mentor,
+} from './mentor.ts';

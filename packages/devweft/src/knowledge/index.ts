@@ -12,6 +12,7 @@ import { KnowledgeError } from './types.ts';
 import { discardIndexFile, hasTrigramTable, openIndexFile, projectSegment } from './indexfile.ts';
 import type { IndexFileHandle } from './indexfile.ts';
 import {
+  buildResearchExportManifest,
   importResearch,
   linkResearchArtefact,
   listLinkedArtefacts,
@@ -24,12 +25,14 @@ import { syncIndex } from './sync.ts';
 
 export { KnowledgeError } from './types.ts';
 export type {
+  ExportManifestEntry,
   KnowledgeDocument,
   KnowledgeIndex,
   KnowledgeIndexOptions,
   KnowledgeKind,
   KnowledgeSearchResult,
   LinkedArtefact,
+  ResearchExportManifest,
   ResearchImportResult,
   ResearchLabels,
   ResearchLinkResult,
@@ -239,6 +242,22 @@ export function createKnowledgeIndex(options: KnowledgeIndexOptions): KnowledgeI
       if (!handle) return [];
       const artefactDir = join(options.dataRoot, 'projects', projectSegment(projectId), 'research');
       return listLinkedArtefacts(handle.db, artefactDir, input.target);
+    },
+
+    exportArtefacts(input) {
+      assertOpen();
+      const { projectId } = input;
+      // Unknown project: an empty manifest, and no store is created —
+      // probing an unregistered id touches no disk and names no other
+      // project's artefacts (project-research-artifacts 4.1 guard).
+      if (options.projectRoot(projectId) === undefined) {
+        return { projectId, entries: [] } as const;
+      }
+      const handle = handleFor(projectId, { create: true });
+      if (!handle) return { projectId, entries: [] } as const;
+      const artefactDir = join(options.dataRoot, 'projects', projectSegment(projectId), 'research');
+      const hashes = Array.isArray(input.hashes) ? input.hashes : [];
+      return buildResearchExportManifest(handle.db, artefactDir, projectId, hashes);
     },
 
     close() {

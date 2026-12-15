@@ -10,7 +10,9 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { isAbsolute, join, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
+  ExportManifestEntry,
   LinkedArtefact,
+  ResearchExportManifest,
   ResearchImportResult,
   ResearchLabels,
   ResearchLinkResult,
@@ -525,6 +527,70 @@ export function listLinkedArtefacts(
     out.push(entry);
   }
   return out;
+}
+
+/**
+ * Build the selection-bound export manifest for a selection of exact
+ * content hashes (project-research-artifacts 4.2, D6): exactly the
+ * selected hashes recorded in this project whose stored bytes still
+ * verify to the hash, each entry naming the exact version, licence and
+ * provenance of the cited version. Malformed hashes, unknown hashes,
+ * unselected artefacts and tampered bytes contribute nothing — a
+ * tampered artefact is never exported as the recorded version. Entries
+ * are ordered by hash so the manifest is deterministic regardless of
+ * selection order or duplicates; an empty (or all-refused) selection
+ * yields an empty manifest. The earliest provenance record for a hash
+ * is the one cited, mirroring the link listing. Nothing is written.
+ */
+export function buildResearchExportManifest(
+  db: DatabaseSync,
+  artefactDir: string,
+  projectId: string,
+  hashes: readonly string[],
+): ResearchExportManifest {
+  const selected = new Set<string>();
+  for (const hash of hashes) {
+    if (typeof hash === 'string' && ARTEFACT_HASH_RE.test(hash)) selected.add(hash);
+  }
+  const entries: ExportManifestEntry[] = [];
+  for (const hash of selected) {
+    // Earliest provenance record for this exact version (ORDER BY rowid
+    // ASC picks the first import that recorded the hash).
+    const row = db
+      .prepare('SELECT path, labels FROM research WHERE hash = ? ORDER BY rowid ASC LIMIT 1')
+      .get(hash) as { path: string; labels: string } | undefined;
+    if (row === undefined) continue;
+    let labels: ResearchLabels | null = null;
+    try {
+      const parsed = JSON.parse(row.labels) as ResearchLabels;
+      labels = parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      labels = null;
+    }
+    if (labels === null) continue;
+    // Exact-version proof: only bytes that still hash to the selected
+    // hash may be exported as that version (tampered bytes excluded).
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(join(artefactDir, hash)) as Buffer;
+    } catch {
+      continue;
+    }
+    if (createHash('sha256').update(bytes).digest('hex') !== hash) continue;
+    const entry: ExportManifestEntry = {
+      hash,
+      version: hash,
+      path: row.path,
+      verification: labels.verification,
+      labels,
+    };
+    if (typeof labels.licence === 'string' && labels.licence.trim() !== '') {
+      entry.licence = labels.licence.trim();
+    }
+    entries.push(entry);
+  }
+  entries.sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
+  return { projectId, entries };
 }
 
 /**

@@ -123,6 +123,13 @@ export function GetStarted() {
         from a scratch <code>DEVWEFT_HOME</code> through <code>dw serve</code>, the setup
         wizard and one safe task — no paid model call needed.
       </p>
+
+      <p className="page-copy get-started-learn-note">
+        New to building with agents? The{' '}
+        <a href="#/learn">Learn page</a> starts with a real-world problem and an
+        illustrative apartment-maintenance demo — no install needed to try the
+        first steps.
+      </p>
     </section>
   );
 }

@@ -74,6 +74,9 @@ export function ForStudents() {
         <a className="cta-secondary" href="#/get-started">
           Get set up
         </a>
+        <a className="cta-secondary" href="#/learn">
+          Try the learning demo
+        </a>
       </div>
     </section>
   );

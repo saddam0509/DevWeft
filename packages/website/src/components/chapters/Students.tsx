@@ -42,6 +42,8 @@ export function Students() {
       </div>
       <StudentStoryboard />
       <p className="story-link-row">
+        <a className="audience-link" href="#/learn">Try the illustrative learning demo</a>
+        {' · '}
         <a className="audience-link" href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md">Read the student path in the README</a>
       </p>
     </section>

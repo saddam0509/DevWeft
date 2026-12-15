@@ -11,6 +11,7 @@ import { ForStudents } from './pages/ForStudents.tsx';
 import { GetStarted } from './pages/GetStarted.tsx';
 import { Home } from './pages/Home.tsx';
 import { HowItWorks } from './pages/HowItWorks.tsx';
+import { Learn } from './pages/Learn.tsx';
 import { OpenSource } from './pages/OpenSource.tsx';
 import { ProductTour } from './pages/ProductTour.tsx';
 import { SecurityAndHonesty } from './pages/SecurityAndHonesty.tsx';
@@ -23,6 +24,7 @@ const ROUTES: readonly RouteDef[] = [
   { id: 'how-it-works', path: '/how-it-works', label: 'How it works', title: 'DevWeft — How it works', component: HowItWorks },
   { id: 'for-students', path: '/for-students', label: 'For students', title: 'DevWeft — For students', component: ForStudents },
   { id: 'for-professionals', path: '/for-professionals', label: 'For professionals', title: 'DevWeft — For professionals', component: ForProfessionals },
+  { id: 'learn', path: '/learn', label: 'Learn', title: 'DevWeft — Learn by solving', component: Learn },
   { id: 'security-and-honesty', path: '/security-and-honesty', label: 'Security &amp; honesty', title: 'DevWeft — Security & honesty', component: SecurityAndHonesty },
   { id: 'get-started', path: '/get-started', label: 'Get started', title: 'DevWeft — Get started', component: GetStarted },
   { id: 'open-source', path: '/open-source', label: 'Open source', title: 'DevWeft — Open source', component: OpenSource },

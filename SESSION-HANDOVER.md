@@ -8,7 +8,7 @@ The owner is away and asked for continuous development. If Claude's quota ends, 
   - [owner feedback and decisions](docs/requirements/OWNER-UI-FEEDBACK-2026-12-15.md), which are binding;
   - the [approved TUI mockup](docs/brand/tui-mockup-2026-12-15/mission-control-160x44.png);
   - the MASTER-PROGRAMME "Phase U" table.
-- **Watchdog:** `max_workers` is 8 and `dispatch_spacing_s` is 120 (local config; the backup is `config.json.pre-6workers-20261215`). The repo `opencode.json` allowlists only omniroute. The live watchdog still runs the pre-R-N17 code (the owner must restart it), so check every new worker's model with `agent-manager read <sid> | grep -oE '(Build|Plan) · [^┃]*'`; it must show "Coding Free Fallback OmniRoute". Kill and archive anything else.
+- **Watchdog:** `max_workers` is 8 and `dispatch_spacing_s` is 120 (local config; the backup is `config.json.pre-6workers-20261215`). The repo `opencode.json` allowlists only omniroute. The watchdog now runs the R-N17/R-N21 code (fail-closed model checks). Still spot-check every new worker's model with `agent-manager read <sid> | grep -oE '(Build|Plan) · [^┃]*'`; it must show "Coding Free Fallback OmniRoute". Kill and archive anything else.
 - **Merged specs:** R-U01 web-ui-consistency, R-U02 provider-and-agent-management, R-U03 task-openspec-sync, R-U04 project-files-and-overview.
 - **Review gates.** Reject unless the gate's tests exist and pass. Run typecheck, web tests and `npm run check` after each merge. Before pushing, scan the cached diff for home paths and secrets.
   - **R-U01b** (pagination and search): the `{rows,total}` envelope is updated in EVERY client listed in the spec, in the same merge. Default 25 and max 100, clamped. Past the end returns empty rows with the true total. Search defaults to 20 per kind, max 50.
@@ -42,7 +42,7 @@ The owner is away and asked for continuous development. If Claude's quota ends, 
   3. Serve it on port 45031 with `DEVWEFT_HOME` set to the demo home.
   4. Open the Web UI and TUI for the owner, and send ONE consolidated acceptance checklist.
 - **Release check (fixed 2026-12-15):** the web bundled-packages manifest is now keyed by name@version (`packages/web/vite.config.ts`). Nested duplicates, such as layout-base 1.0.2 and 2.0.1, are all recorded, and the notices file was regenerated (118 components). It is stable across rebuilds. Still run `npm run web:build` before `node scripts/release.ts check`.
-- **R-N21 merged (555ac69):** the live config has `quota_exempt` and the gemini tool mapping. After the owner restarts the watchdog (OA-38), append `architect-backup-gemini` to `architects.backups` (backup: `config.json.pre-rn21`). Gemini itself needs OA-37.
+- **R-N21 merged (555ac69):** the live config has `quota_exempt` and the gemini tool mapping. Watchdog restarted on 2026-12-15 11:17 (PID 2414454, terminal devweft-watchdog-v2), and `architect-backup-gemini` was appended to the roster (backup: `config.json.pre-gemini-roster`). Gemini itself needs OA-37 (install and sign-in); until then it is skipped as not-installed.
 - **Dispatch race (old watchdog):** on 2026-12-15 a `dispatch add` (R-U01d) disappeared from `dispatch.json`, most likely overwritten by the running pre-restart watchdog. After every `dispatch add`, re-read `dispatch.json` after one check cycle and re-add the entry if it is missing. The OA-38 restart should be verified to end this.
 - **Do not start** Phase P/Q learning builds, or R-Q06, R-Q07 or R-Q09 (owner-gated).
 

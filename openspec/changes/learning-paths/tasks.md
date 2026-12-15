@@ -20,7 +20,7 @@
 
 ## 3. Presets
 
-- [ ] 3.1 Learn/Build/Engineer presets and assistance levels as presentation only (tests: QA-01, QA-15)
+- [x] 3.1 Learn/Build/Engineer presets and assistance levels as presentation only (tests: QA-01, QA-15) — `packages/devweft/src/learning/presets.ts` (10 tests: presets.test.ts): pure presentation mapping over an injected persistence seam (memory + JSON-file adapters); unconfigured projects read `null` (no forced mission — QA-01), switching Learn→Engineer keeps mission progress byte-identical (QA-15), `autonomous` refused, visibility labels only — never permissions/budgets/sandbox/checks/eligibility
 
 ## 4. Flagship pack content
 

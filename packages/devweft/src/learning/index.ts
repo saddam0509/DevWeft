@@ -124,3 +124,23 @@ export type {
   ReopenChapterOutcome,
   VerifyChapterOutcome,
 } from './progress.ts';
+// Learn/Build/Engineer presets and assistance levels as presentation only
+// (learning-paths task 3.1, DW-026; ADR-029; design D6): labels and aid
+// visibility, never permissions, budgets, sandbox level, checks or model
+// eligibility. Unconfigured projects read `null` (QA-01); switching keeps
+// progress (QA-15). `autonomous` is not an assistance level in missions.
+export {
+  LEARNING_PRESETS,
+  LEARNING_ASSISTANCE_LEVELS,
+  createLearningPresets,
+  createMemoryPresetPersistence,
+  createJsonFilePresetPersistence,
+} from './presets.ts';
+export type {
+  LearningPreset,
+  LearningAssistanceLevel,
+  StoredLearningPreset,
+  LearningPresentation,
+  PresetPersistence,
+  LearningPresets,
+} from './presets.ts';

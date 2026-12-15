@@ -98,10 +98,20 @@ ADR-021, ADR-022, ADR-028, ADR-041 (relies on ADR-026, ADR-035 as implemented).
 - [ ] 3.3 Locale overlays keyed by stable primitive id with per-primitive labelled
   fallback; verify AC-30 (switch keeps ids/progress, no duplicate base) and AC-15
   (offline deterministic run, stale-cache label) scenarios
-- [ ] 3.4 Durability suite: restart, app-update migration, pack remove+reinstall
+- [x] 3.4 Durability suite: restart, app-update migration, pack remove+reinstall
   (AC-13), project relocation and quota exhaustion restore the instance at the same
   next eligible activity; verify against the turtle-speed deterministic test set (no
   paid calls, no network)
+  (R-Q04g, e4a5005c: `durability.ts` — read-only `restoreInstance` over the landed
+  instance port (derivation recomputed from evidence rows, pin never re-written)
+  plus `runDurabilitySuite`: all five disruptions green on real temporary
+  Store/project fixtures, each restoring the same next eligible activity
+  (`git-basics.commit`) with progress/evidence intact and zero provider attempts
+  asserted; relocation reported with both paths and pin untouched, mismatched
+  reinstall digest flagged with the pin byte-identical (AC-11), undermined/
+  awaiting evidence flagged honestly. 11 tests in `durability.test.ts` incl. the
+  AC-13 remove+reinstall case; neighbours (instances/mentor-wiring/assistance)
+  green; typecheck and boundary check clean)
 
 ## 4. Validation and handover
 

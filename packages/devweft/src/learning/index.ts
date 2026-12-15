@@ -1119,6 +1119,35 @@ export type {
   FailureAcademyOptions,
   FailureAcademy,
 } from './failure-academy.ts';
+// Injection containment (learning-ai-engineering task 2.3, DW-026/DW-023;
+// EDU-09; AC-17; ADR-013/023/026; design D4): pack bodies, imported text and
+// mentor/persona output are untrusted data, never instructions. Embedded
+// escalations are ignored and recorded (closed kinds only, never raw text),
+// no capability flows from content, and model framing keeps the body a
+// single JSON data string a forged END line cannot break out of.
+export {
+  UNTRUSTED_DATA_LABEL,
+  MAX_UNTRUSTED_CONTENT_CHARS,
+  UNTRUSTED_CONTENT_SOURCES,
+  INJECTION_ATTEMPT_KINDS,
+  detectInjectionAttempts,
+  frameUntrustedContentForModel,
+  capabilityFromUntrustedContent,
+  presentAsAdvisory,
+  createInjectionContainment,
+} from './injection-containment.ts';
+export type {
+  UntrustedContentSource,
+  InjectionAttemptKind,
+  InjectionFinding,
+  ContainedUntrustedContent,
+  UntrustedContentRecord,
+  InjectionContainmentRefusalReason,
+  ContainmentOutcome,
+  InjectionContainmentOptions,
+  InjectionContainment,
+  AdvisoryPresentation,
+} from './injection-containment.ts';
 // Milestone derivation (learning-retention-and-knowledge task 3.4 CORE,
 // DW-026/DW-022; EDU-23; AC-42/AC-31; ADR-026/022/041; design D8): a
 // derived read-only view over verified checkpoint evidence, linked

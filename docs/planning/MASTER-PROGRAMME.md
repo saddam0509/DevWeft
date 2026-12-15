@@ -144,7 +144,7 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-J05 | Website v2 story-first spec (`website-v2-story`), implementation gated on Web UI + TUI acceptance | J | P0 | R-H20..R-I06 accepted | Spec merged | owner decisions 2026-12-14: unnamed maintainer story, tool names in text, real UI/TUI recordings + labelled animations |
 | R-N11 | Fix TUI functional-audit defects (`tui-audit-fixes`, D-1..D-14) | I | P0 | R-N09 | Integrated (`95aeefa`) | IMPL 69b40a8d; D-1..D-14 fixed, checks 2259 pass |
 | R-N12 | Fix Web UI re-audit findings (`webui-reaudit-fixes`, RD-01..RD-07, WD-01, WD-17/18, WD-19) | H | P1 | R-N10 | Integrated (R-N12 merge) | IMPL b342cbb7 / REVIEW 999ee1fc |
-| R-P01 | Design companions: OpenDesign (default), Excalidraw, Penpot, Open CoDesign, Pencil.dev (may be paid), Mermaid built in; OpenPencil/Pencil Project/Doop candidates (`design-companions`) | P | P1 | Web UI + TUI accepted; OA-28 for the OpenDesign PoC | Spec merged (revised to owner brief) | [plan](LEARNING-EXPANSION-PLAN.md) |
+| R-P01 | Design companions: OpenDesign (default), Excalidraw, Penpot, Open CoDesign, Pencil.dev (may be paid), Mermaid built in; OpenPencil/Pencil Project/Doop candidates (`design-companions`) | P | P1 | Web UI + TUI accepted; OA-28 for the OpenDesign PoC | Register slice integrated (`d9a076b`); catalogue/probes IMPL in flight | [plan](LEARNING-EXPANSION-PLAN.md); R-P01b REVIEW ae64a124 |
 | R-P02 | Mission core: packs, chapter evidence, local completion, research, mentor, presets, offline; flagship `apartment-maintenance-001` (`learning-paths`) | P | P1 | Web UI + TUI accepted; OA-27 | Spec merged (revised to owner brief) | [plan](LEARNING-EXPANSION-PLAN.md) |
 | R-P03 | Project research artefacts: imports with source/date/verification (`project-research-artifacts`) | P | P1 | R-P02 | Spec merged | brief LX-04, DX-05; IMPL 226f9ebf |
 | R-P04 | Free resource catalogue and cost preflight (`free-resource-catalogue`) | P | P1 | spec: none; build: UI accepted | Spec merged | brief §7 FR-01..FR-06; IMPL 051be5f4 |
@@ -198,16 +198,16 @@ Lifecycle: `Backlog → Ready → In Progress → Review → Integrated → Veri
 | R-U01C | Build: web-ui-visual-controls | U | P1 | R-U01 | Integrated (3.8 registry Activate modal follow-up) | IMPL 5dd3b1ed |
 | R-U01d | Build: finish web-ui-consistency (3.8 Activate modal, 3.12/3.15 paging, 6.3 smoke) | U | P2 | REVIEW R-U01b | Integrated | IMPL 0965ca38 |
 | R-U02 | Spec: provider-and-agent-management | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 4cb27c53 |
-| R-U02b | Build: provider-and-agent-management (API, CLI, Web) | U | P1 | R-U02 | Queued (auto-dispatch) | IMPL 7354acd8 |
+| R-U02b | Build: provider-and-agent-management (API, CLI, Web) | U | P1 | R-U02 | Integrated | IMPL 7354acd8 / REVIEW d909f23a |
 | R-U03 | Spec: task-openspec-sync | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 01a1ac4e |
 | R-U03b | Build: task-openspec-sync (backend, CLI, Web; TUI part with R-U05) | U | P1 | R-U03 | Integrated (TUI picker 4.2 with R-U05b; archive after) | IMPL 41bc83b2 |
 | R-U04 | Spec: project-files-and-overview | U | P1 | owner feedback 2026-12-15 | Spec merged | IMPL 2219b30b |
 | R-U04b | Build: project-files-and-overview (API, Web, shared model) | U | P1 | R-U04 | Integrated (TUI files pane with R-U05b; archive after) | IMPL c80093f1 |
 | R-U06 | Demo workspace seeder (UF-11) | U | P1 | none | Integrated (spec archived) | IMPL b5af5785 |
 | R-U05 | Spec: tui-mission-control-v2 (owner-approved mockup a44d176) | U | P1 | mockup approved 2026-12-15 | Spec merged | IMPL 840171dc |
-| R-U05b | Build: tui-mission-control-v2 (depends on R-U05 IMPL; reviewed with spec) | U | P1 | R-U05 IMPL | Queued (auto-dispatch) | IMPL 945dfbdb |
+| R-U05b | Build: tui-mission-control-v2 (depends on R-U05 IMPL; reviewed with spec) | U | P1 | R-U05 IMPL | Integrated | IMPL 945dfbdb |
 | R-U08 | Docs: how tasks, projects and OpenSpec work (UF-12) | U | P2 | none | Integrated | IMPL 3072db76 |
-| R-U07 | Verify: Web UI ⇄ TUI sync end-to-end (owner: synced properly) | U | P1 | REVIEW of R-U01b/U01c/U02b/U03b/U04b/U05b | Queued (auto-dispatch after reviews) | IMPL c29b87a7 |
+| R-U07 | Verify: Web UI ⇄ TUI sync end-to-end (owner: synced properly) | U | P1 | REVIEW of R-U01b/U01c/U02b/U03b/U04b/U05b | Integrated (`f229726`) | IMPL c29b87a7 / REVIEW b8e6d0c6; 7/7 e2e + evidence |
 
 
 ## 5. Owner-only items (consolidated)

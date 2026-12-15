@@ -81,7 +81,7 @@ Commands:
   model list [--provider p]  read-only catalogue models
   catalogue refresh          opt-in catalogue refresh (off by default)
   resource list|refresh     read-only free-resource catalogue; refresh is opt-in (off by default)
-  companions list|status|show <id>|import <file>|manual  design companion catalogue, probe status, owner-run install guidance, manual import and the manual-route offer (R-P01d, R-P01f)
+  companions list|status|show <id>|import <file>|manual|launch <id>  design companion catalogue, probe status, owner-run install guidance, manual import, the manual-route offer and explicit-action launch (R-P01d, R-P01f, R-P01h)
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
   task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
@@ -163,7 +163,7 @@ const COMMAND_USAGE: Record<string, string> = {
   model: 'Usage: devweft model list [--provider <p>]\n  Read-only catalogue models.',
   catalogue: 'Usage: devweft catalogue refresh\n  Opt-in catalogue refresh (off by default).',
   resource: 'Usage: devweft resource list|refresh\n  Read-only free-resource catalogue; refresh is opt-in (off by default).',
-  companions: 'Usage: devweft companions list|status|show <companion-id>|import <file>|manual\n  Design companion catalogue, read-only probe status, owner-run install guidance, manual import of exported files into the checkout design/ folder, and the manual-route offer (never installs anything).',
+  companions: 'Usage: devweft companions list|status|show <companion-id>|import <file>|manual|launch <companion-id>\n  Design companion catalogue, read-only probe status, owner-run install guidance, manual import of exported files into the checkout design/ folder, the manual-route offer, and explicit-action launch gated before opening (never installs anything; detect/list/import never launch).',
   approve: 'Usage: devweft approve <gate-id>\n  Approve a gated action.',
   about: 'Usage: devweft about --licences\n  Third-party notices (name, version, licence).',
   ui: 'Usage: devweft ui\n  Print a fresh one-time web UI bootstrap URL.',
@@ -818,7 +818,18 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
         const code = await runCompanionsCommand({ roots, json, host, port, action: 'manual' }, io);
         return { code };
       }
-      if (sub !== 'list' && sub !== 'status' && sub !== 'show') return { code: subUsage(io, 'companions', 'list|status|show <companion-id>|import <file>|manual') };
+      if (sub === 'launch') {
+        // Explicit action (R-P01h, DW-025; design D3): running this command
+        // is the explicit user action. The controller runs the R-P01e gate
+        // before any opener; detect/list/import never launch.
+        const companion = args.slice(1).find((a) => !a.startsWith('--'));
+        const code = await runCompanionsCommand(
+          { roots, json, host, port, action: 'launch', companion },
+          io,
+        );
+        return { code };
+      }
+      if (sub !== 'list' && sub !== 'status' && sub !== 'show') return { code: subUsage(io, 'companions', 'list|status|show <companion-id>|import <file>|manual|launch <companion-id>') };
       const companion = sub === 'show' ? args.slice(1).find((a) => !a.startsWith('--')) : undefined;
       const code = await runCompanionsCommand({ roots, json, host, port, action: sub, companion }, io);
       return { code };

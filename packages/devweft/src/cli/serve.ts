@@ -6,7 +6,7 @@
 // `<data>/ui-url.txt` with the one-time UI bootstrap URL.
 
 import { randomBytes } from 'node:crypto';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { promisify } from 'node:util';
@@ -85,8 +85,8 @@ import type { SpecialistActivator } from '../specialists/index.ts';
 // R-P01e/R-P06a pre-dispatch route gate. The probe port's production seams
 // live here (loopback HTTP / fs existence / PATH resolution) so the
 // companions module itself spawns nothing.
-import { BUILT_IN_MERMAID, checkCompanionDispatch, companionInstallGuidance, createCompanionProbePort, DESIGN_COMPANIONS, listDesignCompanions } from '../companions/index.ts';
-import type { CompanionRouteClass } from '../companions/index.ts';
+import { BUILT_IN_MERMAID, checkCompanionDispatch, companionInstallGuidance, createCompanionProbePort, DESIGN_COMPANIONS, launchCompanion, listDesignCompanions } from '../companions/index.ts';
+import type { CompanionLaunchTarget, CompanionRouteClass } from '../companions/index.ts';
 
 // --- M6-01 adaptive concurrency (ADR-023, DW-016/021): live device probe
 // feeding the controller capacity() and the GET /v1/device seam. Marked
@@ -190,6 +190,15 @@ export interface ServeOptions {
    * Absolute or data-root-relative; symlinked roots are refused (excluded).
    */
   missionPacksDir?: string | undefined;
+  /**
+   * R-P01h (DW-025; ADR-017/018/021; design D3): test seam for the
+   * production companion opener behind `POST /v1/design-companions/:id/
+   * launch`. Omitted ⇒ the platform opener (`xdg-open`/`open`/`explorer`
+   * argv-only, shell:false, detached) opens the catalogue target. Tests
+   * inject a recorder so no real opener ever runs. The launch seam still
+   * gates (explicit action + R-P01e route gate) before this is called.
+   */
+  companionOpener?: ((target: CompanionLaunchTarget) => Promise<void> | void) | undefined;
   dispatch?: {
     repositories?: Record<string, string>;
     runtimeRoot?: string;
@@ -1574,6 +1583,95 @@ function companionsCheckDispatch(
       routeClass: route.routeClass,
       modelCall: entry.id !== BUILT_IN_MERMAID.id && entry.id !== 'excalidraw' ? undefined : false,
       allowPaidRoute,
+    });
+  };
+}
+
+/**
+ * Production companion opener (R-P01h, DW-025; design D3): argv-only,
+ * `shell: false`, detached — never a shell string built from a target.
+ * Loopback URLs and install paths go to the platform opener
+ * (`xdg-open`/`open`/`explorer`); a PATH binary is spawned directly;
+ * the built-in spawns nothing. Only ever called by `launchCompanion`
+ * after the gate allows dispatch on an explicit user action.
+ */
+function productionCompanionOpener(): (target: CompanionLaunchTarget) => Promise<void> {
+  return async (target) => {
+    if (target.kind === 'built-in') return;
+    const url = new URL(target.target);
+    if (target.kind === 'path-binary') {
+      const child = spawn(target.target, [], { shell: false, detached: true, stdio: 'ignore' });
+      child.unref();
+      return;
+    }
+    if (target.kind === 'install-path') {
+      const handled = await openWithPlatformOpener(target.target);
+      if (handled) return;
+      throw new Error('no platform opener available');
+    }
+    if (target.kind === 'loopback-url') {
+      if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost' && url.hostname !== '::1') {
+        throw new Error('refusing to open a non-loopback companions launch target');
+      }
+      const handled = await openWithPlatformOpener(target.target);
+      if (handled) return;
+      throw new Error('no platform opener available');
+    }
+  };
+}
+
+async function openWithPlatformOpener(value: string): Promise<boolean> {
+  const command =
+    process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const args = process.platform === 'win32' ? [value] : [value];
+  return new Promise<boolean>((resolvePromise) => {
+    try {
+      const child = spawn(command, args, { shell: false, detached: true, stdio: 'ignore' });
+      child.on('error', () => resolvePromise(false));
+      child.on('spawn', () => {
+        child.unref();
+        resolvePromise(true);
+      });
+    } catch {
+      resolvePromise(false);
+    }
+  });
+}
+
+/**
+ * The companions explicit-action launch binding (R-P01h): the POST is the
+ * explicit user action, so `explicitAction: true` is bound here — never
+ * from the body. Route class + paid allowance resolve exactly like
+ * `companionsCheckDispatch` (catalogue/overlay evidence + live config),
+ * then `launchCompanion` runs the R-P01e gate BEFORE the opener. An
+ * unknown companion id throws the standard refusal ⇒ 404 from the api
+ * layer. Built-in Mermaid spawns nothing; Excalidraw makes no model call.
+ */
+function companionsLaunch(
+  store: Store,
+  configOf: () => Config,
+  opener: (target: CompanionLaunchTarget) => Promise<void> | void,
+): (input: {
+  companionId: string;
+  provider?: string | undefined;
+  model?: string | undefined;
+}) => Promise<unknown> {
+  return async (input) => {
+    const entry =
+      DESIGN_COMPANIONS.find((c) => c.id === input.companionId) ??
+      (input.companionId === BUILT_IN_MERMAID.id ? BUILT_IN_MERMAID : undefined);
+    if (entry === undefined || entry.status !== 'approved') {
+      throw new Error(`unknown design companion: ${input.companionId}`);
+    }
+    const route = resolveCompanionRoute(store, { provider: input.provider, model: input.model });
+    const allowPaidRoute = configOf().get('spendPolicy') === 'budget';
+    return launchCompanion({
+      companionId: entry.id,
+      explicitAction: true,
+      routeClass: route.routeClass,
+      modelCall: entry.id !== BUILT_IN_MERMAID.id && entry.id !== 'excalidraw' ? undefined : false,
+      allowPaidRoute,
+      opener,
     });
   };
 }
@@ -5954,6 +6052,13 @@ export async function runServe(options: ServeOptions, io: CliIo): Promise<number
           // route classes; unknown route/companion fails closed (refused /
           // 404), never a fabricated allow. See companionsCheckDispatch.
           checkDispatch: companionsCheckDispatch(store, () => activeHandler.getConfig()),
+          // R-P01h: explicit-action launch (DW-025; ADR-021; design D3).
+          // The POST is the explicit action; the seam binds it and runs
+          // the R-P01e gate before the opener (serve's platform opener or
+          // the companionOpener test seam). Unknown id fails closed (404);
+          // a refused route is 403 — never an auto-launch. Detect/list/
+          // import never reach this seam. See companionsLaunch.
+          launch: companionsLaunch(store, () => activeHandler.getConfig(), options.companionOpener ?? productionCompanionOpener()),
         };
       })(),
       // m12-tui-setup-web-settings-doctor (DW-002/DW-023/DW-024;

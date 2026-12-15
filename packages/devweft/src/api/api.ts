@@ -240,6 +240,23 @@ export interface CompanionsSeam {
     provider?: string | undefined;
     model?: string | undefined;
   }): Promise<unknown>;
+  /**
+   * Explicit-action launch (R-P01h, DW-025; ADR-017/018/021; design D3):
+   * serve binds `launchCompanion` with the config-bound paid allowance and a
+   * production opener — the api layer forwards only the companion id and
+   * the optional provider/model hints; an explicit-action flag or paid
+   * allowance in the body is ignored (the seam binds `explicitAction: true`
+   * because this POST *is* the explicit user action, never a body flag).
+   * The gate refuses before the opener runs (403 with reason+alternatives);
+   * success (200) reports the opened catalogue target. Unknown id throws
+   * ⇒ 404. Optional on the seam: unwired ⇒ 501; failing seam ⇒ 503.
+   * Detect/list/import never call this — nothing auto-launches.
+   */
+  launch?(input: {
+    companionId: string;
+    provider?: string | undefined;
+    model?: string | undefined;
+  }): Promise<unknown>;
 }
 
 /**
@@ -503,7 +520,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'resources' | 'resources-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'mission-progress' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'provider-registry' | 'agent-registry' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link' | 'companions-list' | 'companions-detect' | 'companions-guidance' | 'companions-route-check' | 'companions-launch';
 }
 
 const ROUTES: readonly Route[] = [
@@ -559,6 +576,11 @@ const ROUTES: readonly Route[] = [
   // scope like every other action route. The gate only decides — nothing is
   // launched or written; an unknown or paid route is refused here.
   { method: 'POST', segments: ['v1', 'design-companions', ':id', 'route-check'], scope: 'local', kind: 'companions-route-check' },
+  // Explicit-action launch (R-P01h, DW-025; ADR-017/018/021; design D3):
+  // local scope like route-check. This POST *is* the explicit user action —
+  // the seam binds explicitAction (never a body flag) and the R-P01e gate
+  // decides before any opener runs. Detect/list/import reach no launch route.
+  { method: 'POST', segments: ['v1', 'design-companions', ':id', 'launch'], scope: 'local', kind: 'companions-launch' },
   { method: 'POST', segments: ['v1', 'tasks'], scope: 'local', kind: 'command' },
   { method: 'POST', segments: ['v1', 'tasks', ':id', 'commands'], scope: 'local', kind: 'command' },
   // R-H13 owner steering note (local scope; same admit() Origin/CSRF gate as
@@ -1156,11 +1178,14 @@ function writeEnvelope(
   code: string,
   rawMessage: string,
   redactor: Redactor,
-  extra?: { alternatives?: string[] | undefined },
+  extra?: { alternatives?: string[] | undefined; reason?: string | undefined },
 ): void {
   const error: Record<string, unknown> = { code, message: redactor.redact(rawMessage) };
   if (extra?.alternatives !== undefined && extra.alternatives.length > 0) {
     error.alternatives = extra.alternatives;
+  }
+  if (typeof extra?.reason === 'string' && extra.reason !== '') {
+    error.reason = extra.reason;
   }
   const body = JSON.stringify({ error });
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -3624,6 +3649,87 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
                 return;
               }
               writeEnvelope(res, 503, 'companions-unavailable', 'design companion route check unavailable', redactor);
+            }
+            return;
+          }
+          case 'companions-launch': {
+            // Explicit-action launch (R-P01h, DW-025; ADR-017/018/021;
+            // design D3): local-scope admission already ran (ADR-018) and
+            // this POST *is* the explicit user action. The api layer
+            // forwards only the companion id and optional provider/model
+            // hints — any explicitAction/allowPaidRoute in the body is
+            // ignored (bound by serve from config, per the R-P04b
+            // free-only precedent). The seam runs the R-P01e gate BEFORE
+            // any opener: launched => 200 with the opened target; refused
+            // => 403 with the reason and eligible alternatives. Unknown id
+            // => 404, unwired launch => 501, failing seam => 503 (fail
+            // closed throughout). Detect/list/import never reach here.
+            if (!internals.companions?.launch) {
+              writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
+              return;
+            }
+            const raw = await readBody(req);
+            let body: unknown = null;
+            if (raw.trim() !== '') {
+              try {
+                body = JSON.parse(raw) as unknown;
+              } catch {
+                writeEnvelope(res, 400, 'bad-request', 'malformed JSON body', redactor);
+                return;
+              }
+            }
+            const obj = body !== null && typeof body === 'object' && !Array.isArray(body)
+              ? (body as Record<string, unknown>)
+              : null;
+            if (obj !== null) {
+              if (obj.provider !== undefined && typeof obj.provider !== 'string') {
+                writeEnvelope(res, 400, 'bad-request', 'provider must be a string', redactor);
+                return;
+              }
+              if (obj.model !== undefined && typeof obj.model !== 'string') {
+                writeEnvelope(res, 400, 'bad-request', 'model must be a string', redactor);
+                return;
+              }
+            }
+            const companionId = decodeURIComponent(params.id as string);
+            try {
+              const result = await internals.companions.launch({
+                companionId,
+                ...(obj?.provider !== undefined ? { provider: obj.provider as string } : {}),
+                ...(obj?.model !== undefined ? { model: obj.model as string } : {}),
+              });
+              if (result === null || result === undefined || typeof result !== 'object') {
+                writeEnvelope(res, 503, 'companions-unavailable', 'design companion launch unavailable', redactor);
+                return;
+              }
+              const record = result as Record<string, unknown>;
+              const msg = record.message;
+              if (typeof msg === 'string' && msg.includes('unknown design companion')) {
+                writeEnvelope(res, 404, 'not-found', `unknown design companion "${companionId}"`, redactor);
+                return;
+              }
+              if (record.launched === true) {
+                writeJson(res, 200, result, redactor);
+                return;
+              }
+              if (record.launched === false) {
+                const detail = typeof record.detail === 'string' ? record.detail : 'launch refused';
+                const alternatives = Array.isArray(record.alternatives)
+                  ? record.alternatives.filter((a): a is string => typeof a === 'string')
+                  : [];
+                const extra: Record<string, unknown> = { alternatives };
+                if (typeof record.reason === 'string') extra.reason = record.reason;
+                writeEnvelope(res, 403, 'dispatch-refused', detail, redactor, extra);
+                return;
+              }
+              // No explicit launched boolean is not a launch.
+              writeEnvelope(res, 503, 'companions-unavailable', 'design companion launch unavailable', redactor);
+            } catch (err) {
+              if (isUnknownCompanionError(err)) {
+                writeEnvelope(res, 404, 'not-found', `unknown design companion "${companionId}"`, redactor);
+                return;
+              }
+              writeEnvelope(res, 503, 'companions-unavailable', 'design companion launch unavailable', redactor);
             }
             return;
           }

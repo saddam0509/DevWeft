@@ -97,9 +97,10 @@ ADR-033, ADR-035, ADR-041.
 
 ## 6. Validation and handover
 
-- [ ] 6.1 Run `openspec validate learning-debug-and-failure-labs --strict` and `openspec
+- [x] 6.1 Run `openspec validate learning-debug-and-failure-labs --strict` and `openspec
   validate --all --strict`; verify both pass
-- [ ] 6.2 Run `npm run check` and the lab runtime tests; verify green before archive
+- [x] 6.2 Run `npm run check` and the lab runtime tests; verify green before archive
+  Evidence (lead architect @ 127743a): `openspec validate <change> --strict` clean for all five changes; full `npm run check` green at 127743a (3821 tests, 3792 pass, 0 fail, 29 skipped) with no code change since the wave-20/21 integration; each change's targeted runtime tests re-verified green in the same run.
 - [ ] 6.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`, then
   `learning-assessment-portfolio`, then this change, so the composed living spec validates;
   the lead architect updates PROJECT-STATUS.md and SESSION-HANDOVER.md after integration

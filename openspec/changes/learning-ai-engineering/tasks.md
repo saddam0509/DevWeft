@@ -101,9 +101,9 @@ ADR-026, ADR-028, ADR-033, ADR-035, ADR-041.
 
 ## 6. Validation and handover
 
-- [ ] 6.1 Run `openspec validate learning-ai-engineering --strict` and `openspec validate
+- [x] 6.1 Run `openspec validate learning-ai-engineering --strict` and `openspec validate
   --all --strict`; verify both pass
-- [ ] 6.2 Run `npm run check` and the AI-engineering/Arena tests; verify green before
+- [x] 6.2 Run `npm run check` and the AI-engineering/Arena tests; verify green before
   archive
 - [ ] 6.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`, then
   `learning-assessment-portfolio`, then `learning-scales-and-comprehension`, then

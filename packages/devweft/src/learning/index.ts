@@ -1396,6 +1396,49 @@ export type {
   ModelChoice,
   CountingProviderFake,
 } from './model-choice.ts';
+// Model Arena core (learning-ai-engineering tasks 4.1-4.3 CORE, DW-026/
+// DW-025/DW-023/DW-022; EDU-10; AC-28/AC-20; ADR-021/022/026/033/041; design
+// D5-D7): one pinned task pack run identically per eligible model through an
+// injected runner seam (fake/counted calls only in this slice — no real
+// provider, spend, publish or account action), honest one-sample reporting
+// with origin-labelled findings and `not reported` unknowns, shared-redactor
+// redaction, and the no-spend fence (remaining free quota shown before any
+// run; insufficient/unknown refuses before any call, unknown fail-closed).
+export {
+  ARENA_ONE_SAMPLE_LABEL,
+  ARENA_MAX_MODELS_PER_SESSION,
+  ARENA_MAX_RUNS_PER_SESSION,
+  pinArenaTaskPack,
+  createModelArena,
+  presentArenaReport,
+  createCountingArenaRunner,
+} from './model-arena.ts';
+export type {
+  ArenaTaskPack,
+  ArenaTestSpec,
+  PinnedArenaPack,
+  ArenaWorkspace,
+  ArenaRunnerInput,
+  ArenaRunnerOutput,
+  ArenaRunner,
+  ArenaQuotaSnapshot,
+  ArenaQuotaProvider,
+  ArenaQuotaVerdict,
+  ArenaQuotaRefusalReason,
+  ArenaQuotaPreview,
+  ArenaRunStatus,
+  ArenaTestStatus,
+  ArenaTestResult,
+  ArenaReviewFinding,
+  ArenaRunRecord,
+  ArenaReport,
+  ArenaRefusalReason,
+  ArenaOutcome,
+  ArenaPreview,
+  ModelArenaOptions,
+  ModelArena,
+  CountingArenaRunner,
+} from './model-arena.ts';
 // Architecture Lab topology model + validator
 // (learning-debug-and-failure-labs tasks 3.1/3.2, DW-026/DW-025; EDU-07;
 // AC-27; ADR-026/041; design D4): topology documents (components,

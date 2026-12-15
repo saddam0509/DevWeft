@@ -64,7 +64,7 @@ ADR-026, ADR-028, ADR-033, ADR-035, ADR-041.
 
 ## 4. Model Arena (implementation)
 
-- [ ] 4.1 Pinned task pack and identical runs: one pack (prompt, context bundle, tests,
+- [x] 4.1 Pinned task pack and identical runs: one pack (prompt, context bundle, tests,
   rubric) pinned by id/version/digest/lock, run unchanged for ≥2 distinct models passing
   `models.eligible()` under free-only (no override or bypass), each in an isolated
   workspace copy at the sandbox floor, fake-model fixtures in tests; a fixed cap on
@@ -73,13 +73,13 @@ ADR-026, ADR-028, ADR-033, ADR-035, ADR-041.
   verify the AC-28 two-fixture scenario, the fewer-than-two refusal, the
   over-cap/concurrency refusal, the forcing-an-ineligible-model refusal and the
   workspace-isolation scenario
-- [ ] 4.2 Honest one-sample reporting: per-model test results, origin-labelled review
+- [x] 4.2 Honest one-sample reporting: per-model test results, origin-labelled review
   findings, latency/token figures only where exposed else `not reported`, standing
   one-sample-never-a-benchmark label, inconclusive/unavailable runs shown with reasons
   and never ranked away, credentials/keys/endpoint secrets redacted by the existing
   shared redactor (no new redactor); verify the report-labels scenario, the
   inconclusive-not-ranked scenario and the shared-redactor redaction scenario
-- [ ] 4.3 No-spend/no-publish/no-account fence: remaining free quota shown before any run,
+- [x] 4.3 No-spend/no-publish/no-account fence: remaining free quota shown before any run,
   refusing to start on an insufficient or unknown estimate (unknown fails closed); no
   paid call, account creation or external post from any Arena or lesson step;
   deterministic and fake-fixture paths complete offline with no model eligible; quota

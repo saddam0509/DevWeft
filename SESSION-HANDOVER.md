@@ -1,12 +1,12 @@
 # DevWeft — session handover
 
-### 2026-12-15 (afternoon) — OpenCode architect seat (epoch 18); R-J05a closed; fleet resumed
+### 2026-12-15 (afternoon) — OpenCode architect seat (epoch 18); R-J05a/R-J05d/e/f + R-P01c + R-P04b integrated
 
 - **Lease:** epoch **18**, `b0d52d27` / `architect-backup-opencode` on `omniroute/auto/pro-reasoning` (footer verified; best-reasoning failover unused). Cooperative handover from Grok `f1c1843a` per owner order. Hold through **2026-12-22** stays active — do NOT `handback-ready`. Failover: Claude → Codex → Grok → Gemini → OpenCode (`architect-backup-opencode`, quota-exempt). Instructions digest `34fd75de…` acked; `lease check` → matched.
+- **Stray session closed:** `51bef185` (`freellmapi`, no shell, finished-but-alive pane) killed → archived after owner reported a second responding OpenCode session ("DevWeft EGM and TokenEconomizer" — no live AM row carries that name; all EGM/TE rows are dead+archived). Owner's manually stopped worker `c88a3f94` (R-J05a) confirmed dead+archived.
+- **Integrated on `docs/foundation` (pushed):** R-J05d `64bbb13`, R-J05e `240df06`, R-J05f `13a5e95` (website:test 136/136, build green; modules built but unmounted — R-J06 next); R-P01c `7b719f7` (companions catalogue/probes, 30 tests); R-P04b `34a8f7d` (free-resource catalogue + fail-closed preflight, schema 20, secret-field refusal). `openspec validate --all --strict` 74/74. All workers killed → archived; REVIEWs `fcb25d60`, `da0bfb62`, `193aac89`, `939ce325`, `d6923697` finished.
+- **Next wave dispatched (watchdog auto-dispatch, max 8):** R-J06 mount modules `a53905d2`/`b83fd3d5`; R-J07 M9 Learn `e1831fa9`/`ebe4cd6c`; R-P01d companions loopback `a73c8edf`/`f953b98b`; R-P02s learning-paths slice `e8429200`/`44a881db`. Workers: `omniroute/coding-free-fallback` only.
 - **R-U05b:** already integrated before handover (merge `37346ee`, archived `2026-12-15-tui-mission-control-v2`); worktree clean, no staged polish. Nothing to do.
-- **R-J05a REVIEW `6f3fbdb0` (architect):** merge `21a131f` was already on `docs/foundation`. Fixed stale assertion in `foundation-v2.test.ts` (hero → `Hero.tsx`, composed by `Home.tsx`) and a duplicated CSS tail in `styles.css` (broke `website:build`). `website:test` 103/103, build green, `website-v2-story` strict-valid. Committed `fb64bb2` via `devweft-lease-git`, pushed. REVIEW finished; worker `c88a3f94` killed → archived. OpenSpec `website-v2-story` stays open (R-J05d/e/f modules still in flight).
-- **Fleet resumed:** workers `3302e5e1` (R-J05d), `5821056d` (R-J05e), `35af655f` (R-J05f, 78% ctx), `af49d481` (R-P01c), `3978aee0` (R-P04b) were idle with saved uncommitted work on `Coding Free Fallback OmniRoute`; finish/continuation prompts sent (msg 883–887). Their REVIEWs: `fcb25d60`, `da0bfb62`, `193aac89`, `939ce325`, `d6923697`.
-- **Next:** review each finished IMPL against its REVIEW, integrate via `devweft-lease-git`, then continue MASTER-PROGRAMME next eligible wave. Workers stay on `omniroute/coding-free-fallback` only.
 
 ### 2026-12-15 (afternoon) — Grok integrated R-U02b + R-U05b + R-N22; R-U07 dispatched
 

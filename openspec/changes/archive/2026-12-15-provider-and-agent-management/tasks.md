@@ -25,4 +25,4 @@ Each item: tests first (`node:test`, `*.test.ts` beside source, Node built-ins o
 - [x] 2.5 Controller candidate join (`enabled` → `providerEnabled`) + disabled-agent start refusal in `packages/devweft/src/cli/serve.ts`. Test: scheduler/controller tests for withhold-and-re-enable, `attempt-refused` event.
 - [x] 2.6 Web UI hub/registries + modal dialogs in `packages/web/src/` over the new routes. Test: `packages/web/test/` fake-client flows (modal cancel/validate, wired controls, reassignment retry, explicit states, no-secret DOM, keyboard focus).
 - [x] 2.7 TUI panes/actions + CLI list/enable/disable in `packages/devweft/src/tui/` and `packages/devweft/src/cli/`. Test: Ink harness renders shared shape; refused action shows server detail.
-- [ ] 2.8 Final: `npm run check`, `openspec validate --all --strict`, update PROJECT-STATUS.md and SESSION-HANDOVER.md (architect; workers never edit these).
+- [x] 2.8 Final: `npm run check`, `openspec validate --all --strict`, update PROJECT-STATUS.md and SESSION-HANDOVER.md (architect; workers never edit these). — status refreshed at R-U02b/U05b integrate 2026-12-15

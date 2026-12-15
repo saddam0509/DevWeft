@@ -184,7 +184,7 @@ The system SHALL expose `GET /v1/projects` (read scope), `POST /v1/projects` `{i
 - **THEN** the roles routes answer the `not-implemented` envelope, never a fabricated configuration
 
 ### Requirement: Setup discovery and dashboard endpoints
-The loopback API SHALL expose `GET /v1/setup/discovery` (read scope, cached report), `POST /v1/setup/discovery/refresh` (local scope, fresh scan), `GET /v1/dashboard` (read scope) and `POST /v1/providers/:id/test` (local scope, `{ model?, keyId? }` body) through the single `admit()` gate and the shared error envelope, serving discovery and dashboard data from injected controller-side seams and answering 501 when a seam is absent (ADR-018, ADR-041 decision 5; DW-003, DW-005, DW-022).
+The loopback API SHALL expose `GET /v1/setup/discovery` (read, cached), `POST /v1/setup/discovery/refresh` (local), `GET /v1/dashboard` (read) and `POST /v1/providers/:id/test` (local) behind `admit()` with the shared envelope, 501 when a seam is absent; the dashboard SHALL additionally carry an additive server-computed `overview` (review age, first-pass, utilisation, quota headroom, integrations, trend), null when unsourced, never duplicating `taskCounts`. (ADR-018; DW-003, UF-10, UF-14)
 
 #### Scenario: Discovery read returns the cached report
 - **WHEN** an admitted read principal calls `GET /v1/setup/discovery` after a scan exists
@@ -197,6 +197,14 @@ The loopback API SHALL expose `GET /v1/setup/discovery` (read scope, cached repo
 #### Scenario: Dashboard read returns the summary shape
 - **WHEN** an admitted read principal calls `GET /v1/dashboard`
 - **THEN** the response carries running agents, task counts, provider rows, recent escalations, and free/paid run counts, with unknown values as `null`
+
+#### Scenario: Overview KPIs come from stored controller data
+- **WHEN** an admitted read principal calls `GET /v1/dashboard`
+- **THEN** `overview.reviewQueue.oldestAgeMs` is the age of the longest-waiting `awaiting-review` task (null when empty), `overview.firstPassRate` carries `{passed, decided}` counts from recorded review verdicts (null when none), `overview.workerUtilisation` carries the active leased/running count and the live capacity or null (the tile stays visible either way), `overview.freeQuotaHeadroom` lists free-eligible accounts with reported remaining or null, and `overview.integrations` counts today's merges with a 14-day trend
+
+#### Scenario: Unknown KPI stays null, never guessed
+- **WHEN** no review verdict, capacity probe, quota reader, or integration record exists for a KPI
+- **THEN** that field is `null` (or carries null members) and no zero, percent, or trend is fabricated
 
 #### Scenario: Provider test delegates and validates its body
 - **WHEN** an admitted local principal posts a valid body to `/v1/providers/:id/test`
@@ -339,3 +347,77 @@ The system SHALL expose `GET /v1/search?q=&project=&limit=` (read scope, admitte
 #### Scenario: Search limit defaults and clamps
 - **WHEN** a client omits `limit`, or requests `limit=100`
 - **THEN** each kind group carries at most 20 results by default and at most 50 when clamped, with no error
+
+### Requirement: Provider and agent management routes
+
+The loopback API SHALL expose `GET|POST /v1/providers`, `GET|PUT|DELETE /v1/providers/:id`, `POST /v1/providers/:id/enable|disable`, and the `agents` equivalents, listed under the same admission and error-envelope rules as existing `/v1/` routes. (UF-07, UF-08; DW-005, DW-006, DW-022; ADR-018)
+
+#### Scenario: List returns records over the existing contract
+
+- **WHEN** an admitted client reads `GET /v1/providers`
+- **THEN** it receives `{ providers: [...] }` metadata records with no key material, under the loopback-only `/v1/` contract
+
+#### Scenario: Unknown record is a not-found envelope
+
+- **WHEN** a scoped client requests a provider id that does not exist
+- **THEN** the API answers the standard `404 not-found` envelope and writes no audit event
+
+### Requirement: Provider mutations require a human principal
+
+Provider enable, create, update and delete SHALL require a human principal at the local CLI/TUI/UI; provider disable requires only `local` scope. Agent create and update SHALL require a human principal (they register an executable); agent enable/disable/delete require `local` scope. Remote or agent principals SHALL be refused before any write. (UF-07, UF-08; DW-022; ADR-018, ADR-041)
+
+#### Scenario: Non-human principal cannot enable a provider
+
+- **WHEN** an agent principal posts to `/v1/providers/:id/enable`
+- **THEN** admission answers `403 insufficient-scope` and the provider stays disabled
+
+#### Scenario: Local scope may disable a provider
+
+- **WHEN** a local-scope principal (non-human) posts to `/v1/providers/:id/disable`
+- **THEN** the provider is disabled, one audit event is appended, and the next scheduling pass withholds its candidates
+
+#### Scenario: Bad Origin is refused before any mutation
+
+- **WHEN** a request to a mutation route carries a foreign `Origin` header
+- **THEN** admission refuses it before the human-principal check and no record changes
+
+### Requirement: Change metadata is served from the project tree
+The API SHALL expose the project's OpenSpec changes (active and archived) as metadata read from `<root>/openspec/changes/` — name, `tasks.md` checkbox counts and the archived flag — behind the existing admission, and SHALL require a validated `changeName` (with optional `specItemId`) on manual task creation; the versioned contract and its bounds stay unchanged. (DW-003, DW-024, DW-004; ADR-018)
+
+#### Scenario: Change list reads metadata from the project tree
+- **WHEN** an admitted client requests the change list
+- **THEN** each active and archived change is returned with its name, ticked/total counts from `tasks.md` and its archived flag, and no path outside the project root is read
+
+#### Scenario: Link accepted on manual create
+- **WHEN** an admitted manual task-create request carries a validated `changeName` (and optionally `specItemId`)
+- **THEN** the created task records the link and the change's `tasks.md` gains (or creates) the line, or the request is refused with the shared error envelope
+
+#### Scenario: Create without changeName is refused
+- **WHEN** an admitted manual task-create request omits `changeName`
+- **THEN** the request is refused with the shared error envelope and no task row or file is written
+
+### Requirement: Spec sync endpoint is explicit
+Specification↔task synchronisation SHALL be triggered only by an explicit request (the sync endpoint or `devweft spec sync`), SHALL report per-change checkbox counts, and SHALL NOT start a file watcher by default; the endpoint sits behind the same admission as every other route. (DW-003, DW-004; ADR-018)
+
+#### Scenario: Sync rewrites checkboxes and reports counts
+- **WHEN** an admitted client requests a sync for a change
+- **THEN** the response carries that change's ticked/total counts after reconciliation, and no watcher is started
+
+#### Scenario: Unadmitted sync is refused
+- **WHEN** a request without valid admission asks for a sync
+- **THEN** it is refused with the shared error envelope and no file is read or written
+
+### Requirement: Project files endpoints are local-scope and confined
+The API SHALL expose `GET /v1/projects/:id/files`, `GET /v1/projects/:id/files/preview?path=` and `POST /v1/projects/:id/files/open` behind `admit()` at LOCAL scope through the shared error envelope, honouring the `project-files` capability bounds: `git ls-files` membership, keyset pagination, root containment, text-only capped redacted preview, and no mutation of any file or project row beyond the audited editor spawn. (UF-12; DW-003, DW-004, DW-023; ADR-017, ADR-018)
+
+#### Scenario: Files read is local-scope
+- **WHEN** an admitted local principal lists files and previews a text file
+- **THEN** both answer 200 with the envelope shapes, and the project work tree is byte-identical afterwards
+
+#### Scenario: Remote principal never receives file content
+- **WHEN** a remote principal (read scope, local stripped by admission) calls either files GET
+- **THEN** the request is refused with 403 before any listing or read, and no path or content is returned
+
+#### Scenario: Open is local-scope too
+- **WHEN** a read-only or remote principal posts to `/files/open`
+- **THEN** the request is refused with 403 and no process is spawned

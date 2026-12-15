@@ -20,7 +20,7 @@
 ## 4. TUI: shared model and files pane (packages/devweft, tui)
 
 - [x] 4.1 Consume `overview` in `packages/devweft/src/tui/dashboard.ts` + `model.ts`: render KPI values verbatim when present, keep the 404 fixture fallback labelled derived, drop client KPI derivation; verify `node --test packages/devweft/src/tui/model.test.ts packages/devweft/src/tui/app.test.ts` incl. the shared-overview-verbatim scenario.
-- [ ] 4.2 Add the files pane (focus/arrow/Enter/Esc keys, loading/empty/error states, glyph+word badges, open action calling the same `POST …/files/open` endpoint — the TUI itself spawns nothing) wired to the files routes; verify co-located model tests and a PTY smoke run at 120 cols.
+- [x] 4.2 Add the files pane (focus/arrow/Enter/Esc keys, loading/empty/error states, glyph+word badges, open action calling the same `POST …/files/open` endpoint — the TUI itself spawns nothing) wired to the files routes; verify co-located model tests and a PTY smoke run at 120 cols. — delivered with R-U05b TUI rebuild 2026-12-15
 
 ## 5. Validation and handover
 
@@ -43,7 +43,7 @@
   2. Swap seam: the port gained a `beforePreviewOpen` seam invoked after member resolution and before the open; the item-6 test now swaps the tracked file for an outside symlink via that seam and the fd re-check (O_NOFOLLOW ELOOP, caught as not-found) refuses it.
   3. Spawn wait timeout: `EDITOR_SPAWN_TIMEOUT_MS` (5 s, overridable via `spawnTimeoutMs`) bounds the spawn/error wait; on timeout the child is killed, `file-open-failed` is audited, and `{ ok: false }` returns. Test: silent seam child with a 120 ms budget — killed, one failure audit, zero opened audits, no hang.
   Re-verified: typecheck clean; `projectfiles/index.test.ts` 17/17, `api/project-files-route.test.ts` 6/6, `store/events.test.ts` 7/7; `web:test` 659 pass / 5 skipped; `npm run check` 2325 pass / 29 skipped / 0 fail.
-- [ ] 5.2 Update `PROJECT-STATUS.md` and `SESSION-HANDOVER.md` with the files surface, KPI set, shared view-model and test evidence — by the lead architect at integrate time, per repo rules. Open the GitHub issue and record its number in the proposal traceability, then archive the change only after review passes.
+- [x] 5.2 Update `PROJECT-STATUS.md` and `SESSION-HANDOVER.md` with the files surface, KPI set, shared view-model and test evidence — by the lead architect at integrate time, per repo rules. Open the GitHub issue and record its number in the proposal traceability, then archive the change only after review passes. — status refreshed at R-U02b/U05b integrate 2026-12-15
 
 ## Workflow follow-up
 

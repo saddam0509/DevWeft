@@ -95,23 +95,31 @@ The TUI SHALL be admitted like the CLI through `admit()` (bearer token; the `loc
 
 ### Requirement: Adaptive multi-pane layout
 
-The TUI SHALL fit exactly within `rows × cols`, with the header on line 1 and footer last. At ≥120 cols (wide) it SHALL show tree, detail, machine and runs; at 80–119 cols (standard) it SHALL stack tree/detail or show the focused Detail/Log/Events pane; below 80 cols (narrow) it SHALL show one tabbed pane. Resize SHALL preserve selection, scroll, connection and event state without restarting the stream. (DW-003, DW-024; ADR-020, ADR-041 decision 7).
+The TUI SHALL fit exactly within `rows × cols` (header line 1, footer last). At ≥160 cols it SHALL show header, tabs, KPI strip, three panes, command line and footer per the mockup; at 120–159 the right pane SHALL hide behind a toggle; at 100–119 one pane plus a pane switcher; below 100 one pane, degrading gracefully. Resize SHALL preserve selection, scroll, connection and event state. (DW-003, DW-024; ADR-020, ADR-041 decision 7; TF-01, decision 4)
 
 #### Scenario: Wide terminal shows all panes
-- **WHEN** the terminal is at least 120 columns wide
-- **THEN** the task tree, selected-task detail, machine panel and runs panel are all visible, with human-readable lifecycle/log/event text and no raw JSON outside task detail
+- **WHEN** the terminal is at least 160 columns wide
+- **THEN** the project tree, OpenSpec changes, task session, worker state history, providers/resources pane, KPI strip and footer are all visible with no overflow
 
 #### Scenario: Medium terminal shows the focused pane
-- **WHEN** the terminal is 80–119 columns wide and the user jumps to Events with `4`
-- **THEN** the Events pane replaces the stacked tree/detail body, shows the bounded event window and received counter, and Tab or `1` returns to the stacked tree/detail view
+- **WHEN** the terminal is 120–159 columns wide and the user toggles the right pane
+- **THEN** the providers/resources pane shows or hides without losing selection, scroll, or connection state, and the frame still fits exactly
+
+#### Scenario: Single pane at 100–119 cols
+- **WHEN** the terminal is 100–119 columns wide
+- **THEN** exactly one pane is visible with a pane switcher naming every pane, Tab cycles the visible pane, and no row exceeds the terminal width
 
 #### Scenario: Narrow terminal shows one pane
-- **WHEN** the terminal is below 80 columns wide
-- **THEN** exactly one pane is visible with a tab bar naming every pane, Tab cycles the visible pane, and Enter opens detail full-screen while Escape returns to the tree
+- **WHEN** the terminal is below 100 columns wide
+- **THEN** exactly one pane is visible with a pane switcher naming every pane, Tab cycles the visible pane, and Enter opens detail full-screen while Escape returns to the tree
 
 #### Scenario: Exact terminal fit is preserved
 - **WHEN** the TUI renders at wide, medium or narrow sizes, including very narrow widths after resize
 - **THEN** no row exceeds the terminal width, the header remains on line 1, the footer remains last, the connection glyph plus word remains visible at narrow widths, and the received-event counter is not clipped mid-number
+
+#### Scenario: T at wide width explains itself
+- **WHEN** the user presses `T` at 160 cols
+- **THEN** a one-line status states the tree is already visible and nothing toggles
 
 ### Requirement: Mission-control tree and detail semantics
 
@@ -173,22 +181,6 @@ Enter on a focused task SHALL open a detail view showing the task timeline, diff
 - **WHEN** a user presses Enter on a focused task
 - **THEN** the detail view shows its timeline, diff summary and evidence, and Escape returns to the task board
 
-### Requirement: Filter and help overlay
-
-`/` SHALL open a filter input narrowing the task board and agents panel by text; `?` SHALL open a help overlay listing every keybinding and the current theme; both SHALL close with Escape, and pressing `q` while help is open SHALL close help without exiting the UI. (DW-003, DW-021; ADR-020).
-
-#### Scenario: Filter narrows the board
-- **WHEN** a user types a filter containing a task id fragment
-- **THEN** only matching tasks and agents remain visible, and clearing the filter restores the full board
-
-#### Scenario: Help overlay lists every binding
-- **WHEN** a user presses `?`
-- **THEN** an overlay lists every documented keybinding and the active theme, closable with Escape
-
-#### Scenario: q closes help instead of quitting
-- **WHEN** the help overlay is open and the user presses `q`
-- **THEN** the help overlay closes and the session continues
-
 ### Requirement: Themes and no-colour rendering
 
 The TUI SHALL offer dark, light and high-contrast themes cycled with `t`, and SHALL honour `NO_COLOR` and reduced-motion by rendering without colour and without animation while keeping every status visible without colour alone. (DW-003; ADR-020, ADR-041 decision 7).
@@ -227,11 +219,19 @@ The TUI SHALL show a provider-health strip (one cell per provider: health and qu
 
 ### Requirement: Dashboard feature detection
 
-`GET /v1/dashboard` SHALL be feature-detected: on a 404 the agents panel and provider strip SHALL use fixtures derived from `/v1/tasks` and the stream, marked as derived; when the route lands the live shape SHALL replace the fixtures with no layout change. (DW-024; ADR-018, ADR-041 decision 7).
+`GET /v1/dashboard` SHALL be feature-detected: on a 404 the agents panel and provider strip SHALL use fixtures derived from `/v1/tasks`, marked derived; when live, the shape SHALL replace the fixtures with no layout change; the TUI SHALL render the shared `overview` KPI values verbatim from that payload (the same numbers as the Web UI), derive no KPI client-side, and its files pane SHALL render the `project-files` listing. (DW-024; ADR-018, ADR-041/7; UF-14)
 
 #### Scenario: Dashboard 404 falls back to fixtures
 - **WHEN** `GET /v1/dashboard` answers 404
 - **THEN** the mission-control panes render from the derived fixtures and the header shows dashboard-unavailable
+
+#### Scenario: Shared overview renders verbatim
+- **WHEN** `GET /v1/dashboard` returns `overview` with review age, first-pass counts, utilisation, headroom and integrations
+- **THEN** the KPI strip shows those exact values (null members as unknown) identical to the Web UI Overview, and no client derivation runs
+
+#### Scenario: Files pane lists the selected project
+- **WHEN** a project is selected and the files pane is focused
+- **THEN** its tree shows the server listing with git badges as glyph plus word, and selecting a file shows its redacted preview or the named refusal (binary, secret, too large)
 
 ### Requirement: Learning labels in existing TUI panes
 
@@ -357,34 +357,6 @@ pane, including the board. (DW-003, DW-021; ADR-020).
 - **THEN** the event window scrolls by ten lines and the task selection
   is unchanged
 
-### Requirement: Mission Control layouts per §08
-
-The TUI SHALL place Mission Control panes by terminal width per DESIGN.md §08: at ≥120 cols tree beside detail/inspector with the machine/runs band; at 80–119 no inspector (tree over detail, or the tab full-width); below 80 one pane with a tab switcher. Focus mode at every width ≥80 SHALL visibly change the frame; below 80 `T` toggles the tree overlay, at ≥120 `T` shows a status that the tree is already visible. (DW-003, DW-024; ADR-020, ADR-041 decision 7).
-
-#### Scenario: 120-wide shows tree plus inspector, 70-wide shows one tabbed pane
-- **WHEN** the same session renders at 140×40, then 100×30, then 70×24
-- **THEN** the 140-wide frame shows tree, detail, machine and runs side by side; the 100-wide frame shows the stacked tree/detail (inspector hidden) with a tab bar; the 70-wide frame shows exactly one pane plus the tab switcher (`tasks`) — and no frame exceeds its width or loses the received counter
-
-#### Scenario: f visibly changes the frame at 80 cols
-- **WHEN** the user presses `f` at 80×24
-- **THEN** the tree column leaves the frame and the main pane fills the body width
-
-#### Scenario: T at wide width explains itself
-- **WHEN** the user presses `T` at 160 cols
-- **THEN** a one-line status states the tree is already visible and nothing toggles
-
-### Requirement: Focus mode
-
-Pressing `f` SHALL toggle focus mode: at wide the inspector and bottom band hide and the tree fills the width; at standard/narrow exactly the selected pane fills the body. Focus mode SHALL NOT change any other binding and SHALL NOT act inside the palette/filter/help/detail overlays or while a confirmation is armed (`f` keeps its verdict-fail meaning there). (DW-003, DW-021, DW-024; ADR-020, ADR-041 decision 7).
-
-#### Scenario: f toggles focus mode without breaking bindings
-- **WHEN** the user presses `f` (outside any overlay/confirmation) then presses `f` again
-- **THEN** the first press enters focus mode (wide: inspector + bottom band hidden, tree full-width; standard: single selected pane only) and the second returns to the size-aware layout; inside a review confirmation `f` still selects verdict-fail, and `?` Help documents both meanings
-
-#### Scenario: Focus mode preserves state and exact fit
-- **WHEN** the terminal resizes while focus mode is on
-- **THEN** selection, scroll and connection state are preserved, the frame fits exactly within `rows × cols` (header line 1, footer last), and the received counter is never clipped mid-number
-
 ### Requirement: Archived work kept out of the active list
 
 The TUI SHALL keep finished/archived work separate from active work: tasks in `integrated` or `approved-merge` SHALL group under an `Archived` heading that renders after every active lifecycle group (Running, Awaiting review, Reviewed, Queued, Blocked, Failed, Rejected) in the board summary and the needs-you-free tree; finished work SHALL never float above active work nor be counted as active. (DW-003, DW-024; ADR-020, ADR-041 decision 7).
@@ -407,7 +379,7 @@ Every task/agent status SHALL render as glyph + word + colour (DESIGN.md §03); 
 
 ### Requirement: Help lists the actual bindings
 
-The `?` help overlay and the footer help line SHALL list every actual keybinding with no invented or inert bindings: `q`/Ctrl-C quit, Tab/Shift-Tab cycle, `1`–`4` jump to Tasks/Detail/Log/Events, ↑↓/`j`/`k` move-or-scroll, PageUp/PageDown scroll, Enter task detail, `a`/`i`/`r`/`R`/`p` and `c`/`h`/`x` task actions, `f` focus mode, `t` theme, `/` filter, `:`/Ctrl-K palette, `?` help. Existing bindings SHALL NOT be removed or rebound. (DW-021, DW-022; ADR-020).
+The `?` help overlay and footer help line SHALL list every actual keybinding with no invented or inert bindings: `q`/Ctrl-C quit, Tab/Shift-Tab panes, `1`–`7` views, `/` search, `f` filter, `:` palette, `n` new task, `r` review, Enter focus/steer, ↑↓/`j`/`k` move-or-scroll, PageUp/PageDown scroll, `a`/`i`/`R`/`p`/`c`/`h`/`x` task actions, `t` theme, `?` help. Existing non-conflicting bindings SHALL NOT be removed. (DW-021, DW-022; ADR-020; TF-01)
 
 #### Scenario: Documented bindings are exactly the acted-on bindings
 - **WHEN** a consistency check compares `TUI_KEYS`/`TUI_HELP_LINE` against `tuiActionForKey` and the help text
@@ -415,7 +387,7 @@ The `?` help overlay and the footer help line SHALL list every actual keybinding
 
 #### Scenario: Help/keymap consistency is enforced
 - **WHEN** a user opens Help with `?`
-- **THEN** every binding named in `TUI_KEYS`/`TUI_HELP_LINE` appears in the help text with a real action mapping, and `h`/`l` are not documented as scroll keys
+- **THEN** every binding named in `TUI_KEYS`/`TUI_HELP_LINE` appears in the help text with a real action mapping, including the Enter focus/steer rule and Esc step-back, and `h`/`l` are not documented as scroll keys
 
 ### Requirement: Live log lines are readable
 
@@ -501,17 +473,19 @@ The detail column SHALL show a bounded conversation block for the selected task,
 
 ### Requirement: Owner can steer a task from the terminal
 
-The key `n` SHALL open a one-line `steer <id> ›` prompt; Enter SHALL post the trimmed text as a note, Esc SHALL cancel, and empty input SHALL send nothing. For done, integrated, approved-merge, rejected or failed tasks it SHALL report the task can no longer be steered. API refusals SHALL show inline; success SHALL read "note queued — delivered when the worker next calls the controller".
+Enter SHALL first focus the selected task's session (see 'Enter focus and step-back'); Enter again on the focused task SHALL open a one-line `steer <id> ›` composer. Enter inside the composer SHALL post the trimmed text as a note, Esc SHALL step back (close composer, then unfocus), and empty input SHALL send nothing. For done, integrated, approved-merge, rejected or failed tasks no composer SHALL open. API refusals SHALL show inline. (DW-003; ADR-020; TF-01, decision 4)
 
 #### Scenario: Note sent
-
-- **WHEN** the owner presses `n`, types a note and presses Enter
+- **WHEN** the owner presses Enter twice on a selected steerable task, types a note and presses Enter
 - **THEN** one note is posted and the queued message is shown
 
 #### Scenario: Terminal task
+- **WHEN** the selected task is done, focused, and the owner presses Enter
+- **THEN** no steer composer opens and "task is done; it can no longer be steered" is shown
 
-- **WHEN** the selected task is done and the owner presses `n`
-- **THEN** no prompt opens and "task is done; it can no longer be steered" is shown
+#### Scenario: Esc steps back from the composer
+- **WHEN** the steer composer is open and the owner presses Esc
+- **THEN** the composer closes sending nothing, the task stays focused, and a second Esc returns focus to navigation
 
 ### Requirement: TUI lifecycle keys act on the selected task
 
@@ -636,3 +610,192 @@ TUI list panes SHALL consume the shared paginated contract (`{ rows, total }`) w
 #### Scenario: Board page turn fetches the next page
 - **WHEN** the task board holds more rows than one page and the user pages down
 - **THEN** the next server page renders and the indicator shows the new page of the server total
+
+### Requirement: Enter focus and step-back
+
+Enter SHALL focus the selected pane/item (first press); Enter again on a focused task opens the steer composer; Esc steps back one level; below 100 `T` toggles the tree overlay. Focus SHALL NOT act inside overlays or armed confirmations; inside a review confirmation `f` keeps verdict-fail. (DW-003, DW-021, DW-024; ADR-020, ADR-041 d7; TF-01)
+
+#### Scenario: Enter focuses the selected pane or item
+- **WHEN** the user presses Enter on a selected item outside any overlay
+- **THEN** that pane or item takes focus and fills the body at widths ≥100, with selection, scroll and connection state unchanged
+
+#### Scenario: Enter again on a focused task opens the steer composer
+- **WHEN** a task is focused and the user presses Enter again
+- **THEN** the one-line steer composer opens for that task and no other action fires
+
+#### Scenario: Esc steps back
+- **WHEN** the steer composer is open and the user presses Esc, then presses Esc again
+- **THEN** the first Esc closes only the composer (task stays focused) and the second returns focus to navigation
+
+#### Scenario: Focus expansion preserves state and exact fit
+- **WHEN** the terminal resizes while a pane is focused
+- **THEN** selection, scroll and connection state are preserved, the frame fits exactly within `rows × cols` (header line 1, footer last), and the received counter is never clipped mid-number
+
+### Requirement: Filter, search and help overlays
+
+`f` SHALL open a filter input narrowing the current list (tasks, agents, files, changes) by text; `/` SHALL open global search (see `tui-keymap`). `?` SHALL open a help overlay listing every keybinding and the current theme. Both SHALL close with Escape, and pressing `q` while help is open SHALL close help without exiting. (DW-003, DW-021; ADR-020; TF-01, UF-09)
+
+#### Scenario: Filter narrows the current list
+- **WHEN** a user presses `f` and types a fragment matching one task id
+- **THEN** only matching tasks remain visible in the current list, and clearing the filter restores the full list
+
+#### Scenario: Help overlay lists every binding
+- **WHEN** a user presses `?`
+- **THEN** an overlay lists every documented keybinding and the active theme, closable with Escape
+
+#### Scenario: q closes help instead of quitting
+- **WHEN** the help overlay is open and the user presses `q`
+- **THEN** the help overlay closes and the session continues
+
+### Requirement: Mission Control layout at 160×44
+
+At 160×44 the frame SHALL show, top to bottom: header; view tabs 1–7 with counts plus search; 7-tile KPI strip; left pane (tree, OpenSpec changes, views); centre pane (session cards, worker history, next action, needs-attention); right pane (providers, resources, sandbox/lease, last update); command line; footer. Region detail in design.md D1. (DW-003, DW-024; ADR-020, ADR-041 d7; TF-01, TF-04, decision 4)
+
+#### Scenario: 160×44 matches the approved mockup regions
+- **WHEN** the TUI renders a populated session at 160×44
+- **THEN** every mockup region above is present in order, tab counts match the data, and no region overflows its pane
+
+#### Scenario: Empty session still shows the frame
+- **WHEN** no tasks, providers or events exist yet
+- **THEN** the header, tabs, KPI strip, panes, command line and footer still render with honest empty states and no fabricated values
+
+### Requirement: KPI strip tiles
+
+The KPI strip SHALL show exactly seven tiles — Running, In review, Waiting, Failed, Integrated today, First-pass rate, Free quota — sourced only from the shared `overview` view model. An unsourced KPI SHALL render `—` with its label, never an invented number; worker utilisation shows the active count with capacity `—` when unknown. (DW-024; ADR-018, ADR-041 d5; UF-10, UF-14, TF-01)
+
+#### Scenario: Tiles render sourced values
+- **WHEN** the dashboard overview reports counts and rates
+- **THEN** each tile shows its value and subtext (slots, oldest age, dependency, retry, yesterday delta, denominator, reset time) matching the server figures
+
+#### Scenario: Unsourced KPI stays honest
+- **WHEN** the overview field is absent or a KPI is null
+- **THEN** the tile shows `—`, the frame stays legible, and no client-side derivation fills the gap
+
+### Requirement: Colour depth fallbacks and no-colour mode
+
+The TUI SHALL render truecolor using exactly the mockup tokens, degrade to the nearest 256-colour then 16-colour ANSI equivalents, and honour `NO_COLOR` or `--no-color` by emitting no colour. Every state SHALL carry a text label or glyph plus word, never colour alone; unknown SHALL render as the word `unknown`, never a fabricated percent. (DW-003, DW-021, DW-024; ADR-020, ADR-041 d7; TF-01)
+
+#### Scenario: 256-colour terminal degrades hues
+- **WHEN** `TERM` advertises only 256 colours
+- **THEN** every mockup hue maps to its nearest 256-colour cell and all status words and glyphs remain readable
+
+#### Scenario: 16-colour and NO_COLOR keep labels
+- **WHEN** the terminal supports 16 colours, or `NO_COLOR`/`--no-color` is set
+- **THEN** statuses still read glyph-plus-word, focus shows a text marker, and no status depends on colour alone
+
+#### Scenario: Footer mode line reflects the actual session
+- **WHEN** the TUI renders at 160×44 in truecolor with reduced motion off
+- **THEN** the footer right side reads `truecolor · reduced-motion off · 160×44`; under `NO_COLOR` it reads `no-colour`, with reduced motion on it reads `reduced-motion on`, and after a resize the size segment updates to the new dimensions
+
+### Requirement: Motion tokens and event-driven redraw
+
+Transitions SHALL use the brand motion tokens — 120 ms hover/selection, 180 ms tab switch, 240 ms panel, 320 ms reveal — with no perpetual animation. Redraw SHALL be event-driven and rate-bounded, the event buffer SHALL stay bounded under flood, idle CPU SHALL stay under 5%, and reduced motion (env or config) SHALL make every transition instant. (DW-003, DW-024; ADR-020; TF-02, brand-guide §05)
+
+#### Scenario: Tab switch animates once, then rests
+- **WHEN** the user switches views repeatedly while the stream is idle
+- **THEN** each switch uses the 180 ms token, no spinner or blink continues afterwards, and idle CPU stays under 5%
+
+#### Scenario: Reduced motion is instant
+- **WHEN** reduced motion is set by env or config
+- **THEN** hover, tab, panel and reveal transitions complete with zero duration and all content is unchanged
+
+#### Scenario: Flood stays bounded
+- **WHEN** 10,000 events arrive in a burst
+- **THEN** redraws coalesce within the bound, memory stays bounded, and the received counter still reports the total
+
+### Requirement: Shared view-model data binding
+
+The TUI SHALL render only server-computed data: `GET /v1/dashboard` overview/KPIs, paginated list endpoints, `GET /v1/search`, the R-U03 change picker, and SSE events resumed by `Last-Event-ID`. It SHALL derive no counts, rates or history itself. Offline tests and older controllers SHALL use the labelled fixture fallback; a dashboard 404 SHALL read dashboard-unavailable, never disconnected. (DW-024; ADR-018, ADR-020; UF-09, UF-14, TF-01)
+
+#### Scenario: Live overview fills header, tabs and KPIs
+- **WHEN** `GET /v1/dashboard` answers with an `overview` field
+- **THEN** header, tab counts, KPI tiles and providers render the server values verbatim with no client recomputation
+
+#### Scenario: Older controller uses labelled fixtures
+- **WHEN** the dashboard route answers 404 or the session is offline-fixture mode
+- **THEN** panes render from fixtures marked derived, the header shows dashboard-unavailable, and the layout is unchanged when live data lands
+
+#### Scenario: Search groups come from the server
+- **WHEN** the user submits `/` global search
+- **THEN** results render per-kind groups from `GET /v1/search`, and an unwired kind shows its unavailable notice, never fabricated rows
+
+### Requirement: Worker state history timeline
+
+The centre pane SHALL show a worker state history timeline (one row per worker/architect, state segments over a labelled axis with legend and right-hand state word) derived only from stored events; unknown/stale gaps render idle/unknown; Enter-focus then Enter drills down to source events (Esc steps back); a text data-table equivalent SHALL be reachable. (DW-024; ADR-017, ADR-020; TF-02, brand-guide §05)
+
+#### Scenario: Segments match stored events
+- **WHEN** events record running, review and verified spans for a worker in the window
+- **THEN** the row shows those segments in order with the legend, axis ticks and the final state word matching the latest event
+
+#### Scenario: Gap renders as idle, never invented work
+- **WHEN** a worker has no events for part of the window
+- **THEN** that span renders idle/unknown with the `?` word where required, and no segment is fabricated
+
+#### Scenario: Drill-down reaches source events
+- **WHEN** the user presses Enter to focus a history segment, then Enter again
+- **THEN** the source events for that span list below or beside the timeline with timestamps and event ids, and Esc steps back to the timeline
+
+### Requirement: Acceptance screenshots at three sizes
+
+Build acceptance SHALL capture PTY screenshots (tmux capture rendered to PNG) at 160×44, 120×36 and 100×30 against the same seeded session, stored side by side with the owner mockup in the evidence folder, with no tokens or home paths in any file. (DW-003, DW-022; ADR-020; TF-04, decision 4)
+
+#### Scenario: Three sizes captured side by side
+- **WHEN** acceptance runs on the seeded session
+- **THEN** PNGs for 160×44, 120×36 and 100×30 exist beside `mission-control-160x44.png`, each frame fits its size, and the 160×44 frame matches the mockup regions
+
+#### Scenario: Narrow captures degrade, never overflow
+- **WHEN** the 100×30 capture renders
+- **THEN** exactly one pane plus switcher shows, the footer hints stay whole, and no row exceeds 100 columns
+
+### Requirement: TUI renders the shared provider and agent records
+
+The TUI Providers and Agents panes SHALL render the same `GET /v1/providers` and `GET /v1/agents` records the Web UI consumes (metadata only, no key material), refreshed from the stream and dashboard cadence; a disabled record SHALL show its state word, never colour alone. (UF-14; DW-003, DW-024; ADR-018, ADR-020)
+
+#### Scenario: Panes show the registered records
+
+- **WHEN** the dashboard cadence refreshes and records exist
+- **THEN** each pane lists id, kind, enabled state word and sandbox level where applicable, matching the Web UI list
+
+#### Scenario: Disabled agent reads disabled
+
+- **WHEN** an agent record is disabled
+- **THEN** its row shows `disabled` as text beside the status glyph, in colour and no-colour rendering
+
+#### Scenario: Running-on-disabled count is visible
+
+- **WHEN** tasks are still running on a disabled provider
+- **THEN** its Providers pane row shows that count as text beside the state word
+
+### Requirement: TUI management actions use the shared routes
+
+TUI enable/disable and test actions SHALL POST the same loopback routes the Web UI uses, only where the principal gate admits them; the TUI process SHALL never read or write the store directly, and a refused action SHALL render the server message verbatim. (UF-14; DW-022, DW-024; ADR-018, ADR-020)
+
+#### Scenario: Palette disable posts once and confirms
+
+- **WHEN** a human runs the palette disable action on a provider
+- **THEN** exactly one disable POST is sent and the pane re-renders the record Disabled
+
+#### Scenario: Refused action shows the server detail
+
+- **WHEN** a non-human principal attempts a provider mutation from the TUI
+- **THEN** the pane shows the `403` detail verbatim and the record is unchanged
+
+### Requirement: CLI lists the same records read-only
+
+`devweft providers list` and `devweft agents list` SHALL render the same records as the Web UI and TUI; `… enable|disable` SHALL post the shared routes under the human gate. No CLI path SHALL read the store directly. (UF-14; DW-003, DW-022; ADR-018, ADR-020)
+
+#### Scenario: List matches the hub
+
+- **WHEN** a human runs `devweft providers list`
+- **THEN** the printed rows match the hub's registered providers field for field, with no secret or key material
+
+### Requirement: TUI files pane is read-only and keyboard-bound
+The TUI SHALL provide a files pane for the selected project on the existing pane keys (Tab, arrows, Enter, Esc), rendering the `project-files` listing and preview with loading, empty and error states, git badges as glyph plus word, and an open action calling the same `POST …/files/open` as the Web UI (refusals naming `set editor.command` shown verbatim); the TUI spawns nothing itself and writes no file. (UF-12, UF-14; DW-020, DW-021; ADR-020)
+
+#### Scenario: File preview from the keyboard
+- **WHEN** the user focuses the files pane, moves to a text file and presses Enter
+- **THEN** the preview shows the redacted, capped text within the pane and Esc returns focus to the tree
+
+#### Scenario: Open goes through the controller endpoint
+- **WHEN** the user activates open in the files pane
+- **THEN** the same `POST …/files/open` call the Web UI makes is sent, its refusal (`set editor.command`) or success is shown inline, and the TUI itself spawns nothing

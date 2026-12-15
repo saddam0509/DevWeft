@@ -5,7 +5,7 @@ Full keybinding set per DESIGN §08 keymap — pane cycling, view switching, foc
 
 ## Requirements
 
-### Requirement: View switching keys 1–8
+### Requirement: View switching keys 1–7
 
 Pressing `1` through `8` in navigation mode SHALL switch to the numbered view (Overview, Tasks, Agents, Providers, Review, Activity, Setup, Settings). Keys SHALL NOT act inside overlays or text input. (DW-003, DW-021; ADR-020)
 
@@ -29,21 +29,9 @@ Tab and Shift+Tab SHALL cycle focus between panes (tree, main area, inspector). 
 - **WHEN** focus is on the main area in an 80-col NO_COLOR session
 - **THEN** the main pane title line is marked as the focused pane in text form
 
-### Requirement: Focus mode toggle
-
-Pressing `f` outside overlays SHALL toggle focus mode: at wide the inspector hides and the tree fills the width; at standard/narrow the selected pane fills the body. Inside a review confirmation `f` SHALL keep its verdict-fail meaning. (DW-003, DW-021, DW-024; ADR-020)
-
-#### Scenario: f toggles focus mode
-- **WHEN** the user presses `f` outside any overlay
-- **THEN** focus mode toggles and the help text documents both meanings
-
-#### Scenario: f in confirmation keeps verdict
-- **WHEN** a review confirmation is armed and the user presses `f`
-- **THEN** verdict-fail is selected and focus mode does not toggle
-
 ### Requirement: Navigation, search, palette, help, quit
 
-Up/Down and `j`/`k` SHALL move selection. `/` SHALL open global search over the shared endpoint; `f` SHALL filter the current list; `:` SHALL open the palette; `?` SHALL open help; Enter SHALL open the selected item; `q` SHALL exit without terminating workers; Esc SHALL close the topmost overlay. Quit keys SHALL NOT act while an overlay is open: `q` closes help and is ordinary text in palette, filter or search fields. (DW-003, DW-021; ADR-020).
+In navigation mode: ↑↓/`j`/`k` move selection; `/` opens global search; `f` filters the list; `:` opens the palette; `n` opens new-task with the R-U03 change picker; `r` opens review; Enter focuses the selected pane/item, Enter again on a focused task opens the steer composer, Esc steps back; `?` opens help; `q` exits without stopping workers. Quit keys SHALL NOT act inside any overlay or text field. (DW-003, DW-021; ADR-020; TF-01, UF-09, UF-13)
 
 #### Scenario: q exits without stopping workers
 - **WHEN** the user presses `q` in navigation mode
@@ -69,18 +57,74 @@ Up/Down and `j`/`k` SHALL move selection. `/` SHALL open global search over the 
 - **WHEN** the user presses `f` in navigation mode and types a fragment
 - **THEN** only matching rows of the current list remain, and quitting the filter restores the list
 
-### Requirement: One meaning per key per view
+#### Scenario: Slash opens global search
+- **WHEN** the user presses `/` in navigation mode and submits a query
+- **THEN** grouped server results (tasks, specs, files, agents, providers) show, and selecting one navigates to it
 
-Each key SHALL have exactly one meaning per view. In the Review view `n`/`p` SHALL move between diff hunks and `]`/`[` between diff files, and SHALL NOT fire steer or pause there; in every other view `n`/`p` keep their existing meanings. The keymap SHALL be covered by a test that asserts the mapping for every view. (DW-021, DW-022; ADR-020)
+#### Scenario: n opens the change picker
+- **WHEN** the user presses `n` in navigation mode with local scope
+- **THEN** the new-task flow opens with the OpenSpec change picker (existing change or new stub), and Esc cancels sending nothing
 
-#### Scenario: Review n/p never steer or pause
+#### Scenario: r opens review for the selected task
+- **WHEN** the user presses `r` with an awaiting-review task selected and confirms
+- **THEN** the Review view opens on that task's diff and evidence
+
+#### Scenario: Enter focuses, Enter again steers, Esc steps back
+- **WHEN** the user presses Enter on a selected task, then Enter again, then Esc twice
+- **THEN** the first Enter focuses the task session, the second opens the steer composer, the first Esc closes only the composer, and the second Esc returns focus to navigation
+
+### Requirement: View switching keys
+
+Pressing `1` through `7` in navigation mode SHALL switch to the numbered view (Overview, Tasks, Agents, Providers, Review, Specs, Files). Keys SHALL NOT act inside overlays or text input. Setup and Settings remain reachable via the palette (`:`) or `--setup`, not numbered views. (DW-003, DW-021; ADR-020; TF-01, decision 4)
+
+#### Scenario: Key 1 switches to Overview
+- **WHEN** the user presses `1` in navigation mode
+- **THEN** the Overview view becomes the active main area
+
+#### Scenario: Key 7 switches to Files
+- **WHEN** the user presses `7` in navigation mode
+- **THEN** the Files view becomes the active main area
+
+#### Scenario: Keys inert in palette
+- **WHEN** the command palette is open and the user presses `3`
+- **THEN** the `3` is treated as palette query text, not a view switch
+
+### Requirement: Filter key f
+
+Pressing `f` in navigation mode SHALL open the filter for the current list (see `tui`: Filter, search and help overlays). Inside a review confirmation `f` SHALL keep its verdict-fail meaning. Pane focus is Enter (first press focuses; second press on a focused task opens the steer composer; Esc steps back — see `tui`: Enter focus and step-back). (DW-003, DW-021, DW-024; ADR-020; TF-01)
+
+#### Scenario: f opens the filter
+- **WHEN** the user presses `f` outside any overlay
+- **THEN** a filter input opens for the current list and typing narrows it
+
+#### Scenario: f in confirmation keeps verdict
+- **WHEN** a review confirmation is armed and the user presses `f`
+- **THEN** verdict-fail is selected and no filter opens
+
+### Requirement: One meaning per key per view (new keymap)
+
+Each key SHALL have exactly one meaning per view. In the Review view `n`/`p` SHALL move between diff hunks and `]`/`[` between diff files, and SHALL NOT fire new-task, steer, or pause there; in every other view `n` opens the new-task picker and Enter steers (first press focuses, second press on a focused task opens the composer). The keymap SHALL be covered by a test that asserts the mapping for every view. (DW-021, DW-022; ADR-020; TF-01)
+
+#### Scenario: Review n/p never create or steer
 - **WHEN** the Review view is active and the user presses `n` or `p`
-- **THEN** the diff hunk selection moves and no steer note or pause request fires
+- **THEN** the diff hunk selection moves and no new-task flow, steer note or pause request fires
 
 #### Scenario: ]/[ move files only in Review
 - **WHEN** the Review view is active and the user presses `]`
 - **THEN** the diff file selection moves to the next file
 
-#### Scenario: n keeps steer meaning outside Review
-- **WHEN** the Tasks view is active and the user presses `n` with a conversation seam
-- **THEN** a steer note prompt opens for the selected task
+#### Scenario: n keeps picker meaning outside Review
+- **WHEN** the Tasks view is active and the user presses `n` with local scope
+- **THEN** the new-task flow with the change picker opens for a new task
+
+### Requirement: Every footer key has a scenario
+
+Each key named in the footer — Tab panes, 1–7 views, `/` search, `f` filter, `:` commands, `n` new task, `r` review, Enter focus/steer, `?` help, `q` exit — SHALL act as documented in navigation mode and SHALL be inert (text or ignored with a hint) inside overlays and text inputs. The keymap test SHALL assert the mapping for every view. (DW-021, DW-022; ADR-020; TF-01, TF-03)
+
+#### Scenario: Footer key acts in its view
+- **WHEN** the user presses each footer key in turn in navigation mode
+- **THEN** the documented action happens exactly once and the footer hint updates to the new mode
+
+#### Scenario: Footer keys do not fire inside search text
+- **WHEN** the search input is open and the user presses `n`, `r` or `q`
+- **THEN** those characters enter the query text, no action fires, and Esc closes search

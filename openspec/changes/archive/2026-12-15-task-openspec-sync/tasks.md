@@ -64,6 +64,6 @@ check that proves it. Nothing here is ticked yet.
 
 - [x] 5.1 `openspec validate task-openspec-sync --strict` and
   `openspec validate --all --strict` clean.
-- [ ] 5.2 Update `PROJECT-STATUS.md` and `SESSION-HANDOVER.md` in the
+- [x] 5.2 Update `PROJECT-STATUS.md` and `SESSION-HANDOVER.md` in the — status refreshed at R-U02b/U05b integrate 2026-12-15
   integration commit (architect), refresh Graphify, archive the change
   after review.

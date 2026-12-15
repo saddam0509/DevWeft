@@ -215,7 +215,7 @@ Every static UI response SHALL carry `default-src 'self'`, `script-src 'self'`, 
 - **THEN** the controller refuses with the 404 error envelope and serves no file outside dist
 
 ### Requirement: Task views over the existing contract
-The UI SHALL list tasks for a project and show one task's status and events, using only existing `client-api` endpoints. (DW-003, DW-024; ADR-019)
+The UI SHALL list tasks for a project and show one task's status and events, using only existing `client-api` endpoints, and SHALL show the change link (`changeName`, `specItemId`) with a `tasks.md#<specItemId>` anchor and a clearly visible warning on any migration-era task that has no link. (DW-003, DW-024, DW-004; ADR-019, ADR-036)
 
 #### Scenario: Task list renders endpoint data
 - **WHEN** an admitted user opens the task list
@@ -224,6 +224,14 @@ The UI SHALL list tasks for a project and show one task's status and events, usi
 #### Scenario: Task detail shows status and events
 - **WHEN** a user opens a task
 - **THEN** the detail view shows its status and its events, or an explicit error state
+
+#### Scenario: Linked task shows its change link
+- **WHEN** a task has `changeName` and `specItemId`
+- **THEN** the list and detail show the change name with a `tasks.md#<specItemId>` anchor to its line
+
+#### Scenario: Standalone task shows a clearly visible warning
+- **WHEN** a task has no change link
+- **THEN** the list and detail show one clearly visible warning that it belongs to no OpenSpec change
 
 ### Requirement: Live logs virtualised over SSE
 The logs view SHALL stream from the existing SSE events route and render only a bounded visible window of lines, holding history in memory; scrolling back SHALL keep position when new lines arrive. (DW-003, DW-024; ADR-019)
@@ -542,7 +550,7 @@ The UI SHALL provide a Vault view backed by `GET /v1/vault/status` and `GET /v1/
 
 ### Requirement: Vault mutations never echo a secret
 
-Add, verify, remove, export and import SHALL send exactly one request each through the existing `/v1/` routes (secret and passphrase only in password fields and POST bodies, cleared after send), remove SHALL require confirmation, export/import SHALL require the passphrase field, and no secret or bundle content SHALL be echoed except the export bundle text for saving. (DW-006, DW-022; ADR-041, ADR-018, ADR-033).
+Add, verify, remove, export and import SHALL send exactly one request each through the existing `/v1/` routes (secret and passphrase only in password fields and POST bodies, cleared after send), remove SHALL require confirmation, export/import SHALL require the passphrase field, and no secret or bundle content SHALL be echoed except the export bundle text for saving; a provider created with a key SHALL store only the returned key id. (DW-006, DW-022; ADR-041, ADR-018; UF-07).
 
 #### Scenario: Add sends the secret once and shows last-4 only
 - **WHEN** a scoped user submits the add form with a password-field secret
@@ -563,6 +571,11 @@ Add, verify, remove, export and import SHALL send exactly one request each throu
 #### Scenario: Unscoped session sees the vault read-only
 - **WHEN** the session lacks `local` scope
 - **THEN** no add, verify, remove, export or import control is rendered and no vault mutation is sent
+
+#### Scenario: Provider creation stores a key id, never the secret
+
+- **WHEN** a human creates a provider in the dialog with a password-field key
+- **THEN** exactly one vault POST carries the secret, the field clears, and the provider record holds only the returned key id
 
 ### Requirement: Guided setup wizard walks a new user to a working setup
 
@@ -626,7 +639,7 @@ The wizard SHALL list `GET /v1/setup/plugins` offers with their licence, summary
 
 ### Requirement: Providers hub combines discovery and overlay with health and tests
 
-The Providers hub SHALL list gateways and local servers from discovery with health (reachable/unreachable/unknown) and needs-key badges, reviewed-overlay providers from `GET /v1/overlay`, a per-provider Test button (`POST /v1/providers/:id/test`), and a link to the Vault section; unknown values SHALL render as honest unknowns, never guesses. (DW-003, DW-006; ADR-041).
+The Providers hub SHALL list gateways and local servers from discovery with health (reachable/unreachable/unknown) and needs-key badges, reviewed-overlay providers from `GET /v1/overlay`, a per-provider Test button (`POST /v1/providers/:id/test`), registered provider and agent records from `GET /v1/providers` and `GET /v1/agents`, and a link to the Vault section; unknown values SHALL render as honest unknowns, never guesses. (DW-003, DW-006; ADR-041; UF-07, UF-08)
 
 #### Scenario: Hub rows carry health, needs-key and overlay badges
 - **WHEN** the hub loads discovery and overlay
@@ -639,6 +652,11 @@ The Providers hub SHALL list gateways and local servers from discovery with heal
 #### Scenario: Hub empty and error states are contextual
 - **WHEN** discovery is empty, unreachable, or refused admission
 - **THEN** the hub shows the contextual empty state (with the `devweft setup detect` hint), the classified failure message, or the not-admitted state — never a blank panel
+
+#### Scenario: Registered records render beside discovered rows
+
+- **WHEN** registered providers and agents exist alongside discovered gateways
+- **THEN** each registered record shows kind, enabled state (icon plus label) and its probe health, and discovered rows are unchanged
 
 ### Requirement: Setup surfaces render explicit states at every width and theme
 
@@ -916,7 +934,7 @@ The shell SHALL present the fifteen sections inside eight areas — Overview, Pr
 - **THEN** each area and tab is a button whose visible text is its label, inside a labelled nav
 
 ### Requirement: Overview metrics come only from real counts
-The Overview SHALL show exactly three tiles, Verified (verified/total), Running and Review, from `GET /v1/dashboard` `taskCounts`; when `taskCounts` is empty each SHALL render `—`, never a guessed zero; a missing state beside real counts SHALL be 0; no sparkline SHALL be drawn; each tile SHALL drill into Tasks filtered to its state. (DW-003, DW-024, DW-006; ADR-041, ADR-018).
+The Overview SHALL show exactly three count tiles — Verified (verified/total), Running and Review — plus the shared `overview` KPIs (review age, first-pass, utilisation, quota headroom, integrations + trend) rendered verbatim from `GET /v1/dashboard`, never derived in the browser; a null KPI renders `—`; utilisation stays visible (active count, capacity `—` without a probe); no series from any tile total; every tile drills into its list. (DW-003, DW-024; ADR-041; UF-10, UF-14)
 
 #### Scenario: Absent state renders unknown
 - **WHEN** `taskCounts` is empty because no task data exists
@@ -928,11 +946,19 @@ The Overview SHALL show exactly three tiles, Verified (verified/total), Running 
 
 #### Scenario: No fabricated trend
 - **WHEN** the Overview renders
-- **THEN** no tile sparkline or icon is present and no series is derived from the tile total
+- **THEN** no tile sparkline or icon is present, no series is derived from any tile total, and the only trend shown is the server's per-day integration counts
 
 #### Scenario: Metric drills into Tasks
 - **WHEN** the user activates the Review tile
 - **THEN** the Tasks view opens filtered to `awaiting-review`
+
+#### Scenario: KPI tiles render the shared view-model verbatim
+- **WHEN** `GET /v1/dashboard` returns `overview` with a review age, a first-pass fraction, utilisation numbers, headroom rows, and today's integrations with trend
+- **THEN** the Overview shows each exactly as reported (fraction with its denominator, `—` for any null member, utilisation as the active count with capacity `—` when no probe reports) and the TUI shows the same values from the same payload
+
+#### Scenario: KPI tile drills into its list
+- **WHEN** the user activates the review-age or first-pass tile
+- **THEN** the review queue (or the decided reviews) opens filtered to the tasks behind that number
 
 ### Requirement: One persistent needs-attention entry
 The Overview rail SHALL open with a "Needs attention" heading followed by one entry per non-zero count of ready reviews, blocked and failed tasks, each a mono chip (for example "5 reviews ready") that drills into Tasks plus one explanatory sentence; with none it SHALL read "Nothing needs you right now." Blocked SHALL NOT be a tile. (DW-003, DW-024; ADR-041).
@@ -1309,8 +1335,9 @@ The Approvals view SHALL offer "Request changes" next to Pass/Fail; it requires 
 
 The Projects page SHALL offer "Register project" (reusing the switcher
 registration flow) and SHALL open a Project detail page per row with
-Overview, Git & GitHub, Onboarding and Danger zone tabs; Overview shows
-path, target branch, status, task summary and recent activity (DW-004).
+Overview, Files, Git & GitHub, Onboarding and Danger zone tabs; Overview shows
+path, target branch, status, task summary and recent activity (DW-004), and
+Files shows the read-only project file tree of the `project-files` capability.
 
 #### Scenario: Row click opens the detail page
 - **WHEN** the user clicks a project row or its Open control
@@ -1319,6 +1346,10 @@ path, target branch, status, task summary and recent activity (DW-004).
 #### Scenario: Register project reuses the existing flow
 - **WHEN** the user activates "Register project" on the Projects page
 - **THEN** the same registration form as the switcher opens and no second implementation exists
+
+#### Scenario: Files tab reachable and keyboard navigable
+- **WHEN** a keyboard user tabs to the Files tab and presses Enter, then uses arrow keys and Enter in the tree
+- **THEN** the tree expands, a file previews, focus stays visible at every stop, and Escape returns focus to the tab
 
 ### Requirement: Remote connect, scopes and disconnect (DW-014; ADR-018, ADR-028)
 The Git & GitHub tab SHALL show remote status, SHALL render every approved mutation scope as a checkbox, and SHALL connect, change scopes and disconnect through the remote commands (`POST /v1/remotes`, `POST /v1/remotes/:projectId/commands`); it SHALL never display a token and SHALL state merges to protected branches stay human-approved (ADR-028).
@@ -1708,3 +1739,108 @@ Every visible control SHALL perform its labelled action; a control whose prerequ
 #### Scenario: Populated-state audit passes (R-U06 seed)
 - **WHEN** the audit repeats against lists populated with the R-U06 demo seed
 - **THEN** every populated-state control (row actions, Setup steps, Overview stages, Roles editors) performs its action or is absent, including the three controls the Playwright audit found dead
+
+### Requirement: Provider and agent create and edit happen in a modal dialog
+
+Creating or editing a provider or agent SHALL happen in a focus-trapped modal dialog with labelled fields, inline validation mirroring the API rules, ESC/cancel leaving no partial record, and focus returned to the invoking control; no create form SHALL be inline in the list. (UF-03, UF-07, UF-08; DW-003, DW-021; ADR-019)
+
+#### Scenario: Cancel leaves nothing behind
+
+- **WHEN** a user cancels the create dialog after typing a provider name and base URL
+- **THEN** no POST is sent, the list is unchanged, and focus is back on the Add control
+
+#### Scenario: Validation mirrors the server rule
+
+- **WHEN** a custom-provider dialog is submitted without a base URL
+- **THEN** the field error names the missing base URL and no request is sent
+
+### Requirement: Management controls are wired, named and confirmed
+
+Every provider/agent row control SHALL perform its named action exactly once (test, enable/disable, edit, delete); delete SHALL confirm first naming the record, a `provider-in-use` refusal SHALL offer reassignment to an enabled provider, and no rendered control SHALL be a placeholder. (UF-06, UF-07, UF-08; DW-022; ADR-019)
+
+#### Scenario: Disable names the new state
+
+- **WHEN** a human activates Disable on an enabled provider row
+- **THEN** exactly one disable POST is sent, the row re-renders Disabled with icon plus label, and no other control changes meaning
+
+#### Scenario: In-use delete offers reassignment
+
+- **WHEN** confirming delete of an in-use provider returns `409 provider-in-use`
+- **THEN** the dialog offers a select of enabled providers and retries once with `reassignTo` only on confirmation
+
+### Requirement: Provider and agent lists carry explicit states
+
+The providers and agents lists SHALL render loading (skeleton plus `role="status"` summary), empty (contextual copy with the CLI hint), error (server message with retry) and success views at every width and theme; state SHALL never be colour alone. (UF-07, UF-08; DW-003, DW-021; ADR-019, ADR-041)
+
+#### Scenario: Empty registry is contextual
+
+- **WHEN** both list routes return empty arrays
+- **THEN** the view shows contextual empty copy with the Add action and the `devweft providers list` hint, never a blank panel
+
+#### Scenario: Failed list shows the server message with retry
+
+- **WHEN** a list route fails with an error envelope
+- **THEN** the view shows the server message and a Retry control that re-issues exactly one GET
+
+### Requirement: Provider dialogs never expose a secret
+
+A provider create/edit dialog SHALL take any key only in a password field forwarded once to `POST /v1/vault/keys`, cleared after send; the record, list and dialogs SHALL show only the returned key id or last-4 fingerprint, never the secret. (UF-07; DW-006, DW-023; ADR-041)
+
+#### Scenario: Key field clears and only the fingerprint renders
+
+- **WHEN** a human saves a key while creating a provider
+- **THEN** the field clears immediately, exactly one vault POST is sent, and the row shows only the fingerprint badge
+
+#### Scenario: No secret reaches storage or the DOM
+
+- **WHEN** the dialog is open or after saving
+- **THEN** no secret value exists in `localStorage`, the DOM text, or any rendered attribute
+
+### Requirement: Management views are keyboard operable at WCAG 2.2 AA
+
+Provider and agent management SHALL be fully operable by keyboard with visible focus, dialogs trapping and restoring focus, every status carrying icon plus text label, and layout holding at 390, 1024 and 1440 px in both themes under `prefers-reduced-motion`. (UF-06, UF-14; DW-021; ADR-019; brand-guide §05)
+
+#### Scenario: Keyboard-only management path
+
+- **WHEN** a keyboard-only user opens the hub, creates a provider in the dialog, disables it, and closes
+- **THEN** every control is reachable and operable with visible focus, and focus returns to the invoking control each time
+
+#### Scenario: State is never colour alone
+
+- **WHEN** a provider is disabled or unreachable
+- **THEN** its row shows the state word and symbol beside the colour, in both themes
+
+#### Scenario: Running-on-disabled count is visible
+
+- **WHEN** tasks are still running on a disabled provider
+- **THEN** its hub row and the Agents/Providers view show that count as text beside the Disabled state
+
+### Requirement: Change picker with New change creates a stub
+The task-create dialog and the TUI `:new-task` flow SHALL offer a change picker (existing changes from the metadata endpoint, plus "New change") with identical behaviour in both (UF-14); choosing "New change" creates the change (proposal stub plus `tasks.md`) and links the task, and the picker is keyboard operable. (DW-004, DW-003; ADR-019, ADR-020)
+
+#### Scenario: New change in the picker creates a stub and links
+- **WHEN** a user creates a task choosing "New change" with a title
+- **THEN** the change folder, proposal stub and `tasks.md` exist, the task's line is appended, and the task shows the link
+
+#### Scenario: Picker is keyboard operable
+- **WHEN** a keyboard user opens the task-create dialog
+- **THEN** the change picker and "New change" are reachable and operable by keyboard, with focus returned on close
+
+#### Scenario: TUI picker matches the Web UI
+- **WHEN** a user creates a task through the TUI `:new-task` picker
+- **THEN** the same choices produce the same stub, the same line and the same recorded link as the Web dialog
+
+### Requirement: Files view is read-only with explicit states
+The Files tab SHALL render the `project-files` listing and preview with loading, empty, error, truncated and secret-refused states on every list, git badges as text plus glyph (never colour alone), per-file task/change links that navigate to the task, and an "Open in editor" button that POSTs to `…/files/open` (refusals naming `set editor.command` shown verbatim, no `vscode://` link anywhere); no control on the tab SHALL write a file. (UF-12; DW-003, DW-021, DW-023; ADR-019, ADR-041)
+
+#### Scenario: Empty project directory is explicit
+- **WHEN** the project tree has no listable entries
+- **THEN** the tab shows the empty state naming the project, not a blank panel
+
+#### Scenario: Secret preview refused in the UI
+- **WHEN** the user selects a file whose preview answers `kind: secret`
+- **THEN** the pane shows "Preview unavailable — looks like a secret" with the Open-in-editor button and no content
+
+#### Scenario: File link navigates to its task
+- **WHEN** the user activates a `touchedBy` task link on a file row
+- **THEN** the Tasks view opens on that task, and the change name, when present, is shown beside it

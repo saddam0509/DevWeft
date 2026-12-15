@@ -1063,6 +1063,45 @@ export type {
   PlaygroundMessageBoundary,
   PlaygroundMessageBoundaryOptions,
 } from './playground-messages.ts';
+// Group A playground runtime admission + availability + serving-config
+// model (learning-playgrounds tasks 3.1/3.2, DW-025/DW-026/DW-023; EDU-03/
+// EDU-06; AC-15; ADR-013/019/021/026; design D4/D5): Group A packs only
+// (Pyodide, Blockly, JupyterLite), fetched only on profile need after the
+// R-N19 licence gate, SHA-256-verified against the lock record before
+// running, self-hosted bytes only (no CDN), `sandbox='allow-scripts'`
+// never allow-same-origin/srcdoc with the frame CSP on a dedicated route
+// and the main Web UI CSP unchanged; pack absent / digest mismatch /
+// frame unsupported / fetch failed route to the D5 text alternative
+// naming the missing runtime. Model core only (injected fetcher): no
+// iframe page bytes served and no network fetch in this slice — the
+// serving route and `script-src 'self'` opaque-origin loading remain
+// the serve/UI layer's remainder.
+export {
+  GROUP_A_PLAYGROUND_RUNTIMES,
+  PLAYGROUND_FRAME_CSP,
+  PLAYGROUND_MAIN_UI_CSP,
+  PLAYGROUND_FRAME_ROUTE_PREFIX,
+  PLAYGROUND_IFRAME_HONESTY_LABEL,
+  classifyPlaygroundRuntimeReference,
+  sha256HexOfPlaygroundPackBytes,
+  verifyPlaygroundPackDigest,
+  buildPlaygroundIframeAttributes,
+  playgroundFrameServingConfig,
+  isMainUiCspUnchanged,
+  admitPlaygroundRuntimePack,
+  resolvePlaygroundRuntime,
+} from './playground-runtime.ts';
+export type {
+  GroupAPlaygroundRuntime,
+  PlaygroundRuntimeGroup,
+  PlaygroundRuntimeRequest,
+  PlaygroundRuntimeDeps,
+  PlaygroundRuntimeTextAlternativeReason,
+  PlaygroundRuntimeRefusalReason,
+  PlaygroundFrameServingConfig,
+  PlaygroundRuntimeOutcome,
+  PlaygroundRuntimeAdmission,
+} from './playground-runtime.ts';
 export type {
   ProSkillPlatform,
   ScratchVariant,

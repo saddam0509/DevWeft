@@ -817,3 +817,28 @@ export type {
   ExerciseWorkspacesOptions,
   ExerciseWorkspaces,
 } from './exercise-workspace.ts';
+// Project-linked CS-fundamentals exercises (learning-scales-and-
+// comprehension task 3.1, DW-026/DW-022; EDU-12; ADR-026/041; design
+// D4/D5/D6): fundamentals taught through project-linked code/SQL/algorithm
+// exercises over the settled task-2.3 copy seam, each with an explanation
+// and a host-reviewed test over the exercise copy. Detached theory may be
+// read as optional study but never verifies the requirement; deeper study
+// stays optional after a pass.
+export {
+  FUNDAMENTALS_TOPICS,
+  FUNDAMENTALS_KINDS,
+  createFundamentalsExercises,
+} from './fundamentals.ts';
+export type {
+  FundamentalsTopic,
+  FundamentalsKind,
+  FundamentalsLink,
+  FundamentalsAssessment,
+  FundamentalsEvidence,
+  FundamentalsRefusalReason,
+  FundamentalsOutcome,
+  SqlRunner,
+  FundamentalsExerciseSpec,
+  FundamentalsOptions,
+  FundamentalsExercises,
+} from './fundamentals.ts';

@@ -36,12 +36,12 @@ ADR-028, ADR-035.
 
 ## 2. Contribution pathway (implementation, after `learning-paths` + primitives)
 
-- [ ] 2.1 Simulated upstream fixture loader (local Git remote, fixture issues, licence,
+- [x] 2.1 Simulated upstream fixture loader (local Git remote, fixture issues, licence,
   rules and maintainer AI-policy records) over the existing checkout/GitRunner seams;
   draft-review records stored as labelled simulated instance evidence; verify tests
   cover the offline simulated-PR scenario and the real-upstream refusal (no network
   call, no credential read) against a temporary Store
-- [ ] 2.2 Licence/rules/AI-policy gate before branching: record licence (SPDX where
+- [x] 2.2 Licence/rules/AI-policy gate before branching: record licence (SPDX where
   present), rules-read acknowledgement and AI policy; refuse unknown licence, unread
   rules and AI-forbidden plans with the missing fact named; verify the refusal tests
   including the flooding-refusal scenario, all deterministic and offline

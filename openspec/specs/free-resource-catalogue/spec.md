@@ -1,10 +1,9 @@
-# Spec Delta
+# free-resource-catalogue Specification
 
 ## Purpose
-
 Provides a reviewed evidence and recommendation layer for project resources beyond model inference — hosting, databases, storage, CI, design tools, source control and optional APIs — with honest cost classes, cost estimates, provisioning preflight and manual/local alternatives, so DevWeft never presents a trial or an unknown price as permanently free.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Every resource has exactly one cost class; trials and unknown prices are never free
 

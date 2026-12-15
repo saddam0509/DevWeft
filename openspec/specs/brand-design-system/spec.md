@@ -1,10 +1,9 @@
-# Spec Delta: brand-design-system
+# brand-design-system Specification
 
 ## Purpose
-
 The supplied DevWeft brand (DESIGN.md v1.0, brand-guide.html, the original logo PNG) adopted as the single design system: one shared token source for website, Web UI and TUI, honest derivative logo assets, and WCAG 2.2 AA contrast commitments every surface inherits.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: One canonical shared token source
 

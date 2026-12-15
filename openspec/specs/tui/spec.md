@@ -183,7 +183,7 @@ Enter on a focused task SHALL open a detail view showing the task timeline, diff
 
 ### Requirement: Themes and no-colour rendering
 
-The TUI SHALL offer dark, light and high-contrast themes cycled with `t`, and SHALL honour `NO_COLOR` and reduced-motion by rendering without colour and without animation while keeping every status visible without colour alone. (DW-003; ADR-020, ADR-041 decision 7).
+The TUI SHALL offer dark, light and high-contrast themes cycled with `t`. It SHALL honour `NO_COLOR` and reduced-motion by rendering without colour and without animation, keeping every status visible without colour alone (glyph plus word). (DW-003; ADR-020, ADR-041 decision 7)
 
 #### Scenario: Theme cycles on t
 - **WHEN** a user presses `t`
@@ -192,6 +192,20 @@ The TUI SHALL offer dark, light and high-contrast themes cycled with `t`, and SH
 #### Scenario: NO_COLOR renders without colour
 - **WHEN** `NO_COLOR` is set in the environment
 - **THEN** no ANSI colour sequence is emitted and pane focus is still shown by the text marker
+
+### Requirement: TUI palettes derive from the canonical brand token source
+
+The TUI dark and light palettes SHALL be derived from the single canonical brand token source shared with the website and Web UI, mapping supplied theme roles and semantic status colours onto the renderer's tones (truecolor where supported, documented ANSI degradation otherwise). The header SHALL show the text wordmark `DevWeft` and require no image or custom icon font. (DW-021; ADR-036)
+
+#### Scenario: PALETTE tones match the shared source
+
+- **WHEN** the TUI tone palette is compared with the canonical token source's dark and light status/semantic values
+- **THEN** each tone maps to its shared token (allowing documented truecolor→ANSI quantisation) and a drift check fails otherwise
+
+#### Scenario: Status survives no-colour and quantisation
+
+- **WHEN** any status renders under `NO_COLOR` or on a 16-colour terminal
+- **THEN** its glyph and word label still convey the state without relying on the colour difference
 
 ### Requirement: Provider strip and events ticker
 

@@ -378,15 +378,30 @@ Plugin-supplied text in the Plugins view (name, source name, warnings, finding m
 - **THEN** the Plugins view shows the classified failure state with a retry control, never a blank screen
 
 ### Requirement: Design-token system with checked contrast
-The web UI SHALL style itself through semantic CSS custom-property tokens projected from the single canonical `brand.tokens.json` source (R-G01), light and dark themes, with automated WCAG 2.2 AA contrast checks; glass tokens SHALL be tabled at composited ~72% alpha and state SHALL never be colour alone (symbol plus label); every interactive target SHALL be at least 40×40 px on desktop and 44×44 px at 390 px. (DW-022; ADR-041, ADR-019).
+
+The web UI SHALL style itself through semantic CSS custom-property tokens (dark-first theme with selectable light theme, supplied spacing/radius/motion steps). An automated contrast check SHALL assert WCAG 2.2 AA ratios for every text/background pair used in both themes, including status tints after mixing. State SHALL never be conveyed by colour alone (icon plus label). (DW-003; ADR-041, ADR-019)
 
 #### Scenario: Token pairs meet AA contrast
-- **WHEN** the token contrast test runs over the shipped token table
-- **THEN** every text pair reports at least 4.5:1 and every non-text/large pair at least 3:1, glass pairs included at their new alphas
+- **WHEN** the token contrast test runs over the shipped token table (now covering the shared brand pairs)
+- **THEN** every text pair reports at least 4.5:1 and every non-text/large pair at least 3:1 in both dark and light themes
 
 #### Scenario: Dark theme is the default, light theme selectable
 - **WHEN** the UI loads without a stored preference
 - **THEN** the dark theme applies, and the theme toggle switches to the light theme and back
+
+### Requirement: Web-ui tokens derive from the canonical brand token source
+
+The web UI tokens SHALL be generated from or mechanically checked against the single canonical brand token source shared with the website and TUI (supplied Midnight/Electric/Cyan/Teal/Violet/Frost primitives), with glass surfaces only where their composite still passes contrast. (DW-021; ADR-036)
+
+#### Scenario: Token drift fails the check
+
+- **WHEN** a shipped CSS token value differs from the canonical shared source
+- **THEN** the parity/contrast check fails deterministically and names the drifting token
+
+#### Scenario: Glass composite still passes
+
+- **WHEN** text renders on a translucent glass panel over the shared canvas
+- **THEN** the effective composite pair is present in the contrast table and meets its AA ratio
 
 #### Scenario: Wordmark gradient meets AA
 - **WHEN** the wordmark gradient stops are checked against each theme's canvas
@@ -394,7 +409,7 @@ The web UI SHALL style itself through semantic CSS custom-property tokens projec
 
 #### Scenario: Interactive targets meet the size floor
 - **WHEN** the audit script scans every reachable control at 1440 px and at 390 px
-- **THEN** no enabled control measures below 40×40 px at 1440 px or below 44×44 px at 390 px, including the task row "More actions" menu button, the project "Open project" link, the Knowledge search input and kind filter, and every Workers history timeline row (RD-01…RD-05)
+- **THEN** no enabled control measures below 40×40 px at 1440 px or below 44×44 px at 390 px (WD-03…WD-14, WD-16)
 
 ### Requirement: Responsive shell with bottom bar
 The app shell SHALL show the DESIGN §06 areas in a text sidebar on wide screens and, on phones (≤720 px), a bottom bar with the first four plus a More sheet, tables becoming cards; every section SHALL stay keyboard reachable from 360 px to 2560 px without page overflow; at 390 px the Workers timeline SHALL stack its labels inside the panel without sideways scrolling and bottom-bar items SHALL keep 8 px edge padding plus the safe-area inset. (DW-022, DW-024; ADR-041, ADR-019).

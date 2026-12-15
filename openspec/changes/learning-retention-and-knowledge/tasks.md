@@ -52,7 +52,7 @@ ADR-019, ADR-020, ADR-041 as implemented).
   learner-owned cadence schedule (off by default, pause/postpone/disable, in-app only);
   verify tests cover AC-32 (disabled = no prompts, no background requests), the
   reading-alone non-trigger and postpone-changes-nothing scenarios
-- [ ] 3.2 Variation serving: authored variation primitives first; any model-generated
+- [x] 3.2 Variation serving: authored variation primitives first; any model-generated
   variation eligible-only and labelled, never generated at assistance level
   `independent`; answering records an ordinary attempt; verify tests cover
   answer-not-replayable and no-call-at-independent with a counting fake model

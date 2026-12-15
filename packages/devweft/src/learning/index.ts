@@ -1843,3 +1843,56 @@ export type {
   PackRegistry,
   CareerPaths,
 } from './career-paths.ts';
+// AI-engineering evidence wiring (learning-ai-engineering tasks 5.1/5.3,
+// DW-026; ADR-026/041; design D6): exercise and Arena records wired into the
+// settled EvidenceStore + R-P06 assessment view as simulated exercise
+// evidence with learner/AI/tool attribution; fixture runs labelled from
+// provenance only — fixture evidence never reads as real provider evidence.
+// The OA-33 inheritance check refuses Group D pack references by name with
+// nothing sent, keeps Group B detect-only, and admits Group A only behind
+// the R-N19 licence gate, through the settled runtime-admission seam.
+export {
+  AI_ENGINEERING_EVIDENCE_ORIGIN_LABEL,
+  AI_ENGINEERING_FIXTURE_LABEL,
+  AI_ENGINEERING_EVIDENCE_TASK_ID_PREFIX,
+  aiEngineeringAttributions,
+  createAiEngineeringEvidence,
+  checkAiEngineeringExercisePack,
+} from './ai-engineering-evidence.ts';
+export type {
+  AiEngineeringEvidenceRefusalReason,
+  AiEngineeringEvidenceOutcome,
+  AiEngineeringEvidencePart,
+  AiEngineeringEvidenceEntry,
+  AiEngineeringEvidenceAssessmentInput,
+  WiredAiEngineeringEvidence,
+  AiEngineeringEvidenceView,
+  RecordClaimEvidenceInput,
+  RecordCodeReviewEvidenceInput,
+  RecordArenaEvidenceInput,
+  AiEngineeringEvidenceOptions,
+  AiEngineeringEvidence,
+  AiEngineeringExercisePackInput,
+  AiEngineeringPackCheckOutcome,
+} from './ai-engineering-evidence.ts';
+// AI-engineering surface presentation (learning-ai-engineering task 5.2,
+// DW-026; EDU-09/EDU-10; AC-28/AC-40; ADR-041; design D2/D3/D6): the
+// canonical surface view-model the Web UI Learn area and the TUI mission
+// view consume — brief completeness with named gaps, claim/code
+// verification state in words, eligibility reasons verbatim, Arena
+// comparison under the standing one-sample label. Pure derivation over the
+// settled records; viewing advances nothing.
+export {
+  AI_ENGINEERING_SURFACE_FIXTURE_LABEL,
+  aiEngineeringBriefView,
+  aiEngineeringSurfaceView,
+  aiEngineeringPlainLines,
+} from './ai-engineering-surface.ts';
+export type {
+  AiEngineeringSurfaceExercise,
+  AiEngineeringSurfaceStop,
+  AiEngineeringBriefView,
+  AiEngineeringVerificationView,
+  AiEngineeringArenaRunView,
+  AiEngineeringSurfaceView,
+} from './ai-engineering-surface.ts';

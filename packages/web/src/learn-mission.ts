@@ -755,6 +755,309 @@ export function nextDebugSurfaceFocus(order: readonly string[], current: string,
   return order[next]!;
 }
 
+/**
+ * AI-engineering exercise surface presentation (learning-ai-engineering
+ * task 5.2, DW-026; EDU-09/EDU-10; AC-28/AC-40; ADR-041; design D2/D3/D6):
+ * the Web mirror of the canonical ai-engineering-surface seam in the
+ * learning package — brief completeness with named gaps derived from the
+ * settled brief elements, claim/code verification state in words,
+ * eligibility reasons verbatim, and the Arena comparison under the standing
+ * one-sample label — rendered inside the existing Learn/mission surface
+ * (no new route family). The web client holds no exercise loader, so the
+ * caller supplies the settled record shapes; this module derives only
+ * presentation. Fixture labels come from each run record's `fixture` flag
+ * (provenance), never from a self-declared label. Viewing advances nothing.
+ */
+
+/** Standing one-sample label carried by every Arena comparison. */
+export const AI_ENGINEERING_ARENA_LABEL = 'one sample on one task; not a benchmark' as const;
+
+/** Standing fixture label for Arena runs over an in-repo fake fixture. */
+export const AI_ENGINEERING_FIXTURE_LABEL = 'fake fixture' as const;
+
+/** Canonical brief elements, in display order (design D2). */
+export const AI_ENGINEERING_BRIEF_ELEMENTS = [
+  'goal', 'filesAllowed', 'permissions', 'spendBound',
+  'acceptanceChecks', 'generationLimits', 'assistanceLevel',
+] as const;
+
+const AIENG_BRIEF_LABELS: Record<string, string> = {
+  goal: 'Goal',
+  filesAllowed: 'Files allowed',
+  permissions: 'Permissions',
+  spendBound: 'Spend bound',
+  acceptanceChecks: 'Acceptance checks',
+  generationLimits: 'Generation limits',
+  assistanceLevel: 'Assistance level',
+};
+
+/** Closed registered-check vocabulary the brief validator admits. */
+const AIENG_REGISTERED_CHECKS: ReadonlySet<string> = new Set([
+  'openspec-valid', 'git-has-commit', 'git-remote-has-commit', 'tests-pass',
+  'file-exists', 'url-responds', 'learner-confirms',
+]);
+
+/** Closed assistance-level vocabulary (mirrors the settled instance modes). */
+const AIENG_ASSISTANCE_LEVELS: ReadonlySet<string> = new Set([
+  'full-guidance', 'practice-with-hints', 'independent', 'assisted',
+]);
+
+/** One settled AI-engineering exercise record as the Learn area presents it. */
+export interface MissionAiEngineeringView {
+  /** Raw constrained-brief input; completeness is derived, naming each gap. */
+  brief?: Record<string, unknown> | null;
+  claim?: {
+    claimText: string;
+    check: string;
+    status: string;
+    /** Closed verdict set; unknown values render verbatim, never guessed. */
+    verdict: string;
+    detail: string;
+  } | null;
+  review?: {
+    verified: boolean;
+    checks: Array<{ check: string; status: string; reason?: string | null }>;
+    detail: string;
+  } | null;
+  candidates?: Array<{ key: string; eligible: boolean; reasons: string[] }> | null;
+  arenaRuns?: Array<{
+    modelKey: string;
+    fixture: boolean;
+    status: string;
+    tests: Array<{ id: string; status: string }>;
+    /** Self-declared label if a caller carries one — never rendered. */
+    fixtureLabel?: string;
+  }> | null;
+  arenaPack?: { id: string; version: string } | null;
+}
+
+export interface AiEngineeringBriefViewModel {
+  complete: boolean;
+  elements: Array<{ element: string; stateLabel: string; detail: string }>;
+  gaps: string[];
+  label: string;
+}
+
+export interface AiEngineeringSurfaceStopView {
+  stopId: string;
+  label: string;
+  textEquivalent: string;
+  keyboardReachable: boolean;
+  stateLabel: string;
+}
+
+export interface AiEngineeringSurfaceViewModel {
+  arenaLabel: typeof AI_ENGINEERING_ARENA_LABEL;
+  reducedMotion: boolean;
+  motionDurationMs: number;
+  focusOrder: string[];
+  stops: AiEngineeringSurfaceStopView[];
+  brief: AiEngineeringBriefViewModel;
+  verification: { claimState: string; claimDetail: string; codeState: string; codeDetail: string };
+  eligibility: Array<{ key: string; eligible: boolean; verdictLabel: string }>;
+  arenaLines: string[];
+  arenaRuns: Array<{ modelKey: string; fixture: boolean; fixtureLabel: string; status: string; tests: Array<{ id: string; status: string }> }>;
+  announce: string;
+  announceStopId: string;
+}
+
+/**
+ * Brief completeness over the settled brief elements (task 5.2): every
+ * canonical element named recorded or missing/invalid, mirroring the
+ * settled `validateConstrainedBrief` field rules so gaps render by name.
+ * Pure over the caller's input; dispatches nothing.
+ */
+function aiEngineeringBriefViewModel(briefInput: Record<string, unknown> | null | undefined): AiEngineeringBriefViewModel {
+  const raw: Record<string, unknown> = briefInput && typeof briefInput === 'object' ? briefInput : {};
+  const present = (v: unknown): boolean => v !== undefined && v !== null;
+  const gapsByElement = new Map<string, string>();
+  const mark = (element: string, detail: string): void => { gapsByElement.set(element, detail); };
+
+  if (!present(raw['goal']) || typeof raw['goal'] !== 'string' || (raw['goal'] as string).trim() === '') {
+    mark('goal', 'goal is required before any worker action');
+  }
+  const files = raw['filesAllowed'];
+  if (!present(files)) mark('filesAllowed', 'filesAllowed is required before any worker action');
+  else if (!Array.isArray(files) || files.length === 0) mark('filesAllowed', 'filesAllowed needs at least one file path');
+  const perms = raw['permissions'];
+  if (!present(perms)) mark('permissions', 'permissions is required before any worker action');
+  else if (!Array.isArray(perms) || perms.length === 0) mark('permissions', 'permissions needs at least one requested permission — name none explicitly to teach the gap, or request the least you need');
+  const spend = raw['spendBound'];
+  if (!present(spend)) mark('spendBound', 'spendBound is required before any worker action');
+  else if (typeof spend !== 'object' || Array.isArray(spend)) mark('spendBound', 'spendBound needs an object: { freeOnly, maxCostMinorUnits? }');
+  else {
+    const bound = spend as Record<string, unknown>;
+    if (bound['freeOnly'] === true) { /* recorded */ }
+    else if (bound['freeOnly'] === false) {
+      const cap = bound['maxCostMinorUnits'];
+      if (typeof cap !== 'number' || !Number.isInteger(cap) || cap <= 0) {
+        mark('spendBound', 'a non-free-only spend bound needs a positive maxCostMinorUnits cap — unbounded spend never validates');
+      }
+    } else mark('spendBound', 'spendBound.freeOnly must be true or false — unknown fails closed');
+  }
+  const checks = raw['acceptanceChecks'];
+  if (!present(checks)) mark('acceptanceChecks', 'acceptanceChecks is required before any worker action');
+  else if (!Array.isArray(checks) || checks.length === 0) mark('acceptanceChecks', 'acceptanceChecks needs at least one registered check');
+  else {
+    for (const entry of checks as unknown[]) {
+      const id = entry && typeof entry === 'object' ? (entry as Record<string, unknown>)['check'] : entry;
+      if (typeof id !== 'string' || !AIENG_REGISTERED_CHECKS.has(id)) {
+        mark('acceptanceChecks', `acceptance check "${String(id)}" is not a registered check`);
+        break;
+      }
+    }
+  }
+  const limits = raw['generationLimits'];
+  if (!present(limits)) mark('generationLimits', 'generationLimits is required before any worker action');
+  else if (typeof limits !== 'object' || Array.isArray(limits)) mark('generationLimits', 'generationLimits needs { maxIterations, maxOutputChars }');
+  else {
+    const lim = limits as Record<string, unknown>;
+    const positive = (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v > 0;
+    if (!positive(lim['maxIterations']) || !positive(lim['maxOutputChars'])) {
+      mark('generationLimits', 'generationLimits needs positive integer maxIterations and maxOutputChars');
+    }
+  }
+  const assistance = raw['assistanceLevel'];
+  if (!present(assistance)) mark('assistanceLevel', 'assistanceLevel is required before any worker action');
+  else if (typeof assistance !== 'string' || !AIENG_ASSISTANCE_LEVELS.has(assistance)) {
+    mark('assistanceLevel', `unknown assistance level "${String(assistance)}"`);
+  }
+
+  const elements = AI_ENGINEERING_BRIEF_ELEMENTS.map((element) => {
+    const detail = gapsByElement.get(element);
+    return {
+      element,
+      stateLabel: detail ? `${AIENG_BRIEF_LABELS[element]} (missing)` : `${AIENG_BRIEF_LABELS[element]} (recorded)`,
+      detail: detail ?? `${AIENG_BRIEF_LABELS[element]} recorded`,
+    };
+  });
+  const gaps = elements.filter((e) => gapsByElement.has(e.element)).map((e) => `${AIENG_BRIEF_LABELS[e.element]}: ${gapsByElement.get(e.element)}`);
+  const complete = gaps.length === 0;
+  return {
+    complete,
+    elements,
+    gaps,
+    label: complete
+      ? 'Brief complete: every element named; dispatchable after review'
+      : `Brief incomplete: ${gaps.length} gap(s) named — nothing is dispatched until each is filled`,
+  };
+}
+
+/**
+ * The settled AI-engineering surface view-model (task 5.2): brief
+ * completeness with named gaps, claim/code verification state in words
+ * (verified only on recorded evidence / host checks; a summary verifies
+ * nothing), eligibility reasons verbatim, and the Arena comparison under
+ * the standing one-sample label with fixture runs labelled from provenance.
+ */
+export function aiEngineeringSurfaceViewModel(
+  exercise: MissionAiEngineeringView,
+  reducedMotion: boolean,
+): AiEngineeringSurfaceViewModel {
+  const brief = aiEngineeringBriefViewModel(exercise?.brief ?? null);
+
+  const claim = exercise?.claim ?? null;
+  const claimState = !claim
+    ? { state: 'Not verified — no claim verdict recorded', detail: 'a claim with no linked evidence verifies nothing' }
+    : claim.verdict === 'refuted'
+      ? { state: `Refuted — check "${claim.check}" recorded ${claim.status}`, detail: claim.detail }
+      : claim.verdict === 'confirmed'
+        ? { state: `Confirmed — check "${claim.check}" recorded ${claim.status}`, detail: claim.detail }
+        : claim.verdict === 'inconclusive'
+          ? { state: 'Inconclusive — not verified', detail: claim.detail }
+          : { state: `Not verified — verdict "${claim.verdict}" as recorded`, detail: claim.detail };
+
+  const review = exercise?.review ?? null;
+  const codeState = !review
+    ? { state: 'Not verified — no AI-code review recorded', detail: 'AI-generated code verifies only on host check results; a confident summary verifies nothing' }
+    : review.verified === true
+      ? { state: 'Verified — host checks passed', detail: review.detail }
+      : (() => {
+          const failing = (review.checks ?? []).filter((c) => c.status !== 'passed');
+          const names = failing.map((c) => `${c.check} ${c.status}`).join('; ');
+          return {
+            state: names ? `Not verified — ${names}` : 'Not verified — no host check outcome recorded',
+            detail: review.detail,
+          };
+        })();
+
+  const eligibility = (exercise?.candidates ?? []).map((c) => ({
+    key: c.key,
+    eligible: c.eligible === true,
+    verdictLabel: c.eligible === true ? 'eligible' : `ineligible: ${(c.reasons ?? []).join(', ')}`,
+  }));
+
+  const arenaRuns = (exercise?.arenaRuns ?? []).map((run) => ({
+    modelKey: run.modelKey,
+    fixture: run.fixture === true,
+    fixtureLabel: run.fixture === true ? AI_ENGINEERING_FIXTURE_LABEL : '',
+    status: run.status,
+    tests: (run.tests ?? []).map((t) => ({ id: t.id, status: t.status })),
+  }));
+  const arenaLines: string[] = [];
+  if (arenaRuns.length > 0) {
+    const pack = exercise?.arenaPack;
+    arenaLines.push(
+      `Model Arena — ${AI_ENGINEERING_ARENA_LABEL}.` +
+      (pack ? ` Pinned pack ${pack.id}@${pack.version};` : '') +
+      ' no ranking, no winner.',
+    );
+    for (const run of arenaRuns) {
+      const fixture = run.fixture ? ` (${AI_ENGINEERING_FIXTURE_LABEL})` : '';
+      arenaLines.push(`- ${run.modelKey}${fixture} — ${run.status}; ${run.tests.map((t) => `${t.id} ${t.status}`).join(', ') || 'no tests judged'}`);
+    }
+    arenaLines.push('One sample is never a benchmark: repeated runs would be separate labelled samples, never aggregated statistics.');
+  }
+
+  const stops: AiEngineeringSurfaceStopView[] = [];
+  const stop = (stopId: string, label: string, textEquivalent: string, stateLabel: string): void => {
+    stops.push({ stopId, label, textEquivalent, keyboardReachable: true, stateLabel });
+  };
+  stop('brief', 'Constrained brief', `Brief completeness: ${brief.label}. ${brief.elements.map((e) => e.stateLabel).join('; ')}.`, brief.complete ? 'Brief complete' : 'Brief incomplete — gaps named');
+  stop('claim-verification', 'Claim verification', `Fabricated-claim check: ${claimState.state}. ${claimState.detail}`, claimState.state);
+  stop('code-verification', 'AI-code verification', `AI-code review: ${codeState.state}. ${codeState.detail}`, codeState.state);
+  stop(
+    'eligibility', 'Model eligibility',
+    eligibility.length > 0
+      ? `Eligibility verdicts (catalogue reasons verbatim): ${eligibility.map((e) => `${e.key} ${e.verdictLabel}`).join('; ')}.`
+      : 'No model-choice candidates recorded.',
+    eligibility.some((e) => e.eligible) ? 'Some models eligible' : 'No eligible model recorded',
+  );
+  stop(
+    'arena', 'Model Arena comparison',
+    arenaLines.length > 0 ? arenaLines.join(' ') : `Model Arena — ${AI_ENGINEERING_ARENA_LABEL}. No Arena report recorded.`,
+    arenaRuns.length > 0 ? `${AI_ENGINEERING_ARENA_LABEL} — no winner declared` : 'No Arena report recorded',
+  );
+
+  const announce = [
+    `AI engineering exercise: ${brief.label}.`,
+    `Claim: ${claimState.state}.`,
+    `AI code: ${codeState.state}.`,
+    eligibility.length > 0
+      ? `Eligibility: ${eligibility.map((e) => `${e.key} ${e.verdictLabel}`).join('; ')}.`
+      : 'Eligibility: no candidates recorded.',
+    arenaRuns.length > 0
+      ? `Arena: ${AI_ENGINEERING_ARENA_LABEL}; fixture runs labelled ${AI_ENGINEERING_FIXTURE_LABEL} where flagged; no winner declared.`
+      : 'Arena: no report recorded.',
+    'Fixture evidence never reads as real provider evidence.',
+  ].join(' ');
+
+  return {
+    arenaLabel: AI_ENGINEERING_ARENA_LABEL,
+    reducedMotion: reducedMotion === true,
+    motionDurationMs: reducedMotion === true ? 0 : 240,
+    focusOrder: stops.map((s) => s.stopId),
+    stops,
+    brief,
+    verification: { claimState: claimState.state, claimDetail: claimState.detail, codeState: codeState.state, codeDetail: codeState.detail },
+    eligibility,
+    arenaLines,
+    arenaRuns,
+    announce,
+    announceStopId: 'arena',
+  };
+}
+
 export function classifyMissionOutcome(
   result: ApiResult<MissionProgressSnapshotView>,
   _context: string,

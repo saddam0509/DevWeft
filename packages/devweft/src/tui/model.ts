@@ -7145,3 +7145,214 @@ export function learnFailureLabPlainLines(
   }
   return out.map((line) => sanitize(line).slice(0, 400));
 }
+
+/**
+ * AI-engineering exercise surface (learning-ai-engineering task 5.2,
+ * DW-026; ADR-020/041): the TUI mirror of the canonical
+ * ai-engineering-surface seam the Web Learn view consumes — the SAME brief
+ * completeness (named gaps), claim/code verification state in words,
+ * eligibility reasons verbatim, and Arena comparison under the standing
+ * one-sample label. Fixture labels come from each run record's `fixture`
+ * flag (provenance only — a forged record label never renders); a
+ * confident summary never verifies. Pure presentation over a settled
+ * exercise record shape: it steps nothing, calls no model and fetches
+ * nothing. Bounded + sanitised like every Learn-mission row.
+ */
+export interface TuiAiEngineeringExercise {
+  brief?: Record<string, unknown> | null;
+  claim?: {
+    claimText: string;
+    check: string;
+    status: string;
+    verdict: string;
+    detail: string;
+  } | null;
+  review?: {
+    verified: boolean;
+    checks: Array<{ check: string; status: string; reason?: string | null }>;
+    detail: string;
+  } | null;
+  candidates?: Array<{ key: string; eligible: boolean; reasons: string[] }> | null;
+  arenaRuns?: Array<{
+    modelKey: string;
+    fixture: boolean;
+    status: string;
+    tests: Array<{ id: string; status: string }>;
+    /** Self-declared label if a caller carries one — never rendered. */
+    fixtureLabel?: string;
+  }> | null;
+  arenaPack?: { id: string; version: string } | null;
+}
+
+const TUI_AIENG_ARENA_LABEL = 'one sample on one task; not a benchmark';
+const TUI_AIENG_FIXTURE_LABEL = 'fake fixture';
+
+const TUI_AIENG_BRIEF_LABELS: Record<string, string> = {
+  goal: 'Goal',
+  filesAllowed: 'Files allowed',
+  permissions: 'Permissions',
+  spendBound: 'Spend bound',
+  acceptanceChecks: 'Acceptance checks',
+  generationLimits: 'Generation limits',
+  assistanceLevel: 'Assistance level',
+};
+
+const TUI_AIENG_BRIEF_ELEMENTS = Object.keys(TUI_AIENG_BRIEF_LABELS);
+
+const TUI_AIENG_REGISTERED_CHECKS: ReadonlySet<string> = new Set([
+  'openspec-valid', 'git-has-commit', 'git-remote-has-commit', 'tests-pass',
+  'file-exists', 'url-responds', 'learner-confirms',
+]);
+
+const TUI_AIENG_ASSISTANCE_LEVELS: ReadonlySet<string> = new Set([
+  'full-guidance', 'practice-with-hints', 'independent', 'assisted',
+]);
+
+function tuiAiengBriefGaps(
+  briefInput: Record<string, unknown> | null | undefined,
+  clean: (v: unknown) => string,
+): string[] {
+  const raw: Record<string, unknown> = briefInput && typeof briefInput === 'object' ? briefInput : {};
+  const present = (v: unknown): boolean => v !== undefined && v !== null;
+  const gaps = new Map<string, string>();
+  const mark = (element: string, detail: string): void => { gaps.set(element, detail); };
+
+  if (!present(raw['goal']) || typeof raw['goal'] !== 'string' || (raw['goal'] as string).trim() === '') {
+    mark('goal', 'goal is required before any worker action');
+  }
+  const files = raw['filesAllowed'];
+  if (!present(files)) mark('filesAllowed', 'filesAllowed is required before any worker action');
+  else if (!Array.isArray(files) || files.length === 0) mark('filesAllowed', 'filesAllowed needs at least one file path');
+  const perms = raw['permissions'];
+  if (!present(perms)) mark('permissions', 'permissions is required before any worker action');
+  else if (!Array.isArray(perms) || perms.length === 0) mark('permissions', 'permissions needs at least one requested permission — name none explicitly to teach the gap, or request the least you need');
+  const spend = raw['spendBound'];
+  if (!present(spend)) mark('spendBound', 'spendBound is required before any worker action');
+  else if (typeof spend !== 'object' || Array.isArray(spend)) mark('spendBound', 'spendBound needs an object: { freeOnly, maxCostMinorUnits? }');
+  else {
+    const bound = spend as Record<string, unknown>;
+    if (bound['freeOnly'] === true) { /* recorded */ }
+    else if (bound['freeOnly'] === false) {
+      const cap = bound['maxCostMinorUnits'];
+      if (typeof cap !== 'number' || !Number.isInteger(cap) || cap <= 0) {
+        mark('spendBound', 'a non-free-only spend bound needs a positive maxCostMinorUnits cap — unbounded spend never validates');
+      }
+    } else mark('spendBound', 'spendBound.freeOnly must be true or false — unknown fails closed');
+  }
+  const checks = raw['acceptanceChecks'];
+  if (!present(checks)) mark('acceptanceChecks', 'acceptanceChecks is required before any worker action');
+  else if (!Array.isArray(checks) || checks.length === 0) mark('acceptanceChecks', 'acceptanceChecks needs at least one registered check');
+  else {
+    for (const entry of checks as unknown[]) {
+      const id = entry && typeof entry === 'object' ? (entry as Record<string, unknown>)['check'] : entry;
+      if (typeof id !== 'string' || !TUI_AIENG_REGISTERED_CHECKS.has(id)) {
+        mark('acceptanceChecks', `acceptance check "${clean(id)}" is not a registered check`);
+        break;
+      }
+    }
+  }
+  const limits = raw['generationLimits'];
+  if (!present(limits)) mark('generationLimits', 'generationLimits is required before any worker action');
+  else if (typeof limits !== 'object' || Array.isArray(limits)) mark('generationLimits', 'generationLimits needs { maxIterations, maxOutputChars }');
+  else {
+    const lim = limits as Record<string, unknown>;
+    const positive = (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v > 0;
+    if (!positive(lim['maxIterations']) || !positive(lim['maxOutputChars'])) {
+      mark('generationLimits', 'generationLimits needs positive integer maxIterations and maxOutputChars');
+    }
+  }
+  const assistance = raw['assistanceLevel'];
+  if (!present(assistance)) mark('assistanceLevel', 'assistanceLevel is required before any worker action');
+  else if (typeof assistance !== 'string' || !TUI_AIENG_ASSISTANCE_LEVELS.has(assistance)) {
+    mark('assistanceLevel', `unknown assistance level "${clean(assistance)}"`);
+  }
+
+  return TUI_AIENG_BRIEF_ELEMENTS
+    .filter((element) => gaps.has(element))
+    .map((element) => `${TUI_AIENG_BRIEF_LABELS[element]}: ${gaps.get(element)}`);
+}
+
+/**
+ * Plain (non-TTY) AI-engineering lines (task 5.2): the header names brief
+ * completeness with each gap named, claim/code verification state reads in
+ * words, eligibility reasons render verbatim, and the Arena comparison
+ * carries the standing one-sample label with fixture runs labelled from
+ * provenance. No ANSI.
+ */
+export function learnAiEngineeringPlainLines(
+  exercise: TuiAiEngineeringExercise,
+  _options?: { reducedMotion?: boolean | undefined },
+): string[] {
+  const clean = (v: unknown): string => sanitize(String(v)).replace(/\s+/g, ' ').trim().slice(0, 400);
+  const gaps = tuiAiengBriefGaps(exercise?.brief ?? null, clean);
+  const briefComplete = gaps.length === 0;
+  const briefLabel = briefComplete
+    ? 'Brief complete: every element named; dispatchable after review'
+    : `Brief incomplete: ${gaps.length} gap(s) named — nothing is dispatched until each is filled`;
+
+  const claim = exercise?.claim ?? null;
+  const claimState = !claim
+    ? { state: 'Not verified — no claim verdict recorded', detail: 'a claim with no linked evidence verifies nothing' }
+    : claim.verdict === 'refuted'
+      ? { state: `Refuted — check "${clean(claim.check)}" recorded ${clean(claim.status)}`, detail: clean(claim.detail) }
+      : claim.verdict === 'confirmed'
+        ? { state: `Confirmed — check "${clean(claim.check)}" recorded ${clean(claim.status)}`, detail: clean(claim.detail) }
+        : claim.verdict === 'inconclusive'
+          ? { state: 'Inconclusive — not verified', detail: clean(claim.detail) }
+          : { state: `Not verified — verdict "${clean(claim.verdict)}" as recorded`, detail: clean(claim.detail) };
+
+  const review = exercise?.review ?? null;
+  const codeState = !review
+    ? { state: 'Not verified — no AI-code review recorded', detail: 'AI-generated code verifies only on host check results; a confident summary verifies nothing' }
+    : review.verified === true
+      ? { state: 'Verified — host checks passed', detail: clean(review.detail) }
+      : (() => {
+          const failing = (review.checks ?? []).filter((c) => c.status !== 'passed');
+          const names = failing.map((c) => `${clean(c.check)} ${clean(c.status)}`).join('; ');
+          return {
+            state: names ? `Not verified — ${names}` : 'Not verified — no host check outcome recorded',
+            detail: clean(review.detail),
+          };
+        })();
+
+  const eligibility = (exercise?.candidates ?? []).map((c) => ({
+    key: clean(c.key),
+    verdictLabel: c.eligible === true ? 'eligible' : `ineligible: ${(c.reasons ?? []).map(clean).join(', ')}`,
+  }));
+
+  const arenaRuns = (exercise?.arenaRuns ?? []).map((run) => ({
+    modelKey: clean(run.modelKey),
+    fixture: run.fixture === true,
+    status: clean(run.status),
+    tests: (run.tests ?? []).map((t) => ({ id: clean(t.id), status: clean(t.status) })),
+  }));
+
+  const out: string[] = [`▸ AI engineering — ${briefLabel}`];
+  if (!briefComplete) {
+    out.push(`brief gaps: ${gaps.join('; ')}`);
+  }
+  out.push(`· claim-verification: Fabricated-claim check: ${claimState.state}. ${claimState.detail} [${claimState.state}]`);
+  out.push(`· code-verification: AI-code review: ${codeState.state}. ${codeState.detail} [${codeState.state}]`);
+  out.push(
+    eligibility.length > 0
+      ? `· eligibility: Eligibility verdicts (catalogue reasons verbatim): ${eligibility.map((e) => `${e.key} ${e.verdictLabel}`).join('; ')}.`
+      : '· eligibility: No model-choice candidates recorded.',
+  );
+  if (arenaRuns.length > 0) {
+    const pack = exercise?.arenaPack;
+    out.push(
+      `· arena: Model Arena — ${TUI_AIENG_ARENA_LABEL}.` +
+      (pack ? ` Pinned pack ${clean(pack.id)}@${clean(pack.version)};` : '') +
+      ' no ranking, no winner declared.',
+    );
+    for (const run of arenaRuns) {
+      const fixture = run.fixture ? ` (${TUI_AIENG_FIXTURE_LABEL})` : '';
+      out.push(`  - ${run.modelKey}${fixture} — ${run.status}; ${run.tests.map((t) => `${t.id} ${t.status}`).join(', ') || 'no tests judged'}`);
+    }
+    out.push('  - One sample is never a benchmark: repeated runs would be separate labelled samples, never aggregated statistics.');
+  } else {
+    out.push(`· arena: Model Arena — ${TUI_AIENG_ARENA_LABEL}. No Arena report recorded.`);
+  }
+  out.push('note: fixture evidence never reads as real provider evidence');
+  return out.map((line) => sanitize(line).slice(0, 400));
+}

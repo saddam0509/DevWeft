@@ -37,11 +37,11 @@ ADR-026, ADR-028, ADR-033, ADR-035, ADR-041.
 
 ## 2. Delegation, claims and review exercises (implementation, after `learning-primitives-and-progress`)
 
-- [ ] 2.1 Constrained-brief validation over the instance surface: goal, files allowed,
+- [x] 2.1 Constrained-brief validation over the instance surface: goal, files allowed,
   permissions, spend bound, acceptance check required before any worker action; incomplete
   briefs shown with named gaps and never dispatched; verify unit tests cover the
   dispatchable brief and the bare-instruction refusal
-- [ ] 2.2 Fabricated-claim and AI-code-review exercises: seeded refutable claim verified
+- [x] 2.2 Fabricated-claim and AI-code-review exercises: seeded refutable claim verified
   only by linked evidence; AI code verified only by host `checkResult()` outcomes with
   learner/AI/tool attribution (R-P06); verify the claim-refutation scenario and the
   confident-code-with-failing-checks refusal

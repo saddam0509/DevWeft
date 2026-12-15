@@ -17,6 +17,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Text, render, useApp, useInput, usePaste, useWindowSize } from 'ink';
 import type { Instance } from 'ink';
+import { BUILT_IN_MERMAID, companionLabel, listDesignCompanions } from '../companions/index.ts';
 import {
   TUI_WINDOW,
   appendEvents,
@@ -32,6 +33,11 @@ import {
   insertPaste,
   layoutForCols,
   movePalette,
+  cancelCompanionsPicker,
+  companionsSelection,
+  moveCompanionsPicker,
+  setCompanionRows,
+  setCompanionsOpen,
   moveTaskSelection,
   noteDisconnected,
   openDetail,
@@ -231,6 +237,20 @@ export interface TuiSettingsSource {
   getSettings(): Promise<{ configPath: string; dataPath: string } | null>;
 }
 
+/**
+ * Design-companions seam (palette `companions`, design-companions task
+ * 4.2, R-P01k; DW-025; ADR-021, ADR-028): the catalogue rows the picker
+ * lists with each companion's read-only probe verdict. The model
+ * sanitises and bounds whatever arrives (`setCompanionRows`); this seam
+ * only fetches. Licence and the honest cost label come from the
+ * catalogue (`listDesignCompanions`); status comes from the probes
+ * (`found` / `not-found` / `unknown` with evidence). No launch, install
+ * or download happens here — detect/list never launch (task 3.1).
+ */
+export interface TuiCompanionsSource {
+  listCompanions(): Promise<readonly import('./model.ts').TuiCompanionRow[]>;
+}
+
 /** Approval mutation seam: exactly one request per confirmed approval. */
 export interface TuiApprover {
   approve(item: TuiApprovalItem): Promise<{ ok: boolean; message?: string }>;
@@ -308,6 +328,13 @@ export interface TuiAppProps {
   setup?: TuiSetupSource | undefined;
   /** Settings seam (palette `settings`, R-U05b): absent ⇒ paths read `--`. */
   settings?: TuiSettingsSource | undefined;
+  /** Design-companions seam (palette `companions`, design-companions
+   * task 4.2, R-P01k; DW-025; ADR-021): catalogue rows (licence +
+   * honest label) plus the read-only probe verdict per companion.
+   * Absent ⇒ the picker lists the bundled catalogue rows with honest
+   * `unknown` status (licence from the catalogue, never a fabricated
+   * `found`); the palette action stays listed either way. */
+  companions?: TuiCompanionsSource | undefined;
   /** Global-search seam (4.3/D7, R-U01b): absent ⇒ `/` reports search unavailable. */
   search?: TuiSearchSource | undefined;
   /** OpenSpec changes seam (R-U03): absent ⇒ left pane + picker use unwired state. */
@@ -329,6 +356,29 @@ export interface TuiAppProps {
   version?: string | undefined;
   /** Task-list poll interval while connected (CORRECTION 3 item 2, ms; default 5000). */
   pollMs?: number | undefined;
+}
+
+/**
+ * Bundled-catalogue companion rows for the palette picker (task 4.2,
+ * R-P01k): licence + honest label from the companions catalogue
+ * (`listDesignCompanions` through the companions port), status
+ * `unknown` — no probe ran in this process, so no `found` is claimed.
+ * The built-in Mermaid row follows (always available). Used when no
+ * companions seam is wired or it fails/returns nothing.
+ */
+export function companionRowsFromCatalogue(): readonly import('./model.ts').TuiCompanionRow[] {
+  return [
+    ...listDesignCompanions().map((view) => ({
+      id: view.id,
+      name: view.name,
+      licence: view.licence,
+      label: view.label,
+      isDefault: view.isDefault,
+      builtIn: view.builtIn,
+      status: 'unknown' as const,
+    })),
+    { id: BUILT_IN_MERMAID.id, name: BUILT_IN_MERMAID.name, licence: BUILT_IN_MERMAID.licence, label: companionLabel(BUILT_IN_MERMAID), isDefault: false, builtIn: true, status: 'found' as const },
+  ];
 }
 
 export function dashboardRowsFromUnknown(value: unknown): { agents: TuiAgentRow[]; providers: TuiProviderRow[]; runs: TuiRunsReading | null; architects: TuiArchitectRow[]; overview: TuiOverview | null; taskCounts: import('./model.ts').TuiTaskCounts | null } | null {
@@ -762,6 +812,26 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
     setState((s) => insertPaste(s, text));
   });
 
+  // design-companions task 4.2 (R-P01k): seed the companions rows the
+  // palette picker lists. With a seam, the rows are the catalogue +
+  // probe verdicts it returns; without one (or on failure) the bundled
+  // catalogue rows are seeded with honest `unknown` status — licence
+  // from the catalogue, never a fabricated `found`.
+  useEffect(() => {
+    let live = true;
+    const fallback = (): readonly import('./model.ts').TuiCompanionRow[] =>
+      companionRowsFromCatalogue();
+    if (!props.companions) {
+      setState((s) => setCompanionRows(s, fallback()));
+      return;
+    }
+    void props.companions.listCompanions().then(
+      (rows) => { if (live) setState((s) => setCompanionRows(s, rows.length > 0 ? rows : fallback())); },
+      () => { if (live) setState((s) => setCompanionRows(s, fallback())); },
+    );
+    return () => { live = false; };
+  }, [props.companions]);
+
   // R-N11 (D-9): seed the palette project-picker choices from the
   // projects seam (the same list the all-projects board loads), so
   // `switch-project` is listed only when it can actually switch.
@@ -780,6 +850,29 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
 
   useInput((input, key) => {
     const current = stateRef.current;
+    // design-companions task 4.2 (R-P01k): the companions picker owns
+    // the keyboard while open (it opened from the palette, deepest
+    // overlay). Enter shows the selected companion in the status line
+    // — name, status, licence — and launches nothing (launch stays on
+    // the explicit `companions launch` command / task 3.1 route).
+    if (current.companionsOpen) {
+      if (key.escape === true) {
+        setState((s) => cancelCompanionsPicker(s));
+      } else if (key.upArrow === true || input === 'k') {
+        setState((s) => moveCompanionsPicker(s, -1));
+      } else if (key.downArrow === true || input === 'j') {
+        setState((s) => moveCompanionsPicker(s, 1));
+      } else if (key.return === true) {
+        const row = companionsSelection(current);
+        setState((s) => {
+          const closed = cancelCompanionsPicker(s);
+          return row === null
+            ? closed
+            : recordApprovalOutcome(closed, `${row.name} — ${row.builtIn ? 'built-in' : row.status === 'found' ? 'found' : row.status === 'not-found' ? 'not found' : 'unknown'} · ${row.label !== '' ? row.label : row.licence}${row.isDefault ? ' (default)' : ''}`);
+        });
+      }
+      return;
+    }
     // R-N11 (D-9): the project picker owns the keyboard while open.
     if (current.projectPickerOpen) {
       if (key.escape === true) {
@@ -958,6 +1051,13 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           // R-N11 (D-9): open the project picker (listed only when ≥2
           // projects are known); never a silent close.
           setState((s) => setProjectPickerOpen(setPaletteOpen(s, false), true));
+        } else if (name === 'companions') {
+          // design-companions task 4.2 (R-P01k): open the companions
+          // picker — catalogue rows with licence + probe status. The
+          // rows were seeded on mount (see the companions effect);
+          // without a seam the bundled catalogue rows (status
+          // `unknown`) are seeded there, so this never silently no-ops.
+          setState((s) => setCompanionsOpen(setPaletteOpen(s, false), true));
         } else {
           setState((s) => setPaletteOpen(s, false));
         }
@@ -1089,6 +1189,7 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       reviewEligible: current.tasks.some((t) => t.status === 'awaiting-review'),
       confirmingReview: current.confirming !== null && current.confirming.command === 'review',
       projectPickerOpen: current.projectPickerOpen,
+      companionsOpen: current.companionsOpen,
       searchOpen: current.searchOpen,
       searching: current.searching,
       newTaskOpen: current.newTaskOpen,
@@ -1241,6 +1342,25 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
       case 'project-pick-cancel':
         setState((s) => cancelProjectPicker(s));
         break;
+      case 'companion-pick-open':
+        setState((s) => setCompanionsOpen(s, true));
+        break;
+      case 'companion-pick-move':
+        setState((s) => moveCompanionsPicker(s, action.delta));
+        break;
+      case 'companion-pick-choose': {
+        const row = companionsSelection(current);
+        setState((s) => {
+          const closed = cancelCompanionsPicker(s);
+          return row === null
+            ? closed
+            : recordApprovalOutcome(closed, `${row.name} — ${row.builtIn ? 'built-in' : row.status === 'found' ? 'found' : row.status === 'not-found' ? 'not found' : 'unknown'} · ${row.label !== '' ? row.label : row.licence}${row.isDefault ? ' (default)' : ''}`);
+        });
+        break;
+      }
+      case 'companion-pick-cancel':
+        setState((s) => cancelCompanionsPicker(s));
+        break;
       case 'tree-group':
         setState((s) => setTreeOpen(s, action.group, !action.collapsed));
         break;
@@ -1331,6 +1451,10 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
           }
         } else if (action.name === 'search') {
           setState((s) => setSearching(s, true));
+        } else if (action.name === 'companions') {
+          // design-companions task 4.2 (R-P01k): palette-action path —
+          // open the picker (rows seeded on mount; never a silent close).
+          setState((s) => setCompanionsOpen(s, true));
         } else if (intent.kind === 'mutating') {
           setState((s) => setPaletteOpen(s, false));
         }

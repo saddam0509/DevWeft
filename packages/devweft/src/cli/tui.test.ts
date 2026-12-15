@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
-import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runTaskDiff, runTuiSettings, runLifecycleCommand, lifecycleCommandBody } from './tui.ts';
+import { runTuiCommand, listProjectIds, loadAllProjectTasks, loadProjectTasks, runTuiCommandBody, runTaskDiff, runTuiSettings, runTuiCompanions, runLifecycleCommand, lifecycleCommandBody } from './tui.ts';
 import type { TuiApiClient } from './tui.ts';
 import type { CliIo } from './index.ts';
 import type { ClientOutcome } from './client.ts';
@@ -441,6 +441,29 @@ test('R-N11 D-8: runTuiSettings projects the doctor paths', async () => {
   assert.deepEqual(await runTuiSettings(client), { configPath: '/home/x/.config/devweft', dataPath: '/home/x/.local/share/devweft' });
   const refused = commandClient(() => ({ ok: false, exitCode: 1, message: 'boom' }));
   assert.equal(await runTuiSettings(refused), null);
+});
+
+test('design-companions 4.2: runTuiCompanions projects catalogue licence + probe status', async () => {
+  const views = [
+    { id: 'opendesign', name: 'OpenDesign', licence: 'Apache-2.0', costClass: 'free-local', role: 'screens', isDefault: true, mayBePaid: false, label: 'Apache-2.0', builtIn: false },
+    { id: 'pencil', name: 'Pencil.dev', licence: 'Proprietary', costClass: 'unknown', role: 'canvas', isDefault: false, mayBePaid: true, label: 'proprietary · may be paid', builtIn: false },
+  ];
+  const client = commandClient((method, path) => {
+    assert.equal(method, 'GET');
+    if (path.startsWith('/v1/design-companions?')) return { ok: true, value: views };
+    if (path === '/v1/design-companions/opendesign/detect') return { ok: true, value: { companionId: 'opendesign', verdict: 'found', evidence: [] } };
+    return { ok: false, exitCode: 1, message: 'boom' };
+  });
+  const rows = await runTuiCompanions(client);
+  assert.equal(rows.length, 3, 'two catalogue rows + built-in Mermaid');
+  assert.deepEqual(rows[0], { id: 'opendesign', name: 'OpenDesign', licence: 'Apache-2.0', label: 'Apache-2.0', isDefault: true, builtIn: false, status: 'found' });
+  // A refused detect degrades that row to honest unknown — never found.
+  assert.equal(rows[1]?.status, 'unknown', 'refused probe reads unknown');
+  assert.equal(rows[1]?.label, 'proprietary · may be paid');
+  assert.deepEqual(rows[2], { id: 'mermaid', name: 'Mermaid', licence: 'MIT', label: 'MIT', isDefault: false, builtIn: true, status: 'found' });
+  assert.ok(!client.calls.some((c) => c.method !== 'GET'), 'detect flows issue GET only — never launch');
+  const refused = commandClient(() => ({ ok: false, exitCode: 1, message: 'boom' }));
+  assert.deepEqual(await runTuiCompanions(refused), [], 'unwired catalogue route ⇒ no rows (app falls back to bundled rows)');
 });
 
 test('approver sends one local review-pass command, never approve-merge (m12-review-workflow)', async () => {

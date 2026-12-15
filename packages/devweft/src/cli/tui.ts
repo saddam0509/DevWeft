@@ -26,7 +26,9 @@ import type { ClientOutcome } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import { VERSION } from '../index.ts';
-import type { TuiApprovalItem, TuiMachineReading, TuiSetupStep, TuiTaskRow } from '../tui/pure.ts';
+import type { TuiApprovalItem, TuiCompanionRow, TuiMachineReading, TuiSetupStep, TuiTaskRow } from '../tui/pure.ts';
+import { BUILT_IN_MERMAID, companionLabel } from '../companions/index.ts';
+import type { CompanionDetection, CompanionView } from '../companions/index.ts';
 import { colorDepthFromEnv, parseReviewDiff, reducedMotionFromEnv, wizardLine, wizardStepsToTuiState } from '../tui/pure.ts';
 
 /**
@@ -317,6 +319,50 @@ export async function runTuiSettings(
   const dataPath = res.value.paths?.data;
   if (typeof configPath !== 'string' || configPath === '' || typeof dataPath !== 'string' || dataPath === '') return null;
   return { configPath, dataPath };
+}
+
+/**
+ * design-companions task 4.2 (R-P01k; DW-025; ADR-021): the palette
+ * `companions` rows over the existing loopback read routes —
+ * `GET /v1/design-companions` (catalogue views: licence + honest
+ * label) and one `GET /v1/design-companions/:id/detect` per companion
+ * (read-only probe verdict). Detect/list never launch anything
+ * (task 3.1). A refusal, failure or malformed answer degrades that
+ * companion's row to honest `unknown` — never a fabricated `found`.
+ * The built-in Mermaid row follows the catalogue rows (always
+ * available, no probe).
+ */
+export async function runTuiCompanions(client: TuiApiClient): Promise<readonly TuiCompanionRow[]> {
+  const catalogue = await client.request<CompanionView[]>('GET', '/v1/design-companions?limit=60&offset=0');
+  if (!catalogue.ok || !Array.isArray(catalogue.value)) return [];
+  const rows: TuiCompanionRow[] = [];
+  for (const view of catalogue.value) {
+    if (view === null || typeof view !== 'object' || typeof view.id !== 'string' || view.id === '') continue;
+    const detected = await client.request<CompanionDetection>('GET', `/v1/design-companions/${encodeURIComponent(view.id)}/detect`);
+    const status: TuiCompanionRow['status'] =
+      detected.ok && (detected.value.verdict === 'found' || detected.value.verdict === 'not-found' || detected.value.verdict === 'unknown')
+        ? detected.value.verdict
+        : 'unknown';
+    rows.push({
+      id: view.id,
+      name: typeof view.name === 'string' ? view.name : view.id,
+      licence: typeof view.licence === 'string' ? view.licence : '',
+      label: typeof view.label === 'string' && view.label !== '' ? view.label : typeof view.licence === 'string' ? view.licence : '',
+      isDefault: view.isDefault === true,
+      builtIn: view.builtIn === true,
+      status,
+    });
+  }
+  rows.push({
+    id: BUILT_IN_MERMAID.id,
+    name: BUILT_IN_MERMAID.name,
+    licence: BUILT_IN_MERMAID.licence,
+    label: companionLabel(BUILT_IN_MERMAID),
+    isDefault: false,
+    builtIn: true,
+    status: 'found',
+  });
+  return rows;
 }
 
 export interface TuiCommandOptions {
@@ -816,6 +862,15 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
       // (real config/data paths instead of permanent `--`).
       settings: {
         getSettings: async () => runTuiSettings(client),
+      },
+      // design-companions task 4.2 (R-P01k; DW-025; ADR-021): palette
+      // `companions` rows — catalogue licence/label plus the read-only
+      // probe verdict per companion over the loopback read routes
+      // (`GET /v1/design-companions`, `.../:id/detect`). Detection never
+      // launches anything (task 3.1); a failing/unwired route degrades
+      // its row to honest `unknown`, never a fabricated `found`.
+      companions: {
+        listCompanions: async () => runTuiCompanions(client),
       },
       // R-I05: GET /v1/tasks/<id>/conversation and POST .../notes through the
       // same client seam as the commands above.

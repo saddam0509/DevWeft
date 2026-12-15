@@ -25,5 +25,5 @@
 ## 4. Surfaces
 
 - [ ] 4.1 Web UI: Design companions panel under Knowledge (screenshots 1440 dark/light, 390)
-- [ ] 4.2 TUI: companions in the palette with status and licence
+- [x] 4.2 TUI: companions in the palette with status and licence — R-P01k: `companions` palette action (`Design companions`) opens a keyboard picker (`↑↓`/`k`/`j`, Enter, Esc) listing each catalogue companion with its licence/honest label (`Apache-2.0`, `proprietary · may be paid`, …) and probe status (`found` / `not found` / `unknown`, `built-in` for Mermaid); rows seeded from the loopback read routes (`GET /v1/design-companions` + per-id `detect`, read-only — never launches) via the new `companions` seam in `cli/tui.ts`, falling back to the bundled catalogue rows at `unknown` when unwired/failing (never a fabricated `found`). Pure model in `tui/model.ts` (`setCompanionRows` sanitises/bounds rows), Ink wiring in `tui/app.ts`; Enter shows the selected companion in the status line without launching. Tests: `tui/companions-palette.test.ts` (7 cases), `cli/tui.test.ts` companions cases.
 - [x] 4.3 `openspec validate design-companions --strict`; `npm run check` (R-P01d: the API read surface below is done; §3 launch/MCP/evidence and §4.1/4.2 panels remain open)

@@ -621,6 +621,14 @@ export type TuiAction =
   | { type: 'project-pick-move'; delta: number }
   | { type: 'project-pick-choose' }
   | { type: 'project-pick-cancel' }
+  // design-companions task 4.2 (R-P01k): companions picker
+  // open/move/choose/cancel (palette `companions`). Same split as the
+  // project picker: the renderer owns the catalogue/probe fetch; the
+  // model owns the selection and the sanitised rows.
+  | { type: 'companion-pick-open' }
+  | { type: 'companion-pick-move'; delta: number }
+  | { type: 'companion-pick-choose' }
+  | { type: 'companion-pick-cancel' }
   // tui-mission-control-v2 (D6): `/` global search, `f` filter, `n`
   // new-task change picker, Enter focus/steer step-back, and the
   // 120–159 right-pane / ≥160 tree `T` toggle.
@@ -654,6 +662,7 @@ export type PaletteActionName =
   | 'search'
   | 'setup'
   | 'settings'
+  | 'companions'
   | 'quit';
 
 /** Server `taskCounts`: per-status totals the KPI strip derives its
@@ -867,8 +876,11 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; companionsOpen?: boolean | undefined; searchOpen?: boolean | undefined; searching?: boolean | undefined; newTaskOpen?: boolean | undefined; mcCols?: number | undefined; taskFocused?: boolean | undefined; historyFocused?: boolean | undefined }): TuiAction {
   if (key.escape === true) {
+    // design-companions task 4.2: the companions picker closes first
+    // (it opens from the palette, so it is the deepest overlay).
+    if (mc?.companionsOpen) return { type: 'companion-pick-cancel' };
     // R-N11 (D-9): the project picker closes before anything else.
     if (mc?.projectPickerOpen) return { type: 'project-pick-cancel' };
     if (mc?.paletteOpen) return { type: 'palette', open: false };
@@ -922,6 +934,12 @@ export function tuiActionForKey(input: string, key: {
   // R-N11 (D-2): quit keys never act through an open overlay. `q`
   // closes Help (and detail) instead of exiting; inside the palette
   // it stays ordinary query text (handled by the branch below).
+  if (mc?.companionsOpen) {
+    if (key.upArrow === true) return { type: 'companion-pick-move', delta: -1 };
+    if (key.downArrow === true) return { type: 'companion-pick-move', delta: 1 };
+    if (key.return === true) return { type: 'companion-pick-choose' };
+    return { type: 'none' };
+  }
   if (mc?.projectPickerOpen) {
     if (key.upArrow === true) return { type: 'project-pick-move', delta: -1 };
     if (key.downArrow === true) return { type: 'project-pick-move', delta: 1 };
@@ -1158,6 +1176,7 @@ export function paletteActionToIntent(name: PaletteActionName): { kind: 'mutatin
     case 'search': return { kind: 'local', label: 'Search (global)' };
     case 'setup': return { kind: 'local', label: 'Setup wizard' };
     case 'settings': return { kind: 'local', label: 'Settings' };
+    case 'companions': return { kind: 'local', label: 'Design companions' };
     case 'quit': return { kind: 'local', label: 'Quit' };
     default: return { kind: 'unknown' };
   }
@@ -1533,6 +1552,36 @@ export interface TuiModelState {
   /** R-N11 (D-9): project picker open; its index/highlight lives here. */
   projectPickerOpen: boolean;
   projectPickerIndex: number;
+  /** design-companions task 4.2 (R-P01k): catalogue rows the companions
+   * picker lists (licence + probe status per companion). Empty until the
+   * renderer seeds them from the catalogue/probe seam; the picker never
+   * opens on an empty list. */
+  companionRows: readonly TuiCompanionRow[];
+  /** design-companions task 4.2: companions picker open + highlight. */
+  companionsOpen: boolean;
+  companionsIndex: number;
+}
+
+/** One design-companion row for the palette picker (task 4.2, R-P01k):
+ * catalogue identity + licence from the companions catalogue, probe
+ * status from the read-only detectors. `status` is the spec vocabulary
+ * (`found` / `not-found` / `unknown`); built-in companions read `found`
+ * in the overlay as "built-in", needing no detection. */
+export interface TuiCompanionRow {
+  id: string;
+  name: string;
+  /** SPDX-style licence label from the catalogue, e.g. `Apache-2.0`. */
+  licence: string;
+  /** Honest catalogue label (`licence`, or `proprietary · may be paid`). */
+  label: string;
+  /** True only for the catalogue default (OpenDesign). */
+  isDefault: boolean;
+  /** Built-in (Mermaid): always available, no probe. */
+  builtIn: boolean;
+  /** Probe verdict; `unknown` when no probe ran or the probe failed. */
+  status: 'found' | 'not-found' | 'unknown';
+  /** Optional probe detail (evidence words, sanitised on seed). */
+  detail?: string | undefined;
 }
 
 export function createTuiModel(): TuiModelState {
@@ -1626,6 +1675,9 @@ export function createTuiModel(): TuiModelState {
     projectChoices: null,
     projectPickerOpen: false,
     projectPickerIndex: 0,
+    companionRows: [],
+    companionsOpen: false,
+    companionsIndex: 0,
     changes: null,
     searching: false,
     newTaskOpen: false,
@@ -2216,7 +2268,7 @@ export function paneMarker(state: TuiModelState, pane: TuiPaneId): string {
 
 /** Palette actions with stable labels (M9-06; D6 adds search/settings). */
 export const PALETTE_ACTIONS: readonly PaletteActionName[] = [
-  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'search', 'setup', 'settings', 'quit',
+  'approve', 'integrate', 'review', 'retry', 'pause', 'switch-project', 'filter', 'search', 'setup', 'settings', 'companions', 'quit',
 ];
 
 /** Mission-control themes in cycle order (M9-06). */
@@ -2306,6 +2358,62 @@ export function chooseProjectPicker(state: TuiModelState): TuiModelState {
 /** Cancel the project picker (R-N11 D-9): nothing switches. */
 export function cancelProjectPicker(state: TuiModelState): TuiModelState {
   return state.projectPickerOpen ? { ...state, projectPickerOpen: false } : state;
+}
+
+/**
+ * design-companions task 4.2 (R-P01k): seed the companion rows the
+ * palette picker lists — catalogue licence/label per companion plus the
+ * probe verdict. Rows are sanitised and bounded here (the frame paints
+ * them verbatim); blank rows are dropped, an unrecognised status reads
+ * `unknown` (never fabricated `found`), and the highlight clamps into
+ * the new list.
+ */
+export function setCompanionRows(state: TuiModelState, rows: readonly TuiCompanionRow[]): TuiModelState {
+  const cleaned: TuiCompanionRow[] = [];
+  for (const row of rows.slice(0, 60)) {
+    const name = sanitize(row.name).trim();
+    if (name === '') continue;
+    cleaned.push({
+      id: sanitize(row.id).trim(),
+      name,
+      licence: sanitize(row.licence).trim(),
+      label: sanitize(row.label).trim(),
+      isDefault: row.isDefault === true,
+      builtIn: row.builtIn === true,
+      status: row.status === 'found' || row.status === 'not-found' ? row.status : 'unknown',
+      ...(row.detail !== undefined ? { detail: sanitize(row.detail) } : {}),
+    });
+  }
+  const idx = Math.min(Math.max(0, state.companionsIndex), Math.max(0, cleaned.length - 1));
+  return { ...state, companionRows: cleaned, companionsIndex: idx };
+}
+
+/** Open the companions picker (task 4.2); a no-op until rows are seeded,
+ * so the palette never opens a dead empty overlay. */
+export function setCompanionsOpen(state: TuiModelState, open: boolean): TuiModelState {
+  if (!open) return state.companionsOpen ? { ...state, companionsOpen: false } : state;
+  if (state.companionRows.length === 0) return state;
+  return { ...state, companionsOpen: true, companionsIndex: Math.min(Math.max(0, state.companionsIndex), state.companionRows.length - 1) };
+}
+
+/** Move the companions-picker highlight (task 4.2), clamped to the list. */
+export function moveCompanionsPicker(state: TuiModelState, delta: number): TuiModelState {
+  if (!state.companionsOpen) return state;
+  const len = state.companionRows.length;
+  if (len === 0) return state;
+  const idx = Math.min(len - 1, Math.max(0, state.companionsIndex + delta));
+  return idx === state.companionsIndex ? state : { ...state, companionsIndex: idx };
+}
+
+/** The companion row the picker currently highlights (task 4.2). */
+export function companionsSelection(state: TuiModelState): TuiCompanionRow | null {
+  if (!state.companionsOpen) return null;
+  return state.companionRows[state.companionsIndex] ?? null;
+}
+
+/** Cancel the companions picker (task 4.2): nothing launches. */
+export function cancelCompanionsPicker(state: TuiModelState): TuiModelState {
+  return state.companionsOpen ? { ...state, companionsOpen: false } : state;
 }
 
 /** Set a tree group collapsed/expanded (R-I06). */
@@ -5899,6 +6007,21 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       overlay.push(`${i === state.projectPickerIndex ? '▸' : ' '} ${sanitize(id)}${id === state.projectId ? ' (current)' : ''}`);
     });
   }
+  // design-companions task 4.2 (R-P01k): palette companions picker —
+  // catalogue licence + probe status per companion, PTY-safe plain text
+  // (the renderer adds colour only). Built-in companions read `built-in`
+  // (always available, no probe); `unknown` keeps its reason when the
+  // probe carried one.
+  if (state.companionsOpen && state.companionRows.length > 0) {
+    overlay.push('design companions:');
+    state.companionRows.forEach((row, i) => {
+      const status = row.builtIn ? 'built-in' : row.status === 'found' ? 'found' : row.status === 'not-found' ? 'not found' : 'unknown';
+      const licence = row.label !== '' ? row.label : row.licence;
+      const detail = row.detail !== undefined && row.detail !== '' ? ` · ${row.detail}` : '';
+      overlay.push(`${i === state.companionsIndex ? '▸' : ' '} ${sanitize(row.name)} — ${status} · ${sanitize(licence)}${row.isDefault ? ' (default)' : ''}${detail}`);
+    });
+    overlay.push('↑↓ move · Enter shows the selected companion · Esc back');
+  }
 
   // Fixed frame chrome (tui-mission-control-v2 D1/D2): header, view tabs
   // 1–7 with counts + search, KPI strip (3 rows ≥120, 1 row narrower),
@@ -6129,7 +6252,7 @@ export function helpText(state: TuiModelState): string {
     'PageUp / PageDown  turn the server page (Tasks pane) or scroll',
     'Enter  focus the selected pane/item; Enter again on a focused task opens the steer composer (Esc steps back)',
     'T  toggle the right pane at 120–159 cols; the tree overlay below 100 cols',
-    ': / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · search · setup · settings)',
+    ': / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · search · setup · settings · design companions)',
     '/  global search (tasks, specs, files, agents) — Esc closes, never quits',
     'f  filter the task list (inside a review confirmation: verdict fail)',
     'r  in the Review view: review the selected task (two-step confirm); elsewhere: open Review',

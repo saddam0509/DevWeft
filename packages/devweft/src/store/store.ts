@@ -87,6 +87,11 @@ import type {
   // --- R-P04b free-resource catalogue (migration 20) ---
   ResourceRecordUpdate,
   StoredResourceRecord,
+  // --- learning-paths mission progress (migration 21) ---
+  InsertMissionEnrolmentInput,
+  MissionChapterState,
+  StoredMissionChapter,
+  StoredMissionEnrolment,
 } from './types.ts';
 import { REMOTE_SCOPES } from './types.ts';
 
@@ -621,6 +626,41 @@ CREATE TABLE resource_records (
 ) STRICT;
 `;
 
+/**
+ * Schema version 21 (learning-paths 1.3, DW-026; ADR-017): durable mission
+ * progress. One enrolment row per (project, mission) pins the pack version
+ * and holds learner decisions; one chapter row per pack chapter (in pack
+ * order) holds the D2 state, the evidence refs recorded at verification and
+ * the latest failure/revision detail. Progress is learner data only: it
+ * grants nothing, runs nothing and never touches project files, so reset is
+ * a plain delete of these two tables' rows.
+ */
+const MIGRATION_21_SQL = `
+CREATE TABLE mission_enrolments (
+  project_id TEXT NOT NULL,
+  mission_id TEXT NOT NULL,
+  mission_version TEXT NOT NULL,
+  completion_path TEXT NOT NULL DEFAULT 'local',
+  decisions_json TEXT NOT NULL DEFAULT '{}',
+  enrolled_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (project_id, mission_id)
+) STRICT;
+CREATE TABLE mission_chapters (
+  project_id TEXT NOT NULL,
+  mission_id TEXT NOT NULL,
+  chapter_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'not-started',
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  detail TEXT,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (project_id, mission_id, chapter_id),
+  FOREIGN KEY (project_id, mission_id) REFERENCES mission_enrolments(project_id, mission_id)
+) STRICT;
+CREATE INDEX mission_chapters_enrolment_idx ON mission_chapters(project_id, mission_id, position);
+`;
+
 /** The shipped migrations, in version order. Forward-only: never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1_SQL },
@@ -654,6 +694,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 19, sql: MIGRATION_19_SQL },
   // R-P04b free-resource catalogue: non-secret resource records (migration 20).
   { version: 20, sql: MIGRATION_20_SQL },
+  // learning-paths 1.3: durable mission progress (migration 21).
+  { version: 21, sql: MIGRATION_21_SQL },
 ];
 
 /** The latest schema version this code knows how to open. */
@@ -788,6 +830,27 @@ interface CatalogueSnapshotDbRow {
   model: string;
   entry_json: string;
   snapshot_at: number;
+}
+
+interface MissionEnrolmentDbRow {
+  project_id: string;
+  mission_id: string;
+  mission_version: string;
+  completion_path: string;
+  decisions_json: string;
+  enrolled_at: number;
+  updated_at: number;
+}
+
+interface MissionChapterDbRow {
+  project_id: string;
+  mission_id: string;
+  chapter_id: string;
+  position: number;
+  state: string;
+  evidence_json: string;
+  detail: string | null;
+  updated_at: number;
 }
 
 interface ResourceDbRow {
@@ -1356,6 +1419,46 @@ export interface Store {
   deleteResourceRecord(resourceId: string): boolean;
   /** Atomically replace the whole set; any refusal leaves previous rows untouched. */
   replaceResourceRecords(records: readonly StoredResourceRecord[]): void;
+  // --- learning-paths mission progress (migration 21) ---
+  /**
+   * Insert one pinned enrolment and seed its chapters `not-started` in pack
+   * order, in one transaction. A duplicate (project, mission) throws
+   * `StoreError` — the caller reads the existing pin instead.
+   */
+  insertMissionEnrolment(input: InsertMissionEnrolmentInput): StoredMissionEnrolment;
+  /** One enrolment, or `null`. */
+  getMissionEnrolment(projectId: string, missionId: string): StoredMissionEnrolment | null;
+  /** Enrolments for one project, in mission-id order. */
+  listMissionEnrolments(projectId: string): StoredMissionEnrolment[];
+  /** Merge decisions into one enrolment (upsert keys); returns the enrolment. */
+  recordMissionDecision(projectId: string, missionId: string, decisions: Record<string, string>): StoredMissionEnrolment;
+  /** Chapter rows of one enrolment in pack (`position`) order. */
+  listMissionChapters(projectId: string, missionId: string): StoredMissionChapter[];
+  /** One chapter row, or `null`. */
+  getMissionChapter(projectId: string, missionId: string, chapterId: string): StoredMissionChapter | null;
+  /**
+   * Set one chapter's state (and optionally its evidence/detail); returns the
+   * row. Throws `StoreError` for an unknown enrolment/chapter or state.
+   */
+  setMissionChapterState(
+    projectId: string,
+    missionId: string,
+    chapterId: string,
+    input: { state: MissionChapterState; evidence?: readonly string[]; detail?: string | null },
+  ): StoredMissionChapter;
+  /**
+   * Flag every listed chapter `needs-revision` with `detail` in one
+   * transaction, skipping rows not currently verified/completed; returns the
+   * chapter ids actually flipped (learning-paths QA-03 propagation).
+   */
+  flagMissionChaptersNeedsRevision(
+    projectId: string,
+    missionId: string,
+    chapterIds: readonly string[],
+    detail: string,
+  ): string[];
+  /** Delete one enrolment and its chapters; `true` when a row existed (reset). */
+  deleteMissionEnrolment(projectId: string, missionId: string): boolean;
   /**
    * Insert one skill intake row in `quarantined` status (M3-03, migration 7,
    * ADR-024). Throws `StoreError` on a blank id/path/name.
@@ -1594,6 +1697,35 @@ function toResourceRecord(row: ResourceDbRow): StoredResourceRecord {
     trust_state: row.trust_state,
     alternatives: row.alternatives_json === null ? null : (JSON.parse(row.alternatives_json) as string[]),
     approval_scope: row.approval_scope,
+  };
+}
+
+const MISSION_CHAPTER_STATE_SET: ReadonlySet<string> = new Set([
+  'not-started', 'in-progress', 'needs-revision', 'blocked', 'verified', 'completed',
+]);
+
+function toMissionEnrolment(row: MissionEnrolmentDbRow): StoredMissionEnrolment {
+  return {
+    projectId: row.project_id,
+    missionId: row.mission_id,
+    missionVersion: row.mission_version,
+    completionPath: row.completion_path,
+    decisions: JSON.parse(row.decisions_json) as Record<string, string>,
+    enrolledAt: row.enrolled_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toMissionChapter(row: MissionChapterDbRow): StoredMissionChapter {
+  return {
+    projectId: row.project_id,
+    missionId: row.mission_id,
+    chapterId: row.chapter_id,
+    position: row.position,
+    state: row.state as MissionChapterState,
+    evidence: JSON.parse(row.evidence_json) as string[],
+    detail: row.detail,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -3632,6 +3764,148 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
       };
       if (db.isTransaction) { replace(); return; }
       withTransaction(replace);
+    },
+
+    // --- learning-paths mission progress (migration 21) ---
+
+    insertMissionEnrolment(input: InsertMissionEnrolmentInput): StoredMissionEnrolment {
+      assertOpen();
+      if (!input.projectId || !input.projectId.trim()) throw new StoreError('insertMissionEnrolment: projectId is required');
+      if (!input.missionId || !input.missionId.trim()) throw new StoreError('insertMissionEnrolment: missionId is required');
+      if (!input.missionVersion || !input.missionVersion.trim()) throw new StoreError('insertMissionEnrolment: missionVersion is required');
+      const chapterIds = new Set<string>();
+      for (const chapter of input.chapters) {
+        if (!chapter.id || !chapter.id.trim()) throw new StoreError('insertMissionEnrolment: chapter id is required');
+        if (chapterIds.has(chapter.id)) throw new StoreError(`insertMissionEnrolment: duplicate chapter "${chapter.id}"`);
+        chapterIds.add(chapter.id);
+        if (!Number.isInteger(chapter.position) || chapter.position < 0) {
+          throw new StoreError(`insertMissionEnrolment: chapter "${chapter.id}" position must be a non-negative integer`);
+        }
+      }
+      const apply = (): StoredMissionEnrolment => {
+        const existing = db.prepare('SELECT project_id FROM mission_enrolments WHERE project_id = ? AND mission_id = ?').get(input.projectId, input.missionId);
+        if (existing !== undefined) {
+          throw new StoreError(`insertMissionEnrolment: enrolment for project "${input.projectId}" mission "${input.missionId}" already exists`);
+        }
+        const ts = now();
+        db.prepare(
+          `INSERT INTO mission_enrolments(project_id, mission_id, mission_version, completion_path, decisions_json, enrolled_at, updated_at)
+           VALUES (?, ?, ?, ?, '{}', ?, ?)`,
+        ).run(input.projectId, input.missionId, input.missionVersion, input.completionPath ?? 'local', ts, ts);
+        const insertChapter = db.prepare(
+          `INSERT INTO mission_chapters(project_id, mission_id, chapter_id, position, state, evidence_json, detail, updated_at)
+           VALUES (?, ?, ?, ?, 'not-started', '[]', NULL, ?)`,
+        );
+        for (const chapter of input.chapters) {
+          insertChapter.run(input.projectId, input.missionId, chapter.id, chapter.position, ts);
+        }
+        const row = db.prepare('SELECT * FROM mission_enrolments WHERE project_id = ? AND mission_id = ?').get(input.projectId, input.missionId) as unknown as MissionEnrolmentDbRow;
+        return toMissionEnrolment(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    getMissionEnrolment(projectId: string, missionId: string): StoredMissionEnrolment | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM mission_enrolments WHERE project_id = ? AND mission_id = ?').get(projectId, missionId) as MissionEnrolmentDbRow | undefined;
+      return row ? toMissionEnrolment(row) : null;
+    },
+
+    listMissionEnrolments(projectId: string): StoredMissionEnrolment[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM mission_enrolments WHERE project_id = ? ORDER BY mission_id').all(projectId) as unknown as MissionEnrolmentDbRow[];
+      return rows.map(toMissionEnrolment);
+    },
+
+    recordMissionDecision(projectId: string, missionId: string, decisions: Record<string, string>): StoredMissionEnrolment {
+      assertOpen();
+      const apply = (): StoredMissionEnrolment => {
+        const existing = db.prepare('SELECT * FROM mission_enrolments WHERE project_id = ? AND mission_id = ?').get(projectId, missionId) as MissionEnrolmentDbRow | undefined;
+        if (!existing) throw new StoreError(`recordMissionDecision: unknown enrolment for project "${projectId}" mission "${missionId}"`);
+        const merged: Record<string, string> = { ...(JSON.parse(existing.decisions_json) as Record<string, string>), ...decisions };
+        db.prepare('UPDATE mission_enrolments SET decisions_json = ?, updated_at = ? WHERE project_id = ? AND mission_id = ?')
+          .run(JSON.stringify(merged), now(), projectId, missionId);
+        const row = db.prepare('SELECT * FROM mission_enrolments WHERE project_id = ? AND mission_id = ?').get(projectId, missionId) as unknown as MissionEnrolmentDbRow;
+        return toMissionEnrolment(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    listMissionChapters(projectId: string, missionId: string): StoredMissionChapter[] {
+      assertOpen();
+      const rows = db.prepare('SELECT * FROM mission_chapters WHERE project_id = ? AND mission_id = ? ORDER BY position, chapter_id').all(projectId, missionId) as unknown as MissionChapterDbRow[];
+      return rows.map(toMissionChapter);
+    },
+
+    getMissionChapter(projectId: string, missionId: string, chapterId: string): StoredMissionChapter | null {
+      assertOpen();
+      const row = db.prepare('SELECT * FROM mission_chapters WHERE project_id = ? AND mission_id = ? AND chapter_id = ?').get(projectId, missionId, chapterId) as MissionChapterDbRow | undefined;
+      return row ? toMissionChapter(row) : null;
+    },
+
+    setMissionChapterState(
+      projectId: string,
+      missionId: string,
+      chapterId: string,
+      input: { state: MissionChapterState; evidence?: readonly string[]; detail?: string | null },
+    ): StoredMissionChapter {
+      assertOpen();
+      if (!MISSION_CHAPTER_STATE_SET.has(input.state)) {
+        throw new StoreError(`setMissionChapterState: invalid mission chapter state "${String(input.state)}"`);
+      }
+      const apply = (): StoredMissionChapter => {
+        const enrolment = db.prepare('SELECT project_id FROM mission_enrolments WHERE project_id = ? AND mission_id = ?').get(projectId, missionId);
+        if (enrolment === undefined) throw new StoreError(`setMissionChapterState: unknown enrolment for project "${projectId}" mission "${missionId}"`);
+        const existing = db.prepare('SELECT * FROM mission_chapters WHERE project_id = ? AND mission_id = ? AND chapter_id = ?').get(projectId, missionId, chapterId) as MissionChapterDbRow | undefined;
+        if (!existing) throw new StoreError(`setMissionChapterState: unknown chapter "${chapterId}" for project "${projectId}" mission "${missionId}"`);
+        const sets: string[] = ['state = ?', 'updated_at = ?'];
+        const values: SQLInputValue[] = [input.state, now()];
+        if (input.evidence !== undefined) { sets.push('evidence_json = ?'); values.push(JSON.stringify([...input.evidence])); }
+        if (input.detail !== undefined) { sets.push('detail = ?'); values.push(input.detail); }
+        db.prepare(`UPDATE mission_chapters SET ${sets.join(', ')} WHERE project_id = ? AND mission_id = ? AND chapter_id = ?`)
+          .run(...values, projectId, missionId, chapterId);
+        const row = db.prepare('SELECT * FROM mission_chapters WHERE project_id = ? AND mission_id = ? AND chapter_id = ?').get(projectId, missionId, chapterId) as unknown as MissionChapterDbRow;
+        return toMissionChapter(row);
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    flagMissionChaptersNeedsRevision(
+      projectId: string,
+      missionId: string,
+      chapterIds: readonly string[],
+      detail: string,
+    ): string[] {
+      assertOpen();
+      const apply = (): string[] => {
+        const flipped: string[] = [];
+        const ts = now();
+        const update = db.prepare(
+          `UPDATE mission_chapters SET state = 'needs-revision', detail = ?, updated_at = ?
+           WHERE project_id = ? AND mission_id = ? AND chapter_id = ? AND state IN ('verified', 'completed')`,
+        );
+        for (const chapterId of chapterIds) {
+          const info = update.run(detail, ts, projectId, missionId, chapterId);
+          if (info.changes > 0) flipped.push(chapterId);
+        }
+        return flipped;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
+    },
+
+    deleteMissionEnrolment(projectId: string, missionId: string): boolean {
+      assertOpen();
+      const apply = (): boolean => {
+        db.prepare('DELETE FROM mission_chapters WHERE project_id = ? AND mission_id = ?').run(projectId, missionId);
+        const info = db.prepare('DELETE FROM mission_enrolments WHERE project_id = ? AND mission_id = ?').run(projectId, missionId);
+        return info.changes > 0;
+      };
+      if (db.isTransaction) return apply();
+      return withTransaction(apply);
     },
 
     insertSkillIntake(input: InsertSkillIntakeInput): void {

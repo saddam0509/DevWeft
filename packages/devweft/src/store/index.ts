@@ -58,6 +58,11 @@ export type {
   // --- R-P04b free-resource catalogue (migration 20) ---
   ResourceRecordUpdate,
   StoredResourceRecord,
+  // --- learning-paths mission progress (migration 21) ---
+  InsertMissionEnrolmentInput,
+  MissionChapterState,
+  StoredMissionChapter,
+  StoredMissionEnrolment,
   RecordSkillApprovalInput,
   RecordSkillScanRunInput,
   SaveCheckpointInput,

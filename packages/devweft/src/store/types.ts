@@ -827,6 +827,56 @@ export interface StoredResourceRecord {
 /** Partial update for `updateResourceRecord`; omitted fields keep their values, `null` clears. */
 export type ResourceRecordUpdate = Partial<Omit<StoredResourceRecord, 'resource_id'>>;
 
+/**
+ * Chapter states (learning-paths design D2, migration 21). The store keeps
+ * the state as free text; the closed set lives in the learning module.
+ */
+export type MissionChapterState =
+  | 'not-started'
+  | 'in-progress'
+  | 'needs-revision'
+  | 'blocked'
+  | 'verified'
+  | 'completed';
+
+/** One pinned mission enrolment row (migration 21, learning-paths 1.3). */
+export interface StoredMissionEnrolment {
+  projectId: string;
+  missionId: string;
+  /** Pinned pack version at enrolment; never silently moves (ADR-017). */
+  missionVersion: string;
+  /** Completion route chosen by the learner (`local` by default). */
+  completionPath: string;
+  /** Learner decisions made against this enrolment (JSON object). */
+  decisions: Record<string, string>;
+  enrolledAt: number;
+  updatedAt: number;
+}
+
+/** One chapter-progress row inside an enrolment (migration 21). */
+export interface StoredMissionChapter {
+  projectId: string;
+  missionId: string;
+  chapterId: string;
+  /** Pack order at enrolment; the resume order. */
+  position: number;
+  state: MissionChapterState;
+  /** Evidence refs recorded when the chapter verified. */
+  evidence: string[];
+  /** Latest fail-closed detail (check output / revision source), or `null`. */
+  detail: string | null;
+  updatedAt: number;
+}
+
+/** Input for `insertMissionEnrolment`; chapters are seeded in pack order. */
+export interface InsertMissionEnrolmentInput {
+  projectId: string;
+  missionId: string;
+  missionVersion: string;
+  completionPath?: string;
+  chapters: readonly { id: string; position: number }[];
+}
+
 /** Base error for store failures (open, migration, closed). */
 export class StoreError extends Error {
   constructor(message: string) {

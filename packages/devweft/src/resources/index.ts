@@ -330,6 +330,7 @@ export {
   resourceCatalogueStatus,
   refreshResourceCatalogue,
   adoptProposedResources,
+  seedResourceCatalogueIfEmpty,
 } from './package.ts';
 export type {
   ResourceCatalogueStatus,

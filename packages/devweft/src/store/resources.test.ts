@@ -94,6 +94,58 @@ test('replace-all swap is atomic and preserves previous rows on refusal (scenari
   }
 });
 
+test('seedResourceRecordsIfEmpty seeds an empty catalogue atomically (R-P04d first-run seeding)', () => {
+  const store = openStore(':memory:');
+  try {
+    const seeded = store.seedResourceRecordsIfEmpty([
+      validRecord({ resource_id: 'a' }),
+      validRecord({ resource_id: 'b', provider: 'Supabase' }),
+    ]);
+    assert.deepEqual(seeded, ['a', 'b']);
+    assert.deepEqual(store.listResourceRecords().map((r) => r.resource_id), ['a', 'b']);
+    // Second call changes nothing: the catalogue is non-empty.
+    assert.deepEqual(store.seedResourceRecordsIfEmpty([validRecord({ resource_id: 'c' })]), []);
+    assert.deepEqual(store.listResourceRecords().map((r) => r.resource_id), ['a', 'b']);
+  } finally {
+    store.close();
+  }
+});
+
+test('seedResourceRecordsIfEmpty never overwrites user records (R-P04d)', () => {
+  const store = openStore(':memory:');
+  try {
+    store.insertResourceRecord(validRecord({ resource_id: 'user-record', plan: 'User plan (edited)' }));
+    const seeded = store.seedResourceRecordsIfEmpty([validRecord({ resource_id: 'cloudflare-pages-free' })]);
+    assert.deepEqual(seeded, []);
+    const rows = store.listResourceRecords();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.resource_id, 'user-record');
+    assert.equal(rows[0]?.plan, 'User plan (edited)');
+  } finally {
+    store.close();
+  }
+});
+
+test('seedResourceRecordsIfEmpty is fail-closed on invalid seed data: nothing is written (R-P04d)', () => {
+  const store = openStore(':memory:');
+  try {
+    assert.throws(
+      () =>
+        store.seedResourceRecordsIfEmpty([
+          validRecord({ resource_id: 'ok' }),
+          validRecord({ resource_id: 'bad', cost_class: 'free' }),
+        ]),
+      /cost_class/,
+    );
+    assert.equal(store.listResourceRecords().length, 0);
+    const secretValue = validRecord({ resource_id: 'evil', plan: 'Bearer abcdefghijklmnopqrstuvwxyz0123456789' });
+    assert.throws(() => store.seedResourceRecordsIfEmpty([secretValue]), /secret/i);
+    assert.equal(store.listResourceRecords().length, 0);
+  } finally {
+    store.close();
+  }
+});
+
 test('seed catalogue persists and reads back (scenario: Every seed entry has sources and a review date)', () => {
   const store = openStore(':memory:');
   try {

@@ -8,6 +8,7 @@
 import type { Store, StoredResourceRecord } from '../store/index.ts';
 import { validateResourceRecord, deriveTrustState } from './index.ts';
 import type { ResourceRecord } from './index.ts';
+import { SEED_RESOURCES } from './seeds.ts';
 
 /** Config key gating resource refresh (ADR-031; mirrors `catalogueRefresh`). */
 export const RESOURCE_REFRESH_CONFIG_KEY = 'resourceCatalogueRefresh';
@@ -153,4 +154,25 @@ export async function refreshResourceCatalogue(store: Store, options: RefreshRes
 export function adoptProposedResources(store: Store, proposed: readonly ResourceRecord[]): void {
   for (const rec of proposed) validateResourceRecord(rec);
   store.replaceResourceRecords(proposed.map(toStored));
+}
+
+/**
+ * R-P04d first-run seeding (architect-decided, DW-005/023; FR-01/02): when
+ * the catalogue is empty, seed `SEED_RESOURCES` through the validated
+ * store path. Idempotent: a non-empty catalogue is never touched, so
+ * user-edited records are never overwritten and later startups change
+ * nothing. Fail-closed: every record is validated (structure + secrets)
+ * before any write; an invalid seed refuses the batch, writes nothing,
+ * and rethrows for the caller to log — the catalogue stays empty (and
+ * read views keep reporting `catalogue_missing`) instead of half-seeded.
+ * Foreground/offline: no network, no refresh opt-in involved (FR-06 is
+ * about *updating* facts; first-run seeding only ships the reviewed set).
+ * Returns the seeded ids (input order); `[]` when already non-empty.
+ */
+export function seedResourceCatalogueIfEmpty(
+  store: Store,
+  seeds: readonly ResourceRecord[] = SEED_RESOURCES,
+): string[] {
+  for (const rec of seeds) validateResourceRecord(rec);
+  return store.seedResourceRecordsIfEmpty(seeds.map(toStored));
 }

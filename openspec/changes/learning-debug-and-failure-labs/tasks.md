@@ -84,7 +84,7 @@ ADR-033, ADR-035, ADR-041.
 - [ ] 5.2 Presentation through the existing Web UI Learn area and TUI mission view (ADR-041):
   seeded/simulated labels, snapshot reset and recovery state; no new surface or route family
 
-- [ ] 5.3 OA-33 runtime admission: Group A fetched only when a profile needs it and after
+- [x] 5.3 OA-33 runtime admission: Group A fetched only when a profile needs it and after
   the R-N19 licence gate (nothing fetched on a clean Essential install), Group B
   detect-only with "install X to unlock" (DevWeft installs nothing), Group C Juice Shop
   sandbox-only for intentionally vulnerable variants (refused below its required level,

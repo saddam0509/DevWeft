@@ -64,10 +64,21 @@ ADR-021, ADR-022, ADR-028, ADR-041 (relies on ADR-026, ADR-035 as implemented).
 
 ## 3. Assistance, mentor boundaries and locales (implementation)
 
-- [ ] 3.1 Assistance levels as recorded per-attempt policy: level switching preserves
+- [x] 3.1 Assistance levels as recorded per-attempt policy: level switching preserves
   progress and never touches sandbox/spend/permissions; `independent` makes zero
   provider calls while deterministic checks run; verify tests with a counting fake
   model (AC-29 scenario and the level-switch scenario)
+  (R-Q04d, 39f4feaf: `assistance.ts` over the landed 2.3 instance store and the
+  mentor port — the five §7.2 levels as guidance-only policies (no
+  sandbox/spend/permission/eligibility field exists to widen), `switchLevel`
+  mutating only the recovery checkpoint (progress/evidence/attempt rows and the
+  creation pin untouched, proven row-deep), `independent` refusing every
+  generative ask before the model seam with the honest in-app-only label while
+  `runValidatorRef` runs deterministic checks through the host-only seam at
+  every level, `challenge` withholding walkthroughs until an attempt is
+  recorded, and per-attempt history carrying level + cumulative hint depth;
+  10 tests in `assistance.test.ts` incl. the counting-fake AC-29 zero-call
+  proof and the level-switch scenario; `npm run check` green)
 - [x] 3.2 Mentor/persona wiring on the settled `learning-paths` contract: eligible-only
   inference, labelled scripted fallback, quota pause at checkpoint with deterministic
   continuation and no paid fallback; verify AC-20 and scripted-persona scenarios with

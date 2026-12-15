@@ -17,7 +17,7 @@
 
 - [ ] 3.1 M1 quota relay + M2 orchestration graph (`components/modules/*`). Tests: keyboard traversal, list alternative, illustration label.
 - [ ] 3.2 M3 steering chat + M6 subscriptions composer. Tests: skip-animation, role labels, no network.
-- [ ] 3.3 M7 student storyboard + M8 install picker. Tests: verified-commands test against README/INSTALL.
+- [x] 3.3 M7 student storyboard + M8 install picker. Tests: verified-commands test against README/INSTALL. (R-J05f: `components/modules/StudentStoryboard.tsx` + `student-steps.ts`, `InstallPicker.tsx` + `install-options.ts`, `modules.css`; 10 new tests in `test/modules-m7m8.test.ts` — verified-commands corpus is README quick start + `docs/operations/SEA-PACKAGING.md` + `FIRST-10-MINUTES.md`, every picker command asserted verbatim; Windows tab uses the documented WSL2/Linux path, no PowerShell syntax claimed. Full website suite 88/88, typecheck + build green; lint clean in new files (repo-wide lint errors pre-existing outside scope). Modules not yet mounted — home integration is a later task.)
 - [ ] 3.4 M9 Learn: three-path selector, `#/learn` route, browser-only apartment demo with reset/replay (`pages/Learn.tsx`, `components/modules/*`). Tests: no network requests, keyboard and touch operable, reduced motion usable, "Illustrative learning demo" label, available/planned labels (brief WEB-02, WEB-03, WEB-06, QA-20).
 
 ## 4. Media (one worker, after 0.1)

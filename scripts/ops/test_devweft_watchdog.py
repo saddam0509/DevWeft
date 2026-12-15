@@ -6126,6 +6126,40 @@ class DispatchRuntimeModelVerify(unittest.TestCase):
         self.assertEqual(self._lines("killed.jsonl"), [])
         self.assertEqual(entry["state"], "launched")
 
+    def test_runtime_fallback_labels_left_alone(self):
+        # Approved failover rescues (owner 2026-12-16): a worker switched by
+        # the model-failover plugin onto FreeLLMAPI/DSH/OmniRoute-auto must
+        # NOT be killed by the runtime check. Spawn stays strict (below).
+        screens = [
+            "Build · FreeLLMAPI Auto Router FreeLLMAPI (local)\n",
+            "Build · FreeLLMAPI Auto Router · 20.1s · 288.9 tok/s\n",
+            "Build · DeepSeek V4.1 Flash (Free) D SH Free Models (Local Gateway)\n",
+            "Build · MiMo V2.6 Flash (Free) · 6.1s\n",
+            "Build · Nemotron 3.5 Lightning (Free) · 6.1s\n",
+            "Build · Kilo Auto (Free) · 11.5s · 814.5 tok/s\n",
+            "Build · OmniRoute Auto Coding\n",
+            "Build · OmniRoute Auto Best Reasoning · 6.2s\n",
+        ]
+        for screen in screens:
+            (self.fixture / "screen-w1.txt").write_text(screen)
+            entry = self._entry()
+            handled = w.verify_runtime_worker_models([entry], self._live(), {},
+                                                      self.lease, 2000.0)
+            self.assertEqual(handled, [], screen)
+            self.assertEqual(entry["state"], "launched", screen)
+        self.assertEqual(self._lines("killed.jsonl"), [])
+        self.assertEqual(self._lines("archived.jsonl"), [])
+        self.assertEqual(self._mismatch_records(), [])
+
+    def test_spawn_fallback_label_still_rejected(self):
+        # Spawn verification stays strict on the primary route only: a
+        # freshly spawned worker already on a fallback label fails closed.
+        (self.fixture / "screen-w1.txt").write_text(
+            "Build · FreeLLMAPI Auto Router FreeLLMAPI (local)\n")
+        ok, observed = w.verify_worker_model("w1", {})
+        self.assertFalse(ok)
+        self.assertEqual(observed, "FreeLLMAPI Auto Router")
+
 
 if __name__ == "__main__":
     unittest.main()

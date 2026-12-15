@@ -1800,11 +1800,13 @@ _FOOTER_END_RE = re.compile(r"(?:Build|Plan)\s*[·|]\s*(.+?)\s*$")
 
 def _is_transient_footer_label(label: str) -> bool:
     """Transient spawn-time footer labels seen before the routed model
-    settles: 'No provider selected ...' and '... (unavailable)'. These are
-    explicitly NOT treated as a wrong-model verdict during the spawn verify
-    window (polling continues); they still fail closed if they persist past
-    the timeout. Runtime checks do not use this helper."""
-    return label.startswith("No provider selected") or label.endswith("(unavailable)")
+    settles: 'No provider selected ...' and '... (unavailable)' (observed
+    2026-12-15 with the fallback route itself, muse-ember-1.1-free, and a
+    local qwen3 fallback — all marked unavailable, i.e. not runnable).
+    These are explicitly NOT treated as a wrong-model verdict during the
+    spawn verify window (polling continues); they still fail closed if they
+    persist past the timeout. Runtime checks do not use this helper."""
+    return label.startswith("No provider selected") or "(unavailable)" in label
 
 
 def extract_footer_model_label(screen_text: str | None) -> str | None:

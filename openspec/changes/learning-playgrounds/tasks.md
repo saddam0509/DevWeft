@@ -32,7 +32,7 @@ ADR-023, ADR-026, ADR-028, ADR-035, ADR-041.
 
 ## 2. Playground loop (implementation, after `learning-primitives-and-progress`)
 
-- [ ] 2.1 Authored simulation model (domain profile, seeded state, transition table,
+- [x] 2.1 Authored simulation model (domain profile, seeded state, transition table,
   per-step text equivalents) and the five-action loop (step/predict/modify/reset/observe)
   writing action evidence into the instance; verify unit tests cover seeded replay
   equality, the viewing-advances-nothing rule, reset restoring only playground scope, and

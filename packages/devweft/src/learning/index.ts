@@ -970,6 +970,35 @@ export {
   createProfessionalSkillsExercises,
   listScratchFiles,
 } from './professional-skills.ts';
+// Playground five-action loop (learning-playgrounds task 2.1, DW-026;
+// EDU-03; AC-23; ADR-026/041; playgrounds design D2/D5): the authored
+// deterministic simulation (domain profile, seeded state, transition
+// table, per-step text equivalents) and the step/predict/modify/reset/
+// observe loop writing action evidence into the bound instance. Seeded
+// replay equality, viewing-advances-nothing and playground-scoped reset;
+// undefined actions refused fail-closed. No browser runtime, no fetch.
+export {
+  PLAYGROUND_ACTIONS,
+  createPlayground,
+  replayPlaygroundSimulation,
+  validatePlaygroundSimulation,
+} from './playgrounds.ts';
+export type {
+  PlaygroundAction,
+  PlaygroundRefusalReason,
+  PlaygroundActionOutcome,
+  PlaygroundStep,
+  PlaygroundSimulation,
+  PlaygroundEvidenceRecord,
+  PlaygroundDerived,
+  PlaygroundSnapshot,
+  PlaygroundObservation,
+  PlaygroundReplayResult,
+  PlaygroundReplayAction,
+  CreatePlaygroundOptions,
+  PlaygroundSession,
+  CreatePlaygroundOutcome,
+} from './playgrounds.ts';
 export type {
   ProSkillPlatform,
   ScratchVariant,

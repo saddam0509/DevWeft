@@ -490,6 +490,26 @@ export type {
   PlaygroundOutcome,
   LabAdmissionOutcome,
 } from './primitives-exec.ts';
+// Durability suite (learning-primitives-and-progress task 3.4, DW-026;
+// ADR-017/026; design D3/D4): restart, app-update migration, pack
+// remove+reinstall (AC-13), project relocation and quota exhaustion each
+// restore the pinned instance at the same next eligible activity —
+// read-only over the instance port, honest flags for relocated paths,
+// mismatched digests and missing/stale evidence, zero provider attempts.
+export {
+  DURABILITY_DISRUPTIONS,
+  restoreInstance,
+  runDurabilitySuite,
+} from './durability.ts';
+export type {
+  DurabilityDisruption,
+  DurabilityFlag,
+  DurabilityEvidenceRow,
+  DurabilityReport,
+  DurabilityRestoreOutcome,
+  RestoreInstanceOptions,
+  DurabilityCaseResult,
+} from './durability.ts';
 // Assistance levels as recorded per-attempt policy
 // (learning-primitives-and-progress task 3.1, DW-026/DW-021; ADR-021/022/041;
 // design D5; brief §7.2): the five levels gate guidance only — never sandbox,

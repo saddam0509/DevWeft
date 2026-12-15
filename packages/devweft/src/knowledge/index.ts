@@ -108,6 +108,10 @@ export function createKnowledgeIndex(options: KnowledgeIndexOptions): KnowledgeI
     search(input) {
       assertOpen();
       const { projectId, query } = input;
+      // Unknown project: nothing is searchable and no store is created —
+      // probing an unregistered id touches no disk and names no other
+      // project's rows (project-research-artifacts 4.1, QA-24).
+      if (options.projectRoot(projectId) === undefined) return [];
       const limit = normalizeLimit(input.limit);
       if (limit <= 0) return [];
       const handle = handleFor(projectId, { create: true }) as IndexFileHandle;

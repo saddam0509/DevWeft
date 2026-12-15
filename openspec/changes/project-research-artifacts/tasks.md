@@ -23,7 +23,7 @@ Implementation is deferred until `learning-paths` is implemented and Web UI/TUI 
 
 ## 4. Isolation and export (future implementation change)
 
-- [ ] 4.1 Enforce per-project reads through existing admission/project authorisation with leak-free denial — verify with tests for the QA-24 scenarios (cross-project read denied, cross-project search empty)
+- [x] 4.1 Enforce per-project reads through existing admission/project authorisation with leak-free denial — verify with tests for the QA-24 scenarios (cross-project read denied, cross-project search empty) (R-P03e 57d1b8ad: `research-admission.test.ts` 8/8 — cross-project artefact read returns null and cross-project verify returns the plain `missing` shape even when B's bytes are tampered (no `tampered`/`actualHash` oracle); cross-project search is empty and names nothing of project B; cross-project link/verification/import refusals leak no content, path, labels, licence or hash and create nothing; unknown-project probes touch no store on disk (fixed: `search()` now returns `[]` for unknown projects without creating an index dir); identical content in two projects lives in two separate per-project stores)
 - [ ] 4.2 Build the selection-bound export manifest (exact version, hash, licence, provenance per selected artefact; empty selection exports nothing) — verify with tests for the `learning-paths` delta export scenarios
 
 ## 5. Verification (future implementation change)

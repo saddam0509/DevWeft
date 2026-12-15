@@ -87,7 +87,7 @@ ADR-028, ADR-035.
   `openspec validate --all --strict`; verify both pass
 - [x] 6.2 Run `npm run check` and the collaboration/educator tests; verify green
   before archive
-- [ ] 6.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`,
+- [x] 6.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`,
   then `learning-assessment-portfolio`, then `learning-scales-and-comprehension`,
   `learning-debug-and-failure-labs`, `learning-retention-and-knowledge`, then this
   change, so the composed living spec validates; the lead architect updates

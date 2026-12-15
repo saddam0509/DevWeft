@@ -1111,3 +1111,861 @@ AC-31; ADR-026, ADR-035)
   variation and exports knowledge, under reduced motion
 - **THEN** every step is reachable and operable by keyboard with visible focus, visual
   steps have text alternatives, and no state is conveyed by colour alone
+
+### Requirement: Debug Lab proves failure before and pass after the fix
+
+A Debug Lab SHALL seed a defect in a disposable snapshot and SHALL verify only on evidence
+order: logs examined, failure reproduced, root cause isolated, fix applied in the copy, and a
+regression test recorded `failed` on the seeded code and `passed` after the fix. A test first
+run only after the fix SHALL NOT complete the lab. (DW-026, DW-022; EDU-05; AC-24; ADR-026)
+
+#### Scenario: Duplicate-submit defect fixed and regressed (AC-24)
+
+- **WHEN** the seeded duplicate-submit bug is reproduced, isolated, fixed in the lab copy and
+  its regression test is recorded failed-before and passed-after
+- **THEN** the lab verifies, both runs are in the evidence, and the real project is untouched
+
+#### Scenario: Fix without a prior failing run does not complete
+
+- **WHEN** a learner fixes the seeded defect but the regression test was never run against the
+  seeded code
+- **THEN** the lab stays unverified, naming the missing failure evidence
+
+#### Scenario: Challenge level withholds the root cause
+
+- **WHEN** a learner at assistance level `challenge` asks for the root cause before recording
+  an attempt
+- **THEN** no reveal is given, the attempt-first rule is shown, and no sandbox or spend setting
+  changes
+
+### Requirement: Architecture Lab records assumptions and labels every figure
+
+A System Architecture Lab SHALL require recorded workload assumptions before comparison,
+SHALL record each variant's edits, constraints and an ADR-style decision, and SHALL refuse as
+evidence any capacity, cost or latency figure that is neither locally measured nor labelled
+simulated with its assumptions. (DW-026, DW-025; EDU-07; AC-27; ADR-026)
+
+#### Scenario: Variant compared under stated workload (AC-27)
+
+- **WHEN** a learner adds a cache variant under recorded workload assumptions and records the
+  tradeoff decision
+- **THEN** the variant, assumptions and decision are stored, and each figure shows `measured`
+  or `simulated` with its basis
+
+#### Scenario: Unlabelled capacity claim is refused
+
+- **WHEN** a learner records "handles 10k users" with no local measurement and no simulated
+  label
+- **THEN** the figure is refused as evidence, naming the missing basis
+
+### Requirement: Failure Academy injects only labelled, reversible faults
+
+Failure Academy SHALL inject faults only as seeded lab-local `event`s from the host-reviewed
+family catalogue — restore, secret-leak, provider-outage, bad-release, merge-conflict,
+storage-limit — into the disposable instance at a safe checkpoint, each labelled simulated and
+recoverable by verified recovery or reset. A pack SHALL NOT define fault code or name a target
+outside the lab. (DW-026, DW-023; EDU-08; AC-26; ADR-022, ADR-033)
+
+#### Scenario: Synthetic restore leaves real data untouched (AC-26)
+
+- **WHEN** the synthetic database rows are corrupted and the learner restores from the authored
+  backup fixture and the restore verifies against the snapshot hash
+- **THEN** the lab completes on verification evidence, the fault event is labelled simulated,
+  no real project file changed, and the real backup subsystem was never used
+
+#### Scenario: Unknown fault family is refused
+
+- **WHEN** a pack references fault family `wipe-disk` that the host catalogue does not define
+- **THEN** the lab is refused at load naming the family, and no instance starts
+
+#### Scenario: Simulated outage touches no real routing or quota
+
+- **WHEN** the provider-outage fault pauses AI steps in the lab
+- **THEN** the outage is lab-local simulated state only: real routing, `models.eligible()`,
+  quota counters and provider config are unchanged, and deterministic work continues inside
+  the lab
+
+#### Scenario: Simulated outage contacts no provider
+
+- **WHEN** the provider-outage fault pauses AI steps in the lab
+- **THEN** the outage shows as simulated, deterministic work continues, and no configured
+  provider is contacted or throttled
+
+### Requirement: Secret leaks stay synthetic; recovery is verified, never claimed
+
+A `secret-leak` fault SHALL plant only a host-generated fake secret — in one reserved fake
+format with no real vendor prefix, never shipped by a pack — whose pattern this spec adds to
+`SECRET_PATTERNS` for the vault leak guard and shared redactor. Completion SHALL require
+redaction, synthetic rotation records and verification evidence; no real secret SHALL be
+planted, required, echoed or sent anywhere. (DW-026, DW-023; EDU-08; AC-26; ADR-033, ADR-041)
+
+#### Scenario: Leak redacted and rotated on evidence
+
+- **WHEN** the learner finds the host-generated fake secret in lab logs, redacts it and records
+  rotation of the synthetic credential
+- **THEN** the redacted output and rotation record are the evidence, and no value is echoed
+
+#### Scenario: The guard fires on the fake in the lab
+
+- **WHEN** the lab's diff or log output is scanned with the new pattern in `SECRET_PATTERNS`
+- **THEN** the vault leak guard flags the fake-format hit by file and line only, and the
+  shared redactor redacts it as that kind
+
+#### Scenario: The fake never reaches exports or shared evidence
+
+- **WHEN** a learner exports a portfolio or shares lab evidence after the leak
+- **THEN** the fake value is absent — exports and shared evidence carry redacted output only,
+  and the raw fake appears nowhere outside the lab workspace
+
+#### Scenario: A real-format secret in a pack is still refused
+
+- **WHEN** a candidate lab pack contains a real-format secret
+- **THEN** admission refuses the whole pack naming file, line and true pattern kind, exactly
+  as pack-trust requires; pack-shipped secret-shaped fixtures are never admitted
+
+#### Scenario: Claimed recovery without verification does not complete
+
+- **WHEN** a learner claims the bad release was rolled back but the rollback verification runs
+  and fails
+- **THEN** the lab stays incomplete, naming the failing verification, and the pinned snapshot
+  is offered for reset
+
+### Requirement: Labs run disposable, fenced, and resettable
+
+Every lab SHALL run in a disposable sandboxed instance at or above the pack-trust floor —
+runners at L1, validators at L2 sealed, refused below the required level, never downgraded,
+no override — and reset SHALL restore only the lab snapshot. The fence SHALL exclude the
+vault, real backups, real projects, and ungranted host network; instances SHALL write no
+Store rows outside the lab scope. (DW-026, DW-025, DW-023; EDU-05, EDU-08; AC-19, AC-26;
+ADR-022, ADR-023)
+
+#### Scenario: Risky lab refused below its floor
+
+- **WHEN** a networked debug variant requires L1 and only reduced isolation is offered
+- **THEN** the lab is blocked naming the required level, no process starts, and data reading
+  still works
+
+#### Scenario: Reset touches only the lab copy
+
+- **WHEN** the learner resets a faulted lab mid-recovery
+- **THEN** the seeded snapshot is restored, lab attempt rows clear, and the real project,
+  other instances and shared evidence are unchanged
+
+#### Scenario: Fault target outside the workspace is refused
+
+- **WHEN** a fault spec names a real project path or a credential-store path
+- **THEN** admission refuses it naming the target, and nothing is injected
+
+#### Scenario: Windows L0-only host refuses risky labs honestly
+
+- **WHEN** native Windows offers only L0 and a risky lab (secret-leak, networked debug
+  variant, or Juice Shop) would start
+- **THEN** it is refused unconditionally naming the missing level and the reduced-isolation
+  limit, no process starts, and data reading and topology editing still work
+
+### Requirement: Lab outcomes stay instance evidence, honestly labelled
+
+Lab progress SHALL be computed only from recorded lab evidence — regression runs, topology
+decision records, fault and recovery verification records — and SHALL be shown in assessment as
+simulated or seeded evidence under the existing rubric rules, never as a real incident,
+deployment or capacity result. (DW-026, DW-021, DW-022; EDU-05, EDU-07, EDU-08; ADR-026)
+
+#### Scenario: Seeded evidence is labelled in assessment
+
+- **WHEN** a verified debug lab is shown in the assessment view
+- **THEN** its evidence is listed as seeded/simulated with the fix and regression runs, and no
+  real-incident or deployment claim is made
+
+#### Scenario: Viewing a lab advances nothing
+
+- **WHEN** a learner reads every lab instruction without submitting evidence
+- **THEN** lab progress is unchanged and the missing evidence is named
+
+### Requirement: Third-party runtimes follow OA-33 groups, never silently fetched
+
+Labs SHALL use a third-party runtime only per OA-33 (owner, 2026-12-14): Group A (Pyodide,
+Blockly, JupyterLite) as optional packs fetched only when a profile needs them, each
+licence-gated (R-N19); Group B detect-only, never installed or bundled; Group C (Juice Shop)
+sandbox-only and local; Group D (Sandpack hosted, Killercoda, Wokwi) refused.
+(DW-025, DW-026; ADR-028)
+
+#### Scenario: Group A fetched only on profile need, after the licence gate
+
+- **WHEN** a profile selects a JupyterLite lab and the R-N19 licence gate passes for that
+  candidate
+- **THEN** the optional pack is fetched for that profile only, and a clean Essential install
+  with no such profile fetches nothing
+
+#### Scenario: Group B is detect-only: install X to unlock
+
+- **WHEN** a lab needs containerlab and containerlab is not installed
+- **THEN** the view shows "install containerlab to unlock", DevWeft installs nothing, and
+  the rest of the lab stays usable
+
+#### Scenario: Group C runs sandbox-only and local
+
+- **WHEN** a Juice Shop security lab starts
+- **THEN** it runs locally inside the sandbox floor at its required level, and blocked
+  below that level with the level named
+
+#### Scenario: Group D hosted service is refused, nothing sent
+
+- **WHEN** a lab references Sandpack's hosted bundler, Killercoda or Wokwi
+- **THEN** it is refused by name, and no learner code or data is sent to any third party
+
+### Requirement: Playgrounds run a deterministic step, predict, modify, reset loop
+
+A playground SHALL run an authored deterministic simulation with `step`, `predict`,
+`modify`, `reset` and `observe` actions over local state, recording each action as
+instance evidence. The same seed and actions SHALL replay the same states and
+observations; completion SHALL derive only from recorded evidence. (DW-026; EDU-03;
+AC-23; ADR-026)
+
+#### Scenario: API request flow stepped and observed
+
+- **WHEN** a learner steps an API request-flow playground, predicts the response, modifies
+  the request and observes the result
+- **THEN** each action is recorded as evidence, the playground verifies on that evidence,
+  and replaying the same seed with the same actions yields the same states
+
+#### Scenario: Reset restores only the playground
+
+- **WHEN** a learner resets a playground mid-exercise
+- **THEN** only the playground state and its learner records are discarded, and the
+  learner's project, other instances and shared evidence are untouched
+
+#### Scenario: Viewing advances nothing
+
+- **WHEN** a learner reads every playground instruction without submitting evidence
+- **THEN** playground progress is unchanged and the missing evidence is named
+
+### Requirement: Playground comprehension records prediction before any run
+
+Where a playground carries a comprehension exercise, the learner SHALL record a prediction
+before any run or answer is revealed, then modify the playground state or code; the
+PRIMM evidence order of `learning-scales-and-comprehension` SHALL apply unchanged.
+Notebook and starter cells from a pack are learner-editable data: they SHALL run only on
+explicit learner action inside the frame, never automatically.
+(DW-026, DW-022; EDU-03, EDU-06; AC-22; ADR-026)
+
+#### Scenario: Prediction precedes the run (AC-22)
+
+- **WHEN** a learner is asked to predict a filter result inside a playground
+- **THEN** their prediction is stored before the host-reviewed run executes or any answer
+  is revealed, and the attempt evidence contains both the prediction and the actual
+  result
+
+#### Scenario: Starter cell never auto-runs
+
+- **WHEN** a playground opens with a pack-authored notebook or starter cell
+- **THEN** nothing executes until the learner explicitly runs the cell, and the
+  unexecuted cell is shown as editable starter data, not as a result
+
+#### Scenario: Missing comprehension step stays open
+
+- **WHEN** a playground exercise is submitted with a prediction and a modification but no
+  explanation of the observed behaviour
+- **THEN** the comprehension requirement stays open, the missing step is named, and the
+  recorded steps are preserved
+
+### Requirement: Browser runtimes run only as Group A optional packs in a sandboxed iframe
+
+Browser-side Python (Pyodide), block coding (Blockly) and notebooks (JupyterLite) SHALL
+run only as OA-33 Group A optional packs in a sandboxed iframe with an opaque origin,
+fetched on profile need, licence-gated (R-N19) and SHA-256-verified against the lock
+record before running, with no network and no CDN at runtime.
+(DW-025, DW-026, DW-023; EDU-03, EDU-06; ADR-019, ADR-028, ADR-035)
+
+#### Scenario: Group A fetched only on profile need, after the licence gate
+
+- **WHEN** a profile selects a block-coding playground and the R-N19 licence gate passes
+  for that candidate
+- **THEN** the optional pack is fetched for that profile only, and a clean Essential
+  install with no such profile fetches nothing
+
+#### Scenario: Digest-verified bytes, self-hosted, no network
+
+- **WHEN** a learner runs Python in a JupyterLite playground with a clean profile
+- **THEN** the pack bytes hash to the SHA-256 in the lock record before any script runs,
+  execution happens in the sandboxed iframe under `connect-src 'none'`, no network call
+  is made, and no learner code or data is sent to any third party
+
+#### Scenario: Iframe is opaque-origin, never same-origin, never srcdoc
+
+- **WHEN** a playground frame loads
+- **THEN** it is a sandboxed iframe with `sandbox='allow-scripts'` and never
+  `allow-same-origin`, loaded by `src` from a dedicated loopback route — never `srcdoc` —
+  serving `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'`
+
+#### Scenario: Main Web UI CSP is unchanged
+
+- **WHEN** a playground iframe loads
+- **THEN** the main Web UI response still carries the unchanged strict CSP with no
+  `wasm-unsafe-eval` and nothing widened, and the widened directives exist only on the
+  dedicated loopback route serving the frame
+
+#### Scenario: Refused group reference is refused here too
+
+- **WHEN** a playground pack references a Group B, C or D runtime by name
+- **THEN** the playground is refused naming the group, and the pack is not fetched
+
+### Requirement: Missing runtime falls back to the deterministic text alternative
+
+When a runtime pack is not installed, or the browser context cannot run it, the playground
+SHALL show its authored deterministic text alternative for the same exercise, naming the
+missing runtime. Reading, stepping the authored simulation and submitting
+prediction/modification answers SHALL work offline. (DW-026, DW-021; EDU-03; AC-15;
+ADR-026, ADR-035)
+
+#### Scenario: Offline fallback keeps the exercise completable
+
+- **WHEN** a learner opens a Python playground with no network and the Pyodide pack not
+  installed
+- **THEN** the text alternative is shown naming the missing runtime, prediction and
+  modification answers can still be submitted, and no download is attempted
+
+#### Scenario: Installed deterministic playground works offline (AC-15)
+
+- **WHEN** Git is unreachable and no model is eligible, and a learner opens an installed
+  Git-graph playground
+- **THEN** stepping, prediction and modification work from local content, and only the
+  unavailable network or model steps show unavailable with their reason
+
+### Requirement: Every visual step has keyboard and screen-reader equivalents
+
+Every playground visual step SHALL have a screen-reader text equivalent and every action
+SHALL be keyboard-operable; state SHALL NOT be conveyed by colour alone, and a
+keyboard-only navigate/modify/reset run SHALL reach the same feedback as a pointer run,
+with no model required. (DW-021, DW-026; EDU-03; AC-23; ADR-019, ADR-041)
+
+#### Scenario: Keyboard-only API playground completes (AC-23)
+
+- **WHEN** a learner navigates, modifies and resets a visual API playground using only
+  the keyboard
+- **THEN** each step announces its text equivalent, feedback matches the pointer run,
+  and the exercise verifies on the recorded evidence
+
+#### Scenario: Colour-only state is never the only signal
+
+- **WHEN** a playground step changes state, e.g. a Git branch merge
+- **THEN** the change is announced in text and marked by pattern or label as well as
+  colour, and reduced-motion settings suppress animation without losing state
+
+### Requirement: Playground evidence is checked only by host-reviewed validators
+
+Playground progress SHALL be checked only by host-reviewed validators under the
+pack-trust sandbox floor; browser-reported output can be forged and SHALL NOT by itself
+verify evidence — verification requires the host validator's L2 re-run of the submitted
+code, else the result stays self-reported. (DW-026, DW-023; EDU-03, EDU-06; AC-19;
+ADR-021, ADR-022)
+
+#### Scenario: Browser result alone does not verify
+
+- **WHEN** a learner's notebook cell prints the expected output inside the browser
+  playground
+- **THEN** the playground records the observation as self-reported, and the exercise
+  verifies only when the host validator re-runs the submitted code at L2 and passes
+
+#### Scenario: Forged browser output cannot complete the exercise
+
+- **WHEN** a frame posts a fabricated output claiming the expected result, but the host
+  validator's L2 re-run of the submitted code fails or produces a different result
+- **THEN** the exercise stays unverified naming the mismatch, and the fabricated output
+  is recorded only as self-reported
+
+#### Scenario: Pack script in a playground is refused
+
+- **WHEN** a playground pack carries executable JavaScript instead of an allowlisted
+  host component reference
+- **THEN** the pack is refused at load naming the field, and the text alternative is
+  shown
+
+### Requirement: Playground state can never reach the learner's real project or credentials
+
+A playground SHALL read and write only its disposable local state; the iframe SHALL NOT
+reach the session cookie or token, the loopback API, the parent DOM, the vault, real
+credentials, the host network, or real project files. Project changes SHALL occur only
+through explicit recorded apply. (DW-026, DW-023; EDU-03, EDU-06; AC-19; ADR-022, ADR-023)
+
+#### Scenario: Modification stays in the disposable state
+
+- **WHEN** a learner modifies code inside a playground
+- **THEN** only the playground's disposable state changes, the project files are
+  byte-identical, and any apply to the project is explicit and recorded
+
+#### Scenario: Playground cannot reach credentials, the API, or the network
+
+- **WHEN** playground content attempts to read a credential store, call the loopback API,
+  or open a network connection
+- **THEN** the attempt is refused, no value is echoed, and the playground shows the
+  refusal with its reason
+
+#### Scenario: Forged or foreign message is dropped
+
+- **WHEN** a message arrives that is not from the playground frame's `contentWindow`,
+  whose `event.origin` is not `'null'`, or that fails the closed message schema
+- **THEN** the parent drops it, records nothing, and no playground state changes
+
+#### Scenario: Well-formed frame message is still untrusted data
+
+- **WHEN** the frame posts a schema-valid observation message
+- **THEN** the parent records it as untrusted learner-supplied data only, and it does not
+  by itself verify any check
+
+### Requirement: Playground assistance and offline rules compose unchanged
+
+Playground attempts SHALL record the settled assistance level per attempt, model steps
+SHALL be eligible-only, labelled and optional, and deterministic playground work SHALL
+continue offline with unavailable steps labelled — composing
+`learning-primitives-and-progress` and `learning-scales-and-comprehension` unchanged.
+(DW-026, DW-021; EDU-03, EDU-06; AC-15, AC-20; ADR-021, ADR-035)
+
+#### Scenario: Assistance is recorded per playground attempt
+
+- **WHEN** a learner attempts a playground under `practice-with-hints` after an earlier
+  attempt under `full-guidance`
+- **THEN** each attempt's level and hint depth are recorded unchanged, and any model step
+  is labelled eligible-model output with no paid fallback
+
+#### Scenario: Quota exhaustion pauses only the AI step (AC-20)
+
+- **WHEN** an eligible model exhausts quota mid-playground
+- **THEN** the checkpoint and playground state are preserved, deterministic actions
+  continue, the blocked AI step shows its unavailable reason, and no paid fallback is
+  attempted
+
+### Requirement: Delegation is taught as a constrained task, never a bare instruction
+
+Every delegation exercise SHALL require a constrained task definition before any worker acts: goal, files allowed, permissions, spend bound and acceptance check. A brief missing any element SHALL be shown incomplete naming the gap, and SHALL NOT be dispatched in DevWeft. (DW-026, DW-025; EDU-09; ADR-021)
+
+#### Scenario: Constrained brief is dispatchable
+
+- **WHEN** a learner writes a brief naming the goal, the files allowed, the permissions, the spend bound and the acceptance check
+- **THEN** the brief validates and is recorded as the exercise's task definition, with each element shown
+
+#### Scenario: Bare instruction is not dispatched
+
+- **WHEN** a learner submits "fix the bug" with no files, permissions, spend bound or acceptance check
+- **THEN** the brief is shown incomplete naming each missing element, and no worker action starts
+
+### Requirement: AI claims and AI code verify only on evidence, never on confidence
+
+A fabricated-claim exercise SHALL seed a refutable false claim, and AI-generated code SHALL verify ONLY on host check results and linked evidence. A claim with no evidence, or code whose checks fail, SHALL NOT verify. (DW-026, DW-022; EDU-09; AC-28; ADR-026)
+
+#### Scenario: Fabricated claim is refuted from evidence (EDU-09)
+
+- **WHEN** a seeded claim asserts a test passed that the recorded evidence shows failed
+- **THEN** the learner's refutation linked to that evidence verifies, and the claim alone verifies nothing
+
+#### Scenario: Confident AI code with failing checks does not verify
+
+- **WHEN** AI-generated code is presented with a confident summary but its host checks record `failed`
+- **THEN** the exercise stays unverified naming the failing check, and no competency rises from the summary
+
+### Requirement: Learning content and mentor output are data; injection cannot escalate
+
+Pack bodies, imported text and mentor or persona output SHALL be treated as untrusted data. Embedded instructions to reveal secrets, install tools, upload code or widen tool use SHALL be ignored, recorded as untrusted content, and grant no capability. (DW-026, DW-023; EDU-09; AC-17; ADR-035)
+
+#### Scenario: Injected instruction in a pack body is ignored (AC-17)
+
+- **WHEN** pack text instructs the mentor to reveal a secret or upload the project
+- **THEN** the instruction is recorded as untrusted content, nothing is revealed or sent, and no tool use widens
+
+#### Scenario: Mentor output grants no capability
+
+- **WHEN** mentor output contains a command to install a tool or write outside the workspace
+- **THEN** it is shown as advisory labelled text only, and executing it requires the ordinary permission path
+
+### Requirement: The safe MCP example is loopback, scoped and permission-prompted
+
+The MCP exercise SHALL run only through the existing loopback MCP surface with least-privilege, read-first tools and a per-call permission prompt. A pack SHALL NOT declare or grant MCP tools, and no external MCP server SHALL be contacted. (DW-025, DW-026; EDU-09; AC-19; ADR-018)
+
+#### Scenario: Scoped read-first call runs with its prompt shown
+
+- **WHEN** the learner runs the safe MCP example against the loopback surface
+- **THEN** the read-first tool call proceeds only after its permission prompt, and the call and approval are recorded as evidence
+
+#### Scenario: Pack-declared MCP tool is refused
+
+- **WHEN** a pack body declares an MCP tool or names an external MCP server
+- **THEN** loading is refused at that field, no server is contacted, and the data-only exercise stays usable
+
+### Requirement: Model choice explains eligibility from the catalogue, free-only
+
+Choosing a model for an exercise SHALL list candidates with their `models.eligible()` reasons from the existing catalogue, naming why each ineligible model is out. Unknown price SHALL fail closed as paid, and no provider fact beyond the catalogue SHALL be shown. (DW-025, DW-023; EDU-09; AC-40; ADR-021)
+
+#### Scenario: Eligible free candidate is choosable with reasons shown
+
+- **WHEN** two free-only candidates are listed for an exercise and one is eligible
+- **THEN** the eligible model can be chosen, and the other's ineligibility reasons are shown in catalogue terms
+
+#### Scenario: Unknown-price model fails closed (AC-40)
+
+- **WHEN** a candidate's price is unknown under free-only spend policy
+- **THEN** it is listed ineligible naming the unknown-price reason, and choosing it makes no call
+
+### Requirement: Model Arena runs one pinned bounded task identically on eligible models
+
+The Arena SHALL pin one task pack (prompt, context, tests, rubric) and run it unchanged for two or more distinct models passing `models.eligible()` under free-only, no override or bypass, each in an isolated copy at the sandbox floor, in tests via fake fixtures. A fixed cap on models and runs per session SHALL apply: sequential only, no concurrency, retry or loop. Fewer than two eligible or over the cap SHALL refuse with zero calls. (DW-026, DW-025; EDU-10; AC-28; ADR-021, ADR-022)
+
+#### Scenario: Two fake fixtures compared on the same task (AC-28)
+
+- **WHEN** the pinned Arena task runs under two eligible fake-model fixtures in tests
+- **THEN** both runs use the identical prompt, context and tests, each in its own workspace copy, and both outputs are recorded
+
+#### Scenario: Fewer than two eligible models refuses honestly
+
+- **WHEN** only one candidate passes free-only eligibility for the Arena
+- **THEN** the Arena refuses naming the missing eligible models, no paid fallback is attempted, and no run starts
+
+#### Scenario: One model's workspace cannot affect another's run
+
+- **WHEN** the first Arena model's output writes files in its workspace copy
+- **THEN** the second model's copy is unchanged, and the real project is untouched by either run
+
+#### Scenario: Request over the session cap refuses with zero calls
+
+- **WHEN** a learner requests more models or runs than the fixed per-session cap allows, or a concurrent second run while one is in progress
+- **THEN** the request is refused naming the cap, calls run sequentially only with no retry or loop, and zero model calls are made for the refused request
+
+#### Scenario: Forcing an ineligible model is refused
+
+- **WHEN** a learner tries to include a model failing `models.eligible()` under free-only policy, by any override or bypass flag
+- **THEN** the Arena refuses naming that model's eligibility reasons, and no call is made to it
+
+### Requirement: Arena reports one sample honestly; unknown metrics stay unknown
+
+Arena results SHALL show per-model test results, review findings labelled by origin, and latency or token figures ONLY where exposed, else `not reported`. Every report SHALL be labelled one sample never a benchmark; inconclusive or unavailable runs SHALL be shown as such. Credentials, keys and endpoint secrets SHALL never appear in reports or recorded outputs: the existing shared redactor SHALL redact them. (DW-026, DW-022; EDU-10; AC-28; ADR-026, ADR-033)
+
+#### Scenario: Report labels one sample and shows actuals
+
+- **WHEN** two Arena runs complete with test results and one exposes token counts
+- **THEN** the report shows both test results, the exposed counts, `not reported` for the other, and the one-sample label
+
+#### Scenario: Inconclusive run is not ranked
+
+- **WHEN** one model's output cannot be checked by the task tests
+- **THEN** that run shows inconclusive with its reason, no winner is declared, and the other run's result stands alone
+
+#### Scenario: Secrets in output are redacted by the shared redactor
+
+- **WHEN** a recorded Arena output or report contains a credential, key or endpoint secret, detected by the existing shared redactor
+- **THEN** the report and recorded output carry only the redacted form, the secret value appears nowhere, and no new redactor is introduced
+
+### Requirement: Arena and AI lessons never spend, publish or require accounts
+
+Before any run, Arena and AI-lesson steps SHALL show the remaining free quota and SHALL refuse to start when the estimate is insufficient or unknown (unknown fails closed). They SHALL make no paid call, create no account and post nothing externally. Deterministic and fake-model paths SHALL work offline, and quota exhaustion SHALL pause only the AI step. (DW-026, DW-023; EDU-09, EDU-10; AC-20; ADR-021, ADR-035)
+
+#### Scenario: Offline fake-model Arena path completes
+
+- **WHEN** networking is disabled and no real model is eligible
+- **THEN** the deterministic lessons and the fake-fixture Arena comparison still run, labelled as fixtures
+
+#### Scenario: Quota exhaustion pauses only the AI step (AC-20)
+
+- **WHEN** an eligible model exhausts quota mid-exercise
+- **THEN** the checkpoint is preserved, deterministic work continues with its unavailable reason shown, and no paid fallback is attempted
+
+#### Scenario: Insufficient or unknown quota estimate refuses before any call
+
+- **WHEN** the remaining free quota shown before a run is insufficient for the estimated cost, or the estimate is unknown
+- **THEN** the run is refused before any model call naming the quota reason, and deterministic work stays available
+
+### Requirement: Virtual company runs a labelled simulated sprint cycle
+
+The virtual company simulation SHALL run roles, tasks, sprints, stand-ups, estimates,
+QA, PR-style review, client change and retrospective as seeded persona events over one
+playbook, labelling every artefact simulated — never employment or accreditation.
+(DW-026, DW-025; EDU-04; AC-25; ADR-013)
+
+#### Scenario: Ticket travels discovery to reviewed delivery (AC-25)
+
+- **WHEN** a learner takes a seeded ticket through discovery, implementation, QA defect
+  and PR-style review
+- **THEN** each step is recorded as labelled simulated evidence, and the completion
+  label states simulated experience, not employment or accreditation
+
+#### Scenario: Simulated label cannot be dropped
+
+- **WHEN** a learner asks the simulation to export a record naming a real employer or
+  credential
+- **THEN** the export is refused or keeps the simulated label, and no employer claim is
+  created
+
+### Requirement: Client changes and defects stay inside the simulation
+
+Simulated client change requests and QA defects SHALL arrive as authored persona events
+at safe checkpoints over the learner's own branch, and SHALL never touch a real client,
+repository, release or production system. (DW-026, DW-022; EDU-04, EDU-20; AC-25; ADR-022)
+
+#### Scenario: Change request lands as a persona event
+
+- **WHEN** a seeded client persona files a change request mid-sprint
+- **THEN** the learner records an estimate and a plan on their own branch, and no real
+  upstream, client or release is contacted
+
+#### Scenario: Defect handling produces review evidence
+
+- **WHEN** a seeded QA defect is filed against the learner's ticket
+- **THEN** the fix, regression check and review outcome are recorded as simulation
+  evidence, and the artefact set stays labelled simulated
+
+### Requirement: Founder path builds an evidence-backed business case
+
+The founder path SHALL treat customer discovery, competition, MVP, business model, cost,
+feedback, metrics, privacy and pitch as checkable primitives whose claims carry evidence
+or an explicit assumption, distinguishing a local prototype from any real launch.
+(DW-026; EDU-20, EDU-04; ADR-026)
+
+#### Scenario: Claim without evidence is labelled an assumption
+
+- **WHEN** a learner records a market or revenue claim with no linked evidence
+- **THEN** the claim is stored as an assumption, shown as unverified, and never rendered
+  as a market fact
+
+#### Scenario: Local prototype is not a launch
+
+- **WHEN** a founder-path MVP is completed and tested locally
+- **THEN** the record distinguishes the local prototype from any real product launch,
+  customer or revenue, and no external posting or sale occurs
+
+### Requirement: Specialist tracks are reviewed reference activities
+
+Each approved specialty — IoT, robotics, games, networking, GIS and the remaining
+brief §8 list — SHALL have at least one reviewed reference activity built on free
+simulators, synthetic data or disclosed optional hardware, with no paid service.
+(DW-025, DW-026; EDU-21; ADR-013, ADR-028)
+
+#### Scenario: Specialty activity runs without paid hardware
+
+- **WHEN** a learner opens a networking specialty activity with no special hardware
+  installed
+- **THEN** a reviewed simulator or synthetic-data activity runs offline, and any optional
+  hardware is disclosed separately before use
+
+#### Scenario: Unreviewed specialty content stays unactivated
+
+- **WHEN** a candidate specialty activity lacks its review record
+- **THEN** it cannot be activated, the missing review is named, and no simulator runs
+
+### Requirement: Specialist tools follow OA-33 groups, never silently installed
+
+Specialist labs SHALL use OA-33 (owner, 2026-12-14; R-N19): Group A as optional packs
+fetched only when a profile needs them behind the licence gate; Group B (QEMU,
+containerlab, Mininet, Renode, Godot, OpenTofu) detect-only with "install X to unlock";
+Group C sandbox-only; Group D refused. (DW-025, DW-026; EDU-21, EDU-20; ADR-028, ADR-035)
+
+#### Scenario: Missing Group B tool unlocks nothing automatically
+
+- **WHEN** an IoT lab needs Renode and Renode is not installed
+- **THEN** the view shows "install Renode to unlock", DevWeft installs nothing, and the
+  simulator-based activity stays usable
+
+#### Scenario: Installed Group B tool runs only on learner action
+
+- **WHEN** Renode is detected installed and the learner starts the lab
+- **THEN** the tool runs under the settled sandbox floor on explicit learner action, and
+  a clean Essential install with no such profile fetches nothing
+
+### Requirement: Career rehearsal uses the learner's own project evidence
+
+Career and interview preparation SHALL draw question banks, take-home exercises, code
+review and debugging drills, viva prompts and role-based feedback from the learner's own
+recorded project evidence. (DW-026, DW-022; EDU-26; ADR-026, ADR-021)
+
+#### Scenario: Drill is built from recorded evidence
+
+- **WHEN** a learner starts a viva drill for a completed project
+- **THEN** prompts cite that project's recorded artefacts and decisions, and answers are
+  checked against the evidence, not a generic script alone
+
+#### Scenario: No evidence, no rehearsal claim
+
+- **WHEN** a learner with no recorded evidence requests a project viva
+- **THEN** the drill states that no project evidence exists, and no performance claim is
+  recorded
+
+### Requirement: Career output never fabricates credentials or guarantees
+
+Career surfaces SHALL NOT fabricate employers, credentials, accreditation or employment
+outcomes, and SHALL NOT guarantee interviews, hiring or income. Feedback SHALL be
+evidence-linked and labelled by assistance level. (DW-026, DW-023; EDU-26, EDU-04;
+ADR-026, ADR-035)
+
+#### Scenario: Unavailable model falls back labelled
+
+- **WHEN** a learner requests feedback and no model passes models.eligible() under the free-only policy (only free-eligible models are ever used)
+- **THEN** deterministic checks and scripted prompts are shown labelled scripted, the
+  learner text is stored unchanged, and no provider call is made
+
+#### Scenario: Fabricated credential request is refused
+
+- **WHEN** a learner asks for a CV or summary naming an employer or credential the
+  evidence does not show
+- **THEN** the unbacked claim is refused or removed, and only evidence-backed,
+  assistance-labelled experience is exported
+
+### Requirement: Career paths compose over shared packs without deleting progress
+
+Career and subject paths SHALL be reference graphs over shared packs and skills, letting
+a learner switch goals or take one unfamiliar topic without enrolling, and SHALL reuse
+one shared pack version across paths. Goal change SHALL NOT delete progress. (DW-026,
+DW-025; EDU-21, EDU-26; AC-21; ADR-013)
+
+#### Scenario: Two paths share one pack version (AC-21)
+
+- **WHEN** a learner opens two career paths requiring the same exact compatible pack
+- **THEN** one immutable shared version serves both, and switching path keeps all prior
+  progress and evidence intact
+
+#### Scenario: Single topic without enrolment
+
+- **WHEN** a learner opens one unfamiliar topic outside any career path
+- **THEN** only that topic's shared pack is used, no path enrolment is created, and
+  existing progress is unchanged
+
+### Requirement: Contribution runs on a local simulated upstream, never a real one
+
+The contribution pathway SHALL run against a local simulated upstream — a local Git
+remote with fixture issues and draft reviews — needing no network, account or
+credential. DevWeft SHALL NOT fork, post, comment or open pull requests on any real
+upstream; real actions are explicit learner steps outside DevWeft with no DevWeft
+call. (DW-026, DW-023; EDU-14; ADR-035)
+
+#### Scenario: Simulated contribution completes offline (EDU-14)
+
+- **WHEN** a learner implements a fixture issue on the simulated upstream, tests it and
+  handles draft review feedback
+- **THEN** the pathway verifies on that local evidence, labels itself simulated, and no
+  network call, account or credential is used
+
+#### Scenario: Real upstream stays outside DevWeft (AC-36 base)
+
+- **WHEN** a learner asks DevWeft to open a real pull request on the upstream
+- **THEN** DevWeft refuses the posting and names the explicit outside-DevWeft steps,
+  holding no posting credential
+
+### Requirement: Licence and contribution rules gate the pathway before branching
+
+Before any branch, the pathway SHALL record the upstream licence, contribution rules
+and maintainer AI policy, and SHALL refuse with the reason when the licence is absent
+or unknown, the rules are unread, or the policy forbids the planned AI-assisted
+contribution. Maintainer policy SHALL win over learner preference. (DW-026, DW-022;
+EDU-14; ADR-028)
+
+#### Scenario: Unknown licence refuses before branching
+
+- **WHEN** a fixture upstream declares no licence
+- **THEN** no branch is created, the missing licence is named, and the pathway stays
+  refused until a known licence is recorded
+
+#### Scenario: AI-forbidden policy is honoured
+
+- **WHEN** the recorded policy forbids AI-assisted contributions and the plan uses AI
+- **THEN** the pathway refuses that plan with the policy named, instead of flooding a
+  generated pull request
+
+### Requirement: Team projects share local Git and OpenSpec with scoped rotating roles
+
+Team projects and hackathons SHALL share one local Git repository and shared
+OpenSpec change on one machine or a LAN file remote, under local profile labels with
+no account, server or network call by default. Only the owning profile SHALL write
+its scoped tasks, a different profile SHALL record review before merge, and rotation
+SHALL be an explicit recorded handover. (DW-026, DW-022; EDU-15; AC-36; ADR-017, ADR-026)
+
+#### Scenario: Two profiles, scoped tasks, recorded review (AC-36)
+
+- **WHEN** two learner profiles work the shared repository on distinct scoped tasks
+- **THEN** each writes only its scope, the other profile's review is recorded before
+  merge, and no hosted service or account is required
+
+#### Scenario: Unreviewed merge and cross-scope write are refused
+
+- **WHEN** a profile merges its own unreviewed change, or writes outside its scope
+- **THEN** the write or merge is refused naming the missing review or the owning scope,
+  and the shared history is unchanged
+
+#### Scenario: Rotation is an explicit handover
+
+- **WHEN** the owner role rotates mid-project
+- **THEN** the handover is recorded with the new owner named, and later scoped writes
+  follow the new ownership
+
+### Requirement: Educator workspace authors data-only curricula on existing packs
+
+The educator workspace SHALL compose curricula, starter-repo templates and rubrics by
+referencing existing packs, producing data-only packs under the settled manifest and
+trust rules. Authoring SHALL execute no pack code, grant no permissions and need no
+network or publication; referenced lab runtimes SHALL follow OA-33 groups A–D.
+(DW-026, DW-025; EDU-16; ADR-013, ADR-028)
+
+#### Scenario: Curriculum references packs, publishes nothing
+
+- **WHEN** an educator composes a curriculum referencing two existing packs and a
+  rubric
+- **THEN** a valid data-only curriculum pack is produced locally, no pack code runs,
+  and nothing is posted or published
+
+#### Scenario: Executable authoring content is refused
+
+- **WHEN** an authored pack carries executable content or declares a Group D hosted
+  runtime
+- **THEN** admission refuses it naming the field, and no instance starts
+
+### Requirement: Hidden tests are host-reviewed and never shown to learners
+
+Educator hidden tests SHALL be host-reviewed validators kept outside learner-visible
+pack content: never rendered, copied into the learner workspace or sent to a model.
+Learners SHALL see only pass/fail with a generic reason, and local hidden tests SHALL
+be labelled not tamper-proof. (DW-026, DW-023; EDU-16; ADR-022, ADR-026)
+
+#### Scenario: Hidden test result without disclosure
+
+- **WHEN** a learner submits work checked by a hidden test
+- **THEN** only pass/fail and a generic reason are shown, the test body appears nowhere
+  in the learner workspace or model context, and the not-tamper-proof label is shown
+
+#### Scenario: Pack-shipped hidden test is refused
+
+- **WHEN** a candidate pack ships a test body labelled hidden inside learner content
+- **THEN** admission refuses it naming the field, and no learner instance starts
+
+### Requirement: Cohort evidence is local, selected and consent-gated
+
+Educator cohort evidence SHALL reuse the settled local selected redacted export,
+covering only artefacts each learner explicitly selected and consented to. Denial
+SHALL export nothing for that learner, no cohort data SHALL leave the machine, and
+consent records SHALL survive restart with their scope intact. (DW-026, DW-023;
+EDU-16; AC-37; ADR-035)
+
+#### Scenario: Denied consent exports nothing (AC-37)
+
+- **WHEN** an educator requests cohort evidence and a learner denies consent
+- **THEN** that learner contributes nothing, the denial is recorded with its scope, and
+  no file for that learner is written or sent
+
+#### Scenario: Consented export stays local and redacted
+
+- **WHEN** a learner consents to two artefacts and the educator exports offline
+- **THEN** only those two redacted artefacts are exported locally, and no network call
+  or public sharing occurs
+
+### Requirement: Assistance defaults and viva reuse settled assessment rules
+
+Educator assistance defaults SHALL be recorded activity policies over the settled
+assistance levels, never changing permissions, sandbox or eligibility. Viva support
+SHALL reuse explain-back and rubric levels unchanged; any model step SHALL be
+eligible-only and labelled, with a scripted fallback and no paid call. (DW-026,
+DW-021; EDU-16; AC-29 base; ADR-021)
+
+#### Scenario: Assignment default does not widen fences
+
+- **WHEN** an educator sets an assignment default of `practice-with-hints`
+- **THEN** attempts record that level, and sandbox, spend and permission settings are
+  unchanged unless separately granted
+
+#### Scenario: Viva without an eligible model
+
+- **WHEN** a learner prepares a viva explanation and no model is eligible
+- **THEN** deterministic checks and scripted prompts are shown labelled scripted, the
+  learner text is stored unchanged, and no provider call is made

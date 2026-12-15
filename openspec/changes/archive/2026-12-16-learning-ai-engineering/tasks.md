@@ -105,7 +105,7 @@ ADR-026, ADR-028, ADR-033, ADR-035, ADR-041.
   --all --strict`; verify both pass
 - [x] 6.2 Run `npm run check` and the AI-engineering/Arena tests; verify green before
   archive
-- [ ] 6.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`, then
+- [x] 6.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`, then
   `learning-assessment-portfolio`, then `learning-scales-and-comprehension`, then
   `learning-debug-and-failure-labs`, then `learning-retention-and-knowledge`, then
   `learning-playgrounds`, then this change, so the composed living spec validates; the

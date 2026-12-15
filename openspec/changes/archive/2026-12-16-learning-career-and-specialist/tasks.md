@@ -91,7 +91,7 @@ ADR-035.
   `openspec validate --all --strict`; verify both pass
 - [x] 6.2 Run `npm run check` and the career/specialist tests; verify green before
   archive
-- [ ] 6.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`,
+- [x] 6.3 Archive in order: `learning-paths`, then `learning-primitives-and-progress`,
   then `learning-assessment-portfolio`, then `learning-scales-and-comprehension`,
   `learning-debug-and-failure-labs`, `learning-retention-and-knowledge`,
   `learning-playgrounds`, `learning-collaboration-and-educator`, then this change, so

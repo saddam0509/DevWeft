@@ -12,7 +12,7 @@ import type { OverlayRow } from '../store/index.ts';
 import { loadConfig } from '../config/index.ts';
 import { SNAPSHOT_FILENAME } from '../catalogue/index.ts';
 import { sanitize } from './render.ts';
-import { LoopbackClient } from './client.ts';
+import { LoopbackClient, requestAllPages } from './client.ts';
 import type { ClientConfig, ClientOutcome } from './client.ts';
 import type { CliIo } from './index.ts';
 
@@ -78,24 +78,33 @@ export async function runCatalogueCommand(
   const status = statusRes.value;
   const providers = Array.isArray(status.providers) ? status.providers : [];
 
-  const overlayRes = await client.request<{ overlay: OverlayRow[] }>('GET', '/v1/overlay');
+  // Full overlay + snapshot: page through until `total` (bounded) so
+  // provider/model counts never read a silent first page (opus fix 2).
+  const overlayRes = await requestAllPages<OverlayRow>(
+    client,
+    (offset, limit) => `/v1/overlay?limit=${limit}&offset=${offset}`,
+  );
   if (!overlayRes.ok) {
     io.stderr(`devweft ${options.subject}: ${overlayRes.message}\n`);
     return overlayRes.exitCode;
   }
-  const overlayRows = Array.isArray(overlayRes.value?.overlay) ? overlayRes.value.overlay : [];
+  const overlayRows = overlayRes.value.rows;
 
-  const modelsRes = await client.request<{ models: Array<{ provider: string; model: string; entry: Record<string, unknown> }> }>(
-    'GET',
-    options.provider !== undefined && options.subject === 'model'
-      ? `/v1/models?provider=${encodeURIComponent(options.provider)}`
-      : '/v1/models',
+  const modelsRes = await requestAllPages<{ provider: string; model: string; entry: Record<string, unknown> }>(
+    client,
+    (offset, limit) => {
+      const qs = new URLSearchParams();
+      if (options.provider !== undefined && options.subject === 'model') qs.set('provider', options.provider);
+      qs.set('limit', String(limit));
+      qs.set('offset', String(offset));
+      return `/v1/models?${qs.toString()}`;
+    },
   );
   if (!modelsRes.ok) {
     io.stderr(`devweft ${options.subject}: ${modelsRes.message}\n`);
     return modelsRes.exitCode;
   }
-  const snapshot = Array.isArray(modelsRes.value?.models) ? modelsRes.value.models : [];
+  const snapshot = modelsRes.value.rows;
 
   if (options.subject === 'provider' && options.action === 'list') {
     if (options.json) {

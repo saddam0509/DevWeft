@@ -81,9 +81,9 @@ test('layout selection at each width (scenario: §08 widths)', () => {
   assert.match(viewText(state, 70, NOW, 24), /1 Ovw/);
 });
 
-test('focus mode (scenario: f toggles focus mode without breaking bindings)', () => {
+test('focus layout helper retained; f now filters the current list (web-ui-consistency 5.2)', () => {
   const base = createTuiModel();
-  assert.deepEqual(tuiActionForKey('f', {}, base.focus, false, {}), { type: 'focus-toggle' });
+  assert.deepEqual(tuiActionForKey('f', {}, base.focus, false, {}), { type: 'filter-open', open: true });
   assert.deepEqual(tuiActionForKey('f', {}, base.focus, true), { type: 'verdict-fail' }, 'f inside confirmation stays verdict-fail');
   assert.deepEqual(tuiActionForKey('f', {}, base.focus, false, { helpOpen: true }), { type: 'none' });
   assert.deepEqual(tuiActionForKey('f', {}, base.focus, false, { detailOpen: true }), { type: 'none' });
@@ -155,7 +155,8 @@ test('ASCII fallback + verified states (scenario: Narrow ASCII fallback keeps gl
 
 test('keymap/help consistency (scenario: Documented bindings are exactly the acted-on bindings)', () => {
   // TUI_KEYS shape: the single documented surface.
-  assert.deepEqual([...TUI_KEYS.focus], ['f']);
+  assert.deepEqual([...TUI_KEYS.filterList], ['f']);
+  assert.deepEqual([...TUI_KEYS.search], ['/']);
   assert.deepEqual([...TUI_KEYS.views], ['1', '2', '3', '4', '5', '6', '7', '8']);
   assert.deepEqual([...TUI_KEYS.ctrlQuit], ['ctrl-c']);
   assert.deepEqual([...TUI_KEYS.ctrlPalette], ['ctrl-k']);
@@ -166,12 +167,12 @@ test('keymap/help consistency (scenario: Documented bindings are exactly the act
   // Footer help line names every TUI_KEYS entry (no drift).
   const footer = helpLine();
   assert.equal(footer, TUI_HELP_LINE);
-  for (const token of ['f focus', 'Ctrl-K', 'Ctrl-C', 'Shift-Tab', 'PageUp/PageDown', '1–8', 'Tab pane', 'q quit']) {
+  for (const token of ['f filter list', '/ global search', 'Ctrl-K', 'Ctrl-C', 'Shift-Tab', 'PageUp/PageDown', '1–8', 'Tab pane', 'q quit']) {
     assert.ok(footer.includes(token), `footer help missing ${token}: ${footer}`);
   }
   // Help overlay lists the actual bindings; h/l are documented tree actions (R-I06).
   const help = helpText(createTuiModel());
-  for (const token of ['Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'focus mode', 'move-or-scroll', 'detail', 'Log', 'setup']) {
+  for (const token of ['Ctrl-C', 'Shift-Tab', 'PageUp', 'PageDown', 'global search', 'filter the current list', 'move-or-scroll', 'detail', 'Log', 'setup']) {
     assert.ok(help.includes(token), `help missing ${token}`);
   }
   assert.match(help, /collapse \/ expand/);
@@ -186,25 +187,28 @@ test('keymap/help consistency (scenario: Documented bindings are exactly the act
   const layout = layoutForCols(120);
   assert.equal(tuiActionForKey('q', {}, base.focus, false).type, 'quit');
   assert.equal(tuiActionForKey('c', { ctrl: true }, base.focus, false).type, 'quit');
-  assert.equal(tuiActionForKey('f', {}, base.focus, false).type, 'focus-toggle');
+  assert.equal(tuiActionForKey('f', {}, base.focus, false).type, 'filter-open');
   assert.equal(tuiActionForKey('', { tab: true }, 'tasks', false, { layout, mcFocus: 'tasks' }).type, 'tab-jump');
   assert.equal(tuiActionForKey('', { tab: true, shift: true }, 'tasks', false, { layout, mcFocus: 'tasks' }).type, 'tab-jump');
   assert.deepEqual(tuiActionForKey('1', {}, base.focus, false, { layout }), { type: 'view-switch', view: 'overview' });
   assert.deepEqual(tuiActionForKey('2', {}, base.focus, false, { layout }), { type: 'view-switch', view: 'tasks' });
   assert.deepEqual(tuiActionForKey('3', {}, base.focus, false, { layout }), { type: 'view-switch', view: 'agents' });
   assert.deepEqual(tuiActionForKey('4', {}, base.focus, false, { layout }), { type: 'view-switch', view: 'providers' });
-  assert.equal(tuiActionForKey('', { pageUp: true }, base.focus, false).type, 'scroll');
-  assert.equal(tuiActionForKey('', { pageDown: true }, base.focus, false).type, 'scroll');
+  assert.equal(tuiActionForKey('', { pageUp: true }, base.focus, false).type, 'page-turn', 'tasks-focused PageUp turns the server page (5.1)');
+  assert.equal(tuiActionForKey('', { pageDown: true }, base.focus, false).type, 'page-turn');
+  assert.equal(tuiActionForKey('', { pageUp: true }, 'events', false, { mcFocus: 'events' }).type, 'scroll', 'events-focused PageUp still scrolls');
+  assert.equal(tuiActionForKey('', { pageDown: true }, 'events', false, { mcFocus: 'events' }).type, 'scroll');
   assert.equal(tuiActionForKey('h', {}, base.focus, false).type, 'tree-group');
   assert.equal(tuiActionForKey('l', {}, base.focus, false).type, 'tree-group');
-  // Existing bindings unchanged (no removal/rebind by R-I01).
+  // web-ui-consistency 5.2: `f` filters the current list and `/` opens
+  // global search; the other documented bindings remain acted-on.
   assert.equal(tuiActionForKey('a', {}, base.focus, false).type, 'approve-request');
   assert.equal(tuiActionForKey('i', {}, base.focus, false).type, 'integrate-request');
   assert.equal(tuiActionForKey('r', {}, base.focus, false, { view: 'review' }).type, 'review-request');
   assert.equal(tuiActionForKey('R', {}, base.focus, false).type, 'retry-request');
   assert.equal(tuiActionForKey('p', {}, base.focus, false).type, 'pause-request');
   assert.equal(tuiActionForKey('t', {}, base.focus, false).type, 'theme-cycle');
-  assert.equal(tuiActionForKey('/', {}, base.focus, false).type, 'filter-open');
+  assert.equal(tuiActionForKey('/', {}, base.focus, false).type, 'search-open');
   assert.equal(tuiActionForKey(':', {}, base.focus, false).type, 'palette');
   assert.equal(tuiActionForKey('k', { ctrl: true }, base.focus, false).type, 'palette');
   assert.equal(tuiActionForKey('?', {}, base.focus, false).type, 'help-open');

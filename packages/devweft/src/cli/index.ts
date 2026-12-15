@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { VERSION } from '../index.ts';
 import { Platform } from '../platform/index.ts';
 import type { DataRoots } from '../platform/index.ts';
-import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXPECTED_API_MAJOR } from './client.ts';
+import { LoopbackClient, EXIT_OK, EXIT_USAGE, EXPECTED_API_MAJOR, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine, humanTaskStatus } from './render.ts';
 import { runServe, parseServeRemoteHosts } from './serve.ts';
 import { runDoctor } from './doctor.ts';
@@ -435,13 +435,18 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       let total = 0;
       const blockedAmbiguous: Array<{ taskId: string; token: number | null }> = [];
       if (project) {
-        const listed = await client.request<{ tasks: TaskView[] }>('GET', `/v1/tasks?project=${encodeURIComponent(project)}`);
+        // Counts need the full filtered set: page through (bounded)
+        // instead of counting a silent first page of 25 (opus fix 2).
+        const listed = await requestAllPages<TaskView>(
+          client,
+          (offset, limit) => `/v1/tasks?project=${encodeURIComponent(project)}&limit=${limit}&offset=${offset}`,
+        );
         if (!listed.ok) {
           io.stderr(`devweft status: ${listed.message}\n`);
           return { code: listed.exitCode };
         }
         counts = {};
-        for (const task of listed.value.tasks) {
+        for (const task of listed.value.rows) {
           counts[task.status] = (counts[task.status] ?? 0) + 1;
           total += 1;
         }
@@ -488,7 +493,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
           clearTimeout(boundTimer);
           io.signal?.removeEventListener('abort', onCallerAbort);
         }
-        for (const task of listed.value.tasks) {
+        for (const task of listed.value.rows ?? []) {
           if (task.status !== 'leased' && task.status !== 'running') continue;
           const amb = ambiguousByTask.get(task.id);
           if (amb && amb.id > (resolvedByTask.get(task.id) ?? -1)) {
@@ -546,11 +551,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       return { code: EXIT_OK };
     }
     case 'tasks': {
-      const p = parseSub(args, ['project']);
+      const p = parseSub(args, ['project', 'limit', 'offset']);
       if ('error' in p) return { code: usageError(io, p.error) };
       const project = p.values.project as string | undefined;
-      if (!project) return { code: subUsage(io, 'tasks', '--project <id> [--json]') };
-      return { code: await listTasks(io, roots, host, port, project, json) };
+      if (!project) return { code: subUsage(io, 'tasks', '--project <id> [--limit <1-100>] [--offset <n>] [--json]') };
+      return { code: await listTasks(io, roots, host, port, project, json, p.values) };
     }
     case 'task': {
       return { code: await runTaskCommand(io, roots, args, { json, host, port }) };
@@ -831,22 +836,45 @@ function parseSub(argv: string[], stringFlags: string[], boolFlags: string[] = [
   }
 }
 
-async function listTasks(io: CliIo, roots: DataRoots, host: string | undefined, port: number | undefined, project: string, json: boolean): Promise<number> {
+async function listTasks(
+  io: CliIo,
+  roots: DataRoots,
+  host: string | undefined,
+  port: number | undefined,
+  project: string,
+  json: boolean,
+  pageValues: Record<string, string | boolean> = {},
+): Promise<number> {
+  const pageArgs = parsePageArgs(pageValues);
+  if ('error' in pageArgs) return usageError(io, pageArgs.error);
+  const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
   const clientOrCode = await connect(io, roots, host, port);
   const client = asClient(clientOrCode);
   if (!client) return clientOrCode as number;
-  const listed = await client.request<{ tasks: TaskView[] }>('GET', `/v1/tasks?project=${encodeURIComponent(project)}`);
+  const listed = explicit
+    ? await client.request<{ rows: TaskView[]; total: number }>(
+        'GET',
+        `/v1/tasks?project=${encodeURIComponent(project)}${pageQuery(pageArgs)}`,
+      )
+    // Full list: page through until `total` (bounded) — never a silent
+    // first page of 25 (opus review fix 2).
+    : await requestAllPages<TaskView>(
+        client,
+        (offset, limit) => `/v1/tasks?project=${encodeURIComponent(project)}&limit=${limit}&offset=${offset}`,
+      );
   if (!listed.ok) {
     io.stderr(`devweft tasks: ${listed.message}\n`);
     return listed.exitCode;
   }
+  const tasks = listed.value.rows ?? [];
   if (json) {
-    for (const task of listed.value.tasks) io.stdout(`${jsonLine(task)}\n`);
+    for (const task of tasks) io.stdout(`${jsonLine(task)}\n`);
   } else {
-    for (const task of listed.value.tasks) {
+    for (const task of tasks) {
       io.stdout(`${task.id}  ${humanTaskStatus(task.status)}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
     }
-    if (listed.value.tasks.length === 0) io.stdout(`(no tasks in project ${project})\n`);
+    if (tasks.length === 0) io.stdout(explicit ? `(no tasks on this page in project ${project})\n` : `(no tasks in project ${project})\n`);
+    io.stdout(`${showingLine(tasks.length, listed.value.total)}\n`);
   }
   return EXIT_OK;
 }
@@ -931,11 +959,11 @@ async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts:
   }
 
   if (sub === 'list') {
-    const p = parseSub(rest, ['project']);
+    const p = parseSub(rest, ['project', 'limit', 'offset']);
     if ('error' in p) return usageError(io, p.error);
     const project = (p.values.project as string | undefined) ?? p.positionals[0];
-    if (!project) return subUsage(io, 'task list', '--project <id> [--json]');
-    return listTasks(io, roots, opts.host, opts.port, project, opts.json);
+    if (!project) return subUsage(io, 'task list', '--project <id> [--limit <1-100>] [--offset <n>] [--json]');
+    return listTasks(io, roots, opts.host, opts.port, project, opts.json, p.values);
   }
 
   if (sub === 'status') {

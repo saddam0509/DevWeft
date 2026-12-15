@@ -167,7 +167,7 @@ test('read-only task endpoints are backed by the store (scenarios: Task status v
     // Seed through the store directly (the api tests share the same store).
     const list1 = await request(port, 'GET', '/v1/tasks?project=p1', { headers: auth });
     assert.equal(list1.status, 200);
-    assert.deepEqual(JSON.parse(list1.body), { tasks: [] });
+    assert.deepEqual(JSON.parse(list1.body), { rows: [], total: 0 });
 
     const missing = await request(port, 'GET', '/v1/tasks/nope', { headers: auth });
     assert.equal(missing.status, 404);
@@ -218,7 +218,7 @@ test('task list rows carry the current lease owner, null when unleased (R-H05)',
   const { port } = await server.listen();
   try {
     const res = await request(port, 'GET', '/v1/tasks?project=p1', { headers: { authorization: `Bearer ${token}` } });
-    const rows = (JSON.parse(res.body) as { tasks: { id: string; owner: string | null }[] }).tasks;
+    const rows = (JSON.parse(res.body) as { rows: { id: string; owner: string | null }[] }).rows;
     assert.equal(rows.find((r) => r.id === 't1')?.owner, 'worker-1');
     assert.equal(rows.find((r) => r.id === 't2')?.owner, null);
   } finally {

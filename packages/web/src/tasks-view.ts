@@ -33,6 +33,7 @@ import {
   type LifecycleActionName,
 } from './tasks-model.ts';
 import { StateChip } from './state-chip.ts';
+import { Pager, type PagerPageSize } from './pager.ts';
 import { statusToneOf } from './status-tone.ts';
 import { relativeTime, absoluteTime } from './time.ts';
 import { LearningPanel } from './learning-view.ts';
@@ -63,14 +64,34 @@ export interface TasksViewProps {
   onToggleMenu?: (task: TaskSummary) => void;
   onTaskCommand?: (task: TaskSummary, action: LifecycleActionName) => void;
   onEditTask?: (task: TaskSummary) => void;
+  /**
+   * Server paging (web-ui-consistency 2.6/UF-05): filtered total before
+   * slicing + page state owned by the container. Absent ⇒ no pager
+   * (tests/fixtures render the loaded slice only).
+   */
+  total?: number;
+  page?: number;
+  pageSize?: PagerPageSize;
+  onPageChange?: (page: number) => void;
+  onPageSizeChange?: (size: PagerPageSize) => void;
+  pagerBusy?: boolean;
+  /**
+   * When the container fetches server-filtered pages, `tasks` is
+   * already the filtered slice and its facet counts are page-local, so
+   * the view must not re-apply the client filter or derive chips from
+   * the slice. The dashboard/palette counts stay owned by their own
+   * unfiltered loads.
+   */
+  serverFiltered?: boolean;
 }
 
 export function TasksView({
   tasks, filter, query, now, onFilterChange, onQueryChange, onOpenTask, onResetFilters, onNewTask,
   scopes, openMenuTaskId, onToggleMenu, onTaskCommand, onEditTask,
+  total, page, pageSize, onPageChange, onPageSizeChange, pagerBusy, serverFiltered,
 }: TasksViewProps): ReactElement {
-  const facets = stateFacets(tasks);
-  const visible = filterTasks(tasks, filter, query);
+  const facets = serverFiltered === true ? [] : stateFacets(tasks);
+  const visible = serverFiltered === true ? tasks : filterTasks(tasks, filter, query);
   const stamp = now ?? Date.now();
 
   const chip = (value: StateFilter, label: string, count: number): ReactElement => {
@@ -224,7 +245,7 @@ export function TasksView({
       h(
         'div',
         { key: 'chips', className: 'filter-chips', role: 'group', 'aria-label': 'Filter by state' },
-        chip('all', 'All', tasks.length),
+        chip('all', 'All', serverFiltered === true ? (total ?? tasks.length) : tasks.length),
         ...facets.map((f) => chip(f.state, f.label, f.count)),
       ),
       h(
@@ -252,7 +273,9 @@ export function TasksView({
       h(
         'div',
         { key: 'empty', className: 'empty-state', role: 'status' },
-        h('p', null, 'No tasks match this filter and search.'),
+        // Past-end page (serverFiltered, total > 0): the pager below
+        // carries the true total; this line says the page itself is empty.
+        h('p', null, serverFiltered === true && (total ?? 0) > 0 ? 'No tasks on this page.' : 'No tasks match this filter and search.'),
         onResetFilters
           ? h('button', { key: 'reset', type: 'button', className: btnClass('secondary'), onClick: onResetFilters }, 'Clear search')
           : null,
@@ -285,6 +308,20 @@ export function TasksView({
           h('tbody', null, rows),
         ),
       ),
+    );
+  }
+
+  if (total !== undefined && page !== undefined && pageSize !== undefined && onPageChange !== undefined && onPageSizeChange !== undefined) {
+    children.push(
+      h(Pager, {
+        key: 'pager',
+        total,
+        page,
+        pageSize,
+        busy: pagerBusy === true,
+        onPageChange,
+        onPageSizeChange,
+      }),
     );
   }
 

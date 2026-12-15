@@ -69,11 +69,12 @@ test('GET /v1/task-templates lists the bundled catalogue for an admitted caller 
   await withServer(async ({ port, token }) => {
     const res = await request(port, 'GET', '/v1/task-templates', token);
     assert.equal(res.status, 200);
-    const parsed = JSON.parse(res.body) as { templates: Array<{ id: string; title: string; description: string; objective: string; acceptanceCriteria: string }> };
-    assert.equal(parsed.templates.length, 4);
-    const ids = parsed.templates.map((t) => t.id);
+    const parsed = JSON.parse(res.body) as { rows: Array<{ id: string; title: string; description: string; objective: string; acceptanceCriteria: string }>; total: number };
+    assert.equal(parsed.rows.length, 4);
+    assert.equal(parsed.total, 4);
+    const ids = parsed.rows.map((t) => t.id);
     assert.deepEqual(ids, ['bugfix', 'feature', 'docs', 'investigate']);
-    for (const t of parsed.templates) {
+    for (const t of parsed.rows) {
       assert.ok(t.title.length > 0, `${t.id} title`);
       assert.ok(t.description.length > 0, `${t.id} description`);
       assert.ok(t.objective.length > 0, `${t.id} objective`);
@@ -86,8 +87,8 @@ test('GET /v1/task-templates?project= returns the bundled list (reserved filter)
   await withServer(async ({ port, token }) => {
     const res = await request(port, 'GET', '/v1/task-templates?project=demo', token);
     assert.equal(res.status, 200);
-    const parsed = JSON.parse(res.body) as { templates: Array<{ id: string }> };
-    assert.equal(parsed.templates.length, 4);
+    const parsed = JSON.parse(res.body) as { rows: Array<{ id: string }> };
+    assert.equal(parsed.rows.length, 4);
   }, bundledSeam);
 });
 

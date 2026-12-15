@@ -2,10 +2,10 @@
 
 ## 1. Shared client-api contract (server + client)
 
-- [ ] 1.1 Add shared `limit`/`offset` parsing to list routes (tasks, projects, accounts, vault keys, models, skills, registry, skill paths, plugins, recipes, history, licences); responses return `{ rows, total }` replacing the current named-key envelopes — a breaking change landed atomically with 1.3; default limit 25, maximum 100 (larger values clamp); malformed values refused in the error envelope; an offset at or past the end returns empty `rows` with the true `total`.
-- [ ] 1.2 Add `GET /v1/search?q=&project=&limit=` (read scope, behind `admit()`) returning grouped inert results for tasks, specs/changes, files (knowledge seam), agents, providers (default limit 20 per kind, maximum 50 clamped); unwired kind answers 501-family empty with detail, never fabricated rows; empty `q` refused.
-- [ ] 1.3 Update every in-repo client in the same change: Web UI (`packages/web/src/api.ts`, `projects.ts`, `history-model.ts`, dashboard quota read), TUI host adapters (`packages/devweft/src/cli/tui.ts`), and CLI commands (`cli/index.ts`, `cli/project.ts`, `cli/accounts.ts`, `cli/keys.ts`, `cli/catalogue.ts`, `cli/recipe.ts`, `cli/skill.ts`, `cli/plugin.ts`); add `searchGlobal`; update types so `total` flows to views.
-- [ ] 1.4 Server + client tests: page slice/total agreement, empty page past the end, limit clamp at 100, malformed refusal, filter composition, search grouping/project-scoping/empty-q/limit clamp at 50 (UF-05, UF-09).
+- [x] 1.1 Add shared `limit`/`offset` parsing to list routes (tasks, projects, accounts, vault keys, models, skills, registry, skill paths, plugins, recipes, history, licences); responses return `{ rows, total }` replacing the current named-key envelopes — a breaking change landed atomically with 1.3; default limit 25, maximum 100 (larger values clamp); malformed values refused in the error envelope; an offset at or past the end returns empty `rows` with the true `total`.
+- [x] 1.2 Add `GET /v1/search?q=&project=&limit=` (read scope, behind `admit()`) returning grouped inert results for tasks, specs/changes, files (knowledge seam), agents, providers (default limit 20 per kind, maximum 50 clamped); unwired kind answers 501-family empty with detail, never fabricated rows; empty `q` refused.
+- [x] 1.3 Update every in-repo client in the same change: Web UI (`packages/web/src/api.ts`, `projects.ts`, `history-model.ts`, dashboard quota read), TUI host adapters (`packages/devweft/src/cli/tui.ts`), and CLI commands (`cli/index.ts`, `cli/project.ts`, `cli/accounts.ts`, `cli/keys.ts`, `cli/catalogue.ts`, `cli/recipe.ts`, `cli/skill.ts`, `cli/plugin.ts`); add `searchGlobal`; update types so `total` flows to views.
+- [x] 1.4 Server + client tests: page slice/total agreement, empty page past the end, limit clamp at 100, malformed refusal, filter composition, search grouping/project-scoping/empty-q/limit clamp at 50 (UF-05, UF-09).
 
 ## 2. Primitives
 
@@ -14,7 +14,7 @@
 - [x] 2.3 One `Field` pattern (label above, hint, field-attached `role="alert"` error via `aria-describedby`, focus-first-invalid); replace `gp-field`/`kn-field`/`prj-field`/`new-task-field`.
 - [x] 2.4 Shared `ModalDialog` (focus-in, trap, Esc without saving, return-focus, refusal keeps values, secret cleared) extracted from `task-dialog.tsx`; palette/task-sheet conform.
 - [x] 2.5 Shared `EmptyState` (centred logo mark, one message, optional CLI hint, ≤1 primary action); replace ad-hoc empty blocks and the `ListTodo` icon.
-- [ ] 2.6 `Pager` (total, page indicator, page-size select, prev/next, keyboard operable, `aria-current="page"`).
+- [x] 2.6 `Pager` (total, page indicator, page-size select, prev/next, keyboard operable, `aria-current="page"`).
 
 ## 3. Per-page migration (audit-table order)
 
@@ -36,14 +36,14 @@
 
 ## 4. Global search UI
 
-- [ ] 4.1 `/` keydown (guarded outside text fields) opens palette in search mode; top-bar search button same target; Ctrl/Cmd-K unchanged.
-- [ ] 4.2 `palette.ts` merges server groups (tasks, specs/changes, files, agents, providers) with sections/actions; grouped, inert, keyboard-operable; file selection opens the R-U04 file-tree preview (copy-path until R-U04 lands); spec selection navigates; task selection opens sheet.
-- [ ] 4.3 TUI: `/` opens global-search overlay over the same endpoint; `f` filters the current list; help (`?`) lists only real bindings.
+- [x] 4.1 `/` keydown (guarded outside text fields) opens palette in search mode; top-bar search button same target; Ctrl/Cmd-K unchanged.
+- [x] 4.2 `palette.ts` merges server groups (tasks, specs/changes, files, agents, providers) with sections/actions; grouped, inert, keyboard-operable; file selection opens the R-U04 file-tree preview (copy-path until R-U04 lands); spec selection navigates; task selection opens sheet.
+- [x] 4.3 TUI: `/` opens global-search overlay over the same endpoint; `f` filters the current list; help (`?`) lists only real bindings.
 
 ## 5. TUI
 
-- [ ] 5.1 TUI list panes consume `{ rows, total }` with page indicators; page-turn fetches next server page (no visual rebuild — TF change is separate).
-- [ ] 5.2 TUI keymap: `/` opens global search over the shared endpoint; `f` filters the current list; help lists only real bindings.
+- [x] 5.1 TUI list panes consume `{ rows, total }` with page indicators; page-turn fetches next server page (no visual rebuild — TF change is separate).
+- [x] 5.2 TUI keymap: `/` opens global search over the shared endpoint; `f` filters the current list; help lists only real bindings.
 
 ## 6. Verification
 

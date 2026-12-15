@@ -9,7 +9,7 @@ import type { DataRoots } from '../platform/index.ts';
 import type { VaultKey } from '../vault/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
-import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE } from './client.ts';
+import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 
@@ -36,7 +36,7 @@ const KEY_USAGE =
   'Usage: devweft key add|list|verify|rotate|remove|export|import [options]\n' +
   '  add      <provider> --label <l> [--account <a>] [--expires <date>]\n' +
   '           (the secret is read from a hidden prompt or stdin, never argv)\n' +
-  '  list\n' +
+  '  list                       [--limit <1-100>] [--offset <n>]\n' +
   '  verify   <id>\n' +
   '  rotate   <id>   (the new secret is read from a hidden prompt or stdin)\n' +
   '  remove   <id>\n' +
@@ -116,6 +116,8 @@ export async function runKeyCommand(options: KeyCommandOptions, io: CliIo): Prom
       allowPositionals: true,
       options: {
         label: { type: 'string' },
+        limit: { type: 'string' },
+        offset: { type: 'string' },
         account: { type: 'string' },
         expires: { type: 'string' },
         out: { type: 'string' },
@@ -199,14 +201,31 @@ export async function runKeyCommand(options: KeyCommandOptions, io: CliIo): Prom
       return EXIT_OK;
     }
     case 'list': {
-      const res = await client.request<{ keys: VaultKey[] }>('GET', '/v1/vault/keys');
+      const pageArgs = parsePageArgs(values);
+      if ('error' in pageArgs) return usage(pageArgs.error);
+      const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+      if (explicit) {
+        const res = await client.request<{ rows: VaultKey[]; total: number }>(
+          'GET',
+          `/v1/vault/keys?${pageQuery(pageArgs).slice(1)}`,
+        );
+        if (!res.ok) return fail(io, sub, res);
+        const keys = res.value.rows ?? [];
+        for (const key of keys) printKey(io, key, json);
+        if (!json) {
+          if (keys.length === 0) io.stdout('(no vault keys on this page)\n');
+          io.stdout(`${showingLine(keys.length, res.value.total)}\n`);
+        }
+        return EXIT_OK;
+      }
+      // Full list: page through until `total` (bounded) — never a silent
+      // first page of 25 (opus review fix 2).
+      const res = await requestAllPages<VaultKey>(client, (offset, limit) => `/v1/vault/keys?limit=${limit}&offset=${offset}`);
       if (!res.ok) return fail(io, sub, res);
-      if (json) {
-        for (const key of res.value.keys) io.stdout(`${jsonLine(key)}\n`);
-      } else if (res.value.keys.length === 0) {
-        io.stdout('(no vault keys)\n');
-      } else {
-        for (const key of res.value.keys) printKey(io, key, false);
+      for (const key of res.value.rows) printKey(io, key, json);
+      if (!json) {
+        if (res.value.rows.length === 0) io.stdout('(no vault keys)\n');
+        io.stdout(`${showingLine(res.value.rows.length, res.value.total)}\n`);
       }
       return EXIT_OK;
     }

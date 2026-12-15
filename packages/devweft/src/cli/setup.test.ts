@@ -202,7 +202,7 @@ test('setup usage errors exit 2 before connecting', async () => {
 // loopback client only — never the store.
 
 const pluginsBody: AgentPluginsBody = {
-  plugins: [
+  rows: [
     {
       id: 'tokeneconomizer',
       name: 'TokenEconomizer',
@@ -228,6 +228,7 @@ const pluginsBody: AgentPluginsBody = {
       ],
     },
   ],
+  total: 2,
 };
 
 function routedClient(routes: Record<string, unknown>): {
@@ -248,11 +249,11 @@ function routedClient(routes: Record<string, unknown>): {
 
 test('setup plugins renders the catalogue and reads the plugins route', async () => {
   await withTempHome(async (home) => {
-    const { client, calls } = routedClient({ 'GET /v1/setup/plugins': pluginsBody });
+    const { client, calls } = routedClient({ 'GET /v1/setup/plugins?limit=100&offset=0': pluginsBody });
     const cap = ioFor(home);
     const code = await runSetupCommand({ roots: rootsFor(home), args: ['plugins'], json: false, client }, cap.io);
     assert.equal(code, EXIT_OK, cap.err.join(''));
-    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ['GET /v1/setup/plugins']);
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ['GET /v1/setup/plugins?limit=100&offset=0']);
     const text = cap.out.join('');
     assert.match(text, /tokeneconomizer\s+TokenEconomizer \(MIT\)/);
     assert.match(text, /claude-code: installed · installable/);
@@ -265,13 +266,14 @@ test('setup plugins renders the catalogue and reads the plugins route', async ()
 
 test('setup plugins --json emits the catalogue object verbatim', async () => {
   await withTempHome(async (home) => {
-    const { client } = routedClient({ 'GET /v1/setup/plugins': pluginsBody });
+    const { client } = routedClient({ 'GET /v1/setup/plugins?limit=100&offset=0': pluginsBody });
     const cap = ioFor(home);
     const code = await runSetupCommand({ roots: rootsFor(home), args: ['plugins', '--json'], json: true, client }, cap.io);
     assert.equal(code, EXIT_OK, cap.err.join(''));
     const parsed = JSON.parse(cap.out.join('')) as AgentPluginsBody;
-    assert.equal(parsed.plugins.length, 2);
-    assert.equal(parsed.plugins[1]?.id, 'egm');
+    assert.equal(parsed.rows.length, 2);
+    assert.equal(parsed.total, 2);
+    assert.equal(parsed.rows[1]?.id, 'egm');
   });
 });
 

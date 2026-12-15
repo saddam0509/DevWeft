@@ -126,13 +126,14 @@ test('learn explanation renders the labelled stored record', async () => {
     const body: LearnExplanationsBody = {
       taskId: 't1',
       label: 'generated',
-      explanations: [{ taskId: 't1', diffRef: 'checkpoint:1', model: 'acme/free-1', generatedAt: 1, text: 'Adds helper().', label: 'generated' }],
+      rows: [{ taskId: 't1', diffRef: 'checkpoint:1', model: 'acme/free-1', generatedAt: 1, text: 'Adds helper().', label: 'generated' }],
+      total: 1,
     };
     const { client, calls } = stubClient({ '/v1/learning/explanations': body });
     const code = await runLearnCommand({ roots: rootsFor(home), action: 'explanation', args: ['--task', 't1'], json: false, client }, io);
     assert.equal(code, EXIT_OK);
     assert.match(out.join(''), /\[generated\].*t1.*checkpoint:1.*acme\/free-1/);
-    assert.equal(calls[0]?.path, '/v1/learning/explanations?taskId=t1');
+    assert.equal(calls[0]?.path, '/v1/learning/explanations?taskId=t1&limit=100&offset=0');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

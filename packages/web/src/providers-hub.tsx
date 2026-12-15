@@ -50,7 +50,7 @@ export function ProvidersHub({ onOpenVault, onNotice }: ProvidersHubProps) {
     const base = providersFromDiscovery(discoveryResult.value);
     // Overlay failure degrades to unbadged rows (still honest — badges
     // are additive), never a fabricated reviewed state.
-    const overlay = overlayResult.ok ? overlayResult.value : [];
+    const overlay = overlayResult.ok ? overlayResult.value.rows : [];
     setRows(mergeOverlayBadges(base, overlay));
     setFailure(null);
   }, []);

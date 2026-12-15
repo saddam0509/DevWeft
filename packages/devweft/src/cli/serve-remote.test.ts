@@ -116,7 +116,8 @@ test('human connects with approved scopes over HTTP; reads serve the stored reco
 
     const listed = await request(f.port, 'GET', '/v1/remotes', { token: f.token });
     assert.equal(listed.status, 200, listed.body);
-    const remotes = listed.json.remotes as Array<Record<string, unknown>>;
+    const remotes = listed.json.rows as Array<Record<string, unknown>>;
+    assert.equal(listed.json.total, 1);
     assert.equal(remotes.length, 1);
     assert.equal(remotes[0]?.projectId, 'proj-a');
 

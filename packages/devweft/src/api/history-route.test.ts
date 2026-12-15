@@ -78,7 +78,7 @@ test('GET /v1/history lists transitions oldest first, project-scoped', async () 
     const res = await request(f.port, 'GET', '/v1/history?project=p1', f.token);
     assert.equal(res.status, 200);
     assert.equal(typeof res.json.generatedAt, 'number');
-    const tr = res.json.transitions as Array<Record<string, unknown>>;
+    const tr = res.json.rows as Array<Record<string, unknown>>;
     assert.equal(tr.length, 2);
     assert.deepEqual(tr.map((t) => [t.taskId, t.from, t.to, t.attempt, t.reason]), [['t1', 'ready', 'running', 1, null], ['t1', 'running', 'failed', null, 'boom']]);
     assert.equal(typeof tr[0]?.at, 'number');
@@ -92,13 +92,13 @@ test('GET /v1/history honours since and limit; requires project and a token', as
     seed(f.store, 'p1', 't1', 'ready', 'running', NOW - 5000);
     seed(f.store, 'p1', 't1', 'running', 'awaiting-review', NOW - 1000);
     const all = await request(f.port, 'GET', `/v1/history?project=p1&since=${NOW - 60000}`, f.token);
-    assert.equal((all.json.transitions as unknown[]).length, 2);
+    assert.equal((all.json.rows as unknown[]).length, 2);
     const since = await request(f.port, 'GET', `/v1/history?project=p1&since=${Date.now() + 60000}`, f.token);
-    assert.equal((since.json.transitions as unknown[]).length, 0);
+    assert.equal((since.json.rows as unknown[]).length, 0);
     const lim = await request(f.port, 'GET', '/v1/history?project=p1&limit=1', f.token);
-    assert.equal((lim.json.transitions as unknown[]).length, 1);
+    assert.equal((lim.json.rows as unknown[]).length, 1);
     // A cut keeps the newest transitions, so a busy project still shows its current state.
-    assert.equal((lim.json.transitions as Array<{ to: string }>)[0]?.to, 'awaiting-review');
+    assert.equal((lim.json.rows as Array<{ to: string }>)[0]?.to, 'awaiting-review');
     const none = await request(f.port, 'GET', '/v1/history', f.token);
     assert.equal(none.status, 400);
     const unauth = await request(f.port, 'GET', '/v1/history?project=p1');

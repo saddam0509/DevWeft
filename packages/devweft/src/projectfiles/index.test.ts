@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store/index.ts';
 import type { Store } from '../store/index.ts';
-import { createProjectFiles, isSecretName } from './index.ts';
+import { createProjectFiles, isContentRefusedName, isSecretName } from './index.ts';
 
 // project-files-and-overview (design D3–D6): the files port over a real tmp
 // git fixture. Security cases are the point: ignored secret absent and
@@ -37,6 +37,7 @@ function fixture(): { dir: string; store: Store } {
   writeFileSync(join(dir, 'secret-context.txt'), 'token = sk-FAKEFAKEFAKE1234\n', 'utf8');
   writeFileSync(join(dir, '.env.example'), 'EXAMPLE=1\n', 'utf8');
   writeFileSync(join(dir, '.env'), 'REAL_SECRET=1\n', 'utf8');
+  writeFileSync(join(dir, 'id_rsa'), '-----BEGIN PRIVATE KEY-----\nFAKE\n', 'utf8');
   writeFileSync(join(dir, 'bin.dat'), Buffer.from([0x00, 0x01, 0x02, 0xff]));
   writeFileSync(join(dir, 'large.txt'), 'x'.repeat(300 * 1024), 'utf8');
   g(dir, 'add', '-A');
@@ -67,9 +68,11 @@ test('listing: tracked + untracked listed, ignored .env absent; dirty file badge
     assert.ok(paths.includes('tracked.txt'));
     assert.ok(paths.includes('untracked.txt'));
     assert.ok(!paths.includes('.env'), 'ignored .env must never be listed');
-    // A tracked secret-named file still appears in the tree (D4); only its
-    // preview is refused.
+    // A tracked inert template still appears in the tree; only its
+    // preview is refused. A tracked content-refused name (`.env` itself,
+    // force-added past the gitignore here) never reaches a listing row.
     assert.ok(paths.includes('.env.example'));
+    assert.ok(!paths.includes('.env'), 'tracked .env (content-refused) must never be listed');
 
     const tracked = result.entries.find((e) => e.path === 'tracked.txt');
     assert.ok(tracked);
@@ -245,6 +248,19 @@ test('openInEditor: unset refuses naming set editor.command (nothing spawned); c
 });
 
 // --- R-U04b security review regressions -----------------------------------
+
+test('isContentRefusedName: real secrets refused, inert templates allowed', () => {
+  assert.equal(isContentRefusedName('.env'), true);
+  assert.equal(isContentRefusedName('config/.env.production'), true);
+  assert.equal(isContentRefusedName('KEY.PEM'), true);
+  assert.equal(isContentRefusedName('Id_RSA'), true);
+  assert.equal(isContentRefusedName('cert.key'), true);
+  assert.equal(isContentRefusedName('.env.example'), false, 'inert template stays listable');
+  assert.equal(isContentRefusedName('.env.sample'), false);
+  assert.equal(isContentRefusedName('.npmrc'), false, 'housekeeping template stays listable');
+  assert.equal(isContentRefusedName('ordinary.txt'), false);
+  assert.equal(isContentRefusedName('identity.txt'), false);
+});
 
 test('isSecretName lowercases before checking (review item 4)', () => {
   assert.equal(isSecretName('.ENV'), true);

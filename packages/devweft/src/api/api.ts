@@ -7,7 +7,7 @@
 // here, storage is the store port's; no sidecar database file exists.
 import http from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { VERSION } from '../index.ts';
 import { createRedactor } from '../log/index.ts';
@@ -20,6 +20,7 @@ import { skillPathsFor, verdictFor } from '../skills/index.ts';
 import type { SkillPathPlatform } from '../skills/index.ts';
 import { describeForApproval } from '../plugins/index.ts';
 import { serializeVaultKey, VaultError } from '../vault/index.ts';
+import { isSecretName } from '../projectfiles/index.ts';
 import type { VaultStatus } from '../vault/index.ts';
 import { admit } from './admit.ts';
 import { requireBearerToken } from './token.ts';
@@ -66,6 +67,26 @@ export interface KnowledgeSearchSeam {
   synced?(projectId: string): boolean;
   /** R-K20 F5: indexed document count for the project (optional seam method). */
   documentCount?(projectId: string): number;
+}
+
+/**
+ * Global-search seam (web-ui-consistency 1.2, UF-09; ADR-018/025): the
+ * agents/providers kinds belong to serve-owned views the api module must
+ * not import. Serve injects rows structurally; absent ⇒ that kind group
+ * answers 501 `not-implemented` with detail, never fabricated rows.
+ * Snippets are plain data (inert everywhere).
+ */
+export interface GlobalSearchSeam {
+  agents?(input: { projectId: string; query: string; limit: number }): Array<{
+    id: string;
+    name: string;
+    detail?: string;
+  }>;
+  providers?(input: { query: string; limit: number }): Array<{
+    id: string;
+    name: string;
+    detail?: string;
+  }>;
 }
 
 // --- M6-01 adaptive concurrency (ADR-023, DW-016/021; design decision 5) ---
@@ -408,7 +429,7 @@ interface Route {
   method: string;
   segments: string[]; // ':param' for path params
   scope: Scope;
-  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link';
+  kind: 'version' | 'task-list' | 'history' | 'task-get' | 'account-list' | 'account-get' | 'leadership-get' | 'events' | 'command' | 'catalogue' | 'overlay' | 'models' | 'catalogue-refresh' | 'remote-list' | 'remote-get' | 'skill-list' | 'skill-get' | 'knowledge-search' | 'skill-registry-list' | 'skill-registry-get' | 'skill-paths' | 'supervision' | 'device' | 'quota' | 'learning-aids' | 'learning-explanations' | 'pairing-issue' | 'pair-redeem' | 'remote-revoke' | 'remote-access' | 'task-diff' | 'licences' | 'plugin-list' | 'plugin-get' | 'project-list' | 'ui-bootstrap' | 'roles-get' | 'roles-preview' | 'recipes-list' | 'recipes-get' | 'task-templates-list' | 'task-templates-get' | 'discovery' | 'discovery-refresh' | 'dashboard' | 'provider-test' | 'vault-status' | 'vault-keys' | 'vault-command' | 'agent-plugins' | 'agent-plugin-install' | 'doctor' | 'task-note' | 'task-conversation' | 'local-models' | 'global-search' | 'project-files' | 'project-files-preview' | 'project-files-open' | 'spec-changes-list' | 'spec-sync' | 'spec-link';
 }
 
 const ROUTES: readonly Route[] = [
@@ -427,6 +448,9 @@ const ROUTES: readonly Route[] = [
   // buildSupervisionView to the dispatcher's activity map); absent ⇒ 501.
   { method: 'GET', segments: ['v1', 'supervision'], scope: 'read', kind: 'supervision' },
   { method: 'GET', segments: ['v1', 'tasks'], scope: 'read', kind: 'task-list' },
+  // Global search (web-ui-consistency 1.2, UF-09; ADR-018/025): read
+  // scope behind admit(); grouped, project-scoped, inert results.
+  { method: 'GET', segments: ['v1', 'search'], scope: 'read', kind: 'global-search' },
   { method: 'GET', segments: ['v1', 'history'], scope: 'read', kind: 'history' },
   { method: 'GET', segments: ['v1', 'tasks', ':id'], scope: 'read', kind: 'task-get' },
   // Recorded task diff (M5-02, DW-003/DW-024; ADR-019): read scope,
@@ -822,6 +846,8 @@ interface ApiInternals {
   handlers?: ApiServerOptions['handlers'] | undefined;
   /** Injected knowledge search seam (M3-02); absent ⇒ route answers 501. */
   knowledge?: KnowledgeSearchSeam | undefined;
+  /** Injected global-search seam (web-ui-consistency 1.2); absent kinds ⇒ group 501. */
+  globalSearch?: GlobalSearchSeam | undefined;
   /** Injected supervision view builder (M3-09); absent ⇒ route answers 501. */
   supervision?: import('./types.ts').SupervisionSeam | undefined;
   /** Injected device seam (M6-01); absent ⇒ route answers 501. */
@@ -874,6 +900,52 @@ interface ApiInternals {
 
 const KNOWLEDGE_KINDS = new Set(['doc', 'spec', 'adr', 'task', 'code']);
 const KNOWLEDGE_PORT_MAX = 100;
+
+// --- Paginated list contract (web-ui-consistency 1.1, UF-05; ADR-018) ---
+// Every list route accepts `limit`/`offset` and returns `{ rows, total }`:
+// default limit 25, maximum 100 clamped; malformed (non-numeric,
+// negative, fractional offset) values are refused in the error envelope;
+// an offset at or past the end returns empty rows with the true total.
+// Existing filters compose: `total` counts the filtered set before slicing.
+const PAGE_DEFAULT_LIMIT = 25;
+const PAGE_MAX_LIMIT = 100;
+const SEARCH_DEFAULT_LIMIT = 20;
+const SEARCH_MAX_LIMIT = 50;
+
+type PageParse = { ok: true; limit: number; offset: number } | { ok: false; field: 'limit' | 'offset'; raw: string };
+
+function parsePageParams(url: URL, defaults: { limit: number; max: number }): PageParse {
+  const limitRaw = url.searchParams.get('limit');
+  const offsetRaw = url.searchParams.get('offset');
+  let limit = defaults.limit;
+  let offset = 0;
+  if (limitRaw !== null && limitRaw !== '') {
+    const n = Number(limitRaw);
+    // `limit=0` is malformed on every list route: several callers slice
+    // with `arr.slice(-limit)`, where `-0` means "the whole array" — the
+    // review's HIGH-adjacent footgun. Refuse it here in the shared parser.
+    if (!Number.isFinite(n) || n < 1 || !Number.isInteger(n)) return { ok: false, field: 'limit', raw: limitRaw };
+    limit = Math.min(n, defaults.max);
+  }
+  if (offsetRaw !== null && offsetRaw !== '') {
+    const n = Number(offsetRaw);
+    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { ok: false, field: 'offset', raw: offsetRaw };
+    offset = n;
+  }
+  return { ok: true, limit, offset };
+}
+
+/** Slice a filtered array to one page; `total` is the pre-slice count.
+ *  Non-array seam results degrade to an empty page (never a throw past
+ *  the caller's 503 guard). */
+function paginate<T>(all: readonly T[] | unknown, limit: number, offset: number): { rows: T[]; total: number } {
+  const list = Array.isArray(all) ? (all as readonly T[]) : [];
+  return { rows: list.slice(offset, offset + limit), total: list.length };
+}
+
+function writePageRefusal(res: http.ServerResponse, refusal: { field: 'limit' | 'offset'; raw: string }, redactor: Redactor): void {
+  writeEnvelope(res, 400, 'bad-request', `invalid ${refusal.field} "${refusal.raw}"`, redactor);
+}
 
 function errorMessageFor(code: string): string {
   switch (code) {
@@ -1145,7 +1217,7 @@ function serveUiAsset(
 }
 
 /** Create the loopback api server (ADR-018). Does not listen until `listen()`. */
-export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; projectFiles?: ProjectFilesSeam | undefined }): ApiServer {
+export function createApiServer(options: ApiServerOptions & { knowledge?: KnowledgeSearchSeam | undefined; globalSearch?: GlobalSearchSeam | undefined; device?: DeviceSeam | undefined; localModels?: LocalModelsSeam | undefined; quota?: QuotaSeam | undefined; roles?: RolesSeam | undefined; recipes?: RecipesSeam | undefined; taskTemplates?: TaskTemplatesSeam | undefined; specSync?: SpecSyncSeam | undefined; learning?: LearningSeam | undefined; licences?: LicencesSeam | undefined; supervision?: import('./types.ts').SupervisionSeam | undefined; discovery?: DiscoverySeam | undefined; dashboard?: DashboardSeam | undefined; connectionTest?: ConnectionTestSeam | undefined; vault?: VaultSeam | undefined; agentPlugins?: AgentPluginsSeam | undefined; doctor?: DoctorSeam | undefined; taskDiff?: TaskDiffSeam | undefined; projectFiles?: ProjectFilesSeam | undefined }): ApiServer {
   const now = options.now ?? Date.now;
   const token = requireBearerToken(options.tokenFile);
   const redactor = options.redactor ?? createRedactor();
@@ -1160,6 +1232,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     devweftVersion: options.devweftVersion ?? VERSION,
     handlers: options.handlers,
     knowledge: options.knowledge,
+    globalSearch: options.globalSearch,
     supervision: options.supervision,
     device: options.device,
     localModels: options.localModels,
@@ -1687,6 +1760,8 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 400, 'bad-request', 'project query parameter is required', redactor);
               return;
             }
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             // R-N01: latest blocked reason per task (same derivation as the
             // controller's `blockedReasonsFor`), computed once per request.
             const blockedReasons: Record<string, string> = {};
@@ -1703,21 +1778,42 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               blockedReason: t.status === 'blocked' ? (blockedReasons[t.id] ?? null) : null,
               owner: t.status === 'leased' || t.status === 'running' ? (internals.store.currentLease(t.id)?.owner ?? null) : null,
             }));
-            writeJson(res, 200, { tasks }, redactor);
+            // web-ui-consistency (web-ui spec "Filter change resets"):
+            // existing task filters compose before slicing — `status`
+            // matches the task status exactly; `q` is the same
+            // case-insensitive substring the Web UI used client-side
+            // (id, title, objective, status, owner, and since R-U03b the
+            // OpenSpec changeName; the task routes carry no model/role,
+            // which the Web model reads as unknown). `total` therefore
+            // counts the filtered set, not the slice.
+            const statusFilter = url.searchParams.get('status');
+            const queryFilter = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+            const filtered = tasks.filter((t) => {
+              if (statusFilter !== null && statusFilter !== '' && t.status !== statusFilter) return false;
+              if (queryFilter === '') return true;
+              const row = t as { changeName?: unknown };
+              const haystacks = [t.id, t.title ?? '', t.objective ?? '', t.status, t.owner ?? '', typeof row.changeName === 'string' ? row.changeName : ''];
+              return haystacks.some((h) => String(h).toLowerCase().includes(queryFilter));
+            });
+            writeJson(res, 200, paginate(filtered, page.limit, page.offset), redactor);
             return;
           }
           case 'history': {
             // R-H11: read-only view of stored 'transition' events (oldest first).
+            // web-ui-consistency 1.1: the shared page contract composes with
+            // `since` — total counts the since-filtered set; history keeps its
+            // newest-N default when no explicit page is requested, but an
+            // explicit `limit`/`offset` pages oldest-first deterministically.
             const projectId = url.searchParams.get('project');
             if (projectId === null || projectId === '') {
               writeEnvelope(res, 400, 'bad-request', 'project query parameter is required', redactor);
               return;
             }
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             const generatedAt = Date.now();
             const sinceRaw = Number(url.searchParams.get('since'));
             const since = url.searchParams.get('since') !== null && Number.isFinite(sinceRaw) ? sinceRaw : generatedAt - 24 * 3600_000;
-            const limitRaw = Number(url.searchParams.get('limit'));
-            const limit = Number.isFinite(limitRaw) && limitRaw >= 1 ? Math.min(Math.floor(limitRaw), 10000) : 2000;
             // shortcut: scans the project's events (no kind/time index filter in the store); add one if histories grow large.
             const transitions: Array<Record<string, unknown>> = [];
             for (const e of internals.store.listEvents({ projectId })) {
@@ -1728,8 +1824,18 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
                 at: e.createdAt, attempt: typeof p.attempt === 'number' ? p.attempt : null, reason: typeof p.reason === 'string' ? p.reason : null,
               });
             }
-            // Over the limit: keep the newest, so the panel shows the current state.
-            writeJson(res, 200, { generatedAt, transitions: transitions.slice(-limit) }, redactor);
+            const explicitOffset = url.searchParams.has('offset');
+            const explicitLimit = url.searchParams.has('limit');
+            let rows: Array<Record<string, unknown>>;
+            if (explicitOffset) {
+              rows = paginate<Record<string, unknown>>(transitions, page.limit, page.offset).rows;
+            } else if (explicitLimit) {
+              // Legacy limit-only callers keep the newest-N window.
+              rows = transitions.slice(-page.limit);
+            } else {
+              rows = transitions.slice(-2000);
+            }
+            writeJson(res, 200, { generatedAt, rows, total: transitions.length }, redactor);
             return;
           }
           case 'task-get': {
@@ -1851,7 +1957,12 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               entries.push({ at: cp.createdAt, kind: 'checkpoint', actor: 'worker', text: cp.progress });
             }
             entries.sort((a, b) => a.at - b.at);
-            writeJson(res, 200, { entries: entries.slice(-500) }, redactor);
+            const convPage = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!convPage.ok) { writePageRefusal(res, convPage, redactor); return; }
+            const convRows = url.searchParams.has('offset') || url.searchParams.has('limit')
+              ? paginate(entries, convPage.limit, convPage.offset).rows
+              : entries.slice(-500);
+            writeJson(res, 200, { rows: convRows, total: entries.length }, redactor);
             return;
           }
           case 'task-diff': {
@@ -1888,20 +1999,24 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             // (the CLI's parser over the shipped file). Absent seam or
             // missing notices file ⇒ 501 with a missing-data code — never
             // a fabricated list, and never the write-handler wording.
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             const entries = internals.licences?.licences() ?? null;
             if (entries === null) {
               writeEnvelope(res, 501, 'licences-unavailable', errorMessageFor('licences-unavailable'), redactor);
               return;
             }
-            writeJson(res, 200, { licences: entries }, redactor);
+            writeJson(res, 200, paginate(entries, page.limit, page.offset), redactor);
             return;
           }
           case 'account-list': {
             const provider = url.searchParams.get('provider');
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             const accounts = internals.store
               .listAccounts(provider === null || provider === '' ? undefined : provider)
               .map((row) => serializeAccount(internals.store, row));
-            writeJson(res, 200, { accounts }, redactor);
+            writeJson(res, 200, paginate(accounts, page.limit, page.offset), redactor);
             return;
           }
           case 'account-get': {
@@ -1926,8 +2041,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             try {
+              const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+              if (!page.ok) { writePageRefusal(res, page, redactor); return; }
               const quota = await internals.quota.quota();
-              writeJson(res, 200, { quota }, redactor);
+              writeJson(res, 200, paginate(quota, page.limit, page.offset), redactor);
             } catch {
               writeEnvelope(res, 503, 'quota-unavailable', 'quota view unavailable', redactor);
             }
@@ -1935,13 +2052,15 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           }
           case 'skill-list': {
             const status = url.searchParams.get('status');
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             // Kind isolation (M7-02): plugin intakes share the table but are
             // not skills; the skill listing skips them.
             const intakes = internals.store
               .listSkillIntakes(status === null || status === '' ? undefined : status)
               .filter((row) => row.kind === 'skill')
               .map((row) => serializeSkillIntake(row));
-            writeJson(res, 200, { skills: intakes }, redactor);
+            writeJson(res, 200, paginate(intakes, page.limit, page.offset), redactor);
             return;
           }
           case 'skill-get': {
@@ -1957,13 +2076,15 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           // --- M7-02b plugin intake reads (ADR-034): read-scope, store-backed. ---
           case 'plugin-list': {
             const status = url.searchParams.get('status');
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             // Kind isolation (M7-02): skill intakes share the table but are
             // not plugins; the plugin listing skips them.
             const intakes = internals.store
               .listSkillIntakes(status === null || status === '' ? undefined : status)
               .filter((row) => row.kind === 'plugin')
               .map((row) => serializeSkillIntake(row));
-            writeJson(res, 200, { plugins: intakes }, redactor);
+            writeJson(res, 200, paginate(intakes, page.limit, page.offset), redactor);
             return;
           }
           case 'plugin-get': {
@@ -1982,6 +2103,8 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           }
           // --- M3-05 skill registry reads (ADR-024): read-scope, store-backed. ---
           case 'skill-registry-list': {
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             // Kind isolation (M7-02): plugin registry rows are not skills.
             const entries = internals.store
               .listAllSkillRegistryEntries()
@@ -1990,7 +2113,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
                 return intake !== null && intake.kind === 'skill';
               })
               .map((row) => serializeSkillRegistryEntry(row));
-            writeJson(res, 200, { skills: entries }, redactor);
+            writeJson(res, 200, paginate(entries, page.limit, page.offset), redactor);
             return;
           }
           case 'skill-registry-get': {
@@ -2014,7 +2137,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           }
           case 'skill-paths': {
             const agent = url.searchParams.get('agent') ?? 'opencode';
-            writeJson(res, 200, { paths: skillPathsFor(agent, skillsPathPlatform(url.searchParams.get('platform')), internals.store) }, redactor);
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
+            writeJson(res, 200, paginate(skillPathsFor(agent, skillsPathPlatform(url.searchParams.get('platform')), internals.store), page.limit, page.offset), redactor);
             return;
           }
           case 'leadership-get': {
@@ -2051,7 +2176,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             return;
           }
           case 'remote-list': {
-            writeJson(res, 200, { remotes: internals.store.listRemotes().map(serializeRemote) }, redactor);
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
+            writeJson(res, 200, paginate(internals.store.listRemotes().map(serializeRemote), page.limit, page.offset), redactor);
             return;
           }
           case 'remote-get': {
@@ -2062,6 +2189,236 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             writeJson(res, 200, { remote: serializeRemote(row) }, redactor);
+            return;
+          }
+          case 'global-search': {
+            // Global search (web-ui-consistency 1.2, UF-09; ADR-018/025):
+            // read-scope admission already ran. Grouped, project-scoped,
+            // case-insensitive; snippets stay plain strings (inert in every
+            // client). Unwired kind ⇒ that group carries status 501 with
+            // detail, never fabricated rows. Empty/missing `q` ⇒ 400.
+            const qRaw = url.searchParams.get('q');
+            const q = qRaw === null ? '' : qRaw.trim();
+            if (q === '') {
+              writeEnvelope(res, 400, 'bad-request', 'q query parameter is required', redactor);
+              return;
+            }
+            if (q.length > 200) {
+              writeEnvelope(res, 400, 'bad-request', 'q query parameter exceeds 200 characters', redactor);
+              return;
+            }
+            const projectId = url.searchParams.get('project');
+            if (projectId === null || projectId === '') {
+              writeEnvelope(res, 400, 'bad-request', 'project query parameter is required', redactor);
+              return;
+            }
+            const searchPage = parsePageParams(url, { limit: SEARCH_DEFAULT_LIMIT, max: SEARCH_MAX_LIMIT });
+            if (!searchPage.ok) { writePageRefusal(res, searchPage, redactor); return; }
+            const limit = searchPage.limit;
+            const needle = q.toLowerCase();
+
+            type Group<T> = { rows: T[]; total: number; status: 200; detail?: string; truncated?: boolean } | { rows: never[]; total: number; status: 501; detail: string; unavailable?: 'local-only' };
+            const { scopes: principalScopes } = result;
+            const canViewLocalFiles = principalScopes.includes('local');
+            const unavailable = (kind: string): Group<never> => ({
+              rows: [], total: 0, status: 501,
+              detail: `${kind} search is not available on this controller`,
+            });
+
+            // tasks — store seam, project-scoped by construction.
+            let taskGroup: Group<{ id: string; projectId: string; title: string | null; status: string }>;
+            try {
+              const all = internals.store.listTasks(projectId).filter((t) => {
+                const row = t as { changeName?: unknown };
+                return String(t.id).toLowerCase().includes(needle)
+                  || String(t.title ?? '').toLowerCase().includes(needle)
+                  || String(t.objective ?? '').toLowerCase().includes(needle)
+                  || (typeof row.changeName === 'string' && row.changeName.toLowerCase().includes(needle));
+              });
+              taskGroup = {
+                rows: all.slice(0, limit).map((t) => ({ id: t.id, projectId: t.projectId, title: t.title ?? null, status: t.status })),
+                total: all.length, status: 200,
+              };
+            } catch {
+              taskGroup = { rows: [], total: 0, status: 501, detail: 'task search is unavailable' };
+            }
+
+            // specs/changes — read-only walk bounded to the registered
+            // project path; never outside it (D8). Unknown project ⇒ 404
+            // at the route level below is avoided: an unregistered id
+            // yields an empty group, not another project's tree.
+            let specGroup: Group<{ path: string; kind: string }>;
+            try {
+              const project = internals.store.getProject(projectId);
+              const specRows: Array<{ path: string; kind: string }> = [];
+              let specMatchTotal = 0;
+              const visit = (dir: string, depth: number, repositoryPath: string): void => {
+                if (depth > 3) return;
+                let entries: Array<{ name: string; isDirectory(): boolean }> = [];
+                try {
+                  entries = readdirSync(dir, { withFileTypes: true }) as unknown as Array<{ name: string; isDirectory(): boolean }>;
+                } catch { return; }
+                for (const e of entries) {
+                  if (e.name.startsWith('.')) continue;
+                  const full = join(dir, e.name);
+                  const rel = full.startsWith(repositoryPath)
+                    ? full.slice(repositoryPath.length + 1) : e.name;
+                  if (e.isDirectory()) {
+                    visit(full, depth + 1, repositoryPath);
+                  } else if (rel.toLowerCase().includes(needle) && /\.(md|yaml|yml)$/i.test(e.name)) {
+                    specMatchTotal += 1;
+                    if (specRows.length < limit) specRows.push({ path: rel.split(sep).join('/'), kind: 'spec' });
+                  }
+                }
+              };
+              if (project !== null) {
+                const root = join(project.repositoryPath, 'openspec', 'changes');
+                visit(root, 0, project.repositoryPath);
+              }
+              specGroup = specMatchTotal > specRows.length
+                ? { rows: specRows, total: specMatchTotal, status: 200, truncated: true }
+                : { rows: specRows, total: specMatchTotal, status: 200 };
+            } catch {
+              specGroup = { rows: [], total: 0, status: 501, detail: 'spec search is unavailable' };
+            }
+
+            // files — R-U04b's real project-files list first (the
+            // `git ls-files` membership set behind
+            // `GET /v1/projects/:id/files`, a LOCAL-only route): page
+            // through its cursors, bounded, keeping case-insensitive
+            // path-substring matches and counting every match in the
+            // scanned pages before slicing to `limit` — `total` is the
+            // true match count within those pages, `truncated: true`
+            // marks a scan that stopped early. The knowledge index is
+            // only a fallback when no project-files seam is wired (unit
+            // servers); serve wires both, files first.
+            //
+            // Security (opus review fix 1): this route is read scope and
+            // admission strips `local` from remote principals, so a remote
+            // paired session must never reach the local-only file
+            // enumeration. Principals without `local` get an honest
+            // local-only group — no rows, no paths. Specs/agents/providers
+            // stay read-scope (their source routes are read scope).
+            let fileGroup: Group<{ path: string; kind: string; snippet: string; score: number }>;
+            if (!canViewLocalFiles) {
+              fileGroup = {
+                rows: [], total: 0, status: 501,
+                detail: 'file search is available only on the local device',
+                unavailable: 'local-only',
+              };
+            } else if (internals.projectFiles) {
+              try {
+                const rows: Array<{ path: string; kind: string; snippet: string; score: number }> = [];
+                let matchTotal = 0;
+                let scanTruncated = false;
+                let after: string | null = null;
+                for (let page = 0; page < 5; page++) {
+                  const body = await internals.projectFiles.list({ projectId, after }) as {
+                    entries?: Array<{ path?: unknown; kind?: unknown; gitStatus?: unknown }>;
+                    nextCursor?: unknown;
+                  } | null;
+                  const entries = Array.isArray(body?.entries) ? body.entries : [];
+                  for (const e of entries) {
+                    const path = typeof e?.path === 'string' ? e.path : '';
+                    if (path === '' || !path.toLowerCase().includes(needle)) continue;
+                    // Secret-name refusal at the search seam: never a row
+                    // (and never a snippet) for a secret-named or refused
+                    // path — its preview is refused by the port (D4), so
+                    // the hit would dead-end on a secret refusal. Only the
+                    // path of an allowed file is ever returned.
+                    if (isSecretName(path)) continue;
+                    matchTotal += 1;
+                    if (rows.length < limit) {
+                      const gs = typeof e?.gitStatus === 'string' && e.gitStatus !== '' ? e.gitStatus : null;
+                      rows.push({
+                        path,
+                        kind: typeof e?.kind === 'string' && e.kind !== '' ? e.kind : 'file',
+                        snippet: gs !== null ? `file · ${gs}` : 'file',
+                        score: 0,
+                      });
+                    }
+                  }
+                  const cursor = typeof body?.nextCursor === 'string' && body.nextCursor !== '' ? body.nextCursor : null;
+                  if (cursor === null || entries.length === 0) break;
+                  if (page === 4) { scanTruncated = true; break; }
+                  after = cursor;
+                }
+                fileGroup = scanTruncated || matchTotal > rows.length
+                  ? { rows, total: matchTotal, status: 200, truncated: true }
+                  : { rows, total: matchTotal, status: 200 };
+              } catch {
+                fileGroup = { rows: [], total: 0, status: 501, detail: 'file search is unavailable' };
+              }
+            } else if (!internals.knowledge) {
+              fileGroup = unavailable('file');
+            } else {
+              try {
+                const rows = internals.knowledge.search({ projectId, query: q, limit });
+                // Same refusal on the fallback path: path-only rows, never
+                // a snippet from any file body (opus review fix 6) — only
+                // the path of an allowed file is ever returned.
+                const allowed = rows.filter((r) => !isSecretName(r.path));
+                fileGroup = {
+                  rows: allowed.slice(0, limit).map((r) => ({ path: r.path, kind: r.kind, snippet: 'file', score: r.score })),
+                  total: allowed.length, status: 200,
+                  ...(allowed.length > limit ? { truncated: true } : {}),
+                };
+              } catch {
+                fileGroup = { rows: [], total: 0, status: 501, detail: 'file search is unavailable' };
+              }
+            }
+
+            // agents / providers — serve-owned views via the seam; the
+            // api module imports nothing for these kinds.
+            let agentGroup: Group<{ id: string; name: string; detail?: string }>;
+            const agentsFn = internals.globalSearch?.agents;
+            if (typeof agentsFn !== 'function') {
+              agentGroup = unavailable('agent');
+            } else {
+              try {
+                const rows = agentsFn({ projectId, query: q, limit });
+                agentGroup = { rows: rows.slice(0, limit), total: rows.length, status: 200 };
+              } catch {
+                agentGroup = { rows: [], total: 0, status: 501, detail: 'agent search is unavailable' };
+              }
+            }
+
+            let providerGroup: Group<{ id: string; name: string; detail?: string }>;
+            const providersFn = internals.globalSearch?.providers;
+            if (typeof providersFn !== 'function') {
+              providerGroup = unavailable('provider');
+            } else {
+              try {
+                const rows = providersFn({ query: q, limit });
+                providerGroup = { rows: rows.slice(0, limit), total: rows.length, status: 200 };
+              } catch {
+                providerGroup = { rows: [], total: 0, status: 501, detail: 'provider search is unavailable' };
+              }
+            }
+
+            const groups = {
+              tasks: taskGroup,
+              specs: specGroup,
+              files: fileGroup,
+              agents: agentGroup,
+              providers: providerGroup,
+            };
+            const counts: Record<string, number> = {};
+            for (const [kind, g] of Object.entries(groups)) counts[kind] = g.total;
+            writeJson(res, 200, {
+              q,
+              projectId,
+              limit,
+              counts,
+              groups,
+              // Flat aliases keep older/simple consumers trivial to read;
+              // `groups` is the canonical shape.
+              tasks: taskGroup.rows,
+              specs: specGroup.rows,
+              files: fileGroup.rows,
+              agents: agentGroup.rows,
+              providers: providerGroup.rows,
+            }, redactor);
             return;
           }
           case 'knowledge-search': {
@@ -2310,8 +2667,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             try {
+              const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+              if (!page.ok) { writePageRefusal(res, page, redactor); return; }
               const offers = await internals.agentPlugins.catalogue();
-              writeJson(res, 200, { plugins: offers }, redactor);
+              writeJson(res, 200, paginate(offers, page.limit, page.offset), redactor);
             } catch {
               writeEnvelope(res, 503, 'agent-plugins-unavailable', 'agent plugin catalogue unavailable', redactor);
             }
@@ -2567,7 +2926,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             const rows = internals.store.listEvents({ limit: 10000 })
               .filter((e) => e.kind === 'learning.explanation' && e.payload !== null && typeof e.payload === 'object' && (e.payload as Record<string, unknown>).taskId === taskId)
               .map((e) => e.payload as Record<string, unknown>);
-            writeJson(res, 200, { taskId, label: 'generated', source: 'data', explanations: rows }, redactor);
+            const explPage = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!explPage.ok) { writePageRefusal(res, explPage, redactor); return; }
+            writeJson(res, 200, { taskId, label: 'generated', source: 'data', ...paginate(rows, explPage.limit, explPage.offset) }, redactor);
             return;
           }
           case 'events': {
@@ -2589,15 +2950,19 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
             return;
           }
           case 'overlay': {
-            writeJson(res, 200, { overlay: internals.store.listOverlayRows() }, redactor);
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
+            writeJson(res, 200, paginate(internals.store.listOverlayRows(), page.limit, page.offset), redactor);
             return;
           }
           case 'models': {
             const provider = url.searchParams.get('provider');
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             const rows = internals.store.listCatalogueSnapshot()
               .filter((r) => provider === null || r.provider === provider)
               .map((r) => ({ provider: r.provider, model: r.model, entry: r.entry }));
-            writeJson(res, 200, { models: rows }, redactor);
+            writeJson(res, 200, paginate(rows, page.limit, page.offset), redactor);
             return;
           }
           case 'catalogue-refresh': {
@@ -2640,13 +3005,15 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           }
           case 'project-list': {
             // M8-04 (ADR-017; DW-009): the stored project registry, read-scope.
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             const projects = internals.store.listProjects().map((p) => ({
               id: p.id,
               repositoryPath: p.repositoryPath,
               targetBranch: p.targetBranch,
               createdAt: p.createdAt,
             }));
-            writeJson(res, 200, { projects }, redactor);
+            writeJson(res, 200, paginate(projects, page.limit, page.offset), redactor);
             return;
           }
           case 'vault-status': {
@@ -2666,8 +3033,10 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               writeEnvelope(res, 501, 'not-implemented', errorMessageFor('not-implemented'), redactor);
               return;
             }
+            const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+            if (!page.ok) { writePageRefusal(res, page, redactor); return; }
             const keys = internals.store.listVaultKeys().map((row: StoredVaultKey) => serializeVaultKey(row));
-            writeJson(res, 200, { keys }, redactor);
+            writeJson(res, 200, paginate(keys, page.limit, page.offset), redactor);
             return;
           }
           case 'vault-command': {
@@ -2703,7 +3072,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             try {
-              writeJson(res, 200, { recipes: internals.recipes.list() }, redactor);
+              const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+              if (!page.ok) { writePageRefusal(res, page, redactor); return; }
+              writeJson(res, 200, paginate(internals.recipes.list(), page.limit, page.offset), redactor);
             } catch {
               writeEnvelope(res, 503, 'recipes-unavailable', 'recipes view unavailable', redactor);
             }
@@ -2739,7 +3110,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
               return;
             }
             try {
-              writeJson(res, 200, { templates: internals.taskTemplates.list() }, redactor);
+              const page = parsePageParams(url, { limit: PAGE_DEFAULT_LIMIT, max: PAGE_MAX_LIMIT });
+              if (!page.ok) { writePageRefusal(res, page, redactor); return; }
+              writeJson(res, 200, paginate(internals.taskTemplates.list(), page.limit, page.offset), redactor);
             } catch {
               writeEnvelope(res, 503, 'task-templates-unavailable', 'task templates view unavailable', redactor);
             }

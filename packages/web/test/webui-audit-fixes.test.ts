@@ -248,7 +248,7 @@ async function withStubFetch<T>(
 
 test('api dedupe: concurrent identical GETs share one fetch', async () => {
   const mod = await import('../src/api.ts');
-  await withStubFetch(() => ({ status: 200, body: { projects: [] } }), async (calls) => {
+  await withStubFetch(() => ({ status: 200, body: { rows: [], total: 0 } }), async (calls) => {
     const [a, b] = await Promise.all([
       mod.getJsonShared('/v1/projects'),
       mod.getJsonShared('/v1/projects'),
@@ -261,7 +261,7 @@ test('api dedupe: concurrent identical GETs share one fetch', async () => {
 
 test('api abort: aborting one waiter keeps the shared fetch for others', async () => {
   const mod = await import('../src/api.ts');
-  await withStubFetch(() => ({ status: 200, body: { projects: [] } }), async () => {
+  await withStubFetch(() => ({ status: 200, body: { rows: [], total: 0 } }), async () => {
     const ctrl = new AbortController();
     const mine = mod.getJsonShared('/v1/projects', ctrl.signal);
     const theirs = mod.getJsonShared('/v1/projects');
@@ -276,7 +276,7 @@ test('api abort: aborting one waiter keeps the shared fetch for others', async (
 test('api abort: aborting all waiters aborts the underlying fetch signal', async () => {
   const mod = await import('../src/api.ts');
   let seenSignal: AbortSignal | undefined;
-  await withStubFetch(() => ({ status: 200, body: { projects: [] } }), async (calls) => {
+  await withStubFetch(() => ({ status: 200, body: { rows: [], total: 0 } }), async (calls) => {
     const ctrl = new AbortController();
     const p = mod.getJsonShared('/v1/projects', ctrl.signal);
     seenSignal = calls[0]?.init?.signal as AbortSignal | undefined;
@@ -312,12 +312,12 @@ test('api rapid navigation: projects load is deduped and ids never issue malform
   const projects = await import('../src/projects.ts');
   const api = await import('../src/api.ts');
   const { loadHistory } = await import('../src/history-model.ts');
-  await withStubFetch(() => ({ status: 200, body: { projects: [], tasks: [], transitions: [], generatedAt: 1 } }), async (calls) => {
+  await withStubFetch(() => ({ status: 200, body: { rows: [], total: 0, transitions: [], generatedAt: 1 } }), async (calls) => {
     const [a, b, c] = await Promise.all([
       projects.loadProjects(), projects.loadProjects(), projects.loadProjects(),
     ]);
     for (const r of [a, b, c]) assert.equal(r.ok, true);
-    assert.equal(calls.filter((x) => x.url === '/v1/projects').length, 1, 'concurrent loads share one fetch');
+    assert.equal(calls.filter((x) => x.url === '/v1/projects?limit=100&offset=0').length, 1, 'concurrent loads share one fetch');
 
     const none = await api.listTasks('');
     assert.equal(none.ok, true, 'empty project lists nothing locally');

@@ -86,13 +86,27 @@ export interface TuiApiClient {
   }): Promise<{ lastId: number; interrupted: boolean; message?: string }>;
 }
 
-/** Project-list seam (CORRECTION 2 item 1): `GET /v1/projects` ids, in order. */
+/** Project-list seam (CORRECTION 2 item 1): `GET /v1/projects` ids, in order.
+ *  Paginated contract (web-ui-consistency 1.1): `{ rows, total }`.
+ *  Pages through until `total` (bounded at 20 pages × 100) so a
+ *  >25-project registry never truncates silently (opus review fix 2). */
 export async function listProjectIds(client: TuiApiClient): Promise<string[]> {
-  const res = await client.request<{ projects: ProjectRowBody[] }>('GET', '/v1/projects');
-  if (!res.ok) return [];
-  return (res.value.projects ?? [])
-    .map((p) => p.id)
-    .filter((id): id is string => typeof id === 'string' && id !== '');
+  const ids: string[] = [];
+  let total = Number.POSITIVE_INFINITY;
+  for (let page = 0; page < 20 && ids.length < total; page += 1) {
+    const res = await client.request<{ rows: ProjectRowBody[]; total?: number }>(
+      'GET',
+      `/v1/projects?limit=100&offset=${ids.length}`,
+    );
+    if (!res.ok) return page === 0 ? [] : ids;
+    const rows = res.value.rows ?? [];
+    total = typeof res.value.total === 'number' && Number.isFinite(res.value.total)
+      ? res.value.total
+      : ids.length + rows.length;
+    for (const p of rows) if (typeof p.id === 'string' && p.id !== '') ids.push(p.id);
+    if (rows.length === 0) break;
+  }
+  return ids;
 }
 
 /**
@@ -108,11 +122,43 @@ export async function loadAllProjectTasks(client: TuiApiClient): Promise<TuiTask
   return rows;
 }
 
-/** One project's tasks (the `--project` path's read), checkout probe included. */
+/** One project's tasks page (the `--project` path's read), checkout probe included.
+ *  Paginated contract (web-ui-consistency 1.1/5.2): `{ rows, total }`. */
+export async function loadProjectTasksPage(
+  client: TuiApiClient,
+  projectId: string,
+  page: { limit: number; offset: number },
+): Promise<{ rows: TuiTaskRow[]; total: number }> {
+  const listed = await client.request<{ rows: TaskRowBody[]; total: number }>(
+    'GET',
+    `/v1/tasks?project=${encodeURIComponent(projectId)}&limit=${page.limit}&offset=${page.offset}`,
+  );
+  if (!listed.ok) return { rows: [], total: 0 };
+  const rows = toTaskRows(listed.value.rows ?? []);
+  const total = typeof listed.value.total === 'number' && Number.isFinite(listed.value.total) ? listed.value.total : rows.length;
+  return { rows, total };
+}
+
+/** One project's tasks (the `--project` path's read), checkout probe included.
+ *  Pages through until `total` (bounded at 20 pages × 100) so the
+ *  all-projects load never sees a silent first page (opus review fix 2). */
 export async function loadProjectTasks(client: TuiApiClient, projectId: string): Promise<TuiTaskRow[]> {
-  const listed = await client.request<{ tasks: TaskRowBody[] }>('GET', `/v1/tasks?project=${encodeURIComponent(projectId)}`);
-  if (!listed.ok) return [];
-  const rows = toTaskRows(listed.value.tasks ?? []);
+  const bodies: TaskRowBody[] = [];
+  let total = Number.POSITIVE_INFINITY;
+  for (let page = 0; page < 20 && bodies.length < total; page += 1) {
+    const listed = await client.request<{ rows: TaskRowBody[]; total?: number }>(
+      'GET',
+      `/v1/tasks?project=${encodeURIComponent(projectId)}&limit=100&offset=${bodies.length}`,
+    );
+    if (!listed.ok) return page === 0 ? [] : toTaskRows(bodies);
+    const rows = listed.value.rows ?? [];
+    total = typeof listed.value.total === 'number' && Number.isFinite(listed.value.total)
+      ? listed.value.total
+      : bodies.length + rows.length;
+    bodies.push(...rows);
+    if (rows.length === 0) break;
+  }
+  const rows = toTaskRows(bodies);
   // Detail metadata (addendum): the checkout POST is the only read
   // carrying the checkout path; probe the selected task only (the
   // detail column asks for one at a time), best-effort.
@@ -122,6 +168,58 @@ export async function loadProjectTasks(client: TuiApiClient, projectId: string):
     if (res !== null && res.ok && typeof res.value.checkoutPath === 'string') first.checkoutPath = res.value.checkoutPath;
   }
   return rows;
+}
+
+/** Global search (4.3): `GET /v1/search` grouped rows over the loopback
+ *  client. Malformed/absent groups degrade to honest empty/501 rows —
+ *  never fabricated hits. Snippets stay inert plain text. */
+export async function runGlobalSearch(
+  client: TuiApiClient,
+  query: string,
+  projectId: string | null,
+): Promise<import('../tui/pure.ts').TuiSearchGroup[] | null> {
+  if (projectId === null || projectId === '') return null;
+  const params = new URLSearchParams({ q: query, project: projectId });
+  const res = await client.request<{ groups?: Record<string, { rows?: Array<Record<string, unknown>>; total?: unknown; status?: unknown; detail?: unknown; truncated?: unknown; unavailable?: unknown }> }>(
+    'GET',
+    `/v1/search?${params.toString()}`,
+  );
+  if (!res.ok) return null;
+  const raw = res.value.groups ?? {};
+  const order = ['tasks', 'specs', 'files', 'agents', 'providers'] as const;
+  const groups: import('../tui/pure.ts').TuiSearchGroup[] = [];
+  for (const kind of order) {
+    const g = raw[kind];
+    if (g === undefined || g === null) continue;
+    const status: 200 | 501 = g.status === 501 ? 501 : 200;
+    const rows: import('../tui/pure.ts').TuiSearchRow[] = [];
+    for (const r of Array.isArray(g.rows) ? g.rows : []) {
+      const s = (v: unknown): string => (typeof v === 'string' ? v : '');
+      let row: import('../tui/pure.ts').TuiSearchRow | null = null;
+      if (kind === 'tasks') {
+        const id = s(r.id);
+        if (id !== '') row = { id, label: s(r.title) || id, detail: s(r.status) };
+      } else if (kind === 'specs' || kind === 'files') {
+        const path = s(r.path);
+        if (path !== '') row = { id: path, label: path, detail: kind === 'files' ? s(r.snippet) : s(r.kind) || 'spec', path };
+      } else {
+        const id = s(r.id);
+        if (id !== '') row = { id, label: s(r.name) || id, detail: s(r.detail) };
+      }
+      if (row !== null) rows.push(row);
+    }
+    const total = typeof g.total === 'number' && Number.isFinite(g.total) ? g.total : rows.length;
+    groups.push({
+      kind,
+      rows,
+      total,
+      status,
+      ...(typeof g.detail === 'string' && g.detail !== '' ? { detail: g.detail } : {}),
+      ...(g.truncated === true ? { truncated: true } : {}),
+      ...(g.unavailable === 'local-only' ? { unavailable: 'local-only' as const } : {}),
+    });
+  }
+  return groups;
 }
 
 /**
@@ -667,6 +765,11 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
           if (pid) return loadProjectTasks(client, pid);
           return loadAllProjectTasks(client);
         },
+        // Server paging (5.2): one slice + filtered total per page turn.
+        listTasksPage: async (pid, page) => loadProjectTasksPage(client, pid, page),
+      },
+      search: {
+        searchGlobal: async (query: string, projectId: string | null) => runGlobalSearch(client, query, projectId),
       },
       machine: {
         sample: () => sampleMachine(options.roots.data),

@@ -49,12 +49,13 @@ test('getTaskDiff maps an empty diff to the explicit empty state (scenario: No r
 
 test('listReviewSkills queries review intakes (scenario: Scoped skill approval confirms before mutating)', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch(() => ({ status: 200, body: { skills: [{ id: 's1', sourceName: 'x', origin: 'local', licence: 'MIT', status: 'review' }] } }), async (calls) => {
+  await withFetch(() => ({ status: 200, body: { rows: [{ id: 's1', sourceName: 'x', origin: 'local', licence: 'MIT', status: 'review' }], total: 1 } }), async (calls) => {
     const result = await mod.listReviewSkills();
     assert.equal(result.ok, true);
     if (result.ok) {
-      assert.equal(result.value.length, 1);
-      assert.equal(result.value[0]?.id, 's1');
+      assert.equal(result.value.rows.length, 1);
+      assert.equal(result.value.total, 1);
+      assert.equal(result.value.rows[0]?.id, 's1');
     }
     assert.match(calls[0]?.url ?? '', /\/v1\/skills\?status=review/);
   });
@@ -74,15 +75,16 @@ test('postSkillDecision sends exactly one command POST (scenario: Scoped skill a
 
 test('listPlugins queries all plugin intakes (scenario: Plugin detail shows declared capabilities and findings)', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch(() => ({ status: 200, body: { plugins: [{ id: 'p1', sourceName: 'x', origin: 'local', licence: 'MIT', treeDigest: 'd1', provisionalRisk: 'low', status: 'review', createdAt: 1, updatedAt: 2 }] } }), async (calls) => {
+  await withFetch(() => ({ status: 200, body: { rows: [{ id: 'p1', sourceName: 'x', origin: 'local', licence: 'MIT', treeDigest: 'd1', provisionalRisk: 'low', status: 'review', createdAt: 1, updatedAt: 2 }], total: 1 } }), async (calls) => {
     const result = await mod.listPlugins();
     assert.equal(result.ok, true);
     if (result.ok) {
-      assert.equal(result.value.length, 1);
-      assert.equal(result.value[0]?.id, 'p1');
-      assert.equal(result.value[0]?.treeDigest, 'd1');
+      assert.equal(result.value.rows.length, 1);
+      assert.equal(result.value.total, 1);
+      assert.equal(result.value.rows[0]?.id, 'p1');
+      assert.equal(result.value.rows[0]?.treeDigest, 'd1');
     }
-    assert.equal(calls[0]?.url, '/v1/plugins');
+    assert.equal(calls[0]?.url, '/v1/plugins?limit=100&offset=0');
   });
 });
 
@@ -141,21 +143,21 @@ test('postPluginCommand surfaces the server full-network refusal via the envelop
 
 test('an empty task list is a valid result, not a failure (correction 3: views render contextual empty states)', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch(() => ({ status: 200, body: { tasks: [] } }), async (calls) => {
+  await withFetch(() => ({ status: 200, body: { rows: [], total: 0 } }), async (calls) => {
     const result = await mod.listTasks('demo');
     assert.equal(result.ok, true);
-    if (result.ok) assert.deepEqual(result.value, []);
+    if (result.ok) assert.deepEqual(result.value, { rows: [], total: 0 });
     assert.equal(calls[0]?.url, '/v1/tasks?project=demo');
   });
-  await withFetch(() => ({ status: 200, body: { skills: [] } }), async () => {
+  await withFetch(() => ({ status: 200, body: { rows: [], total: 0 } }), async () => {
     const result = await mod.listReviewSkills();
     assert.equal(result.ok, true);
-    if (result.ok) assert.deepEqual(result.value, []);
+    if (result.ok) assert.deepEqual(result.value, { rows: [], total: 0 });
   });
-  await withFetch(() => ({ status: 200, body: { plugins: [] } }), async () => {
+  await withFetch(() => ({ status: 200, body: { rows: [], total: 0 } }), async () => {
     const result = await mod.listPlugins();
     assert.equal(result.ok, true);
-    if (result.ok) assert.deepEqual(result.value, []);
+    if (result.ok) assert.deepEqual(result.value, { rows: [], total: 0 });
   });
 });
 
@@ -179,11 +181,11 @@ test('postSkillDecision surfaces a server refusal via the envelope (scenario: Un
 
 test('getLicences returns the notices entries (scenario: Web UI About view lists the notices entries)', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch(() => ({ status: 200, body: { licences: [{ name: 'react', version: '19.3.1', license: 'MIT' }] } }), async (calls) => {
+  await withFetch(() => ({ status: 200, body: { rows: [{ name: 'react', version: '19.3.1', license: 'MIT' }], total: 1 } }), async (calls) => {
     const result = await mod.getLicences();
     assert.equal(result.ok, true);
-    if (result.ok) assert.deepEqual(result.value, [{ name: 'react', version: '19.3.1', license: 'MIT' }]);
-    assert.equal(calls[0]?.url, '/v1/about/licences');
+    if (result.ok) assert.deepEqual(result.value, { rows: [{ name: 'react', version: '19.3.1', license: 'MIT' }], total: 1 });
+    assert.equal(calls[0]?.url, '/v1/about/licences?limit=100&offset=0');
   });
 });
 
@@ -194,7 +196,7 @@ test('roles client hits the live routes with the exact bodies (M10-04)', async (
     if (url === '/v1/roles') return { status: 200, body: { roles: config } };
     if (url === '/v1/roles/preview') return { status: 200, body: { preview: { computedAt: 'x', roles: [{ role: 'coder', active: 'a/b', reason: 'chain-primary', fallbacks: [] }] } } };
     if (url === '/v1/setup/discovery') return { status: 200, body: { agents: [{ models: ['a/b'] }], gateways: [], localServers: [] } };
-    if (url === '/v1/overlay') return { status: 200, body: { overlay: [{ provider: 'a', model: 'b' }] } };
+    if (url.startsWith('/v1/overlay')) return { status: 200, body: { rows: [{ provider: 'a', model: 'b' }], total: 1 } };
     return { status: 200, body: { roles: config } };
   }, async (calls) => {
     const roles = await mod.getRoles();
@@ -232,7 +234,7 @@ test('recipes client hits the routes with exact plan/apply/import bodies (M10-04
   const mod = await import('../src/api.ts');
   const plan = { planId: 'p1', recipeId: 'free-student', changes: [], missing: [], unverifiedFree: [] };
   await withFetch((url) => {
-    if (url === '/v1/recipes') return { status: 200, body: { recipes: [{ id: 'free-student', name: 'Free student', tagline: 't', audience: 'student', costClass: 'free', evidenceDate: '2026-12-11' }] } };
+    if (url.startsWith('/v1/recipes?')) return { status: 200, body: { rows: [{ id: 'free-student', name: 'Free student', tagline: 't', audience: 'student', costClass: 'free', evidenceDate: '2026-12-11' }], total: 1 } };
     if (url === '/v1/recipes/free-student') return { status: 200, body: { recipe: { id: 'free-student', description: 'd', requires: [], config: {}, roles: {}, overlayEntries: [] } } };
     if (url.endsWith('/plan')) return { status: 200, body: { plan } };
     if (url.endsWith('/apply')) return { status: 200, body: { applied: plan } };
@@ -241,7 +243,7 @@ test('recipes client hits the routes with exact plan/apply/import bodies (M10-04
   }, async (calls) => {
     const list = await mod.listRecipes();
     assert.equal(list.ok, true);
-    if (list.ok) assert.equal(list.value[0]?.id, 'free-student');
+    if (list.ok) assert.equal(list.value.rows[0]?.id, 'free-student');
     const detail = await mod.getRecipe('free-student');
     assert.equal(detail.ok, true);
     if (detail.ok) assert.equal(detail.value.description, 'd');
@@ -285,11 +287,11 @@ test('getVaultStatus reads the backend status (scenario: Status names the detect
 
 test('listVaultKeys reads metadata rows (scenario: List returns metadata for every key)', async () => {
   const mod = await import('../src/api.ts');
-  await withFetch(() => ({ status: 200, body: { keys: [{ id: 'k1', fingerprint: '…a9F2' }] } }), async (calls) => {
+  await withFetch(() => ({ status: 200, body: { rows: [{ id: 'k1', fingerprint: '…a9F2' }], total: 1 } }), async (calls) => {
     const result = await mod.listVaultKeys();
     assert.equal(result.ok, true);
-    if (result.ok) assert.equal(result.value.length, 1);
-    assert.equal(calls[0]?.url, '/v1/vault/keys');
+    if (result.ok) assert.equal(result.value.rows.length, 1);
+    assert.equal(calls[0]?.url, '/v1/vault/keys?limit=100&offset=0');
   });
 });
 
@@ -519,7 +521,7 @@ test('provider test, plugin install, roles preview and overlay hit their routes 
     if (url.includes('/providers/')) return { status: 200, body: { ok: true, latencyMs: 5, detail: '1 model listed', checkedAt: 't' } };
     if (url.includes('/install')) return { status: 200, body: { ok: true, detail: 'Installed', commands: [['claude', 'plugin', 'install', 'x']] } };
     if (url.includes('/roles/preview')) return { status: 200, body: { preview: { computedAt: 't', roles: [] } } };
-    return { status: 200, body: { overlay: [{ provider: 'omniroute', model: 'm', access: 'free-tier' }] } };
+    return { status: 200, body: { rows: [{ provider: 'omniroute', model: 'm', access: 'free-tier' }], total: 1 } };
   }, async (calls) => {
     const tested = await mod.testProvider('omniroute', { keyId: 'key-1' });
     assert.equal(tested.ok, true);
@@ -534,7 +536,7 @@ test('provider test, plugin install, roles preview and overlay hit their routes 
     assert.equal(calls[2]?.url, '/v1/roles/preview');
     const overlay = await mod.listOverlay();
     assert.equal(overlay.ok, true);
-    if (overlay.ok) assert.equal(overlay.value[0]?.provider, 'omniroute');
-    assert.equal(calls[3]?.url, '/v1/overlay');
+    if (overlay.ok) assert.equal(overlay.value.rows[0]?.provider, 'omniroute');
+    assert.equal(calls[3]?.url, '/v1/overlay?limit=100&offset=0');
   });
 });

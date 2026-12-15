@@ -136,7 +136,8 @@ test('registry reads and approve-promote round-trip through HTTP', async () => {
 
     const listed = await request(f.port, 'GET', '/v1/skills/registry', { token: f.token });
     assert.equal(listed.status, 200, listed.body);
-    const entries = listed.json.skills as Array<Record<string, unknown>>;
+    const entries = listed.json.rows as Array<Record<string, unknown>>;
+    assert.equal(listed.json.total, 1);
     assert.equal(entries.length, 1);
     assert.equal(entries[0]?.name, 'table-format');
 
@@ -149,7 +150,8 @@ test('registry reads and approve-promote round-trip through HTTP', async () => {
 
     const paths = await request(f.port, 'GET', '/v1/skills/paths', { token: f.token });
     assert.equal(paths.status, 200, paths.body);
-    const pathRows = paths.json.paths as Array<Record<string, unknown>>;
+    const pathRows = paths.json.rows as Array<Record<string, unknown>>;
+    assert.equal(paths.json.total, pathRows.length);
     assert.equal(pathRows.length, 1);
     assert.equal(pathRows[0]?.verified, false, 'unverified until tested');
   } finally {

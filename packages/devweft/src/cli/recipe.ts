@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
-import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE } from './client.ts';
+import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import { KEY_SPECS, loadConfig } from '../config/index.ts';
@@ -31,7 +31,8 @@ export interface RecipeApiClient {
 
 /** Response envelopes of the recipe routes (UX-API-CONTRACTS). */
 export interface RecipeListResponse {
-  recipes: RecipeSummary[];
+  rows: RecipeSummary[];
+  total: number;
 }
 
 export interface RecipeGetResponse {
@@ -64,7 +65,8 @@ export interface OverlayRowView {
 }
 
 export interface OverlayListResponse {
-  overlay: OverlayRowView[];
+  rows: OverlayRowView[];
+  total: number;
 }
 
 export interface RolesResponseView {
@@ -85,7 +87,7 @@ export interface RecipeCommandOptions {
 
 const RECIPE_USAGE =
   'Usage: devweft recipe list|show <id>|plan <id>|apply <id> [--confirm-overlay]|import <file>|export --out <file>\n' +
-  '  list [--json]                                bundled + imported recipe summaries\n' +
+  '  list [--json] [--limit <1-100>] [--offset <n>]  bundled + imported recipe summaries\n' +
   '  show <id> [--json]                           one full recipe\n' +
   '  plan <id> [--json]                           dry run: changes, missing requirements, unverified free models\n' +
   '  apply <id> [--confirm-overlay] [--json]      plan, then apply (overlay entries only with --confirm-overlay)\n' +
@@ -232,6 +234,8 @@ export async function runRecipeCommand(options: RecipeCommandOptions, io: CliIo)
       allowPositionals: true,
       options: {
         json: { type: 'boolean' },
+        limit: { type: 'string' },
+        offset: { type: 'string' },
         'confirm-overlay': { type: 'boolean' },
         out: { type: 'string' },
         help: { type: 'boolean' },
@@ -297,9 +301,15 @@ export async function runRecipeCommand(options: RecipeCommandOptions, io: CliIo)
   }
 
   if (sub === 'list') {
-    const res = await client.request<RecipeListResponse>('GET', '/v1/recipes');
+    const pageArgs = parsePageArgs(values);
+    if ('error' in pageArgs) return usageError(io, `recipe list: ${pageArgs.error}`);
+    const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+    const res = explicit
+      ? await client.request<RecipeListResponse>('GET', `/v1/recipes?${pageQuery(pageArgs).slice(1)}`)
+      : await requestAllPages<RecipeSummary>(client, (offset, limit) => `/v1/recipes?limit=${limit}&offset=${offset}`);
     if (!res.ok) return fail(io, sub, res);
-    printSummaries(io, res.value.recipes, options.json);
+    printSummaries(io, res.value.rows ?? [], options.json);
+    if (!options.json) io.stdout(`${showingLine((res.value.rows ?? []).length, res.value.total)}\n`);
     return EXIT_OK;
   }
 
@@ -394,7 +404,7 @@ export async function runRecipeCommand(options: RecipeCommandOptions, io: CliIo)
     // Per-provider rows (model null) cannot be recipe entries — a
     // recipe entry names one provider/model — so they are skipped;
     // everything exported keeps unknown cost, never a fabricated zero.
-    overlayEntries: overlayRes.value.overlay
+    overlayEntries: (overlayRes.value.rows ?? [])
       .filter((row) => row.model !== null && row.model !== '')
       .map((row) => ({
         provider: row.provider,

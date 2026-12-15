@@ -188,6 +188,26 @@ export function isSecretName(relPath: string): boolean {
   return false;
 }
 
+/**
+ * Names whose *contents* preview always refuses (D4) and which must
+ * therefore never be served as listing/search rows: a real `.env` (not
+ * the `.example` template), private keys and certificates. Inert
+ * templates (`.env.example`, `.npmrc`, `.netrc`) are deliberately not
+ * content-refused — the tree may show them for housekeeping — but
+ * search still withholds them (see {@link isSecretName} at the search
+ * seam), because a hit on a name preview refuses dead-ends.
+ */
+export function isContentRefusedName(relPath: string): boolean {
+  const base = (relPath.split('/').pop() ?? relPath).toLowerCase();
+  if (base === '.env' || base.startsWith('.env.')) {
+    if (base.endsWith('.example') || base.endsWith('.sample') || base.endsWith('.template') || base.endsWith('.dist')) return false;
+    return true;
+  }
+  if (base.startsWith('id_')) return true;
+  if (base.endsWith('.pem') || base.endsWith('.key') || base.endsWith('.p12')) return true;
+  return false;
+}
+
 const TEXT_EXTENSIONS = new Set([
   '.txt', '.md', '.rst', '.json', '.jsonc', '.yaml', '.yml', '.toml', '.ini', '.cfg', '.conf',
   '.js', '.ts', '.tsx', '.jsx', '.mjs', '.cjs', '.py', '.rb', '.go', '.rs', '.java', '.c', '.h',
@@ -514,7 +534,13 @@ export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
     const wanted = new Set(pagePaths);
     const touched = await touchedByFor(projectId, root, targetBranch, wanted);
 
-    const entries: ProjectFileEntry[] = pagePaths.map((relPath) => {
+    // Content-refused names never reach a listing row either (search
+    // builds hits from this list): a tracked `.env`, key or certificate
+    // path must not be advertised as a searchable row. The inert
+    // templates (`.env.example`, `.npmrc`-style examples the tree shows
+    // for housekeeping) stay listed as before; membership and pagination
+    // are unchanged for every other path.
+    const entries: ProjectFileEntry[] = pagePaths.filter((relPath) => !isContentRefusedName(relPath)).map((relPath) => {
       let sizeBytes: number | null = null;
       try {
         const st = lstatSync(join(root, relPath));

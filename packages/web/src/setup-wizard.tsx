@@ -184,7 +184,7 @@ export function SetupWizard({ onOpenVault, onNotice, initialStep, onMounted }: S
     void (async () => {
       const result = await listRecipes();
       if (result.ok) {
-        setRecipes(result.value);
+        setRecipes(result.value.rows);
         setRecipesFailure(null);
       } else setRecipesFailure(result.failure);
     })();

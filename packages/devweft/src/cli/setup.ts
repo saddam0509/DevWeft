@@ -7,7 +7,7 @@
 // (ADR-020): environment key NAMES only, never values.
 import { parseArgs } from 'node:util';
 import type { DataRoots } from '../platform/index.ts';
-import { LoopbackClient } from './client.ts';
+import { LoopbackClient, requestAllPages } from './client.ts';
 import type { ClientOutcome } from './client.ts';
 import { EXIT_OK, EXIT_USAGE } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
@@ -56,7 +56,8 @@ export interface AgentPluginOfferBody {
 }
 
 export interface AgentPluginsBody {
-  plugins: AgentPluginOfferBody[];
+  rows: AgentPluginOfferBody[];
+  total: number;
 }
 
 /** The `POST /v1/setup/plugins/:id/install` response body (contract shape). */
@@ -89,7 +90,7 @@ function printPluginOffers(io: CliIo, body: AgentPluginsBody, json: boolean): vo
     return;
   }
   io.stdout('devweft setup plugins\n\n');
-  for (const offer of body.plugins) {
+  for (const offer of body.rows) {
     io.stdout(`${sanitize(offer.id)}  ${sanitize(offer.name)} (${sanitize(offer.licence)})\n`);
     io.stdout(`  ${sanitize(offer.summary)}\n`);
     for (const change of offer.changes) io.stdout(`  - ${sanitize(change)}\n`);
@@ -256,12 +257,17 @@ export async function runSetupCommand(options: SetupCommandOptions, io: CliIo): 
   }
 
   if (isList) {
-    const res = await client.request<AgentPluginsBody>('GET', '/v1/setup/plugins');
+    // Page through (bounded) so a >25-offer catalogue prints every
+    // offer, never a silent first page (opus review fix 2).
+    const res = await requestAllPages<AgentPluginOfferBody>(
+      client,
+      (offset, limit) => `/v1/setup/plugins?limit=${limit}&offset=${offset}`,
+    );
     if (!res.ok) {
       io.stderr(`devweft setup: ${sanitize(res.message)}\n`);
       return res.exitCode;
     }
-    printPluginOffers(io, res.value, options.json);
+    printPluginOffers(io, { rows: res.value.rows, total: res.value.total }, options.json);
     return EXIT_OK;
   }
 

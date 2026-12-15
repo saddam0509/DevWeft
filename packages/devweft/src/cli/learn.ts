@@ -8,7 +8,7 @@
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
-import { EXIT_OK, EXIT_USAGE } from './client.ts';
+import { EXIT_OK, EXIT_USAGE, requestAllPages } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 
@@ -44,7 +44,8 @@ export interface LearnExplanationBody {
 export interface LearnExplanationsBody {
   taskId: string;
   label: string;
-  explanations: Array<Record<string, unknown>>;
+  rows: Array<Record<string, unknown>>;
+  total: number;
 }
 
 export interface LearnCommandOptions {
@@ -95,11 +96,11 @@ function printExplanations(io: CliIo, body: LearnExplanationsBody, json: boolean
     return;
   }
   io.stdout(`devweft learn explanation\n\n`);
-  if (body.explanations.length === 0) {
+  if (body.rows.length === 0) {
     io.stdout('  (no explanation stored for this task)\n');
     return;
   }
-  for (const e of body.explanations) {
+  for (const e of body.rows) {
     io.stdout(`  [generated] task ${sanitize(String(e.taskId ?? ''))} (${sanitize(String(e.diffRef ?? ''))}) by ${sanitize(String(e.model ?? ''))}\n`);
     io.stdout(`  ${sanitize(String(e.text ?? ''))}\n`);
   }
@@ -175,12 +176,17 @@ export async function runLearnCommand(options: LearnCommandOptions, io: CliIo): 
   }
 
   if (options.action === 'explanation') {
-    const res = await client.request<LearnExplanationsBody>('GET', `/v1/learning/explanations?taskId=${encodeURIComponent(taskId)}`);
+    // Page through (bounded) so a task with >25 explanations prints all
+    // of them, never a silent first page (opus review fix 2).
+    const res = await requestAllPages<Record<string, unknown>>(
+      client,
+      (offset, limit) => `/v1/learning/explanations?taskId=${encodeURIComponent(taskId)}&limit=${limit}&offset=${offset}`,
+    );
     if (!res.ok) {
       io.stderr(`devweft learn: ${sanitize(res.message)}\n`);
       return res.exitCode;
     }
-    printExplanations(io, res.value, options.json);
+    printExplanations(io, { taskId, label: 'generated', rows: res.value.rows, total: res.value.total }, options.json);
     return EXIT_OK;
   }
 

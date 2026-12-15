@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
-import { EXIT_OK, EXIT_FAILURE, EXIT_USAGE } from './client.ts';
+import { EXIT_OK, EXIT_FAILURE, EXIT_USAGE, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 
@@ -51,7 +51,7 @@ const REMOTE_USAGE =
   '  connect      --project <id> --url <url> --auth <gh|credential-helper|ssh-agent|keychain-token> [--scopes a,b] [--keychain-ref <name>]\n' +
   '  scopes       --project <id> --scopes a,b\n' +
   '  status       --project <id>\n' +
-  '  list\n' +
+  '  list         [--limit <1-100>] [--offset <n>]\n' +
   '  disconnect   --project <id>\n' +
   '  push         --project <id> --ref <branch> --repo <path>\n' +
   '  open-pr      --project <id> --branch <branch>\n' +
@@ -95,6 +95,8 @@ export async function runRemoteCommand(options: RemoteCommandOptions, io: CliIo)
       allowPositionals: true,
       options: {
         project: { type: 'string' },
+        limit: { type: 'string' },
+        offset: { type: 'string' },
         url: { type: 'string' },
         auth: { type: 'string' },
         scopes: { type: 'string' },
@@ -195,15 +197,28 @@ export async function runRemoteCommand(options: RemoteCommandOptions, io: CliIo)
       return EXIT_OK;
     }
     case 'list': {
-      const res = await client.request<{ remotes: RemoteView[] }>('GET', '/v1/remotes');
-      if (!res.ok) return fail(io, sub, res);
-      if (options.json) {
-        for (const row of res.value.remotes) io.stdout(`${jsonLine(row)}\n`);
-      } else if (res.value.remotes.length === 0) {
-        io.stdout('(no remotes)\n');
-      } else {
-        for (const row of res.value.remotes) printRemote(io, row, false);
+      const pageArgs = parsePageArgs(values);
+      if ('error' in pageArgs) {
+        io.stderr(`devweft remote list: ${pageArgs.error}\n\n${REMOTE_USAGE}`);
+        return EXIT_USAGE;
       }
+      const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+      const res = explicit
+        ? await client.request<{ rows: RemoteView[]; total: number }>(
+            'GET',
+            `/v1/remotes?${pageQuery(pageArgs).slice(1)}`,
+          )
+        : await requestAllPages<RemoteView>(client, (offset, limit) => `/v1/remotes?limit=${limit}&offset=${offset}`);
+      if (!res.ok) return fail(io, sub, res);
+      const rows = res.value.rows ?? [];
+      if (options.json) {
+        for (const row of rows) io.stdout(`${jsonLine(row)}\n`);
+      } else if (rows.length === 0) {
+        io.stdout(explicit ? '(no remotes on this page)\n' : '(no remotes)\n');
+      } else {
+        for (const row of rows) printRemote(io, row, false);
+      }
+      if (!options.json) io.stdout(`${showingLine(rows.length, res.value.total)}\n`);
       return EXIT_OK;
     }
     case 'disconnect': {

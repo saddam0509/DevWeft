@@ -124,12 +124,14 @@ test('skill reads round-trip through the running server (read scope)', async () 
     landClean(f, 'intake-read');
     const listed = await request(f.port, 'GET', '/v1/skills', { token: f.token });
     assert.equal(listed.status, 200, listed.body);
-    const skills = listed.json.skills as Array<Record<string, unknown>>;
+    const skills = listed.json.rows as Array<Record<string, unknown>>;
+    assert.equal(listed.json.total, 1);
     assert.equal(skills.length, 1);
     assert.equal(skills[0]?.id, 'intake-read');
 
     const filtered = await request(f.port, 'GET', '/v1/skills?status=blocked', { token: f.token });
-    assert.deepEqual(filtered.json.skills, []);
+    assert.deepEqual(filtered.json.rows, []);
+    assert.equal(filtered.json.total, 0);
 
     const got = await request(f.port, 'GET', '/v1/skills/intake-read', { token: f.token });
     assert.equal(got.status, 200, got.body);

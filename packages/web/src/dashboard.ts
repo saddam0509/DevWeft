@@ -444,13 +444,13 @@ export function nextRecovery(rows: unknown, now: number): Recovery | null {
   return best;
 }
 
-/** Load the quota rows (read scope). Any failure is "no recovery known" (null). */
+/** Load the quota rows (read scope, paginated contract). Any failure is "no recovery known" (null). */
 export async function loadQuotaRows(): Promise<unknown[] | null> {
   try {
     const res = await fetch('/v1/quota', { headers: { accept: 'application/json' } });
     if (!res.ok) return null;
-    const body = (await res.json()) as { quota?: unknown };
-    return Array.isArray(body?.quota) ? body.quota : null;
+    const body = (await res.json()) as { rows?: unknown };
+    return Array.isArray(body?.rows) ? body.rows : null;
   } catch {
     return null;
   }

@@ -286,6 +286,10 @@ export type TuiAction =
   | { type: 'palette-query'; text: string }
   | { type: 'filter-open'; open: boolean }
   | { type: 'filter-set'; text: string }
+  | { type: 'search-open'; open: boolean }
+  | { type: 'search-set'; text: string }
+  | { type: 'search-choose'; index: number }
+  | { type: 'page-turn'; delta: number }
   | { type: 'detail-open'; taskId: string }
   | { type: 'detail-close' }
   | { type: 'help-open'; open: boolean }
@@ -370,9 +374,11 @@ export interface TuiDashboardRow {
   overview?: TuiOverviewReading | null | undefined;
 }
 
-/** Documented keybindings, shown verbatim in the on-screen help line (addendum footer). */
+/** Documented keybindings, shown verbatim in the on-screen help line
+ *  (addendum footer; web-ui-consistency 4.3/5.1: `/` global search,
+ *  `f` filters the current list — every listed binding is real). */
 export const TUI_HELP_LINE =
-  'Enter detail · a approve · i integrate · r review · R retry · p pause/resume · c cancel · h hold · x request changes · n note · f focus · 1–8 views · Tab pane · Shift-Tab pane · / search · : palette · Ctrl-K palette · ↑/k ↓/j move · l expand · T tree (narrow) · PageUp/PageDown scroll · t theme · ? keys · q quit · Ctrl-C quit';
+  'Enter detail · / global search · f filter list · a approve · i integrate · r review · R retry · p pause/resume · c cancel · h hold · x request changes · n note · 1–8 views · Tab pane · Shift-Tab pane · : palette · Ctrl-K palette · ↑/k ↓/j move · l expand · T tree (narrow) · PageUp/PageDown page · t theme · ? keys · q quit · Ctrl-C quit';
 
 /** The keys that quit, switch panes, scroll, approve and refresh. */
 export const TUI_KEYS = {
@@ -390,7 +396,7 @@ export const TUI_KEYS = {
   hold: ['h'],
   requestChanges: ['x'],
   steer: ['n'],
-  focus: ['f'],
+  filterList: ['f'],
   scrollUp: ['up', 'k'],
   scrollDown: ['down', 'j'],
   pageUp: ['pageup'],
@@ -403,7 +409,7 @@ export const TUI_KEYS = {
   treeOverlay: ['T'],
   views: ['1', '2', '3', '4', '5', '6', '7', '8'],
   help: ['?'],
-  filter: ['/'],
+  search: ['/'],
   palette: [':'],
   ctrlPalette: ['ctrl-k'],
 } as const;
@@ -510,7 +516,7 @@ export function tuiActionForKey(input: string, key: {
   return?: boolean | undefined;
   escape?: boolean | undefined;
   shift?: boolean | undefined;
-}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined }): TuiAction {
+}, focus: TuiPaneId, confirming: boolean, mc?: { paletteOpen?: boolean | undefined; filtering?: boolean | undefined; helpOpen?: boolean | undefined; detailOpen?: boolean | undefined; layout?: TuiMcLayout | undefined; mcFocus?: TuiMcPaneId | undefined; view?: TuiViewId | undefined; treeOverlayOpen?: boolean | undefined; reviewEligible?: boolean | undefined; selectedStatus?: string | undefined; confirmingReview?: boolean | undefined; projectPickerOpen?: boolean | undefined; searchOpen?: boolean | undefined }): TuiAction {
   if (key.escape === true) {
     // R-N11 (D-9): the project picker closes before anything else.
     if (mc?.projectPickerOpen) return { type: 'project-pick-cancel' };
@@ -521,6 +527,7 @@ export function tuiActionForKey(input: string, key: {
       if (mc.helpOpen) return { type: 'help-close' };
       return { type: 'detail-close' };
     }
+    if (mc?.searchOpen) return { type: 'search-open', open: false };
     if (mc?.filtering) return { type: 'filter-open', open: false };
     if (mc?.treeOverlayOpen) return { type: 'tree-toggle' };
     return confirming ? { type: 'approve-cancel' } : { type: 'none' };
@@ -529,7 +536,7 @@ export function tuiActionForKey(input: string, key: {
     // Mid-confirmation the only keys that act are y/Enter (confirm), Esc
     // (cancel) and — for a review verdict — p/f (pass/fail): q/r/a must not
     // quit, refresh or re-arm under the prompt. `f` keeps its verdict-fail
-    // meaning here (R-I01/Mission Control); it never toggles focus mode.
+    // meaning here; it never opens the list filter under the prompt.
     // R-N11 (D-3): every other key asks the app for the one-line
     // "finish or cancel the confirmation first" hint instead of
     // vanishing silently. Verdict keys keep their meaning here only
@@ -575,16 +582,28 @@ export function tuiActionForKey(input: string, key: {
     return { type: 'palette-query', text: input ?? '' };
   }
   if (input === 'q' || (key.ctrl === true && input === 'c')) return { type: 'quit' };
-  // R-I01 (§08 focus mode): `f` toggles focus mode everywhere outside the
-  // overlays above and outside an armed confirmation. In the palette/filter/
-  // help/detail overlays `f` is plain input (covered by the modal branches);
-  // the layout/tab actions below are untouched.
-  if (input === 'f' && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering) {
-    return { type: 'focus-toggle' };
+  // web-ui-consistency 4.3/5.1 (Q2): `/` opens global server search;
+  // `f` filters the current list. Inside the palette/filter/help/detail
+  // overlays both keys are plain input (modal branches above); inside a
+  // review confirmation `f` keeps its verdict-fail meaning (guarded by
+  // the `confirming` branch above, so this never rebinds it).
+  if (input === 'f' && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering && mc?.searchOpen !== true) {
+    return { type: 'filter-open', open: true };
+  }
+
+  // Inside the search overlay every key is search input (arrows move the
+  // highlight, Enter chooses, printable keys extend the query) — this
+  // must precede the palette/help/view branches below so `:`/`?`/digits
+  // stay literal text there.
+  if (mc?.searchOpen === true) {
+    if (key.upArrow === true) return { type: 'search-set', text: '__move-up__' };
+    if (key.downArrow === true) return { type: 'search-set', text: '__move-down__' };
+    if (key.return === true) return { type: 'search-choose', index: -1 };
+    return { type: 'search-set', text: input ?? '' };
   }
   if (input === ':' && !mc?.filtering) return { type: 'palette', open: true };
   if (key.ctrl === true && input === 'k') return { type: 'palette', open: true };
-  if (input === '/') return { type: 'filter-open', open: true };
+  if (input === '/' && !mc?.filtering && !mc?.helpOpen && !mc?.detailOpen) return { type: 'search-open', open: true };
   // Question mark opens help; pressing it again (or Esc) closes it (R-I06):
   // help is an overlay, so its own toggle key must be able to dismiss it.
   if (input === '?' && !mc?.filtering) return { type: 'help-open', open: !mc?.helpOpen };
@@ -646,6 +665,11 @@ export function tuiActionForKey(input: string, key: {
   // (falling back to the legacy pane): the two can diverge because
   // `focusMcPane` maps every non-tasks tab to legacy `events`.
   if (key.return === true && (mc?.mcFocus ?? mcFocusOf(focus)) === 'tasks') return { type: 'select', delta: 0 };
+  // Server paging (4.3/5.2): PageUp/PageDown turn the tasks page when the
+  // tasks pane is focused; elsewhere they keep the scroll meaning.
+  const tasksFocused = (mc?.mcFocus ?? mcFocusOf(focus)) === 'tasks' && !mc?.helpOpen && !mc?.detailOpen && !mc?.filtering;
+  if (tasksFocused && key.pageDown === true) return { type: 'page-turn', delta: 1 };
+  if (tasksFocused && key.pageUp === true) return { type: 'page-turn', delta: -1 };
   if (key.pageUp === true) return { type: 'scroll', delta: -10 };
   if (key.pageDown === true) return { type: 'scroll', delta: 10 };
   // CORRECTION 1 addendum: r/R/p are one-key tree actions on the selected
@@ -895,6 +919,28 @@ export interface TuiLearningExplanation {
 /** Bounded store for the detail pane (ADR-020 bounded view memory). */
 export const LEARNING_EXPLANATIONS_CAP = 5;
 
+/** One global-search group row (inert text from `GET /v1/search`). */
+export interface TuiSearchRow {
+  id: string;
+  label: string;
+  detail: string;
+  path?: string;
+}
+
+/** One global-search group (501 ⇒ empty rows + `detail`).
+ *  `truncated` marks a true match count beyond the returned rows
+ *  (opus review fix 5); `unavailable: 'local-only'` marks the files
+ *  group withheld from a remote principal (opus fix 1). */
+export interface TuiSearchGroup {
+  kind: 'tasks' | 'specs' | 'files' | 'agents' | 'providers';
+  rows: readonly TuiSearchRow[];
+  total: number;
+  status: 200 | 501;
+  detail?: string;
+  truncated?: boolean;
+  unavailable?: 'local-only';
+}
+
 export interface TuiModelState {
   connection: TuiConnection;
   focus: TuiPaneId;
@@ -948,10 +994,25 @@ export interface TuiModelState {
   paletteText: string;
   /** Palette highlighted index. */
   paletteIndex: number;
-  /** Filter input visible. */
+  /** Filter input visible (`f` — current-list filter). */
   filtering: boolean;
   /** Filter text narrowing board/agents. */
   filterText: string;
+  /** Global-search overlay visible (`/` — server search, 4.3). */
+  searchOpen: boolean;
+  /** Global-search query text. */
+  searchText: string;
+  /** Highlighted search row index (flat across groups). */
+  searchIndex: number;
+  /** Loaded global-search groups (server rows, inert text). */
+  searchGroups: readonly TuiSearchGroup[];
+  /** Search load state: null = never searched. */
+  searchState: 'idle' | 'loading' | 'error' | null;
+  /** Server tasks paging (5.2): 0-based page + filtered total. */
+  tasksPage: number;
+  tasksTotal: number | null;
+  /** Tasks page size for the seam fetch. */
+  tasksPageSize: number;
   /** Help overlay visible. */
   helpOpen: boolean;
   /** Active project id shown in the header (null = all). */
@@ -1063,6 +1124,14 @@ export function createTuiModel(): TuiModelState {
     paletteIndex: 0,
     filtering: false,
     filterText: '',
+    searchOpen: false,
+    searchText: '',
+    searchIndex: 0,
+    searchGroups: [],
+    searchState: null,
+    tasksPage: 0,
+    tasksTotal: null,
+    tasksPageSize: 25,
     helpOpen: false,
     projectId: null,
     projectName: null,
@@ -2092,9 +2161,76 @@ export function paletteSelection(state: TuiModelState): PaletteActionName | null
   return visible[state.paletteIndex] ?? null;
 }
 
-/** Open/close the filter input (M9-06). */
+/** Open/close the filter input (M9-06; `f` — current-list filter). */
 export function setFiltering(state: TuiModelState, filtering: boolean): TuiModelState {
   return { ...state, filtering, filterText: filtering ? state.filterText : '' };
+}
+
+/** Open/close the global-search overlay (`/` — server search, 4.3). */
+export function setSearchOpen(state: TuiModelState, open: boolean): TuiModelState {
+  return { ...state, searchOpen: open, ...(open ? {} : { searchText: '', searchIndex: 0, searchGroups: [], searchState: null }) };
+}
+
+/** Set the global-search query text (bounded, sanitised). */
+export function setSearchText(state: TuiModelState, text: string): TuiModelState {
+  return { ...state, searchText: sanitize(text.slice(0, 120)), searchIndex: 0 };
+}
+
+/** Move the search highlight within the flat group rows. */
+export function moveSearchSelection(state: TuiModelState, delta: number): TuiModelState {
+  const flat = searchFlatRows(state);
+  if (flat.length === 0) return state;
+  const next = Math.min(flat.length - 1, Math.max(0, state.searchIndex + delta));
+  return next === state.searchIndex ? state : { ...state, searchIndex: next };
+}
+
+/** Record loaded search groups (server rows are inert text). */
+export function setSearchGroups(
+  state: TuiModelState,
+  groups: readonly TuiSearchGroup[],
+  searchState: 'idle' | 'loading' | 'error' = 'idle',
+): TuiModelState {
+  return { ...state, searchGroups: groups, searchState, searchIndex: 0 };
+}
+
+/** Flat activatable rows across groups, in group order. */
+export function searchFlatRows(state: TuiModelState): readonly (TuiSearchGroup & { row: TuiSearchRow })[] {
+  const out: (TuiSearchGroup & { row: TuiSearchRow })[] = [];
+  for (const g of state.searchGroups) {
+    if (g.status === 501) continue;
+    for (const row of g.rows) out.push({ ...g, row });
+  }
+  return out;
+}
+
+/** The highlighted search row, if any. */
+export function searchSelection(state: TuiModelState): (TuiSearchGroup & { row: TuiSearchRow }) | null {
+  return searchFlatRows(state)[state.searchIndex] ?? null;
+}
+
+/** Record the server-filtered tasks total (5.2 page indicator). */
+export function setTasksTotal(state: TuiModelState, total: number | null): TuiModelState {
+  return { ...state, tasksTotal: total };
+}
+
+/** Turn the tasks server page (clamped against the known total; null
+ *  total = unknown, clamp only at 0). Changing page resets selection
+ *  to the first row of the new page — the app fetches the slice. */
+export function turnTasksPage(state: TuiModelState, delta: number): TuiModelState {
+  if (delta === 0) return state;
+  const pages = state.tasksTotal === null ? null : Math.max(1, Math.ceil(state.tasksTotal / state.tasksPageSize));
+  const next = pages === null
+    ? Math.max(0, state.tasksPage + delta)
+    : Math.min(pages - 1, Math.max(0, state.tasksPage + delta));
+  if (next === state.tasksPage) return state;
+  return { ...state, tasksPage: next, selectedTaskId: null };
+}
+
+/** Page indicator text for a list pane (`Page 1 of 4 · 87 items`). */
+export function tasksPageLabel(state: TuiModelState): string {
+  if (state.tasksTotal === null) return `Page ${state.tasksPage + 1}`;
+  const pages = Math.max(1, Math.ceil(state.tasksTotal / state.tasksPageSize));
+  return `Page ${Math.min(state.tasksPage + 1, pages)} of ${pages} · ${state.tasksTotal} items`;
 }
 
 /** Set the filter text (bounded, sanitised; M9-06). */
@@ -2448,14 +2584,16 @@ export function groupedTasks(state: TuiModelState): Array<{ label: string; tasks
   return TASK_GROUP_ORDER.filter((l) => map.has(l)).map((l) => ({ label: l, tasks: map.get(l) as TuiTaskRow[] }));
 }
 
-/** `Running 1 · Awaiting review 2 · …` summary for the board header (item 4). */
+/** `Running 1 · Awaiting review 2 · …` summary for the board header (item 4).
+ *  Appends the server page indicator (5.2) so the true total stays visible. */
 export function boardSummaryLine(state: TuiModelState): string {
   const counts = new Map<string, number>(TASK_GROUP_ORDER.map((l) => [l, 0]));
   for (const t of filteredTasks(state)) {
     const label = taskGroupLabel(t.status);
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
-  return TASK_GROUP_ORDER.map((l) => `${l} ${counts.get(l) ?? 0}`).join(' · ');
+  const base = TASK_GROUP_ORDER.map((l) => `${l} ${counts.get(l) ?? 0}`).join(' · ');
+  return state.tasksTotal === null ? base : `${base} · ${tasksPageLabel(state)}`;
 }
 
 /** Task age from createdAt/updatedAt (CORRECTION 1 item 4): `2m`, `1h 5m`, or `?`. */
@@ -3369,6 +3507,9 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
   if (state.filtering) {
     return [{ segs: [{ text: 'type', tone: 'key', bold: true }, { text: ' to filter · ', tone: 'dim' }, { text: 'Esc', tone: 'key', bold: true }, { text: ' clear · ', tone: 'dim' }, { text: 'Enter', tone: 'key', bold: true }, { text: ' apply', tone: 'dim' }] }];
   }
+  if (state.searchOpen) {
+    return [{ segs: [{ text: 'type', tone: 'key', bold: true }, { text: ' to search · ', tone: 'dim' }, { text: '↑↓', tone: 'key', bold: true }, { text: ' select · ', tone: 'dim' }, { text: 'Enter', tone: 'key', bold: true }, { text: ' open · ', tone: 'dim' }, { text: 'Esc', tone: 'key', bold: true }, { text: ' close', tone: 'dim' }] }];
+  }
   if (state.detailOpen) {
     return [{ segs: [{ text: 'Esc', tone: 'key', bold: true }, { text: ' back · ', tone: 'dim' }, { text: '↑↓', tone: 'key', bold: true }, { text: ' scroll detail · ', tone: 'dim' }, { text: 'a', tone: 'key', bold: true }, { text: ' approve', tone: 'dim' }] }];
   }
@@ -3384,8 +3525,11 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     { text: key, tone: 'key', bold: true },
     { text: ` ${word}`, tone: 'dim' },
   ];
-  // Focus mode is a real binding: name it in the footer so `f` is discoverable.
-  const focusHint = hint('f', state.focusMode ? 'unfocus' : 'focus');
+  // `f` filters the current list (web-ui-consistency 5.1); `/` is global
+  // server search. Focus mode keeps its helper for existing tests but is
+  // no longer bound to a key — the footer must list only real bindings.
+  const focusHint = hint('f', 'filter');
+  const searchHint = hint('/', 'search');
   const join = (groups: TuiSeg[][]): TuiSeg[] => {
     const out: TuiSeg[] = [];
     groups.forEach((g, i) => {
@@ -3424,6 +3568,7 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     ...(lifecycleHints.length > 0 ? lifecycleHints : [hint('R', 'retry'), hint('p', 'pause')]),
     hint('n', 'note'),
     focusHint,
+    searchHint,
     hint('1–8', 'views'),
     hint(':', 'palette'),
   ];
@@ -3507,6 +3652,7 @@ export function footerRows(state: TuiModelState, mode: 'wide' | 'medium' | 'narr
     hint('i', 'integrate'),
     hint('r', 'review'),
     focusHint,
+    searchHint,
     hint('1–8', 'views'),
     hint('Tab', 'pane'),
     hint('q', 'quit'),
@@ -3751,6 +3897,32 @@ export function frameRows(state: TuiModelState, cols: number, rows: number, nowM
       overlay.push(`${i === state.paletteIndex ? '▸' : ' '} ${label} (${name})`);
     }
   } else if (state.filtering) overlay.push(`filter: ${state.filterText}`);
+  if (state.searchOpen) {
+    overlay.push(`search: ${state.searchText || '(type to search tasks, specs, files, agents, providers)'}`);
+    if (state.searchState === 'loading') overlay.push('Searching…');
+    else if (state.searchState === 'error') overlay.push('Search unavailable.');
+    else if (state.searchState === 'idle') {
+      const flat = searchFlatRows(state);
+      let flatIndex = -1;
+      for (const g of state.searchGroups) {
+        overlay.push(`${g.kind} (${g.total})${g.truncated === true ? ' (more matches not shown)' : ''}`);
+        if (g.status === 501) {
+          overlay.push(`  ${g.detail ?? `${g.kind} search unavailable`}`);
+          continue;
+        }
+        if (g.rows.length === 0) {
+          overlay.push('  (no results)');
+          continue;
+        }
+        for (const row of g.rows) {
+          flatIndex += 1;
+          const mark = flatIndex === state.searchIndex ? '▸' : ' ';
+          overlay.push(`${mark} ${row.label}${row.detail !== '' ? ` — ${row.detail}` : ''}`);
+        }
+      }
+      if (flat.length === 0 && state.searchGroups.length > 0) overlay.push('(no matches)');
+    }
+  }
   if (state.detailOpen) {
     const task = state.tasks.find((t) => t.id === state.detailTaskId);
     overlay.push('detail:');
@@ -3957,12 +4129,13 @@ export function helpText(state: TuiModelState): string {
     'Enter  task detail (timeline · diff · evidence · raw JSON)',
     'T  tree overlay below 80 cols (toggle; Esc closes)',
     ': / Ctrl-K  command palette (approve · integrate · review · retry · pause · switch project · filter · setup)',
-    '/  filter board and agents; in Activity it searches the events log',
+    'PageUp/PageDown in a list pane turn the server page (indicator shows the true total)',
     'r  in the Review view: review the selected task (two-step confirm); elsewhere: open Review',
     'n/p hunk · ]/[ file  move inside the Review diff',
     '?  this help (press ? again or Esc to close)',
     't  cycle theme (dark · light · high-contrast)',
-    'f  toggle focus mode (inside a review confirmation: verdict fail)',
+    '/  global search (server: tasks · specs · files · agents · providers); Esc closes',
+    'f  filter the current list (board/agents subset; inside a review confirmation: verdict fail)',
     'a  approve (scoped, two-step confirm)',
     'i  integrate into ai/integration (two-step confirm)',
     'r  review (two-step confirm)',

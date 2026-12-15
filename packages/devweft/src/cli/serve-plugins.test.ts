@@ -178,12 +178,14 @@ test('plugin reads round-trip through the running server (read scope) and never 
 
     const listed = await request(f.port, 'GET', '/v1/plugins', { token: f.token });
     assert.equal(listed.status, 200, listed.body);
-    const plugins = listed.json.plugins as Array<Record<string, unknown>>;
+    const plugins = listed.json.rows as Array<Record<string, unknown>>;
+    assert.equal(listed.json.total, 1);
     assert.equal(plugins.length, 1);
     assert.equal(plugins[0]?.id, 'plugin-read');
 
     const filtered = await request(f.port, 'GET', '/v1/plugins?status=approved', { token: f.token });
-    assert.deepEqual(filtered.json.plugins, []);
+    assert.deepEqual(filtered.json.rows, []);
+    assert.equal(filtered.json.total, 0);
 
     const got = await request(f.port, 'GET', '/v1/plugins/plugin-read', { token: f.token });
     assert.equal(got.status, 200, got.body);
@@ -200,7 +202,7 @@ test('plugin reads round-trip through the running server (read scope) and never 
 
     // The skill listing still never returns the plugin row.
     const skills = await request(f.port, 'GET', '/v1/skills', { token: f.token });
-    const skillRows = skills.json.skills as Array<Record<string, unknown>>;
+    const skillRows = skills.json.rows as Array<Record<string, unknown>>;
     assert.deepEqual(skillRows.map((r) => r.id), ['skill-read']);
   } finally {
     await teardown(f);

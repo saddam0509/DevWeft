@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
-import { EXIT_OK, EXIT_USAGE } from './client.ts';
+import { EXIT_OK, EXIT_USAGE, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 import type { ApprovalResult } from '../skills/index.ts';
@@ -37,7 +37,7 @@ export interface SkillCommandOptions {
 const SKILL_USAGE =
   'Usage: devweft skill add|list|show|approve|override|reject|registry … [options]\n' +
   '  add                        <skill-dir>\n' +
-  '  list                       [--status <status>]\n' +
+  '  list                       [--status <status>] [--limit <1-100>] [--offset <n>]\n' +
   '  show                       --id <intake-id>\n' +
   '  approve                    --id <intake-id>\n' +
   '  override                   --id <intake-id> --reason <text>\n' +
@@ -54,7 +54,7 @@ const SUBCOMMANDS = new Set(['add', 'list', 'show', 'approve', 'override', 'reje
 
 const REGISTRY_USAGE =
   'Usage: devweft skill registry list|show|promote|approve-promote|revoke|rollback|verify|activate|paths [options]\n' +
-  '  list                      \n' +
+  '  list                      [--limit <1-100>] [--offset <n>]\n' +
   '  show                      --name <skill> [--digest <digest>]\n' +
   '  promote                   --id <intake-id>\n' +
   '  approve-promote           --id <intake-id>\n' +
@@ -62,7 +62,7 @@ const REGISTRY_USAGE =
   '  rollback                  --name <skill> --digest <digest>\n' +
   '  verify                    --name <skill> [--digest <digest>]\n' +
   '  activate                  --task <task-id> --checkout <path> --skill <name>… [--agent <agent-id>]\n' +
-  '  paths                     [--agent <agent-id>] [--platform <linux|darwin|win32>]\n' +
+  '  paths                     [--agent <agent-id>] [--platform <linux|darwin|win32>] [--limit <1-100>] [--offset <n>]\n' +
   '  mark-path-verified        --agent <agent-id> --platform <linux|darwin|win32>\n';
 
 const REGISTRY_SUBCOMMANDS = new Set([
@@ -111,6 +111,8 @@ async function runRegistryCommand(options: SkillCommandOptions, io: CliIo): Prom
       options: {
         id: { type: 'string' },
         name: { type: 'string' },
+        limit: { type: 'string' },
+        offset: { type: 'string' },
         digest: { type: 'string' },
         task: { type: 'string' },
         checkout: { type: 'string' },
@@ -178,9 +180,21 @@ async function runRegistryCommand(options: SkillCommandOptions, io: CliIo): Prom
 
   switch (sub) {
     case 'list': {
-      const res = await client.request<{ skills: RegistrySummary[] }>('GET', '/v1/skills/registry');
+      const pageArgs = parsePageArgs(values);
+      if ('error' in pageArgs) {
+        io.stderr(`devweft skill registry list: ${pageArgs.error}\n\n${REGISTRY_USAGE}`);
+        return EXIT_USAGE;
+      }
+      const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+      const res = explicit
+        ? await client.request<{ rows: RegistrySummary[]; total: number }>(
+            'GET',
+            `/v1/skills/registry?${pageQuery(pageArgs).slice(1)}`,
+          )
+        : await requestAllPages<RegistrySummary>(client, (offset, limit) => `/v1/skills/registry?limit=${limit}&offset=${offset}`);
       if (!res.ok) return failRegistry(res);
-      for (const row of res.value.skills) printRegistrySummary(io, row, options.json);
+      for (const row of res.value.rows ?? []) printRegistrySummary(io, row, options.json);
+      if (!options.json) io.stdout(`${showingLine((res.value.rows ?? []).length, res.value.total)}\n`);
       return EXIT_OK;
     }
     case 'show': {
@@ -270,19 +284,41 @@ async function runRegistryCommand(options: SkillCommandOptions, io: CliIo): Prom
     case 'paths': {
       const agent = values.agent as string | undefined;
       const platform = values.platform as string | undefined;
-      const qs = new URLSearchParams();
-      if (agent) qs.set('agent', agent);
-      if (platform) qs.set('platform', platform);
-      const query = qs.toString() === '' ? '' : `?${qs.toString()}`;
-      const res = await client.request<{ paths: Array<{ agentId: string; platform: string; path: string; verified: boolean }> }>('GET', `/v1/skills/paths${query}`);
+      const pageArgs = parsePageArgs(values);
+      if ('error' in pageArgs) {
+        io.stderr(`devweft skill registry paths: ${pageArgs.error}\n\n${REGISTRY_USAGE}`);
+        return EXIT_USAGE;
+      }
+      const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+      const pageFor = (offset: number, limit: number): string => {
+        const qs = new URLSearchParams();
+        if (agent) qs.set('agent', agent);
+        if (platform) qs.set('platform', platform);
+        qs.set('limit', String(limit));
+        qs.set('offset', String(offset));
+        return `/v1/skills/paths?${qs.toString()}`;
+      };
+      const res = explicit
+        ? await client.request<{ rows: Array<{ agentId: string; platform: string; path: string; verified: boolean }>; total: number }>(
+            'GET',
+            (() => {
+              const qs = new URLSearchParams();
+              if (agent) qs.set('agent', agent);
+              if (platform) qs.set('platform', platform);
+              const base = qs.toString();
+              return `/v1/skills/paths?${base === '' ? pageQuery(pageArgs).slice(1) : `${base}${pageQuery(pageArgs)}`}`;
+            })(),
+          )
+        : await requestAllPages<{ agentId: string; platform: string; path: string; verified: boolean }>(client, pageFor);
       if (!res.ok) return failRegistry(res);
-      for (const p of res.value.paths) {
+      for (const p of res.value.rows ?? []) {
         if (options.json) {
           io.stdout(`${jsonLine({ agentId: p.agentId, platform: p.platform, path: p.path, verified: p.verified })}\n`);
         } else {
           io.stdout(`${sanitize(p.agentId)} ${sanitize(p.platform)} ${sanitize(p.path)} ${p.verified ? 'verified' : 'unverified'}\n`);
         }
       }
+      if (!options.json) io.stdout(`${showingLine((res.value.rows ?? []).length, res.value.total)}\n`);
       return EXIT_OK;
     }
     case 'mark-path-verified': {
@@ -397,6 +433,8 @@ export async function runSkillCommand(options: SkillCommandOptions, io: CliIo): 
       options: {
         id: { type: 'string' },
         status: { type: 'string' },
+        limit: { type: 'string' },
+        offset: { type: 'string' },
         reason: { type: 'string' },
         json: { type: 'boolean' },
         help: { type: 'boolean' },
@@ -461,12 +499,32 @@ export async function runSkillCommand(options: SkillCommandOptions, io: CliIo): 
     }
     case 'list': {
       const status = values.status as string | undefined;
-      const query = status ? `?status=${encodeURIComponent(status)}` : '';
-      const res = await client.request<{ skills: SkillSummary[] }>('GET', `/v1/skills${query}`);
+      const pageArgs = parsePageArgs(values);
+      if ('error' in pageArgs) {
+        io.stderr(`devweft skill list: ${pageArgs.error}\n\n${SKILL_USAGE}`);
+        return EXIT_USAGE;
+      }
+      const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+      const pageFor = (offset: number, limit: number): string => {
+        const qs = new URLSearchParams();
+        if (status) qs.set('status', status);
+        qs.set('limit', String(limit));
+        qs.set('offset', String(offset));
+        return `/v1/skills?${qs.toString()}`;
+      };
+      const res = explicit
+        ? await client.request<{ rows: SkillSummary[]; total: number }>(
+            'GET',
+            `/v1/skills?${[status ? `status=${encodeURIComponent(status)}` : '', pageQuery(pageArgs).slice(1)].filter((s) => s !== '').join('&')}`,
+          )
+        : await requestAllPages<SkillSummary>(client, pageFor);
       if (!res.ok) return fail(io, sub, res);
-      for (const skill of res.value.skills) printSummary(io, skill, options.json);
+      for (const skill of res.value.rows ?? []) printSummary(io, skill, options.json);
       // M8-04 (DW-012): an empty list is printed, never silence (human only).
-      if (!options.json && res.value.skills.length === 0) io.stdout('(no skills)\n');
+      if (!options.json) {
+        if ((res.value.rows ?? []).length === 0) io.stdout(explicit ? '(no skills on this page)\n' : '(no skills)\n');
+        io.stdout(`${showingLine((res.value.rows ?? []).length, res.value.total)}\n`);
+      }
       return EXIT_OK;
     }
     case 'show': {

@@ -108,7 +108,8 @@ function ioFor(home: string): { io: CliIo; out: string[]; err: string[] } {
 }
 
 interface QuotaBody {
-  quota: QuotaViewRow[];
+  rows: QuotaViewRow[];
+  total: number;
 }
 
 function stubClient(body: QuotaBody | { fail: ClientOutcome<never> }): { client: QuotaApiClient; calls: string[] } {
@@ -117,14 +118,17 @@ function stubClient(body: QuotaBody | { fail: ClientOutcome<never> }): { client:
     async request<T>(method: string, path: string): Promise<ClientOutcome<T>> {
       calls.push(`${method} ${path}`);
       if ('fail' in body) return body.fail as ClientOutcome<T>;
-      return { ok: true, value: body as T };
+      const url = new URL(path, 'http://loopback.invalid');
+      const limit = Number(url.searchParams.get('limit') ?? '25');
+      const offset = Number(url.searchParams.get('offset') ?? '0');
+      return { ok: true, value: { rows: body.rows.slice(offset, offset + limit), total: body.total } as T };
     },
   };
   return { client, calls };
 }
 
 const sampleBody: QuotaBody = {
-  quota: [
+  rows: [
     {
       id: 'acct-1',
       provider: 'acme',
@@ -144,6 +148,7 @@ const sampleBody: QuotaBody = {
       remaining: { state: 'reported', remaining: 42, unit: 'credits', window: 'daily', at: NOW - 5_000, source: 'beta-official' },
     },
   ],
+  total: 2,
 };
 
 test('human rendering shows one line per account with unknown as text, never a number', async () => {
@@ -154,7 +159,7 @@ test('human rendering shows one line per account with unknown as text, never a n
     const code = await runQuotaCommand({ roots: Platform.paths({ home, env: {}, cwd: home }), args: [], json: false, client }, io);
     assert.equal(code, EXIT_OK);
     assert.deepEqual(err, []);
-    assert.deepEqual(calls, ['GET /v1/quota']);
+    assert.deepEqual(calls, ['GET /v1/quota?limit=100&offset=0']);
     const text = out.join('');
     assert.match(text, /acct-1/);
     assert.match(text, /acme/);
@@ -190,7 +195,7 @@ test('empty quota prints "(no accounts)"', async () => {
   const home = mkdtempSync(join(tmpdir(), 'devweft-quota-cli-'));
   try {
     const { io, out } = ioFor(home);
-    const { client } = stubClient({ quota: [] });
+    const { client } = stubClient({ rows: [], total: 0 });
     const code = await runQuotaCommand({ roots: Platform.paths({ home, env: {}, cwd: home }), args: [], json: false, client }, io);
     assert.equal(code, EXIT_OK);
     assert.match(out.join(''), /\(no accounts\)/);
@@ -242,7 +247,7 @@ test('GET /v1/quota returns the view for a read-scope principal (scenario: Quota
 
     const res = await request(f.port, 'GET', '/v1/quota', { token: f.token });
     assert.equal(res.status, 200, res.body);
-    const quota = (res.json.quota ?? []) as Array<Record<string, unknown>>;
+    const quota = (res.json.rows ?? []) as Array<Record<string, unknown>>;
     assert.equal(quota.length, 1);
     assert.equal(quota[0]?.provider, 'acme');
     assert.deepEqual(quota[0]?.availability, { state: 'limit-paused', pausedUntil: NOW + 7_200_000, resetSource: 'official-store' });
@@ -277,7 +282,7 @@ test('handler quota view uses the handler readers', async () => {
 
     const res = await request(f.port, 'GET', '/v1/quota', { token: f.token });
     assert.equal(res.status, 200, res.body);
-    const quota = (res.json.quota ?? []) as Array<Record<string, unknown>>;
+    const quota = (res.json.rows ?? []) as Array<Record<string, unknown>>;
     const remaining = quota[0]?.remaining as Record<string, unknown>;
     assert.equal(remaining.state, 'reported');
     assert.equal(remaining.remaining, 7);

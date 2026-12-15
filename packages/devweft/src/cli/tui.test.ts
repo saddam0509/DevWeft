@@ -46,7 +46,7 @@ function fakeClient(events: Array<Record<string, unknown>>): TuiApiClient {
   return {
     request: async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
       if (path.startsWith('/v1/tasks')) {
-        return { ok: true, value: { tasks: [] } as unknown as T };
+        return { ok: true, value: { rows: [], total: 0 } as unknown as T };
       }
       void method;
       return { ok: false, exitCode: 1, message: 'not found' };
@@ -74,7 +74,7 @@ function replayClient(events: Array<Record<string, unknown>>): TuiApiClient & { 
   const client: TuiApiClient = {
     request: async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
       if (path.startsWith('/v1/tasks')) {
-        return { ok: true, value: { tasks: [] } as unknown as T };
+        return { ok: true, value: { rows: [], total: 0 } as unknown as T };
       }
       void method;
       return { ok: false, exitCode: 1, message: 'not found' };
@@ -326,15 +326,24 @@ interface FakeProjectData {
   tasks: Record<string, Array<Record<string, unknown>>>;
 }
 
+function pageSlice<T>(rows: T[], path: string): { rows: T[]; total: number } {
+  const url = new URL(path, 'http://loopback.invalid');
+  const limit = Number(url.searchParams.get('limit') ?? '25');
+  const offset = Number(url.searchParams.get('offset') ?? '0');
+  return { rows: rows.slice(offset, offset + limit), total: rows.length };
+}
+
 function projectClient(data: FakeProjectData, calls: string[]): TuiApiClient {
   return {
     request: async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
       calls.push(`${method} ${path}`);
-      if (path === '/v1/projects') return { ok: true, value: { projects: data.projects } as unknown as T };
-      const match = /^\/v1\/tasks\?project=([^&]+)$/.exec(path);
-      if (match) {
+      if (path.startsWith('/v1/projects?') || path === '/v1/projects') {
+        return { ok: true, value: pageSlice(data.projects, path) as unknown as T };
+      }
+      const match = /^\/v1\/tasks\?project=([^&]+)(?:&.*)?$/.exec(path);
+      if (match && path.startsWith('/v1/tasks?')) {
         const pid = decodeURIComponent(match[1] as string);
-        return { ok: true, value: { tasks: data.tasks[pid] ?? [] } as unknown as T };
+        return { ok: true, value: pageSlice(data.tasks[pid] ?? [], path) as unknown as T };
       }
       if (/^\/v1\/tasks\/[^/]+\/commands$/.test(path)) {
         return { ok: true, value: { checkoutPath: '/tmp/checkout' } as unknown as T };
@@ -367,9 +376,9 @@ test('without --project every project loads and groups (CORRECTION 2 item 1)', a
   assert.deepEqual(await listProjectIds(client), ['alpha', 'beta']);
   const rows = await loadAllProjectTasks(client);
   assert.deepEqual(rows.map((r) => r.id).sort(), ['a1', 'a2', 'b1', 'b2']);
-  assert.ok(calls.includes('GET /v1/projects'), calls.join(' | '));
-  assert.ok(calls.includes('GET /v1/tasks?project=alpha'), calls.join(' | '));
-  assert.ok(calls.includes('GET /v1/tasks?project=beta'), calls.join(' | '));
+  assert.ok(calls.some((c) => c.startsWith('GET /v1/projects?limit=100&offset=0')), calls.join(' | '));
+  assert.ok(calls.some((c) => c.includes('/v1/tasks?project=alpha&limit=100&offset=0')), calls.join(' | '));
+  assert.ok(calls.some((c) => c.includes('/v1/tasks?project=beta&limit=100&offset=0')), calls.join(' | '));
   assert.ok(!calls.includes('GET /v1/tasks'), 'never the bare endpoint that 400s');
   // The model groups both projects and the lane holds both review tasks.
   let state = createTuiModel();
@@ -538,7 +547,7 @@ test('single-project load keeps the --project behaviour (CORRECTION 2 item 1)', 
   const client = projectClient(TWO_PROJECTS, calls);
   const rows = await loadProjectTasks(client, 'alpha');
   assert.deepEqual(rows.map((r) => r.id), ['a1', 'a2']);
-  assert.ok(calls.includes('GET /v1/tasks?project=alpha'));
+  assert.ok(calls.some((c) => c.includes('/v1/tasks?project=alpha&limit=100&offset=0')));
   assert.ok(!calls.some((c) => c.includes('project=beta')));
 });
 
@@ -577,7 +586,7 @@ const SETUP_RESPONSES: Record<string, ClientOutcome<unknown>> = {
     },
   },
   '/v1/vault/status': { ok: true, value: { backend: 'secret-service', locked: false } },
-  '/v1/recipes': { ok: true, value: { recipes: [{ id: 'free-student' }] } },
+  '/v1/recipes': { ok: true, value: { rows: [{ id: 'free-student' }], total: 1 } },
   '/v1/roles': { ok: true, value: { assignments: [{ role: 'coder', enabled: true }] } },
 };
 

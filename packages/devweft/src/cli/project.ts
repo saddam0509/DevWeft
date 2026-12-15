@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 import type { DataRoots } from '../platform/index.ts';
 import { LoopbackClient } from './client.ts';
 import type { ClientOutcome } from './client.ts';
-import { EXIT_OK, EXIT_USAGE } from './client.ts';
+import { EXIT_OK, EXIT_USAGE, pageQuery, parsePageArgs, requestAllPages, showingLine } from './client.ts';
 import { sanitize, jsonLine } from './render.ts';
 import type { CliIo } from './index.ts';
 
@@ -36,7 +36,7 @@ export interface ProjectCommandOptions {
 const PROJECT_USAGE =
   'Usage: devweft project add|list|remove … [options]\n' +
   '  add                        <id> <repository-path> [--target-branch <branch>]\n' +
-  '  list                       \n' +
+  '  list                       [--limit <1-100>] [--offset <n>]\n' +
   '  remove                     <id>\n';
 
 const SUBCOMMANDS = new Set(['add', 'list', 'remove']);
@@ -77,6 +77,8 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
       allowPositionals: true,
       options: {
         'target-branch': { type: 'string' },
+        limit: { type: 'string' },
+        offset: { type: 'string' },
         json: { type: 'boolean' },
         help: { type: 'boolean' },
         h: { type: 'boolean', short: 'h' },
@@ -140,10 +142,35 @@ export async function runProjectCommand(options: ProjectCommandOptions, io: CliI
       return EXIT_OK;
     }
     case 'list': {
-      const res = await client.request<{ projects: ProjectView[] }>('GET', '/v1/projects');
+      const pageArgs = parsePageArgs(values);
+      if ('error' in pageArgs) {
+        io.stderr(`devweft project list: ${pageArgs.error}\n\n${PROJECT_USAGE}`);
+        return EXIT_USAGE;
+      }
+      const explicit = pageArgs.limit !== undefined || pageArgs.offset !== undefined;
+      if (explicit) {
+        const res = await client.request<{ rows: ProjectView[]; total: number }>(
+          'GET',
+          `/v1/projects?${pageQuery(pageArgs).slice(1)}`,
+        );
+        if (!res.ok) return fail(io, sub, res);
+        const projects = res.value.rows ?? [];
+        for (const project of projects) printProject(io, project, options.json);
+        if (!options.json) {
+          if (projects.length === 0) io.stdout('(no projects on this page)\n');
+          io.stdout(`${showingLine(projects.length, res.value.total)}\n`);
+        }
+        return EXIT_OK;
+      }
+      // Full list: page through until `total` (bounded) — never a silent
+      // first page of 25 (opus review fix 2).
+      const res = await requestAllPages<ProjectView>(client, (offset, limit) => `/v1/projects?limit=${limit}&offset=${offset}`);
       if (!res.ok) return fail(io, sub, res);
-      for (const project of res.value.projects) printProject(io, project, options.json);
-      if (!options.json && res.value.projects.length === 0) io.stdout('(no projects)\n');
+      for (const project of res.value.rows) printProject(io, project, options.json);
+      if (!options.json) {
+        if (res.value.rows.length === 0) io.stdout('(no projects)\n');
+        io.stdout(`${showingLine(res.value.rows.length, res.value.total)}\n`);
+      }
       return EXIT_OK;
     }
     case 'remove': {

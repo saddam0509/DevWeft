@@ -35,6 +35,7 @@ test('accounts: loading, empty and unreachable states are explicit', SKIP, async
   assert.match(loading, /Loading accounts/);
   const empty = await render('../src/accounts-view.ts', 'AccountsView', { ...ACCOUNTS_PROPS, rows: [] });
   assert.match(empty, /No accounts recorded/);
+  assert.doesNotMatch(empty, /<code>devweft serve<\/code>/, 'no stray serve chip under the accounts empty state (R-U01b polish)');
   const failed = await render('../src/accounts-view.ts', 'AccountsView', { ...ACCOUNTS_PROPS, failure: unreachable, onRetry: noop });
   assert.match(failed, /Controller unreachable/);
   assert.match(failed, /Retry/);

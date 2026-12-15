@@ -214,7 +214,8 @@ test('recipe list/show return the bundled set; unknown id is not found', async (
   try {
     const list = await request(f.port, 'GET', '/v1/recipes', { token: f.token });
     assert.equal(list.status, 200, list.body);
-    const recipes = list.json.recipes as Array<Record<string, unknown>>;
+    const recipes = list.json.rows as Array<Record<string, unknown>>;
+    assert.equal(list.json.total, recipes.length);
     assert.deepEqual(recipes.map((r) => r.id).sort(), [
       'free-student', 'magpie-gateway', 'offline-private', 'omniroute-gateway', 'subscription-power-user',
     ]);

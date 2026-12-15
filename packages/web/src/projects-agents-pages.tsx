@@ -58,9 +58,15 @@ export interface ProjectsPageProps {
   onProjectRemoved?: () => void;
   /** project-files-and-overview: navigate to a task from a Files `touchedBy` link. */
   onOpenTask?: (taskId: string) => void;
+  /** Global search (§4.1/4.2): a file hit asks this project page to open
+   *  its Files view at one repository-relative path. */
+  fileRequest?: { projectId: string; path: string } | null;
+  /** Called once the detail page has consumed the file request, so App
+   *  can clear it — never before the detail has actually mounted it. */
+  onFileRequestSpent?: () => void;
 }
 
-export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, onToast, onProjectRemoved, onOpenTask }: ProjectsPageProps) {
+export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, onToast, onProjectRemoved, onOpenTask, fileRequest, onFileRequestSpent }: ProjectsPageProps) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [lists, setLists] = useState<Record<string, TaskSummary[] | null>>({});
   const [failure, setFailure] = useState<FailureState | null>(null);
@@ -82,6 +88,14 @@ export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, o
   useEffect(() => { void sessionScopes().then(setSessionScopeList); }, []);
 
   const detailProject = detailId !== null ? projects?.find((p) => p.id === detailId) ?? null : null;
+  // Global search (§4.2): a file hit names its project — open that
+  // project's detail (Files tab) instead of leaving the list up.
+  useEffect(() => {
+    if (fileRequest && fileRequest.projectId !== '' && detailId === null
+      && projects !== null && projects.some((p) => p.id === fileRequest.projectId)) {
+      setDetailId(fileRequest.projectId);
+    }
+  }, [fileRequest, detailId, projects]);
   if (detailId !== null && detailProject !== null) {
     return (
       <ProjectDetailPage
@@ -89,6 +103,9 @@ export function ProjectsPage({ projectId, onSelectProject, onOpenRegistration, o
         active={detailProject.id === projectId}
         scopes={sessionScopeList}
         taskList={lists[detailProject.id] ?? null}
+        initialTab={fileRequest !== null && fileRequest !== undefined && fileRequest.projectId === detailProject.id ? 'files' : undefined}
+        initialFilePath={fileRequest !== null && fileRequest !== undefined && fileRequest.projectId === detailProject.id ? fileRequest.path : undefined}
+        onFileRequestSpent={onFileRequestSpent}
         onBack={() => setDetailId(null)}
         onToast={onToast}
         onRemoved={() => { setDetailId(null); onProjectRemoved?.(); }}
@@ -115,6 +132,10 @@ interface ProjectDetailPageProps {
   active: boolean;
   scopes: readonly string[];
   taskList: readonly TaskSummary[] | null;
+  /** Global search (§4.1/4.2): open on the Files tab at this path. */
+  initialTab?: DetailTab;
+  initialFilePath?: string;
+  onFileRequestSpent?: () => void;
   onBack: () => void;
   onToast?: (text: string) => void;
   onRemoved: () => void;
@@ -128,8 +149,8 @@ interface ProjectDetailPageProps {
  * subscribes to the existing SSE stream (the only events read) and
  * keeps a bounded, project-filtered buffer.
  */
-export function ProjectDetailPage({ project, active, scopes, taskList, onBack, onToast, onRemoved, onOpenTask }: ProjectDetailPageProps) {
-  const [tab, setTab] = useState<DetailTab>('overview');
+export function ProjectDetailPage({ project, active, scopes, taskList, initialTab, initialFilePath, onFileRequestSpent, onBack, onToast, onRemoved, onOpenTask }: ProjectDetailPageProps) {
+  const [tab, setTab] = useState<DetailTab>(initialTab ?? 'overview');
   const [remote, setRemote] = useState<RemoteView | null>(null);
   const [remoteLoading, setRemoteLoading] = useState(true);
   const [branch, setBranch] = useState<string | null>(null);
@@ -237,6 +258,18 @@ export function ProjectDetailPage({ project, active, scopes, taskList, onBack, o
       void loadFiles(null);
     }
   }, [tab, project.id, loadFiles]);
+
+  // Global search (§4.2): a file hit lands on the Files tab and selects
+  // the file (preview loads through the same selectFile path). One-shot:
+  // once spent, the detail reports back so App clears the request.
+  const fileRequestSpent = useRef(false);
+  useEffect(() => {
+    if (fileRequestSpent.current || tab !== 'files') return;
+    if (initialFilePath === undefined || initialFilePath === '') return;
+    fileRequestSpent.current = true;
+    void selectFile(initialFilePath);
+    onFileRequestSpent?.();
+  }, [tab, initialFilePath, selectFile, onFileRequestSpent]);
 
   const toast = useCallback((text: string) => { onToast?.(text); }, [onToast]);
 

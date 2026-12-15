@@ -271,7 +271,7 @@ function emptyListClient(pathname: string, key: string): { request: <T>(method: 
   return {
     request: async <T>(method: string, path: string): Promise<ClientOutcome<T>> => {
       if (method === 'GET' && path.startsWith(pathname)) {
-        return { ok: true, value: { [key]: [] } as unknown as T };
+        return { ok: true, value: { rows: [], total: 0, [key]: [] } as unknown as T };
       }
       return { ok: false, exitCode: 1, message: `unexpected ${method} ${path}` };
     },
@@ -288,7 +288,7 @@ test('skill list prints (no skills) when empty (scenario: Empty skill list print
       cap.io,
     );
     assert.equal(code, 0);
-    assert.equal(cap.out.join('').trim(), '(no skills)');
+    assert.equal(cap.out.join('').trim(), '(no skills)\nShowing 0 of 0.');
 
     const jsonCap = captureIo(home);
     const jsonCode = await runSkillCommand(
@@ -312,7 +312,7 @@ test('plugin list prints (no plugins) when empty (scenario: Empty plugin list pr
       cap.io,
     );
     assert.equal(code, 0);
-    assert.equal(cap.out.join('').trim(), '(no plugins)');
+    assert.equal(cap.out.join('').trim(), '(no plugins)\nShowing 0 of 0.');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

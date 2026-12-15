@@ -28,10 +28,11 @@ test('a registry response parses to project summaries', async () => {
     () => ({
       status: 200,
       body: {
-        projects: [
+        rows: [
           { id: 'alpha', repositoryPath: '/tmp/alpha', targetBranch: 'main', createdAt: '2026-12-11T00:00:00Z' },
           { id: 'beta', repositoryPath: null, targetBranch: null, createdAt: null },
         ],
+        total: 2,
       },
     }),
     async () => {
@@ -46,9 +47,46 @@ test('a registry response parses to project summaries', async () => {
   );
 });
 
+test('loadProjects pages through until total (opus fix 2: no silent first page)', async () => {
+  const mod = await import('../src/projects.ts');
+  const all = Array.from({ length: 101 }, (_, i) => ({
+    id: `p${i}`,
+    repositoryPath: null,
+    targetBranch: null,
+    createdAt: null,
+  }));
+  const urls: string[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(input);
+    urls.push(url);
+    const parsed = new URL(url, 'http://loopback.invalid');
+    const limit = Number(parsed.searchParams.get('limit') ?? '25');
+    const offset = Number(parsed.searchParams.get('offset') ?? '0');
+    return new Response(
+      JSON.stringify({ rows: all.slice(offset, offset + limit), total: all.length }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  }) as typeof fetch;
+  try {
+    const result = await mod.loadProjects();
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.projects.length, 101, 'every page is accumulated, not just the first 25/100');
+      assert.deepEqual(result.projects.map((p) => p.id), all.map((p) => p.id));
+    }
+    assert.deepEqual(urls.map((u) => new URL(u, 'http://loopback.invalid').search), [
+      '?limit=100&offset=0',
+      '?limit=100&offset=100',
+    ]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test('an empty registry is a valid empty list, not a failure', async () => {
   const mod = await import('../src/projects.ts');
-  await withFetch(() => ({ status: 200, body: { projects: [] } }), async () => {
+  await withFetch(() => ({ status: 200, body: { rows: [], total: 0 } }), async () => {
     const result = await mod.loadProjects();
     assert.equal(result.ok, true);
     if (result.ok) assert.deepEqual(result.projects, []);
@@ -153,6 +191,6 @@ test('an envelope error classifies as a failure', async () => {
 
 test('parseProjects keeps the epoch-ms createdAt the list route sends (R-H07)', async () => {
   const { parseProjects } = await import('../src/projects.ts');
-  const list = parseProjects({ projects: [{ id: 'demo', repositoryPath: '/r', targetBranch: 'main', createdAt: 1765401600000 }] });
+  const list = parseProjects({ rows: [{ id: 'demo', repositoryPath: '/r', targetBranch: 'main', createdAt: 1765401600000 }] });
   assert.equal(list?.[0]?.createdAt, '2025-12-10T21:20:00.000Z');
 });

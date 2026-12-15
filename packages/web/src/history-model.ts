@@ -65,10 +65,10 @@ export function stateSegments(transitions: readonly HistoryTransition[], nowMs: 
 }
 
 export type HistoryLoadResult =
-  | { ok: true; transitions: HistoryTransition[]; generatedAt: number }
+  | { ok: true; transitions: HistoryTransition[]; generatedAt: number; total: number }
   | { ok: false; failure: FailureState };
 
-export async function loadHistory(projectId: string, sinceMs: number, limit = 2000): Promise<HistoryLoadResult> {
+export async function loadHistory(projectId: string, sinceMs: number, limit = 2000, offset?: number): Promise<HistoryLoadResult> {
   // WD-19 (R-N12): an empty project id would 400 server-side
   // ("project query parameter is required"); report it locally and
   // never put the malformed query on the wire. A valid load rides
@@ -76,11 +76,13 @@ export async function loadHistory(projectId: string, sinceMs: number, limit = 20
   if (projectId === '') {
     return { ok: false, failure: classifyFailure({ kind: 'envelope', status: 400, code: 'bad-request', message: 'project query parameter is required' }) };
   }
-  const shared = await getJsonShared(`/v1/history?project=${encodeURIComponent(projectId)}&since=${sinceMs}&limit=${limit}`);
+  const offsetQs = offset !== undefined && offset > 0 ? `&offset=${offset}` : '';
+  const shared = await getJsonShared(`/v1/history?project=${encodeURIComponent(projectId)}&since=${sinceMs}&limit=${limit}${offsetQs}`);
   if (!shared.ok) return shared;
-  const v = shared.value as { transitions?: unknown; generatedAt?: unknown } | null;
-  if (v === null || !Array.isArray(v.transitions)) {
+  const v = shared.value as { rows?: unknown; generatedAt?: unknown; total?: unknown } | null;
+  if (v === null || !Array.isArray(v.rows)) {
     return { ok: false, failure: classifyFailure({ kind: 'envelope', status: 502, code: 'malformed-response', message: 'the controller responded without a transition list' }) };
   }
-  return { ok: true, transitions: v.transitions as HistoryTransition[], generatedAt: typeof v.generatedAt === 'number' ? v.generatedAt : Date.now() };
+  const total = typeof v.total === 'number' && Number.isFinite(v.total) ? v.total : (v.rows as HistoryTransition[]).length;
+  return { ok: true, transitions: v.rows as HistoryTransition[], generatedAt: typeof v.generatedAt === 'number' ? v.generatedAt : Date.now(), total };
 }

@@ -44,12 +44,12 @@ test('note: stored, cleaned, listed in the conversation as pending; errors use t
     assert.equal(ok.status, 201);
     assert.match(String(ok.json.noteId), /^[0-9a-f]{16}$/);
     const conv = await request(f.port, 'GET', '/v1/tasks/run/conversation', f.auth);
-    const entries = conv.json.entries as Array<{ kind: string; text: string; delivered?: boolean }>;
+    const entries = conv.json.rows as Array<{ kind: string; text: string; delivered?: boolean }>;
     const note = entries.find((e) => e.kind === 'note');
     assert.equal(note?.text, 'hello world\nline2');
     assert.equal(note?.delivered, false);
     f.store.appendEvent({ projectId: 'p', taskId: 'run', kind: 'operator-note-delivered', actor: 'controller', payload: { noteId: ok.json.noteId, attemptId: 'run-1' } });
-    const after = (await request(f.port, 'GET', '/v1/tasks/run/conversation', f.auth)).json.entries as Array<{ kind: string; delivered?: boolean }>;
+    const after = (await request(f.port, 'GET', '/v1/tasks/run/conversation', f.auth)).json.rows as Array<{ kind: string; delivered?: boolean }>;
     assert.equal(after.find((e) => e.kind === 'note')?.delivered, true);
 
     assert.equal((await post(f, 'run', '   \u0000 ')).status, 400);
@@ -113,7 +113,7 @@ test('note security: UI cookie session needs its own Origin', async () => {
 test('conversation output passes through the redactor', async () => {
   await withApi(async (f) => {
     assert.equal((await post(f, 'run', 'use key sk-abcdefghijklmnop1234 now')).status, 201);
-    const text = ((await request(f.port, 'GET', '/v1/tasks/run/conversation', f.auth)).json.entries as Array<{ text: string }>)[0]?.text ?? '';
+    const text = ((await request(f.port, 'GET', '/v1/tasks/run/conversation', f.auth)).json.rows as Array<{ text: string }>)[0]?.text ?? '';
     assert.ok(!text.includes('sk-abcdefghijklmnop1234'), text);
   });
 });

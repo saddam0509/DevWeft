@@ -77,7 +77,7 @@ export function DashboardView({
       // Workstream rows and quota recovery ride the same reload (poll +
       // SSE); their failures never block the dashboard itself.
       void loadTasks(projectId, listTasks).then((r) => {
-        if (r.ok) { setTasks(r.value); setTasksFailure(null); } else { setTasksFailure(r.failure); }
+        if (r.ok) { setTasks(r.value.rows); setTasksFailure(null); } else { setTasksFailure(r.failure); }
       });
       void loadQuotaRows().then(setQuotaRows);
       const result = await loadDashboard();

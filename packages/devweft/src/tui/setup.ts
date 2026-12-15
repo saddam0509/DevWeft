@@ -46,7 +46,7 @@ export function vaultStep(body: unknown, notFound: boolean): TuiSetupStep {
 /** Map a recipes list response (or absence) to the recipes step. */
 export function recipesStep(body: unknown, notFound: boolean): TuiSetupStep {
   if (notFound) return { id: 'recipes', label: 'Recipes', status: 'unavailable', detail: 'available after update' };
-  const recipes = isRecord(body) && Array.isArray(body.recipes) ? body.recipes : [];
+  const recipes = isRecord(body) && Array.isArray(body.rows) ? body.rows : isRecord(body) && Array.isArray(body.recipes) ? body.recipes : [];
   return { id: 'recipes', label: 'Recipes', status: 'ok', detail: `${recipes.length} recipe(s) available` };
 }
 

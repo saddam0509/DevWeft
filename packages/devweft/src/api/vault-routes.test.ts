@@ -127,7 +127,7 @@ test('POST /v1/vault/keys adds a key; list returns metadata only, never the secr
     const list = await request(port, 'GET', '/v1/vault/keys', { token });
     assert.equal(list.status, 200);
     assertNoSecret(list.body, SECRET, 'list response');
-    const keys = list.json.keys as Array<Record<string, unknown>>;
+    const keys = list.json.rows as Array<Record<string, unknown>>;
     assert.equal(keys.length, 1);
     assert.equal(keys[0]?.fingerprint, '…a9F2');
   });

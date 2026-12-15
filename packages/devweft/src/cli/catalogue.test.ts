@@ -41,10 +41,18 @@ function stubClient(reply: StubReply): LoopbackClient {
       return { ok: true, value: { status: 'ok', snapshotAt: 1000, providers: reply.providers ?? [], models: (reply.models ?? []).length } as unknown as T };
     }
     if (method === 'GET' && path.startsWith('/v1/models')) {
-      return { ok: true, value: { models: reply.models ?? [] } as unknown as T };
+      const url = new URL(path, 'http://loopback.invalid');
+      const all = reply.models ?? [];
+      const limit = Number(url.searchParams.get('limit') ?? '25');
+      const offset = Number(url.searchParams.get('offset') ?? '0');
+      return { ok: true, value: { rows: all.slice(offset, offset + limit), total: all.length } as unknown as T };
     }
-    if (method === 'GET' && path === '/v1/overlay') {
-      return { ok: true, value: { overlay: reply.overlay ?? [] } as unknown as T };
+    if (method === 'GET' && path.startsWith('/v1/overlay')) {
+      const url = new URL(path, 'http://loopback.invalid');
+      const all = reply.overlay ?? [];
+      const limit = Number(url.searchParams.get('limit') ?? '25');
+      const offset = Number(url.searchParams.get('offset') ?? '0');
+      return { ok: true, value: { rows: all.slice(offset, offset + limit), total: all.length } as unknown as T };
     }
     if (method === 'POST' && path === '/v1/catalogue/refresh') {
       return { ok: true, value: { refreshed: reply.refreshed ?? true, status: 'ok', snapshotAt: 2000, models: (reply.models ?? []).length } as unknown as T };

@@ -327,7 +327,7 @@ export function VaultContainer({ onNotice }: { onNotice?: (text: string) => void
     if (!statusResult.ok) { setFailure(statusResult.failure); return; }
     if (!keysResult.ok) { setFailure(keysResult.failure); return; }
     setStatus(parseVaultStatus(statusResult.value));
-    setKeys(parseVaultKeys({ keys: keysResult.value }));
+    setKeys(parseVaultKeys({ keys: keysResult.ok ? keysResult.value.rows : [] }));
     setFailure(null);
   }, []);
 

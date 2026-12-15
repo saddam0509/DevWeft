@@ -120,6 +120,66 @@ export interface StoredEventView {
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: FailureState };
 
+/** Shared paginated-list contract (web-ui-consistency 1.1, UF-05): every
+ *  list endpoint returns `{ rows, total }` — `total` is the filtered
+ *  count before slicing. Views receive both so the `Pager` can render
+ *  the true total. */
+export interface PageResult<T> {
+  rows: T[];
+  total: number;
+}
+
+/** Parse a page envelope defensively: malformed rows ⇒ empty page, never a throw. */
+export function pageFrom<T>(value: unknown): PageResult<T> {
+  const body = value as { rows?: unknown; total?: unknown } | null;
+  if (body === null || typeof body !== 'object') return { rows: [], total: 0 };
+  const rows = Array.isArray(body.rows) ? (body.rows as T[]) : [];
+  const total = typeof body.total === 'number' && Number.isFinite(body.total) && body.total >= 0
+    ? body.total
+    : rows.length;
+  return { rows, total };
+}
+
+/** Bounded page-through for full-list reads (opus review fix 2): walks
+ *  `{rows,total}` pages of 100 until `total` is reached (max 20 pages),
+ *  so account/quota/model/overlay joins never silently truncate at the
+ *  default 25-row first page. A failure on any page is an explicit
+ *  failure — never a partial list presented as complete. When the
+ *  caller supplies an explicit page, that single page is returned. */
+const ALL_PAGES_MAX_PAGES = 20;
+
+export async function getAllPages<T>(
+  basePath: string,
+  page?: { limit?: number; offset?: number },
+): Promise<ApiResult<PageResult<T>>> {
+  if (page !== undefined) {
+    const result = await getJson(pageQuery(basePath, page));
+    if (!result.ok) return result;
+    return { ok: true, value: pageFrom<T>(result.value) };
+  }
+  const all: T[] = [];
+  let total = Number.POSITIVE_INFINITY;
+  const sep = basePath.includes('?') ? '&' : '?';
+  for (let p = 0; p < ALL_PAGES_MAX_PAGES && all.length < total; p += 1) {
+    const result = await getJson(`${basePath}${sep}limit=100&offset=${all.length}`);
+    if (!result.ok) return result;
+    const parsed = pageFrom<T>(result.value);
+    total = parsed.total;
+    all.push(...parsed.rows);
+    if (parsed.rows.length === 0) break;
+  }
+  return { ok: true, value: { rows: all, total } };
+}
+
+/** Append paging params (default page size 25, server clamps to 100). */
+export function pageQuery(path: string, page?: { limit?: number; offset?: number }): string {
+  const params: string[] = [];
+  if (page?.limit !== undefined) params.push(`limit=${page.limit}`);
+  if (page?.offset !== undefined && page.offset > 0) params.push(`offset=${page.offset}`);
+  if (params.length === 0) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}${params.join('&')}`;
+}
+
 // Correction 3: an empty collection is a VALID result, not a failure —
 // each view renders its own contextual empty state (project name +
 // CLI hint). The generic 'empty' failure classification stays for
@@ -132,16 +192,29 @@ async function getJson(path: string, signal?: AbortSignal): Promise<ApiResult<un
   return result.ok ? result : { ok: false, failure: result.failure };
 }
 
-export async function listTasks(projectId: string): Promise<ApiResult<TaskSummary[]>> {
+export interface TaskListParams {
+  limit?: number;
+  offset?: number;
+  /** Exact task status filter (`all`/absent = unfiltered). */
+  status?: string;
+  /** Case-insensitive substring over id/title/objective/status/model/role/owner. */
+  q?: string;
+}
+
+export async function listTasks(projectId: string, page?: TaskListParams): Promise<ApiResult<PageResult<TaskSummary>>> {
   // WD-19 (R-N12): with no project selected there is nothing to list —
   // never send `?project=` empty, which the server answers 400
   // "project query parameter is required" during fast navigation
   // before the registry resolves the selection.
-  if (projectId === '') return { ok: true, value: [] };
-  const result = await getJson(`/v1/tasks?project=${encodeURIComponent(projectId)}`);
+  if (projectId === '') return { ok: true, value: { rows: [], total: 0 } };
+  const params: string[] = [`project=${encodeURIComponent(projectId)}`];
+  if (page?.status !== undefined && page.status !== '' && page.status !== 'all') params.push(`status=${encodeURIComponent(page.status)}`);
+  if (page?.q !== undefined && page.q.trim() !== '') params.push(`q=${encodeURIComponent(page.q.trim())}`);
+  if (page?.limit !== undefined) params.push(`limit=${page.limit}`);
+  if (page?.offset !== undefined && page.offset > 0) params.push(`offset=${page.offset}`);
+  const result = await getJson(`/v1/tasks?${params.join('&')}`);
   if (!result.ok) return result;
-  const body = result.value as { tasks?: TaskSummary[] };
-  return { ok: true, value: body.tasks ?? [] };
+  return { ok: true, value: pageFrom<TaskSummary>(result.value) };
 }
 
 export async function getTask(id: string): Promise<ApiResult<TaskDetail>> {
@@ -165,12 +238,10 @@ export interface TaskTemplate {
   version?: number | undefined;
 }
 
-/** `GET /v1/task-templates` (read scope): the bundled catalogue. */
-export async function listTaskTemplates(): Promise<ApiResult<TaskTemplate[]>> {
-  const result = await getJson('/v1/task-templates');
-  if (!result.ok) return result;
-  const body = result.value as { templates?: TaskTemplate[] };
-  return { ok: true, value: body.templates ?? [] };
+/** `GET /v1/task-templates` (read scope): the bundled catalogue. Without an
+ *  explicit page the full list is paged through (bounded) (opus fix 2). */
+export async function listTaskTemplates(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<TaskTemplate>>> {
+  return getAllPages<TaskTemplate>('/v1/task-templates', page);
 }
 
 /** One bundled template by id (read scope); unknown id ⇒ failure state. */
@@ -289,20 +360,16 @@ export interface SkillIntakeView {
   status: string;
 }
 
-/** Every skill intake (R-N04): the read route without a status filter. */
-export async function listSkillIntakes(): Promise<ApiResult<SkillIntakeView[]>> {
-  const result = await getJson('/v1/skills');
-  if (!result.ok) return result;
-  const body = result.value as { skills?: SkillIntakeView[] };
-  return { ok: true, value: body.skills ?? [] };
+/** Every skill intake (R-N04): the read route without a status filter. Without
+ *  an explicit page the full list is paged through (bounded) (opus fix 2). */
+export async function listSkillIntakes(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<SkillIntakeView>>> {
+  return getAllPages<SkillIntakeView>('/v1/skills', page);
 }
 
-/** Skill intakes awaiting review (M5-02): existing read route, ?status=review. */
-export async function listReviewSkills(): Promise<ApiResult<SkillIntakeView[]>> {
-  const result = await getJson('/v1/skills?status=review');
-  if (!result.ok) return result;
-  const body = result.value as { skills?: SkillIntakeView[] };
-  return { ok: true, value: body.skills ?? [] };
+/** Skill intakes awaiting review (M5-02): existing read route, ?status=review.
+ *  Without an explicit page the full list is paged through (bounded) (opus fix 2). */
+export async function listReviewSkills(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<SkillIntakeView>>> {
+  return getAllPages<SkillIntakeView>('/v1/skills?status=review', page);
 }
 
 /** POST one skill decision; the server envelope is authoritative. */
@@ -335,12 +402,10 @@ export async function postSkillDecision(
   return { ok: true, value: body };
 }
 
-/** Plugin intakes (M8-03): every state — approve/reject need decidable rows, revoke needs approved ones. */
-export async function listPlugins(): Promise<ApiResult<PluginIntakeView[]>> {
-  const result = await getJson('/v1/plugins');
-  if (!result.ok) return result;
-  const body = result.value as { plugins?: PluginIntakeView[] };
-  return { ok: true, value: body.plugins ?? [] };
+/** Plugin intakes (M8-03): every state — approve/reject need decidable rows, revoke needs approved ones.
+ *  Without an explicit page the full list is paged through (bounded) (opus fix 2). */
+export async function listPlugins(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<PluginIntakeView>>> {
+  return getAllPages<PluginIntakeView>('/v1/plugins', page);
 }
 
 /** One plugin's approval detail (M8-03): declared capabilities + findings. */
@@ -383,12 +448,10 @@ export interface LicenceEntryView {
   license: string;
 }
 
-/** Third-party notices entries (M5-02): identical to the CLI's parser output. */
-export async function getLicences(): Promise<ApiResult<LicenceEntryView[]>> {
-  const result = await getJson('/v1/about/licences');
-  if (!result.ok) return result;
-  const body = result.value as { licences?: LicenceEntryView[] };
-  return { ok: true, value: body.licences ?? [] };
+/** Third-party notices entries (M5-02): identical to the CLI's parser output.
+ *  Without an explicit page the full list is paged through (bounded) (opus fix 2). */
+export async function getLicences(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<LicenceEntryView>>> {
+  return getAllPages<LicenceEntryView>('/v1/about/licences', page);
 }
 
 // --- Key vault (M10-05, DW-006; ADR-041/018/033): same-origin calls
@@ -592,12 +655,10 @@ export async function getVaultStatus(): Promise<ApiResult<VaultStatusView>> {
   return { ok: true, value: result.value as VaultStatusView };
 }
 
-/** `GET /v1/vault/keys` (read scope): metadata rows only, never secrets. */
-export async function listVaultKeys(): Promise<ApiResult<VaultKeyView[]>> {
-  const result = await getJson('/v1/vault/keys');
-  if (!result.ok) return result;
-  const body = result.value as { keys?: VaultKeyView[] };
-  return { ok: true, value: body.keys ?? [] };
+/** `GET /v1/vault/keys` (read scope): metadata rows only, never secrets. Without
+ *  an explicit page the full list is paged through (bounded) (opus fix 2). */
+export async function listVaultKeys(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<VaultKeyView>>> {
+  return getAllPages<VaultKeyView>('/v1/vault/keys', page);
 }
 
 /** `POST /v1/vault/keys` (local): the secret is sent once, in the body. */
@@ -671,24 +732,27 @@ export interface AccountsWithQuotaView {
   quotaStale: boolean;
 }
 
-/** `GET /v1/accounts` + `GET /v1/quota`; the pure join lives in accounts-model.ts. */
+/** `GET /v1/accounts` + `GET /v1/quota`; the pure join lives in accounts-model.ts.
+ *  Both lists page through (bounded) — the join needs the full set, never
+ *  a silent first page (opus review fix 2). */
 export async function listAccountsWithQuota(): Promise<
   ApiResult<AccountsWithQuotaView> & { serverMessage?: string | undefined }
 > {
-  const [accountsResult, quotaResult] = await Promise.all([getJson('/v1/accounts'), getJson('/v1/quota')]);
+  const [accountsResult, quotaResult] = await Promise.all([
+    getAllPages<AccountWire>('/v1/accounts'),
+    getAllPages<QuotaWireRow>('/v1/quota'),
+  ]);
   if (!accountsResult.ok) return accountsResult as unknown as ApiResult<AccountsWithQuotaView> & { serverMessage?: string | undefined };
   let quota: QuotaWireRow[] = [];
   let quotaStale = false;
   if (quotaResult.ok) {
-    const body = quotaResult.value as { quota?: QuotaWireRow[] };
-    quota = body.quota ?? [];
+    quota = quotaResult.value.rows;
   } else {
     // Quota is additive: unwired (501) or failed degrades gracefully, never
     // turning an accounts read into a failure.
     quotaStale = true;
   }
-  const accountsRaw = accountsResult.value as { accounts?: AccountWire[] };
-  const accounts = accountsRaw.accounts ?? [];
+  const accounts = accountsResult.value.rows;
   return {
     ok: true,
     value: { accounts, quota, quotaStale },
@@ -738,12 +802,13 @@ export async function postLeadership(
   return { ok: true, value: leadership };
 }
 
-/** `GET /v1/models` (read): provider/model catalogue rows for the architect editor pool. */
-export async function listModels(): Promise<ApiResult<{ provider: string; model: string }[]>> {
-  const result = await getJson('/v1/models');
+/** `GET /v1/models` (read): provider/model catalogue rows for the architect editor pool.
+ *  Without an explicit page the full catalogue is paged through (bounded) —
+ *  the pool must not silently stop at 25 (opus review fix 2). */
+export async function listModels(page?: { limit?: number; offset?: number }): Promise<ApiResult<{ provider: string; model: string }[]>> {
+  const result = await getAllPages<{ provider?: unknown; model?: unknown }>('/v1/models', page);
   if (!result.ok) return result;
-  const body = result.value as { models?: Array<{ provider?: unknown; model?: unknown }> };
-  const models = (body.models ?? [])
+  const models = result.value.rows
     .filter((m): m is { provider: string; model: string } =>
       typeof m.provider === 'string' && typeof m.model === 'string');
   return { ok: true, value: models };
@@ -804,20 +869,19 @@ export async function getDiscoveryModels(): Promise<ApiResult<DiscoveryModelsFor
   return { ok: true, value: result.value as DiscoveryModelsForRoles };
 }
 
-/** Reviewed overlay rows narrowed for the chain picker (M10-04). */
-export async function getOverlayEntries(): Promise<ApiResult<OverlayRowsForRoles[]>> {
-  const result = await getJson('/v1/overlay');
+/** Reviewed overlay rows narrowed for the chain picker (M10-04). Without an
+ *  explicit page the full overlay is paged through (bounded) — never a
+ *  silent first page (opus review fix 2). */
+export async function getOverlayEntries(page?: { limit?: number; offset?: number }): Promise<ApiResult<OverlayRowsForRoles[]>> {
+  const result = await getAllPages<OverlayRowsForRoles>('/v1/overlay', page);
   if (!result.ok) return result;
-  const body = result.value as { overlay?: OverlayRowsForRoles[] };
-  return { ok: true, value: body.overlay ?? [] };
+  return { ok: true, value: result.value.rows };
 }
 
-/** Recipe summaries (M10-04): `GET /v1/recipes` → `{ recipes }`. */
-export async function listRecipes(): Promise<ApiResult<RecipeSummary[]>> {
-  const result = await getJson('/v1/recipes');
-  if (!result.ok) return result;
-  const body = result.value as { recipes?: RecipeSummary[] };
-  return { ok: true, value: body.recipes ?? [] };
+/** Recipe summaries (M10-04): `GET /v1/recipes` → `{ rows, total }`. Without an
+ *  explicit page the full list is paged through (bounded) (opus fix 2). */
+export async function listRecipes(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<RecipeSummary>>> {
+  return getAllPages<RecipeSummary>('/v1/recipes', page);
 }
 
 /** One recipe's full detail (M10-03/M10-04): `GET /v1/recipes/:id` → `{ recipe }`. */
@@ -869,12 +933,19 @@ export async function testProvider(
   return { ok: true, value: result.value as ConnectionTestResult };
 }
 
-/** Agent plugin offers with disclosed changes (M10-03, ADR-042). */
+/** Agent plugin offers with disclosed changes (M10-03, ADR-042). Without an
+ *  explicit page the full catalogue is paged through (bounded) (opus fix 2);
+ *  callers needing a slice pass paging and read `PageResult`. */
+export async function listAgentPluginsFull(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<AgentPluginOffer>>> {
+  return getAllPages<AgentPluginOffer>('/v1/setup/plugins', page);
+}
+
+/** Agent plugin offers (M10-03, ADR-042): full list for the setup wizard.
+ *  Pages through (bounded) — never a single 100-row page (opus fix 2). */
 export async function listAgentPlugins(): Promise<ApiResult<AgentPluginOffer[]>> {
-  const result = await getJson('/v1/setup/plugins');
+  const result = await listAgentPluginsFull();
   if (!result.ok) return result;
-  const body = result.value as { plugins?: AgentPluginOffer[] };
-  return { ok: true, value: body.plugins ?? [] };
+  return { ok: true, value: result.value.rows };
 }
 
 /** Install one agent plugin after consent (M10-03, ADR-042): body carries confirm:true. */
@@ -899,12 +970,11 @@ export async function getRolesPreview(): Promise<ApiResult<RolesPreview>> {
   return { ok: true, value: (result.value as { preview: RolesPreview }).preview };
 }
 
-/** Reviewed overlay entries (M10-03): provider/model/access rows. */
-export async function listOverlay(): Promise<ApiResult<OverlayEntryView[]>> {
-  const result = await getJson('/v1/overlay');
-  if (!result.ok) return result;
-  const body = result.value as { overlay?: OverlayEntryView[] };
-  return { ok: true, value: body.overlay ?? [] };
+/** Reviewed overlay entries (M10-03): provider/model/access rows. Without an
+ *  explicit page the full overlay is paged through (bounded) — the hub's
+ *  badge merge needs every entry, never a silent first page (opus fix 2). */
+export async function listOverlay(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<OverlayEntryView>>> {
+  return getAllPages<OverlayEntryView>('/v1/overlay', page);
 }
 
 /** Import a recipe (M10-04): `POST /v1/recipes/import` → `{ recipe }` summary. */
@@ -921,12 +991,11 @@ export async function getLearningAids(projectId: string): Promise<ApiResult<Lear
   return { ok: true, value: result.value as LearningAidsView };
 }
 
-/** `GET /v1/learning/explanations?taskId=` (M11-01): labelled stored records only. */
-export async function getLearningExplanations(taskId: string): Promise<ApiResult<LearningExplanationView[]>> {
-  const result = await getJson(`/v1/learning/explanations?taskId=${encodeURIComponent(taskId)}`);
-  if (!result.ok) return result;
-  const body = result.value as { explanations?: LearningExplanationView[] };
-  return { ok: true, value: body.explanations ?? [] };
+/** `GET /v1/learning/explanations?taskId=` (M11-01): labelled stored records only.
+ *  Without an explicit page every record for the task is paged through
+ *  (bounded) (opus fix 2). */
+export async function getLearningExplanations(taskId: string, page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<LearningExplanationView>>> {
+  return getAllPages<LearningExplanationView>(`/v1/learning/explanations?taskId=${encodeURIComponent(taskId)}`, page);
 }
 
 export interface LearningExplainOutcomeView {
@@ -955,10 +1024,10 @@ export interface ConversationEntry {
 }
 
 /** `GET /v1/tasks/:id/conversation` (read scope). */
-export async function getConversation(taskId: string): Promise<ApiResult<ConversationEntry[]>> {
-  const result = await getJson(`/v1/tasks/${encodeURIComponent(taskId)}/conversation`);
+export async function getConversation(taskId: string, page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<ConversationEntry>>> {
+  const result = await getJson(pageQuery(`/v1/tasks/${encodeURIComponent(taskId)}/conversation`, page));
   if (!result.ok) return result;
-  return { ok: true, value: (result.value as { entries?: ConversationEntry[] }).entries ?? [] };
+  return { ok: true, value: pageFrom<ConversationEntry>(result.value) };
 }
 
 // --- Knowledge search + skill registry + model catalogue (R-N04,
@@ -982,12 +1051,125 @@ export async function searchKnowledge(
   return { ok: true, value: { rows: body.results ?? [], synced: body.synced ?? true } };
 }
 
-/** `GET /v1/skills/registry` (read scope): every pinned registry entry. */
-export async function listSkillRegistry(): Promise<ApiResult<RegistryEntryView[]>> {
-  const result = await getJson('/v1/skills/registry');
+// --- Global search (web-ui-consistency 1.2, UF-09; ADR-018/025): one
+// read-scope call grouped by kind, inert strings end to end. ----------
+
+export type GlobalSearchKind = 'tasks' | 'specs' | 'files' | 'agents' | 'providers';
+
+export interface GlobalSearchRow {
+  id: string;
+  kind: GlobalSearchKind;
+  /** Primary label (task title/agent name/provider id/spec or file path). */
+  label: string;
+  /** Secondary inert text (status, model, snippet). Always plain text. */
+  detail: string;
+  /** File/spec hits carry their repository-relative path. */
+  path?: string;
+}
+
+export interface GlobalSearchGroup {
+  kind: GlobalSearchKind;
+  rows: GlobalSearchRow[];
+  total: number;
+  /** 501 when the kind's seam is unwired — the group renders its detail verbatim. */
+  status: 200 | 501;
+  detail?: string;
+  /** True match count exceeded the returned rows (opus review fix 5). */
+  truncated?: boolean;
+  /** `local-only` when the files source is local scope but the principal is remote (opus fix 1). */
+  unavailable?: 'local-only';
+}
+
+export interface GlobalSearchResult {
+  groups: GlobalSearchGroup[];
+  counts: Record<string, number>;
+}
+
+/**
+ * `GET /v1/search?q=&project=&limit=` (read scope). Groups are returned
+ * in canonical kind order with only non-empty/501 groups present in
+ * `counts` semantics — the palette renders each group that arrives.
+ * Snippets are plain strings: callers must render them as text nodes.
+ */
+export async function searchGlobal(input: {
+  query: string;
+  projectId: string;
+  limit?: number;
+}): Promise<ApiResult<GlobalSearchResult>> {
+  const params = new URLSearchParams({ q: input.query, project: input.projectId });
+  if (input.limit !== undefined && Number.isFinite(input.limit) && input.limit > 0) {
+    params.set('limit', String(Math.floor(input.limit)));
+  }
+  const result = await getJson(`/v1/search?${params.toString()}`);
   if (!result.ok) return result;
-  const body = result.value as { skills?: RegistryEntryView[] };
-  return { ok: true, value: body.skills ?? [] };
+  return { ok: true, value: parseGlobalSearch(result.value) };
+}
+
+/** Normalise the server envelope into typed groups (unknown rows dropped). */
+export function parseGlobalSearch(value: unknown): GlobalSearchResult {
+  const body = value as {
+    groups?: Record<string, { rows?: Array<Record<string, unknown>>; total?: unknown; status?: unknown; detail?: unknown; truncated?: unknown; unavailable?: unknown }>;
+    counts?: Record<string, unknown>;
+  } | null;
+  const order: GlobalSearchKind[] = ['tasks', 'specs', 'files', 'agents', 'providers'];
+  const groups: GlobalSearchGroup[] = [];
+  const counts: Record<string, number> = {};
+  const rawGroups = body?.groups ?? {};
+  for (const kind of order) {
+    const g = rawGroups[kind];
+    if (g === undefined || g === null) continue;
+    const status: 200 | 501 = g.status === 501 ? 501 : 200;
+    const rows: GlobalSearchRow[] = [];
+    for (const r of Array.isArray(g.rows) ? g.rows : []) {
+      const row = toGlobalRow(kind, r as Record<string, unknown>);
+      if (row !== null) rows.push(row);
+    }
+    const total = typeof g.total === 'number' && Number.isFinite(g.total) ? g.total : rows.length;
+    counts[kind] = total;
+    groups.push({
+      kind,
+      rows,
+      total,
+      status,
+      ...(typeof g.detail === 'string' && g.detail !== '' ? { detail: g.detail } : {}),
+      ...(g.truncated === true ? { truncated: true } : {}),
+      ...(g.unavailable === 'local-only' ? { unavailable: 'local-only' as const } : {}),
+    });
+  }
+  return { groups, counts };
+}
+
+function toGlobalRow(kind: GlobalSearchKind, r: Record<string, unknown>): GlobalSearchRow | null {
+  const s = (v: unknown): string => (typeof v === 'string' ? v : '');
+  if (kind === 'tasks') {
+    const id = s(r.id);
+    if (id === '') return null;
+    return { id, kind, label: s(r.title) || id, detail: s(r.status) };
+  }
+  if (kind === 'specs') {
+    const path = s(r.path);
+    if (path === '') return null;
+    return { id: path, kind, label: path, detail: s(r.kind) || 'spec', path };
+  }
+  if (kind === 'files') {
+    const path = s(r.path);
+    if (path === '') return null;
+    return { id: path, kind, label: path, detail: s(r.snippet), path };
+  }
+  if (kind === 'agents') {
+    const id = s(r.id);
+    if (id === '') return null;
+    return { id, kind, label: s(r.name) || id, detail: s(r.detail) };
+  }
+  const id = s(r.id);
+  if (id === '') return null;
+  return { id, kind, label: s(r.name) || id, detail: s(r.detail) };
+}
+
+/** `GET /v1/skills/registry` (read scope): every pinned registry entry. Without
+ *  an explicit page the full list is paged through (bounded) (opus fix 2). */
+export async function listSkillRegistry(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<RegistryEntryView>>> {
+  return getAllPages<RegistryEntryView>('/v1/skills/registry', page);
 }
 
 /**
@@ -1003,12 +1185,10 @@ export async function postSkillRegistryCommand(
   return sendJson(`/v1/skills/registry/${encodeURIComponent(name)}/commands`, 'POST', body);
 }
 
-/** `GET /v1/skills/paths` (read scope): per-agent skill paths + verification. */
-export async function listSkillPaths(): Promise<ApiResult<SkillPathView[]>> {
-  const result = await getJson('/v1/skills/paths');
-  if (!result.ok) return result;
-  const body = result.value as { paths?: SkillPathView[] };
-  return { ok: true, value: body.paths ?? [] };
+/** `GET /v1/skills/paths` (read scope): per-agent skill paths + verification.
+ *  Without an explicit page the full list is paged through (bounded) (opus fix 2). */
+export async function listSkillPaths(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<SkillPathView>>> {
+  return getAllPages<SkillPathView>('/v1/skills/paths', page);
 }
 
 export interface CatalogueStatusView {
@@ -1031,20 +1211,17 @@ export interface CatalogueModelEntryView {
   entry: Record<string, unknown>;
 }
 
-/** `GET /v1/models` (read scope): `{ models: [{ provider, model, entry }] }`. */
-export async function listCatalogueModels(): Promise<ApiResult<CatalogueModelEntryView[]>> {
-  const result = await getJson('/v1/models');
-  if (!result.ok) return result;
-  const body = result.value as { models?: CatalogueModelEntryView[] };
-  return { ok: true, value: body.models ?? [] };
+/** `GET /v1/models` (read scope): `{ rows: [{ provider, model, entry }], total }`.
+ *  Without an explicit page the full catalogue is paged through (bounded) —
+ *  the Models page joins the whole set (opus review fix 2). */
+export async function listCatalogueModels(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<CatalogueModelEntryView>>> {
+  return getAllPages<CatalogueModelEntryView>('/v1/models', page);
 }
 
-/** Reviewed overlay rows narrowed for the catalogue join (R-N04). */
-export async function listOverlayRowsCatalogue(): Promise<ApiResult<OverlayRowView[]>> {
-  const result = await getJson('/v1/overlay');
-  if (!result.ok) return result;
-  const body = result.value as { overlay?: OverlayRowView[] };
-  return { ok: true, value: body.overlay ?? [] };
+/** Reviewed overlay rows narrowed for the catalogue join (R-N04). Without an
+ *  explicit page the full overlay is paged through (bounded) (opus fix 2). */
+export async function listOverlayRowsCatalogue(page?: { limit?: number; offset?: number }): Promise<ApiResult<PageResult<OverlayRowView>>> {
+  return getAllPages<OverlayRowView>('/v1/overlay', page);
 }
 
 /** `POST /v1/catalogue/refresh` (local scope): re-pull the snapshot. */

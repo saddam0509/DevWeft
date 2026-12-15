@@ -1,7 +1,9 @@
-// Shell sections (M9-01, ADR-041): the twenty-one section ids, shown
-// through the eight areas below (R-H16; accounts by R-N02;
+// Shell sections (M9-01, ADR-041): the twenty-two section ids, shown
+// through the nine areas below (R-H16; accounts by R-N02;
 // knowledge + models by R-N04, web-knowledge-catalogue; security,
-// device and local models by R-N05, web-security-device). Every section now has a live backend (m12-tui-setup-web-
+// device and local models by R-N05, web-security-device; Learn as
+// the ninth area by ADR-041 amendment 1, owner decision 2026-12-14).
+// Every section now has a live backend (m12-tui-setup-web-
 // settings-doctor promoted Settings); settings renders the live
 // doctor-backed view. The wave-9 placeholder path is retired
 // (M12 #104 removed the section fixtures). Pure data — the palette
@@ -22,6 +24,7 @@ export type SectionId =
   | 'logs'
   | 'approvals'
   | 'knowledge'
+  | 'learn'
   | 'skills'
   | 'plugins'
   | 'settings'
@@ -45,6 +48,7 @@ export const SECTION_IDS: readonly SectionId[] = [
   'logs',
   'approvals',
   'knowledge',
+  'learn',
   'skills',
   'plugins',
   'settings',
@@ -55,13 +59,14 @@ export const SECTION_IDS: readonly SectionId[] = [
 ];
 
 /**
- * The eight navigation areas (R-H16, DESIGN §06; brand guide §03 Web
- * UI mock): the sidebar lists exactly these, in this order. Every
- * SectionId belongs to exactly one area; an area with several
- * sections shows them as tabs (first section = the area's landing
- * tab). No endpoint changes — areas are the presentation of the
- * shell sections (the Settings area gained real security, device
- * and local-models sections in R-N05).
+ * The nine navigation areas (R-H16, DESIGN §06; brand guide §03 Web
+ * UI mock; Learn added as the ninth by ADR-041 amendment 1): the
+ * sidebar lists exactly these, in this order. Every SectionId
+ * belongs to exactly one area; an area with several sections shows
+ * them as tabs (first section = the area's landing tab). No endpoint
+ * changes — areas are the presentation of the shell sections (the
+ * Settings area gained real security, device and local-models
+ * sections in R-N05; Learn sits after Knowledge per amendment 1).
  */
 export type AreaId =
   | 'overview'
@@ -70,6 +75,7 @@ export type AreaId =
   | 'agents'
   | 'providers'
   | 'knowledge'
+  | 'learn'
   | 'activity'
   | 'settings';
 
@@ -86,6 +92,7 @@ export const AREAS: readonly Area[] = [
   { id: 'agents', label: 'Agents', sections: ['agents', 'roles'] },
   { id: 'providers', label: 'Providers', sections: ['providers', 'accounts', 'models', 'vault'] },
   { id: 'knowledge', label: 'Knowledge', sections: ['knowledge', 'skills', 'plugins', 'recipes'] },
+  { id: 'learn', label: 'Learn', sections: ['learn'] },
   { id: 'activity', label: 'Activity', sections: ['logs'] },
   { id: 'settings', label: 'Settings', sections: ['setup', 'settings', 'security', 'device', 'local', 'about'] },
 ];
@@ -117,6 +124,7 @@ export const LIVE_SECTION_IDS: readonly SectionId[] = [
   'logs',
   'approvals',
   'knowledge',
+  'learn',
   'models',
   'skills',
   'plugins',

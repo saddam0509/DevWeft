@@ -55,17 +55,20 @@ test('every SectionId is in LIVE_SECTION_IDS (no placeholder ids remain)', () =>
   }
 });
 
-// R-H16 (DESIGN §06 areas, supersedes the R-H01 groups): the eight
-// areas partition SECTION_IDS exactly once, so every route stays
-// reachable; the phone bar shows the first four areas.
+// R-H16 (DESIGN §06 areas, supersedes the R-H01 groups; Learn is the
+// ninth area per ADR-041 amendment 1): the nine areas partition
+// SECTION_IDS exactly once, so every route stays reachable; the
+// phone bar shows the first four areas.
 test('areas partition SECTION_IDS exactly once (R-H16)', async () => {
   const s = await import('../src/sections.ts');
   const all = AREAS.flatMap((a) => [...a.sections]);
   assert.deepEqual([...all].sort(), [...SECTION_IDS].sort());
   assert.equal(new Set(all).size, SECTION_IDS.length);
   assert.deepEqual([...s.BOTTOM_BAR_PRIMARY], ['overview', 'projects', 'tasks-reviews', 'agents']);
-  assert.deepEqual([...s.BOTTOM_BAR_REST], ['providers', 'knowledge', 'activity', 'settings']);
-  assert.equal(SECTION_IDS.length, 21);
+  assert.deepEqual([...s.BOTTOM_BAR_REST], ['providers', 'knowledge', 'learn', 'activity', 'settings']);
+  assert.equal(SECTION_IDS.length, 22);
+  // ADR-041 amendment 1: Learn is its own area after Knowledge.
+  assert.deepEqual(AREAS.find((a) => a.id === 'learn')!.sections, ['learn']);
   // R-N05: Security, Device and Local models are real Settings-area
   // sections, so the shell's single area tab strip shows them.
   assert.deepEqual(AREAS.find((a) => a.id === 'settings')!.sections, [
@@ -96,7 +99,7 @@ test('main.tsx mounts every live container and has no placeholder branch', () =>
   assert.doesNotMatch(main, /isLiveSection/);
   assert.doesNotMatch(main, /Coming next/);
   // Each live section still mounts its container (smoke wiring).
-  for (const section of ['providers', 'roles', 'recipes', 'vault', 'settings', 'security', 'device', 'local', 'setup', 'projects', 'agents']) {
+  for (const section of ['providers', 'roles', 'recipes', 'vault', 'settings', 'security', 'device', 'local', 'setup', 'projects', 'agents', 'learn']) {
     assert.match(main, new RegExp(`section === '${section}'`), `main.tsx must route '${section}'`);
   }
   assert.match(main, /<SettingsView/);

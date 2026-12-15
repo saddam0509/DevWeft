@@ -1,5 +1,5 @@
 // Phone bottom bar (M9-01 correction 1; R-H16): the first four of the
-// eight areas plus a "More" button that opens the sheet with the rest.
+// nine areas plus a "More" button that opens the sheet with the rest.
 // Fixed to the viewport bottom (`.bottom-bar` in styles.css carries
 // `position: fixed; bottom: 0` + safe-area padding; main content is
 // padded so nothing is covered). JSX-free like plugins-view.ts so

@@ -1,0 +1,262 @@
+// Learn area + mission view markup (learning-paths task 5.1, DW-026;
+// ADR-041 amendment 1, ADR-017/021/028): pure functions returning React
+// elements WITHOUT JSX syntax — this file carries a `.ts` extension so
+// Node's test runner can import it directly (the render test
+// server-renders it). React escapes every text child, so snapshot and
+// check text stays inert data. The containers (fetch/mutation over the
+// settled mission-progress seam) live in main.tsx; outcome wording and
+// state derivation live in learn-mission.ts. Nothing here fabricates
+// progress: chapter states render exactly as the server returned them,
+// and the interview / mentor / import seams (no HTTP route yet) are
+// named as not connected instead of offering dead buttons.
+import { createElement, type ReactElement, type ReactNode } from 'react';
+import {
+  CHAPTER_ACTION_LABELS,
+  UNWIRED_SEAM_NOTES,
+  chapterActions,
+  chapterStateLabel,
+  missionProgressSummary,
+  nextChapterTitle,
+  type MissionCatalogueEntry,
+  type MissionChapterAction,
+  type MissionOutcome,
+  type MissionProgressSnapshotView,
+  type MissionVerifyOutcomeView,
+} from './learn-mission.ts';
+import { btnClass } from './primitives-view.ts';
+
+const h = createElement;
+
+function statePanel(title: string, body: string, onRetry?: () => void): ReactElement {
+  const children: ReactNode[] = [
+    h('p', { key: 't' }, title),
+    h('p', { key: 'b', className: 'ov-muted' }, body),
+  ];
+  if (onRetry !== undefined) {
+    children.push(h('button', { key: 'r', type: 'button', className: btnClass('secondary'), onClick: onRetry }, 'Retry'));
+  }
+  return h('div', { className: 'gb-empty', role: 'status' }, children as ReactNode);
+}
+
+/** Honest "not wired yet" notes for the seams with no HTTP route (5.1). */
+function unwiredSeams(): ReactElement {
+  const items = UNWIRED_SEAM_NOTES.map((s) =>
+    h('li', { key: s.id, className: 'lm-unwired-item' },
+      h('span', { className: 'lm-unwired-label' }, `${s.label}: `),
+      s.note));
+  return h('div', { key: 'unwired', className: 'lm-unwired', role: 'note' },
+    h('h3', { className: 'kn-subhead' }, 'Research and mentor'),
+    h('ul', { className: 'lm-unwired-list' }, items as ReactNode));
+}
+
+export interface LearnViewProps {
+  /** The catalogue entry the Learn area lists (flagship first). */
+  mission: MissionCatalogueEntry;
+  /** Classified progress read, or null while the first read is in flight. */
+  outcome: MissionOutcome | null;
+  loading: boolean;
+  /** Session holds local scope (mutations offered); reads always show. */
+  canWrite: boolean;
+  /** Selected project id ('' = none selected). */
+  projectId?: string | undefined;
+  onEnrol?: ((completionPath: string) => void) | undefined;
+  onOpenMission?: (() => void) | undefined;
+  onRetry?: (() => void) | undefined;
+}
+
+/**
+ * The Learn landing surface: the flagship mission first (synthetic,
+ * zero incremental cost), its real enrolment state from the server,
+ * and the honest not-connected notes for interviews/mentor/imports.
+ */
+export function LearnView(props: LearnViewProps): ReactElement {
+  const { mission, outcome, loading, canWrite, projectId, onEnrol, onOpenMission, onRetry } = props;
+  const children: ReactNode[] = [
+    h('h2', { key: 'h', id: 'learn-heading', className: 'page-title' }, 'Learn'),
+    h('p', { key: 'lede', className: 'ov-muted' },
+      'Missions sequence real work into chapters and verify your own artefacts. Progress is stored locally and never sent as telemetry.'),
+  ];
+
+  const card: ReactNode[] = [
+    h('span', { key: 't', className: 'lm-mission-title' }, mission.title),
+    h('span', { key: 'id', className: 'lm-mission-id ov-muted' }, mission.id),
+    h('p', { key: 'c', className: 'lm-mission-cost' }, mission.costLine),
+    h('p', { key: 'o', className: 'lm-mission-objectives ov-muted' }, mission.objectives.join(' · ')),
+    h('p', { key: 'ch', className: 'lm-mission-chapters ov-muted' },
+      `${mission.chapters.length} chapters: ${mission.chapters.map((c) => c.title).join(', ')}`),
+  ];
+
+  if (projectId === '') {
+    card.push(h('div', { key: 'state' },
+      statePanel('Select a project', 'Choose a project above to see your mission progress for it. Nothing is enrolled or changed.') as ReactNode));
+  } else if (loading && outcome === null) {
+    card.push(h('div', { key: 'state', className: 'gb-empty', role: 'status' },
+      h('p', null, 'Checking mission progress…')));
+  } else if (outcome?.kind === 'unavailable') {
+    card.push(h('div', { key: 'state' },
+      statePanel('Mission progress unavailable', outcome.message, onRetry) as ReactNode));
+  } else if (outcome?.kind === 'not-enrolled') {
+    const enrolChildren: ReactNode[] = [
+      h('p', { key: 't' }, 'Not enrolled yet'),
+      h('p', { key: 'b', className: 'ov-muted' },
+        'Enrol on the local route to start — no account, hosting or model is needed, and no progress is recorded until you act.'),
+    ];
+    if (canWrite && onEnrol !== undefined) {
+      enrolChildren.push(h('button', {
+        key: 'e', type: 'button', className: btnClass('primary', 'lm-enrol-btn'),
+        'aria-label': `Enrol in ${mission.title} on the local route`,
+        onClick: () => onEnrol('local'),
+      }, 'Enrol (local route)'));
+    }
+    card.push(h('div', { key: 'state', className: 'lm-not-enrolled', role: 'status' }, enrolChildren as ReactNode));
+  } else if (outcome?.kind === 'enrolled') {
+    const summary = missionProgressSummary(outcome.snapshot);
+    const nextTitle = nextChapterTitle(mission.chapters, summary.nextChapterId);
+    const progressLine = summary.nextChapterId === null
+      ? `${summary.doneCount} of ${summary.totalChapters} chapters verified or completed — every chapter passed its checks.`
+      : `${summary.doneCount} of ${summary.totalChapters} chapters verified or completed. Next: ${nextTitle ?? summary.nextChapterId}.`;
+    const stateChildren: ReactNode[] = [
+      h('p', { key: 'p' }, progressLine),
+      h('p', { key: 'm', className: 'ov-muted' },
+        `Pinned mission version ${summary.missionVersion} · completion path: ${summary.completionPath}`),
+    ];
+    if (onOpenMission !== undefined) {
+      stateChildren.push(h('button', {
+        key: 'o', type: 'button', className: btnClass('primary', 'lm-open-btn'),
+        'aria-label': `Open mission ${mission.title}`,
+        onClick: onOpenMission,
+      }, 'Open mission'));
+    }
+    card.push(h('div', { key: 'state', className: 'lm-enrolled' }, stateChildren as ReactNode));
+  }
+
+  children.push(h('div', { key: 'card', className: 'lm-mission-card' }, card as ReactNode));
+  children.push(unwiredSeams());
+
+  return h(
+    'section',
+    { className: 'panel lm-panel', 'aria-labelledby': 'learn-heading' },
+    children as ReactNode,
+  );
+}
+
+export interface MissionViewProps {
+  mission: MissionCatalogueEntry;
+  /** Server snapshot verbatim, or null (loading / not enrolled / down). */
+  snapshot: MissionProgressSnapshotView | null;
+  /** Classified outcome when there is no snapshot to show. */
+  outcome?: MissionOutcome | null | undefined;
+  loading: boolean;
+  canWrite: boolean;
+  /** Latest verify result, rendered verbatim under its chapter. */
+  verifyResult?: MissionVerifyOutcomeView | null | undefined;
+  /** Latest refused mutation message, verbatim (409/400 detail). */
+  actionFailure?: string | null | undefined;
+  /** Chapter verb chosen by the learner (start/verify/block/complete/reopen). */
+  onChapterAction?: ((chapterId: string, action: MissionChapterAction) => void) | undefined;
+  onReset?: (() => void) | undefined;
+  onBack?: (() => void) | undefined;
+  onRetry?: (() => void) | undefined;
+}
+
+/** The mission surface: every chapter in pack order with its server state. */
+export function MissionView(props: MissionViewProps): ReactElement {
+  const { mission, snapshot, outcome, loading, canWrite, verifyResult, actionFailure, onChapterAction, onReset, onBack, onRetry } = props;
+  const children: ReactNode[] = [
+    h('h2', { key: 'h', id: 'mission-heading', className: 'page-title' }, mission.title),
+    h('p', { key: 'id', className: 'ov-muted' }, `${mission.id} · ${mission.costLine}`),
+  ];
+
+  if (onBack !== undefined) {
+    children.push(h('button', {
+      key: 'back', type: 'button', className: btnClass('secondary', 'lm-back-btn'),
+      onClick: onBack,
+    }, 'Back to Learn'));
+  }
+
+  if (loading && snapshot === null) {
+    children.push(h('div', { key: 'loading', className: 'gb-empty', role: 'status' },
+      h('p', null, 'Checking mission progress…')));
+  } else if (snapshot === null && outcome?.kind === 'unavailable') {
+    children.push(h('div', { key: 'error' },
+      statePanel('Mission progress unavailable', outcome.message, onRetry) as ReactNode));
+  } else if (snapshot === null) {
+    children.push(h('div', { key: 'empty', className: 'gb-empty', role: 'status' },
+      h('p', null, 'Not enrolled yet'),
+      h('p', { className: 'ov-muted' }, 'Enrol from the Learn view first — chapter states appear here once the server records them.')));
+  } else {
+    const summary = missionProgressSummary(snapshot);
+    const byId = new Map(snapshot.chapters.map((c) => [c.chapterId, c]));
+    children.push(h('p', { key: 'summary', className: 'lm-summary' },
+      `${summary.doneCount} of ${summary.totalChapters} chapters verified or completed · pinned version ${summary.missionVersion} · ${summary.completionPath} route`));
+
+    if (actionFailure !== undefined && actionFailure !== null && actionFailure !== '') {
+      children.push(h('div', { key: 'failure', className: 'lm-action-failure', role: 'alert' },
+        h('p', null, actionFailure)));
+    }
+
+    const rows = mission.chapters.map((chapter) => {
+      const progress = byId.get(chapter.id);
+      const state = progress?.state ?? 'not-started';
+      const cell: ReactNode[] = [
+        h('span', { key: 't', className: 'lm-chapter-title' }, `${chapter.title} `),
+        h('span', { key: 's', className: `kn-tag lm-state-tag lm-state-${state}` }, chapterStateLabel(state)),
+        h('span', { key: 'ck', className: 'lm-chapter-checks ov-muted' }, ` Checks: ${chapter.checks.join(', ')}`),
+      ];
+      if (progress !== null && progress !== undefined && progress.detail !== null && progress.detail !== '') {
+        cell.push(h('p', { key: 'd', className: 'lm-chapter-detail ov-muted' }, progress.detail));
+      }
+      if (progress !== undefined && progress.evidence.length > 0) {
+        cell.push(h('p', { key: 'e', className: 'lm-chapter-evidence ov-muted' },
+          `Evidence: ${progress.evidence.join(', ')}`));
+      }
+      if (verifyResult !== undefined && verifyResult !== null && verifyResult.chapterId === chapter.id) {
+        const resultLine = verifyResult.passed
+          ? 'Checks passed — this chapter is now verified.'
+          : 'Checks did not pass — the chapter stays open.';
+        const resultRows = verifyResult.results.map((r, i) =>
+          h('li', { key: i },
+            `${r.check}: ${r.passed ? 'passed' : 'failed'}${r.reason !== null ? ` (${r.reason})` : ''} — ${r.detail}`));
+        cell.push(h('div', { key: 'vr', className: 'lm-verify-result', role: 'status' },
+          h('p', { className: 'lm-verify-line' }, resultLine),
+          resultRows.length > 0 ? h('ul', { className: 'lm-verify-results' }, resultRows as ReactNode) : null));
+      }
+      if (onChapterAction !== undefined) {
+        const actions = chapterActions(state);
+        if (actions.length > 0) {
+          const buttons = actions.map((action) =>
+            h('button', {
+              key: action,
+              type: 'button',
+              className: btnClass(action === 'verify' || action === 'start' ? 'primary' : 'secondary', 'lm-chapter-btn'),
+              disabled: !canWrite,
+              'aria-label': `${CHAPTER_ACTION_LABELS[action]} chapter ${chapter.id}`,
+              onClick: () => onChapterAction(chapter.id, action),
+            }, CHAPTER_ACTION_LABELS[action]));
+          cell.push(h('div', { key: 'a', className: 'lm-chapter-actions' }, buttons as ReactNode));
+        }
+      }
+      return h('li', { key: chapter.id, className: 'lm-chapter' }, cell as ReactNode);
+    });
+    children.push(h('ol', { key: 'list', className: 'lm-chapter-list' }, rows as ReactNode));
+
+    if (onReset !== undefined) {
+      children.push(h('div', { key: 'reset', className: 'lm-reset' },
+        h('p', { className: 'ov-muted' },
+          'Reset removes the stored mission progress only — your project files are untouched.'),
+        h('button', {
+          type: 'button', className: btnClass('destructive', 'lm-reset-btn'),
+          disabled: !canWrite,
+          'aria-label': `Reset progress in ${mission.title}`,
+          onClick: onReset,
+        }, 'Reset mission progress')));
+    }
+    children.push(unwiredSeams());
+  }
+
+  return h(
+    'section',
+    { className: 'panel lm-panel', 'aria-labelledby': 'mission-heading' },
+    children as ReactNode,
+  );
+}

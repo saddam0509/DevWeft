@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   FolderOpen,
+  GraduationCap,
   LayoutDashboard,
   ListTodo,
   ScrollText,
@@ -22,6 +23,7 @@ export const AREA_ICONS: Record<AreaId, LucideIcon> = {
   agents: Bot,
   providers: Server,
   knowledge: BookOpen,
+  learn: GraduationCap,
   activity: ScrollText,
   settings: Settings,
 };

@@ -99,6 +99,21 @@ import {
 } from './knowledge-search.ts';
 import { KnowledgeSearchView } from './knowledge-search-view.ts';
 import { DesignCompanionsView } from './companions-view.ts';
+import { LearnView, MissionView } from './learn-view.ts';
+import {
+  FLAGSHIP_MISSION,
+  classifyMissionOutcome,
+  type MissionChapterAction,
+  type MissionOutcome,
+  type MissionVerifyOutcomeView,
+} from './learn-mission.ts';
+import {
+  enrolMission,
+  getMissionProgress,
+  missionVerifyOutcome,
+  postMissionChapterAction,
+  resetMission,
+} from './api.ts';
 import {
   getCompanionDetection,
   getCompanionGuidance,
@@ -860,6 +875,111 @@ function DesignCompanionsContainer() {
       guidance={guidance}
       onRetry={() => void reload()}
       onShowGuidance={(id) => void showGuidance(id)}
+    />
+  );
+}
+
+/**
+ * Learn container (learning-paths task 5.1, DW-026; ADR-041 amendment
+ * 1, ADR-017/021/028): owns the progress read over the settled
+ * mission-progress seam plus the enrol / chapter / reset mutations.
+ * Reads are re-fetched after every accepted mutation (the snapshot is
+ * the only progress truth); refusals show verbatim. The mission view
+ * is local state within the Learn area (no new section): LearnView
+ * opens it, Back returns. Session local scope gates the buttons;
+ * the server still authorises every POST.
+ */
+function LearnContainer({ projectId }: { projectId: string }) {
+  const [outcome, setOutcome] = useState<MissionOutcome | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<MissionVerifyOutcomeView | null>(null);
+  const [actionFailure, setActionFailure] = useState<string | null>(null);
+  const [scopes, setScopes] = useState<readonly string[]>([]);
+  useEffect(() => { void sessionScopes().then(setScopes); }, []);
+  const canWrite = scopes.includes('local');
+
+  const reload = useCallback(async () => {
+    if (projectId === '') {
+      setOutcome(null);
+      setLoading(false);
+      setOpen(false);
+      return;
+    }
+    setLoading(true);
+    const result = await getMissionProgress(projectId, FLAGSHIP_MISSION.id);
+    const next = classifyMissionOutcome(result, 'no enrolment');
+    setOutcome(next);
+    if (next.kind !== 'enrolled') setOpen(false);
+    setLoading(false);
+  }, [projectId]);
+
+  useEffect(() => { void reload(); }, [reload]);
+
+  const enrol = useCallback(async (completionPath: string) => {
+    setActionFailure(null);
+    const result = await enrolMission(projectId, FLAGSHIP_MISSION.id, completionPath);
+    if (!result.ok) {
+      setActionFailure(result.serverMessage ?? result.failure.message);
+      return;
+    }
+    setOutcome({ kind: 'enrolled', snapshot: result.value });
+    setOpen(true);
+  }, [projectId]);
+
+  const chapterAction = useCallback(async (chapterId: string, action: MissionChapterAction) => {
+    setActionFailure(null);
+    setVerifyResult(null);
+    const result = await postMissionChapterAction(projectId, FLAGSHIP_MISSION.id, chapterId, action);
+    if (!result.ok) {
+      setActionFailure(result.serverMessage ?? result.failure.message);
+      return;
+    }
+    if (action === 'verify') {
+      setVerifyResult(missionVerifyOutcome(result.value, chapterId));
+    }
+    await reload();
+  }, [projectId, reload]);
+
+  const reset = useCallback(async () => {
+    setActionFailure(null);
+    setVerifyResult(null);
+    const result = await resetMission(projectId, FLAGSHIP_MISSION.id);
+    if (!result.ok) {
+      setActionFailure(result.serverMessage ?? result.failure.message);
+      return;
+    }
+    setOpen(false);
+    await reload();
+  }, [projectId, reload]);
+
+  if (open && outcome?.kind === 'enrolled') {
+    return (
+      <MissionView
+        mission={FLAGSHIP_MISSION}
+        snapshot={outcome.snapshot}
+        loading={loading}
+        canWrite={canWrite}
+        verifyResult={verifyResult}
+        actionFailure={actionFailure}
+        onChapterAction={(id, a) => void chapterAction(id, a)}
+        onReset={() => void reset()}
+        onBack={() => setOpen(false)}
+        onRetry={() => void reload()}
+      />
+    );
+  }
+
+  return (
+    <LearnView
+      mission={FLAGSHIP_MISSION}
+      outcome={outcome}
+      loading={loading}
+      canWrite={canWrite}
+      projectId={projectId}
+      onEnrol={(p) => void enrol(p)}
+      onOpenMission={() => setOpen(true)}
+      onRetry={() => void reload()}
     />
   );
 }
@@ -2617,6 +2737,7 @@ function App() {
         </>
       );
     }
+    if (section === 'learn') return <LearnContainer projectId={projectId} />;
     if (section === 'skills') return <SkillsView onNotice={stableNotice} />;
     if (section === 'models') return <ModelsContainer onNotice={stableNotice} />;
     if (section === 'plugins') return <PluginsContainer onNotice={stableNotice} />;

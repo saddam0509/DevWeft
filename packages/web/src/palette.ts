@@ -47,6 +47,7 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   logs: 'Logs',
   approvals: 'Approvals',
   knowledge: 'Knowledge',
+  learn: 'Learn',
   skills: 'Skills',
   plugins: 'Plugins',
   settings: 'Settings',

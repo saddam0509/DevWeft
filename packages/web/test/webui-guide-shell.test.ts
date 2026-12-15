@@ -1,7 +1,8 @@
-// R-H16 guide shell (brand guide §03 Web UI mock; DESIGN §04/§06):
-// eight areas in the sidebar under a WORKSPACE label, every legacy
-// section resolves to (area, tab), the palette still lists and opens
-// every section, and only multi-section areas show a tab strip.
+// R-H16 guide shell (brand guide §03 Web UI mock; DESIGN §04/§06;
+// Learn is the ninth area per ADR-041 amendment 1): nine areas in the
+// sidebar under a WORKSPACE label, every legacy section resolves to
+// (area, tab), the palette still lists and opens every section, and
+// only multi-section areas show a tab strip.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,9 +17,9 @@ async function render(el: unknown): Promise<string> {
   return renderToStaticMarkup(el as never);
 }
 
-test('eight areas in DESIGN §06 order and labels', () => {
+test('nine areas in DESIGN §06 order and labels (Learn after Knowledge, ADR-041 amendment 1)', () => {
   assert.deepEqual(AREAS.map((a) => a.label), [
-    'Overview', 'Projects', 'Tasks & reviews', 'Agents', 'Providers', 'Knowledge', 'Activity', 'Settings',
+    'Overview', 'Projects', 'Tasks & reviews', 'Agents', 'Providers', 'Knowledge', 'Learn', 'Activity', 'Settings',
   ]);
 });
 
@@ -35,6 +36,7 @@ test('every legacy section id resolves to its (area, tab)', () => {
     models: ['Providers', 'Models'],
     vault: ['Providers', 'Keys'],
     knowledge: ['Knowledge', 'Search'],
+    learn: ['Learn', 'Learn'],
     skills: ['Knowledge', 'Skills'],
     plugins: ['Knowledge', 'Plugins'],
     recipes: ['Knowledge', 'Recipes'],
@@ -71,7 +73,7 @@ test('palette lists every legacy section and names its area / tab', () => {
   assert.match(readFileSync(new URL('../src/palette-view.tsx', import.meta.url), 'utf8'), /goToSection\(item\.id as SectionId\)/);
 });
 
-test('sidebar renders WORKSPACE then exactly the 8 areas, selected by area', { skip: SKIP }, async () => {
+test('sidebar renders WORKSPACE then exactly the 9 areas, selected by area', { skip: SKIP }, async () => {
   const React = (await import('react')).default;
   const { Sidebar } = await import('../src/nav.ts');
   const html = await render(React.createElement(Sidebar, { current: 'approvals', onSelect: () => undefined }));

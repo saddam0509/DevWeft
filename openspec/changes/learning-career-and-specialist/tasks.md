@@ -49,11 +49,11 @@ ADR-035.
 
 ## 3. Founder path (implementation)
 
-- [ ] 3.1 Founder-case records (discovery, competition, MVP, business model, cost,
+- [x] 3.1 Founder-case records (discovery, competition, MVP, business model, cost,
   feedback, metrics, privacy, pitch) as checkable primitives with a stored
   evidence/assumption status per claim and distinct rendering; verify the
   assumption-labelled scenario
-- [ ] 3.2 Local-prototype discipline: MVP completes as a local build record distinct
+- [x] 3.2 Local-prototype discipline: MVP completes as a local build record distinct
   from launch/customer/revenue, pitch stays rehearsal with no posting path; verify the
   local-prototype scenario with network disabled
 
@@ -72,16 +72,16 @@ ADR-035.
 
 ## 5. Career rehearsal and paths (implementation)
 
-- [ ] 5.1 Evidence-bound rehearsal packs: question banks, take-home exercises,
+- [x] 5.1 Evidence-bound rehearsal packs: question banks, take-home exercises,
   code-review and debugging drills, viva prompts and role-based feedback seeded from the
   learner's recorded artefacts, reusing R-P06 rubric/explain-back/attribution and
   eligible-only model steps with scripted fallback; verify the evidence-bound drill,
   no-evidence and no-eligible-model scenarios
-- [ ] 5.2 No-fabrication fences: completion and export derive only from recorded
+- [x] 5.2 No-fabrication fences: completion and export derive only from recorded
   evidence, unbacked employer/credential/outcome claims refused with the missing
   evidence named, simulated experience exports labelled simulated; verify the
   fabricated-credential refusal scenario
-- [ ] 5.3 Career/subject paths as reference graphs over shared packs (brief §8.1):
+- [x] 5.3 Career/subject paths as reference graphs over shared packs (brief §8.1):
   two paths share one immutable pack version, single-topic use without enrolment, goal
   change deletes no progress; verify AC-21 both scenarios
 

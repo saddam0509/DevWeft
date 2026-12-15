@@ -1697,3 +1697,86 @@ export type {
   CohortConsent,
   CohortConsentDeps,
 } from './cohort-consent.ts';
+// Founder case (learning-career-and-specialist tasks 3.1+3.2, DW-026;
+// EDU-20, EDU-04; ADR-026/041; design D3): discovery, competition, MVP,
+// business model, cost, feedback, metrics, privacy and pitch as checkable
+// claims — evidence status only with linked recorded evidence, else an
+// explicit assumption rendered distinctly, never a market fact. The MVP
+// completes as a local prototype record (never a launch/customer/revenue)
+// and the pitch stays rehearsal with no posting path; zero egress.
+export {
+  FOUNDER_CLAIM_KINDS,
+  FOUNDER_ASSUMPTION_LABEL,
+  FOUNDER_EVIDENCE_LABEL,
+  LOCAL_PROTOTYPE_LABEL,
+  createFounderCase,
+  createMemoryFounderCaseStore,
+  presentFounderClaim,
+} from './founder-case.ts';
+export type {
+  FounderClaimKind,
+  FounderClaimStatus,
+  FounderCaseRefusalReason,
+  FounderCaseOutcome,
+  FounderClaim,
+  LocalPrototypeRecord,
+  PitchRehearsalRecord,
+  FounderClaimView,
+  FounderCaseStore,
+  FounderCaseOptions,
+  FounderCase,
+} from './founder-case.ts';
+// Career rehearsal + no-fabrication (learning-career-and-specialist tasks
+// 5.1+5.2, DW-026/DW-022/DW-021/DW-023; EDU-26, EDU-04; ADR-026/021; design
+// D5): question banks, take-home exercises, drills, viva prompts and
+// role-based feedback seeded only from the learner's verified recorded
+// evidence; eligible-only model steps with a labelled scripted fallback
+// (zero calls at `independent`); completion derives from evidence only,
+// and an unbacked employer/credential/outcome export refuses naming the
+// missing evidence, simulated label retained.
+export {
+  REHEARSAL_KINDS,
+  REHEARSAL_ASSISTANCE,
+  createCareerRehearsal,
+} from './career-rehearsal.ts';
+export type {
+  RehearsalKind,
+  RehearsalAssistance,
+  RehearsalExclusionReason,
+  CareerRehearsalRefusalReason,
+  CareerRehearsalOutcome,
+  RehearsalPrompt,
+  SeededRehearsalPrompt,
+  ExcludedRehearsalPrompt,
+  RehearsalPack,
+  RehearsalFeedbackOutcome,
+  CareerStatement,
+  ExportedCareerStatement,
+  CareerSummary,
+  CareerCompletion,
+  CareerRehearsalOptions,
+  BuildRehearsalPackInput,
+  RequestFeedbackInput,
+  ExportCareerSummaryInput,
+  CareerRehearsal,
+} from './career-rehearsal.ts';
+// Career/subject paths (learning-career-and-specialist task 5.3, DW-026/
+// DW-025; EDU-21, EDU-26; AC-21; ADR-013; design D6): reference graphs over
+// shared packs — one immutable pack version serves two paths, a single
+// topic opens without enrolment, and a goal change edits only the
+// selection record, deleting no progress, evidence or pinned instance.
+export {
+  createCareerPaths,
+  createMemoryPackRegistry,
+} from './career-paths.ts';
+export type {
+  CareerPathsRefusalReason,
+  CareerPathsOutcome,
+  SharedPackRecord,
+  PathReference,
+  ResolvedPath,
+  OpenedTopic,
+  CareerPathsOptions,
+  PackRegistry,
+  CareerPaths,
+} from './career-paths.ts';

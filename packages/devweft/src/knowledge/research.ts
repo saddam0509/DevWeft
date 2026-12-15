@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { ResearchImportResult, ResearchLabels, ResearchVerificationState } from './types.ts';
+import type { ResearchImportResult, ResearchLabels, ResearchVerificationState, ResearchVerifyResult } from './types.ts';
 import { classifyPath, isSecretPath } from './classify.ts';
 import { MAX_FILE_BYTES } from './sync.ts';
 
@@ -61,19 +61,19 @@ export function researchContentClass(path: string): ResearchContentClass {
 }
 
 /**
- * Validate the provenance labels of one import (D3): source, date,
- * confidence and assumptions are each required and non-blank; the
+ * Validate the provenance labels of one import (D3, D5): source, date,
+ * confidence, assumptions and licence are each required and non-blank; the
  * verification state, when supplied, must be one of the closed states and
  * `tool-verified` must name the check that ran. Returns the refusal reason,
  * or null when the labels are sound. `unverified` is the default state.
  */
 export function researchLabelsProblem(
-  labels: { source?: string; date?: string; confidence?: string; assumptions?: string; verification?: string; checkId?: string } | undefined,
+  labels: { source?: string; date?: string; confidence?: string; assumptions?: string; licence?: string; verification?: string; checkId?: string } | undefined,
 ): string | null {
   if (labels === undefined || labels === null || typeof labels !== 'object') {
-    return 'import labels are required (source, date, confidence, assumptions)';
+    return 'import labels are required (source, date, confidence, assumptions, licence)';
   }
-  for (const field of ['source', 'date', 'confidence', 'assumptions'] as const) {
+  for (const field of ['source', 'date', 'confidence', 'assumptions', 'licence'] as const) {
     const value = labels[field];
     if (typeof value !== 'string' || value.trim() === '') {
       return `import labels must include a non-empty ${field}`;
@@ -95,7 +95,7 @@ export function researchLabelsProblem(
  * `tool-verified`.
  */
 export function normalizeResearchLabels(
-  labels: { source: string; date: string; confidence: string; assumptions: string; verification?: string; checkId?: string },
+  labels: { source: string; date: string; confidence: string; assumptions: string; licence?: string; verification?: string; checkId?: string },
   importedAt: string,
 ): ResearchLabels {
   const verification = (labels.verification ?? 'unverified') as ResearchVerificationState;
@@ -107,6 +107,9 @@ export function normalizeResearchLabels(
     verification,
     importedAt,
   };
+  if (typeof labels.licence === 'string' && labels.licence.trim() !== '') {
+    out.licence = labels.licence.trim();
+  }
   if (verification === 'tool-verified' && typeof labels.checkId === 'string' && labels.checkId.trim() !== '') {
     out.checkId = labels.checkId.trim();
   }
@@ -116,7 +119,7 @@ export function normalizeResearchLabels(
 export interface ImportResearchInput {
   projectId: string;
   path: string;
-  labels?: { source?: string; date?: string; confidence?: string; assumptions?: string; verification?: string; checkId?: string };
+  labels?: { source?: string; date?: string; confidence?: string; assumptions?: string; licence?: string; verification?: string; checkId?: string };
   /** Resolve a project's source root; undefined = unknown project. */
   projectRoot: (projectId: string) => string | undefined;
   /** Directory holding stored artefact bytes, addressed by content hash. */
@@ -235,7 +238,7 @@ export function importResearch(db: DatabaseSync, input: ImportResearchInput): Re
   }
 
   const labels = normalizeResearchLabels(
-    input.labels as { source: string; date: string; confidence: string; assumptions: string; verification?: string; checkId?: string },
+    input.labels as { source: string; date: string; confidence: string; assumptions: string; licence?: string; verification?: string; checkId?: string },
     (input.now ?? (() => new Date().toISOString()))(),
   );
 
@@ -255,12 +258,14 @@ export function importResearch(db: DatabaseSync, input: ImportResearchInput): Re
  * Store one artefact by content hash inside a project's index database and
  * its artefact byte store (D5, ADR-026 reuse): bytes live at
  * `<artefactDir>/<hash>` so identical content deduplicates to one file;
- * the `research` ledger (keyed by path, indexed by hash) records labels
- * per import; text-like imports also get `files`/`words` rows so the
- * existing search path finds them. Images get a ledger row only — no
- * `words` row, so embedded text is never searchable and no OCR runs.
- * Idempotent per content: re-storing identical bytes keeps the stored
- * file; re-importing one path replaces its labels and index rows.
+ * the `research` ledger is keyed by (path, hash) so every imported version
+ * is retained and addressable by its exact hash — re-importing a changed
+ * version of one path never drops the earlier version (project-research-
+ * artifacts 3.1). Text-like imports also get `files`/`words` rows so the
+ * existing search path finds them (the newest version's body); images get
+ * ledger rows only — no `words` row, so embedded text is never searchable
+ * and no OCR runs. Idempotent per content: re-storing identical bytes
+ * keeps the stored file and refreshes that version's provenance record.
  */
 export function storeResearchArtefact(
   db: DatabaseSync,
@@ -284,7 +289,10 @@ export function storeResearchArtefact(
     if (!existsSync(dest)) {
       writeFileSync(dest, buf, { mode: 0o600 });
     }
-    db.prepare('INSERT OR REPLACE INTO research(path, hash, kind, labels) VALUES(?, ?, ?, ?)').run(
+    db.prepare(
+      'INSERT INTO research(path, hash, kind, labels) VALUES(?, ?, ?, ?) ' +
+        'ON CONFLICT(path, hash) DO UPDATE SET kind = excluded.kind, labels = excluded.labels',
+    ).run(
       artefact.path,
       hash,
       artefact.kind,
@@ -317,21 +325,59 @@ export function storeResearchArtefact(
   return { hash };
 }
 
-/** Read one stored artefact's bytes by hash from its project's byte store. */
+/**
+ * Read one stored artefact's bytes by exact content hash from its project's
+ * byte store (project-research-artifacts 3.1). Returns null when the hash
+ * is malformed, unrecorded in this project, missing from disk, or when the
+ * stored bytes no longer hash to the requested hash — a tampered artefact
+ * is never accepted as the recorded one (test-evidence delta).
+ */
 export function readArtefactBytes(db: DatabaseSync, artefactDir: string, hash: string): Buffer | null {
   if (!/^[0-9a-f]{64}$/.test(hash)) return null;
-  const row = db.prepare('SELECT path FROM research WHERE hash = ?').get(hash) as { path: string } | undefined;
+  const row = db.prepare('SELECT hash FROM research WHERE hash = ? LIMIT 1').get(hash) as { hash: string } | undefined;
   if (row === undefined) return null;
+  let bytes: Buffer;
   try {
-    return readFileSync(join(artefactDir, hash)) as Buffer;
+    bytes = readFileSync(join(artefactDir, hash)) as Buffer;
   } catch {
     return null;
   }
+  return createHash('sha256').update(bytes).digest('hex') === hash ? bytes : null;
 }
 
-/** The labels recorded for one imported path, or null when it is not a research import. */
+/**
+ * Verify one stored artefact by exact content hash (project-research-
+ * artifacts 3.1, ADR-026): `ok` when the stored bytes still hash to the
+ * recorded hash, `tampered` (with the actual hash) when they do not, and
+ * `missing` when no version of this hash is recorded in this project or
+ * the stored file is gone. A malformed hash is refused, never probed.
+ */
+export function verifyArtefactBytes(db: DatabaseSync, artefactDir: string, hash: string): ResearchVerifyResult {
+  if (!/^[0-9a-f]{64}$/.test(hash)) return { status: 'missing', hash };
+  const row = db.prepare('SELECT hash FROM research WHERE hash = ? LIMIT 1').get(hash) as { hash: string } | undefined;
+  if (row === undefined) return { status: 'missing', hash };
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(join(artefactDir, hash)) as Buffer;
+  } catch {
+    return { status: 'missing', hash };
+  }
+  const actualHash = createHash('sha256').update(bytes).digest('hex');
+  return actualHash === hash
+    ? { status: 'ok', hash }
+    : { status: 'tampered', hash, actualHash };
+}
+
+/**
+ * The labels recorded for one imported path's newest version, or null when
+ * it is not a research import in this project. Every retained version
+ * keeps its own labels under its (path, hash) key; path lookups (search
+ * hits, verification updates) address the newest import of that path.
+ */
 export function researchLabelsFor(db: DatabaseSync, path: string): ResearchLabels | null {
-  const row = db.prepare('SELECT labels FROM research WHERE path = ?').get(path) as { labels: string } | undefined;
+  const row = db.prepare(
+    'SELECT labels FROM research WHERE path = ? ORDER BY rowid DESC LIMIT 1',
+  ).get(path) as { labels: string } | undefined;
   if (row === undefined) return null;
   try {
     const parsed = JSON.parse(row.labels) as ResearchLabels;
@@ -363,6 +409,9 @@ export function setResearchVerification(
   } else {
     delete next.checkId;
   }
-  db.prepare('UPDATE research SET labels = ? WHERE path = ?').run(JSON.stringify(next), path);
+  db.prepare('UPDATE research SET labels = ? WHERE rowid = (SELECT MAX(rowid) FROM research WHERE path = ?)').run(
+    JSON.stringify(next),
+    path,
+  );
   return true;
 }

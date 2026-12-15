@@ -11,7 +11,7 @@ import type { KnowledgeIndex as KnowledgeIndexPort, KnowledgeIndexOptions, SyncC
 import { KnowledgeError } from './types.ts';
 import { discardIndexFile, hasTrigramTable, openIndexFile, projectSegment } from './indexfile.ts';
 import type { IndexFileHandle } from './indexfile.ts';
-import { importResearch, readArtefactBytes, setResearchVerification } from './research.ts';
+import { importResearch, readArtefactBytes, setResearchVerification, verifyArtefactBytes } from './research.ts';
 import { normalizeLimit, searchIndex, trigramSnippet } from './search.ts';
 import { syncIndex } from './sync.ts';
 
@@ -25,6 +25,7 @@ export type {
   ResearchImportResult,
   ResearchLabels,
   ResearchVerificationState,
+  ResearchVerifyResult,
   SyncCounts,
   SyncReason,
 } from './types.ts';
@@ -180,6 +181,18 @@ export function createKnowledgeIndex(options: KnowledgeIndexOptions): KnowledgeI
       if (!handle) return null;
       const artefactDir = join(options.dataRoot, 'projects', projectSegment(projectId), 'research');
       return readArtefactBytes(handle.db, artefactDir, hash);
+    },
+
+    verifyArtefact(input) {
+      assertOpen();
+      const { projectId, hash } = input;
+      // Unknown project: report the requested hash as missing; no other
+      // project's content, paths or owners leak through the verdict.
+      if (options.projectRoot(projectId) === undefined) return { status: 'missing', hash } as const;
+      const handle = handleFor(projectId, { create: true });
+      if (!handle) return { status: 'missing', hash } as const;
+      const artefactDir = join(options.dataRoot, 'projects', projectSegment(projectId), 'research');
+      return verifyArtefactBytes(handle.db, artefactDir, hash);
     },
 
     setVerification(input) {

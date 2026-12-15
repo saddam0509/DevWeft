@@ -1,5 +1,13 @@
 # DevWeft — session handover
 
+### 2026-12-15 (afternoon) — OpenCode architect seat (epoch 18); R-J05a closed; fleet resumed
+
+- **Lease:** epoch **18**, `b0d52d27` / `architect-backup-opencode` on `omniroute/auto/pro-reasoning` (footer verified; best-reasoning failover unused). Cooperative handover from Grok `f1c1843a` per owner order. Hold through **2026-12-22** stays active — do NOT `handback-ready`. Failover: Claude → Codex → Grok → Gemini → OpenCode (`architect-backup-opencode`, quota-exempt). Instructions digest `34fd75de…` acked; `lease check` → matched.
+- **R-U05b:** already integrated before handover (merge `37346ee`, archived `2026-12-15-tui-mission-control-v2`); worktree clean, no staged polish. Nothing to do.
+- **R-J05a REVIEW `6f3fbdb0` (architect):** merge `21a131f` was already on `docs/foundation`. Fixed stale assertion in `foundation-v2.test.ts` (hero → `Hero.tsx`, composed by `Home.tsx`) and a duplicated CSS tail in `styles.css` (broke `website:build`). `website:test` 103/103, build green, `website-v2-story` strict-valid. Committed `fb64bb2` via `devweft-lease-git`, pushed. REVIEW finished; worker `c88a3f94` killed → archived. OpenSpec `website-v2-story` stays open (R-J05d/e/f modules still in flight).
+- **Fleet resumed:** workers `3302e5e1` (R-J05d), `5821056d` (R-J05e), `35af655f` (R-J05f, 78% ctx), `af49d481` (R-P01c), `3978aee0` (R-P04b) were idle with saved uncommitted work on `Coding Free Fallback OmniRoute`; finish/continuation prompts sent (msg 883–887). Their REVIEWs: `fcb25d60`, `da0bfb62`, `193aac89`, `939ce325`, `d6923697`.
+- **Next:** review each finished IMPL against its REVIEW, integrate via `devweft-lease-git`, then continue MASTER-PROGRAMME next eligible wave. Workers stay on `omniroute/coding-free-fallback` only.
+
 ### 2026-12-15 (afternoon) — Grok integrated R-U02b + R-U05b + R-N22; R-U07 dispatched
 
 - **Lease:** epoch **17**, `f1c1843a`. Hold until **2026-12-22**. Watchdog message asking for `handback-ready` to Codex was **refused** (owner hold). Planner emits `{kind:nothing, reason:hold}`.

@@ -1,6 +1,13 @@
 # DevWeft — project status
 
-Updated: 2026-12-15 | Stage: Phase U (R-U02b / R-U05b / R-U07) — Grok lease epoch 17 hold through 2026-12-22
+Updated: 2026-12-15 | Stage: Phase U complete; website v2 modules (R-J05d/e/f) + catalogue builds (R-P01c, R-P04b) in review — OpenCode architect epoch 18, hold through 2026-12-22
+
+**Latest (2026-12-15 afternoon — OpenCode epoch 18, `b0d52d27`, pro-reasoning):**
+- **Lease:** cooperative handover Grok → OpenCode seat; hold through 2026-12-22 active (no handback). Failover: Claude → Codex → Grok → Gemini → OpenCode. Instructions matched.
+- **R-J05a REVIEW closed:** merge `21a131f` plus review fixes `fb64bb2` (hero assertion → `Hero.tsx`; duplicated CSS tail removed, `website:build` green). `website:test` 103/103. Worker `c88a3f94` killed → archived.
+- **R-U05b** already integrated (`37346ee`, archived) — verified, nothing staged.
+- **Fleet:** R-J05d/e/f, R-P01c, R-P04b workers finishing saved work; REVIEWs `fcb25d60`, `da0bfb62`, `193aac89`, `939ce325`, `d6923697` next.
+- **Next:** review + integrate each finished IMPL via `devweft-lease-git`; continue MASTER-PROGRAMME next eligible wave. Workers stay on `omniroute/coding-free-fallback`.
 
 > **Note on counts (IMPL-AUDIT-07):** Dated sections below are historical snapshots at their date/baseline, not current totals — historical numbers are preserved as written. Verified current on `docs/foundation` (2026-12-14 evening checkpoint): `openspec validate --all --strict` = **71 passed**. Rerun the checks for current test totals.
 

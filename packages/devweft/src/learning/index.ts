@@ -540,6 +540,28 @@ export {
 // function — no explain-back caps at `developing` (QA-14), evidence-free
 // levels refused fail-closed, never numeric scores.
 export { RUBRIC_LEVELS, createLearningAssessments } from './assessment.ts';
+// Learner-owned knowledge entries (R-Q08c1 learning-retention-and-knowledge
+// task 2.1; DW-026/DW-022; EDU-18; AC-31; ADR-017/026; design D2/D9): Store
+// records (migration 24) with provenance, save-from-error evidence links,
+// edit-as-revision history and delete removing entry + index rows while
+// linked evidence stays intact. Learner data only; no model/network call.
+export {
+  KNOWLEDGE_ENTRY_KINDS,
+  KNOWLEDGE_ENTRY_ORIGINS,
+  KNOWLEDGE_ENTRY_ASSISTANCE_MODES,
+  createLearningKnowledgeEntries,
+} from './knowledge-entry.ts';
+export type {
+  LearningKnowledgeEntryKind,
+  LearningKnowledgeEntryOrigin,
+  KnowledgeEntryRefusalReason,
+  KnowledgeEntryOutcome,
+  SaveKnowledgeEntryInput,
+  SaveFromErrorInput,
+  ReviseKnowledgeEntryInput,
+  DeleteKnowledgeEntryResult,
+  LearningKnowledgeEntries,
+} from './knowledge-entry.ts';
 export type {
   RubricLevel,
   AssessmentProductCheckStatus,

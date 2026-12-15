@@ -32,7 +32,7 @@ ADR-019, ADR-020, ADR-041 as implemented).
 
 ## 2. Knowledge base store and retrieval (implementation, after the three siblings)
 
-- [ ] 2.1 Knowledge-entry tables via a forward-only Store migration (ADR-017): entry
+- [x] 2.1 Knowledge-entry tables via a forward-only Store migration (ADR-017): entry
   kinds (`note`, `decision`, `debugging-history`, `command`, `reference`), provenance
   fields (origin, instance/primitive/project links, assistance mode, timestamps);
   verify unit tests cover save-from-error with evidence link, edit-as-revision,

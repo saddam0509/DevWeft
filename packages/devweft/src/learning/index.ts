@@ -149,6 +149,30 @@ export type {
   LocaleOverlayDeps,
   LocaleOverlays,
 } from './locale-overlays.ts';
+// Glossary lookup (learning-retention-and-knowledge task 3.3, DW-026/DW-021;
+// EDU-22; AC-30; ADR-013/025/041; design D5): `bn`/`en` first, composed beside
+// the settled overlay loader above — the original technical term is always
+// shown alongside its localized rendering, an unlisted term shows the
+// original only (labelled, never an invented translation), and glossary
+// entries are inert validated data. Annotates settled locale views without
+// duplicating the overlay mechanism or any base pack.
+export {
+  GLOSSARY_ORIGINAL_ONLY_LABEL,
+  validateGlossaryPack,
+  lookupGlossaryTerm,
+  lookupGlossaryTerms,
+  glossaryForLocaleView,
+} from './glossary.ts';
+export type {
+  GlossaryEntry,
+  GlossaryPack,
+  GlossaryPackValidation,
+  GlossaryTermSource,
+  ResolvedGlossaryTerm,
+  GlossaryTermView,
+  ResolvedLocalePrimitiveWithGlossary,
+  LocaleViewWithGlossary,
+} from './glossary.ts';
 // Flagship synthetic fixtures (apartment-maintenance-mission task 2.1,
 // DW-026): the five brief §4.1 events as fictional, deterministic records,
 // plus the pack builder the discovery chapter loads offline through the

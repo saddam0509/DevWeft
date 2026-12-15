@@ -56,7 +56,7 @@ ADR-019, ADR-020, ADR-041 as implemented).
   variation eligible-only and labelled, never generated at assistance level
   `independent`; answering records an ordinary attempt; verify tests cover
   answer-not-replayable and no-call-at-independent with a counting fake model
-- [ ] 3.3 Glossary lookup beside the settled translation overlay loader (`bn`/`en`
+- [x] 3.3 Glossary lookup beside the settled translation overlay loader (`bn`/`en`
   first, original term always shown, unlisted term shows original only); verify tests
   cover AC-30 locale switch (same ids/rubric, labelled fallback, no duplicate base) and
   the glossary scenarios

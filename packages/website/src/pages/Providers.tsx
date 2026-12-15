@@ -11,6 +11,7 @@
 // stays free, because eligibility is re-derived for every run from
 // price and access evidence.
 import { useState } from 'react';
+import { SubscriptionsComposer } from '../components/modules/SubscriptionsComposer.tsx';
 
 const LANES = [
   {
@@ -113,6 +114,8 @@ export function Providers() {
           </article>
         ))}
       </div>
+
+      <SubscriptionsComposer />
 
       <h2 className="providers-h2">How a worker gets picked</h2>
       <p className="page-copy">

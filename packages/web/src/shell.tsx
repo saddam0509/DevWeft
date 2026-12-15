@@ -1,5 +1,5 @@
 // App shell (M9-01, DW-003/DW-021; ADR-041/019/018; R-H16 brand-guide
-// mock): eight-area text sidebar, area tabs, phone bottom bar (four
+// mock): nine-area text sidebar, area tabs, phone bottom bar (four
 // areas + a More sheet), a 56 px top bar in the guide's mockbar
 // language — "DevWeft / <project>" breadcrumb (the project is the
 // switcher), connection status as text, quiet search (⌘K) and theme

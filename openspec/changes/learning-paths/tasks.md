@@ -30,7 +30,7 @@
 
 ## 5. Surfaces
 
-- [ ] 5.1 Web UI Learn view and mission view; screenshots at 1440 dark/light and 390
+- [x] 5.1 Web UI Learn view and mission view; screenshots at 1440 dark/light and 390 — `packages/web/src/learn-view.ts` + `learn-mission.ts` + API client in `api.ts` over the settled mission-progress seam (task 1.4), Learn as the ninth area after Knowledge (ADR-041 amendment 1, `sections.ts`/`palette.ts`/`main.tsx`); tests: `packages/web/test/learn-mission.test.ts` (25: model, stubbed-fetch client, server-render incl. not-enrolled 404 / 501-503 unwired / inert malicious text); evidence: `packages/web/test/learn-screenshots-2026-12-15/` (`capture.mjs` + 5 PNGs + `results.json`, 14/14 PASS: real enrol/start/verify/complete over the API, 1440 dark/light + 390). Known issue: production `devweft serve` does not forward `ServeOptions.missionPacksDir` (`cli/index.ts` — outside this task's allowed files), so a CLI-booted serve loads no missions; the capture driver boots `runServe` with the option set (the `serve-seam-bind.test.ts` path) and records this in `results.json`.
 - [ ] 5.2 TUI mission view; wide, standard, narrow and non-TTY
 - [ ] 5.3 `openspec validate learning-paths --strict`; `npm run check`
 

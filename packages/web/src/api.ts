@@ -1317,6 +1317,128 @@ export async function getCompanionGuidance(id: string): Promise<ApiResult<Compan
   return { ok: true, value: result.value as CompanionGuidanceView };
 }
 
+// --- Learn missions (learning-paths task 5.1, DW-026; ADR-041
+// amendment 1, ADR-017/021/028): the settled mission-progress seam
+// (task 1.4) — read is read-scope, enrol/start/block/verify/complete/
+// reopen/reset are local-scope POSTs. Failures classify through the
+// shared failure mapping (501 unwired / 503 failing / 404 unknown or
+// no-enrolment surface verbatim; the view-model sorts them honestly).
+
+import type {
+  MissionChapterOutcomeView,
+  MissionChapterProgressView,
+  MissionProgressSnapshotView,
+  MissionVerifyOutcomeView,
+} from './learn-mission.ts';
+
+export type {
+  MissionChapterAction,
+  MissionChapterOutcomeView,
+  MissionChapterProgressView,
+  MissionCheckResultView,
+  MissionProgressSnapshotView,
+  MissionVerifyOutcomeView,
+} from './learn-mission.ts';
+
+function missionBase(projectId: string, missionId: string): string {
+  return `/v1/learning/projects/${encodeURIComponent(projectId)}/missions/${encodeURIComponent(missionId)}`;
+}
+
+/**
+ * `GET .../progress` (read scope): the enrolment snapshot. An empty
+ * project id never sends a request (there is no project to read for);
+ * a 404 no-enrolment / unknown id and a 501 unwired seam surface as
+ * classified failures — never a fabricated snapshot.
+ */
+export async function getMissionProgress(
+  projectId: string,
+  missionId: string,
+): Promise<ApiResult<MissionProgressSnapshotView>> {
+  if (projectId === '') {
+    return {
+      ok: false,
+      failure: classifyFailure({ kind: 'envelope', status: 400, code: 'bad-request', message: 'Select a project first.' }),
+    };
+  }
+  const result = await getJson(`${missionBase(projectId, missionId)}/progress`);
+  if (!result.ok) return result;
+  const snapshot = (result.value as { snapshot?: MissionProgressSnapshotView } | null)?.snapshot;
+  if (snapshot === undefined || snapshot === null || typeof snapshot !== 'object') {
+    return {
+      ok: false,
+      failure: classifyFailure({
+        kind: 'envelope', status: 502, code: 'malformed-response',
+        message: 'The controller responded without a mission snapshot; nothing was shown as progress.',
+      }),
+    };
+  }
+  return { ok: true, value: snapshot };
+}
+
+/** `POST .../enrol` (local scope): pin the pack version, seed chapters. */
+export async function enrolMission(
+  projectId: string,
+  missionId: string,
+  completionPath: string,
+): Promise<ApiResult<MissionProgressSnapshotView> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`${missionBase(projectId, missionId)}/enrol`, 'POST', { completionPath });
+  if (!result.ok) return result;
+  const snapshot = (result.value as { snapshot?: MissionProgressSnapshotView } | null)?.snapshot;
+  if (snapshot === undefined || snapshot === null || typeof snapshot !== 'object') {
+    return {
+      ok: false,
+      failure: classifyFailure({
+        kind: 'envelope', status: 502, code: 'malformed-response',
+        message: 'The controller responded without a mission snapshot; enrolment was not confirmed.',
+      }),
+    };
+  }
+  return { ok: true, value: snapshot };
+}
+
+/**
+ * `POST .../chapters/:chapterId/<action>` (local scope): start / block /
+ * complete / reopen answer `{chapter}`; verify answers
+ * `{chapter, passed, results}`. Refusal text rides along verbatim.
+ */
+export async function postMissionChapterAction(
+  projectId: string,
+  missionId: string,
+  chapterId: string,
+  action: string,
+  body?: Record<string, unknown>,
+): Promise<ApiResult<MissionChapterOutcomeView> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(
+    `${missionBase(projectId, missionId)}/chapters/${encodeURIComponent(chapterId)}/${encodeURIComponent(action)}`,
+    'POST',
+    body ?? {},
+  );
+  if (!result.ok) return result;
+  const chapter = (result.value as { chapter?: MissionChapterProgressView } | null)?.chapter;
+  return { ok: true, value: { chapter: chapter as MissionChapterProgressView } };
+}
+
+/** Shape a verify response for the mission view (chapter + check rows). */
+export function missionVerifyOutcome(
+  value: MissionChapterOutcomeView & { passed?: unknown; results?: unknown },
+  chapterId: string,
+): MissionVerifyOutcomeView {
+  const results = Array.isArray(value.results)
+    ? (value.results as MissionVerifyOutcomeView['results'])
+    : [];
+  return { chapterId, passed: value.passed === true, results };
+}
+
+/** `POST .../reset` (local scope): remove stored progress only. */
+export async function resetMission(
+  projectId: string,
+  missionId: string,
+): Promise<ApiResult<{ reset: boolean }> & { serverMessage?: string | undefined }> {
+  const result = await sendJson(`${missionBase(projectId, missionId)}/reset`, 'POST', {});
+  if (!result.ok) return result;
+  return { ok: true, value: { reset: true } };
+}
+
 /** `GET /v1/device` (read scope): profile + worker recommendation (R-N05). */
 export async function getDeviceSnapshot(): Promise<ApiResult<unknown>> {
   return getJson('/v1/device');

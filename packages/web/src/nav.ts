@@ -1,8 +1,9 @@
 // Guide shell navigation (R-H16; brand guide §03 Web UI mock, DESIGN
-// §06): the sidebar lists exactly the eight areas under a mono
-// "WORKSPACE" label — text only, no icons — and an area holding more
-// than one section shows quiet text tabs above its page. JSX-free like
-// bottom-bar.ts so node --test can server-render it.
+// §06; Learn is the ninth area per ADR-041 amendment 1): the sidebar
+// lists exactly the nine areas under a mono "WORKSPACE" label — text
+// only, no icons — and an area holding more than one section shows
+// quiet text tabs above its page. JSX-free like bottom-bar.ts so
+// node --test can server-render it.
 import { createElement, type ReactElement } from 'react';
 import { AREAS, areaOf, type SectionId } from './sections.ts';
 import { tabLabel } from './palette.ts';

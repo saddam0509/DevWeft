@@ -1,0 +1,82 @@
+{
+  "phase": "evidence (real enrol/start/verify/complete over the API; runServe booted with missionPacksDir — see KNOWN-ISSUE)",
+  "results": [
+    {
+      "id": "serve-boot",
+      "status": "PASS",
+      "detail": "loopback http://127.0.0.1:45951 (tokens withheld)"
+    },
+    {
+      "id": "enrol",
+      "status": "PASS",
+      "detail": "POST enrol -> 200 chapters=10 version=1.0.0"
+    },
+    {
+      "id": "chapter-start",
+      "status": "PASS",
+      "detail": "POST start -> 200 state=in-progress"
+    },
+    {
+      "id": "chapter-verify",
+      "status": "PASS",
+      "detail": "POST verify -> 200 passed=true state=verified results=[{\"check\":\"learner-confirms\",\"passed\":true,\"reason\":null,\"detail\":\"the learner confirmed this chapter\"}]"
+    },
+    {
+      "id": "chapter-complete",
+      "status": "PASS",
+      "detail": "POST complete -> 200 state=completed"
+    },
+    {
+      "id": "read-progress",
+      "status": "PASS",
+      "detail": "GET progress -> 200 done=1/10 next=REDACTED"
+    },
+    {
+      "id": "learn-view-dark-1440",
+      "status": "PASS",
+      "detail": "flagship card rendered"
+    },
+    {
+      "id": "learn-enrolled-state",
+      "status": "PASS",
+      "detail": "real enrolment progress line visible"
+    },
+    {
+      "id": "learn-unwired-notes",
+      "status": "PASS",
+      "detail": "interview/mentor/import not-connected notes"
+    },
+    {
+      "id": "mission-view-dark-1440",
+      "status": "PASS",
+      "detail": "A Better Place to Live |  | apartment-maintenance-001 · Synthetic data · Zero incremental cost · Local route, no account needed |  | Back to Learn |  | 1 of 10 chapters verified or completed · pinned version 1.0.0 · local route |  | Pro"
+    },
+    {
+      "id": "mission-light-1440",
+      "status": "PASS",
+      "detail": "light theme mission view"
+    },
+    {
+      "id": "learn-light-1440",
+      "status": "PASS",
+      "detail": "light theme learn view"
+    },
+    {
+      "id": "learn-dark-390",
+      "status": "PASS",
+      "detail": "390px learn panel"
+    },
+    {
+      "id": "cli-mission-packs-forwarding",
+      "status": "KNOWN-ISSUE",
+      "detail": "production `devweft serve` (cli/index.ts) does not pass ServeOptions.missionPacksDir, so a CLI-booted serve has no missions loaded (enrol 404). This driver boots runServe with the option set; fix belongs to cli wiring, outside this task's allowed files."
+    }
+  ],
+  "notes": [
+    "console/page errors and failed requests recorded below; tokens redacted (status + path only)."
+  ],
+  "consoleMsgs": [],
+  "pageErrors": [],
+  "failedReqs": [],
+  "serverLogTail": "devweft serve listening on http://127.0.0.1:45951\n"
+}

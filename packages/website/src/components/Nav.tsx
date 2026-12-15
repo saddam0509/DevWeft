@@ -1,9 +1,7 @@
-// Primary navigation (M14 task 1.3; DESIGN.md layout deal).
-// Labelled hash destinations in DOM order; on small screens they
-// collapse behind a 44px toggle button (CSS hides the list by
-// default under 48rem and shows it when data-open="true").
 import { useState } from 'react';
 import type { RouteDef } from '../router.tsx';
+import { BrandIcon, Wordmark } from './brand.tsx';
+import { useTheme } from '../theme.ts';
 
 interface NavProps {
   routes: readonly RouteDef[];
@@ -12,12 +10,14 @@ interface NavProps {
 
 export function Nav({ routes, currentPath }: NavProps) {
   const [open, setOpen] = useState(false);
+  const { theme, toggle } = useTheme();
   const toggleLabel = open ? 'Close navigation menu' : 'Open navigation menu';
 
   return (
     <nav className="nav-bar wrap" aria-label="Primary">
       <a className="brand-link" href="#/" aria-label="DevWeft home">
-        <span className="brand-name">Dev<span className="brand-weft">Weft</span></span>
+        <BrandIcon size={28} />
+        <Wordmark />
       </a>
 
       <button
@@ -44,6 +44,16 @@ export function Nav({ routes, currentPath }: NavProps) {
           </li>
         ))}
       </ul>
+
+      <button
+        type="button"
+        className="theme-toggle"
+        aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        aria-pressed={theme === 'light'}
+        onClick={toggle}
+      >
+        {theme === 'dark' ? '☀️' : '🌙'}
+      </button>
     </nav>
   );
 }

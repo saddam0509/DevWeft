@@ -54,11 +54,15 @@ test('document title contains DevWeft and there is exactly one main landmark', (
   assert.doesNotMatch(read('src/App.tsx'), /<main\b/);
 });
 
-test('hero presents DevWeft as the primary brand signal with a text wordmark (R-J01 §02)', () => {
+test('hero presents DevWeft as the primary brand signal with a text wordmark (R-J01 §02, v2 1.2)', () => {
   const nav = read('src/components/Nav.tsx');
   const footer = read('src/components/Footer.tsx');
   const home = read('src/pages/Home.tsx');
-  assert.match(nav, /<span className="brand-name">Dev<span className="brand-weft">Weft<\/span><\/span>/);
+  // website-v2-story 1.2: the lockup is the R-H20 BrandIcon +
+  // live <Wordmark/> components (was the inline brand-name span).
+  assert.match(nav, /<BrandIcon\b/);
+  assert.match(nav, /<Wordmark\s*\/>/);
+  assert.match(read('src/components/brand.tsx'), /brand-wordmark-weft/);
   assert.match(footer, /footer-wordmark-text/);
   assert.doesNotMatch(nav, /brand\/devweft-(?:mark|wordmark)\.svg/);
   assert.doesNotMatch(home, /brand\/devweft-mark\.svg/);

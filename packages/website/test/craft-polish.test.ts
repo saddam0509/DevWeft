@@ -1,7 +1,10 @@
 // M15 website-craft-polish integration contract (tasks 3.4/4.1;
 // openspec/changes/website-craft-polish/specs/website/spec.md;
-// DW-001/DW-003/DW-024; ADR-028/035): the four craft-pass pages
-// (HowItWorks, Audiences, OpenSource, GetStarted) keep one idea per
+// DW-001/DW-003/DW-024; ADR-028/035; website-v2-story 1.1: Audiences
+// split into ForStudents/ForProfessionals, Architecture/Providers/
+// Platforms retired as routes with content kept on disk): the four
+// craft-pass pages (HowItWorks, ForStudents, OpenSource,
+// GetStarted) keep one idea per
 // section, absolute GitHub CTAs, and no free-forever / testimonial /
 // star strings; the production SPA routes never wire
 // PlaceholderPage; the terminal, provider and platform surfaces
@@ -39,7 +42,7 @@ const REPO_URL = 'https://github.com/saddam0509/DevWeft';
 
 const CRAFT_PAGES = [
   'src/pages/HowItWorks.tsx',
-  'src/pages/Audiences.tsx',
+  'src/pages/ForStudents.tsx',
   'src/pages/OpenSource.tsx',
   'src/pages/GetStarted.tsx',
 ] as const;
@@ -57,9 +60,11 @@ test('M15: no PlaceholderPage is wired into the router or any live page', () => 
     if (file.endsWith('PlaceholderPage.tsx')) continue; // sibling task deletes it
     assert.doesNotMatch(text, /PlaceholderPage/, file);
   }
-  // Every DESIGN.md hash route still names its dedicated component.
+  // Every v2 hash route names its dedicated component (the retired
+  // Audiences/Architecture/Providers/Platforms pages are kept on
+  // disk but no longer routed — see foundation-v2.test.ts).
   const app = read('src/App.tsx');
-  for (const component of ['Home', 'HowItWorks', 'Audiences', 'Architecture', 'Providers', 'Platforms', 'OpenSource', 'GetStarted']) {
+  for (const component of ['Home', 'ProductTour', 'HowItWorks', 'ForStudents', 'ForProfessionals', 'SecurityAndHonesty', 'OpenSource', 'GetStarted']) {
     assert.match(app, new RegExp(`component:\\s*${component}\\b`), component);
   }
 });
@@ -83,7 +88,7 @@ test('M15: craft pages keep absolute GitHub CTAs (internal hash links excepted)'
     read(rel).replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   const expected: Record<string, string[]> = {
     'src/pages/HowItWorks.tsx': [README_URL],
-    'src/pages/Audiences.tsx': [FIRST_10_URL, README_URL],
+    'src/pages/ForStudents.tsx': [FIRST_10_URL],
     'src/pages/OpenSource.tsx': [README_URL, FIRST_10_URL],
     'src/pages/GetStarted.tsx': [README_URL, FIRST_10_URL],
   };
@@ -126,22 +131,15 @@ test('M15: HowItWorks progress strip mirrors the four chapter ids with real butt
   assert.match(src, /protected branch/i);
 });
 
-test('M15: Audiences rail panel keeps VISION lines and a contextual next link each (R-J01 slice 3 review: single presentation)', () => {
-  const src = read('src/pages/Audiences.tsx');
-  assert.match(src, /discover free models, learn by building/);
-  assert.match(src, /use existing tools and accounts, execute several projects, recover failures/);
-  assert.match(src, /reproducible requirements, independently assigned tasks/);
-  // One verb kicker + one link per audience in the single rail panel
-  // (students -> guided path, independents -> README, teams ->
-  // in-site how-it-works).
-  for (const verb of ['Learn by building', 'Run several projects', 'Review and evidence']) {
-    assert.match(src, new RegExp(verb.replace(/ /g, '\\s+')), verb);
-  }
-  assert.match(src, /className="audience-link"/);
-  assert.match(src, /href=\{active\.linkHref\}/);
-  assert.match(src, /'#\/how-it-works'/);
-  // The duplicated second card set must not return.
-  assert.doesNotMatch(src, /audience-bands/);
+test('M15: split audience pages keep the VISION lines (website-v2-story 1.1)', () => {
+  // The retired /audiences rail split into dedicated pages; each
+  // carries its VISION.md line verbatim and an absolute GitHub CTA.
+  const students = read('src/pages/ForStudents.tsx');
+  assert.match(students, /discover free models, learn by building, understand code and architecture,\s*control costs/);
+  assert.match(students, /FIRST-10-MINUTES/);
+  const professionals = read('src/pages/ForProfessionals.tsx');
+  assert.match(professionals, /Reproducible requirements, independently assigned tasks, review and\s*evidence, safe Git integration/);
+  assert.match(professionals, /README\.md/);
 });
 
 test('M15: OpenSource doctor note and GetStarted proof lines stay claim-scoped', () => {
@@ -198,31 +196,24 @@ test('M15: provider lanes and platform honesty scenarios hold in merged form', (
   // M15-02 adds aria-pressed lane buttons + aria-live detail panel.
   // Until it merges, the static lanes must still name all four
   // classes with the unknown-price rule and per-dispatch selection.
-  const providers = read('src/pages/Providers.tsx');
-  for (const lane of ['Free', 'Subscription', 'Metered', 'Local']) {
-    assert.match(providers, new RegExp(lane, 'i'), lane);
+  // website-v2-story 1.1: provider/platform honesty now lives on
+  // the security-and-honesty route (the old pages stay on disk,
+  // unrouted). Lanes named, unknown-price rule, Windows L0 explicit.
+  const security = read('src/pages/SecurityAndHonesty.tsx');
+  for (const lane of ['free', 'subscription', 'metered', 'local']) {
+    assert.match(security, new RegExp(lane, 'i'), lane);
   }
-  assert.match(providers, /unknown price counts\s+as paid/i);
-  // Slice 3 voice: eligibility is re-derived per dispatch, not "dynamic".
-  assert.match(providers, /re-derived on every\s+dispatch/);
-  assert.doesNotMatch(providers, /forever free|free forever|guaranteed free/i);
-  const interactiveLanes = /aria-pressed/.test(providers) && /aria-live="polite"/.test(providers);
-  if (interactiveLanes) {
-    // Merged form: real buttons update one live detail panel.
-    assert.match(providers, /<button\b/);
-    assert.match(providers, /onClick=\{\(\) => setActiveId\(/);
-  }
+  assert.match(security, /unknown\s+price counts as paid/i);
+  assert.match(security, /re-checked at every\s+dispatch/i);
+  assert.doesNotMatch(security, /forever free|free forever|guaranteed free/i);
 
   // Spec scenario "Platforms state Windows honesty": all three OS
   // named, Windows L0 / reduced isolation explicit.
-  const platforms = read('src/pages/Platforms.tsx');
   for (const os of ['Linux', 'macOS', 'Windows']) {
-    assert.match(platforms, new RegExp(os), os);
+    assert.match(security, new RegExp(os), os);
   }
-  assert.match(platforms, /Windows L0 disclosure/);
-  assert.match(platforms, /L0 only/);
-  assert.match(platforms, /reduced isolation/i);
-  assert.match(platforms, /no L1 or L2/i);
+  assert.match(security, /L0 only/);
+  assert.match(security, /reduced isolation/i);
 });
 
 test('M15: appended M15-04 pages CSS uses locked tokens only', () => {

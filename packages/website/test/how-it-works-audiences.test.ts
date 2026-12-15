@@ -1,7 +1,9 @@
 // HowItWorks + Audiences contract (M14 tasks 3.1-3.2; DW-001/DW-003/
-// DW-024; ADR-028/035): four pinned-chapter steps (serve -> plan ->
-// worker checkout -> human review) and three audience bands from
-// VISION.md only. Static source assertions, no new deps.
+// DW-024; ADR-028/035; website-v2-story 1.1: /audiences retired and
+// split into /for-students + /for-professionals, page kept on disk):
+// four pinned-chapter steps (serve -> plan -> worker checkout ->
+// human review) and the VISION.md audience lines. Static source
+// assertions, no new deps.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -55,27 +57,21 @@ test('how-it-works copy stays inside README/VISION claims', () => {
   assert.doesNotMatch(src, /guaranteed free forever|free forever/i);
 });
 
-test('audiences route declares the three VISION audience ids and headings', () => {
-  const src = read('src/pages/Audiences.tsx');
-  assert.match(src, /<h1 id="page-title"/);
-  assert.match(src, /Who it is for/);
+test('split audience pages carry the VISION lines (kept audiences page unrouted)', () => {
+  // website-v2-story 1.1: students/professionals are dedicated
+  // routes carrying their VISION.md lines verbatim; the retired
+  // audiences page stays on disk (unrouted) with the three ids.
+  const students = read('src/pages/ForStudents.tsx');
+  assert.match(students, /<h1 id="page-title"/);
+  assert.match(students, /For students/);
+  assert.match(students, /discover free models, learn by building, understand code and architecture,\s*control costs/);
+  const professionals = read('src/pages/ForProfessionals.tsx');
+  assert.match(professionals, /For professionals/);
+  assert.match(professionals, /Reproducible requirements, independently assigned tasks, review and\s*evidence, safe Git integration/);
+  const kept = read('src/pages/Audiences.tsx');
   for (const id of AUDIENCE_IDS) {
-    assert.match(src, new RegExp(`id:\\s*['"]${id}['"]`), id);
+    assert.match(kept, new RegExp(`id:\\s*['"]${id}['"]`), id);
   }
-  // R-J01 slice 3 review: ONE presentation — the rail + its detail
-  // panel. The former second set of band cards (data-audience per
-  // band) duplicated every title and line and must not return.
-  assert.doesNotMatch(src, /data-audience=\{audience\.id\}/);
-  assert.match(src, /data-audience=\{active\.id\}/);
-  assert.match(src, /className="audience-line"/);
-  assert.match(src, /className="audience-line-lead"/);
-  // VISION.md audience lines, verbatim fragments.
-  assert.match(src, /discover free models, learn by building, understand code and architecture, control costs/);
-  assert.match(src, /use existing tools and accounts, execute several projects, recover failures/);
-  assert.match(src, /reproducible requirements, independently assigned tasks, review and evidence, safe Git integration/);
-  assert.match(src, /Students/);
-  assert.match(src, /Independent developers/);
-  assert.match(src, /Professional teams/);
 });
 
 test('audiences page invents no testimonials, ratings, or quotes', () => {
@@ -90,12 +86,15 @@ test('audiences page invents no testimonials, ratings, or quotes', () => {
   assert.doesNotMatch(src, /“[^”]{10,}”/);
 });
 
-test('hash routes for how-it-works and audiences resolve in App.tsx', () => {
+test('hash routes for how-it-works and the split audiences resolve in App.tsx', () => {
   const app = read('src/App.tsx');
   assert.match(app, /path:\s*'\/how-it-works'/);
-  assert.match(app, /path:\s*'\/audiences'/);
+  assert.match(app, /path:\s*'\/for-students'/);
+  assert.match(app, /path:\s*'\/for-professionals'/);
   assert.match(app, /component:\s*HowItWorks/);
-  assert.match(app, /component:\s*Audiences/);
+  assert.match(app, /component:\s*ForStudents/);
+  assert.match(app, /component:\s*ForProfessionals/);
+  assert.doesNotMatch(app, /path:\s*'\/audiences'/);
 });
 
 test('M14-03 styles use DESIGN tokens and keep reduced-motion static', () => {

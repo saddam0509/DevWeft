@@ -14,15 +14,18 @@ function read(rel: string): string {
   return readFileSync(join(pkgDir, rel), 'utf8');
 }
 
+// website-v2-story task 1.1: the v2 route map. The retired
+// audiences/architecture/providers/platforms routes are gone from
+// ROUTES and redirect via router-core (foundation-v2.test.ts).
 const EXPECTED_ROUTES = [
   ['home', '/'],
+  ['product-tour', '/product-tour'],
   ['how-it-works', '/how-it-works'],
-  ['audiences', '/audiences'],
-  ['architecture', '/architecture'],
-  ['providers', '/providers'],
-  ['platforms', '/platforms'],
-  ['open-source', '/open-source'],
+  ['for-students', '/for-students'],
+  ['for-professionals', '/for-professionals'],
+  ['security-and-honesty', '/security-and-honesty'],
   ['get-started', '/get-started'],
+  ['open-source', '/open-source'],
 ] as const;
 
 test('hash router declares every explainer route id and path', () => {
@@ -36,7 +39,10 @@ test('hash router declares every explainer route id and path', () => {
   assert.match(app, /<Shell\b/);
   const router = read('src/router.tsx');
   assert.match(router, /window\.addEventListener\(['"]hashchange['"]/);
-  assert.match(router, /export function parseHash/);
+  // parseHash lives in the pure router-core module (website-v2-story
+  // 1.1); router.tsx re-exports it for existing importers.
+  assert.match(router, /export \{ parseHash/);
+  assert.match(read('src/router-core.ts'), /export function parseHash/);
 });
 
 test('shared chrome: skip link, primary nav, footer with GitHub link', () => {
@@ -65,11 +71,11 @@ test('route page exists for every non-home route with page marker', () => {
   // M14 page tasks replace PlaceholderPage stubs with real screens that
   // keep the route id as data-page-id (placeholders used pageId=).
   const pages: Record<string, string> = {
+    'product-tour': 'src/pages/ProductTour.tsx',
     'how-it-works': 'src/pages/HowItWorks.tsx',
-    audiences: 'src/pages/Audiences.tsx',
-    architecture: 'src/pages/Architecture.tsx',
-    providers: 'src/pages/Providers.tsx',
-    platforms: 'src/pages/Platforms.tsx',
+    'for-students': 'src/pages/ForStudents.tsx',
+    'for-professionals': 'src/pages/ForProfessionals.tsx',
+    'security-and-honesty': 'src/pages/SecurityAndHonesty.tsx',
     'open-source': 'src/pages/OpenSource.tsx',
     'get-started': 'src/pages/GetStarted.tsx',
   };

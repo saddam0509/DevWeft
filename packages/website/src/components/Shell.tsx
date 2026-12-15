@@ -2,6 +2,7 @@
 // single <main id="main-content"> landmark, and footer. App wires
 // the active route page into `children`.
 import type { ReactNode } from 'react';
+import { useMotionGate } from '../motion.ts';
 import { Footer } from './Footer.tsx';
 import { Nav } from './Nav.tsx';
 import { SkipLink } from './SkipLink.tsx';
@@ -14,8 +15,9 @@ interface ShellProps {
 }
 
 export function Shell({ routes, currentPath, children }: ShellProps) {
+  const { ref } = useMotionGate<HTMLDivElement>();
   return (
-    <div className="site">
+    <div className="site" ref={ref} data-motion-gate="playing">
       <SkipLink />
       <header className="site-header">
         <Nav routes={routes} currentPath={currentPath} />

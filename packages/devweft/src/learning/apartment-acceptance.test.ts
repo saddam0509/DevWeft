@@ -11,20 +11,20 @@ import {
 // Task 3.1 (apartment-maintenance-mission; DW-026, DW-022/023; design D7,
 // QA-13): AM-01..AM-10 wired as deterministic offline checks backed by the
 // chapter `tests-pass` gate. Honest results only — never faked green:
-// AM-01..AM-05, AM-07 and AM-10 have real offline seams and must pass;
-// AM-06 (complaint duplicate-idempotency is task 3.2's simulation), AM-09's
-// disallowed-attachment-type rejection (not enforced by the 2.2 reference
-// service) and AM-08's learner OpenSpec approval gate (a process gate, not a
-// runtime seam) cannot be claimed passed by this suite today.
+// AM-01..AM-07, AM-09 and AM-10 have real offline seams and must pass
+// (AM-06's complaint duplicate-idempotency and AM-09's disallowed-type
+// rejection were fixed in the 2.2 reference service by task 3.2 and are
+// evidenced here); AM-08's learner OpenSpec approval gate (a process gate,
+// not a runtime seam) still cannot be claimed passed by this suite.
 
-test('(AM-01..AM-05, AM-07, AM-10) offline suite passes the evidenced scenarios with zero network attempts, deterministically', () => {
+test('(AM-01..AM-07, AM-09, AM-10) offline suite passes the evidenced scenarios with zero network attempts, deterministically', () => {
   const suite = runApartmentAcceptanceSuite();
   assert.equal(suite.online, false);
   assert.equal(suite.networkAttempts, 0, 'no network seam was ever invoked');
   assert.equal(suite.simulatedOutageAttempts, 1, 'AM-10 used only the simulated-outage stub');
   assert.deepEqual(suite.results.map((r) => r.id), [...APARTMENT_ACCEPTANCE_IDS]);
   const byId = new Map(suite.results.map((r) => [r.id, r]));
-  for (const id of ['AM-01', 'AM-02', 'AM-03', 'AM-04', 'AM-05', 'AM-07', 'AM-10'] as const) {
+  for (const id of ['AM-01', 'AM-02', 'AM-03', 'AM-04', 'AM-05', 'AM-06', 'AM-07', 'AM-09', 'AM-10'] as const) {
     const result = byId.get(id);
     assert.equal(result?.status, 'passed', `${id}: ${result?.detail}`);
     assert.equal(result?.passed, true);
@@ -35,13 +35,12 @@ test('(AM-01..AM-05, AM-07, AM-10) offline suite passes the evidenced scenarios 
   assert.deepEqual(runApartmentAcceptanceSuite(), suite);
 });
 
-test('(AM-06) honestly FAILED: expense duplicate-id is refused but a duplicate complaint submission still creates a second complaint (task 3.2 owns the simulation)', () => {
+test('(AM-06) PASSED since task 3.2: identical complaint retry under one idempotency key returns the original; duplicate expense id refused', () => {
   const result = runApartmentAcceptanceCheck('AM-06');
-  assert.equal(result.status, 'failed', result.detail);
-  assert.equal(result.passed, false);
-  assert.match(result.detail, /expense duplicate[^;]*refused/i);
-  assert.match(result.detail, /second complaint/i);
-  assert.match(result.detail, /3\.2/);
+  assert.equal(result.status, 'passed', result.detail);
+  assert.equal(result.passed, true);
+  assert.match(result.detail, /original complaint/i);
+  assert.match(result.detail, /duplicate expense[^.;]*refused/i);
 });
 
 test('(AM-08) honestly NOT-EVIDENCED: suite-local rerun mechanics are shown, but the learner OpenSpec approval gate is not executable by this offline runtime', () => {
@@ -52,12 +51,13 @@ test('(AM-08) honestly NOT-EVIDENCED: suite-local rerun mechanics are shown, but
   assert.match(result.detail, /not executable/i);
 });
 
-test('(AM-09) honestly FAILED: illegal transition and invalid attachment size are refused, but a disallowed attachment type is currently accepted', () => {
+test('(AM-09) PASSED since task 3.2: illegal transition, invalid size and disallowed attachment type are all refused with feedback', () => {
   const result = runApartmentAcceptanceCheck('AM-09');
-  assert.equal(result.status, 'failed', result.detail);
+  assert.equal(result.status, 'passed', result.detail);
+  assert.equal(result.passed, true);
   assert.match(result.detail, /illegal transition[^;]*refused/i);
   assert.match(result.detail, /invalid size[^;]*refused/i);
-  assert.match(result.detail, /disallowed type[^;]*accepted/i);
+  assert.match(result.detail, /disallowed type[^;]*refused/i);
 });
 
 test('(QA-13) forced failure shows a true failed result with a retest path and no false pass; the single-check retest then passes', () => {
@@ -108,7 +108,7 @@ test('chapter gate maps a fully passed suite to a passing tests-pass check, and 
 
   const full = runApartmentAcceptanceSuite();
   assert.equal(full.passed, false, 'honest non-passed ids keep the suite unpassed');
-  assert.deepEqual(full.failedIds, ['AM-06', 'AM-08', 'AM-09']);
+  assert.deepEqual(full.failedIds, ['AM-08']);
 
   const unknown = runApartmentAcceptanceCheck('AM-99' as never);
   assert.equal(unknown.status, 'failed');

@@ -164,6 +164,8 @@ export type {
 // append-only audit, loopback-only HTTP adapter.
 export {
   COMPLAINT_STATUSES,
+  ALLOWED_ATTACHMENT_CONTENT_TYPES,
+  MAX_ATTACHMENT_SIZE_BYTES,
   createApartmentReferenceService,
   createApartmentReferenceHttpHandler,
   startApartmentReferenceServer,
@@ -240,6 +242,23 @@ export type {
   ApartmentAcceptanceSuiteResult,
   ApartmentAcceptanceSuiteOptions,
 } from './apartment-acceptance.ts';
+// Flagship fault simulations (apartment-maintenance-mission task 3.2,
+// DW-026/DW-022; design D7; QA-17/AM-06/AM-09): the four fault simulations
+// in disposable fixtures with reset, mapped onto the chapter `tests-pass`
+// gate. Containment is proven by a byte-identical live-project fingerprint.
+export {
+  APARTMENT_SIMULATION_IDS,
+  runApartmentSimulations,
+  runApartmentSimulation,
+  apartmentSimulationsChapterGate,
+} from './apartment-simulations.ts';
+export type {
+  ApartmentSimulationId,
+  ApartmentSimulationStatus,
+  ApartmentSimulationResult,
+  ApartmentSimulationsSuiteResult,
+  ApartmentSimulationOptions,
+} from './apartment-simulations.ts';
 // Mission progress in the Store (learning-paths task 1.3, DW-026; ADR-017):
 // states, version pin, needs-revision propagation, restart resume, reset.
 export { CHAPTER_STATES, createMissionProgress } from './progress.ts';

@@ -71,12 +71,39 @@ const REFUSAL_DETAILS: Record<string, string> = {
   'description-required': 'a complaint description is required',
   'apartment-required': 'a complaint apartment is required',
   'attachment-invalid': 'attachment has an invalid name or size',
+  'attachment-type-not-allowed':
+    'attachment type is not allowed; upload a photo (JPEG/PNG) or PDF instead',
   'followup-note-required': 'a follow-up note is required',
   'expense-invalid': 'expense refused by the integer-minor-unit ledger rules',
 };
 
 /** Closed refusal reasons for the reference service. */
 export type ReferenceRefusalReason = keyof typeof REFUSAL_DETAILS | 'forbidden' | 'not-found';
+
+/**
+ * Attachment upload policy (AM-09): evidence attachments are photos
+ * (JPEG/PNG) and PDF documents only, and only with a
+ * matching allowed filename extension, so an executable cannot be smuggled
+ * in under an allowed content type.
+ */
+export const ALLOWED_ATTACHMENT_CONTENT_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'application/pdf',
+] as const;
+
+export type AllowedAttachmentContentType = (typeof ALLOWED_ATTACHMENT_CONTENT_TYPES)[number];
+
+const ALLOWED_ATTACHMENT_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.pdf']);
+
+/** Maximum attachment size in bytes (10 MiB); larger evidence is refused (AM-09 size rule). */
+export const MAX_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024;
+
+function hasAllowedAttachmentExtension(name: string): boolean {
+  const dot = name.lastIndexOf('.');
+  if (dot < 0) return false;
+  return ALLOWED_ATTACHMENT_EXTENSIONS.has(name.slice(dot).toLowerCase());
+}
 
 /** Outcome of a service operation: the value, or a fail-closed refusal. */
 export type ReferenceOutcome<T> =
@@ -102,6 +129,8 @@ export interface ComplaintRecord {
   status: ComplaintStatus;
   createdAt: string;
   updatedAt: string;
+  /** Client-supplied idempotency key, returned for a deduplicated retry (AM-06). */
+  idempotencyKey?: string;
   technician?: { name: string; trade: string };
   scheduledFor?: string;
   /** Follow-up deadline, stored apart from status (D3): passing it never rewrites status. */
@@ -174,6 +203,13 @@ export interface SubmitComplaintInput {
   title: string;
   description: string;
   apartment: string;
+  /**
+   * Idempotency key for one submission attempt (AM-06): a retry by the same
+   * resident under the same key returns the original complaint and creates
+   * no duplicate. Omitted keys keep the original one-complaint-per-call
+   * behaviour.
+   */
+  idempotencyKey?: string;
 }
 
 export interface TransitionInput {
@@ -207,6 +243,7 @@ export interface ApartmentStoreSnapshot {
     followUpDeadline?: string;
     resolvedOutcome?: string;
     reopenReason?: string;
+    idempotencyKey?: string;
   }>;
   followUps: Array<{ complaintRef: string; at: string; note: string; actorId: string }>;
   attachments: Array<{
@@ -266,6 +303,8 @@ interface ComplaintRow {
   follow_up_deadline: string | null;
   resolved_outcome: string | null;
   reopen_reason: string | null;
+  // Absent on pre-AM-06 databases (column added by the idempotent migration).
+  idempotency_key?: string | null;
 }
 
 const SCHEMA = `
@@ -283,8 +322,11 @@ CREATE TABLE IF NOT EXISTS complaints (
   scheduled_for TEXT,
   follow_up_deadline TEXT,
   resolved_outcome TEXT,
-  reopen_reason TEXT
+  reopen_reason TEXT,
+  idempotency_key TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS complaints_resident_idempotency
+  ON complaints (resident_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE TABLE IF NOT EXISTS complaint_follow_ups (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   complaint_ref TEXT NOT NULL,
@@ -333,6 +375,13 @@ export function createApartmentReferenceService(
 ): ApartmentReferenceService {
   const db = new DatabaseSync(options.databasePath ?? ':memory:', { timeout: 5000 });
   db.exec(SCHEMA);
+  // Forward-only, idempotent column migration for stores created before the
+  // AM-06 idempotency key existed; the unique partial index in SCHEMA then
+  // enforces one complaint per (resident, key).
+  const complaintColumns = db.prepare('PRAGMA table_info(complaints)').all() as unknown as Array<{ name: string }>;
+  if (!complaintColumns.some((c) => c.name === 'idempotency_key')) {
+    db.exec('ALTER TABLE complaints ADD COLUMN idempotency_key TEXT');
+  }
   const directory = new Map(options.actors.map((a) => [a.id, a]));
   const clock = options.clock;
   let expenseLedger: FixtureExpense[] = (
@@ -419,6 +468,7 @@ export function createApartmentReferenceService(
     if (row.follow_up_deadline) record.followUpDeadline = row.follow_up_deadline;
     if (row.resolved_outcome) record.resolvedOutcome = row.resolved_outcome;
     if (row.reopen_reason) record.reopenReason = row.reopen_reason;
+    if (row.idempotency_key) record.idempotencyKey = row.idempotency_key;
     return record;
   }
 
@@ -434,12 +484,32 @@ export function createApartmentReferenceService(
     if (input.title.trim().length === 0) return refusal('title-required');
     if (input.description.trim().length === 0) return refusal('description-required');
     if (input.apartment.trim().length === 0) return refusal('apartment-required');
+    // AM-06 idempotency: a keyed retry by the same resident returns the
+    // original complaint (audited) instead of creating a duplicate row.
+    const idempotencyKey =
+      typeof input.idempotencyKey === 'string' && input.idempotencyKey.trim().length > 0
+        ? input.idempotencyKey.trim()
+        : null;
+    if (idempotencyKey !== null) {
+      const existing = db
+        .prepare('SELECT ref FROM complaints WHERE resident_id = ? AND idempotency_key = ?')
+        .get(actor.id, idempotencyKey) as { ref: string } | undefined;
+      if (existing) {
+        audit(actor, 'complaint-submission-deduplicated', {
+          complaintRef: existing.ref,
+          apartment: input.apartment.trim(),
+          newValue: 'submitted',
+          reason: 'duplicate submission under idempotency key; original complaint returned',
+        });
+        return { ok: true, value: toRecord(loadComplaint(existing.ref)!) };
+      }
+    }
     const ref = `APT-${String(++complaintSeq).padStart(4, '0')}`;
     const now = clock.now();
     db.prepare(
-      `INSERT INTO complaints (ref, title, description, apartment, resident_id, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 'submitted', ?, ?)`,
-    ).run(ref, input.title.trim(), input.description.trim(), input.apartment.trim(), actor.id, now, now);
+      `INSERT INTO complaints (ref, title, description, apartment, resident_id, status, created_at, updated_at, idempotency_key)
+       VALUES (?, ?, ?, ?, ?, 'submitted', ?, ?, ?)`,
+    ).run(ref, input.title.trim(), input.description.trim(), input.apartment.trim(), actor.id, now, now, idempotencyKey);
     audit(actor, 'complaint-submitted', {
       complaintRef: ref,
       apartment: input.apartment.trim(),
@@ -556,8 +626,18 @@ export function createApartmentReferenceService(
     const row = loadComplaint(ref);
     if (!row) return refusal('not-found');
     if (!canReadComplaint(actor, row)) return denyAccess(actor, ref, row.apartment);
-    if (input.name.trim().length === 0 || !Number.isInteger(input.sizeBytes) || input.sizeBytes < 0) {
+    if (input.name.trim().length === 0 || !Number.isInteger(input.sizeBytes) || input.sizeBytes < 0 || input.sizeBytes > MAX_ATTACHMENT_SIZE_BYTES) {
       return refusal('attachment-invalid');
+    }
+    // AM-09 type rule (server-side, fail-closed): only photo/PDF evidence
+    // content types with a matching allowed extension are stored; an
+    // executable or web-page upload is refused with feedback, no row written.
+    const contentType = input.contentType.trim().toLowerCase();
+    if (
+      !(ALLOWED_ATTACHMENT_CONTENT_TYPES as readonly string[]).includes(contentType) ||
+      !hasAllowedAttachmentExtension(input.name.trim())
+    ) {
+      return refusal('attachment-type-not-allowed');
     }
     const id = `ATT-${String(++attachmentSeq).padStart(4, '0')}`;
     db.prepare('INSERT INTO attachments (id, complaint_ref, name, content_type, size_bytes, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)').run(
@@ -672,6 +752,7 @@ export function createApartmentReferenceService(
       if (row.follow_up_deadline !== null) entry.followUpDeadline = row.follow_up_deadline;
       if (row.resolved_outcome !== null) entry.resolvedOutcome = row.resolved_outcome;
       if (row.reopen_reason !== null) entry.reopenReason = row.reopen_reason;
+      if (row.idempotency_key) entry.idempotencyKey = row.idempotency_key;
       return entry;
     });
     const followUps = (
@@ -726,14 +807,15 @@ export function createApartmentReferenceService(
     try {
       const insertComplaint = db.prepare(
         `INSERT INTO complaints (ref, title, description, apartment, resident_id, status, created_at, updated_at,
-           technician_name, technician_trade, scheduled_for, follow_up_deadline, resolved_outcome, reopen_reason)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           technician_name, technician_trade, scheduled_for, follow_up_deadline, resolved_outcome, reopen_reason, idempotency_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const c of snapshot.complaints) {
         insertComplaint.run(
           c.ref, c.title, c.description, c.apartment, c.residentId, c.status, c.createdAt, c.updatedAt,
           c.technicianName ?? null, c.technicianTrade ?? null, c.scheduledFor ?? null,
           c.followUpDeadline ?? null, c.resolvedOutcome ?? null, c.reopenReason ?? null,
+          c.idempotencyKey ?? null,
         );
       }
       const insertFollowUp = db.prepare(

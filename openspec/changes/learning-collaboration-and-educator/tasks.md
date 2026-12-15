@@ -48,10 +48,10 @@ ADR-028, ADR-035.
 
 ## 3. Team projects (implementation)
 
-- [ ] 3.1 Shared local repository + shared OpenSpec change surface with local profile
+- [x] 3.1 Shared local repository + shared OpenSpec change surface with local profile
   labels (no accounts/server), LAN file remote treated as plain Git with honest
   divergence when unreachable; verify AC-36 two-profile scoped-task scenario
-- [ ] 3.2 Scope enforcement (write only inside the writer's scope), cross-profile
+- [x] 3.2 Scope enforcement (write only inside the writer's scope), cross-profile
   review record before merge via the roles seam, and explicit rotation handover
   records; verify unreviewed-merge and cross-scope-write refusals and the rotation
   scenario
@@ -71,11 +71,11 @@ ADR-028, ADR-035.
 
 ## 5. Consent, assistance and viva (implementation)
 
-- [ ] 5.1 Per-learner consent records (scope, granted/denied, timestamp) gating the
+- [x] 5.1 Per-learner consent records (scope, granted/denied, timestamp) gating the
   settled R-P06 local selected redacted export; denial exports nothing, cohort views
   are derived local summaries only; verify AC-37 denial and consented-export scenarios
   with network disabled
-- [ ] 5.2 Educator assistance defaults as recorded activity policies over the settled
+- [x] 5.2 Educator assistance defaults as recorded activity policies over the settled
   levels (no permission/sandbox/spend change) and viva over explain-back/rubric
   levels unchanged, model steps eligible-only and labelled with scripted fallback;
   verify the default-does-not-widen-fences and no-eligible-model viva scenarios with

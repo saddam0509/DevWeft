@@ -68,6 +68,15 @@ CREATE TABLE IF NOT EXISTS research (
   PRIMARY KEY (path, hash)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS research_hash_idx ON research(hash);
+CREATE TABLE IF NOT EXISTS research_links (
+  hash TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  mission_id TEXT,
+  chapter_id TEXT,
+  UNIQUE (hash, kind, target_id, mission_id, chapter_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS research_links_target_idx ON research_links(kind, target_id, mission_id, chapter_id);
 `;
 
 const GRAMS_SQL = `CREATE VIRTUAL TABLE IF NOT EXISTS grams USING fts5(path UNINDEXED, body, tokenize='trigram');`;

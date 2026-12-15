@@ -11,7 +11,14 @@ import type { KnowledgeIndex as KnowledgeIndexPort, KnowledgeIndexOptions, SyncC
 import { KnowledgeError } from './types.ts';
 import { discardIndexFile, hasTrigramTable, openIndexFile, projectSegment } from './indexfile.ts';
 import type { IndexFileHandle } from './indexfile.ts';
-import { importResearch, readArtefactBytes, setResearchVerification, verifyArtefactBytes } from './research.ts';
+import {
+  importResearch,
+  linkResearchArtefact,
+  listLinkedArtefacts,
+  readArtefactBytes,
+  setResearchVerification,
+  verifyArtefactBytes,
+} from './research.ts';
 import { normalizeLimit, searchIndex, trigramSnippet } from './search.ts';
 import { syncIndex } from './sync.ts';
 
@@ -22,8 +29,11 @@ export type {
   KnowledgeIndexOptions,
   KnowledgeKind,
   KnowledgeSearchResult,
+  LinkedArtefact,
   ResearchImportResult,
   ResearchLabels,
+  ResearchLinkResult,
+  ResearchLinkTarget,
   ResearchVerificationState,
   ResearchVerifyResult,
   SyncCounts,
@@ -202,6 +212,29 @@ export function createKnowledgeIndex(options: KnowledgeIndexOptions): KnowledgeI
       const handle = open.get(projectId) ?? handleFor(projectId, { create: true });
       if (!handle) return false;
       return setResearchVerification(handle.db, path, input.verification, input.checkId);
+    },
+
+    linkArtefact(input) {
+      assertOpen();
+      const { projectId, hash } = input;
+      // Unknown project: refuse without probing another project's store —
+      // no content, path or owner of another project leaks through reasons.
+      if (options.projectRoot(projectId) === undefined) {
+        return { ok: false, reason: `unknown project: ${projectId}` } as const;
+      }
+      const handle = handleFor(projectId, { create: true });
+      if (!handle) return { ok: false, reason: `unknown project: ${projectId}` } as const;
+      return linkResearchArtefact(handle.db, hash, input.target);
+    },
+
+    artefactsFor(input) {
+      assertOpen();
+      const { projectId } = input;
+      if (options.projectRoot(projectId) === undefined) return [];
+      const handle = handleFor(projectId, { create: true });
+      if (!handle) return [];
+      const artefactDir = join(options.dataRoot, 'projects', projectSegment(projectId), 'research');
+      return listLinkedArtefacts(handle.db, artefactDir, input.target);
     },
 
     close() {

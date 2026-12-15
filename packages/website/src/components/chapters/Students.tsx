@@ -1,8 +1,8 @@
 // Story chapter 5 — for students (website-v2-story task 2.2; design.md
 // path 5): install, a free-and-local-only policy, the first project, and
 // the explanation panel that teaches what the agent did. The storyboard
-// module (M7) arrives with the modules task; the callouts below carry the
-// chapter meanwhile.
+// module (M7, R-J06 mount) plays the six-step journey below the cards.
+import { StudentStoryboard } from '../modules/StudentStoryboard.tsx';
 
 export function Students() {
   return (
@@ -40,6 +40,7 @@ export function Students() {
           </p>
         </article>
       </div>
+      <StudentStoryboard />
       <p className="story-link-row">
         <a className="audience-link" href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md">Read the student path in the README</a>
       </p>

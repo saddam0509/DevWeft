@@ -6,6 +6,7 @@
 // absolute URLs. The command sample is copied from the README quick
 // start — no secrets, no paid model call needed to follow it.
 import { PRODUCT_ASSETS } from '../assets.ts';
+import { InstallPicker } from '../components/modules/InstallPicker.tsx';
 
 const INSTALL_SAMPLE = `# In the DevWeft repository
 npm ci --ignore-scripts
@@ -74,6 +75,8 @@ export function GetStarted() {
           </p>
         </li>
       </ol>
+
+      <InstallPicker />
 
       <figure className="install-sample">
         <figcaption>The short version. The README has the full quick start.</figcaption>

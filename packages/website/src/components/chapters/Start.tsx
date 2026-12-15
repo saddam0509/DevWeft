@@ -1,7 +1,8 @@
 // Story chapter 8 — start (website-v2-story task 2.2; design.md path 8):
-// prerequisites and the verified docs. The install picker (M8) and its
-// copy-button arrive with the modules task; commands here are the
-// verified prerequisites only — no invented commands.
+// prerequisites and the verified docs. The install picker (M8, R-J06
+// mount) carries the verbatim OS commands with its copy control;
+// no invented commands appear anywhere in this chapter.
+import { InstallPicker } from '../modules/InstallPicker.tsx';
 
 export function Start() {
   return (
@@ -33,6 +34,7 @@ export function Start() {
           </p>
         </article>
       </div>
+      <InstallPicker />
       <div className="cta-row story-start-ctas">
         <a className="cta" href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/README.md">Install DevWeft</a>
         <a className="cta-secondary" href="https://github.com/saddam0509/DevWeft/blob/docs/foundation/docs/operations/FIRST-10-MINUTES.md">First 10 minutes</a>

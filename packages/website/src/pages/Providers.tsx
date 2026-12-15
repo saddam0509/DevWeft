@@ -11,6 +11,7 @@
 // stays free, because eligibility is re-derived for every run from
 // price and access evidence.
 import { useState } from 'react';
+import { QuotaRelay } from '../components/modules/QuotaRelay.tsx';
 import { SubscriptionsComposer } from '../components/modules/SubscriptionsComposer.tsx';
 
 const LANES = [
@@ -114,6 +115,8 @@ export function Providers() {
           </article>
         ))}
       </div>
+
+      <QuotaRelay />
 
       <SubscriptionsComposer />
 

@@ -1,7 +1,9 @@
 // Story chapter 2 — the problem (website-v2-story task 2.2; design.md
-// "The problem"): three short cards. The quota-relay module (M1) and real
-// terminal screenshots arrive with the modules/media tasks; this chapter
-// carries the narrative cards only and invents nothing.
+// "The problem"): three short cards, then the quota-relay module (M1,
+// R-J06 mount) plays the "Limits stop the work" card as a labelled
+// illustration with fictional times. Real terminal screenshots arrive
+// with the media task; nothing here is invented.
+import { QuotaRelay } from '../modules/QuotaRelay.tsx';
 
 export function Problem() {
   return (
@@ -36,6 +38,7 @@ export function Problem() {
           </p>
         </article>
       </div>
+      <QuotaRelay />
     </section>
   );
 }

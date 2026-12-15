@@ -50,8 +50,12 @@ ADR-021, ADR-022, ADR-028, ADR-041 (relies on ADR-026, ADR-035 as implemented).
   and adapts to the landed seams per the task instruction — 14 tests in
   `primitives-exec.test.ts`: arbitrary-JS refused, unregistered refs refused,
   allowlisted playground + text alternative, L1/L2-below-level lab blocked;
-  review correction: playground allowlist now consumed from the 2.1 loader's
-  `PLAYGROUND_COMPONENTS`, single source of truth)
+  review corrections: playground allowlist now consumed from the 2.1 loader's
+  `PLAYGROUND_COMPONENTS`, single source of truth; and, after 2.1 landed, the
+  seam consumes the loader's validated `{ ref }` bodies directly with
+  check params / action input host-supplied in deps (pack data never carries
+  params, input or code) — the duplicate `ValidatorRefBody`/`ActionRefBody`
+  exports that broke the barrel typecheck are gone, one name one shape)
 - [x] 2.3 Instance/attempt/hint-event tables via a forward-only Store migration
   (ADR-017): pin fields (pack/version/digest/lock/locale/goals/assistance/project/
   branch/rubric/checkpoint), lifecycle derivation, `needs-reassessment` propagation;

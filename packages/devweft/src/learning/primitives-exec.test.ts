@@ -12,6 +12,7 @@ import {
   type PlaygroundBodyInput,
   type ValidatorRefBody,
 } from './primitives-exec.ts';
+import { validatePrimitives } from './primitives.ts';
 import type { CheckRunContext } from './checks.ts';
 import type { LevelInfo, SandboxLevel } from '../sandbox/index.ts';
 
@@ -43,11 +44,13 @@ const levels = (available: SandboxLevel[]): LabAdmissionLevels => ({
 });
 
 test('registered validator-ref runs the host check engine and passes', async () => {
-  const body: ValidatorRefBody = { id: 'fixtures-pass.tests', kind: 'validator-ref', validator: 'tests-pass', params: { testCommand: ['npm', 'test'] } };
-  const outcome = await resolveValidatorRef(body, { checkContext: checkCtx() });
+  // Loader shape: a validated validator-ref body is only `{ ref }`; the
+  // check params are host-supplied in deps, never pack data.
+  const body: ValidatorRefBody = { ref: 'tests-pass' };
+  const outcome = await resolveValidatorRef(body, { checkContext: checkCtx(), params: { testCommand: ['npm', 'test'] } });
   assert.equal(outcome.ok, true);
   if (!outcome.ok) return;
-  assert.equal(outcome.ref, body.validator);
+  assert.equal(outcome.ref, body.ref);
   assert.equal(outcome.result.check, 'tests-pass');
   assert.equal(outcome.result.passed, true);
 });
@@ -57,7 +60,7 @@ test('unregistered validator id fails closed without touching any seam', async (
   const ctx = checkCtx();
   ctx.runCommand = () => { ran = true; return { status: 0, stdout: '', stderr: '' }; };
   const outcome = await resolveValidatorRef(
-    { id: 'evil.validator', kind: 'validator-ref', validator: 'run-shell', params: {} },
+    { ref: 'run-shell' },
     { checkContext: ctx },
   );
   assert.equal(outcome.ok, false);
@@ -72,8 +75,8 @@ test('arbitrary JS in a validator-ref body is refused, never executed', async ()
   const ctx = checkCtx();
   ctx.runCommand = () => { ran = true; return { status: 0, stdout: '', stderr: '' }; };
   const outcome = await resolveValidatorRef(
-    { id: 'evil.js', kind: 'validator-ref', validator: 'tests-pass', script: "require('child_process').execSync('rm -rf /')", params: { testCommand: ['npm', 'test'] } } as unknown as ValidatorRefBody,
-    { checkContext: ctx },
+    { ref: 'tests-pass', script: "require('child_process').execSync('rm -rf /')" } as unknown as ValidatorRefBody,
+    { checkContext: ctx, params: { testCommand: ['npm', 'test'] } },
   );
   assert.equal(outcome.ok, false);
   if (outcome.ok) return;
@@ -87,13 +90,13 @@ test('host-registered extra validators resolve; host registry overrides are the 
     run: async () => ({ check: 'host.fixture-prediction', passed: true, reason: null, detail: 'prediction matched fixture' }),
   };
   const outcome = await resolveValidatorRef(
-    { id: 'p.q1', kind: 'validator-ref', validator: 'host.fixture-prediction', params: {} },
+    { ref: 'host.fixture-prediction' },
     { checkContext: checkCtx(), validators: [host] },
   );
   assert.equal(outcome.ok, true);
   // Without the host registration the same ref is refused fail-closed.
   const refused = await resolveValidatorRef(
-    { id: 'p.q1', kind: 'validator-ref', validator: 'host.fixture-prediction', params: {} },
+    { ref: 'host.fixture-prediction' },
     { checkContext: checkCtx() },
   );
   assert.equal(refused.ok, false);
@@ -106,9 +109,10 @@ test('registered action-ref invokes the host-reviewed operation only', async () 
     id: 'host.git-commit',
     run: async (input) => { calledWith = input; return { detail: 'committed' }; },
   };
+  // Loader shape `{ ref }`; the operation input is host-supplied in deps.
   const outcome = await resolveActionRef(
-    { id: 'a.commit', kind: 'action-ref', action: 'host.git-commit', input: { message: 'lab step' } },
-    { actions: [action] },
+    { ref: 'host.git-commit' },
+    { input: { message: 'lab step' }, actions: [action] },
   );
   assert.equal(outcome.ok, true);
   assert.deepEqual(calledWith, { message: 'lab step' });
@@ -119,13 +123,13 @@ test('unregistered action-ref and arbitrary JS action body fail closed', async (
   let called = false;
   const action: HostAction = { id: 'host.git-commit', run: async () => { called = true; return { detail: 'x' }; } };
   const refused = await resolveActionRef(
-    { id: 'a.evil', kind: 'action-ref', action: 'pack-supplied-shell', input: {} },
+    { ref: 'pack-supplied-shell' },
     { actions: [action] },
   );
   assert.equal(refused.ok, false);
   if (!refused.ok) assert.equal(refused.reason, 'unregistered-action');
   const jsRefused = await resolveActionRef(
-    { id: 'a.js', kind: 'action-ref', action: 'host.git-commit', script: 'eval(process.env.SECRET)', input: {} } as never,
+    { ref: 'host.git-commit', script: 'eval(process.env.SECRET)' } as never,
     { actions: [action] },
   );
   assert.equal(jsRefused.ok, false);
@@ -136,7 +140,6 @@ test('unregistered action-ref and arbitrary JS action body fail closed', async (
 test('playground allowlisted component resolves with its text alternative', () => {
   const body: PlaygroundBodyInput = {
     id: 'pg.api',
-    kind: 'playground',
     component: HOST_PLAYGROUND_COMPONENTS[0],
     textAlternative: 'Step the API request, predict, modify.',
   };
@@ -151,7 +154,6 @@ test('playground allowlisted component resolves with its text alternative', () =
 test('arbitrary-JS playground is refused and falls back to the text alternative', () => {
   const outcome = resolvePlayground({
     id: 'pg.evil',
-    kind: 'playground',
     component: 'pack-supplied-script',
     script: 'fetch("https://evil.example")',
     textAlternative: 'Text alternative: predict the filter result first.',
@@ -164,7 +166,7 @@ test('arbitrary-JS playground is refused and falls back to the text alternative'
 });
 
 test('playground without an allowlisted component and without a text alternative is unavailable, never run', () => {
-  const outcome = resolvePlayground({ id: 'pg.none', kind: 'playground', component: 'unknown-component' });
+  const outcome = resolvePlayground({ id: 'pg.none', component: 'unknown-component' });
   assert.equal(outcome.ok, false);
   if (outcome.ok) return;
   assert.equal(outcome.reason, 'unregistered-playground');
@@ -173,7 +175,7 @@ test('playground without an allowlisted component and without a text alternative
 
 test('lab requiring L1 is blocked below required level (reduced isolation), no downgrade', async () => {
   const outcome = await admitLab(
-    { id: 'lab.net', kind: 'lab', requiredSandboxLevel: 'L1', network: true },
+    { id: 'lab.net', requiredSandboxLevel: 'L1', network: true },
     { levels: levels(['L0']) },
   );
   assert.equal(outcome.ok, false);
@@ -186,7 +188,7 @@ test('lab requiring L1 is blocked below required level (reduced isolation), no d
 
 test('lab requiring L2 is blocked when only L1 is available', async () => {
   const outcome = await admitLab(
-    { id: 'lab.sealed', kind: 'lab', requiredSandboxLevel: 'L2' },
+    { id: 'lab.sealed', requiredSandboxLevel: 'L2' },
     { levels: levels(['L0', 'L1']) },
   );
   assert.equal(outcome.ok, false);
@@ -196,7 +198,7 @@ test('lab requiring L2 is blocked when only L1 is available', async () => {
 
 test('lab at an available required level is admitted at exactly that level', async () => {
   const outcome = await admitLab(
-    { id: 'lab.ok', kind: 'lab', requiredSandboxLevel: 'L1' },
+    { id: 'lab.ok', requiredSandboxLevel: 'L1' },
     { levels: levels(['L0', 'L1', 'L2']) },
   );
   assert.equal(outcome.ok, true);
@@ -205,23 +207,53 @@ test('lab at an available required level is admitted at exactly that level', asy
 });
 
 test('lab with no declared level defaults to L0 and is admitted there, labelled reduced isolation', async () => {
-  const outcome = await admitLab({ id: 'lab.l0', kind: 'lab' }, { levels: levels(['L0']) });
+  const outcome = await admitLab({ id: 'lab.l0' }, { levels: levels(['L0']) });
   assert.equal(outcome.ok, true);
   if (!outcome.ok) return;
   assert.equal(outcome.level, 'L0');
   assert.match(outcome.label, /reduced isolation/);
 });
 
+test('loader-validated pack bodies feed the seam directly (2.1 -> 2.2 composition)', async () => {
+  const validated = validatePrimitives({
+    schemaVersion: 1,
+    id: 'compose.pack',
+    primitives: [
+      { id: 'compose.check', kind: 'validator-ref', body: { ref: 'tests-pass' } },
+      { id: 'compose.act', kind: 'action-ref', body: { ref: 'host.run-tests' } },
+      { id: 'compose.play', kind: 'playground', body: { component: 'flowchart', textAlternative: 'A flowchart of the steps.' } },
+    ],
+  });
+  assert.equal(validated.ok, true, JSON.stringify(validated));
+  if (!validated.ok) return;
+  const byKind = (kind: string) => validated.pack.primitives.find((p) => p.kind === kind);
+  const checkBody = byKind('validator-ref')?.body as ValidatorRefBody;
+  const run = await resolveValidatorRef(checkBody, { checkContext: checkCtx(), params: { testCommand: ['npm', 'test'] } });
+  assert.equal(run.ok, true);
+  const actBody = byKind('action-ref')?.body as { ref: string };
+  let called = false;
+  const act = await resolveActionRef(actBody, {
+    actions: [{ id: 'host.run-tests', run: async () => { called = true; return { detail: 'tests ran' }; } }],
+  });
+  assert.equal(act.ok, true);
+  assert.equal(called, true);
+  const playBody = byKind('playground')?.body as { component: string; textAlternative?: string };
+  const play = resolvePlayground({ id: 'compose.play', ...playBody });
+  assert.equal(play.ok, true);
+  if (play.ok) assert.equal(play.component, 'flowchart');
+});
+
 test('malformed refs fail closed without a seam call', async () => {
   // Missing validator id.
-  const noRef = await resolveValidatorRef({ id: 'p.x', kind: 'validator-ref', params: {} } as unknown as ValidatorRefBody, { checkContext: checkCtx() });
+  const noRef = await resolveValidatorRef({} as unknown as ValidatorRefBody, { checkContext: checkCtx() });
   assert.equal(noRef.ok, false);
   if (!noRef.ok) assert.equal(noRef.reason, 'invalid-ref');
-  // Wrong kind.
-  const wrongKind = await resolveValidatorRef({ id: 'p.x', kind: 'action-ref', validator: 'tests-pass' } as unknown as ValidatorRefBody, { checkContext: checkCtx() });
+  // A body in the old pre-loader invocation shape (`validator` field, no
+  // `ref`) is malformed here — validated bodies carry only `{ ref }`.
+  const wrongKind = await resolveValidatorRef({ validator: 'tests-pass' } as unknown as ValidatorRefBody, { checkContext: checkCtx() });
   assert.equal(wrongKind.ok, false);
   // Lab with an unknown level string.
-  const badLevel = await admitLab({ id: 'lab.bad', kind: 'lab', requiredSandboxLevel: 'L9' } as never, { levels: levels(['L0', 'L1', 'L2']) });
+  const badLevel = await admitLab({ id: 'lab.bad', requiredSandboxLevel: 'L9' } as never, { levels: levels(['L0', 'L1', 'L2']) });
   assert.equal(badLevel.ok, false);
   if (!badLevel.ok) assert.equal(badLevel.reason, 'invalid-ref');
 });

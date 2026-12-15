@@ -14,12 +14,21 @@
 // or reports unavailable when none was authored. Node built-ins only; the
 // check/seam I/O stays behind the injected contexts from checks.ts.
 //
-// Task 2.1 (primitive schemas/validator) has not landed at base 1c37f55, so
-// this seam defines its own minimal ref-body shapes and adapts to the landed
-// seams (registered checks + sandbox `levels()`), per the task instruction.
+// Task 2.1's loader owns the pack body shapes: a validated validator-ref /
+// action-ref body is only `{ ref }`. This seam consumes those refs through
+// the host-side invocation objects below — the host derives the invocation
+// from the validated body's `ref` and supplies check params / action input
+// itself, so pack data never carries params, input or code.
 import { runRegisteredCheck, type CheckResult, type CheckRunContext, type RegisteredCheckParams } from './checks.ts';
 import { REGISTERED_CHECKS, type MissionCheckId } from './missions.ts';
-import { PLAYGROUND_COMPONENTS, type PlaygroundComponent } from './primitives.ts';
+import {
+  HOST_REVIEWED_ACTIONS,
+  PLAYGROUND_COMPONENTS,
+  type ActionRefBody,
+  type PlaygroundBody,
+  type PlaygroundComponent,
+  type ValidatorRefBody,
+} from './primitives.ts';
 import type { SandboxLevel, LevelInfo } from '../sandbox/index.ts';
 
 /** Closed reason set for a refused pack-supplied execution reference. */
@@ -31,38 +40,48 @@ export type PrimitiveExecRefusalReason =
   | 'invalid-ref'
   | 'sandbox-level-unavailable';
 
-/** A `validator-ref` primitive body (design D2): a name, never code. */
-export interface ValidatorRefBody {
-  id: string;
-  kind: 'validator-ref';
+/**
+ * Host-side invocation derived from a validated `validator-ref` body
+ * (loader shape `{ ref }`, design D2): the ref names a registered check or a
+ * host-registered validator, and the params are supplied by the host caller —
+ * never by the pack. The body name intentionally differs from the loader's
+ * `ValidatorRefBody` so the pack contract stays the single shape of that name.
+ */
+export interface ValidatorRefInvocation {
   /** Registered check id, or a host-registered validator id. */
   validator: string;
+  /** Check params supplied by the host (not pack data). */
   params?: RegisteredCheckParams | undefined;
 }
 
-/** A `action-ref` primitive body (design D2): a host operation name, never code. */
-export interface ActionRefBody {
-  id: string;
-  kind: 'action-ref';
+/** Host-side invocation derived from a validated `action-ref` body (`{ ref }`). */
+export interface ActionRefInvocation {
   /** Host-reviewed operation id, registered by the host. */
   action: string;
+  /** Input supplied by the host (not pack data). */
   input?: unknown;
 }
 
-/** A `playground` primitive body (design D7): an allowlisted component ref. */
+/** The validated pack bodies this seam consumes (single source: primitives.ts). */
+export type { ValidatorRefBody, ActionRefBody, PlaygroundBody };
+
+/**
+ * A `playground` host-side input (design D7): the loader's validated
+ * `PlaygroundBody` (`{ component, textAlternative? }`) plus the primitive's
+ * stable id for reporting. The loader already refuses non-allowlisted
+ * components; this seam re-checks fail-closed for unvalidated callers.
+ */
 export interface PlaygroundBodyInput {
   id: string;
-  kind: 'playground';
   /** Allowlisted host component id (see `HOST_PLAYGROUND_COMPONENTS`). */
   component?: string | undefined;
   /** Authored accessible text alternative (always honoured on degradation). */
   textAlternative?: string | undefined;
 }
 
-/** A `lab` primitive body (design D7): an environment spec, executed via the sandbox ports. */
+/** A `lab` host-side admission input (design D7): an environment spec, executed via the sandbox ports. */
 export interface LabBodyInput {
   id: string;
-  kind: 'lab';
   /** Sandbox level the lab requires; absent means L0 (reduced isolation). */
   requiredSandboxLevel?: SandboxLevel | undefined;
   /** Declared network posture (informational here; admission is by level). */
@@ -141,30 +160,38 @@ function isRegisteredCheck(id: string): id is MissionCheckId {
   return (REGISTERED_CHECKS as readonly string[]).includes(id);
 }
 
+const HOST_ACTION_SET: ReadonlySet<string> = new Set<string>(HOST_REVIEWED_ACTIONS);
+
 /**
- * Resolve and run a `validator-ref` body. Only two resolutions may execute:
- * a settled registered check id (run through `runRegisteredCheck` over the
- * injected check context), or a host validator the caller registered. A body
- * carrying code of any kind, an unknown id, or a malformed body refuses
- * fail-closed and touches no seam.
+ * Resolve and run a validated `validator-ref` body. The loader's
+ * `ValidatorRefBody` is `{ ref }` — a name, never params or code. Only two
+ * resolutions may execute: a settled registered check id (run through
+ * `runRegisteredCheck` over the injected check context with host-supplied
+ * params — the `params` dep wins; a pack body carrying a stray `params`
+ * field is ignored, never passed through), or a host validator the caller
+ * registered. A body carrying code of any kind, an unknown id, or a
+ * malformed body refuses fail-closed and touches no seam.
  */
 export async function resolveValidatorRef(
   body: ValidatorRefBody,
-  deps: { checkContext: CheckRunContext; validators?: readonly HostValidator[] | undefined },
+  deps: {
+    checkContext: CheckRunContext;
+    params?: RegisteredCheckParams | undefined;
+    validators?: readonly HostValidator[] | undefined;
+  },
 ): Promise<ValidatorRefOutcome> {
   const raw: unknown = body;
-  if (!isRecord(raw) || raw.kind !== 'validator-ref') {
-    const ref = isRecord(raw) ? nonEmptyString(raw.validator) ?? '' : '';
-    return { ok: false, reason: 'invalid-ref', ref, detail: 'validator-ref body is malformed (expected kind "validator-ref" with a validator id)' };
+  if (!isRecord(raw)) {
+    return { ok: false, reason: 'invalid-ref', ref: '', detail: 'validator-ref body is malformed (expected a validated body naming a validator ref)' };
   }
   if (hasArbitraryCode(raw)) {
-    return { ok: false, reason: 'arbitrary-code', ref: nonEmptyString(raw.validator) ?? '', detail: 'validator-ref carries executable code; packs never execute code — name a host validator instead' };
+    return { ok: false, reason: 'arbitrary-code', ref: nonEmptyString(raw.ref) ?? '', detail: 'validator-ref carries executable code; packs never execute code — name a host validator instead' };
   }
-  const ref = nonEmptyString(raw.validator);
+  const ref = nonEmptyString(raw.ref);
   if (ref === null) {
     return { ok: false, reason: 'invalid-ref', ref: '', detail: 'validator-ref body names no validator' };
   }
-  const params: RegisteredCheckParams = isRecord(raw.params) ? (raw.params as RegisteredCheckParams) : {};
+  const params: RegisteredCheckParams = isRecord(deps.params) ? deps.params : isRecord(raw.params) ? (raw.params as RegisteredCheckParams) : {};
   const host = deps.validators?.find((v) => v.id === ref);
   if (host) {
     const result = await host.run(params);
@@ -178,31 +205,38 @@ export async function resolveValidatorRef(
 }
 
 /**
- * Resolve and run an `action-ref` body. Only host-registered operations may
- * run; anything else (unknown id, code-carrying body, malformed body) refuses
+ * Resolve and run a validated `action-ref` body. The loader's `ActionRefBody`
+ * is `{ ref }` and admits only `HOST_REVIEWED_ACTIONS`; this seam re-checks
+ * that allowlist fail-closed (defence in depth for bodies that never passed
+ * the loader) and runs only a host-registered operation, with host-supplied
+ * input (`deps.input` wins; a pack body's stray `input` field is ignored when
+ * the host supplies one — otherwise the pack-supplied value is passed only
+ * as data to the host operation, never executed). Anything else refuses
  * fail-closed and no operation is invoked.
  */
 export async function resolveActionRef(
   body: ActionRefBody,
-  deps: { actions?: readonly HostAction[] | undefined },
+  deps: { input?: unknown; actions?: readonly HostAction[] | undefined },
 ): Promise<ActionRefOutcome> {
   const raw: unknown = body;
-  if (!isRecord(raw) || raw.kind !== 'action-ref') {
-    const ref = isRecord(raw) ? nonEmptyString(raw.action) ?? '' : '';
-    return { ok: false, reason: 'invalid-ref', ref, detail: 'action-ref body is malformed (expected kind "action-ref" with an action id)' };
+  if (!isRecord(raw)) {
+    return { ok: false, reason: 'invalid-ref', ref: '', detail: 'action-ref body is malformed (expected a validated body naming an action ref)' };
   }
   if (hasArbitraryCode(raw)) {
-    return { ok: false, reason: 'arbitrary-code', ref: nonEmptyString(raw.action) ?? '', detail: 'action-ref carries executable code; packs never execute code — name a host-reviewed operation instead' };
+    return { ok: false, reason: 'arbitrary-code', ref: nonEmptyString(raw.ref) ?? '', detail: 'action-ref carries executable code; packs never execute code — name a host-reviewed operation instead' };
   }
-  const ref = nonEmptyString(raw.action);
+  const ref = nonEmptyString(raw.ref);
   if (ref === null) {
     return { ok: false, reason: 'invalid-ref', ref: '', detail: 'action-ref body names no action' };
   }
-  const host = deps.actions?.find((a) => a.id === ref);
-  if (!host) {
+  if (!HOST_ACTION_SET.has(ref)) {
     return { ok: false, reason: 'unregistered-action', ref, detail: `action "${ref}" is not a host-reviewed operation; refusing to run pack-supplied code` };
   }
-  const { detail } = await host.run(isRecord(raw) ? raw.input : undefined);
+  const host = deps.actions?.find((a) => a.id === ref);
+  if (!host) {
+    return { ok: false, reason: 'unregistered-action', ref, detail: `action "${ref}" is not a host-registered operation; refusing to run pack-supplied code` };
+  }
+  const { detail } = await host.run(deps.input !== undefined ? deps.input : raw.input);
   return { ok: true, ref, detail };
 }
 
@@ -223,8 +257,8 @@ export function resolvePlayground(body: PlaygroundBodyInput): PlaygroundOutcome 
     textAlternative,
     detail,
   });
-  if (!isRecord(raw) || raw.kind !== 'playground') {
-    return degraded('invalid-ref', 'playground body is malformed (expected kind "playground")');
+  if (!isRecord(raw)) {
+    return degraded('invalid-ref', 'playground body is malformed (expected a validated playground body)');
   }
   if (hasArbitraryCode(raw)) {
     return degraded('arbitrary-code', 'playground carries executable JavaScript; only allowlisted host components run, and the text alternative is shown instead');
@@ -248,8 +282,8 @@ export function resolvePlayground(body: PlaygroundBodyInput): PlaygroundOutcome 
  */
 export async function admitLab(body: LabBodyInput, deps: { levels: LabAdmissionLevelsCandidate }): Promise<LabAdmissionOutcome> {
   const raw: unknown = body;
-  if (!isRecord(raw) || raw.kind !== 'lab') {
-    return { ok: false, reason: 'invalid-ref', requiredLevel: 'L0', detail: 'lab body is malformed (expected kind "lab")' };
+  if (!isRecord(raw)) {
+    return { ok: false, reason: 'invalid-ref', requiredLevel: 'L0', detail: 'lab body is malformed (expected a lab admission input)' };
   }
   if (hasArbitraryCode(raw)) {
     return { ok: false, reason: 'arbitrary-code', requiredLevel: 'L0', detail: 'lab carries executable code; labs are environment specifications executed by the host sandbox ports, never pack code' };

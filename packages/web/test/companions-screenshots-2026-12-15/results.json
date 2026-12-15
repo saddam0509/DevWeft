@@ -1,0 +1,38 @@
+{
+  "home": "<scratch home>",
+  "results": [
+    {
+      "id": "nav-knowledge-dark",
+      "status": "PASS",
+      "detail": "sidebar Knowledge click"
+    },
+    {
+      "id": "dc-panel-dark-1440",
+      "status": "PASS",
+      "detail": "Design companions | OpenDesignDefaultApache-2.0 · free, local |  | Screens, mobile mockups and slides from a brief, driven by your coding agent |  | Detection: Found |  | http://127.0.0.1:47457 — not-found: connect"
+    },
+    {
+      "id": "dc-refusal-visible",
+      "status": "PASS",
+      "detail": "QA-07 refusal text"
+    },
+    {
+      "id": "dc-manual-visible",
+      "status": "PASS",
+      "detail": "QA-06 manual route + Mermaid"
+    },
+    {
+      "id": "dc-light-1440",
+      "status": "PASS",
+      "detail": "light theme panel"
+    },
+    {
+      "id": "dc-390",
+      "status": "PASS",
+      "detail": "390px panel"
+    }
+  ],
+  "consoleMsgs": [],
+  "pageErrors": [],
+  "failedReqs": []
+}

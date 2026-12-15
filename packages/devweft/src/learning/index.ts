@@ -605,3 +605,22 @@ export type {
   ExportManifestAttribution,
   ExportManifest,
 } from './attribution.ts';
+// Portfolio no-upload guarantee (learning-assessment-portfolio task 3.2,
+// DW-023/DW-026; ADR-035/022; design D5): the local export path makes no
+// network call and works with GitHub declined/absent (QA-09). Proven with
+// a counting, refusing network seam around the landed assessment and
+// attribution functions; the 3.1 export writer is not duplicated here.
+export {
+  NetworkDisabledError,
+  createCountingNetworkSeam,
+  exportPortfolioOffline,
+} from './no-upload.ts';
+export type {
+  NetworkAttempt,
+  CountingNetworkSeam,
+  GithubState,
+  OfflineExportRefusalReason,
+  OfflineExportOutcome,
+  OfflineExportInput,
+  OfflineExportReport,
+} from './no-upload.ts';

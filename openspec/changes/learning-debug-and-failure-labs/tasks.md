@@ -47,10 +47,10 @@ ADR-033, ADR-035, ADR-041.
 
 ## 3. Architecture Lab (implementation)
 
-- [ ] 3.1 Topology document model (components, connectors, constraints, workload assumptions)
+- [x] 3.1 Topology document model (components, connectors, constraints, workload assumptions)
   and variant/decision records; measured-or-labelled figure rule with refusal of unlabelled
   capacity claims; verify AC-27 scenario plus the unlabelled-figure refusal
-- [ ] 3.2 Structure validator (bounded graph, assumptions present, per-figure basis) with
+- [x] 3.2 Structure validator (bounded graph, assumptions present, per-figure basis) with
   field-path errors; verify tests for cyclic/oversized graphs and missing assumptions
 
 ## 4. Failure Academy (implementation)

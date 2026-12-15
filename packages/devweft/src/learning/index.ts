@@ -817,3 +817,40 @@ export type {
   ExerciseWorkspacesOptions,
   ExerciseWorkspaces,
 } from './exercise-workspace.ts';
+// Scratch professional-skills exercises (learning-scales-and-comprehension
+// task 3.2, DW-026/DW-025; EDU-13; ADR-013/017/026; scales design D4):
+// terminal/Git/editor-debugger in an isolated scratch workspace —
+// commands validated against a host allowlist before any execution,
+// effects checked by host-reviewed checks, per-platform variants or
+// labelled unavailable steps, real repositories never touched.
+export {
+  PRO_SKILL_PLATFORMS,
+  DEFAULT_PRO_SKILLS_LIMITS,
+  validateScratchCommand,
+  gitConflictLabSteps,
+  createMemoryProfessionalSkillsStore,
+  createProfessionalSkillsExercises,
+  listScratchFiles,
+} from './professional-skills.ts';
+export type {
+  ProSkillPlatform,
+  ScratchVariant,
+  ScratchCheck,
+  ScratchCheckResult,
+  ScratchStep,
+  ScratchStepKind,
+  CreateProfessionalSkillsExerciseInput,
+  ProfessionalSkillsExerciseRecord,
+  ProfessionalSkillsStore,
+  ProfessionalSkillsLimits,
+  ProfessionalSkillsOptions,
+  ProfessionalSkillsRefusalReason,
+  ProfessionalSkillsOutcome,
+  ScratchCommandVerdict,
+  ScratchCommandRunner,
+  ResolvedScratchStep,
+  StepAttemptEvidence,
+  RunStepOutcome,
+  ProfessionalSkillsAssessment,
+  ProfessionalSkillsExercises,
+} from './professional-skills.ts';

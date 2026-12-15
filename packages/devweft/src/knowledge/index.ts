@@ -18,6 +18,7 @@ import {
   listLinkedArtefacts,
   readArtefactBytes,
   setResearchVerification,
+  storeResearchArtefact,
   verifyArtefactBytes,
 } from './research.ts';
 import { normalizeLimit, searchIndex, trigramSnippet } from './search.ts';
@@ -37,6 +38,7 @@ export type {
   ResearchLabels,
   ResearchLinkResult,
   ResearchLinkTarget,
+  ResearchRecordResult,
   ResearchVerificationState,
   ResearchVerifyResult,
   SyncCounts,
@@ -187,6 +189,28 @@ export function createKnowledgeIndex(options: KnowledgeIndexOptions): KnowledgeI
         redact: (text) => redactor.redact(text),
         ...(options.now !== undefined ? { now: options.now } : {}),
       });
+    },
+
+    recordArtefact(input) {
+      assertOpen();
+      const { projectId } = input;
+      // Unknown project: refuse without creating any store or leaking rows.
+      if (options.projectRoot(projectId) === undefined) {
+        return { ok: false, reason: `unknown project: ${projectId}` } as const;
+      }
+      const handle = openForSync(projectId);
+      const artefactDir = join(options.dataRoot, 'projects', projectSegment(projectId), 'research');
+      // Reuse the artefact byte store (indexText: false): bytes recorded
+      // by hash for exact-hash linking, never searchable text (3.3).
+      const stored = storeResearchArtefact(handle.db, artefactDir, {
+        path: input.path,
+        kind: input.kind,
+        content: input.content,
+        labels: input.labels,
+        indexText: false,
+        redact: (text) => redactor.redact(text),
+      });
+      return { ok: true, hash: stored.hash } as const;
     },
 
     readArtefact(input) {

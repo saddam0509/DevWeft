@@ -104,6 +104,9 @@ export type ResearchImportResult =
   | { ok: true; path: string; hash: string; labels: ResearchLabels }
   | { ok: false; reason: string };
 
+/** Result of recording one artefact's bytes by content hash (design-companions 3.3 reuse). */
+export type ResearchRecordResult = { ok: true; hash: string } | { ok: false; reason: string };
+
 /** Why a sync ran. `task-completed` is accepted now; the controller trigger lands with serve wiring. */
 export type SyncReason = 'manual' | 'task-completed' | 'rebuild';
 
@@ -168,6 +171,23 @@ export interface KnowledgeIndex {
     path: string;
     labels?: { source?: string; date?: string; confidence?: string; assumptions?: string; licence?: string; verification?: string; checkId?: string };
   }): ResearchImportResult;
+  /**
+   * Record already-validated artefact bytes by exact content hash
+   * (design-companions 3.3 evidence-link reuse; ADR-025, ADR-026):
+   * bytes are stored in the project's hash-addressed byte store and
+   * ledgered with the supplied provenance labels, WITHOUT text indexing
+   * — so design exports (`.penpot`, `.pen`, large PNGs) become linkable
+   * by exact hash without becoming searchable text. The caller owns
+   * input validation; this method records content only, refuses unknown
+   * projects, and never indexes.
+   */
+  recordArtefact(input: {
+    projectId: string;
+    path: string;
+    kind: string;
+    content: Buffer;
+    labels: ResearchLabels;
+  }): ResearchRecordResult;
   /**
    * Read one stored research artefact's bytes by exact content hash
    * (project-research-artifacts 3.1); null when absent, another project's,

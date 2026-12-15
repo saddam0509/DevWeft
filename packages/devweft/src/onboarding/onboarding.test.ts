@@ -60,6 +60,7 @@ function makeFixture(opts: {
     synced: (id) => rawIndex.synced(id),
     documentCount: (id) => rawIndex.documentCount(id),
     importResearch: (input) => rawIndex.importResearch(input),
+    recordArtefact: (input) => rawIndex.recordArtefact(input),
     readArtefact: (input) => rawIndex.readArtefact(input),
     verifyArtefact: (input) => rawIndex.verifyArtefact(input),
     setVerification: (input) => rawIndex.setVerification(input),

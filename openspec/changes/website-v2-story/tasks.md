@@ -22,7 +22,7 @@
 
 ## 4. Media (one worker, after 0.1)
 
-- [ ] 4.1 Disposable demo project and free-route run; recording scripts (`packages/website/media/record/*.mjs`). Evidence README with revision.
+- [x] 4.1 Disposable demo project and free-route run; recording scripts (`packages/website/media/record/*.mjs`). Evidence README with revision. (R-J08 prep only: `plan.mjs` (5 chapters Overview/Tasks/Review/Agents/Providers, accessible-name steps, 10–20s each), `seed-demo.mjs` (deterministic wrapper over `scripts/demo/seed.ts`, seed 1 + fixed epoch; two seeded homes byte-identical in task rows/event span), `record.mjs` (Playwright 1440×900 dark, fresh one-time bootstrap per chapter, loopback-only, tokens redacted; `--dry-run` writes nothing), `scrub-check.mjs` (home-path/token/non-loopback leak scan), `record.test.mjs` 6/6, evidence README at base revision `06b4b3d`. Bounded real run verified: all 5 chapters recorded scratch-side (1.5–1.9 MB each, scrub-clean transcripts), nothing copied into the repo and no media bytes committed. Deferred to 4.2: TUI PTY capture (no asciinema/ffmpeg on this machine; tooling decision) and WebM/MP4 encode + posters + WebVTT. `npm run website:test` 161/161, boundaries ok, `openspec validate website-v2-story --strict` valid.)
 - [ ] 4.2 Record the Web UI tour (Overview, Tasks, Review, Agents, Providers) and the TUI; scrub; encode WebM + MP4, posters, WebVTT. Test: media attributes + size budget.
 - [ ] 4.3 M4 product tour and M5 TUI module wired to the media.
 

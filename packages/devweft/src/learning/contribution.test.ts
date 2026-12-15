@@ -89,7 +89,7 @@ describe('simulated upstream fixture loader (task 2.1)', () => {
       });
       const outcome = pathway.loadUpstream(loadInput({ remotePath }));
       assert.equal(outcome.status, 'refused', remotePath);
-      if (outcome.status === 'ok') continue;
+      if (outcome.status !== 'refused') continue;
       assert.equal(outcome.reason, 'non-local-remote');
       assert.match(outcome.detail, /local/);
       assert.equal(calls.length, 0, `no git invocation for ${remotePath}`);
@@ -160,7 +160,7 @@ describe('licence/rules/AI-policy gate before branching (task 2.2)', () => {
       rulesAcknowledged: true,
     });
     assert.equal(outcome.status, 'refused');
-    if (outcome.status === 'ok') return;
+    if (outcome.status !== 'refused') return;
     assert.equal(outcome.reason, 'unknown-licence');
     assert.match(outcome.detail, /licence/);
     // No accepted gate exists, so branching is refused too.
@@ -182,7 +182,7 @@ describe('licence/rules/AI-policy gate before branching (task 2.2)', () => {
       rulesAcknowledged: false,
     });
     assert.equal(outcome.status, 'refused');
-    if (outcome.status === 'ok') return;
+    if (outcome.status !== 'refused') return;
     assert.equal(outcome.reason, 'rules-unread');
     assert.match(outcome.detail, /CONTRIBUTING\.md/);
   });
@@ -196,7 +196,7 @@ describe('licence/rules/AI-policy gate before branching (task 2.2)', () => {
       rulesAcknowledged: true,
     });
     assert.equal(outcome.status, 'refused');
-    if (outcome.status === 'ok') return;
+    if (outcome.status !== 'refused') return;
     assert.equal(outcome.reason, 'ai-policy-forbidden');
     assert.match(outcome.detail, /AI policy/);
   });
@@ -259,7 +259,7 @@ describe('licence/rules/AI-policy gate before branching (task 2.2)', () => {
           };
         },
         async remove() {},
-      } as ContributionDeps['checkoutProvider'],
+      } as NonNullable<ContributionDeps['checkoutProvider']>,
     });
     assert.equal(pathway.loadUpstream(loadInput()).status, 'ok');
 
@@ -383,7 +383,7 @@ describe('draft reviews and real-upstream refusal (tasks 2.1/2.2)', () => {
       issueId: 'issue-1',
     });
     assert.equal(outcome.status, 'refused');
-    if (outcome.status === 'ok') return;
+    if (outcome.status !== 'refused') return;
     assert.equal(outcome.reason, 'real-upstream-refused');
     assert.match(outcome.detail, /outside DevWeft/);
     assert.equal(calls.length, 0, 'no git/network seam touched for a real upstream');

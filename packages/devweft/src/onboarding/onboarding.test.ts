@@ -65,6 +65,7 @@ function makeFixture(opts: {
     setVerification: (input) => rawIndex.setVerification(input),
     linkArtefact: (input) => rawIndex.linkArtefact(input),
     artefactsFor: (input) => rawIndex.artefactsFor(input),
+    exportArtefacts: (input) => rawIndex.exportArtefacts(input),
     close: () => rawIndex.close(),
   };
   const ghCalls: string[][] = [];

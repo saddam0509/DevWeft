@@ -70,6 +70,35 @@ export type ResearchVerifyResult =
   | { status: 'tampered'; hash: string; actualHash: string }
   | { status: 'missing'; hash: string };
 
+/**
+ * One entry of a selection-bound export manifest (project-research-
+ * artifacts 4.2, D6): an artefact the learner selected, named by its
+ * exact version (= content hash), with licence and full provenance.
+ */
+export interface ExportManifestEntry {
+  hash: string;
+  /** Exact artefact version; always the content hash it is addressed by. */
+  version: string;
+  /** The path the cited version was imported from. */
+  path: string;
+  /** Licence of the cited version (present on imports made under 3.1+). */
+  licence?: string;
+  verification: ResearchVerificationState;
+  labels: ResearchLabels;
+}
+
+/**
+ * The export manifest for one selection (project-research-artifacts 4.2):
+ * exactly the learner-selected artefacts that exist in this project at
+ * their exact selected versions — never an unselected artefact, never a
+ * newer version of a selected name, never another project's artefact.
+ * An empty selection yields an empty manifest.
+ */
+export interface ResearchExportManifest {
+  projectId: string;
+  entries: ExportManifestEntry[];
+}
+
 /** Result of one research import attempt (project-research-artifacts 2.1). */
 export type ResearchImportResult =
   | { ok: true; path: string; hash: string; labels: ResearchLabels }
@@ -176,6 +205,24 @@ export interface KnowledgeIndex {
    * targets list nothing.
    */
   artefactsFor(input: { projectId: string; target: ResearchLinkTarget }): LinkedArtefact[];
+  /**
+   * Build the selection-bound export manifest for one project
+   * (project-research-artifacts 4.2, D6; DW-015, DW-026; ADR-026,
+   * ADR-035; DX-05). The caller selects artefacts by exact content
+   * hash; the manifest lists exactly those selected hashes that are
+   * recorded in this project and whose stored bytes still verify to
+   * the hash, each entry carrying exact version, hash, licence and
+   * provenance. Unselected artefacts, paths, malformed or unknown
+   * hashes, tampered bytes and another project's hashes contribute
+   * nothing and leak nothing (the R-P03e isolation guard). Entries are
+   * ordered by hash, so the manifest is deterministic regardless of
+   * selection order or duplicates. An empty (or all-refused) selection
+   * exports nothing: an empty manifest, and no bytes are written to any
+   * export destination by this call — artefact copies are the caller's
+   * subsequent step via `readArtefact`. Building a manifest touches no
+   * store for an unknown project.
+   */
+  exportArtefacts(input: { projectId: string; hashes: readonly string[] }): ResearchExportManifest;
   /** Close every open index file. Idempotent. */
   close(): void;
 }

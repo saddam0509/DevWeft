@@ -157,6 +157,16 @@ export const APARTMENT_MISSION_PACK: ApartmentFixturePack = {
   },
 };
 
+/**
+ * The fixture expense ledger rows (EXP-001..), in integer minor units (D4).
+ * Task 2.3 builds the committee month summary over these rows; the report's
+ * published total is their exact integer sum (AM-05).
+ */
+export const APARTMENT_FIXTURE_EXPENSES: FixtureExpense[] = APARTMENT_MISSION_PACK.costReport.expenses;
+
+/** The committee month cost report fixture (detail rows plus published total). */
+export const APARTMENT_FIXTURE_COST_REPORT: FixtureCostReport = APARTMENT_MISSION_PACK.costReport;
+
 /** Event ids in the order the messages appear in the simulated group chat. */
 export function flatEventIds(events: readonly FixtureEvent[]): FixtureEventId[] {
   const out: FixtureEventId[] = [];

@@ -69,6 +69,8 @@ export {
   APARTMENT_FIXTURE_IDS,
   APARTMENT_FIXTURE_EVENTS,
   APARTMENT_MISSION_PACK,
+  APARTMENT_FIXTURE_EXPENSES,
+  APARTMENT_FIXTURE_COST_REPORT,
   flatEventIds,
   buildApartmentFixturePack,
 } from './apartment-fixtures.ts';
@@ -82,6 +84,23 @@ export type {
   FixtureCostReport,
   ApartmentFixturePack,
 } from './apartment-fixtures.ts';
+// Flagship expenses (apartment-maintenance-mission task 2.3, DW-026/DW-023;
+// design D4/D5): integer-minor-unit expense ledger and the committee month
+// summary over the fixture records, plus the one-way CSV export shape.
+// Pure data functions; server-side role enforcement is task 2.2's concern.
+export {
+  validateExpense,
+  addExpense,
+  buildCommitteeMonthSummary,
+  exportExpenseCsv,
+  expenseMonth,
+} from './apartment-expenses.ts';
+export type {
+  ExpenseRefusalReason,
+  ExpensesOutcome,
+  ExpenseRecord,
+  CommitteeMonthSummary,
+} from './apartment-expenses.ts';
 // Mission progress in the Store (learning-paths task 1.3, DW-026; ADR-017):
 // states, version pin, needs-revision propagation, restart resume, reset.
 export { CHAPTER_STATES, createMissionProgress } from './progress.ts';

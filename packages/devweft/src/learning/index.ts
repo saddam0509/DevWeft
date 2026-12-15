@@ -220,6 +220,29 @@ export type {
   ReopenChapterOutcome,
   VerifyChapterOutcome,
 } from './progress.ts';
+// Learning instances (R-Q04c task 2.3, DW-026; ADR-017; design D3/D4):
+// pinned instance/attempt/hint-event rows (Store migration 22), lifecycle
+// derived from evidence only, needs-reassessment propagation.
+export {
+  INSTANCE_LIFECYCLE_STATES,
+  LEARNING_ASSISTANCE_MODES,
+  createLearningInstances,
+} from './instances.ts';
+export type {
+  InstanceLifecycleState,
+  LearningAssistance,
+  InstanceRefusalReason,
+  LearningInstanceOutcome,
+  InstancePrimitivePin,
+  CreateInstancePin,
+  InstanceDerivedProgress,
+  InstanceDerived,
+  LearningInstanceSnapshot,
+  RecordAttemptInput,
+  RecordHintEventInput,
+  RecordVerificationInput,
+  LearningInstances,
+} from './instances.ts';
 // Learn/Build/Engineer presets and assistance levels as presentation only
 // (learning-paths task 3.1, DW-026; ADR-029; design D6): labels and aid
 // visibility, never permissions, budgets, sandbox level, checks or model

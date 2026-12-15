@@ -501,22 +501,15 @@ export function createAssistance(deps: AssistanceDeps): Assistance {
     const snap = snapshot(instanceId);
     if (!snap) return { status: 'refused', reason: 'no-instance', detail: `no learning instance "${instanceId}"` };
     // Cumulative hint depth at each attempt: every hint level consumed on
-    // the primitive up to that attempt. Same-millisecond hint+attempt
-    // pairs are common (one flow, one tick), and cross-table ids are not
-    // comparable, so same-timestamp hints pair with attempts by ordinal:
-    // the k-th hint at time T belongs to the k-th attempt at T (a lone
-    // attempt at T takes all of T's hints). Documented approximation for
-    // the equal-tick case; distinct timestamps attribute exactly.
+    // the primitive before that attempt. Attempt and hint-event timestamps
+    // share one strictly increasing sequence in the store (learningNow),
+    // so created_at gives the exact program order across both tables and
+    // attribution is a simple `<`. Rows written before that sequence
+    // existed can tie at one millisecond; a tied hint then attributes to
+    // the next attempt (still cumulative, never lost, never invented).
     const value = snap.attempts.map((a) => {
       const hints = snap.hintEvents.filter((e) => e.primitiveId === a.primitiveId);
-      const before = hints.filter((e) => e.createdAt < a.createdAt).map((e) => e.hintLevel);
-      const atSameTick = hints.filter((e) => e.createdAt === a.createdAt).map((e) => e.hintLevel);
-      const attemptsAtTick = snap.attempts.filter(
-        (x) => x.primitiveId === a.primitiveId && x.createdAt === a.createdAt,
-      );
-      const ordinal = attemptsAtTick.findIndex((x) => x.id === a.id);
-      const paired = attemptsAtTick.length <= 1 ? atSameTick : atSameTick.slice(0, Math.max(ordinal, 0) + 1);
-      const slice = [...before, ...paired];
+      const slice = hints.filter((e) => e.createdAt < a.createdAt).map((e) => e.hintLevel);
       return {
         attemptId: a.id,
         primitiveId: a.primitiveId,

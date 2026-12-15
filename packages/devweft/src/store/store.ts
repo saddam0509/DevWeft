@@ -2244,6 +2244,19 @@ function jsonOrNull(value: unknown): string | null {
  */
 export function openStore(path: string, options: OpenStoreOptions = {}): Store {
   const now = options.now ?? Date.now;
+  // Learning attempt/hint timestamps share one strictly increasing sequence
+  // per store: per-attempt hint attribution (assistance.attemptHistory)
+  // orders attempts and hint events against each other by created_at, so
+  // same-millisecond ties across the two tables must not occur — a tied
+  // hint could otherwise be attributed to the wrong attempt (flake seen
+  // 2026-12-15 in assistance tests). Bumping by 1ms on ties is invisible
+  // to ordering-sensitive readers and keeps every value a valid ms time.
+  let lastLearningTs = 0;
+  const learningNow = (): number => {
+    const t = now();
+    lastLearningTs = t > lastLearningTs ? t : lastLearningTs + 1;
+    return lastLearningTs;
+  };
   const migrations = options.migrations ?? MIGRATIONS;
   const isMemory = path === ':memory:';
 
@@ -4237,7 +4250,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         const info = db.prepare(
           `INSERT INTO learning_attempts(instance_id, primitive_id, assistance_mode, outcome, evidence_json, detail, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        ).run(input.instanceId, input.primitiveId, input.assistanceMode, input.outcome, JSON.stringify([...(input.evidenceRefs ?? [])]), input.detail ?? null, now());
+        ).run(input.instanceId, input.primitiveId, input.assistanceMode, input.outcome, JSON.stringify([...(input.evidenceRefs ?? [])]), input.detail ?? null, learningNow());
         const row = db.prepare('SELECT * FROM learning_attempts WHERE id = ?').get(Number(info.lastInsertRowid)) as unknown as LearningAttemptDbRow;
         return toLearningAttempt(row);
       };
@@ -4259,7 +4272,7 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Store {
         const info = db.prepare(
           `INSERT INTO learning_hint_events(instance_id, primitive_id, hint_level, kind, created_at)
            VALUES (?, ?, ?, ?, ?)`,
-        ).run(input.instanceId, input.primitiveId, input.hintLevel, input.kind, now());
+        ).run(input.instanceId, input.primitiveId, input.hintLevel, input.kind, learningNow());
         const row = db.prepare('SELECT * FROM learning_hint_events WHERE id = ?').get(Number(info.lastInsertRowid)) as unknown as LearningHintEventDbRow;
         return toLearningHintEvent(row);
       };

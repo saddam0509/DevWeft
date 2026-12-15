@@ -1048,6 +1048,39 @@ export type {
   DebugLabOptions,
   DebugLab,
 } from './debug-lab.ts';
+// Failure Academy fault families (learning-debug-and-failure-labs tasks
+// 4.1–4.4, DW-026/DW-023; EDU-08; AC-26/AC-19; ADR-013/017/021/022/026/033/041;
+// design D3/D5/D9): the closed host-reviewed fault catalogue injected as
+// labelled seeded events into the disposable instance only, verified
+// recovery per family (restored-hash, redaction + synthetic rotation,
+// rollback), the host-generated reserved-format secret-leak fake recognised
+// by the vault guard and shared redactor, and the sandbox-floor fence.
+export {
+  FAILURE_ACADEMY_LABEL,
+  FAKE_SECRET_KIND,
+  FAULT_FAMILIES,
+  admitFaultFamily,
+  createFailureAcademy,
+  faultFamilyDef,
+  generateFakeSecret,
+  isFaultFamily,
+} from './failure-academy.ts';
+export type {
+  FaultFamily,
+  FaultFamilyDef,
+  FaultFamilyAdmissionDeps,
+  FaultFamilyAdmissionOutcome,
+  FailureAcademyRefusalReason,
+  FailureAcademyOutcome,
+  FaultLabStatus,
+  FaultRecoveryKind,
+  FaultRecoveryRecord,
+  FaultLeakInfo,
+  FaultRecord,
+  SeedFaultLabInput,
+  FailureAcademyOptions,
+  FailureAcademy,
+} from './failure-academy.ts';
 // Milestone derivation (learning-retention-and-knowledge task 3.4 CORE,
 // DW-026/DW-022; EDU-23; AC-42/AC-31; ADR-026/022/041; design D8): a
 // derived read-only view over verified checkpoint evidence, linked

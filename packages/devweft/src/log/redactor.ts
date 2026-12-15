@@ -14,6 +14,10 @@ const SHAPES: ReadonlyArray<{ kind: string; re: RegExp }> = [
   { kind: 'github-token', re: /\bghp_[A-Za-z0-9]{20,}/g },
   { kind: 'slack-token', re: /\bxox[A-Za-z0-9-]{10,}/g },
   { kind: 'aws-access-key', re: /\bAKIA[A-Z0-9]{16}\b/g },
+  // Failure Academy reserved fake format (design D9, ADR-033/041): the
+  // host-generated synthetic lab credential — no real vendor prefix — redacted
+  // as its own kind so lab evidence and exports never carry its value.
+  { kind: 'synthetic-fake-secret', re: /\bdwfake_[A-Za-z0-9]{16,}\b/g },
 ];
 
 export function createRedactor(): Redactor {

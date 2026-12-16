@@ -238,6 +238,12 @@ export interface TuiTaskCommands {
   releaseHold?(taskId: string): Promise<{ ok: boolean; message?: string }>;
   resume?(taskId: string): Promise<{ ok: boolean; message?: string }>;
   requestChanges?(taskId: string, note: string): Promise<{ ok: boolean; message?: string }>;
+  /** tui-lifecycle-commands: mark-ready / hold-draft / edit / delete,
+   * each confirmed through the shared two-step y/N before sending. */
+  markReady?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  holdDraft?(taskId: string): Promise<{ ok: boolean; message?: string }>;
+  edit?(taskId: string, patch?: { title?: string; objective?: string; acceptance?: string; dependsOn?: string[]; role?: string }): Promise<{ ok: boolean; message?: string }>;
+  delete?(taskId: string): Promise<{ ok: boolean; message?: string }>;
 }
 
 /** Settings facts seam (view 8, R-I06): read-only config/data paths. */
@@ -1205,6 +1211,10 @@ export function TuiApp(props: TuiAppProps): React.ReactElement {
             case 'resume': return commands?.resume ? commands.resume(armed.taskId) : { ok: false, message: 'resume command is not wired' };
             case 'retry': return commands?.retry ? commands.retry(armed.taskId) : { ok: false, message: 'retry command is not wired' };
             case 'request-changes': return commands?.requestChanges ? commands.requestChanges(armed.taskId, armed.note ?? '') : { ok: false, message: 'request-changes command is not wired' };
+            case 'mark-ready': return commands?.markReady ? commands.markReady(armed.taskId) : { ok: false, message: 'mark-ready command is not wired' };
+            case 'hold-draft': return commands?.holdDraft ? commands.holdDraft(armed.taskId) : { ok: false, message: 'hold-draft command is not wired' };
+            case 'edit': return commands?.edit ? commands.edit(armed.taskId) : { ok: false, message: 'edit command is not wired' };
+            case 'delete': return commands?.delete ? commands.delete(armed.taskId) : { ok: false, message: 'delete command is not wired' };
             default: return { ok: false, message: 'lifecycle command is not wired' };
           }
         })();

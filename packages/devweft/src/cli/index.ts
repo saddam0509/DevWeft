@@ -86,7 +86,7 @@ Commands:
   companions list|status|show <id>|import <file>|manual|launch <id>  design companion catalogue, probe status, owner-run install guidance, manual import, the manual-route offer and explicit-action launch (R-P01d, R-P01f, R-P01h)
   status [--project <id>]    controller status (version + task counts)
   tasks --project <id>       list tasks (alias of task list)
-  task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>
+  task plan|list|status|review|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>
   spec sync|link [--project <id>] [--change <name>]  OpenSpec checkbox sync + one-time legacy link (R-U03b)
   project add|list|remove <args> register, list and remove projects (M8-04)
   logs [-f] [--task <id>] [--events]
@@ -139,7 +139,7 @@ const COMMAND_USAGE: Record<string, string> = {
   serve: 'Usage: devweft serve [--remote-host <host>] [--port <n>]\n  Start the controller and loopback API (remote mode off by default).',
   status: 'Usage: devweft status [--project <id>]\n  Controller status (version + task counts).',
   tasks: 'Usage: devweft tasks --project <id>\n  List tasks (alias of `task list`).',
-  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold.',
+  task: 'Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  Task lifecycle commands. `task plan` requires `--change <name>` (every new task names its OpenSpec change; created as a stub when absent) and accepts `--template <id>` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. `task cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <id>` post lifecycle commands to the controller; `request-changes` requires `--note`, `edit` accepts `--title`, `--objective`, `--acceptance`, `--depends-on`, `--role`, and `cancel`/`hold` accept `--reason`.',
   spec: 'Usage: devweft spec sync|link [--project <id>] [--change <name>]\n  Reconcile OpenSpec checkboxes from the store (sync), or one-time migrate standalone tasks onto a change / the generated legacy-tasks change (link).',
   project: 'Usage: devweft project add|list|remove <args>\n  Register, list and remove projects.',
   logs: 'Usage: devweft logs [-f] [--task <id>] [--events]\n  Stream controller events.',
@@ -582,7 +582,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<CliResult> {
       return { code: await listTasks(io, roots, host, port, project, json, p.values) };
     }
     case 'task': {
-      return { code: await runTaskCommand(io, roots, args, { json, host, port }) };
+      return { code: await runTaskCommand({ roots, args, json, host, port }, io) };
     }
     case 'spec': {
       // Loopback client only (ADR-017 single writer; R-U03b): the running
@@ -957,12 +957,76 @@ async function listTasks(
   return EXIT_OK;
 }
 
-async function runTaskCommand(io: CliIo, roots: DataRoots, args: string[], opts: { json: boolean; host?: string | undefined; port?: number | undefined }): Promise<number> {
+export async function runTaskCommand(opts: { roots: DataRoots; args: string[]; json: boolean; host?: string | undefined; port?: number | undefined; client?: { request: LoopbackClient['request'] } | undefined }, io: CliIo): Promise<number> {
+  const { roots, args, json, host, port, client } = opts;
   const sub = args[0] ?? '';
   const rest = args.slice(1);
   if (sub === '' || sub === '--help') {
-    io.stdout(`Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review <args>\n  \`task plan\` accepts \`--template <id>\` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold.\n\nExit codes:\n${EXIT_TABLE}\n`);
+    io.stdout(`Usage: devweft task plan|list|status|review|resume|checkout|approve-merge|egm-review|cancel|hold|release-hold|hold-draft|mark-ready|pause|retry|request-changes|edit|delete <args>\n  \`task plan\` accepts \`--template <id>\` (bugfix, feature, docs, investigate) to pre-fill scaffold fields; explicit flags win over the scaffold. ` +
+      `Lifecycle commands post { command } to POST /v1/tasks/:id/commands: \`cancel\`|\`hold\` (--reason), \`release-hold\`, \`hold-draft\`, \`mark-ready\`, \`pause\`, \`retry\`, \`request-changes\` (--note required), \`edit\` (--title/--objective/--acceptance/--depends-on/--role), \`delete\`.\n\nExit codes:\n${EXIT_TABLE}\n`);
     return sub === '' ? EXIT_USAGE : EXIT_OK;
+  }
+
+  const LIFECYCLE_SUBCOMMANDS = new Set(['cancel', 'hold', 'release-hold', 'hold-draft', 'mark-ready', 'pause', 'retry', 'request-changes', 'edit', 'delete']);
+  if (LIFECYCLE_SUBCOMMANDS.has(sub)) {
+    const stringFlags: string[] = [];
+    if (sub === 'cancel' || sub === 'hold') stringFlags.push('reason');
+    if (sub === 'request-changes') stringFlags.push('note');
+    if (sub === 'edit') stringFlags.push('title', 'objective', 'acceptance', 'depends-on', 'role');
+    const p = parseSub(rest, stringFlags);
+    if ('error' in p) return usageError(io, p.error);
+    const id = p.positionals[0];
+    if (!id) return subUsage(io, `task ${sub}`, '<id> [--json]');
+    if (sub === 'request-changes') {
+      const note = p.values.note;
+      if (note === undefined || typeof note !== 'string' || note.trim() === '') {
+        return subUsage(io, 'task request-changes', '<id> --note <text>');
+      }
+    }
+    let resolvedClient: { request: LoopbackClient['request'] };
+    if (client !== undefined) {
+      resolvedClient = client;
+    } else {
+      const connected = await connect(io, roots, host, port);
+      const realClient = asClient(connected);
+      if (!realClient) return connected as number;
+      resolvedClient = realClient;
+    }
+    const body: Record<string, unknown> = { command: sub };
+    if ((sub === 'cancel' || sub === 'hold') && p.values.reason) body.reason = p.values.reason;
+    if (sub === 'request-changes') body.note = p.values.note;
+    if (sub === 'edit') {
+      if (p.values.title) body.title = p.values.title;
+      if (p.values.objective) body.objective = p.values.objective;
+      if (p.values.acceptance) body.acceptance = p.values.acceptance;
+      if (p.values['depends-on']) body.dependsOn = p.values['depends-on'];
+      if (p.values.role) body.role = p.values.role;
+    }
+    const cmd = await resolvedClient!.request<{ task?: TaskView; taskId?: string; deleted?: boolean; followUp?: TaskView; retryOf?: string }>(
+      'POST',
+      `/v1/tasks/${encodeURIComponent(id)}/commands`,
+      body,
+    );
+    if (!cmd.ok) {
+      io.stderr(`devweft task ${sub}: ${cmd.message}\n`);
+      return cmd.exitCode;
+    }
+    const value = cmd.value;
+    if (json) {
+      io.stdout(`${jsonLine(value)}\n`);
+    } else {
+      const task = value.task;
+      if (task) {
+        io.stdout(`${task.id}  ${task.status}  ${task.branch ?? '-'}  attempt ${task.attempt ?? 0}\n`);
+        if (sub === 'retry' && value.retryOf) io.stdout(`  retry of ${value.retryOf}\n`);
+        if (sub === 'request-changes' && value.followUp?.id) io.stdout(`  follow-up ${value.followUp.id}\n`);
+      } else if (value.deleted) {
+        io.stdout(`task ${value.taskId ?? id} deleted: true\n`);
+      } else {
+        io.stdout(`${id}  ok\n`);
+      }
+    }
+    return EXIT_OK;
   }
 
   if (sub === 'plan') {

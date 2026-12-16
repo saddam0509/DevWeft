@@ -47,6 +47,9 @@ const COOKIE_NAME = 'dw_session';
 const REMOTE_COOKIE_NAME = '__Host-dw_remote';
 const PAIRING_TTL_MS = 5 * 60_000;
 const REMOTE_SESSION_TTL_MS = 12 * 3_600_000;
+// M8-04 (DW-003): UI bootstrap token lives 1 hour so a human can click it
+// without racing; still single-use once consumed.
+const BOOTSTRAP_TTL_MS = 60 * 60_000;
 
 /**
  * Injected knowledge search (M3-02, ADR-025): the api module never imports
@@ -1138,6 +1141,7 @@ interface ApiInternals {
   playgroundFrame?: PlaygroundFrameSeam | undefined;
   unusedBootstrap: string | null;
   consumedBootstrap: string | null;
+  bootstrapCreatedAt: number | null;
   ssePollMs: number;
   subscribers: Set<(event: StoredEvent) => void>;
   /** Built web UI dir (M5-01); null ⇒ static serving disabled. */
@@ -1537,6 +1541,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
     playgroundFrame: options.playgroundFrame,
     unusedBootstrap: options.uiBootstrapToken ?? null,
     consumedBootstrap: null,
+    bootstrapCreatedAt: null,
     ssePollMs: options.ssePollMs ?? 50,
     subscribers: new Set(),
     uiDistDir: options.uiDistDir !== undefined && existsSync(join(options.uiDistDir, 'index.html')) ? resolve(options.uiDistDir) : null,
@@ -1885,7 +1890,9 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
           // M8-04 (DW-003): a spent/invalid bootstrap token answers a small
           // HTML guidance page (strict CSP, no script, no token), not the
           // JSON envelope — the browser user just needs `devweft ui` again.
-          if (secretEqual(presented, internals.consumedBootstrap) || !secretEqual(presented, internals.unusedBootstrap)) {
+          const created = internals.bootstrapCreatedAt ?? 0;
+          const stale = now() - created > BOOTSTRAP_TTL_MS;
+          if (secretEqual(presented, internals.consumedBootstrap) || !secretEqual(presented, internals.unusedBootstrap) || stale) {
             const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>DevWeft UI link expired</title></head><body><h1>This DevWeft UI link has expired</h1><p>Run <code>devweft ui</code> in your terminal to get a fresh one-time link.</p></body></html>\n';
             res.writeHead(401, {
               'content-type': 'text/html; charset=utf-8',
@@ -4064,6 +4071,7 @@ export function createApiServer(options: ApiServerOptions & { knowledge?: Knowle
   function mintBootstrapToken(): string {
     const t = randomId();
     internals.unusedBootstrap = t;
+    internals.bootstrapCreatedAt = now();
     return t;
   }
 

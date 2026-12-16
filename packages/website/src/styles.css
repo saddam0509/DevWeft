@@ -231,12 +231,18 @@ button:focus-visible {
    useMotionGate; paused/reduced force the static end state. */
 [data-motion-gate="paused"] * {
   animation-play-state: paused !important;
+  /* When paused mid-reveal, force all entering content visible so
+     nothing stays hidden behind an unfinished animation ("the layer"). */
+  opacity: 1 !important;
+  transform: none !important;
 }
 
 [data-motion-gate="reduced"] * {
   animation-play-state: paused !important;
   animation: none !important;
   transition: none !important;
+  opacity: 1 !important;
+  transform: none !important;
 }
 
 .wrap {

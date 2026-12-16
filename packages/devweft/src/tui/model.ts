@@ -530,7 +530,7 @@ export interface TuiApprovalItem {
  * DW-022). Mirrors the Web UI `LifecycleActionName` subset bound to keys. */
 export type TuiLifecycleActionName =
   | 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry' | 'request-changes'
-  | 'edit' | 'delete';
+  | 'mark-ready' | 'hold-draft' | 'edit' | 'delete';
 
 /** One lifecycle-matrix entry (R-N08): the pure mirror of the Web UI
  * `taskActions` row the TUI acts on. */

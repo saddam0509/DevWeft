@@ -232,12 +232,25 @@ export async function runGlobalSearch(
  * client distinguishes it from local integration. Unsupported
  * task/command combinations send nothing and refuse locally.
  */
-/** Request body for one R-N08 lifecycle command (c/h/p/r/x): the same
- * `POST /v1/tasks/:id/commands` bodies the Web UI sends (R-N01). */
+/** Editable task fields the `edit` command may patch (mirrors the Web UI
+ * `TaskCommandBody.edit`: title/objective/acceptance/dependsOn/role). */
+export interface TuiEditPatch {
+  title?: string;
+  objective?: string;
+  acceptance?: string;
+  dependsOn?: string[];
+  role?: string;
+}
+
+/** Request body for one R-N08 lifecycle command: the same
+ * `POST /v1/tasks/:id/commands` bodies the Web UI sends (R-N01).
+ * `edit` carries an optional field patch; everything else carries no body
+ * beyond `command` (request-changes carries its note). */
 export function lifecycleCommandBody(
-  action: 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry' | 'request-changes',
+  action: 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry' | 'request-changes' | 'mark-ready' | 'hold-draft' | 'edit' | 'delete',
   note?: string,
-): { command: string; note?: string } {
+  patch?: TuiEditPatch,
+): { command: string; note?: string; title?: string; objective?: string; acceptance?: string; dependsOn?: string[]; role?: string } {
   switch (action) {
     case 'cancel': return { command: 'cancel' };
     case 'hold': return { command: 'hold' };
@@ -246,6 +259,18 @@ export function lifecycleCommandBody(
     case 'resume': return { command: 'resume' };
     case 'retry': return { command: 'retry' };
     case 'request-changes': return { command: 'request-changes', note: (note ?? '').trim() };
+    case 'mark-ready': return { command: 'mark-ready' };
+    case 'hold-draft': return { command: 'hold-draft' };
+    case 'delete': return { command: 'delete' };
+    case 'edit': {
+      const body: { command: 'edit'; title?: string; objective?: string; acceptance?: string; dependsOn?: string[]; role?: string } = { command: 'edit' };
+      if (patch?.title !== undefined) body.title = patch.title;
+      if (patch?.objective !== undefined) body.objective = patch.objective;
+      if (patch?.acceptance !== undefined) body.acceptance = patch.acceptance;
+      if (patch?.dependsOn !== undefined) body.dependsOn = patch.dependsOn;
+      if (patch?.role !== undefined) body.role = patch.role;
+      return body;
+    }
   }
 }
 
@@ -253,10 +278,11 @@ export function lifecycleCommandBody(
 export async function runLifecycleCommand(
   client: TuiApiClient,
   taskId: string,
-  action: 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry' | 'request-changes',
+  action: 'cancel' | 'hold' | 'release-hold' | 'pause' | 'resume' | 'retry' | 'request-changes' | 'mark-ready' | 'hold-draft' | 'edit' | 'delete',
   note?: string,
+  patch?: TuiEditPatch,
 ): Promise<{ ok: boolean; message?: string }> {
-  const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, lifecycleCommandBody(action, note));
+  const res = await client.request('POST', `/v1/tasks/${encodeURIComponent(taskId)}/commands`, lifecycleCommandBody(action, note, patch));
   return res.ok ? { ok: true } : { ok: false, message: res.message };
 }
 
@@ -997,6 +1023,13 @@ export async function runTuiCommand(options: TuiCommandOptions, io: CliIo): Prom
         releaseHold: async (taskId) => runLifecycleCommand(client, taskId, 'release-hold'),
         resume: async (taskId) => runLifecycleCommand(client, taskId, 'resume'),
         requestChanges: async (taskId, note) => runLifecycleCommand(client, taskId, 'request-changes', note),
+        // tui-lifecycle-commands: the remaining owner lifecycle actions,
+        // each confirmed through the shared two-step y/N confirmation
+        // (delete is destructive: "This cannot be undone.").
+        markReady: async (taskId) => runLifecycleCommand(client, taskId, 'mark-ready'),
+        holdDraft: async (taskId) => runLifecycleCommand(client, taskId, 'hold-draft'),
+        edit: async (taskId, patch) => runLifecycleCommand(client, taskId, 'edit', undefined, patch),
+        delete: async (taskId) => runLifecycleCommand(client, taskId, 'delete'),
         // R-N11 (D-7): Review diff over the existing task-diff read route.
         getDiff: async (taskId) => runTaskDiff(client, taskId),
       },

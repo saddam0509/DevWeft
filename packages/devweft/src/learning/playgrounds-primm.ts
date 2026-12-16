@@ -43,7 +43,6 @@ import {
   type PrimmExercise,
   type PrimmExerciseDeps,
   type PrimmExerciseSpec,
-  type PrimmOutcome,
   type PrimmRecord,
   type PrimmRefusalReason,
   type PrimmStep,

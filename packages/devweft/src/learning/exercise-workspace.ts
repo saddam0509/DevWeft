@@ -260,7 +260,7 @@ export function createExerciseWorkspaces(options: ExerciseWorkspacesOptions): Ex
     throw new Error('createExerciseWorkspaces: workspaceRoot and store are required');
   }
   const root = resolve(options.workspaceRoot);
-  const limits: ExerciseWorkspaceLimits = { ...DEFAULT_WORKSPACE_LIMITS, ...(options.limits ?? {}) };
+  const limits: ExerciseWorkspaceLimits = { ...DEFAULT_WORKSPACE_LIMITS, ...options.limits };
   const now = options.now ?? Date.now;
   const emit = (link: WorkspaceEvidenceLink): void => {
     try {

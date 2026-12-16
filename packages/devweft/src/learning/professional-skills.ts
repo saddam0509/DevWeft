@@ -34,7 +34,6 @@
 // argv only, no network, deterministic identity). Node built-ins only;
 // outcomes are values, never throws, mirroring instances.ts/sign-off.ts.
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -47,7 +46,6 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { CommandRunResult } from './professional-skills-platforms.ts';
 import {
-  PRO_SKILL_PLATFORMS,
   isProSkillPlatform,
   type ProSkillPlatform,
   type ScratchVariant,
@@ -249,10 +247,6 @@ function truncate(text: string): string {
 
 function nonEmpty(v: unknown): v is string {
   return typeof v === 'string' && v.trim() !== '';
-}
-
-function sha256Hex(bytes: Uint8Array): string {
-  return createHash('sha256').update(bytes).digest('hex');
 }
 
 function safeRelPath(v: unknown): string | null {
@@ -641,7 +635,7 @@ export function createProfessionalSkillsExercises(
   const platform: ProSkillPlatform = options.platform ?? (isProSkillPlatform(process.platform) ? process.platform : 'linux');
   const runCommand = options.runCommand ?? defaultCommandRunner;
   const timeoutMs = options.timeoutMs ?? 30_000;
-  const limits: ProfessionalSkillsLimits = { ...DEFAULT_PRO_SKILLS_LIMITS, ...(options.limits ?? {}) };
+  const limits: ProfessionalSkillsLimits = { ...DEFAULT_PRO_SKILLS_LIMITS, ...options.limits };
   const now = options.now ?? Date.now;
   const attempts: AttemptLog = { byExercise: new Map() };
 
@@ -719,7 +713,6 @@ export function createProfessionalSkillsExercises(
     // Seed files: bounded, scratch-relative text only — a seed can never
     // smuggle a path outside the fresh scratch dir.
     const seedEntries: [string, string][] = [];
-    let seedBytes = 0;
     if (input.seedFiles !== undefined) {
       if (typeof input.seedFiles !== 'object' || input.seedFiles === null || Array.isArray(input.seedFiles)) {
         return refused('invalid-input', 'seedFiles must be a path→content record');
@@ -733,7 +726,6 @@ export function createProfessionalSkillsExercises(
         if (safe === null) return refused('outside-scratch', `seed path "${rel}" escapes the scratch workspace`);
         if (typeof content !== 'string') return refused('invalid-input', `seed file "${rel}" content must be a string`);
         const bytes = Buffer.byteLength(content, 'utf8');
-        seedBytes += bytes;
         if (bytes > limits.maxSeedBytesPerFile) {
           return refused('limit-exceeded', `seed file "${rel}" (${bytes} bytes) exceeds the ${limits.maxSeedBytesPerFile}-byte per-file limit`);
         }
@@ -805,7 +797,7 @@ export function createProfessionalSkillsExercises(
     return ok(resolved);
   }
 
-  function runScratchCheck(check: ScratchCheck, scratchDir: string, stepCwd: string): ScratchCheckResult {
+  function runScratchCheck(check: ScratchCheck, scratchDir: string, _stepCwd: string): ScratchCheckResult {
     const rel = safeRelPath('path' in check ? check.path : '.') ?? '.';
     const target = rel === '.' ? scratchDir : resolveInside(scratchDir, rel);
     const displayPath = 'path' in check ? check.path : (check.path ?? '.');

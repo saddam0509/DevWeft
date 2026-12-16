@@ -39,7 +39,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
   validatePackManifest,
-  type PackKind,
   type PackManifest,
 } from '../packs/index.ts';
 import { validatePrimitives, type PrimitivePack } from './primitives.ts';
